@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
+import markPaths from "../src/core/mark-paths.json" with { type: "json" };
 import { playerPaths } from "../src/core/player-paths.ts";
 import {
   legacyAppOrigin,
@@ -10,6 +11,7 @@ import {
   originOf,
   publicUrl,
 } from "../src/hosts.ts";
+import { openAccount } from "./account-controls.mjs";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal, localSession } from "./local-accounts.mjs";
 import {
@@ -37,7 +39,12 @@ const at = (role, path = "/") =>
 const hostOf = (page) => new URL(page.url()).hostname;
 const guild = "100000000000000002";
 
-const server = { guildId: guild, name: "North Shore", icon: null };
+const server = {
+  guildId: guild,
+  name: "North Shore",
+  icon: null,
+  identity: { name: "Morgan Lee", number: "8" },
+};
 const app = (id, name, route, context) => ({
   id,
   name,
@@ -102,8 +109,16 @@ async function checkSwitches(context, failures) {
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
   const profile = publicUrl(`/apps/player/profile?guild=${guild}`, at("apex"));
+  // The frame's app switch is a button; a page outside it still has a link home.
   const trigger = (app) =>
-    page.getByRole("link", { name: `${app.name}, Switch apps`, exact: true });
+    page
+      .getByRole("button", { name: `${app.name}, switch app`, exact: true })
+      .or(
+        page.getByRole("link", {
+          name: `${app.name}, Switch apps`,
+          exact: true,
+        }),
+      );
   const chooser = page.getByRole("dialog", { name: "Switch apps" });
   const href = (link) => link.evaluate((node) => node.href);
   for (const [i, app] of apps.entries()) {
@@ -111,13 +126,17 @@ async function checkSwitches(context, failures) {
     const next = apps[(i + 1) % apps.length];
     await page.goto(task);
     await trigger(app).waitFor();
-    assert.equal(await href(trigger(app)), home);
+    if (await trigger(app).evaluate((node) => node.matches("a")))
+      assert.equal(await href(trigger(app)), home);
     if (i === 0) {
       await trigger(app).click();
       await chooser.getByRole("button", { name: "Theme picker" }).click();
       const dialog = page.getByRole("dialog", { name: "Theme picker" });
-      await dialog.getByRole("radio", { name: "Pride" }).check();
-      await dialog.getByRole("button", { name: "Done" }).click();
+      await dialog.getByRole("radio", { name: "Pride" }).locator("..").click();
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await chooser.waitFor({ state: "detached" });
       await trigger(app).and(page.locator(":focus")).waitFor();
     }
     assert.equal(
@@ -147,10 +166,10 @@ async function checkSwitches(context, failures) {
     await footer.click();
     await page.waitForURL(home);
     await page
-      .locator(".launcher-utilities")
-      .getByRole("link", { name: "My profile" })
-      .waitFor();
-    assert.equal(await page.locator(".wardrobe a").count(), 0);
+      .getByRole("banner")
+      .getByRole("link", { name: "My profile", includeHidden: true })
+      .waitFor({ state: "attached" });
+    assert.equal(await page.getByRole("figure").getByRole("link").count(), 0);
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);
@@ -158,7 +177,8 @@ async function checkSwitches(context, failures) {
     await trigger(app).click();
     await mine.press("Enter");
     await page.waitForURL(profile);
-    await page.locator(".profile-head").waitFor();
+    // The Edit button is drawn only once the profile's own person is read.
+    await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);
@@ -267,8 +287,10 @@ try {
     if (bookmark)
       assert.equal(new URL(visit.url()).searchParams.get("next"), path);
     assert.equal(
-      await visit.locator(".sweater-stitches image").getAttribute("href"),
-      interfaceMarkPath(role === "admin" ? "dashboard" : role, "snow"),
+      await visit.locator(".auth-emblem .twill-num").getAttribute("d"),
+      markPaths[role === "admin" ? "dashboard" : role]
+        .map(({ d }) => d)
+        .join(""),
       destination,
     );
     await visit.locator('a[href^="/auth/discord"]').first().click();
@@ -283,8 +305,14 @@ try {
     .locator("section:target")
     .getByRole("heading", { name: "Rally", exact: true })
     .waitFor();
+  // Nobody answers for Discord here, so the list of servers is given: none.
+  await page.route(at("home", "/api/apps"), (route) =>
+    route.fulfill({ json: { apps: [] } }),
+  );
   await page.getByRole("banner").getByRole("link", { name: "My apps" }).click();
-  await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "No apps for this account", exact: true })
+    .waitFor();
 
   // 2. The session holds on the admin, player, home and Game Day hosts with no second sign-in.
   for (const role of ["admin", "player", "home", "gameday"]) {
@@ -300,7 +328,9 @@ try {
   // 3. Home shows the launcher to a person whose servers give no app, and sends a person with one app straight to it.
   await page.goto(at("go"));
   await page.waitForURL((url) => url.hostname === "home.sharpen.localhost");
-  await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "No apps for this account", exact: true })
+    .waitFor();
   for (const [name, apps] of [
     ["one app", [sharpening]],
     ["several apps", [player, gameday, sharpening, dashboard]],
@@ -327,24 +357,21 @@ try {
       await visit
         .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
-      await visit
-        .locator(".app-row")
-        .nth(apps.length - 1)
-        .waitFor();
+      const rows = visit.locator("a.home-apps__stripe");
+      await rows.nth(apps.length - 1).waitFor();
       assert.equal(hostOf(visit), "home.sharpen.localhost");
-      assert.equal(await visit.locator(".app-row").count(), apps.length);
-      for (const { id, name } of apps) {
-        const row = visit.getByRole("link", { name: new RegExp(name) });
+      assert.equal(await rows.count(), apps.length);
+      for (const { id, name } of apps)
         assert.equal(
-          await row.locator("img").getAttribute("src"),
-          interfaceMarkPath(id, "snow"),
+          await rows
+            .filter({ hasText: name })
+            .locator(".home-apps__mark")
+            .evaluate((mark) => mark.style.getPropertyValue("--mark")),
+          `url("${interfaceMarkPath(id)}")`,
         );
-      }
-      const links = await visit
-        .locator("a.app-row")
-        .evaluateAll((items) =>
-          items.map((item) => new URL(item.href).hostname),
-        );
+      const links = await rows.evaluateAll((items) =>
+        items.map((item) => new URL(item.href).hostname),
+      );
       assert.ok(
         links.includes("stride.sharpen.localhost") &&
           links.includes("rally.sharpen.localhost") &&
@@ -358,19 +385,12 @@ try {
 
   await checkSwitches(context, failures);
   // 4. The account link on My apps signs out across Game Day and admin.
-  await page.route(at("home", "/api/apps"), (route) =>
-    route.fulfill({ json: { apps: [] } }),
-  );
   await page.goto(at("home", "/?from=app"));
-  await page.getByRole("link", { name: "Account", exact: true }).click();
+  const mine = await openAccount(page);
+  await mine.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
-  const account = page.url();
-  await page.getByRole("button", { name: "Theme picker" }).click();
-  const themes = page.getByRole("dialog", { name: "Theme picker" });
-  await themes.getByRole("button", { name: "Pride", pressed: true }).waitFor();
-  await themes.getByRole("button", { name: "App color" }).click();
-  await page.waitForURL(`${account}#theme-open`);
-  assert.equal(await page.locator("html").getAttribute("data-theme"), "app");
+  // The look picked in an app holds on the account page.
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "pride");
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(

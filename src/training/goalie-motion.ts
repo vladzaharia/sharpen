@@ -397,7 +397,7 @@ export const goalieMotion = {
       beats: [
         "A moves the puck while keeping both skates still.",
         "Shuffle with the puck and turn to face the blade.",
-        "A checks the line from the puck through G to net centre.",
+        "A checks the line from the puck through G to net center.",
       ],
     },
     {
@@ -419,7 +419,7 @@ export const goalieMotion = {
       beats: [
         "A starts the same pull across.",
         "G stops in the middle as the puck continues to the side.",
-        "The line from the blade to net centre passes beside G.",
+        "The line from the blade to net center passes beside G.",
       ],
     },
   ),

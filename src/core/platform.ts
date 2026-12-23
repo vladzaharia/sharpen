@@ -86,6 +86,18 @@ export function cleanSummary(input: unknown): PlatformSummary {
   };
 }
 
+/** How long the bot is missing before a server's work stops: a wrong list corrects itself on a later pass. */
+export const ABSENCE_GRACE_MS = 7 * 86_400_000;
+type Flags = DurableObjectStorage["kv"];
+/** The bot has been gone from this server past the grace period. */
+export function departed(kv: Flags) {
+  const since = kv.get<number>("absent-since");
+  return since !== undefined && Date.now() - since >= ABSENCE_GRACE_MS;
+}
+/** No scheduled work for this server: an operator paused it, or the bot has left. */
+export const halted = (kv: Flags) =>
+  kv.get("suspended") !== undefined || departed(kv);
+
 /** A guild as Discord lists it, already cleaned. */
 export type ListedGuild = {
   id: string;
@@ -413,6 +425,15 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
       };
     });
 }
+
+/** The servers shown as removed. */
+export const removedServers = (storage: DurableObjectStorage) =>
+  storage.sql
+    .exec<{ guild_id: string }>(
+      "SELECT guild_id FROM platform_servers WHERE removed_at IS NOT NULL",
+    )
+    .toArray()
+    .map((row) => row.guild_id);
 
 /** The bot has left: the server shows as removed until a pass lists it again. */
 export function markRemoved(

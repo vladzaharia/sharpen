@@ -30,9 +30,9 @@ const { DEMO_TOUR, KNOWN_TOURS, tourProblems } = await import(
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
-// The `tour="..."` prop of a ListRow, FilterBar, DateField or GameHero draws the same attribute.
+// The `tour="..."` prop of a ListRow, FilterBar, DateField, GameHero, CalendarHead or Block draws the same attribute.
 const PROP =
-  /\b(?:ListRow|FilterBar|DateField|GameHero),\s*\{(?:(?!\b(?:ListRow|FilterBar|DateField|GameHero),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
+  /\b(?:ListRow|FilterBar|DateField|GameHero|CalendarHead|Block),\s*\{(?:(?!\b(?:ListRow|FilterBar|DateField|GameHero|CalendarHead|Block),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
 
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
 function anchorsIn(source, loader = "tsx") {
@@ -74,6 +74,16 @@ const pages = new Set([
   ...Object.values(routes.playerPaths),
 ]);
 
+// A child route names only its own part of the path.
+const declared = new Map();
+for (const [, name, parent, path] of router.matchAll(
+  /const (\w+) = createRoute\(\{\s*getParentRoute: \(\) => (\w+),\s*path:\s*"([^"\s]+)"/g,
+)) {
+  const full = path.startsWith("/") ? path : `${declared.get(parent)}/${path}`;
+  declared.set(name, full);
+  if (declared.has(parent)) pages.add(full);
+}
+
 // The guard must catch a planted anchor that exists only in a comment and a string.
 const plant = new Map(anchors);
 plant.set(
@@ -82,7 +92,7 @@ plant.set(
     `// <li data-tour="planted-anchor">\nconst text = 'data-tour="planted-anchor"';\nexport const A = () => <p>data-tour="planted-anchor"</p>;`,
   ),
 );
-// The prop form is no wider: a `tour:` key on anything but a ListRow, FilterBar, DateField or GameHero is no anchor.
+// The prop form is no wider: a `tour:` key on anything but a ListRow, FilterBar, DateField, GameHero, CalendarHead or Block is no anchor.
 const stray = anchorsIn(
   `export const A = { tour: "planted-prop" };\nexport const B = () => <Other tour="planted-prop" />;`,
 );

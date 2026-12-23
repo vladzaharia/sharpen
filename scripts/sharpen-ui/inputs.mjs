@@ -4,7 +4,7 @@ import { button, checkGuards, checkLayout, focused } from "./shared.mjs";
 async function checkTabClearance(page, gap) {
   const summary = page
     .locator("details.kit-source summary")
-    .filter({ hasText: "for Forms" });
+    .filter({ hasText: "Source for Forms" });
   for (const key of ["Tab", "Shift+Tab"]) {
     if (key === "Tab") await button(page, "Save player").focus();
     else {
@@ -14,9 +14,7 @@ async function checkTabClearance(page, gap) {
     await summary.evaluate(
       (el, [key, gap]) => {
         const { top, bottom } = el.getBoundingClientRect();
-        const bar = document
-          .querySelector("header.top")
-          .getBoundingClientRect();
+        const bar = document.querySelector(".h-bar").getBoundingClientRect();
         scrollBy(
           0,
           key === "Tab"
@@ -31,7 +29,7 @@ async function checkTabClearance(page, gap) {
     const room = await summary.evaluate(async (el) => {
       await new Promise(requestAnimationFrame);
       const { top, bottom } = el.getBoundingClientRect();
-      const bar = document.querySelector("header.top").getBoundingClientRect();
+      const bar = document.querySelector(".h-bar").getBoundingClientRect();
       return Math.min(top - Math.max(0, bar.bottom), innerHeight - bottom);
     });
     assert(room >= 4, `${key} left ${room}px for the Forms focus ring`);
@@ -58,7 +56,7 @@ async function checkOffers(page, reduced) {
     .getByRole("alert")
     .getByText("Reply failed.", { exact: true })
     .waitFor();
-  await button(page, "Retry").press("Enter");
+  await button(page, "Try again").press("Enter");
   await button(page, "Fill spot").click();
   await page.getByText("Spot already filled.", { exact: true }).waitFor();
   await reset.click();
@@ -72,7 +70,7 @@ async function checkOffers(page, reduced) {
 
 async function checkForms(page, tab) {
   const form = page.getByRole("form", { name: "Roster entry" });
-  const jersey = page.getByRole("textbox", { name: "Jersey number" });
+  const jersey = form.getByRole("textbox", { name: "Jersey number" });
   const sizes = await form
     .locator("input:not([aria-hidden]), select, button")
     .evaluateAll((controls) =>
@@ -195,10 +193,8 @@ export async function check({ page, reduced, tab }) {
   await checkOffers(page, reduced);
   await checkForms(page, tab);
   await checkSwitch(page);
-  await checkCombobox(page);
   await checkIceTime(page);
   await checkInvites(page);
-  await checkFilters(page);
 }
 
 async function checkSwitch(page) {
@@ -226,7 +222,7 @@ async function checkSwitch(page) {
   await page.getByText("Couldn’t update Teams.", { exact: true }).waitFor();
   await focused(page, toggle);
   assert((await toggle.isEnabled()) && (await toggle.isChecked()));
-  await button(page, "Retry").press("Enter");
+  await button(page, "Try again").press("Enter");
   await pending.press("Enter");
   await focused(page, toggle);
   assert(!(await toggle.isChecked()));
@@ -239,79 +235,6 @@ async function checkSwitch(page) {
 
 async function formValue(form, name) {
   return form.evaluate((el, name) => new FormData(el).get(name), name);
-}
-
-async function checkCombobox(page) {
-  const form = page.getByRole("form", { name: "Game posts" });
-  const channel = form.getByRole("combobox", { name: "Channel" });
-  const role = form.getByRole("combobox", { name: "Role to mention" });
-  const popup = page.getByRole("region", { name: "Channel choices" });
-  const save = button(form, "Save posts");
-  const error = form.locator(".field-error");
-  const closed = async () => {
-    await popup.waitFor({ state: "detached" });
-    await focused(page, channel);
-  };
-
-  await role.fill("Play");
-  await page.getByRole("option", { name: "Players" }).click();
-  await focused(page, role);
-  assert.equal(await formValue(form, "role"), "player");
-  await channel.click();
-  await popup.getByRole("listbox").waitFor();
-  await checkLayout(page);
-  const locked = popup.getByRole("option", { name: "#social" });
-  assert(await locked.isDisabled());
-  await channel.fill("social");
-  await channel.press("ArrowDown");
-  await channel.press("Enter");
-  assert.equal(await formValue(form, "channel"), "schedule");
-  assert.equal(await form.locator("output").count(), 0);
-  await channel.fill("zqx");
-  await popup.getByText("No matches.").waitFor();
-  await channel.press("Enter");
-  assert.equal(await form.locator("output").count(), 0);
-  await channel.press("Escape");
-  await closed();
-  await page.waitForFunction(
-    (input) => input.value === "#games",
-    await channel.elementHandle(),
-  );
-
-  await channel.fill("news");
-  await popup.getByRole("option", { name: "#news" }).waitFor();
-  await channel.press("ArrowDown");
-  assert(await channel.getAttribute("aria-activedescendant"));
-  await channel.press("Enter");
-  await closed();
-  assert.equal(await formValue(form, "channel"), "board");
-  await save.click();
-  await focused(page, channel);
-  assert.equal(await error.textContent(), "No permission to post in #news.");
-  assert.equal(
-    await channel.getAttribute("aria-describedby"),
-    await error.getAttribute("id"),
-  );
-  assert.equal(await formValue(form, "role"), "player");
-
-  await button(form, "Clear Channel").click();
-  await focused(page, channel);
-  await save.press("Enter");
-  await focused(page, channel);
-  assert.equal(await error.textContent(), "Required.");
-  // Committing by pointer must clear a native error without typing.
-  await button(form, "Show Channel choices").click();
-  await popup.getByRole("option", { name: "#bench" }).click();
-  await closed();
-  await error.waitFor({ state: "hidden" });
-  assert.equal(await channel.getAttribute("aria-invalid"), null);
-  assert.equal(await formValue(form, "channel"), "captains");
-  assert.equal(await formValue(form, "role"), "player");
-  await button(form, "Clear Role to mention").click();
-  await focused(page, role);
-  assert.equal(await formValue(form, "role"), "");
-  await save.click();
-  await form.getByText("Posts saved for #bench.").waitFor();
 }
 
 async function checkIceTime(page) {
@@ -384,7 +307,6 @@ async function checkInvites(page) {
   const form = page.getByRole("form", { name: "Invite settings" });
   const all = form.getByRole("checkbox", { name: "All positions" });
   const goalie = form.getByRole("checkbox", { name: "Goalie" });
-  const slider = form.getByRole("slider", { name: "Before faceoff" });
   const submit = button(form, "Save invites");
   const positions = () =>
     form.evaluate((el) => new FormData(el).getAll("position"));
@@ -404,59 +326,15 @@ async function checkInvites(page) {
   await page.keyboard.press("Space");
   assert.deepEqual(await positions(), ["Forward"]);
   assert.equal(await form.locator(".field-error").count(), 0);
-  await slider.press("ArrowRight");
-  assert.equal(await formValue(form, "hours"), "4");
-  assert.equal(await slider.getAttribute("aria-valuetext"), "4 h");
-  await slider.press("End");
-  assert.equal(await formValue(form, "hours"), "12");
-  await form.getByRole("radio", { name: "Off" }).click();
-  assert(await slider.isDisabled());
-  assert.equal(await formValue(form, "hours"), null);
+  const off = form.getByRole("radio", { name: "Off" });
+  await off.click();
+  assert.equal(await formValue(form, "reminders"), "off");
   // WebKit stops at the end of a native radio group. Traverse the options
   // in document order without assuming browser-specific wrapping.
-  await form.getByRole("radio", { name: "Off" }).press("ArrowLeft");
+  await off.press("ArrowLeft");
   assert.equal(await formValue(form, "reminders"), "unanswered");
   await page.keyboard.press("ArrowLeft");
   assert.equal(await formValue(form, "reminders"), "all");
-  assert.equal(await formValue(form, "hours"), "12");
   await submit.press("Enter");
   await form.getByText("Sub invites saved for Forward.").waitFor();
-}
-
-async function checkFilters(page) {
-  const search = page.getByRole("searchbox", { name: "Player name" });
-  const wing = button(page, "Wing");
-  const defense = button(page, "Defense");
-  const available = button(page, "Available only");
-  const empty = page.getByText("No matching subs.", { exact: true });
-  const row = (name) => page.getByText(name, { exact: true });
-  assert(await button(page, "Center").isDisabled());
-  await wing.press("ArrowRight");
-  await focused(page, defense);
-  await page.keyboard.press("Space");
-  assert.equal(await defense.getAttribute("aria-pressed"), "true");
-  assert.equal(await row("Jo Chen").count(), 0);
-  await wing.click();
-  await row("Jo Chen").waitFor();
-  await row("Alex Park").waitFor();
-  assert.equal(await row("Sam Ortiz").count(), 0);
-  await search.fill("Sam");
-  await empty.waitFor();
-  await search.press("Escape");
-  await focused(page, search);
-  assert.equal(await search.inputValue(), "");
-  assert.equal(await wing.getAttribute("aria-pressed"), "true");
-  await wing.click();
-  await defense.click();
-  await search.fill("Ortiz");
-  await row("Sam Ortiz").waitFor();
-  await available.press("Enter");
-  await empty.waitFor();
-  await button(page, "Clear Player name").click();
-  await focused(page, search);
-  assert.equal(await search.inputValue(), "");
-  assert.equal(await row("Sam Ortiz").count(), 0);
-  await available.click();
-  await row("Sam Ortiz").waitFor();
-  await checkLayout(page);
 }

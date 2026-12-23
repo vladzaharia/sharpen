@@ -1,4 +1,9 @@
-import { Button, Inline, useChangeMotion } from "@sharpen/ui";
+import {
+  Button,
+  DescriptionList,
+  KeyValue,
+  useChangeMotion,
+} from "@sharpen/ui";
 import { useState } from "react";
 
 export default function Attendance() {
@@ -6,10 +11,14 @@ export default function Attendance() {
   const tally = useChangeMotion<HTMLElement>(count, "count");
 
   return (
-    <Inline align="center" justify="space-between">
-      <strong ref={tally} role="status">
-        {count} {count === 1 ? "skater" : "skaters"}
-      </strong>
+    <div className="stack">
+      <DescriptionList>
+        <KeyValue label="Skaters">
+          <strong ref={tally} role="status">
+            {count}
+          </strong>
+        </KeyValue>
+      </DescriptionList>
       <div className="actions">
         <Button onClick={() => setCount((n) => n + 1)}>Add skater</Button>
         <Button
@@ -19,6 +28,6 @@ export default function Attendance() {
           Remove skater
         </Button>
       </div>
-    </Inline>
+    </div>
   );
 }

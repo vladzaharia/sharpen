@@ -1,19 +1,18 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
-import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
-  cloneElement,
   type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
-  useId,
   useRef,
   useState,
 } from "react";
 import { nameFocusGuards } from "./focus-guards.js";
+import { rememberPlace, returnsTo } from "./layer-stack.js";
+import { move } from "./motion.js";
+import { useOpenLayer } from "./provider.js";
 
 type Anchor = RefObject<HTMLElement | null>;
 type Placement = {
@@ -37,15 +36,40 @@ const position = {
 
 // Menus and popovers add a second pair of VoiceOver guards around the
 // button itself, in addition to the ones on either side of the portal.
-function namePopupGuards(
-  popup: HTMLElement | null,
-  label: string,
-  anchor: Anchor,
-) {
-  if (!popup) return;
+function namePopupGuards(popup: HTMLElement, label: string, anchor: Anchor) {
   const name = `Return to ${label}`;
   nameFocusGuards(popup, name, anchor.current);
   nameFocusGuards(anchor.current, name);
+}
+
+/** Comes out of the control it belongs to. A dialog opened from inside gives
+ * focus back to that control, because the item it was pressed on is gone. */
+function arrive(popup: HTMLElement, anchor: Anchor) {
+  returnsTo(popup, rememberPlace(anchor.current));
+  move(
+    popup,
+    { opacity: 1, translate: "0 0" },
+    {
+      from: { opacity: 0, translate: "0 -5px" },
+      ms: 160,
+    },
+  );
+}
+
+/** Whether it is open, whoever holds that. */
+function useOpen(
+  open: boolean | undefined,
+  first: boolean | undefined,
+  onChange: ((open: boolean) => void) | undefined,
+) {
+  const [own, setOwn] = useState(first ?? false);
+  return [
+    open ?? own,
+    (next: boolean) => {
+      setOwn(next);
+      onChange?.(next);
+    },
+  ] as const;
 }
 
 function MenuPopup({
@@ -57,6 +81,11 @@ function MenuPopup({
   ref,
   children,
 }: Placement & { label: string; anchor: Anchor }) {
+  const [attach] = useState(() => (popup: HTMLElement | null) => {
+    if (!popup) return;
+    namePopupGuards(popup, label, anchor);
+    arrive(popup, anchor);
+  });
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner
@@ -70,7 +99,7 @@ function MenuPopup({
           className={`row-menu-popup ${className}`}
           aria-label={label}
           render={<div ref={ref} />}
-          ref={(popup) => namePopupGuards(popup, label, anchor)}
+          ref={attach}
         >
           {children}
         </BaseMenu.Popup>
@@ -92,13 +121,10 @@ export function Menu({
   ...popup
 }: Popup & { trigger: ReactElement; disabled?: boolean }) {
   const anchor = useRef<HTMLButtonElement>(null);
+  const [shown, show] = useOpen(open, defaultOpen, onOpenChange);
+  useOpenLayer(shown, () => show(false));
   return (
-    <BaseMenu.Root
-      open={open}
-      defaultOpen={defaultOpen}
-      onOpenChange={onOpenChange}
-      disabled={disabled}
-    >
+    <BaseMenu.Root open={shown} onOpenChange={show} disabled={disabled}>
       <BaseMenu.Trigger render={trigger} ref={anchor} />
       <MenuPopup {...popup} anchor={anchor} side={side} align={align} />
     </BaseMenu.Root>
@@ -134,42 +160,6 @@ export function MenuLink({
       closeOnClick
       className={`row-menu-item ${className}`}
     />
-  );
-}
-
-export function MenuGroup({
-  label,
-  children,
-  ...props
-}: ComponentProps<"div"> & { label: string }) {
-  return (
-    <BaseMenu.Group {...props}>
-      <BaseMenu.GroupLabel className="row-menu-heading">
-        {label}
-      </BaseMenu.GroupLabel>
-      {children}
-    </BaseMenu.Group>
-  );
-}
-
-export function Submenu({
-  label,
-  disabled,
-  ...popup
-}: Placement & { label: string; disabled?: boolean }) {
-  const anchor = useRef<HTMLElement>(null);
-  return (
-    <BaseMenu.SubmenuRoot>
-      <BaseMenu.SubmenuTrigger
-        className="row-menu-item"
-        ref={anchor}
-        disabled={disabled}
-      >
-        {label}
-        <ChevronRight size={16} aria-hidden />
-      </BaseMenu.SubmenuTrigger>
-      <MenuPopup {...popup} anchor={anchor} label={label} />
-    </BaseMenu.SubmenuRoot>
   );
 }
 
@@ -214,13 +204,16 @@ export function Popover({
       }
   )) {
   const button = useRef<HTMLButtonElement>(null);
+  const [shown, show] = useOpen(open, defaultOpen, onOpenChange);
+  // What comes by itself, or while the pointer rests, is no step to go back from.
+  useOpenLayer(shown && !!trigger && !openOnHover, () => show(false));
+  const [attach] = useState(() => (popup: HTMLElement | null) => {
+    if (!popup) return;
+    namePopupGuards(popup, label, anchor ?? button);
+    arrive(popup, anchor ?? button);
+  });
   return (
-    <BasePopover.Root
-      open={open}
-      defaultOpen={defaultOpen}
-      onOpenChange={onOpenChange}
-      modal={false}
-    >
+    <BasePopover.Root open={shown} onOpenChange={show} modal={false}>
       {trigger && (
         <BasePopover.Trigger
           render={trigger}
@@ -249,53 +242,12 @@ export function Popover({
             initialFocus={initialFocus}
             finalFocus={finalFocus}
             render={<div ref={ref} />}
-            ref={(popup) => namePopupGuards(popup, label, anchor ?? button)}
+            ref={attach}
           >
             {children}
           </BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>
     </BasePopover.Root>
-  );
-}
-
-export function Tooltip({
-  trigger,
-  side = "top",
-  align,
-  className = "",
-  ref,
-  children,
-}: Placement & { trigger: ReactElement<{ "aria-describedby"?: string }> }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const describedBy = trigger.props["aria-describedby"];
-  return (
-    <BaseTooltip.Root onOpenChange={setOpen}>
-      <BaseTooltip.Trigger
-        render={cloneElement(trigger, {
-          "aria-describedby": open
-            ? [describedBy, id].filter(Boolean).join(" ")
-            : describedBy,
-        })}
-      />
-      <BaseTooltip.Portal>
-        <BaseTooltip.Positioner
-          {...position}
-          className="popup-positioner"
-          side={side}
-          align={align}
-        >
-          <BaseTooltip.Popup
-            role="tooltip"
-            id={id}
-            className={`tooltip ${className}`}
-            ref={ref}
-          >
-            {children}
-          </BaseTooltip.Popup>
-        </BaseTooltip.Positioner>
-      </BaseTooltip.Portal>
-    </BaseTooltip.Root>
   );
 }

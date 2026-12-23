@@ -35,12 +35,31 @@ export function contrastingInk(fill: string) {
 }
 
 const base = "#393f43"; // The lightest dark surface a small accent label can sit on.
-const mix = (color: string, other: string, amount: number) => {
+export const mix = (color: string, other: string, amount: number) => {
   const target = rgb(other);
   return hex(
     rgb(color).map((n, index) => n + ((target[index] ?? 0) - n) * amount),
   );
 };
+
+/** The smallest step towards `end` that reaches the contrast on this surface.
+ * Tests the rounded color that will be painted. */
+export function readable(
+  color: string,
+  surface: string,
+  end: string,
+  minimum: number,
+) {
+  if (contrast(color, surface) >= minimum) return color;
+  let from = 0;
+  let to = 1;
+  for (let step = 0; step < 9; step++) {
+    const at = (from + to) / 2;
+    if (contrast(mix(color, end, at), surface) >= minimum) to = at;
+    else from = at;
+  }
+  return mix(color, end, to);
+}
 
 /** Lift all channels proportionally before tinting towards white. Keep the
  * team's hue, without turning a nearly black neutral into a vivid color. */

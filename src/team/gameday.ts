@@ -27,9 +27,10 @@ import {
   suspendedPeople,
 } from "./gameday-captain-view";
 import { disciplineCounts, forfeitConsequence } from "./gameday-discipline";
+import { goneGameTeam } from "./gone-games";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
-import { nudgeReach } from "./nudges";
+import { lastNudges, nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
 import { teamPlayerKinds } from "./positions";
@@ -51,7 +52,7 @@ const CALLED_OFF = ["cancelled", "postponed"];
 import { filmView } from "./film";
 import { leagueLinked } from "./league/active";
 import { isSkaterSlot } from "./lineup-slots";
-import type { Rank } from "./ranks";
+import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { scheduleRoom, type TeamRoom, teamRoom } from "./rink/room";
 import {
   type LateChange,
@@ -177,7 +178,8 @@ type Sql = Pick<SqlStorage, "exec">;
  *     decisions a Captain's, and answering for a player needs the player on that team.
  *     Every read and action names its team and `gamedayTeam` checks it: a team the caller may not open and one
  *     that does not exist both answer 403 not-captain. A game id is no different: one that names no game and
- *     one of a team the caller may not open give the same 403 not-captain body (`unseenGame`).
+ *     one of a team the caller may not open, gone or not, give the same 403 not-captain body (`unseenGame`).
+ *     Only who may open the team learns that its game is gone (`missingGame`).
  *   today and game answers (unchanged ones too) carry
  *     `viewer: {discordId, personId | null}`, the signed-in person.
  *   A device keeps the `revision` of every result and ignores a poll answer
@@ -189,7 +191,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   teams-off       403  Teams is off                                           keep and retry
  *   stale-page      403  CSRF or origin check failed (page out of date)         keep and retry after reload
  *   unknown-action  400  this server does not know the action                   keep until 48 h
- *   unknown-game    404  the caller's own team's game was archived (a merged game is followed to its survivor) drop
+ *   unknown-game    404  the caller's own team's game was archived or deleted (a merged game is followed to its survivor) drop
  *   game-closed     409  cancelled, postponed, archived, or more than 18 h ahead  drop
  *   bad-input       400  a value the action does not accept                     drop
  *   not-on-roster   409  the player is not on the game's team or lineup list     drop
@@ -218,9 +220,9 @@ type Sql = Pick<SqlStorage, "exec">;
  * The game snapshot gains `post: {failed, reason, retryable}`, `leagueChanges: [{id, kind, what, league, ours,
  * choices: [{decision, label, target}]}]` and `people[].suspended` (an active suspension a Captain of the team
  * may know of; no more). `post` is the game's first post that stopped for good (reason in words, null unless
- * failed). `retryable` false (the game is called off) means show it as failed with no Retry: post-retry would
+ * failed). `retryable` false (the game is called off) means show it as failed with no Try again: post-retry would
  * refuse. A failed post clears from `post` when a newer post of the game has been sent, when the game has ended
- * (all but the result post), or when a retry sends it. GD5: the alert is `post.failed`; show Retry only when
+ * (all but the result post), or when a retry sends it. GD5: the alert is `post.failed`; show Try again only when
  * `post.retryable`. The game's revision moves when a post stops for good, when a post is sent, when a league sync
  * raises or closes a change, and when a suspension is written, changed or lifted. Game-specific
  * suspensions are in `people[].issues`. The passage of time alone does not move the revision.
@@ -505,12 +507,14 @@ export const touchGame = (sql: Sql, gameId: string) =>
     gameId,
   );
 
-/** The game an id names, following the redirect a merge left when the id was absorbed into another game. */
-export function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
+/** What an id names, following the redirect a merge left when the id was absorbed into another game: that game, or the team of one that was deleted. */
+function follow(sql: Sql, gameId: unknown): { game?: Game; team?: string } {
   let id = gameId;
   for (let hop = 0; hop <= MAX_REDIRECTS && typeof id === "string"; hop += 1) {
     const game = findGame(sql, id);
-    if (game) return game;
+    if (game) return { game, team: game.team_id };
+    const team = goneGameTeam(sql, id);
+    if (team) return { team };
     const moved = sql
       .exec<{ result: string }>(
         "SELECT result FROM gameday_ops WHERE id = ?",
@@ -519,8 +523,21 @@ export function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
       .toArray()[0];
     id = moved ? (JSON.parse(moved.result) as { to: string }).to : null;
   }
-  return undefined;
+  return {};
 }
+
+export const resolveGame = (sql: Sql, gameId: unknown): Game | undefined =>
+  follow(sql, gameId).game;
+
+/** The refusal for an id without a game of its own: gone, to who may open the team it was of; anybody else gets `unseenGame`. */
+export const missingGame = (
+  sql: Sql,
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  gameId: unknown,
+) =>
+  gamedayAccess(sql, caller, follow(sql, gameId).team)
+    ? new GamedayRefusal("Game not found.", "unknown-game")
+    : unseenGame();
 
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now and the game is on. */
 export function opGame(
@@ -530,7 +547,7 @@ export function opGame(
   gameId: unknown,
 ): Game {
   const game = resolveGame(sql, gameId);
-  if (!game) throw unseenGame();
+  if (!game) throw missingGame(sql, caller, gameId);
   gamedayTeam(sql, caller, game.team_id);
   if (game.status === "cancelled")
     throw new GamedayRefusal("Game cancelled.", "game-closed");
@@ -619,6 +636,14 @@ const awardView = (sql: Sql, row: AwardRow) => ({
   version: row.version,
 });
 
+/** The result post and the finished card name the MVP: both edit in place. */
+const redrawMvpPosts = (sql: Sql, gameId: string) =>
+  void sql.exec(
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
+    `game:${gameId}:result`,
+    `game:${gameId}:card`,
+  );
+
 /** Writes one attendance mark (a clear keeps the row and moves its version). Returns whether anything changed. */
 export function writeMark(
   sql: Sql,
@@ -647,6 +672,20 @@ export function writeMark(
     deviceAt,
   );
   markGameDirty(sql, game.id, now);
+  // Somebody who turned out not to be there is not the MVP.
+  if (
+    (status === "no_show" || status === "excused") &&
+    sql
+      .exec(
+        "UPDATE game_awards SET person_id = NULL, set_by = ?, set_at = ?, version = version + 1 WHERE game_id = ? AND award = 'mvp' AND person_id = ? RETURNING game_id",
+        by,
+        now,
+        game.id,
+        personId,
+      )
+      .toArray().length
+  )
+    redrawMvpPosts(sql, game.id);
   // After Confirm Attendance a mark still applies, and is logged on the game.
   if (game.roll_call_confirmed_at !== null)
     sql.exec(
@@ -910,13 +949,7 @@ function setMvp(
       caller.discordId,
       now,
     );
-  // The result post and the finished card name the MVP: both edit in place.
-  if (!same)
-    sql.exec(
-      "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
-      `game:${game.id}:result`,
-      `game:${game.id}:card`,
-    );
+  if (!same) redrawMvpPosts(sql, game.id);
   const after = awardOf(sql, game.id);
   return {
     saved: true,
@@ -990,6 +1023,17 @@ function applyOp(
 /** The ledger rows older than 7 days go, in one statement (the team tick). */
 export function pruneGamedayOps(sql: Sql, nowMs: number) {
   sql.exec("DELETE FROM gameday_ops WHERE created_at < ?", nowMs - OP_AGE_MS);
+}
+
+/**
+ * The replies kept for a repeated Discord delivery go after the same 7 days. That table has no age,
+ * so it comes from the interaction id, which holds the time it was made.
+ */
+export function pruneInteractionReplies(sql: Sql, nowMs: number) {
+  sql.exec(
+    "DELETE FROM mutations WHERE id GLOB 'tm-int:[0-9]*' AND (CAST(substr(id, 8) AS INTEGER) >> 22) + 1420070400000 < ?",
+    nowMs - OP_AGE_MS,
+  );
 }
 
 const DAY_MS = 86400_000;
@@ -1241,7 +1285,53 @@ export type GamedayLinks = {
   opponentLogo(game: Record<string, SqlStorageValue>): string | null;
   /** The Discord server id, for the game card's message link. */
   guildId: string | null;
+  /** The server's Captain and Alternate roles, for the letters beside a player. */
+  ranks?: RankRoles;
 };
+
+/** Games a player's recent form is read from. */
+const RECENT_GAMES = 8;
+
+/**
+ * The team's last games before this one whose attendance was taken (roll call or game sheet), oldest first, and who
+ * was there for each. A mark the sheet disputes counts only once resolved.
+ */
+function recentAttendance(
+  sql: Sql,
+  game: { id: string; team_id: string; starts_at: number },
+  now: number,
+) {
+  const games = sql
+    .exec<{ id: string; starts_at: number }>(
+      `SELECT g.id, g.starts_at FROM games g WHERE g.team_id = ? AND g.id <> ? AND g.archived_at IS NULL
+         AND g.kind <> 'practice' AND g.status NOT IN ('cancelled','postponed') AND g.starts_at < ? AND g.ends_at <= ?
+         AND (g.roll_call_confirmed_at IS NOT NULL
+           OR EXISTS (SELECT 1 FROM attendance a WHERE a.game_id = g.id AND a.source = 'game-sheet'))
+       ORDER BY g.starts_at DESC, g.id LIMIT ?`,
+      game.team_id,
+      game.id,
+      game.starts_at,
+      now,
+      RECENT_GAMES,
+    )
+    .toArray()
+    .reverse();
+  const there = new Set(
+    sql
+      .exec<{ game_id: string; person_id: string }>(
+        `SELECT game_id, person_id FROM attendance WHERE status IN ('here','late')
+           AND (disagreement IS NULL OR resolved_at IS NOT NULL) AND game_id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(games.map((row) => row.id)),
+      )
+      .toArray()
+      .map((row) => `${row.game_id} ${row.person_id}`),
+  );
+  return {
+    startsAt: games.map((row) => row.starts_at),
+    played: (personId: string) =>
+      games.map((row) => there.has(`${row.id} ${personId}`)),
+  };
+}
 
 /** The full Game Day state of one game, with the revision the poll compares. */
 const personName = (sql: Sql, id: string) =>
@@ -1288,6 +1378,14 @@ export function gamedaySnapshot(
     game.local_date,
     seasonKey(game),
   );
+  const nudged = lastNudges(sql, gameId);
+  const recent = recentAttendance(sql, game, now);
+  const members = new Set(teamMemberIds(sql, game.team_id));
+  const letterOf = (personId: string) => {
+    if (!links?.ranks || !members.has(personId)) return null;
+    const rank = effectiveRank(sql, links.ranks, personId, game.team_id);
+    return rank === "captain" || rank === "alternate" ? rank : null;
+  };
   const people = ids
     .map(
       (id) =>
@@ -1310,6 +1408,12 @@ export function gamedaySnapshot(
       number: row.number,
       discordId: limited.people.has(row.id) ? null : row.discord_id,
       suspended: suspended.has(row.id),
+      /** The letter the player wears on this team. */
+      mark: letterOf(row.id),
+      /** When the player was last nudged for this start time, epoch seconds. */
+      nudgedAt: nudged.get(row.id) ?? null,
+      /** Whether the player was at each of `recentGames`, in the same order. */
+      played: recent.played(row.id),
       /** What the rulebook says about this player for this game (18.7); only the team's Captains, Alternates and managers read it. */
       issues: eligibility(sql, gameId, row.id),
       /** The playoff counter while the player is short of the season's minimum, or "exempt"; null otherwise (10.6). */
@@ -1417,6 +1521,8 @@ export function gamedaySnapshot(
     /** The server's clock in seconds when this was read, for windows the screen shows. */
     now,
     people,
+    /** Start times of the team's last games with attendance, up to eight, oldest first. */
+    recentGames: recent.startsAt,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     ...options,
     ...(seat &&
@@ -1562,7 +1668,7 @@ export type GamedaySnapshot = Omit<
   myLine?: GameLine;
 };
 
-/** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of; unchanged when the device's revision is current. */
+/** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of, or the game it was merged into; unchanged when the device's revision of that very game is current. */
 export function gamedayGame(
   sql: Sql,
   caller: GamedayCaller,
@@ -1581,14 +1687,15 @@ export function gamedayGame(
       dismissedAnnouncements?: ReturnType<typeof dismissedAnnouncements>;
     }
   | null {
-  const game = findGame(sql, gameId);
-  if (!game) throw unseenGame();
+  const game = resolveGame(sql, gameId);
+  if (!game) throw missingGame(sql, caller, gameId);
   gamedayTeam(sql, caller, game.team_id);
   if (game.archived_at !== null) return null;
   const room = caller.rank(game.team_id)
-    ? teamRoom(sql, gameId, now)
+    ? teamRoom(sql, game.id, now)
     : undefined;
   if (
+    game.id === gameId &&
     since !== null &&
     since === game.gameday_revision &&
     audience ===
@@ -1614,7 +1721,7 @@ export function gamedayGame(
   }
   const snapshot = gamedaySnapshot(
     sql,
-    gameId,
+    game.id,
     zone,
     now,
     links,
@@ -1632,8 +1739,8 @@ export function gamedayGame(
   return {
     ...snapshot,
     information,
-    goalRows: resultSummary(sql, gameId, viewer).goalRows,
-    myLine: viewer ? gameLines(sql, viewer, [gameId]).get(gameId) : undefined,
+    goalRows: resultSummary(sql, game.id, viewer).goalRows,
+    myLine: viewer ? gameLines(sql, viewer, [game.id]).get(game.id) : undefined,
   };
 }
 

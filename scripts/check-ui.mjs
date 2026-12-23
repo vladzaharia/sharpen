@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import * as exampleMedia from "../web/docs/development/example-media.ts";
+import { parts } from "../packages/ui/llms.mjs";
 import { buildUi } from "./build-ui.mjs";
 
 const { directory, archive } = await buildUi();
@@ -44,6 +43,18 @@ const { metafile } = await build({
   write: false,
   metafile: true,
 });
+// Every part has its line in llms.txt, and every line its part.
+const exported = Object.values(metafile.outputs)
+  .flatMap((output) => output.exports)
+  .filter((name) => /^[A-Z].*[a-z]/.test(name));
+const described = Object.keys(parts);
+assert.deepEqual(
+  {
+    withoutLine: exported.filter((name) => !described.includes(name)),
+    withoutPart: described.filter((name) => !exported.includes(name)),
+  },
+  { withoutLine: [], withoutPart: [] },
+);
 const allowed = [
   "package.json",
   "styles.css",
@@ -62,30 +73,38 @@ for (const path of ["AGENTS.md", "llms.txt"]) {
 }
 for (const path of Object.keys(metafile.inputs)) {
   if (allowed.includes(path)) continue;
-  assert.match(path, /^dist\/[a-z-]+\.js$/);
+  assert.match(path, /^dist\/(groups\/)?[a-z-]+\.js$/);
   allowed.push(path, path.replace(/\.js$/, ".d.ts"));
 }
-const media = manifest.exports["./example-media"];
-assert.deepEqual(media, {
-  types: "./examples/media.d.ts",
-  import: "./examples/media.js",
-});
-const samples = await import(pathToFileURL(join(directory, media.import)));
-assert.deepEqual(Object.keys(samples), Object.keys(exampleMedia));
-for (const [name, file] of Object.entries(exampleMedia)) {
-  const [mime, body] = samples[name].split(",");
-  assert.match(
-    mime,
-    /^data:(image\/webp|video\/mp4|video\/webm|audio\/mpeg|text\/vtt);base64$/,
-  );
-  assert.deepEqual(
-    Buffer.from(body, "base64"),
-    readFileSync(join(import.meta.dirname, "../public", file)),
-    file,
-  );
-}
-allowed.push("examples/media.js", "examples/media.d.ts");
 const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })
   .trim()
   .split("\n");
 assert.deepEqual(files.sort(), allowed.map((file) => `package/${file}`).sort());
+
+// The package is public and belongs to no product.
+const products = /\b(hone|livebarn|stride|rally|grind|films?)\b/i;
+// A code needs black on white, a swatch its checkerboard and ice its lines.
+const palettes = /^dist\/(tokens|paint|palette|ice|color-swatch|media-image)\./;
+for (const file of allowed) {
+  if (file.startsWith("fonts/")) continue;
+  const text = readFileSync(join(directory, file), "utf8");
+  assert.doesNotMatch(text, products, `A product is named in ${file}`);
+  if (file.startsWith("dist/") && !palettes.test(file))
+    assert.doesNotMatch(
+      text,
+      /["'`]#[\da-f]{3,8}["'`]/i,
+      `A color of its own in ${file}`,
+    );
+}
+// The guide is published with the package.
+const guide = join(import.meta.dirname, "../web/docs/development");
+for (const entry of readdirSync(guide, {
+  recursive: true,
+  withFileTypes: true,
+})) {
+  if (!entry.isFile() || !/\.(css|html|md|mjs|tsx?)$/.test(entry.name))
+    continue;
+  const path = join(entry.parentPath, entry.name);
+  const text = readFileSync(path, "utf8");
+  assert.doesNotMatch(text, products, `A product is named in ${path}`);
+}

@@ -6,11 +6,13 @@ import type {
   SourceResult,
 } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
-import { htmlText } from "../../util";
+import { pageText } from "../plain";
+import { attributes, elements, hasClass, matchAt, startTags } from "../scan";
 import { khlFeedRules } from "./feed-rules";
 import {
   khlProvider,
   looksLikeKhlCsv,
+  PAGE_MAX_BYTES,
   parseScheduleCsv,
   parseTicker,
 } from "./khl";
@@ -28,26 +30,70 @@ import { khlJobsFor, khlSeasons } from "./plan";
 import { KHL_LEAGUE_REF } from "./refs";
 import { khlSheet } from "./sheet";
 
+/** The team list is the largest page read: every team of every season in one menu. */
+const DIRECTORY_MAX_BYTES = 1_000_000;
+
+/** What each dropdown holds, for those not headed as the division menu. */
+function* seasonMenus(html: string) {
+  const betweenThem = /<\/button>\s*(?=<ul\b)/iy;
+  const listClose = /<\/ul>/gi;
+  let consumed = 0;
+  for (const button of startTags(html, "button")) {
+    if (button.index < consumed || !hasClass(button.tag, "dropdown-toggle"))
+      continue;
+    const titleEnd = html.indexOf("<", button.end);
+    if (titleEnd < 0) return;
+    const close = matchAt(betweenThem, html, titleEnd);
+    if (!close) continue;
+    const list = titleEnd + close[0].length;
+    const tagEnd = html.indexOf(">", list);
+    if (tagEnd < 0) return;
+    if (!hasClass(html.slice(list, tagEnd + 1), "dropdown-menu")) continue;
+    listClose.lastIndex = tagEnd + 1;
+    const end = listClose.exec(html);
+    if (!end) return;
+    consumed = listClose.lastIndex;
+    const title = pageText(html.slice(button.end, titleEnd));
+    if (/^division\b|^all divisions$/i.test(title)) continue;
+    yield html.slice(tagEnd + 1, end.index);
+  }
+}
+
+/** The season links of one menu: the page each leads to, its season and its text. */
+function seasonLinks(menu: string) {
+  const target = /^(\/(?:standings\/\d+|suspensions)\/?)\?season=(\d{1,20})$/i;
+  const linkClose = /<\/a>/iy;
+  const links: { path: string; ref: string; text: string }[] = [];
+  for (const { tag, end } of startTags(menu, "a")) {
+    const found = attributes(tag, "href")
+      .map((href) => target.exec(href))
+      .find(Boolean);
+    if (!found) continue;
+    const textEnd = menu.indexOf("<", end);
+    if (textEnd <= end || textEnd - end > 256) continue;
+    if (!matchAt(linkClose, menu, textEnd)) continue;
+    links.push({
+      path: found[1] as string,
+      ref: found[2] as string,
+      text: menu.slice(end, textEnd),
+    });
+  }
+  return links;
+}
+
 /** The seasons menu varies the season. The adjacent division menu varies the standings page. */
 export function seasonNames(html: string) {
   const names = new Map<string, string>();
-  for (const menu of html.matchAll(
-    /<button\b[^>]*class="[^"]*\bdropdown-toggle\b[^"]*"[^>]*>([^<]*)<\/button>\s*<ul\b[^>]*class="[^"]*\bdropdown-menu\b[^"]*"[^>]*>([\s\S]*?)<\/ul>/gi,
-  )) {
-    if (/^division\b|^all divisions$/i.test(htmlText(menu[1] ?? ""))) continue;
-    const links = [
-      ...(menu[2] ?? "").matchAll(
-        /<a\b[^>]*href="(\/(?:standings\/\d+|suspensions)\/?)\?season=(\d{1,20})"[^>]*>([^<]{1,256})<\/a>/gi,
-      ),
-    ];
+  for (const menu of seasonMenus(html)) {
+    const links = seasonLinks(menu);
     if (
       !links.length ||
       links.length > 256 ||
-      new Set(links.map((l) => l[1])).size !== 1
+      new Set(links.map((l) => l.path)).size !== 1
     )
       continue;
-    for (const [, , ref, text] of links) {
-      const name = htmlText(text ?? "");
+    for (const { ref, text } of links) {
+      const name = pageText(text);
       if (
         !ref ||
         !name ||
@@ -86,12 +132,12 @@ function divisionRequest({ payload }: Pick<SourceJob, "payload">) {
     ? ([
         `division:${teamPage}:${seasonRef}:${leagueTeamRef}`,
         `/team/${leagueTeamRef}/${teamPage}/?season=${seasonRef}`,
-        1_000_000,
+        PAGE_MAX_BYTES,
       ] as const)
     : ([
         `division:standings:${seasonRef}:${isRef(standingsRef) ? standingsRef : DIRECTORY_SEED}`,
         `/standings/${isRef(standingsRef) ? standingsRef : DIRECTORY_SEED}/?season=${seasonRef}`,
-        1_000_000,
+        PAGE_MAX_BYTES,
       ] as const);
   return {
     key: `khl:${key}`,
@@ -230,22 +276,26 @@ export const khlSource: LeagueSource = {
       url: `${ORIGIN}/teams/`,
       accept: "html",
       ttlMs: DAY * 1000,
-      maxBytes: 2_000_000,
+      maxBytes: DIRECTORY_MAX_BYTES,
     },
     parse(html) {
       const teams = new Map<string, DirectoryTeam>();
       const files = new Map<string, string>();
       // The team menu uses names. Ignore the Home/Roster/Schedule links in the body.
-      for (const match of html.matchAll(
-        /<a\b[^>]*?\bhref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+      const hrefAttribute = /\bhref=["']([^"']+)["']/i;
+      for (const link of elements(html, "a", (tag) =>
+        hrefAttribute.test(tag),
       )) {
-        const href = (match[1] ?? "").replace(ORIGIN, "");
+        const href = (hrefAttribute.exec(link.tag)?.[1] ?? "").replace(
+          ORIGIN,
+          "",
+        );
         if (!/^\/team\/\d+(?:\/home)?\/?(?:\?|$)/i.test(href)) continue;
         const target = khlProvider.parseUrl(ORIGIN + href);
-        const logo = teamLogoFile(match[2] ?? "");
+        const logo = teamLogoFile(link.inner);
         if (logo && target?.leagueTeamRef)
           files.set(target.leagueTeamRef, logo);
-        const name = htmlText(match[2] ?? "");
+        const name = pageText(link.inner);
         if (
           !target?.leagueTeamRef ||
           !name ||

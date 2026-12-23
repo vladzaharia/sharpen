@@ -38,7 +38,14 @@ import { setPhone } from "../src/team/phone";
 import { saveTeamKind } from "../src/team/positions";
 import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
-import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  teamsOff,
+  userId,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, dropInWeek, seattleStatuses } from "./stick-puck-fixtures";
@@ -935,6 +942,28 @@ describe("Player API reads", () => {
     expect(rows.find((g) => g.id === played)?.mark).toBeNull();
   });
 
+  it("lists a game that was called off among the results once its night is over", async () => {
+    await seed();
+    const NOW = la("2026-12-15", "09:00");
+    const postponed = await addGame(la("2026-12-10", "19:00"), "t1", {
+      status: "postponed",
+    });
+    const cancelled = await addGame(la("2026-12-08", "19:00"), "t1", {
+      status: "cancelled",
+    });
+    await addGame(la("2026-12-20", "19:00"), "t1", { status: "cancelled" });
+    expect(
+      (
+        (await read("games", NOW, undefined, {
+          segment: "results",
+        })) as PlayerGames
+      ).games.map(({ id, state, result }) => ({ id, state, result })),
+    ).toEqual([
+      { id: postponed, state: "postponed", result: null },
+      { id: cancelled, state: "cancelled", result: null },
+    ]);
+  });
+
   it("keeps ongoing games and practices in Upcoming without treating the expected end as a result", async () => {
     await seed();
     const NOW = la("2026-12-17", "19:30");
@@ -1645,6 +1674,16 @@ describe("Player app fields", () => {
     const list = (await read("games", NOW, undefined, {})) as PlayerGames;
     expect(list.games[0]?.dutyCount).toEqual({ covered: 1, total: 2 });
     expect(JSON.stringify(list.games[0]?.dutyCount)).not.toContain("Mate");
+
+    // A skipped duty is not one to cover.
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, counted, set_by, set_at, skipped) VALUES (?, 'pucks', NULL, 0, 'cap', 0, 1)",
+        id,
+      ),
+    );
+    const after = (await read("games", NOW, undefined, {})) as PlayerGames;
+    expect(after.games[0]?.dutyCount).toEqual({ covered: 1, total: 1 });
   });
 
   it("someone only asked to sub gets none of the new names or counts", async () => {
@@ -2213,9 +2252,15 @@ describe("Player API routes", () => {
     expect(other.lastGames.map((game) => game.gameId)).toEqual([last]);
     const noRoles = await login([]);
     expect(await upcomingGames(noRoles)).toEqual([sub]);
-    expect((await get(`/api/player/games/${upcoming}`, noRoles)).status).toBe(
-      404,
-    );
+    // A game of a team the reader is not on and one that never was answer the same.
+    for (const id of [upcoming, "never"]) {
+      const unseen = await get(`/api/player/games/${id}`, noRoles);
+      expect(unseen.status).toBe(404);
+      expect(await unseen.json()).toEqual({
+        error: "Not found.",
+        code: "unknown-game",
+      });
+    }
     expect((await get(`/api/player/games/${sub}`, noRoles)).status).toBe(200);
     await inServer((sql) =>
       sql
@@ -2224,6 +2269,32 @@ describe("Player API routes", () => {
     );
     expect(await upcomingGames(noRoles)).toEqual([]);
     expect((await get(`/api/player/games/${sub}`, noRoles)).status).toBe(404);
+  });
+
+  it("answers teams-off to every team read, and still serves skates and ice", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const cookie = await login([PLAYER_ROLE]);
+    await teamsOff();
+    const team = [
+      "",
+      "/me",
+      "/games",
+      "/games/g1",
+      "/players/mate",
+      "/rules",
+      "/schedule",
+      "/schedule?types=game,sharpening",
+    ];
+    for (const path of team) {
+      const response = await get(`/api/player${path}`, cookie);
+      expect(response.status, path).toBe(403);
+      expect(await response.json(), path).toMatchObject({ code: "teams-off" });
+    }
+    for (const path of ["/ice", "/sharpening", "/schedule?types=sharpening"]) {
+      const response = await get(`/api/player${path}`, cookie);
+      expect(await response.text(), path).not.toContain("teams-off");
+    }
   });
 
   it("returns the same private scope after opt-in background refresh and refuses requests for another account", async () => {
@@ -2262,10 +2333,58 @@ describe("Player API routes", () => {
       guild: guildId,
       refresh,
     });
-    expect((await forecast("0".repeat(32))).status).toBe(403);
+    const denied = "Calendar unavailable.";
+    const elsewhere = await forecast("0".repeat(32));
+    expect(elsewhere.status).toBe(403);
+    expect(await elsewhere.json()).toEqual({
+      error: denied,
+      code: "not-yours",
+    });
     expect((await forecast(agenda.scope, "{}")).status).toBe(400);
-    expect((await forecast(agenda.scope, refresh, "")).status).toBe(403);
+    // A request made wrong says nothing about whose plan it is.
+    const malformed = await forecast(agenda.scope, refresh, "");
+    expect(malformed.status).toBe(403);
+    expect(await malformed.json()).toEqual({ error: denied });
+    const wrongHost = await SELF.fetch(
+      `https://rally.sharpen.here/api/player/device?guild=${guildId}`,
+      { headers: { Cookie: cookie } },
+    );
+    expect(wrongHost.status).toBe(403);
+    expect(await wrongHost.json()).toEqual({ error: denied });
+    const activity = await signedIn({ id: userId }, { audience: "activity" });
+    const embedded = await SELF.fetch(
+      `https://sharpen.example/api/player/device?guild=${guildId}`,
+      { headers: { Authorization: activity.authorization ?? "" } },
+    );
+    expect(embedded.status).toBe(403);
+    expect(await embedded.json()).toMatchObject({ code: "not-yours" });
   });
+
+  it.each(["off", "broken"])(
+    "says that Teams is %s before it says anything about a seat",
+    async (state) => {
+      await workshop().bootstrap(guildId);
+      await seed();
+      const cookie = await login([PLAYER_ROLE]);
+      if (state === "off") await teamsOff();
+      else
+        await runInDurableObject(workshop(), (_, { storage }) =>
+          storage.kv.put("module-broken:team", "test"),
+        );
+      const today = await get("/api/gameday/today", cookie);
+      const plan = await get("/api/gameday/device", cookie);
+      expect(plan.status).toBe(403);
+      expect(await plan.json()).toEqual(await today.json());
+      expect(today.status).toBe(403);
+      // Stride has a plan without Teams: its ice, and the choices made for it.
+      const stride = await get("/api/player/device", cookie);
+      expect(stride.status).toBe(200);
+      expect(await stride.json()).toMatchObject({
+        guild: guildId,
+        app: "player",
+      });
+    },
+  );
 
   it("binds Live Activities to an active native sign-in and refuses web or foreign stops", async () => {
     await workshop().bootstrap(guildId);
@@ -2537,6 +2656,32 @@ describe("Player app profile fields", () => {
       ["lw", "Won 5–3", "won", null],
       ["ll", "Lost 1–2", "lost", null],
       ["lt", "Tied 2–2", "tied", null],
+    ]);
+  });
+
+  it("a person's last games are limited per shared team", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'mate'",
+        JSON.stringify([PLAYER_ROLE, OTHER_ROLE]),
+      );
+    });
+    const ids = [await addGame(NOW - 30 * 86400, "t1", { status: "final" })];
+    for (let day = 1; day <= 6; day++)
+      ids.push(await addGame(NOW - day * 86400, "t2", { status: "final" }));
+    await inServer((sql) => {
+      sql.exec(
+        `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id, sheet_name, goals, assists, source, sheet_hash, fetched_at)
+         SELECT 'team', team_id, id, 'mate', team_id, 'mate', 'Mate', 1, 0, 'upload', 'h', 0 FROM games WHERE status = 'final'`,
+      );
+    });
+    const mate = (await read("person", NOW, undefined, {
+      id: "mate",
+    })) as PlayerProfile;
+    expect(mate.lastGames.map((game) => game.gameId)).toEqual([
+      ...ids.slice(1, 6),
+      ids[0],
     ]);
   });
 

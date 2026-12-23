@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight, ChevronLeft, Pencil, Phone, Printer } from "lucide-react";
+import { ArrowRight, Pencil, Phone, Printer } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   HOLLOW_CHANGE_PASSES,
@@ -14,13 +14,13 @@ import type { Profile } from "../src/profiles";
 import { reservationArrival } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { CalendarTime } from "./apps/calendar/row";
+import { MySignInMethods } from "./apps/home/sign-in";
+import { PeoplePage } from "./apps/office/people";
 import { Crest, JerseyDisc } from "./brand";
 import { type ProfileContext, profileAccessKey, profileQuery } from "./client";
 import { QueryFailure } from "./dashboard";
 import { DisciplinePanel } from "./discipline";
 import { HockeySweater } from "./entry-sweater";
-import { MySignInMethods } from "./my-sign-in";
-import { PersonSignIn } from "./person-sign-in";
 import { SharpenForm } from "./player";
 import { PositionsPanel } from "./positions";
 import { ProfileFormStyles } from "./profile-form";
@@ -33,7 +33,6 @@ import {
   Preference,
 } from "./staff-profile-edit";
 import {
-  Avatar,
   Button,
   Empty,
   HollowValue,
@@ -50,10 +49,8 @@ import { scopedSearch, useWorkspace } from "./workspace";
 
 type View = {
   data: ProfileContext;
-  self: boolean;
   memberApp: boolean;
   operator: boolean;
-  administrator: boolean;
   contact: boolean;
   teamOn: boolean;
   sharpening: boolean;
@@ -67,50 +64,45 @@ export function PlayerProfile({
   selfOnly?: boolean;
   memberApp?: boolean;
 } = {}) {
-  const scope = useWorkspace();
+  const _scope = useWorkspace();
   const search = useSearch({ strict: false });
   const id = selfOnly || memberApp ? undefined : search.id;
-  const read = useQuery(profileQuery(scope.guild, id));
+  // Another person's profile is their pane beside the People list.
+  if (id) return <PeoplePage person={id} />;
+  return <OwnProfile memberApp={memberApp} />;
+}
+
+function OwnProfile({ memberApp }: { memberApp: boolean }) {
+  const scope = useWorkspace();
+  const read = useQuery(profileQuery(scope.guild));
   if (read.isPending) return <Pending page />;
   if (read.isError)
     return (
       <QueryFailure error={read.error} retry={() => void read.refetch()} />
     );
   const data = read.data;
-  const self = !id;
   const teamOn = moduleOn(scope, "team") && moduleOn(data, "team");
   const operator = scope.operator && data.operator;
-  const administrator = scope.administrator && data.administrator;
   const contact =
     scope.manager && data.manager && teamOn && !!data.profile.person.id;
   const sharpening =
-    moduleOn(scope, "sharpening") &&
-    moduleOn(data, "sharpening") &&
-    (self || operator);
-  if (
-    data.guildId !== scope.guild ||
-    (id && (data.profile.discord_id !== id || (!operator && !contact)))
-  )
-    return <Empty>Profile unavailable.</Empty>;
+    moduleOn(scope, "sharpening") && moduleOn(data, "sharpening");
+  if (data.guildId !== scope.guild) return <Empty>Profile unavailable.</Empty>;
   return (
     <ProfileView
       key={[
         profileAccessKey(data),
         data.profile.person.id,
-        self,
         memberApp,
         operator,
-        administrator,
         contact,
         teamOn,
         sharpening,
       ].join(":")}
       {...{
         data,
-        self,
         memberApp,
         operator,
-        administrator,
         contact,
         teamOn,
         sharpening,
@@ -119,8 +111,8 @@ export function PlayerProfile({
   );
 }
 
-function PersonLine({ data, self }: Pick<View, "data" | "self">) {
-  const { profile, guildId } = data;
+function PersonLine({ data }: Pick<View, "data">) {
+  const { profile } = data;
   const name = profile.person.name || profile.discord_name;
   const number = profile.person.number;
   const team =
@@ -128,26 +120,14 @@ function PersonLine({ data, self }: Pick<View, "data" | "self">) {
   const linked = !profile.person.team_override && profile.team;
   return (
     <div className="staff-identity">
-      {self ? (
-        <HockeySweater
-          app="player"
-          guild={guildId}
-          identity={number ? { name, number } : undefined}
-        />
-      ) : (
-        <Avatar
-          name={name}
-          size={56}
-          src={
-            profile.avatar
-              ? `/avatars/${profile.discord_id}/${profile.avatar}.png`
-              : undefined
-          }
-        />
-      )}
+      <HockeySweater
+        app="player"
+        guild={data.guildId}
+        identity={number ? { name, number } : undefined}
+      />
       <div className="staff-identity-text">
         <h1>{name}</h1>
-        {self && number && <span className="sr-only">Jersey {number}</span>}
+        {number && <span className="sr-only">Jersey {number}</span>}
         <div className="staff-affiliation">
           {!self && number && <JerseyDisc number={number} size={32} />}
           {team && (
@@ -210,21 +190,9 @@ function IdentityFacts({ data }: { data: ProfileContext }) {
 type Mode = "edit" | "hollow" | "sharpen" | "phone";
 
 function ProfileView(props: View) {
-  const {
-    data,
-    self,
-    operator,
-    administrator,
-    contact,
-    memberApp,
-    teamOn,
-    sharpening,
-  } = props;
+  const { data, operator, contact, memberApp, teamOn, sharpening } = props;
   const { profile, guildId } = data;
   const search = useSearch({ strict: false });
-  const viewer = useQueryClient().getQueryData(profileQuery(guildId).queryKey);
-  // A manager can also open their own row through People. Their Clear records a personal refusal.
-  const ownContact = self || viewer?.profile.person.id === profile.person.id;
   const [mode, setMode] = useState<Mode>();
   const sheet = !useTabletUp();
   const Layer = sheet ? Sheet : Modal;
@@ -244,7 +212,6 @@ function ProfileView(props: View) {
     close();
   };
   const registered = !!profile.registered_at;
-  const identity = self || operator;
   const work = operator && sharpening;
   const editor = { data, sheet, onClose: close, onSaved: done };
   return (
@@ -252,20 +219,8 @@ function ProfileView(props: View) {
       <link rel="stylesheet" href={styles} precedence="staff-profile" />
       <ProfileFormStyles />
       {work && <WorkStyles />}
-      {!self && (
-        <Link
-          className="staff-back"
-          to="/profiles"
-          search={scopedSearch(search, guildId)}
-        >
-          <ChevronLeft size={16} aria-hidden /> People
-        </Link>
-      )}
-      <section
-        className="staff-title"
-        aria-label={self ? MY_PROFILE : "Player profile"}
-      >
-        <PersonLine data={data} self={self} />
+      <section className="staff-title" aria-label={MY_PROFILE}>
+        <PersonLine data={data} />
         <div className="staff-actions">
           {work && (
             <Button
@@ -275,21 +230,16 @@ function ProfileView(props: View) {
               Sharpen
             </Button>
           )}
-          {identity && (
-            <Button
-              variant={!work || !registered ? "primary" : "secondary"}
-              aria-label={registered ? "Edit profile" : "Set up profile"}
-              onClick={() => setMode("edit")}
-            >
-              <Pencil size={16} aria-hidden />
-              {registered ? "Edit" : "Set up profile"}
-            </Button>
-          )}
+          <Button
+            variant={!work || !registered ? "primary" : "secondary"}
+            aria-label={registered ? "Edit profile" : "Set up profile"}
+            onClick={() => setMode("edit")}
+          >
+            <Pencil size={16} aria-hidden />
+            {registered ? "Edit" : "Set up profile"}
+          </Button>
           {contact && (
-            <Button
-              variant={identity ? "secondary" : "primary"}
-              onClick={() => setMode("phone")}
-            >
+            <Button variant="secondary" onClick={() => setMode("phone")}>
               <Phone size={16} aria-hidden />
               Edit phone
             </Button>
@@ -309,7 +259,7 @@ function ProfileView(props: View) {
       <div className="staff-columns">
         <div className="staff-sections">
           {!sharpening && <IdentityFacts data={data} />}
-          {self && teamOn && data.positions && (
+          {teamOn && data.positions && (
             <PositionsPanel
               data={data}
               kind={data.positions.kind}
@@ -318,40 +268,25 @@ function ProfileView(props: View) {
           )}
           {sharpening && (
             <>
-              <Skates data={data} self={self} edit={() => setMode("hollow")} />
+              <Skates data={data} edit={() => setMode("hollow")} />
               <Reservations data={data} memberApp={memberApp} />
             </>
           )}
-          {self && <MySignInMethods />}
-          {!self && administrator && (
-            <PersonSignIn
-              discordId={profile.discord_id}
-              name={profile.person.name || profile.discord_name}
-            />
-          )}
+          <MySignInMethods />
         </div>
-        {(sharpening || (self && teamOn && data.discipline)) && (
+        {(sharpening || (teamOn && data.discipline)) && (
           <div className="staff-sections">
-            {self && teamOn && data.discipline && (
-              <DisciplinePanel data={data} />
-            )}
+            {teamOn && data.discipline && <DisciplinePanel data={data} />}
             {sharpening && <History data={data} />}
           </div>
         )}
       </div>
-      {mode === "edit" && identity && (
-        <EditProfile
-          {...editor}
-          self={self}
-          teamOn={teamOn}
-          sharpening={sharpening}
-        />
+      {mode === "edit" && (
+        <EditProfile {...editor} self teamOn={teamOn} sharpening={sharpening} />
       )}
-      {mode === "phone" && contact && (
-        <ManagerPhone {...editor} self={ownContact} />
-      )}
+      {mode === "phone" && contact && <ManagerPhone {...editor} self />}
       {mode === "hollow" && registered && sharpening && (
-        <Preference {...editor} self={self} />
+        <Preference {...editor} self />
       )}
       {mode === "sharpen" && work && (
         <SharpenForm
@@ -375,18 +310,14 @@ function ProfileView(props: View) {
   );
 }
 
-function Skates({
-  data,
-  self,
-  edit,
-}: Pick<View, "data" | "self"> & { edit: () => void }) {
+function Skates({ data, edit }: Pick<View, "data"> & { edit: () => void }) {
   const { profile, hollows } = data;
   const current = profile.current_hollow;
   const preferred = profile.preferred_hollow;
   return (
     <section className="staff-section staff-skates">
       <div className="preference-heading">
-        <h2>{self ? "My skates" : "Hollow"}</h2>
+        <h2>My skates</h2>
         {profile.registered_at && (
           <Button
             variant={playerHollow(profile) ? "secondary" : "primary"}
@@ -434,7 +365,10 @@ function reservationStatus(r: Profile["reservations"][number]) {
   return undefined;
 }
 
-function Reservations({ data, memberApp }: Pick<View, "data" | "memberApp">) {
+export function Reservations({
+  data,
+  memberApp,
+}: Pick<View, "data" | "memberApp">) {
   const { profile, hollows, timeZone } = data;
   return (
     <section className="staff-section">
@@ -492,7 +426,7 @@ function Reservations({ data, memberApp }: Pick<View, "data" | "memberApp">) {
   );
 }
 
-function History({ data }: Pick<View, "data">) {
+export function History({ data }: Pick<View, "data">) {
   const { profile, hollows, timeZone } = data;
   return (
     <section className="staff-section">

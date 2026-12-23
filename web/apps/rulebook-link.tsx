@@ -33,7 +33,8 @@ let returning: string | undefined;
 export function rulebookTarget(node: HTMLElement | null) {
   if (!node || returning !== location.href) return;
   returning = undefined;
-  if (document.activeElement === document.body) node.focus();
+  // The frame gives an arriving page to its heading; the way back still wins.
+  if (document.activeElement?.matches("body, h1")) node.focus();
 }
 
 /** The private game context belongs to this visit, never the shared link.
@@ -51,7 +52,7 @@ export function RulebookLink({
   const current = useSearch({ strict: false });
   const { gameId } = useParams({ strict: false });
   const previous = gameDestination(current);
-  const origin = team
+  const origin: Search = team
     ? {
         ...(current.origin === "schedule" && {
           origin: "schedule",
@@ -64,6 +65,8 @@ export function RulebookLink({
         ...previous.search,
         person: previous.params?.personId,
       };
+  // The link stands among the game's Details, which the way back opens again.
+  if (!team && current.detail === "details") origin.detail = current.detail;
   const from = {
     guild,
     team,

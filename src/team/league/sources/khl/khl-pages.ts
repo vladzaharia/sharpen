@@ -1,10 +1,15 @@
 import type { LeagueSuspensionRecord, Side } from "../../provider.ts";
+import { decodeEntities, parseLocalClock, parseLocalDate } from "../../util.ts";
+import { pageText } from "../plain.ts";
 import {
-  decodeEntities,
-  htmlText,
-  parseLocalClock,
-  parseLocalDate,
-} from "../../util.ts";
+  cellsOf,
+  elements,
+  findLink,
+  firstElement,
+  leafRows,
+  matchAt,
+  startTags,
+} from "../scan.ts";
 
 /**
  * Pure parsers for the league's game pages and its suspensions page (design 5.2, T26b). No page is fetched here:
@@ -165,19 +170,7 @@ const teamParam = (href: string) => /[?&](?:amp;)?team=(\d+)/i.exec(href)?.[1];
 const seasonParam = (href: string) =>
   /[?&](?:amp;)?season=(\d+)/i.exec(href)?.[1];
 
-/** Rows that hold no row of their own: a nested layout table's outer row is skipped, its inner rows are read. */
-function leafRows(html: string): string[][] {
-  return [...html.matchAll(/<tr\b[^>]*>((?:(?!<tr\b)[\s\S])*?)<\/tr>/gi)].map(
-    (row) =>
-      [...(row[1] as string).matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(
-        (cell) => cell[1] as string,
-      ),
-  );
-}
-
-function tables(html: string): string[] {
-  return [...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map((m) => m[0]);
-}
+const tableRows = (html: string): string[][] => leafRows(html).map(cellsOf);
 
 function gameRefOf(html: string): string | undefined {
   return (
@@ -202,9 +195,7 @@ function readHeader(html: string, page: PageResult): Header {
   const read = (block: string) => {
     const link = TEAM_LINK.exec(block);
     const logo = /teamlogos100\/([^"'?\s>]+)/i.exec(block)?.[1];
-    const name = htmlText(
-      /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(block)?.[1] ?? "",
-    );
+    const name = pageText(firstElement(block, "h1")?.inner ?? "");
     return { ref: link?.[1], season: link?.[2], name, logo };
   };
   const [left, middle, right] = [
@@ -246,7 +237,7 @@ function readHeader(html: string, page: PageResult): Header {
     name: t.name,
     ...(t.logo ? { logoFile: safeDecode(t.logo) } : {}),
   });
-  const scoreText = /<h1\b[^>]*>\s*(\d+)\s*-\s*(\d+)\s*<\/h1>/i.exec(middle);
+  const scoreText = scoreOf(middle);
   const awayScore = scoreText ? Number(scoreText[1]) : null;
   const homeScore = scoreText ? Number(scoreText[2]) : null;
   const swapped = away !== left;
@@ -263,16 +254,32 @@ function readHeader(html: string, page: PageResult): Header {
   };
 }
 
+/** The first heading that is two numbers and a dash. */
+function scoreOf(html: string): RegExpExecArray | null {
+  const score = /\s*(\d+)\s*-\s*(\d+)\s*<\/h1>/iy;
+  for (const heading of startTags(html, "h1")) {
+    const found = matchAt(score, html, heading.end);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** A league image is requested by filename only, never by an arbitrary URL from a page. */
 export function teamLogoFile(html: string) {
-  const raw =
-    /<img\b[^>]*?\bsrc\s*=\s*["'][^"']*?\/teamlogos100\/([^"'?#]+)(?:[?#][^"']*)?["']/i.exec(
-      html,
-    )?.[1];
+  const raw = logoSource(html);
   if (!raw) return;
   const file = safeDecode(decodeEntities(raw)).trim();
   if (file && file.length <= 200 && !file.includes("..") && !/[\\/]/.test(file))
     return file;
+}
+
+/** The filename of the first image served from the league's logo folder. */
+function logoSource(html: string): string | undefined {
+  for (const { tag } of startTags(html, "img"))
+    for (const source of tag.matchAll(/\bsrc\s*=\s*["']([^"']*)["']/gi)) {
+      const file = /\/teamlogos100\/([^?#]+)/i.exec(source[1] as string)?.[1];
+      if (file) return file;
+    }
 }
 
 function safeDecode(text: string): string {
@@ -297,30 +304,49 @@ export function parsePreview(html: string): PreviewPage {
   return page;
 }
 
-function sectionOf(html: string, from: RegExp, to?: RegExp): string {
+/** The page from `from` up to where `to` says the next section starts (-1: to the end). */
+function sectionOf(
+  html: string,
+  from: RegExp,
+  to: (rest: string) => number,
+): string {
   const start = from.exec(html);
   if (!start) return "";
   const rest = html.slice(start.index + start[0].length);
-  const end = to ? to.exec(rest) : null;
-  return end ? rest.slice(0, end.index) : rest;
+  const end = to(rest);
+  return end < 0 ? rest : rest.slice(0, end);
 }
 
-const PERIOD_BAR = /<div\b[^>]*bg-secondary[^>]*>([\s\S]*?)<\/div>/gi;
+function refereesHeading(html: string): number {
+  const title = /\s*Referees\s*<\/h1>/iy;
+  for (const heading of startTags(html, "h1"))
+    if (matchAt(title, html, heading.end)) return heading.index;
+  return -1;
+}
+
+const isPeriodBar = (tag: string) => /bg-secondary/i.test(tag);
 
 /** Cards of one section: every card sits in a `div.row.mb-3`, under the period bar it follows. */
 function cards(section: string): { period: string; card: string }[] {
   const out: { period: string; card: string }[] = [];
-  const bars = [...section.matchAll(PERIOD_BAR)];
+  const bars = [...elements(section, "div", isPeriodBar)];
   bars.forEach((bar, i) => {
-    const start = (bar.index as number) + bar[0].length;
     const end = bars[i + 1]?.index ?? section.length;
-    const chunk = section.slice(start, end);
+    const chunk = section.slice(bar.close, end);
+    const period = pageText(bar.inner);
     for (const card of chunk.split('<div class="row mb-3">').slice(1)) {
-      out.push({ period: htmlText(bar[1] as string), card });
+      out.push({ period, card });
     }
   });
   return out;
 }
+
+/** What the first div with exactly this start tag holds. */
+const divOf = (html: string, tag: string): string =>
+  firstElement(html, "div", (found) => found.toLowerCase() === tag)?.inner ??
+  "";
+
+const CARD_TIME = /(\d{0,16}:{1,2}\d{2})\s*\|\s*(\w+)/;
 
 export function parseSummary(html: string): SummaryPage {
   const page = {
@@ -341,15 +367,13 @@ export function parseSummary(html: string): SummaryPage {
   if (header.score) page.score = header.score;
   const sideOf = new Map(header.teams.map((t) => [t.leagueTeamRef, t.side]));
 
-  const scoring = sectionOf(
-    html,
-    />\s*SCORING SUMMARY\s*<\/h1>/i,
-    />\s*PENALTY SUMMARY\s*<\/h1>/i,
+  const scoring = sectionOf(html, />\s*SCORING SUMMARY\s*<\/h1>/i, (rest) =>
+    rest.search(/>\s*PENALTY SUMMARY\s*<\/h1>/i),
   );
   for (const { period: bar, card } of cards(scoring)) {
     const teamRef = TEAM_LINK.exec(card)?.[1];
     const side = teamRef ? sideOf.get(teamRef) : undefined;
-    const when = /(\d*:{1,2}\d{2})\s*\|\s*(\w+)/.exec(htmlText(card));
+    const when = CARD_TIME.exec(pageText(card));
     if (!teamRef || !side || !when) {
       problem(page, `goal ${page.goals.length + 1}: team or time not read`);
       continue;
@@ -363,14 +387,13 @@ export function parseSummary(html: string): SummaryPage {
     const period = normalizePeriod(when[2] as string) || normalizePeriod(bar);
     if (!period)
       problem(page, `goal ${page.goals.length + 1}: period not read`);
-    const scorer = /<a\b[^>]*href="([^"]*\/player\/(\d+)\/[^"]*)"/i.exec(card);
-    const assistBlock =
-      /<div class="mt-0">([\s\S]*?)<\/div>/i.exec(card)?.[1] ?? "";
+    const scorer = findLink(card, /\/player\/(\d+)\//i)?.match[1];
+    const assistBlock = divOf(card, '<div class="mt-0">');
     const assistRefs = [...assistBlock.matchAll(/\/player\/(\d+)\//gi)].map(
       (m) => m[1] as string,
     );
     if (!scorer) problem(page, `goal ${page.goals.length + 1}: no scorer link`);
-    const badge = /class="badge[^"]*"[^>]*>\s*(PPG|SHG|ENG)\s*</i
+    const badge = /class="badge[^"]*"[^<>]{0,500}>\s*(PPG|SHG|ENG)\s*</i
       .exec(card)?.[1]
       ?.toUpperCase();
     page.goals.push({
@@ -379,7 +402,7 @@ export function parseSummary(html: string): SummaryPage {
       leagueTeamRef: teamRef,
       period,
       clock: clock ?? "",
-      ...(scorer ? { scorerRef: scorer[2] as string } : {}),
+      ...(scorer ? { scorerRef: scorer } : {}),
       assistRefs,
       ...(badge ? { strength: badge.slice(0, 2) as "PP" | "SH" | "EN" } : {}),
     });
@@ -388,22 +411,25 @@ export function parseSummary(html: string): SummaryPage {
   const penalties = sectionOf(
     html,
     />\s*PENALTY SUMMARY\s*<\/h1>/i,
-    /<h1\b[^>]*>\s*Referees\s*<\/h1>/i,
+    refereesHeading,
   );
   for (const { period: bar, card } of cards(penalties)) {
     const teamRef = TEAM_LINK.exec(card)?.[1];
     const side = teamRef ? sideOf.get(teamRef) : undefined;
-    const when = /(\d*:{1,2}\d{2})\s*\|\s*(\w+)/.exec(htmlText(card));
+    const when = CARD_TIME.exec(pageText(card));
     // The card prints the player and the infraction twice for two screen sizes: only the first copy is read.
-    const first = /<div class="col_1">([\s\S]*?)<\/div>/i.exec(card)?.[1] ?? "";
+    const first = divOf(card, '<div class="col_1">');
     const link = /\/player\/(\d+)\//i.exec(first);
-    const infraction = htmlText(
-      /<span\b[^>]*border-left[^>]*>([\s\S]*?)<\/span>/i.exec(first)?.[1] ?? "",
+    const marked = firstElement(first, "span", (tag) =>
+      /border-left/i.test(tag),
     );
-    const label = htmlText(
-      first.replace(/<span\b[^>]*border-left[\s\S]*?<\/span>/i, ""),
+    const infraction = pageText(marked?.inner ?? "");
+    const label = pageText(
+      marked ? first.slice(0, marked.index) + first.slice(marked.close) : first,
     );
-    const minutes = /badge[^>]*>\s*(\d+:\d{2})\s*</i.exec(card)?.[1];
+    const minutes = /badge[^<>]{0,500}>\s*(\d{1,16}:\d{2})\s*</i.exec(
+      card,
+    )?.[1];
     const n = page.penalties.length + 1;
     if (!teamRef || !side || !when || !infraction) {
       problem(page, `penalty ${n}: team, time or infraction not read`);
@@ -427,6 +453,22 @@ export function parseSummary(html: string): SummaryPage {
     });
   }
   return page;
+}
+
+/** The values of "Date: … Time: … Division: … Arena: …" in one collapsed line, when all four are there. */
+function gameInfo(line: string): string[] | null {
+  let at = line.indexOf("Date:");
+  if (at < 0) return null;
+  at += "Date:".length;
+  const values: string[] = [];
+  for (const label of [" Time:", " Division:", " Arena:"]) {
+    const next = line.indexOf(label, at);
+    if (next < 0) return null;
+    values.push(line.slice(at, next).trim());
+    at = next + label.length;
+  }
+  values.push(line.slice(at).trim());
+  return values.every(Boolean) ? values : null;
 }
 
 export function parseScoresheet(html: string): ScoresheetPage {
@@ -455,8 +497,8 @@ export function parseScoresheet(html: string): ScoresheetPage {
   let wantName = false;
   const lines: ScoresheetPage["goalies"] = [];
   const totals: { home?: number; away?: number } = {};
-  for (const cells of leafRows(html)) {
-    const text = cells.map(htmlText);
+  for (const cells of tableRows(html)) {
+    const text = cells.map(pageText);
     const head = text[0] ?? "";
     if (text.length === 1) {
       const m =
@@ -481,17 +523,15 @@ export function parseScoresheet(html: string): ScoresheetPage {
         page.teams.push({ side, name: head });
         wantName = false;
       } else {
-        const info =
-          /Date:\s*(.+?)\s+Time:\s*(.+?)\s+Division:\s*(.+?)\s+Arena:\s*(.+)$/.exec(
-            head,
-          );
+        const info = gameInfo(head);
         if (info) {
-          const date = parseLocalDate(info[1] as string);
-          const time = parseLocalClock(info[2] as string);
+          const [day, clock, division, arena] = info;
+          const date = parseLocalDate(day as string);
+          const time = parseLocalClock(clock as string);
           if (date) page.localDate = date;
           if (time) page.localTime = time;
-          page.division = info[3] as string;
-          page.arena = info[4] as string;
+          page.division = division as string;
+          page.arena = arena as string;
         }
       }
       continue;
@@ -633,6 +673,40 @@ export function repeatedGoalieTotals(
   );
 }
 
+/** Each table headed "<team> Players" or "<team> Goalies". */
+function statSections(
+  html: string,
+): { name: string; kind: "players" | "goalies"; table: string }[] {
+  const afterHeading = /<\/h1>\s*(?=<table\b)/iy;
+  const tableClose = /<\/table>/gi;
+  const found: ReturnType<typeof statSections> = [];
+  let consumed = 0;
+  for (const heading of startTags(html, "h1")) {
+    if (heading.index < consumed) continue;
+    const textEnd = html.indexOf("<", heading.end);
+    if (textEnd < 0) break;
+    const close = matchAt(afterHeading, html, textEnd);
+    if (!close) continue;
+    const text = html.slice(heading.end, textEnd).trimEnd();
+    const kind = /(?:Players|Goalies)$/i.exec(text)?.[0];
+    if (!kind) continue;
+    const name = text.slice(0, -kind.length);
+    if (!/\s$/.test(name)) continue;
+    const table = textEnd + close[0].length;
+    const tagEnd = html.indexOf(">", table);
+    if (tagEnd < 0) break;
+    tableClose.lastIndex = tagEnd + 1;
+    if (!tableClose.exec(html)) break;
+    consumed = tableClose.lastIndex;
+    found.push({
+      name: name.trimEnd(),
+      kind: kind.toLowerCase() as "players" | "goalies",
+      table: html.slice(table, consumed),
+    });
+  }
+  return found;
+}
+
 /** The player and goalie tables list team refs. The summary supplies their home and away sides. */
 export function parseTeamStats(
   html: string,
@@ -644,11 +718,7 @@ export function parseTeamStats(
     players: [],
     goalies: [],
   } as TeamStatsPage;
-  const sections = [
-    ...html.matchAll(
-      /<h1\b[^>]*>([^<]*?)\s+(Players|Goalies)\s*<\/h1>\s*(<table\b[\s\S]*?<\/table>)/gi,
-    ),
-  ];
+  const sections = statSections(html);
   if (sections.length === 0) {
     problem(page, "team-stats: no player or goalie table");
     return page;
@@ -656,25 +726,24 @@ export function parseTeamStats(
   const sideOf = (ref: string): Side | null =>
     ref === sides.home ? "home" : ref === sides.away ? "away" : null;
   for (const section of sections) {
-    const name = htmlText(section[1] as string);
-    const goalies = (section[2] as string).toLowerCase() === "goalies";
+    const name = pageText(section.name);
+    const goalies = section.kind === "goalies";
     let ref: string | undefined;
-    for (const cells of leafRows(section[3] as string)) {
-      const link = /<a\b[^>]*href="([^"]*\/player\/(\d+)\/[^"]*)"/i.exec(
-        cells[1] ?? "",
-      );
+    for (const cells of tableRows(section.table)) {
+      const link = findLink(cells[1] ?? "", /\/player\/(\d+)\//i);
       if (!link) continue;
-      const text = cells.map(htmlText);
-      const lineRef = teamParam(link[1] as string);
+      const text = cells.map(pageText);
+      const playerRef = link.match[1] as string;
+      const lineRef = teamParam(link.href);
       if (!lineRef) {
-        problem(page, `team-stats: player ${link[2]} link has no team`);
+        problem(page, `team-stats: player ${playerRef} link has no team`);
         continue;
       }
       ref ??= lineRef;
       if (lineRef !== ref) {
         problem(
           page,
-          `team-stats: player ${link[2]} is on team ${lineRef}, not ${ref}`,
+          `team-stats: player ${playerRef} is on team ${lineRef}, not ${ref}`,
         );
         continue;
       }
@@ -682,7 +751,7 @@ export function parseTeamStats(
       const base = {
         leagueTeamRef: ref,
         side: sideOf(ref),
-        playerRef: link[2] as string,
+        playerRef,
         name: text[1] as string,
         number: text[0] as string,
       };
@@ -694,7 +763,7 @@ export function parseTeamStats(
           sv == null ||
           !/^\d+:\d{2}$/.test(text[6] ?? "")
         ) {
-          problem(page, `team-stats: goalie ${link[2]} line not read`);
+          problem(page, `team-stats: goalie ${playerRef} line not read`);
           continue;
         }
         page.goalies.push({
@@ -707,7 +776,7 @@ export function parseTeamStats(
       } else {
         const [g, a, p, pim] = nums;
         if (g == null || a == null || p == null || pim == null) {
-          problem(page, `team-stats: player ${link[2]} line not read`);
+          problem(page, `team-stats: player ${playerRef} line not read`);
           continue;
         }
         page.players.push({ ...base, goals: g, assists: a, points: p, pim });
@@ -723,34 +792,45 @@ export function parseTeamStats(
   return page;
 }
 
+const hasHeader = (table: string, title: RegExp) => {
+  for (const header of startTags(table, "th"))
+    if (matchAt(title, table, header.end)) return true;
+  return false;
+};
+
+function suspensionTable(html: string): string | undefined {
+  for (const found of elements(html, "table")) {
+    const table = html.slice(found.index, found.close);
+    if (
+      hasHeader(table, /\s*Details\s*<\/th>/iy) &&
+      hasHeader(table, /\s*Games\s*<\/th>/iy)
+    )
+      return table;
+  }
+}
+
 /** `/suspensions`: the table with Date, Player, Team, Division, Games and Details columns; a second copy of it (a small-screen one) is ignored. The suspension id is the `/suspension-details/<id>` link. */
 export function parseSuspensions(html: string): SuspensionsPage {
   const page = { ...result(), suspensions: [] } as SuspensionsPage;
-  const table = tables(html).find(
-    (t) =>
-      /<th\b[^>]*>\s*Details\s*<\/th>/i.test(t) &&
-      /<th\b[^>]*>\s*Games\s*<\/th>/i.test(t),
-  );
+  const table = suspensionTable(html);
   if (!table) {
     problem(page, "suspensions: no table");
     return page;
   }
   const seen = new Set<string>();
-  for (const cells of leafRows(table)) {
+  for (const cells of tableRows(table)) {
     if (cells.length < 6) continue;
     const id = /\/suspension-details\/(\d+)/i.exec(cells[5] as string)?.[1];
-    const player = /<a\b[^>]*href="([^"]*\/player\/(\d+)\/[^"]*)"/i.exec(
-      cells[1] as string,
-    );
+    const player = findLink(cells[1] as string, /\/player\/(\d+)\//i);
     const team = TEAM_LINK.exec(cells[2] as string);
-    const date = parseLocalDate(htmlText(cells[0] as string));
-    const games = count(htmlText(cells[4] as string));
+    const date = parseLocalDate(pageText(cells[0] as string));
+    const games = count(pageText(cells[4] as string));
     if (!id || !player || !date || games === null) {
       problem(page, `suspensions: row ${id ?? "without id"} not read`);
       continue;
     }
-    const teamRef = team?.[1] ?? teamParam(player[1] as string);
-    const seasonRef = team?.[2] ?? seasonParam(player[1] as string);
+    const teamRef = team?.[1] ?? teamParam(player.href);
+    const seasonRef = team?.[2] ?? seasonParam(player.href);
     if (!teamRef || !seasonRef) {
       problem(page, `suspensions: row ${id} has no team or season`);
       continue;
@@ -762,11 +842,11 @@ export function parseSuspensions(html: string): SuspensionsPage {
     seen.add(id);
     page.suspensions.push({
       leagueKey: id,
-      playerRef: player[2] as string,
+      playerRef: player.match[1] as string,
       leagueTeamRef: teamRef,
       seasonRef,
       onDate: date,
-      division: htmlText(cells[3] as string),
+      division: pageText(cells[3] as string),
       games,
     });
   }

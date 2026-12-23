@@ -216,7 +216,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     holdImage = undefined;
     await dialog.getByText(imageFailure).waitFor();
     imageFailure = undefined;
-    await by("button", "Retry", dialog).click();
+    await by("button", "Try again", dialog).click();
     await image.waitFor();
     await by("combobox", "Height", dialog).selectOption("1.5");
     await by("spinbutton", "Copies", dialog).fill("2");
@@ -278,8 +278,8 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     holdDetails.resolve();
     holdDetails = undefined;
     await image.waitFor();
-    // Back during a fresh print read retires its sheet. A late response must
-    // not open the print dialog after the operator has chosen another code.
+    // Back cannot leave a label whose print is being read, so the print that
+    // arrives is for the code still on the screen.
     holdImage = Promise.withResolvers();
     const started = page.waitForRequest(
       (request) => new URL(request.url()).pathname === "/api/profile-label",
@@ -287,9 +287,17 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await print.click();
     await started;
     await page.goBack();
-    await player.waitFor();
+    await dialog.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("code"), codes[0]);
     holdImage.resolve();
     holdImage = undefined;
+    await page.waitForFunction(() => window.printed.length === 3);
+    await page
+      .locator(".print-sheet img")
+      .first()
+      .waitFor({ state: "detached" });
+    await page.goBack();
+    await player.waitFor();
     await by("button", "Clear filters").click();
     await spare.click();
     const unassigned = by("dialog", `Label ${codes[1]}`);
@@ -307,7 +315,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(writes.at(-1).expectedProfileId, person.discord_id);
     assert.equal(writes.at(-1).profileId, null);
     assert.equal(writes.at(-1).code, codes[1]);
-    assert.equal(await page.evaluate(() => window.printed.length), 2);
+    assert.equal(await page.evaluate(() => window.printed.length), 3);
     await page.goBack();
     await player.click();
     await image.waitFor();
@@ -334,11 +342,16 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(new URL(page.url()).searchParams.has("id"), false);
     assert.equal(new URL(page.url()).searchParams.has("code"), false);
 
-    // A pending filter belongs to the list, never to a menu at the same URL.
+    // A pending filter belongs to the list and outlasts whatever opens over it.
     await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
-    for (const [path, trigger, name] of [
-      [url("labels"), by("button", "More"), "More"],
-      [url("labels"), by("link", "Grind, Switch apps"), "Switch apps"],
+    for (const [path, trigger, name, role = "dialog"] of [
+      [url("labels"), by("button", "Everything"), "Everything", "navigation"],
+      [
+        url("labels"),
+        page.getByRole("button", { name: /^My account/ }),
+        "My account",
+      ],
+      [url("labels"), by("button", "Grind, switch app"), "Switch apps"],
       [
         publicUrl(`/labels?guild=${guild}`, origin),
         by("button", "Sharpening"),
@@ -349,12 +362,12 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       const unassignedCode = page.getByText(codes[1], { exact: true });
       await unassignedCode.waitFor();
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
-      const menu = by("dialog", name);
+      const menu = by(role, name);
       try {
         await find.fill("Sam");
         await trigger.click();
         await menu.waitFor();
-        if (name === "More") {
+        if (name === "My account") {
           const posts = by("link", "Session posts", menu);
           assert.equal(
             new URL(await posts.getAttribute("href"), page.url()).href,
@@ -368,14 +381,16 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
           );
         }
         await page.clock.runFor(300);
-        assert.equal(new URL(page.url()).searchParams.has("q"), false);
+        // The list may take its filter meanwhile; what opened over it stays.
         assert.ok(await menu.isVisible());
       } finally {
         await page.clock.resume();
       }
       await page.goBack();
       await menu.waitFor({ state: "hidden" });
+      // One Back shut it: the list is still here, with its filter.
       await page.waitForURL((target) => target.searchParams.get("q") === "Sam");
+      assert.ok(new URL(page.url()).pathname.endsWith("/labels"));
       await page.getByText(codes[0], { exact: true }).waitFor();
       assert.equal(await unassignedCode.count(), 0);
     }

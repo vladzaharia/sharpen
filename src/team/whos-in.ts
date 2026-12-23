@@ -16,7 +16,7 @@ type Sql = Pick<SqlStorage, "exec">;
 const NO_RANKS = { captainRoleId: "", alternateRoleId: "" };
 
 export type Person = { name: string; number: string };
-const NAMED_PEOPLE = `SELECT people.id, people.number,
+export const NAMED_PEOPLE = `SELECT people.id, people.number,
   COALESCE(NULLIF(people.name, ''), NULLIF(members.name, ''), 'Player') AS name
   FROM people LEFT JOIN profiles ON profiles.person_id = people.id
   LEFT JOIN members ON members.id = profiles.discord_id`;

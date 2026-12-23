@@ -74,7 +74,10 @@ export function GameDetailsLink({
     )
       return;
     returning = undefined;
-    if (document.activeElement === document.body) link.current?.focus();
+    // The frame gives an arriving page's heading the focus before its rows are read.
+    const held = document.activeElement;
+    if (held === document.body || held?.id === "shell-heading")
+      link.current?.focus();
   }, [origin, personId, gameId, guild, venue]);
   return (
     <Link

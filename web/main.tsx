@@ -1,12 +1,19 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
+import { RouterProvider, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { nativeClient } from "../src/core/native-client";
+import { entryApp } from "../src/core/sweater";
+import { internalPath } from "../src/hosts";
+import { feel } from "./apps/device/feel";
 import { AppPending } from "./apps/shell";
+import { askAhead } from "./ask-ahead";
 import { clockFeature } from "./brand/clock-feature";
+import { registerWorker } from "./offline/register";
 import { queryClient } from "./query-client";
 import { router } from "./router";
+import { guardEdge } from "./shell/edge";
+import { onLayer } from "./shell/layers";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
@@ -18,7 +25,11 @@ function revealEditingField(field: Element) {
     field.scrollIntoView({ block: "center", inline: "nearest" });
     return;
   }
-  const layer = field.closest<HTMLElement>(".modal, .sheet");
+  const panel = field.closest<HTMLElement>(".modal, .sheet");
+  // The body scrolls under its head, or the whole panel where that is too little.
+  const layer = panel?.hasAttribute("data-unpinned")
+    ? panel
+    : (panel?.querySelector<HTMLElement>(":scope > .layer-body") ?? panel);
   if (!layer?.clientHeight) return;
   const box = field.getBoundingClientRect();
   const bounds = layer.getBoundingClientRect();
@@ -31,7 +42,11 @@ function revealEditingField(field: Element) {
   const remaining = layer.scrollHeight - layer.clientHeight - layer.scrollTop;
   if (remaining <= offset + 1) layer.scrollTop = layer.scrollHeight;
   else if (offset < 0 || box.bottom > bottom) layer.scrollTop += offset;
-  // WebKit can keep the old internal offset when a draft loses a row.
+  showLastLine(field);
+}
+
+/** WebKit can keep the old internal offset when a draft loses a row. */
+function showLastLine(field: HTMLTextAreaElement) {
   if (field.selectionStart === field.value.length)
     field.scrollTop = field.scrollHeight;
 }
@@ -42,10 +57,32 @@ function followDraft({ target }: FocusEvent) {
   if (!(target instanceof HTMLTextAreaElement)) return;
   const viewport = target.closest(".modal-viewport, .sheet-viewport");
   if (!viewport) return;
-  const observer = new ResizeObserver(() => revealEditingField(target));
+  // WebKit can report the offset from before a resize once more after it.
+  // That is not the person scrolling, so the last line comes back.
+  let held = false;
+  const left = new AbortController();
+  const { signal } = left;
+  const observer = new ResizeObserver(() => {
+    revealEditingField(target);
+    held = true;
+  });
+  target.addEventListener("scroll", () => held && showLastLine(target), {
+    signal,
+  });
+  for (const move of ["pointerdown", "wheel", "keydown", "beforeinput"])
+    target.addEventListener(
+      move,
+      () => {
+        held = false;
+      },
+      { passive: true, signal },
+    );
   observer.observe(viewport);
+  const body = target.closest(".layer-body");
+  if (body) observer.observe(body);
   observer.observe(target, { box: "border-box" });
-  target.addEventListener("blur", () => observer.disconnect(), { once: true });
+  signal.addEventListener("abort", () => observer.disconnect());
+  target.addEventListener("blur", () => left.abort(), { once: true });
 }
 
 /** Measure Dynamic Type independently of rem so updating the root never
@@ -90,6 +127,19 @@ const PlatformApp = lazy(async () => ({
 const platform =
   location.pathname === "/platform" ||
   location.pathname.startsWith("/platform/");
+/** The router draws nothing until it has its first matches, which would blank the frame the page
+ * arrived with. */
+function Standing() {
+  const none = useRouterState({
+    router,
+    select: (state) => state.matches.length === 0,
+  });
+  const url = new URL(location.href);
+  const app = entryApp(internalPath(url) + url.search);
+  if (!none) return null;
+  return app ? <AppPending app={app} /> : <Pending page />;
+}
+
 const root = document.getElementById("root");
 if (root) {
   // One stroke for this document, independent of navigation and score updates.
@@ -110,8 +160,10 @@ if (root) {
     'link[rel="stylesheet"]:not([data-precedence])',
   ))
     sheet.dataset.precedence = "foundation";
+  guardEdge();
+  askAhead(queryClient, new URL(location.href));
   createRoot(root).render(
-    <ComponentProvider>
+    <ComponentProvider onLayer={onLayer} onFeel={feel}>
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
           <Suspense
@@ -124,11 +176,15 @@ if (root) {
             ) : platform ? (
               <PlatformApp />
             ) : (
-              <RouterProvider router={router} />
+              <>
+                <Standing />
+                <RouterProvider router={router} />
+              </>
             )}
           </Suspense>
         </ErrorBoundary>
       </QueryClientProvider>
     </ComponentProvider>,
   );
+  registerWorker(() => queryClient.isFetching());
 }

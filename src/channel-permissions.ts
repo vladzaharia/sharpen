@@ -196,6 +196,43 @@ export async function validateSlotChannel(
 }
 
 /**
+ * The one check of a channel chosen for a post by someone who does not manage the server: they
+ * can see it and write in it themselves. A caller that already read the channel passes it in.
+ * A refusal reads `CHANNEL_MEMBER_REFUSED`.
+ */
+export async function memberMayPost(
+  token: string,
+  guildId: string,
+  actor: Pick<Actor, "id" | "roles">,
+  channelId: string,
+  known?: Pick<ChannelInfo, "guild_id" | "permission_overwrites"> | null,
+): Promise<boolean> {
+  const get = <T>(path: string) =>
+    discordRequest<T>("GET", path, undefined, token);
+  try {
+    const channel = known ?? (await get<ChannelInfo>(`/channels/${channelId}`));
+    if (channel?.guild_id !== guildId) return false;
+    const roles = await get<GuildRole[]>(`/guilds/${guildId}/roles`);
+    return hasPostPermissions(
+      channelPermissions(
+        guildId,
+        actor.id,
+        actor.roles,
+        roles ?? [],
+        channel.permission_overwrites ?? [],
+      ),
+    );
+  } catch (error) {
+    if (
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return false;
+    throw error;
+  }
+}
+
+/**
  * The one check of roles chosen for role slots: each is a role of this server that members can
  * hold (not @everyone, not a bot's managed role). A refusal reads `SLOT_ROLE_REFUSED`.
  */

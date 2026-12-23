@@ -5,11 +5,13 @@ import { LINK_COOKIE } from "../src/accounts/link";
 import { addEmail } from "../src/accounts/self-routes";
 import { HANDOFF_PATH } from "../src/auth";
 import { EMAIL_ALREADY, EMAIL_TAKEN, LINK_EXPIRED } from "../src/copy";
+import { linkEmailTitle } from "../src/copy.ts";
 import type { Env } from "../src/env";
 import { fakeDiscord } from "./fakes/discord";
 import { fakeMail } from "./fakes/mail";
 import { guildId } from "./helpers";
 import { expectNoSecrets } from "./logs";
+import { expectMoved, moveOf } from "./moved";
 import { outbound } from "./setup";
 
 const origin = "https://auth.sharpen.here";
@@ -146,10 +148,7 @@ async function reachConfirm(address: string) {
     fields: { token: asked.token },
   });
   asked.jar.take(attach);
-  const { finish } = await discord(
-    asked.jar,
-    attach.headers.get("Location") ?? "",
-  );
+  const { finish } = await discord(asked.jar, expectMoved(attach));
   const confirm = await fetchAuth("/auth/link", asked.jar);
   const html = await confirm.text();
   return { ...asked, attach, finish, confirm, confirmHtml: html, mail };
@@ -188,17 +187,12 @@ describe("attaching an unknown email after Discord", () => {
       method: "POST",
       fields: { token: asked.token },
     });
-    expect(attach.status).toBe(303);
-    expect(attach.headers.get("Location")).toMatch(
-      /^\/auth\/discord\?interactive=1&next=/,
-    );
+    const onward = expectMoved(attach);
+    expect(onward).toMatch(/^\/auth\/discord\?interactive=1&next=/);
     expect(attach.headers.getSetCookie().join("\n")).toContain(LINK_COOKIE);
     asked.jar.take(attach);
 
-    const { finish, discordId } = await discord(
-      asked.jar,
-      attach.headers.get("Location") ?? "",
-    );
+    const { finish, discordId } = await discord(asked.jar, onward);
     expect(finish.status).toBe(302);
     expect(finish.headers.get("Location")).toBe("/auth/link");
     expect(finish.headers.getSetCookie().join("\n")).not.toContain(
@@ -217,7 +211,7 @@ describe("attaching an unknown email after Discord", () => {
     const confirm = await fetchAuth("/auth/link", asked.jar);
     const html = await confirm.text();
     expect(confirm.status).toBe(200);
-    expect(html).toContain(`Link ${address} to skater?`);
+    expect(html).toContain(linkEmailTitle(address, "skater"));
     expect(confirm.headers.get("Cache-Control")).toContain("no-store");
     const csrf = hidden(html, "csrf");
     expect(csrf).not.toBe("");
@@ -233,8 +227,7 @@ describe("attaching an unknown email after Discord", () => {
     expect((await userOf(accountId))?.email).not.toBe(address);
 
     const linked = await choose(asked.jar, { choice: "link", csrf });
-    expect(linked?.status).toBe(303);
-    expect(linked?.headers.get("Location")).toBe(HANDOFF_PATH);
+    expect(linked && expectMoved(linked)).toBe(HANDOFF_PATH);
     expect(linked?.headers.getSetCookie().join("\n")).toMatch(
       new RegExp(`${LINK_COOKIE}=;[^\\n]*Max-Age=0`),
     );
@@ -250,6 +243,7 @@ describe("attaching an unknown email after Discord", () => {
 
     const replay = await choose(asked.jar, { choice: "link", csrf });
     expect(replay?.status).not.toBe(303);
+    expect(replay && moveOf(replay)).toBe("");
     expect(await events(accountId)).toBe(1);
     expectNoSecrets(address, asked.token, csrf);
   });
@@ -265,13 +259,13 @@ describe("attaching an unknown email after Discord", () => {
       )?.id ?? "";
     const csrf = hidden(reached.confirmHtml, "csrf");
     const cancelled = await choose(reached.jar, { choice: "cancel", csrf });
-    expect(cancelled?.status).toBe(303);
-    expect(cancelled?.headers.get("Location")).toBe(HANDOFF_PATH);
+    expect(cancelled && expectMoved(cancelled)).toBe(HANDOFF_PATH);
     expect(reached.jar.has(LINK_COOKIE)).toBe(false);
     expect((await userOf(accountId))?.email).not.toBe(address);
     expect(await events(accountId)).toBe(0);
     const after = await choose(reached.jar, { choice: "link", csrf });
     expect(after?.status).not.toBe(303);
+    expect(after && moveOf(after)).toBe("");
     expect((await userOf(accountId))?.email).not.toBe(address);
   });
 
@@ -350,6 +344,7 @@ describe("attaching an unknown email after Discord", () => {
     expect((await userOf(accountId))?.email).toBe("holder@example.com");
     const post = await choose(holder, { choice: "link", csrf: "x" });
     expect(post?.status).not.toBe(303);
+    expect(post && moveOf(post)).toBe("");
     expect(
       (
         await env.ACCOUNTS.prepare(

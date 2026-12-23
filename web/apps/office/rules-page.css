@@ -1,0 +1,193 @@
+@layer screens {
+  .office-rules-page {
+    container: office-rules / inline-size;
+  }
+  .office-rules-page .empty {
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  /* The pane stands beside the list, not over it. */
+  @media (min-width: 68.75em) {
+    .office-rules-page:is([data-wing="over"] *),
+    .office-rules-page__do:is([data-wing="over"] *) {
+      margin-inline-end: calc(var(--wing) + var(--lean));
+    }
+    /* Clear of the bell and the number. */
+    .office-rules-page__do:is([data-wing="none"] *) {
+      margin-inline-end: 112px;
+    }
+  }
+  .office-rules-page__do {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .office-rules-page__version {
+    max-inline-size: 13rem;
+  }
+  .office-rules-page__version > span:not(.sr-only) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .office-rules-page__note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-block-size: 48px;
+    margin-block-end: 12px;
+    padding: 6px 8px 6px 14px;
+    border-inline-start: 3px solid var(--accent);
+    background: var(--surface);
+  }
+  .office-rules-page__note[data-tone="warning"] {
+    border-inline-start-color: var(--warning);
+  }
+  .office-rules-page__note > svg {
+    flex: none;
+    color: var(--warning);
+  }
+  .office-rules-page__note > span {
+    color: var(--muted);
+  }
+  .office-rules-page__note > :is(a, button) {
+    margin-inline-start: auto;
+  }
+
+  @media (max-width: 47.99em) {
+    .office-rules-page__count {
+      display: none;
+    }
+    .office-rules-page .ui-toolbar > * {
+      margin-inline-start: 0;
+    }
+    /* Books, "Changed" and the topic do not fit one row: the books take one. */
+    .office-rules-page__books:has(~ button ~ button) {
+      flex-basis: 100%;
+    }
+    .office-rules-page__do {
+      gap: 6px;
+    }
+    .office-rules-page__do > button {
+      padding-inline: 12px;
+    }
+  }
+
+  .office-rules-page__books:has(input) {
+    flex: 0 1 auto;
+  }
+  .office-rules-page__topic {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .office-rules-page__table table {
+    table-layout: fixed;
+  }
+  .office-rules-page__table :is(th, td):nth-child(1) {
+    inline-size: 27%;
+  }
+  .office-rules-page__table :is(th, td):nth-child(3) {
+    inline-size: 11rem;
+  }
+  .office-rules-page__table :is(th, td):nth-child(4) {
+    inline-size: 6.4rem;
+  }
+  .office-rules-page__table tbody :is(th, td) {
+    padding-block: 12px;
+  }
+  .office-rules-page__table tbody th small {
+    display: none;
+  }
+  .office-rules-page__table tbody th em {
+    margin-inline-start: 8px;
+    color: var(--warning);
+    font: 600 var(--t-small) / 1.2 var(--body, inherit);
+  }
+  .office-rules-page__table tbody td:nth-child(2) > span {
+    display: -webkit-box;
+    overflow: hidden;
+    max-inline-size: 72ch;
+    color: var(--muted);
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .office-rules-page mark {
+    background: none;
+    color: var(--accent);
+  }
+  @container office-rules (inline-size <= 820px) {
+    .office-rules-page__table :is(th, td):nth-child(2) {
+      display: none;
+    }
+    .office-rules-page__table :is(th, td):nth-child(1) {
+      inline-size: auto;
+    }
+  }
+  @container office-rules (inline-size <= 620px) {
+    .office-rules-page__table :is(th, td):nth-child(3) {
+      display: none;
+    }
+    .office-rules-page__table tbody th small {
+      display: block;
+    }
+  }
+
+  .office-rules-page__versions,
+  .office-rules-page__changes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-rules-page__versions li + li,
+  .office-rules-page__changes li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-rules-page__versions button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 56px;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .office-rules-page__versions button:hover b {
+    text-decoration: underline;
+  }
+  .office-rules-page__versions [aria-current] {
+    color: var(--accent);
+  }
+  .office-rules-page__versions b {
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .office-rules-page__versions small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-rules-page__changes li {
+    display: grid;
+    gap: 2px;
+    padding-block: 9px;
+    overflow-wrap: anywhere;
+  }
+  .office-rules-page__changes s {
+    color: var(--muted);
+  }
+}

@@ -1,0 +1,125 @@
+/* Front Office: the league page, its team sheet and its rink schedule. */
+@layer screens {
+  .office-league {
+    min-inline-size: 0;
+  }
+  .office-league > h2 {
+    margin: 0 0 10px;
+    font-family: var(--heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-stretch: 88%;
+    line-height: 1.2;
+  }
+  .office-league__rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .office-league__rows > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-block-size: 62px;
+    padding-block: 9px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-league__rows > li:first-child {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-league__sign {
+    display: grid;
+    place-items: center;
+    inline-size: 28px;
+    color: var(--muted);
+  }
+  .office-league__who {
+    display: grid;
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-league__who b {
+    font-weight: 650;
+  }
+  .office-league__who small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .office-league__who small.office-league__bad {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .office-league__found {
+    padding-inline-start: 14px;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .office-league__off {
+    padding: 10px 12px;
+    background: var(--surface);
+    box-shadow: inset 3px 0 0 var(--warning);
+  }
+  .office-league__off > svg {
+    color: var(--warning);
+  }
+  .office-league__tells,
+  .office-league__linked {
+    display: flex;
+    gap: 10px;
+    margin: 0 0 10px;
+    font-weight: 600;
+  }
+  .office-league__tells > svg,
+  .office-league__linked > svg {
+    flex: none;
+  }
+  .office-league__linked {
+    align-items: center;
+    margin: 8px 0 0;
+    overflow-wrap: anywhere;
+  }
+  .office-league__note {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .office-league__with {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 8px;
+  }
+  .office-league__with > :first-child {
+    flex: 1 1 12rem;
+  }
+  /* Beside the input rather than the field, which grows by what it says under it. */
+  .office-league__with > button {
+    margin-block-start: calc(1lh + 6px);
+  }
+  .office-league__form {
+    container: league-form / inline-size;
+  }
+  /* Too narrow for the two side by side, as with large text: the button goes under. */
+  @container league-form (inline-size < 20em) {
+    .office-league__with > :first-child {
+      flex-basis: 100%;
+    }
+    .office-league__with > button {
+      margin-block-start: 0;
+    }
+  }
+  .office-league__rink {
+    margin-block-start: 28px;
+  }
+  .office-league__choices .ui-choice {
+    min-block-size: 62px;
+  }
+  .office-league__comes li {
+    flex-wrap: nowrap;
+    min-block-size: 44px;
+  }
+  .office-league__comes li[data-comes] > svg {
+    color: var(--accent);
+  }
+}

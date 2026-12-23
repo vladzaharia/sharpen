@@ -16,6 +16,7 @@ from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_bloc
 from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.signin import sign_in
 from reviewer.contract import Record, integer
+from vision.confine import CODECS, confined
 from vision.media import MAX_BYTES, MAX_PIXELS, Source, VisionError, media_env, probe
 
 from .contract import JobError, require
@@ -30,6 +31,8 @@ _LOCAL = [
     "0",
     "-use_absolute_path",
     "0",
+    "-codec_whitelist",
+    CODECS,
 ]
 _LIMITS = [
     "-max_alloc",
@@ -79,7 +82,7 @@ class Usage:
 def _local(args: list[str], timeout: int) -> bytes:
     try:
         return subprocess.run(
-            args,
+            confined(args),
             env=media_env(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -272,9 +275,11 @@ def _encode_cut(
     # including a newly encoded tail. The muxer still uses the original clock.
     steady = _steady(pts, stop, source.frame_ticks)
     encoder_tick = source.time_base * (source.frame_ticks if steady else 1)
+    # setpts clears frame durations in FFmpeg 7, so give the last packet one.
+    step = source.time_base * source.frame_ticks
+    timing = ["-bsf:v", f"setts=pts=PTS:dts=DTS:duration='if(DURATION,DURATION,{step}/TB)'"]
     # Keep variable timestamps in presentation order so the last packet
     # can retain its exact duration.
-    timing = []
     if not steady:
         timing = [
             "-bf",
@@ -463,6 +468,8 @@ def _join_edge(
                 "file",
                 "-format_whitelist",
                 "concat,mov,mp4,m4a,3gp,3g2,mj2",
+                "-codec_whitelist",
+                CODECS,
                 "-f",
                 "concat",
                 "-safe",

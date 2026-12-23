@@ -1,0 +1,166 @@
+@layer components {
+  /* Content can wrap, while one-line controls share a common target size. */
+  .button,
+  .select-trigger {
+    --button: var(--raised);
+    --button-ink: var(--snow);
+    --button-line: transparent;
+    --button-hover: var(--steel);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-inline-size: min(100%, 44px);
+    max-inline-size: 100%;
+    min-block-size: var(--control-height);
+    padding: 4px 16px;
+    border: 2px solid var(--button-line);
+    border-radius: var(--radius);
+    background: var(--button);
+    color: var(--button-ink);
+    font: 700 var(--t-body) / var(--control-leading) var(--body);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--body-tracking);
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    touch-action: manipulation;
+    transition:
+      scale var(--time-fade) var(--ease),
+      background-color var(--time-fade);
+  }
+  .button--danger {
+    --button: var(--tone-error);
+    --button-ink: var(--danger);
+  }
+  /* On paint the main button is solid ink and every other one an outline, so
+     none looks switched off. Calm has no fields, so nothing changes there. */
+  .button:where([data-paint] *) {
+    --button: transparent;
+    --button-ink: var(--ink);
+    --button-line: var(--ink);
+    --button-hover: var(--off);
+  }
+  .button:where([data-volume="calm"] *) {
+    --button: var(--raised);
+    --button-ink: var(--snow);
+    --button-line: transparent;
+    --button-hover: var(--steel);
+    padding-inline: 12px;
+    font-weight: 650;
+  }
+  .button--danger:where([data-volume="calm"] *) {
+    --button: var(--tone-error);
+    --button-ink: var(--danger);
+  }
+  .button.button--primary {
+    --button: var(--on);
+    --button-ink: var(--on-ink);
+    --button-line: transparent;
+  }
+  .button.button--ink {
+    --button: var(--ink);
+    --button-ink: var(--block);
+    --button-line: transparent;
+  }
+  .button.button--quiet {
+    --button: transparent;
+    --button-ink: var(--ink);
+    --button-line: transparent;
+  }
+  .button--big {
+    min-block-size: var(--thumb);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 88%;
+  }
+  .button--big > svg {
+    inline-size: 22px;
+    block-size: 22px;
+    stroke-width: 2.6;
+  }
+  .button--wide {
+    inline-size: 100%;
+  }
+  .button--compact {
+    justify-self: start;
+  }
+  .icon-button {
+    flex: none;
+    inline-size: var(--control-height);
+    padding: 0;
+  }
+  .icon-button > svg {
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 2.4;
+  }
+  @media (hover: hover) {
+    .button:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--button-hover);
+    }
+    .button:is(.button--primary, .button--ink, .button--danger):not(
+      :disabled,
+      [aria-disabled="true"]
+    ):hover {
+      background: var(--button);
+      opacity: 0.86;
+    }
+  }
+  .button:not(:disabled, [aria-disabled="true"]):active {
+    scale: 0.97;
+  }
+  /* The base file fades what is disabled. Text stays readable here. */
+  .button.button:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    --button: var(--surface);
+    --button-ink: var(--muted);
+    --button-line: var(--rule);
+    cursor: not-allowed;
+    opacity: 1;
+  }
+  .button.button:where([data-paint] *):is(
+    :disabled,
+    [aria-disabled="true"],
+    [data-disabled]
+  ) {
+    --button: var(--off);
+    --button-ink: var(--dim);
+    --button-line: transparent;
+  }
+  .button.button:where([data-volume="calm"] *):is(
+    :disabled,
+    [aria-disabled="true"],
+    [data-disabled]
+  ) {
+    --button: var(--surface);
+    --button-ink: var(--muted);
+    --button-line: var(--rule);
+  }
+  .button.button--quiet:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    --button: transparent;
+    --button-line: transparent;
+    --button-ink: var(--dim);
+    opacity: 0.6;
+  }
+  .button[aria-busy="true"] {
+    cursor: progress;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .button {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    :root .button--primary:not(:disabled, [aria-disabled="true"]) {
+      border: 3px double ButtonText;
+    }
+    :root .button[aria-pressed="true"] {
+      border-color: Highlight;
+      text-decoration: underline;
+    }
+    :root .button:is(:disabled, [aria-disabled="true"]) {
+      border: 1px dashed GrayText;
+      color: GrayText;
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { bundledStyles } from "../../../scripts/ui-styles.ts";
 
 const source = import.meta.dirname;
 export const root = join(source, "../../..");
@@ -22,15 +23,17 @@ export async function renderModule(name) {
   const directory = mkdtempSync(join(generated, ".home-"));
   const outfile = join(directory, "view.mjs");
   try {
-    await build({
+    const { metafile } = await build({
       ...config,
       entryPoints: [name],
       platform: "node",
       format: "esm",
       packages: "external",
       outfile,
+      metafile: true,
     });
-    return await import(pathToFileURL(outfile).href);
+    const module = await import(pathToFileURL(outfile).href);
+    return { ...module, components: bundledStyles(metafile) };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -1,13 +1,13 @@
 import {
-  type BoardItem,
   Button,
-  Queue,
+  SortableList,
+  type SortItem,
   Timeline,
   type TimelineItem,
 } from "@sharpen/ui";
 import { useState } from "react";
 
-const pairs: BoardItem[] = [
+const pairs: SortItem[] = [
   { id: "a", label: "Jay Fox" },
   { id: "b", label: "Kim Lee" },
   { id: "c", label: "Ana Lam" },
@@ -27,7 +27,7 @@ export default function SharpenQueue() {
 
   return (
     <div className="stack">
-      <Queue label="Waiting" items={waiting} onValueChange={reorder} />
+      <SortableList label="Waiting" items={waiting} onChange={reorder} />
       <div className="actions">
         <Button
           variant="primary"

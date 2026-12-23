@@ -2041,7 +2041,48 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   { name: "team-0067-usage-credits", run: initCredits },
   {
-    name: "team-0068-warning-facts",
+    // Sub requests sent or waiting to send, for the daily limit on one person for one game.
+    name: "team-0068-sub-ask-sends",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS sub_ask_sends (
+          notice_id TEXT PRIMARY KEY, game_id TEXT NOT NULL, person_id TEXT NOT NULL, at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS sub_ask_sends_person ON sub_ask_sends (game_id, person_id);
+      `);
+    },
+  },
+  {
+    name: "team-0069-team-changed-review",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(hone_jobs)")
+          .toArray()
+          .some((c) => c.name === "team_changed")
+      )
+        sql.exec(
+          "ALTER TABLE hone_jobs ADD COLUMN team_changed INTEGER NOT NULL DEFAULT 0",
+        );
+    },
+  },
+  {
+    // A duty nobody brings to one game.
+    name: "team-0070-duty-skip",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(game_duties)")
+          .toArray()
+          .some((c) => c.name === "skipped")
+      )
+        sql.exec(
+          "ALTER TABLE game_duties ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0",
+        );
+    },
+  },
+  {
+    name: "team-0073-warning-facts",
     run(sql) {
       if (
         !sql

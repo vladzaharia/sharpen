@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { Chips } from "../../../packages/ui/src/chips";
+import { Slab } from "../../../packages/ui/src/slab";
 import {
-  CHOOSE_REASON,
   DISC_ADD,
-  DISC_DATE,
   DISC_DISMISS,
   DISC_GAMES,
   DISC_LENGTH,
@@ -12,9 +12,15 @@ import {
   DISC_UNTIL_LEAGUE_UP,
   DISC_YESTERDAY,
   dateLabel,
+  discLikelyGames,
 } from "../../../src/copy";
-import { Button, Field, Form, SelectField, Sheet } from "../../ui";
-import type { AlertOp, Need } from "./alerts-model";
+import { Task } from "../../shell/side";
+import { Styles } from "../../shell/styles";
+import { Button, Field, Form, SelectField } from "../../ui";
+import type { AlertOp, Need, Snapshot } from "./alerts-model";
+import { firstName } from "./day/words";
+import { Jersey } from "./parts";
+import styles from "./review-form.css?url";
 
 /** Add suspension and Dismiss of an early warning, each with the questions the Discord form asks. */
 export function ReviewButtons({
@@ -47,23 +53,29 @@ export function ReviewButtons({
 const dayLabel = (date: string, at: number) =>
   at === 0 ? DISC_TODAY : at === 1 ? DISC_YESTERDAY : dateLabel(date);
 
+type Length = "games" | "open";
+const LENGTHS = [
+  { value: "games", label: DISC_GAMES },
+  { value: "open", label: DISC_UNTIL_LEAGUE_UP },
+] satisfies { value: Length; label: string }[];
+const REASONS = DISC_REASONS.map(([value, label]) => ({ value, label }));
+
 export function ReviewSheet({
-  gameId,
+  game,
   need,
   decision,
-  dates,
   onSend,
   onClose,
 }: {
-  gameId: string;
+  game: Snapshot;
   need: Need;
   decision: "apply" | "keep";
-  dates: string[];
   onSend: (need: Need, payload: AlertOp) => void;
   onClose: () => void;
 }) {
-  const review = need.review;
-  const [length, setLength] = useState("games");
+  const { review } = need;
+  const dates = game.reviewDates ?? [];
+  const [length, setLength] = useState<Length>("games");
   const [games, setGames] = useState(
     review?.minimum ? String(review.minimum) : "",
   );
@@ -71,26 +83,47 @@ export function ReviewSheet({
   const [reason, setReason] = useState("");
   if (!review) return null;
   const add = decision === "apply";
+  const about = game.reviews?.find(({ id }) => id === review.id);
+  const name = firstName(about?.name ?? "");
+  const number = game.people?.find(({ id }) => id === about?.personId)?.number;
+  const likely =
+    review.minimum && discLikelyGames(review.minimum, review.openEnded);
   const base = {
     action: "susp-review" as const,
-    gameId,
+    gameId: game.id,
     reviewId: review.id,
     decision,
   };
   return (
-    <Sheet
+    <Task
       title={add ? DISC_ADD : DISC_DISMISS}
+      paint={add ? "trouble" : "steel"}
+      fact={[name, number].filter(Boolean).join(" ")}
       onClose={onClose}
       footer={
         <Button
           type="submit"
           form="review-form"
-          variant={add ? "primary" : "secondary"}
+          variant="primary"
+          className="rally-review-form__main"
+          disabled={!add && !reason}
         >
           {add ? DISC_ADD : DISC_DISMISS}
         </Button>
       }
     >
+      <Styles href={styles} />
+      <div className="rally-review-form__who">
+        <Jersey number={number} size={32} />
+        <span>
+          <strong>{about?.name}</strong>
+          {likely && (
+            <small>
+              {likely.replace(/^./, (first) => first.toUpperCase())}
+            </small>
+          )}
+        </span>
+      </div>
       <Form
         id="review-form"
         className="stack"
@@ -109,15 +142,15 @@ export function ReviewSheet({
       >
         {add ? (
           <>
-            <SelectField
-              label={DISC_LENGTH}
-              value={length}
-              onValueChange={setLength}
-              options={[
-                { value: "games", label: DISC_GAMES },
-                { value: "open", label: DISC_UNTIL_LEAGUE_UP },
-              ]}
-            />
+            <div className="rally-review-form__field">
+              <b aria-hidden>{DISC_LENGTH}</b>
+              <Slab
+                label={DISC_LENGTH}
+                options={LENGTHS}
+                value={length}
+                onChange={setLength}
+              />
+            </div>
             {length === "games" && (
               <Field label={DISC_GAMES}>
                 <input
@@ -133,7 +166,7 @@ export function ReviewSheet({
               </Field>
             )}
             <SelectField
-              label={DISC_DATE}
+              label="From"
               required
               value={date}
               onValueChange={setDate}
@@ -144,16 +177,20 @@ export function ReviewSheet({
             />
           </>
         ) : (
-          <SelectField
-            label={DISC_REASON}
-            required
-            value={reason}
-            onValueChange={setReason}
-            options={DISC_REASONS.map(([value, label]) => ({ value, label }))}
-            empty={CHOOSE_REASON}
-          />
+          <div className="rally-review-form__field">
+            <b aria-hidden>{DISC_REASON}</b>
+            <Chips
+              single
+              label={DISC_REASON}
+              options={REASONS}
+              value={REASONS.flatMap(({ value }) =>
+                value === reason ? [value] : [],
+              )}
+              onChange={([next]) => setReason(next ?? "")}
+            />
+          </div>
         )}
       </Form>
-    </Sheet>
+    </Task>
   );
 }

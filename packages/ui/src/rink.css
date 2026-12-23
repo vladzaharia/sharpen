@@ -1,0 +1,26 @@
+@layer components {
+  .line-diagram {
+    display: block;
+    inline-size: 3.6875rem;
+    block-size: auto;
+    max-inline-size: 100%;
+  }
+  .tactical-rink {
+    max-inline-size: 37rem;
+    margin-inline: auto;
+  }
+  .line-diagram [data-place] {
+    transition-property: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .line-diagram [data-place] {
+      transition: fill var(--motion-pop) var(--motion-ease);
+    }
+  }
+  @media (forced-colors: active) {
+    .line-diagram [data-active] {
+      stroke: Highlight;
+      stroke-width: 4;
+    }
+  }
+}

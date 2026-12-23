@@ -1,0 +1,16 @@
+@layer features {
+  .pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+  .pagination > .button {
+    min-inline-size: min(100%, var(--control-height));
+    padding-inline: var(--space-sm);
+  }
+  .pagination > [aria-current="page"] {
+    color: var(--accent);
+    background: var(--selected);
+    border-color: currentColor;
+  }
+}

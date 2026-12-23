@@ -24,7 +24,7 @@ import {
   raiseAlert,
 } from "../src/team/alerts";
 import { teamModule } from "../src/team/module";
-import { admin, guildId, nextId, workshop } from "./helpers";
+import { admin, guildId, nextId, sentJson, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -197,7 +197,7 @@ const discord = () => {
     calls.push({
       method,
       path: target,
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      body: init?.body ? sentJson(init.body) : undefined,
     });
     if (method === "GET" && /^\/guilds\/\d+\/members\//.test(target))
       return Response.json({ roles: [] });

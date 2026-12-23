@@ -4,7 +4,9 @@ import { Button, Empty, Modal, Panel } from "../../../../packages/ui/src";
 import { type Activity, activity } from "../../../../src/training/practice";
 import { validSetup } from "../../../../src/training/summary";
 import { maxWorkoutSeconds } from "../../../../src/training/timing";
+import { PageBack } from "../../../shell/back";
 import { plural } from "../../../team/format";
+import { scrollerOf } from "../../scroller";
 import { Lesson, stopPlayback } from "../lesson";
 import { DrillJerseys } from "../lesson/jersey";
 import { DrillPreview } from "../lesson/preview";
@@ -84,7 +86,13 @@ export function TimedSkate({
     (shareId && !state.shared.some((s) => s.id === shareId))
   ) {
     return (
-      <Empty action={<Button onClick={back}>Back</Button>}>
+      <Empty
+        action={
+          <PageBack onBack={back}>
+            <Button onClick={back}>Back</Button>
+          </PageBack>
+        }
+      >
         Session unavailable.
       </Empty>
     );
@@ -128,7 +136,7 @@ export function TimedSkate({
       if (staff) back();
       else void log(step + 1);
     } else {
-      top.current?.closest(".app-page")?.scrollTo(0, 0);
+      scrollerOf(top.current)?.scrollTo(0, 0);
       top.current?.focus({ preventScroll: true });
       rotate(0);
       setStep(step + 1);

@@ -16,6 +16,8 @@ final class AppController: UIViewController {
     private var hadCookie = false
     private var readingSession: Task<Void, Never>?
     private var restoredProcess = false
+    private var startRetry = StartRetry()
+    private var pendingRetry: Task<Void, Never>?
     private lazy var cover = Cover(
         reload: { [weak self] in self?.retry() },
         start: { [weak self] in self?.goHome() }
@@ -87,7 +89,15 @@ final class AppController: UIViewController {
                 barButtonSystemItem: .cancel, target: self, action: #selector(closeSheet)
             )
         }
-        load(retryURL)
+        if AppWebSession.owesClear {
+            // Nothing loads until the owed clear has had another go.
+            Task {
+                await AppWebSession.wait(for: AppWebSession.clearSiteData())
+                load(retryURL)
+            }
+        } else {
+            load(retryURL)
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -133,6 +143,7 @@ final class AppController: UIViewController {
     }
 
     private func load(_ url: URL) {
+        pendingRetry?.cancel()
         exchanging = false
         retryURL = url
         if !cover.isHidden { cover.loading() }
@@ -145,6 +156,7 @@ final class AppController: UIViewController {
     }
 
     private func failure(_ message: String? = nil) {
+        startRetry.finish()
         exchanging = false
         signingOut = false
         var home = product.home
@@ -163,7 +175,7 @@ final class AppController: UIViewController {
         let offline =
             reauthentication || !UIApplication.shared.isProtectedDataAvailable
             ? nil
-            : OfflinePlan(card: PhoneStore.current.card(), for: requested, now: Date().milliseconds)
+            : OfflinePlan(card: PhoneStore.current.shown(), for: requested, now: Date().milliseconds)
         cover.fail(
             message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home,
             offline: offline)
@@ -404,6 +416,7 @@ extension AppController: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        startRetry.finish()
         device.changedDocument()
         var eligible = webView.url.map(product.accepts) == true
         #if DEBUG && targetEnvironment(simulator)
@@ -435,6 +448,14 @@ extension AppController: WKNavigationDelegate {
         if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
         // WebKit reports a deliberately cancelled redirect as a policy interruption.
         if failure.domain == "WebKitErrorDomain" && failure.code == 102 { return }
+        if !exchanging, startRetry.take(failure) {
+            pendingRetry = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                self.load(self.retryURL)
+            }
+            return
+        }
         self.failure((error as? URLError)?.code == .notConnectedToInternet ? "You’re offline" : nil)
     }
 
@@ -480,11 +501,14 @@ extension AppController: WKHTTPCookieStoreObserver {
     /// once the server has authorized the current account's schedule.
     func verifiedSession() {
         guard !signingOut, !reauthentication, let url = web.url, product.accepts(url) else { return }
+        // An owed clear must not take what somebody confirmed since then has queued.
+        AppWebSession.settleClear()
         SessionPrivacy.current.signedIn()
         privateRetry = false
     }
 
     func disconnect() {
+        pendingRetry?.cancel()
         readingSession?.cancel()
         signIn.cancel()
         cookies.remove(self)
@@ -506,4 +530,18 @@ extension AppController: WKHTTPCookieStoreObserver {
         login.path = "/"
         window.rootViewController = AppController(start: login.url ?? product.home)
     }
+}
+
+/// A service worker may still be waking as the app starts, so the first load that
+/// cannot connect is tried once more before the app says so.
+struct StartRetry {
+    private var spent = false
+
+    mutating func take(_ error: NSError) -> Bool {
+        guard !spent, error.domain == NSURLErrorDomain else { return false }
+        spent = true
+        return true
+    }
+
+    mutating func finish() { spent = true }
 }

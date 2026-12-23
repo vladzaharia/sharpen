@@ -10,6 +10,7 @@ import {
 } from "../types";
 
 import { REGISTRATION_ROLES, roleOf } from "./pairing";
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 /** `venue`: the venue's slug; `q`: the search text that finds its sessions of this kind. */
@@ -47,7 +48,8 @@ function fullOf(tickets: unknown[]): {
   for (const item of tickets) {
     const t = recordOf(item);
     if (!t || typeof t.name !== "string") return {};
-    const role = roles[roleOf(t.name, REGISTRATION_ROLES) ?? "skater"];
+    const role =
+      roles[roleOf(cleanTitle(t.name), REGISTRATION_ROLES) ?? "skater"];
     role.types++;
     role.full &&= t.sold_out === true && whole(t.inventory);
     if (whole(t.inventory)) role.capacity += t.inventory;
@@ -127,8 +129,9 @@ export const showpass: AdapterDescriptor<"showpass", ShowpassConfig> = {
         throw new Error("showpass: event without a name or venue");
       if (typeof e.status === "string" && e.status !== "sp_event_active")
         continue;
-      const sheet = SHEET.exec(e.name);
-      const title = e.name.replace(SHEET, "").trim();
+      const name = cleanTitle(e.name);
+      const sheet = SHEET.exec(name);
+      const title = name.replace(SHEET, "").trim();
       const kind: SessionKind = STICK_PUCK.test(title)
         ? "stick-puck"
         : "drop-in";

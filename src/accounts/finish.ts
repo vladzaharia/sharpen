@@ -69,7 +69,7 @@ export async function finishSignIn(
       );
     return page;
   }
-  const native = await nativeFinish(request, env, session);
+  const native = await nativeFinish(request, env);
   if (native) return native;
   // A stale sheet never becomes a normal web sign-in, even after a second sheet opens.
   if (url.searchParams.has("sheet"))
@@ -93,7 +93,9 @@ export async function finishSignIn(
         : EXPIRED.includes(error)
           ? (["expired", 400] as const)
           : (["discord", 502] as const);
-    return cleared(await accessPage(request, env, kind, status, login?.next));
+    return cleared(
+      await accessPage(request, env, kind, status, login?.next, login?.method),
+    );
   }
   if (!login || !session)
     return cleared(await accessPage(request, env, "expired", 400));

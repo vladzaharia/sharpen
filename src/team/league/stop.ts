@@ -2,7 +2,7 @@ import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamSource } from "./active";
 import { resolveSyncAlerts } from "./alerts";
-import { stageKey } from "./source";
+import { leagueSource, stageKey } from "./source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
 import {
   closeRow,
@@ -63,6 +63,34 @@ export function queueForget(
 export function forgetDue(core: Pick<Core, "storage">, nowMs: number) {
   const pending = core.storage.kv.get<Pending>(FORGET_KEY);
   return pending ? Math.max(pending.at ?? nowMs, nowMs) : null;
+}
+
+/**
+ * A team stops reading its private link: the body the feed stored for it is let go, unless another team of the server
+ * reads the same link. The key is worked out from the stored link, because a read that succeeded leaves no job holding
+ * it. Call before the link is overwritten or cleared.
+ */
+export function dropLinkBody(core: Core, teamId: string, provider: string) {
+  const { sql, kv } = core.storage;
+  if (!core.league || !leagueSource(provider)?.guard) return;
+  const stored = sql
+    .exec<{ hash: string | null }>(
+      "SELECT json_extract(link_json, '$.urlHash') AS hash FROM team_league_sources WHERE team_id = ? AND source = ?",
+      teamId,
+      provider,
+    )
+    .toArray()[0]?.hash;
+  if (!stored) return;
+  const shared = sql
+    .exec(
+      "SELECT 1 FROM team_league_sources WHERE team_id <> ? AND source = ? AND secret IS NOT NULL AND json_extract(link_json, '$.urlHash') = ? LIMIT 1",
+      teamId,
+      provider,
+      stored,
+    )
+    .toArray().length;
+  if (!shared)
+    queueForget(kv, provider, [`${provider}:${core.league.guildId}:${stored}`]);
 }
 
 /**
@@ -156,6 +184,7 @@ export function setTeamSource(
       Number(inherited),
     );
     if (before === "none") return true;
+    dropLinkBody(core, teamId, before);
     const kv = core.storage.kv;
     const pending: Pending = kv.get<Pending>(FORGET_KEY) ?? {
       keys: {},

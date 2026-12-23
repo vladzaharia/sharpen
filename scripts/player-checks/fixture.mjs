@@ -60,7 +60,7 @@ export const teams = [
 
 /** A duty stays readable as text and its decorative mark scales with that text. */
 export async function assertDuty(line, duty, icon) {
-  const words = line.getByText(`You're on ${duty}`, { exact: true });
+  const words = line.getByText(`You’re on ${duty}`, { exact: true });
   await words.waitFor();
   const mark = words.locator(`svg.player-duty-icon.lucide-${icon}`);
   assert.equal(await mark.count(), 1, `Missing mark for ${duty}`);
@@ -1275,21 +1275,26 @@ export async function mockPlayer(page, origin, initial = {}) {
     icePicks: {},
     ...initial,
   };
-  // Opponents carry a logo of their own, so the home team's is never shown for them.
-  await page.route(`${origin}/team-logos/{hogs,wolves}.png`, (route) =>
-    route.fulfill({
-      path: fileURLToPath(
-        new URL(
-          "../../test/fixtures/khl/logos/team-24000-shake-n-bake.jpeg.png",
-          import.meta.url,
+  // Every team carries a logo of its own, so the home team's is never shown for another.
+  for (const [team, crest] of [
+    ["blue", "ice-owls"],
+    ["wolves", "wolves"],
+    ["hogs", "northshore"],
+  ])
+    await page.route(`${origin}/team-logos/${team}.png`, (route) =>
+      route.fulfill({
+        path: fileURLToPath(
+          new URL(
+            `../../test/fixtures/media/crest-${crest}.png`,
+            import.meta.url,
+          ),
         ),
-      ),
-    }),
-  );
+      }),
+    );
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
-    const base = { csrf: "csrf", guildId };
+    const base = { csrf: state.csrf ?? "csrf", guildId };
     if (path === "/api/servers" || path === "/api/profile-servers")
       return route.fulfill({
         json: {
@@ -1550,6 +1555,11 @@ export async function mockPlayer(page, origin, initial = {}) {
       });
     if (path === "/api/player/credits")
       return route.fulfill({ json: creditFixture(url, true) });
+    if (path === "/api/player/me" && state.meFail)
+      return route.fulfill({
+        status: 500,
+        json: { error: "Couldn’t load that." },
+      });
     if (path === "/api/player/me")
       return route.fulfill({
         json: {
@@ -1714,7 +1724,9 @@ export const playerUrl = (origin, path = "") =>
 
 /** The address changes before the outgoing page unmounts on a cold tab. */
 export async function whileTabLoads(page, name, finish) {
-  const tab = page.locator(".app-nav").getByRole("link", { name, exact: true });
+  const tab = page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name, exact: true });
   const target = new URL(await tab.getAttribute("href"), page.url());
   const hold = Promise.withResolvers();
   const script = (request) => request.resourceType() === "script";

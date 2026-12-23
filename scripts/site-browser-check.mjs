@@ -4,171 +4,24 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium, firefox, webkit } from "playwright";
-import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { APP_NAMES } from "../src/core/app-names.ts";
+import { checkHomepageMotion } from "./motion-browser-check.mjs";
 import {
-  checkHomepageMotion,
-  checkIceStories,
-  checkLocker,
-  checkReducedIce,
-} from "./motion-browser-check.mjs";
-import {
-  checkDownloads,
+  checkGallery,
+  checkGoalie,
   checkLineup,
-  checkPhotos,
+  checkPlan,
+  checkPlans,
   checkPositions,
   checkReplies,
+  checkRing,
+  checkWeek,
 } from "./site-examples.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-site");
 await fs.mkdir(output, { recursive: true });
-
-async function checkHoneDraft(page, reduce) {
-  const figure = page.locator("#hone .np-hone");
-  await figure.scrollIntoViewIfNeeded();
-  if (!reduce) await page.locator("#hone .np-hone.np-running").waitFor();
-  assert.equal(
-    await figure.locator(".np-h-blue-writing .np-h-strike").count(),
-    2,
-  );
-  assert.equal(await figure.locator(".np-h-red-writing .np-h-redo").count(), 1);
-  assert.equal(await figure.locator(".np-h-crossout").count(), 1);
-  assert.equal(await figure.locator(".np-h-red-writing .np-letter").count(), 4);
-  assert.equal(await figure.locator("[data-hone-player]").count(), 7);
-  if (!reduce) {
-    const change = await figure.evaluate((art) => {
-      const select = (selector) => art.querySelector(selector);
-      const animations = art.getAnimations({ subtree: true });
-      for (const animation of animations) animation.pause();
-      function seek(element, fraction = 1) {
-        const { delay, duration } = element
-          .getAnimations()[0]
-          .effect.getTiming();
-        for (const animation of animations)
-          animation.currentTime = delay + fraction * duration;
-      }
-
-      // The nib must follow the drawn stroke, including the first two
-      // cross-outs and the change of ink. Sample the animations directly.
-      const tip = select(".marker-grip");
-      for (const path of art.querySelectorAll(
-        ".np-h-blue-writing path, .np-h-red-writing path",
-      )) {
-        seek(path, 0.5);
-        const ink = path
-          .getPointAtLength(path.getTotalLength() / 2)
-          .matrixTransform(path.getScreenCTM());
-        const nib = tip.getScreenCTM();
-        if (
-          Math.hypot(ink.x - nib.e, ink.y - nib.f) > 1 ||
-          getComputedStyle(path).stroke !== getComputedStyle(tip).color
-        )
-          throw new Error(`Marker missed ${path.getAttribute("d")}`);
-      }
-
-      const crossout = select(".np-h-crossout");
-      const paper = select(".np-crush");
-      const board = select(".np-h-board");
-      const remaining = () =>
-        Number.parseFloat(getComputedStyle(crossout).strokeDashoffset);
-      seek(select(".np-h-redo"));
-      const afterRedo = remaining();
-      seek(crossout);
-      const afterCrossout = remaining();
-      const frame = art.getBoundingClientRect();
-      const covered = crossout.getBoundingClientRect();
-      const boardHidden = getComputedStyle(board).opacity === "0";
-      seek(paper);
-      const ball = paper.getBoundingClientRect();
-      seek(select(".np-toss"));
-      return {
-        afterRedo,
-        afterCrossout,
-        boardHidden,
-        scribbled:
-          covered.width > frame.width * 0.75 &&
-          covered.height > frame.height * 0.75,
-        crumpled:
-          ball.width < frame.width / 3 &&
-          Number(getComputedStyle(select(".np-facets")).opacity) > 0,
-        tossed: paper.getBoundingClientRect().left > frame.right,
-        draft: getComputedStyle(board).opacity,
-      };
-    });
-    assert.deepEqual(change, {
-      afterRedo: 1,
-      afterCrossout: 0,
-      boardHidden: true,
-      scribbled: true,
-      crumpled: true,
-      tossed: true,
-      draft: "1",
-    });
-  }
-  const chart = figure.locator(".np-h-board");
-  assert.deepEqual(
-    await chart
-      .locator("text")
-      .filter({ hasText: /^(LW|C|RW)$/ })
-      .allTextContents(),
-    ["LW", "C", "RW"],
-  );
-  const poses = await chart.evaluate((art) => {
-    const animations = art.getAnimations({ subtree: true });
-    function lineup() {
-      // Read the visible rows and columns, not the SVG drawing order.
-      const rows = new Map();
-      for (const player of art.querySelectorAll("[data-hone-player]")) {
-        const jersey = player.querySelector(".np-h-sweater");
-        const { x, y } = jersey.getBoundingClientRect();
-        const at = Math.round(y);
-        if (!rows.has(at)) rows.set(at, []);
-        rows.get(at).push({ x, name: player.dataset.honePlayer });
-      }
-      return [...rows]
-        .sort(([a], [b]) => a - b)
-        .map(([, players]) =>
-          players.sort((a, b) => a.x - b.x).map(({ name }) => name),
-        );
-    }
-    if (!animations.length) return [lineup()];
-    return [art, art.querySelector(".call-up"), null].map((step) => {
-      const time = step?.getAnimations()[0].effect.getComputedTiming().endTime;
-      for (const animation of animations) {
-        if (step) {
-          animation.pause();
-          animation.currentTime = time;
-        } else animation.finish();
-      }
-      return lineup();
-    });
-  });
-  assert.equal(poses.length, reduce ? 1 : 3);
-  if (!reduce) {
-    assert.deepEqual(poses[0], [
-      ["Sam", "Kim", "Moe"],
-      ["Bo", "Rae", "Tay"],
-      ["Lu"],
-    ]);
-    assert.deepEqual(poses[1], [
-      ["Sam", "Kim", "Moe"],
-      ["Bo", "Rae", "Lu"],
-      ["Tay"],
-    ]);
-  }
-  const first = ["Bo", "Kim", "Moe"];
-  assert.deepEqual(poses.at(-1), [first, ["Sam", "Rae", "Lu"], ["Tay"]]);
-  assert.deepEqual(
-    await page
-      .locator(
-        '.line-demo :is([data-place="LW"],[data-place="C"],[data-place="RW"]) .rink-name',
-      )
-      .allTextContents(),
-    first,
-    "The interactive lineup starts with Hone’s first forward line",
-  );
-}
 
 async function checkNapkinReview(page, reduce) {
   await page.goto(`${origin}/motion/hone?take=fold#hone`);
@@ -208,74 +61,61 @@ async function checkNapkinReview(page, reduce) {
   assert.ok(await review.getByRole("radio", { name: "Original" }).isChecked());
 }
 
+// Every address the page has ever had still leads to its part.
+const ADDRESSES = {
+  top: ["apps", "bench"],
+  week: [],
+  phone: [],
+  bin: [],
+  stride: ["mobile-apps"],
+  locker: [],
+  "team-week": [],
+  board: [],
+  rally: [],
+  positions: ["skater", "skater-h"],
+  lineup: ["hone"],
+  goalie: ["net"],
+  faceoff: [],
+  grind: ["sharpening"],
+  sharpener: [],
+  "front-office": ["web"],
+  start: [],
+  questions: [],
+  ice: [],
+};
+
 async function checkOpening(page, width) {
-  const apps = page.getByRole("navigation", { name: "Explore the apps" });
-  for (const [id, name] of Object.entries(APP_NAMES)) {
-    const link = apps.getByRole("link", { name, exact: true });
-    const mark = interfaceMarkPath(id, "snow");
-    assert.equal(await link.locator("img").getAttribute("src"), mark);
-    const target = await link.getAttribute("href");
+  const apps = page.getByRole("navigation", { name: "The apps" });
+  for (const name of Object.values(APP_NAMES)) {
+    const link = apps.getByRole("link", { name: new RegExp(`^${name}`) });
     const section = page.getByRole("region", { name, exact: true });
-    assert.equal(target, `#${await section.getAttribute("id")}`);
+    assert.equal(
+      await link.getAttribute("href"),
+      `#${await section.getAttribute("id")}`,
+    );
+    assert.ok(await link.locator(".mark").isVisible());
     assert.equal(
       await section
         .getByRole("heading", { level: 2, name, exact: true })
         .count(),
       1,
     );
-    assert.equal(
-      await section.getByRole("term").count(),
-      id === "dashboard" ? 4 : 3,
-    );
-    if (width >= 390) {
-      const box = await link.boundingBox();
-      const bottom = await page
-        .locator("#app-content")
-        .evaluate((node) => node.getBoundingClientRect().bottom);
-      assert.ok(
-        box && box.y >= 0 && box.y + box.height <= bottom,
-        `${width} ${name} visible before scrolling`,
-      );
-    }
   }
-  assert.equal(
-    await page.locator('.app-nav a[aria-current="page"]').getAttribute("href"),
-    "#mobile-apps",
-  );
-  const header = page.getByRole("banner");
   assert.equal(await page.getByRole("main").count(), 1);
   assert.equal(await page.getByRole("contentinfo").count(), 1);
-  const login = header.getByRole("link", { name: "Sign in" });
-  assert.equal(await login.getAttribute("href"), "/signin");
-  const button = header.getByRole("link", { name: "Add to Discord" });
-  const a = await login.boundingBox(),
-    b = await button.boundingBox();
-  assert.ok(b.x - a.x - a.width >= (width >= 820 ? 24 : 16));
-  assert.ok(a.height >= 44 && a.height === b.height);
+  assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
   assert.equal(
     await page
-      .locator('a.add[href^="https://discord.com/oauth2/authorize"]')
+      .getByRole("main")
+      .locator('a[href^="https://discord.com/oauth2/authorize"]')
       .count(),
-    3,
+    4,
   );
   assert.equal(await page.locator('a[href="#"]').count(), 0);
-  for (const id of [
-    "top",
-    "week",
-    "team-week",
-    "mobile-apps",
-    "positions",
-    "skater",
-    "skater-h",
-    "bench",
-    "net",
-    "hone",
-    "lineup",
-    "start",
-    "web",
-    "sharpening",
-  ]) {
-    assert.equal(await page.locator(`#${id}`).count(), 1, id);
+  for (const [id, inside] of Object.entries(ADDRESSES)) {
+    assert.equal(await page.locator(`[id="${id}"]`).count(), 1, id);
+    for (const old of inside)
+      assert.equal(await page.locator(`#${id} [id="${old}"]`).count(), 1, old);
   }
   assert.deepEqual(
     await page
@@ -287,115 +127,271 @@ async function checkOpening(page, width) {
       ),
     [],
   );
-  assert.equal(
-    await page
-      .locator(".clock .nr-seg")
-      .evaluate((node) => getComputedStyle(node).fontFeatureSettings),
-    '"ss04"',
-  );
+  // What the bar has no room for stands in the menu, and nothing twice.
+  const header = page.getByRole("banner");
+  const more = header.getByRole("button", { name: "Menu", exact: true });
+  const menu = page.locator("#h-menu");
+  const open = await more.isVisible();
+  if (open) await more.click();
+  for (const [name, to] of [
+    ["Guides", "/docs"],
+    ["Sign in", "/signin"],
+    ["Add to Discord", "https://discord.com/oauth2/authorize"],
+  ]) {
+    const both = [header, menu].map((place) =>
+      place.locator("a:visible").filter({ hasText: name }),
+    );
+    const counts = await Promise.all(both.map((links) => links.count()));
+    assert.equal(counts[0] + counts[1], 1, `${width} ${name}`);
+    const link = counts[0] ? both[0] : both[1];
+    assert.ok((await link.getAttribute("href")).startsWith(to), name);
+    assert.ok((await link.boundingBox()).height >= 44, name);
+  }
+  if (open) {
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+  }
 }
 
 async function checkLinks(page) {
-  // A smooth scroll can be within a pixel of the anchor while it still
-  // owns the scroller. Don't let the next click interrupt that last frame.
-  await page.locator("#app-content").evaluate((scroller) => {
-    if (!("onscrollend" in scroller)) return;
-    scroller.addEventListener("scroll", () => {
-      window.movingToAnchor = true;
-    });
-    scroller.addEventListener("scrollend", () => {
-      window.movingToAnchor = false;
-    });
-  });
-  for (const link of await page
-    .locator('#apps a,.app-nav a[href^="#"]')
-    .all()) {
+  const links = page.locator(
+    '#apps a, #chapters a:visible, .goes[href^="#"], .ways a[href^="#"]',
+  );
+  for (const link of await links.all()) {
     const target = await link.getAttribute("href");
     await link.click();
     await page.locator(`${target}:target`).waitFor();
     assert.equal(new URL(page.url()).origin, new URL(origin).origin);
     await page.waitForFunction((selector) => {
-      if (window.movingToAnchor) return false;
       const section = document.querySelector(selector);
-      const heading = (
-        section.querySelector("h2") ?? section
-      ).getBoundingClientRect();
-      const scroller = document.getElementById("app-content");
-      const content = scroller.getBoundingClientRect();
-      const inset =
-        Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) +
-        Number.parseFloat(getComputedStyle(section).scrollMarginTop);
-      const top = section.getBoundingClientRect().top - content.top;
-      if (Math.abs(top - inset) > 1) return false;
-      if (selector === "#mobile-apps") {
-        const count = document
-          .querySelector("#top .headcount")
-          .getBoundingClientRect();
-        if (count.bottom > content.top + 1) return false;
-      }
-      return (
-        heading.top >= content.top - 1 && heading.bottom <= content.bottom + 1
-      );
+      const bar = document.querySelector(".h-bar").getBoundingClientRect();
+      const heading = section.querySelector("h2").getBoundingClientRect();
+      return heading.top >= bar.bottom - 1 && heading.bottom <= innerHeight + 1;
     }, target);
     const chapter = await page.locator(target).getAttribute("data-chapter");
-    assert.ok(chapter, target);
-    await page
-      .locator(`.app-nav a[href="${chapter}"][aria-current="page"]`)
-      .waitFor();
+    const lit = page.locator(`#chapters a[href="#${chapter}"]`);
+    if (await lit.count())
+      await page
+        .locator(`#chapters a[href="#${chapter}"][aria-current="true"]`)
+        .waitFor({ state: "attached" });
   }
   const questions = page.locator("#questions details");
   assert.equal(await questions.count(), 8);
   for (const question of await questions.all()) {
     const summary = question.locator("summary");
     await summary.press("Enter");
-    assert.ok(await question.getByRole("link").isVisible());
+    await question.getByRole("link").waitFor();
     await summary.press("Enter");
-    assert.ok(await question.getByRole("link").isHidden());
+    await question.getByRole("link").waitFor({ state: "hidden" });
+  }
+}
+
+/** On a phone the points of a part open one by one; wide, they all stand. */
+async function checkPoints(page, width) {
+  const points = page.locator(".points > *");
+  assert.equal(await points.count(), 19);
+  for (const point of await points.all()) {
+    const text = point.locator("p");
+    if (width >= 768) assert.ok(await text.isVisible());
+    else {
+      assert.ok(await text.isHidden());
+      await point.locator("summary").press("Enter");
+      await text.waitFor();
+      await point.locator("summary").press("Enter");
+    }
+  }
+}
+
+async function checkSignal(page) {
+  const add = page
+    .locator('a[data-needs="signal"]:visible')
+    .filter({ hasText: "Add to Discord" })
+    .first();
+  await page.context().setOffline(true);
+  const strip = page.locator(".signal");
+  await strip.getByText("No signal.", { exact: true }).waitFor();
+  assert.equal(await add.getAttribute("aria-disabled"), "true");
+  const before = page.url();
+  await add.click({ force: true });
+  assert.equal(page.url(), before);
+  await strip.getByRole("button", { name: "Try again" }).click();
+  await strip.getByText("Still no signal.", { exact: true }).waitFor();
+  await page.context().setOffline(false);
+  await strip.waitFor({ state: "detached" });
+  assert.equal(await add.getAttribute("aria-disabled"), null);
+}
+
+/** Scrolls, and waits until the page has heard what is in view. */
+const view = (scene, away = false) =>
+  scene.evaluate(async (node, away) => {
+    if (away) {
+      const low = node.getBoundingClientRect().top + scrollY > innerHeight * 2;
+      scrollTo({
+        top: low ? 0 : document.documentElement.scrollHeight,
+        behavior: "instant",
+      });
+    } else node.scrollIntoView({ behavior: "instant", block: "center" });
+    await new Promise((done) =>
+      new IntersectionObserver((_, eye) => {
+        eye.disconnect();
+        requestAnimationFrame(() => requestAnimationFrame(done));
+      }).observe(node),
+    );
+  }, away);
+
+/** Going to a part ends only what stands above it; the rest still plays. */
+async function checkArrivals(page) {
+  for (const arrive of [
+    () => page.goto(`${origin}/#rally`),
+    async () => {
+      await page.goto(`${origin}/`);
+      await page.locator('#apps a[href="#rally"]').click();
+    },
+  ]) {
+    await page.goto("about:blank");
+    await arrive();
+    await page.locator("#rally:target").waitFor();
+    const scene = (name) => page.locator(`[data-scene="${name}"]`);
+    await view(scene("bench"));
+    assert.equal(await scene("bench").getAttribute("data-moving"), "over");
+    for (const name of ["net", "sharpener"]) {
+      await view(scene(name));
+      await page
+        .locator(`[data-scene="${name}"][data-moving="on"]`)
+        .waitFor({ state: "attached" });
+    }
+  }
+}
+
+/** A picture that went behind while it was large does not take the focus. */
+async function checkViewerFocus(page) {
+  // The last viewer's step back puts the focus back once more when it lands.
+  await page.waitForFunction(() => history.scrollRestoration === "auto");
+  const box = page.locator('[data-shots="stride"]');
+  await box.locator('.h-shot[data-at="0"]').press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Stride", exact: true });
+  await dialog.locator('.slab button[aria-pressed="false"]').first().click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await page.waitForFunction(() =>
+    document.activeElement.matches(
+      '[data-shots="stride"] .h-shot[data-at="0"][aria-hidden="false"]',
+    ),
+  );
+}
+
+/** A picture opened while the one before it still steps back stays open, and
+ * Back closes it. */
+async function checkViewerAgain(page) {
+  await page.evaluate(async () => {
+    const picture = (app) =>
+      document.querySelector(`[data-shots="${app}"] .h-shot[data-at="0"]`);
+    picture("rally").click();
+    const first = document.querySelector("dialog.h-view");
+    const closed = new Promise((done) =>
+      first.addEventListener("close", done, { once: true }),
+    );
+    first.querySelector("[data-shut]").click();
+    await closed;
+    const landed = new Promise((done) =>
+      addEventListener("popstate", done, { once: true }),
+    );
+    picture("grind").click();
+    await landed;
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+  });
+  const dialog = page.getByRole("dialog", { name: "Grind", exact: true });
+  assert.ok(await dialog.isVisible());
+  await page.evaluate(() => history.back());
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(new URL(page.url()).pathname, "/");
+}
+
+/** Whoever goes on while a closed picture still steps back keeps the focus. */
+async function checkViewerLeft(page) {
+  const kept = await page.evaluate(async () => {
+    const picture = (app) =>
+      document.querySelector(`[data-shots="${app}"] .h-shot[data-at="0"]`);
+    picture("rally").click();
+    const dialog = document.querySelector("dialog.h-view");
+    const landed = new Promise((done) =>
+      addEventListener("popstate", done, { once: true }),
+    );
+    dialog.addEventListener("close", () => picture("grind").focus(), {
+      once: true,
+    });
+    dialog.querySelector("[data-shut]").click();
+    await landed;
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+    return document.activeElement === picture("grind");
+  });
+  assert.ok(kept, "a closed picture took the focus back");
+}
+
+/** Each scene plays when it comes into view, stops and goes on, and ends on
+ * the frame that stands without motion. */
+async function checkScenes(page, toTheEnd) {
+  const scenes = page.locator("[data-scene]");
+  assert.equal(await scenes.count(), 12);
+  for (const scene of await scenes.all()) {
+    const name = await scene.getAttribute("data-scene");
+    const row = page.locator(`[data-scene="${name}"] .moves`);
+    await view(scene);
+    const state = (value) =>
+      page
+        .locator(`[data-scene="${name}"][data-moving="${value}"]`)
+        .waitFor({ state: "attached" });
+    const again = row.locator(".moves__again");
+    if (await again.isVisible()) await again.click();
+    await state("on");
+    await row.getByRole("button", { name: /^Pause/ }).click();
+    await state("held");
+    // A pause that was pressed stays, away and back.
+    await view(scene, true);
+    await view(scene);
+    assert.equal(await scene.getAttribute("data-moving"), "held", name);
+    await row.getByRole("button", { name: /^Play/ }).click();
+    await state("on");
+    // One that only left the view goes on by itself.
+    await view(scene, true);
+    await state("held");
+    await view(scene);
+    await state("on");
+    if (toTheEnd) await state("over");
   }
 }
 
 const overflow = (page) =>
-  page.evaluate(() => {
-    const containers = [
-      document.documentElement,
-      document.querySelector(".app-header"),
-      document.getElementById("app-content"),
-    ];
-    return Math.max(
-      ...containers.map((node) => node.scrollWidth - node.clientWidth),
-    );
-  });
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
 
 async function capture(page, width, reduce) {
-  for (const id of [
-    "top",
-    "week",
-    "stride",
-    "team-week",
-    "rally",
-    "positions",
-    "lineup",
-    "goalie",
-    "grind",
-    "front-office",
-    "start",
-    "ice",
-  ]) {
-    const section = page.locator(`#${id}`);
+  for (const id of Object.keys(ADDRESSES)) {
+    const section = page.locator(`[id="${id}"]`);
     await section.evaluate(async (node) => {
       node.scrollIntoView({ behavior: "instant", block: "start" });
       await new Promise((done) =>
         requestAnimationFrame(() => requestAnimationFrame(done)),
       );
-      for (const a of node.getAnimations({ subtree: true }))
-        if (a.effect.getTiming().iterations !== Infinity) a.finish();
     });
     if (reduce)
       assert.equal(
         await page.evaluate(
           () =>
-            document.getAnimations().filter((a) => a.playState === "running")
-              .length,
+            document
+              .getAnimations()
+              .filter(
+                (a) =>
+                  a.playState === "running" &&
+                  a.effect.getComputedTiming().duration > 200,
+              ).length,
         ),
         0,
         id,
@@ -434,6 +430,21 @@ async function checkBundle(page, response) {
       .update(await asset.body())
       .digest("base64")}`,
   );
+}
+
+async function demos(page) {
+  await checkReplies(page);
+  await checkWeek(page);
+  await checkPlan(page);
+  await checkPlans(page);
+  await checkGallery(page);
+  await checkViewerFocus(page);
+  await checkViewerAgain(page);
+  await checkViewerLeft(page);
+  await checkPositions(page);
+  await checkLineup(page);
+  await checkGoalie(page);
+  await checkRing(page);
 }
 
 async function visit(
@@ -475,31 +486,45 @@ async function visit(
     if (
       holdPhotos &&
       url.origin === new URL(origin).origin &&
-      url.pathname.startsWith("/docs/img/")
+      url.pathname.startsWith("/home/")
     )
       return photos.promise.then(() => route.continue());
     if (url.origin === new URL(origin).origin) return route.continue();
     problems.push(url.href);
     return route.abort("blockedbyclient");
   });
-  // Production selects a different clock feature on each visit.
   if (!staticPage)
     await page.addInitScript((recordMotion) => {
-      Math.random = () => 0.68;
-      if (recordMotion) {
-        window.played = [];
-        for (const name of ["transitionrun", "animationstart"])
-          document.addEventListener(
-            name,
-            (event) =>
-              window.played.push([
-                event.target.tagName,
-                event.pseudoElement,
-                event.propertyName ?? event.animationName,
-              ]),
-            true,
-          );
+      // What moves without a press is a jump.
+      if (PerformanceObserver.supportedEntryTypes.includes("layout-shift")) {
+        window.shifted = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries())
+            if (!entry.hadRecentInput) window.shifted += entry.value;
+        }).observe({ type: "layout-shift", buffered: true });
       }
+      if (!recordMotion) return;
+      // Without motion a tone may still fade; nothing moves or takes time.
+      const moves = (animation) =>
+        animation.effect.getComputedTiming().duration > 200 ||
+        !/^(?:color|opacity|fill|stroke|[a-z-]+-color|outline.*|box-shadow|visibility)$/.test(
+          animation.transitionProperty ?? "opacity",
+        );
+      window.played = [];
+      for (const name of ["transitionrun", "animationstart"])
+        document.addEventListener(
+          name,
+          (event) => {
+            for (const animation of event.target.getAnimations())
+              if (moves(animation))
+                window.played.push([
+                  event.target.tagName,
+                  event.target.className,
+                  event.propertyName ?? event.animationName,
+                ]);
+          },
+          true,
+        );
     }, reduce);
   try {
     const response = await page.goto(`${origin}/`, {
@@ -511,52 +536,62 @@ async function visit(
     });
     assert.equal(response.status(), 200);
     if (holdScript) {
-      await page.locator("#top .ice-art.done").waitFor();
-      await page.locator("#top .answer-control label").first().click();
-      assert.equal(await page.locator(".arena-digit").textContent(), "12");
+      // The page stands before its script is there.
+      assert.ok(await page.getByRole("heading", { level: 1 }).isVisible());
       script.resolve();
       await page.waitForLoadState("load");
-      await page
-        .locator('#week .answer-control input[value="In"]:checked')
-        .waitFor({ state: "attached" });
-    }
-    if (!zoom) {
-      await checkDownloads(page, "player");
-      await checkDownloads(page, "gameday");
     }
     if (staticPage) {
-      assert.equal(await page.locator(".interactive:visible").count(), 0);
-      assert.equal(await page.locator(".stages li:visible").count(), 3);
-      assert.equal(await page.locator(".ice-art:visible").count(), 8);
       assert.equal(
-        await page.locator(".arena-small").textContent(),
-        "10 skaters · 1 goalie",
+        await page.locator(".demo:visible, .moves:visible").count(),
+        0,
       );
-      assert.equal(
-        await page.getByRole("link", { name: "Add to Discord" }).count(),
-        3,
-      );
+      assert.equal(await page.locator(".h-pic:visible").count(), 11);
+      assert.equal(await page.locator(".points > *:visible").count(), 19);
+      assert.equal(await page.locator("#count .vh").textContent(), "10");
+      assert.equal(await page.locator("#start li:visible").count(), 4);
       assert.ok(
         await page.getByRole("link", { name: "Answer for a game" }).isVisible(),
       );
-      assert.ok(await page.locator(".theatre-rink .still-game").isVisible());
+      assert.ok(await page.locator("#questions details").first().isVisible());
       assert.equal(await overflow(page), 0);
+      // The way in is there however large the text is.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const signIn = (place) =>
+        place.getByRole("link", { name: "Sign in", exact: true });
+      if (!(await signIn(page.getByRole("banner")).isVisible())) {
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await signIn(page.locator("#h-menu")).waitFor();
+      }
     } else {
       await page.evaluate(() => document.fonts.ready);
       if (zoom) {
         if (insets) {
           const covered = await page
-            .locator("#main :is(a,button,summary,h1,h2,label)")
+            .locator("#main :is(a,button,summary,h1,h2,label):visible")
             .evaluateAll(
               (nodes, { left, right }) =>
                 nodes
                   .filter((node) => {
-                    const rect = node.getBoundingClientRect();
-                    return (
-                      rect.width > 0 &&
-                      (rect.left < left - 0.5 ||
-                        rect.right > innerWidth - right + 0.5)
-                    );
+                    // The pictures beside the one in front are only looks.
+                    if (node.closest('[aria-hidden="true"]')) return false;
+                    // A row painted from edge to edge has its words inside.
+                    const inside = (part) =>
+                      part.children.length > 0 &&
+                      part.getBoundingClientRect().width === innerWidth
+                        ? [...part.children].flatMap(inside)
+                        : [part];
+                    const parts = inside(node);
+                    return parts.some((part) => {
+                      const rect = part.getBoundingClientRect();
+                      return (
+                        rect.width > 0 &&
+                        (rect.left < left - 0.5 ||
+                          rect.right > innerWidth - right + 0.5)
+                      );
+                    });
                   })
                   .map((node) => node.textContent),
               insets,
@@ -567,50 +602,37 @@ async function visit(
           document.documentElement.style.fontSize = "200%";
         });
         assert.equal(await overflow(page), 0);
-        await checkDownloads(page, "player");
-        await checkDownloads(page, "gameday");
-        await checkReplies(page);
-        await checkPositions(page);
-        await checkLineup(page);
+        await demos(page);
         assert.equal(await overflow(page), 0);
         assert.deepEqual(await page.evaluate(() => window.played), []);
       } else {
-        await checkLocker(page, reduce);
         await checkOpening(page, width);
         if (!reduce && width === 390) await checkBundle(page, response);
         const reserved = () =>
           page
-            .locator(".screen-frame")
+            .locator("[data-shots] img, .h-shot")
             .evaluateAll((nodes) => nodes.map((node) => node.offsetHeight));
         const before = await reserved();
-        if (holdPhotos)
-          await page
-            .locator("#lineup")
-            .evaluate((el) =>
-              el.scrollIntoView({ block: "start", behavior: "instant" }),
-            );
         photos.resolve();
         await page.waitForLoadState("load");
+        await checkPoints(page, width);
+        if (!reduce) await checkScenes(page, width === 1440);
         await checkLinks(page);
-        if (reduce)
-          assert.deepEqual(await page.evaluate(() => window.played), []);
-        await checkHoneDraft(page, reduce);
-        await checkPhotos(page);
+        await capture(page, width, reduce);
+        await demos(page);
         if (holdPhotos)
           assert.deepEqual(
             await reserved(),
             before,
-            "late photos shifted the story",
+            "late pictures shifted the page",
           );
-        await checkIceStories(page, reduce);
-        await capture(page, width, reduce);
-        await checkReducedIce(page, reduce);
-        await checkReplies(page);
-        await checkPositions(page);
-        await checkLineup(page);
+        await checkSignal(page);
+        assert.equal(await overflow(page), 0);
         if (reduce)
           assert.deepEqual(await page.evaluate(() => window.played), []);
+        assert.ok((await page.evaluate(() => window.shifted ?? 0)) < 0.02);
         await checkNapkinReview(page, reduce);
+        if (!reduce) await checkArrivals(page);
       }
     }
     assert.deepEqual(problems, []);

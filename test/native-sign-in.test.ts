@@ -6,6 +6,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
+import { signOutEverywhere } from "../src/accounts/events";
 import { LINK_COOKIE } from "../src/accounts/link";
 import { hashPassword } from "../src/accounts/password";
 import {
@@ -24,6 +25,7 @@ import { nativeKey, nativeStart, pkce } from "../src/native-auth";
 import { REVIEW_USER } from "../src/review/club";
 import { fakeDiscord } from "./fakes/discord";
 import { guildId, userId } from "./helpers";
+import { expectMoved } from "./moved";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
@@ -423,6 +425,50 @@ describe("sign-in from the installed apps", () => {
     expect((await exchange(fields)).status).toBe(400);
   });
 
+  it("an app sign-in leaves the browser's own website session as it was", async () => {
+    const website = await signedIn({
+      id: "100000000000000077",
+      name: "Other",
+    });
+    const sheet = await startSheet(
+      "stride",
+      { via: "/auth/discord" },
+      website.cookie,
+    );
+    const { finish, cookie } = await discordInSheet(sheet, { id: userId });
+    expect(params(finish).get("code")).toBeTruthy();
+    expect(cookie).toContain(website.cookie);
+    expect(cookie.match(/__Secure-sharpen\.session_token=/g)).toHaveLength(1);
+    const still = await loginSession(
+      new Request(origin + HANDOFF_PATH, { headers: { Cookie: cookie } }),
+      bindings,
+    );
+    expect(still?.accountId).toBe(website.accountId);
+    // Only the website's session is left; the sheet's own ended with it.
+    expect(await count("session")).toBe(1);
+  });
+
+  it("a sheet nobody is waiting for signs nobody in and keeps no session", async () => {
+    const sheet = await startSheet("stride", { via: "/auth/discord" });
+    const start = await visit(sheet.result.headers.get("Location") ?? "", {
+      headers: { Cookie: sheetJar(sheet) },
+    });
+    fakeDiscord(outbound, { id: userId, username: "Test skater" });
+    const callback = await visit(
+      `/auth/callback/discord?code=c&state=${params(start).get("state")}`,
+      {
+        headers: {
+          Cookie: jar(sheetJar(sheet), start)
+            .split("; ")
+            .filter((c) => !c.startsWith("__Host-sharpen_native="))
+            .join("; "),
+        },
+      },
+    );
+    expect(part(callback, SESSION_COOKIE)).toBe("");
+    expect(await count("session")).toBe(0);
+  });
+
   it("a new web sign-in stays in the browser after the player closes a system sheet", async () => {
     const sheet = await startSheet("stride");
     const first = await visit(sheet.result.headers.get("Location") ?? "", {
@@ -459,32 +505,44 @@ describe("sign-in from the installed apps", () => {
     expect(await count("session")).toBe(1);
   });
 
-  it("keeps the same Rally attempt through the interactive retry without exposing app state", async () => {
+  it.each(["stride", "rally"] as const)(
+    "%s always shows Discord’s approval screen, while the website does not",
+    async (app) => {
+      const sheet = await startSheet(app, { via: "/auth/discord" });
+      const launch = await visit(sheet.result.headers.get("Location") ?? "", {
+        headers: { Cookie: sheetJar(sheet) },
+      });
+      expect(params(launch).get("prompt")).toBe("consent");
+      // There is no quieter attempt behind it to fall back from.
+      const refused = await visit(
+        `/auth/callback/discord?error=consent_required&state=${params(launch).get("state")}`,
+        { headers: { Cookie: jar("", sheet.result, launch) } },
+      );
+      expect(refused.headers.get("Location")).not.toContain("interactive=1");
+      const web = await visit(
+        `/auth/discord?next=${encodeURIComponent(sheet.next)}`,
+        { headers: NAVIGATION },
+      );
+      expect(params(web).get("prompt")).toBe("none");
+    },
+  );
+
+  it("completes a Rally sheet on the first approval without exposing app state", async () => {
     const sheet = await startSheet("rally");
     const launch = sheet.result.headers.get("Location") ?? "";
     const initial = await visit(launch, {
       headers: { Cookie: sheetJar(sheet) },
     });
-    const consent = await visit(
-      `/auth/callback/discord?error=consent_required&state=${params(initial).get("state")}`,
-      { headers: { Cookie: jar("", sheet.result, initial) } },
-    );
-    expect(params(consent).get("sheet")).toBe(attemptOf(sheet));
-    expect(params(consent).get("interactive")).toBe("1");
-    const retry = await visit(consent.headers.get("Location") ?? "", {
-      headers: { Cookie: jar("", sheet.result, initial) },
-    });
-    expect(params(retry).get("prompt")).toBe("consent");
-    expect(retry.headers.get("Location")).not.toContain(sheet.state);
-    expect(retry.headers.get("Location")).not.toContain(attemptOf(sheet));
+    expect(initial.headers.get("Location")).not.toContain(sheet.state);
+    expect(initial.headers.get("Location")).not.toContain(attemptOf(sheet));
     fakeDiscord(outbound, { id: userId, username: "Skater" });
     const callback = await visit(
-      `/auth/callback/discord?code=c&state=${params(retry).get("state")}`,
-      { headers: { Cookie: jar("", sheet.result, initial, retry) } },
+      `/auth/callback/discord?code=c&state=${params(initial).get("state")}`,
+      { headers: { Cookie: jar("", sheet.result, initial) } },
     );
     const finish = await visit(callback.headers.get("Location") ?? "", {
       headers: {
-        Cookie: jar("", sheet.result, initial, retry, callback),
+        Cookie: jar("", sheet.result, initial, callback),
         ...NAVIGATION,
       },
     });
@@ -513,7 +571,7 @@ describe("sign-in from the installed apps", () => {
   });
 
   it("a later browser login is never used in place of the one that answered Discord", async () => {
-    const { held, callback } = await atCallback();
+    const { sheet, held, callback } = await atCallback();
     const other = await signedIn({ id: "100000000000000077" });
     const replaced = held
       .split("; ")
@@ -523,8 +581,31 @@ describe("sign-in from the installed apps", () => {
     const result = await visit(callback.headers.get("Location") ?? "", {
       headers: { Cookie: replaced, ...NAVIGATION },
     });
-    expect(sealedCode(result)).toBe(false);
+    const exchanged = await exchange({
+      app: "stride",
+      state: sheet.state,
+      code: params(result).get("code") ?? "",
+      code_verifier: sheet.code_verifier,
+    });
+    expect((await readSessionFrom(exchanged))?.id).toBe(userId);
     expect(await count("session WHERE userId = ?", other.accountId)).toBe(1);
+  });
+
+  it("signing out everywhere ends an approval issued before it, with no session live", async () => {
+    const { fields } = await approve();
+    const account = (await personId(userId)) as string;
+    expect(await count("session WHERE userId = ?", account)).toBe(0);
+    vi.setSystemTime(Date.now() + 1000);
+    await signOutEverywhere(
+      bindings,
+      { accountId: account },
+      { accountId: account, guildId: null },
+    );
+    expect((await exchange(fields)).status).toBe(400);
+    expect(await count("session WHERE userId = ?", account)).toBe(0);
+    vi.setSystemTime(Date.now() + 1000);
+    const again = await approve();
+    expect((await exchange(again.fields)).status).toBe(303);
   });
 
   it("an approval older than a sign out everywhere is refused", async () => {
@@ -685,11 +766,10 @@ describe("sign-in from the installed apps", () => {
         next: sheet.next,
       }),
     });
-    expect(response.status).toBe(303);
-    expect(response.headers.get("Location")).toBe(
-      `/auth/finish?sheet=${attemptOf(sheet)}`,
-    );
-    const finish = await visit(response.headers.get("Location") ?? "", {
+    const onward = expectMoved(response);
+    expect(onward).toBe(`/auth/finish?sheet=${attemptOf(sheet)}`);
+    expect(part(response, "__Secure-sharpen.session_token")).toBe("");
+    const finish = await visit(onward, {
       headers: { Cookie: jar(sheetJar(sheet), response), ...NAVIGATION },
     });
     const code = params(finish).get("code") ?? "";
@@ -733,7 +813,7 @@ describe("sign-in from the installed apps", () => {
         next: sheet.next,
       }),
     });
-    const finish = await visit(response.headers.get("Location") ?? "", {
+    const finish = await visit(expectMoved(response), {
       headers: { Cookie: jar(sheetJar(sheet), response), ...NAVIGATION },
     });
     const code = params(finish).get("code") ?? "";
@@ -1010,7 +1090,8 @@ describe("sign-in from the installed apps", () => {
     });
     expect(finish.status).toBe(400);
     expect(finish.headers.get("Location")).toBeNull();
-    expect(finish.headers.has("Set-Cookie")).toBe(true);
+    // The browser was never given the sheet's session.
+    expect(jar(held, callback, finish)).not.toContain(SESSION_COOKIE);
     expect(await finish.text()).not.toMatch(/native\/callback/);
   });
 

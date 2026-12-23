@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def digits():
-    # Match .jersey-disc in packages/ui/src/styles.css. The OFL and the
+    # Match .jersey-disc in packages/ui/src/jersey-disc.css. The OFL and the
     # copyright notice accompany the source face in public/fonts.
     source = TTFont(ROOT / "public/fonts/archivo-latin.woff2")
     font = instantiateVariableFont(source, {"wght": 850, "wdth": 76})

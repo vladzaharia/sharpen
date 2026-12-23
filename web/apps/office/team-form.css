@@ -1,0 +1,172 @@
+@layer screens {
+  .office-team-form,
+  .office-team-form__name,
+  .office-team-form__jerseys {
+    display: grid;
+    gap: 20px;
+    min-inline-size: 0;
+  }
+  .office-team-form__pair,
+  .office-team-form__jerseys-pairs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+    gap: 16px 12px;
+  }
+  .office-team-form__pair input[type="color"] {
+    inline-size: 100%;
+  }
+  .office-team-form__delete {
+    justify-self: start;
+  }
+
+  .office-team-form__logo {
+    min-inline-size: 0;
+  }
+  .office-team-form__logo-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 56px;
+    padding-block: 6px;
+  }
+  .office-team-form__logo-row + .office-team-form__logo-row {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-team-form__logo-row > label:not(.button) {
+    display: flex;
+    flex: 1 1 11rem;
+    align-items: center;
+    gap: 14px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    cursor: pointer;
+  }
+  .office-team-form__logo-row > label:has(input:disabled) {
+    cursor: default;
+  }
+  .office-team-form__logo-row input:disabled ~ * {
+    color: var(--muted);
+  }
+  .office-team-form__logo-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 36px;
+    block-size: 36px;
+  }
+  .office-team-form__logo-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    min-inline-size: 0;
+    font-weight: 600;
+  }
+  .office-team-form__logo .team-logo,
+  .office-team-form__logo-swap .team-logo,
+  .office-team-form__changed .team-logo {
+    object-fit: contain;
+  }
+  .office-team-form__logo-swap {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .office-team-form__changed {
+    display: grid;
+    gap: 12px;
+    margin-block-end: 24px;
+  }
+  .office-team-form__changed table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    text-align: start;
+  }
+  .office-team-form__changed :is(th, td) {
+    padding: 10px 12px 10px 0;
+    border-block-end: 1px solid var(--rule);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .office-team-form__changed th {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .office-team-form__changed > p {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 600;
+  }
+  .office-team-form__changed > p > svg,
+  .office-team-form__changed [data-differs] {
+    color: var(--warning);
+  }
+  .office-team-form__changed > p > svg {
+    flex: none;
+  }
+  .office-team-form__changed-choice {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .office-team-form__changed-color {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .office-team-form__changed-color > i {
+    inline-size: 16px;
+    block-size: 16px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+
+  .office-team-form__jerseys {
+    gap: 14px;
+  }
+  .office-team-form__jerseys h3 {
+    margin: 0;
+    font-size: var(--text-md);
+  }
+  .office-team-form__jerseys fieldset {
+    min-inline-size: 0;
+  }
+  .office-team-form__jerseys fieldset label {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-team-form__jerseys .ui-sweater {
+    display: block;
+    inline-size: 72px;
+    margin-block: 4px 10px;
+  }
+  .office-team-form__jerseys-themes {
+    display: grid;
+    gap: 4px;
+  }
+  .office-team-form__jerseys-themes > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 52px;
+    padding: 8px 14px;
+    border-radius: 6px;
+  }
+  .office-team-form__jerseys-themes b {
+    flex: 1;
+  }
+  .office-team-form__jerseys > .button--quiet {
+    justify-self: start;
+  }
+  .office-team-form__jerseys > p {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+}

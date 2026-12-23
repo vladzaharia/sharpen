@@ -80,6 +80,41 @@ describe("season link", () => {
       expect(stored(sql)).toEqual([{ provider: "khl", league_ref: "9941" }]);
     }));
 
+  it("links up to 12 seasons for one team", () =>
+    inServer((sql) => {
+      const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      setSource(sql, team, "khl");
+      const season = (ref: number, teamRef = 11260) =>
+        link(
+          sql,
+          team,
+          `https://krakenhockeyleague.com/team/${teamRef}?season=${ref}`,
+        );
+      for (let ref = 2001; ref <= 2012; ref++) season(ref);
+      expect(() => season(2013)).toThrow("A team links up to 12 seasons.");
+      // Another league team for a linked season replaces it.
+      season(2012, 11261);
+      expect(stored(sql)).toHaveLength(12);
+
+      // Only active seasons count: an archived one frees its place.
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, source_name, discovered_at, state) VALUES ('khl', '9941', '2001', 'Old', 0, 'archived')",
+      );
+      season(2013);
+      expect(() => season(2014)).toThrow("A team links up to 12 seasons.");
+
+      // A season nothing was imported for gives up its place after a week.
+      sql.exec(
+        "UPDATE team_league_links SET confirmed_at = 0 WHERE season_ref = '2002'",
+      );
+      season(2014);
+      expect(
+        sql
+          .exec("SELECT 1 FROM team_league_links WHERE season_ref IN ('2002')")
+          .toArray(),
+      ).toEqual([]);
+    }));
+
   it("stores no link for a team with no league and a link no source names", () =>
     inServer((sql) => {
       const team = new Profiles(sql).saveTeam({ name: "Blue Team" });

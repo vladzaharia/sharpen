@@ -30,12 +30,14 @@ export function TextField({
   error,
   hideLabel,
   type = "text",
+  hint,
   ...input
-}: Label & NativeInput & { type?: TextType }) {
+}: Label & NativeInput & { type?: TextType; hint?: ReactNode }) {
   return (
     <Field
       label={label}
       error={error}
+      hint={hint}
       className={hideLabel ? "ui-label-hidden" : ""}
     >
       <input type={type} {...input} />
@@ -151,6 +153,20 @@ export function TextArea({
       text.style.height = initial;
     };
   }, [node, grow]);
+  // A field resized under someone writing at its end keeps that line in view.
+  useLayoutEffect(() => {
+    const text = node.current;
+    if (!text) return;
+    const observer = new ResizeObserver(() => {
+      if (
+        document.activeElement === text &&
+        text.selectionStart === text.value.length
+      )
+        text.scrollTop = text.scrollHeight;
+    });
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [node]);
   useLayoutEffect(() => {
     if (node.current && grow) sizeTextarea(node.current);
   });
@@ -234,7 +250,7 @@ export function SearchField({
       hideLabel={hideLabel}
       error={error}
       className="ui-search"
-      start={<Search size={18} aria-hidden />}
+      start={<Search size={20} aria-hidden />}
       end={
         value ? (
           <IconButton
@@ -243,13 +259,14 @@ export function SearchField({
             disabled={input.disabled || input.readOnly}
             onClick={clear}
           >
-            <X size={18} aria-hidden />
+            <X size={20} aria-hidden />
           </IconButton>
         ) : undefined
       }
     >
       <input
         type="search"
+        enterKeyHint="search"
         {...control}
         onKeyDown={(event) => {
           onKeyDown?.(event);
@@ -316,42 +333,6 @@ export function NumberField({
       end={steps ? stepper(true) : undefined}
     >
       <input type="number" inputMode={inputMode} {...control} />
-    </InputGroup>
-  );
-}
-
-export function Slider({
-  label,
-  error,
-  hideLabel,
-  format = String,
-  min = 0,
-  max = 100,
-  ...input
-}: Label &
-  Omit<NativeInput, "readOnly" | "required"> & {
-    format?: (value: number) => string;
-  }) {
-  const { value, control } = useReading(
-    input,
-    String((Number(min) + Number(max)) / 2),
-  );
-  const reading = format(Number(value));
-  return (
-    <InputGroup
-      label={label}
-      error={error}
-      hideLabel={hideLabel}
-      className="ui-slider"
-      end={<span aria-hidden>{reading}</span>}
-    >
-      <input
-        type="range"
-        min={min}
-        max={max}
-        aria-valuetext={reading}
-        {...control}
-      />
     </InputGroup>
   );
 }

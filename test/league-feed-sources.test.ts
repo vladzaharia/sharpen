@@ -201,6 +201,19 @@ async function server(): Promise<string> {
   );
   return id;
 }
+/** A server that has read before today, so it may spend all of the source's day. */
+async function established(
+  stub: DurableObjectStub<LeagueFeed>,
+): Promise<string> {
+  const id = await server();
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec(
+      "INSERT INTO servers(guild_id,synced_at) VALUES (?,1)",
+      id,
+    );
+  });
+  return id;
+}
 const alarmAt = (stub: DurableObjectStub<LeagueFeed>) =>
   runInDurableObject(stub, (_instance, state) => state.storage.getAlarm());
 /** Runs the alarm at each time the feed asks for, up to `until`. */
@@ -245,7 +258,7 @@ describe("limits come from the descriptor", () => {
 
   it("shares the source's day and its gap between two servers", async () => {
     expectLogs("league_budget");
-    const [one, two] = [await server(), await server()];
+    const [one, two] = [await established(fixa()), await established(fixa())];
     for (const n of [1, 2, 3]) {
       await fixa().request(one, `a${n}`, fixedRequest(n));
       await fixa().request(two, `b${n}`, fixedRequest(n + 10));
@@ -368,7 +381,7 @@ describe("hosts of a per-link source", () => {
     expect(received).toHaveLength(3);
   });
 
-  it("honours a 429 and its Retry-After for that host only", async () => {
+  it("honours a 429 and its Retry-After for that link only", async () => {
     const guild = await server();
     let limited = true;
     site.page["a.test"] = () => {
@@ -382,14 +395,20 @@ describe("hosts of a per-link source", () => {
     await linka().request(guild, "a1", linkRequest(guild, "a.test", "/1.ics"));
     await linka().request(guild, "a2", linkRequest(guild, "a.test", "/2.ics"));
     await linka().request(guild, "b1", linkRequest(guild, "b.test", "/1.ics"));
+    await drain(linka(), Date.now() + 30 * SECOND);
+    await linka().request(guild, "a3", linkRequest(guild, "a.test", "/1.ics"));
     await drain(linka());
-    const a = pages().filter((call) => call.url.includes("a.test"));
-    const b = pages().filter((call) => call.url.includes("b.test"));
-    expect(a).toHaveLength(2);
-    expect(a[1]?.at ?? 0).toBeGreaterThanOrEqual(
-      (a[0]?.at ?? 0) + 600 * SECOND,
+    const limitedLink = pages().filter((c) => c.url.includes("a.test/1.ics"));
+    expect(limitedLink).toHaveLength(2);
+    expect(limitedLink[1]?.at ?? 0).toBeGreaterThanOrEqual(
+      (limitedLink[0]?.at ?? 0) + 600 * SECOND,
     );
-    expect((b[0]?.at ?? 0) - (a[0]?.at ?? 0)).toBeLessThan(600 * SECOND);
+    // Neither the host's other link nor another host waits for it.
+    for (const other of ["a.test/2.ics", "b.test/1.ics"])
+      expect(
+        (pages().find((c) => c.url.includes(other))?.at ?? Infinity) -
+          (limitedLink[0]?.at ?? 0),
+      ).toBeLessThan(600 * SECOND);
     expect(received.find((item) => item.jobId === "a1")?.response.status).toBe(
       429,
     );
@@ -679,14 +698,17 @@ describe("every source states positive limits", () => {
 
 describe("the queue loop", () => {
   it("sends a ready host though held hosts have many older rows", async () => {
-    const heldGuild = await server();
     site.page["held.test"] = () =>
       new Response("slow", { status: 429, headers: { "Retry-After": "3600" } });
-    await linka().request(
-      heldGuild,
-      "h0",
-      linkRequest(heldGuild, "held.test", "/0.ics"),
-    );
+    // Links of three servers limited: the host is held for every link.
+    for (let n = 0; n < 3; n++) {
+      const held = await server();
+      await linka().request(
+        held,
+        "h0",
+        linkRequest(held, "held.test", `/${n}.ics`),
+      );
+    }
     await drain(linka(), Date.now() + 30 * SECOND);
     const crowd = await server();
     await runInDurableObject(linka(), (_instance, state) => {

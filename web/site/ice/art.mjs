@@ -131,13 +131,12 @@ const sheets = [
   file("faceoff.css"),
 ];
 const drawingStyles = sheets.join("\n");
-const bench = file("bench.css");
-export const iceStyles = [drawingStyles, bench].join("\n");
 
 // Guide chapters only need styles and motion for the scenes they show.
 // Keep unscoped foundation rules. Remove complete scoped blocks, including
 // their nested selectors, before choosing the keyframes referenced by name.
 const sheet = postcss.parse(drawingStyles);
+const bench = file("bench.css");
 export function sceneStyles(names) {
   const selected = sheet.clone();
   selected.walkRules((rule) => {

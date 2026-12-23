@@ -1,0 +1,49 @@
+@layer components {
+  .table-scroll th > a:only-child {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    min-block-size: var(--control-height);
+    min-inline-size: var(--control-height);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  /* A table written by hand. DataTable draws its own. */
+  .table-scroll {
+    overflow: auto;
+    min-inline-size: 0;
+    border-radius: var(--radius-control);
+  }
+  table {
+    border-collapse: collapse;
+    inline-size: 100%;
+    text-align: start;
+  }
+  tr {
+    border-bottom: 1px solid var(--line);
+  }
+  tbody tr:last-child {
+    border: 0;
+  }
+  th,
+  td {
+    padding: 0.6rem 0.75rem;
+    text-align: start;
+    vertical-align: middle;
+  }
+  thead th {
+    background: var(--input);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  :is(th, td).num {
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  td .badge {
+    white-space: nowrap;
+  }
+}

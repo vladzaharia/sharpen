@@ -1,0 +1,80 @@
+@layer parts {
+  .ui-keypad {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    inline-size: 100%;
+    border-radius: var(--radius);
+  }
+  .ui-keypad__field {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: transparent;
+    caret-color: transparent;
+    pointer-events: none;
+  }
+  .ui-keypad__field::selection {
+    background: transparent;
+  }
+  .ui-keypad__key {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+    min-block-size: max(58px, var(--control-height));
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font: 850 2.25rem / 1 var(--heading);
+    font-stretch: 78%;
+    outline-offset: -4px;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background-color var(--time-fade);
+  }
+  .ui-keypad__key > svg {
+    inline-size: 28px;
+    block-size: 28px;
+    stroke-width: 2.8;
+  }
+  .ui-keypad__key:where([data-volume="calm"] *) {
+    min-block-size: 52px;
+    background: var(--raised);
+    font-size: var(--t-title);
+  }
+  @media (hover: hover) {
+    .ui-keypad__key:hover {
+      background: var(--off);
+    }
+  }
+  .ui-keypad__key:active {
+    background: var(--ink);
+    color: var(--block);
+    transition: none;
+  }
+  .ui-keypad__key:where([data-volume="calm"] *):active {
+    background: var(--steel);
+    color: var(--snow);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-keypad__key {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-keypad__key {
+      border: 1px solid ButtonText;
+    }
+  }
+}

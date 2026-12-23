@@ -1,7 +1,8 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { closeAccount } from "./account-controls.mjs";
 import { output } from "./gameday-harness.mjs";
-import { visitHone } from "./hone-menu.mjs";
+import { openGoalie, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
@@ -439,13 +440,10 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await button("Goalie reviews").click();
       await page.getByText("No goalie footage reviewed.").waitFor();
       assert.equal(await overall.count(), 0);
-      await page
-        .locator(".app-nav")
-        .getByRole("link", { name: "Settings" })
-        .click();
-      const goalie = page.getByRole("switch", { name: "Hone+ for Goalies" });
-      await goalie.waitFor();
-      assert.ok(await goalie.isChecked());
+      // The roster changed during this visit; the account is read on the next one.
+      await page.reload();
+      assert.ok(await (await openGoalie(page)).isChecked());
+      await closeAccount(page);
     }
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(traffic.clips, []);

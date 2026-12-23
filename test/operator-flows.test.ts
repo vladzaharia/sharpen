@@ -8,6 +8,7 @@ import {
   guildId,
   nextId,
   registeredHandle,
+  userId,
   verifyPosted,
   workshop,
 } from "./helpers";
@@ -459,6 +460,7 @@ describe("operator flows", () => {
           action: "complete",
           sessionId: session.id,
           slot: 0,
+          profileId: userId,
           actualHollow: "radius-1_2",
           cyclesPerBlade: 4,
         }),

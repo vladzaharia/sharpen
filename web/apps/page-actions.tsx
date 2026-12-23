@@ -1,11 +1,11 @@
 import { useLocation } from "@tanstack/react-router";
 import { Share2, Smartphone } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { APP_NAMES } from "../../src/core/app-names";
 import { devicePage, openInApp } from "../../src/core/page-link";
 import { embedded } from "../client";
 import { appWindow } from "../hosts";
-import { IconButton, Modal, Sheet, toast } from "../ui";
+import { ConfirmDialog, IconButton, Sheet, toast } from "../ui";
 import { useCurrentPage } from "../use-current-page";
 
 function usePagePath() {
@@ -14,7 +14,7 @@ function usePagePath() {
 }
 
 /** A browser on the app's own domain may keep a universal link in the tab. */
-function useHandoff() {
+export function useHandoff() {
   const path = usePagePath();
   if (typeof window === "undefined" || embedded || appWindow()) return;
   const link = openInApp(new URL(path, location.origin), navigator.userAgent);
@@ -33,13 +33,14 @@ export function OpenInApp() {
 
 /** Installed windows have no address bar. Share only the public destination,
  * even when this install is still using an old app origin. */
-export function SharePage() {
+export function useSharePage() {
   const page = devicePage(new URL(usePagePath(), location.origin));
   const current = useCurrentPage();
   const [manual, setManual] = useState(false);
+  const link = useRef<HTMLInputElement>(null);
   if (!page) return null;
   const url = page.href;
-  async function share() {
+  async function send() {
     if (navigator.share) {
       try {
         await navigator.share({ url });
@@ -57,25 +58,42 @@ export function SharePage() {
       if (current()) setManual(true);
     }
   }
+  return {
+    share: () => void send(),
+    dialog: manual && (
+      <ConfirmDialog
+        title="Copy link"
+        confirm="Done"
+        cancel={null}
+        paint="snow"
+        initialFocus={link}
+        onConfirm={() => setManual(false)}
+        onClose={() => setManual(false)}
+      >
+        <input
+          ref={link}
+          className="input"
+          aria-label="Page link"
+          readOnly
+          value={url}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      </ConfirmDialog>
+    ),
+  };
+}
+
+export const SHARE_LINK = "Share link";
+
+export function SharePage() {
+  const page = useSharePage();
+  if (!page) return null;
   return (
     <>
-      <IconButton
-        variant="quiet"
-        label="Share link"
-        onClick={() => void share()}
-      >
+      <IconButton variant="quiet" label={SHARE_LINK} onClick={page.share}>
         <Share2 size={18} aria-hidden />
       </IconButton>
-      {manual && (
-        <Modal title="Copy link" onClose={() => setManual(false)}>
-          <input
-            aria-label="Page link"
-            readOnly
-            value={url}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </Modal>
-      )}
+      {page.dialog}
     </>
   );
 }

@@ -215,7 +215,7 @@ export async function checkRulings({
       suspensions: [],
       warnings: [],
     });
-    await button(page, "Retry").click();
+    await button(page, "Try again").click();
     await page.getByText("No penalties in 12 months.").waitFor();
     await screenshot("discipline-empty");
   } finally {

@@ -1,5 +1,6 @@
 import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
+import { halted } from "../core/platform";
 import { RINK_GUIDES, scheduleRinkGuide } from "../core/rink-guides";
 import { sha256Hex } from "../sha256";
 import { nameKey } from "./groups";
@@ -87,7 +88,7 @@ function recent(core: Core, userId: string, now: number) {
   const { storage } = core;
   if (
     !Number.isSafeInteger(now) ||
-    storage.kv.get("suspended") !== undefined ||
+    halted(storage.kv) ||
     storage.kv.get("module-broken:stick-puck") !== undefined ||
     !moduleOn(modulesOf(storage), "stick-puck")
   )

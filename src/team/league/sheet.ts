@@ -8,7 +8,7 @@ import { sha256Hex } from "../../sha256";
 import { raiseAlert, resolveAlert } from "../alerts";
 import { recountGame } from "../discipline";
 import { teamBroken } from "../discord-controls";
-import { writeMark } from "../gameday";
+import { gamePeople, writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
 import { indexOf, livePool, match } from "../positions-import";
 import { gameSeasonStarted } from "../posts";
@@ -281,23 +281,27 @@ function writeStats(
   source: "league" | "upload",
   refOf: (side: Side) => string,
   now: number,
+  ourRef: string,
 ) {
   const hash = hashOf(
     JSON.stringify([sheet.players, sheet.goalies, sheet.goals, source]),
   );
+  // An upload is one team's sheet and replaces only that team's rows; the league's replaces the game's.
+  const team = source === "upload" ? ourRef : null;
   const stored = sql
     .exec<{ hash: string }>(
-      "SELECT sheet_hash AS hash FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? LIMIT 1",
+      "SELECT sheet_hash AS hash FROM game_player_stats WHERE provider = ?1 AND league_ref = ?2 AND game_ref = ?3 AND (?4 IS NULL OR league_team_ref = ?4) LIMIT 1",
       game.provider,
       game.league_ref,
       game.game_ref,
+      team,
     )
     .toArray()[0]?.hash;
   if (stored === hash) return;
   const key = [game.provider, game.league_ref, game.game_ref] as const;
   if (sheet.sections.stats)
-    writeLines(sql, key, sheet, source, refOf, hash, now);
-  if (sheet.sections.goals) writeGoals(sql, key, sheet, source, refOf);
+    writeLines(sql, key, sheet, source, refOf, hash, now, team);
+  if (sheet.sections.goals) writeGoals(sql, key, sheet, source, refOf, team);
 }
 
 function writeLines(
@@ -308,10 +312,12 @@ function writeLines(
   refOf: (side: Side) => string,
   hash: string,
   now: number,
+  team: string | null,
 ) {
   sql.exec(
-    "DELETE FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ?",
+    "DELETE FROM game_player_stats WHERE provider = ?1 AND league_ref = ?2 AND game_ref = ?3 AND (?4 IS NULL OR league_team_ref = ?4)",
     ...key,
+    team,
   );
   type Line = {
     side: Side;
@@ -360,7 +366,7 @@ function writeLines(
   }
   for (const [ref, l] of lines) {
     sql.exec(
-      `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, sheet_number, goalie, goals, assists, pim, shots_against, goals_against, saves, minutes, source, sheet_hash, fetched_at)
+      `INSERT OR IGNORE INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, sheet_number, goalie, goals, assists, pim, shots_against, goals_against, saves, minutes, source, sheet_hash, fetched_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ...key,
       ref,
@@ -398,6 +404,7 @@ function writeGoals(
   sheet: LeagueSheetRecord,
   source: "league" | "upload",
   refOf: (side: Side) => string,
+  team: string | null,
 ) {
   const rows = sheet.goals.map((goal) => [
     goal.seq,
@@ -411,23 +418,38 @@ function writeGoals(
     source,
   ]);
   // A sheet with no statistics has no hash to compare: the same goals again write nothing.
+  // A team's rows are numbered after the other team's, so their numbers are not compared.
+  const numbered = team === null ? 0 : 1;
   const stored = sql
     .exec(
-      "SELECT seq, league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref, strength, source FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ? ORDER BY seq",
+      "SELECT seq, league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref, strength, source FROM game_goals WHERE provider = ?1 AND league_ref = ?2 AND game_ref = ?3 AND (?4 IS NULL OR league_team_ref = ?4) ORDER BY seq",
       ...key,
+      team,
     )
     .toArray()
-    .map((row) => Object.values(row));
-  if (JSON.stringify(stored) === JSON.stringify(rows)) return;
+    .map((row) => Object.values(row).slice(numbered));
+  if (
+    JSON.stringify(stored) ===
+    JSON.stringify(rows.map((row) => row.slice(numbered)))
+  )
+    return;
   sql.exec(
-    "DELETE FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ?",
+    "DELETE FROM game_goals WHERE provider = ?1 AND league_ref = ?2 AND game_ref = ?3 AND (?4 IS NULL OR league_team_ref = ?4)",
     ...key,
+    team,
   );
-  for (const row of rows)
+  const offset = sql
+    .exec<{ n: number }>(
+      "SELECT COALESCE(MAX(seq), 0) AS n FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ?",
+      ...key,
+    )
+    .one().n;
+  for (const [seq, ...row] of rows)
     sql.exec(
       `INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref, strength, source)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ...key,
+      offset + Number(seq),
       ...row,
     );
 }
@@ -739,7 +761,7 @@ export function applySheet(
       if (held !== "agree") return result;
     }
   }
-  writeStats(sql, game, sheet, source, refs.ref, now);
+  writeStats(sql, game, sheet, source, refs.ref, now, refs.ours);
   markDirty(sql, game.team_id, now);
   applyPenalties(core, game, sheet, refs.side, source, now);
   // A hand-made game has no league roster and no attendance to change: its lines are matched to the team's own players.
@@ -875,7 +897,101 @@ export function uploadSheet(
   if (game.home === null && side) game.home = side === "home" ? 1 : 0;
   if (sourceOf(core.storage.sql, game) === "league")
     throw new InputError("The league's sheet is already in.", "file");
-  return applySheet(core, game, sheet, "upload", now);
+  if (
+    core.storage.sql
+      .exec("SELECT 1 FROM games WHERE id = ? AND starts_at > ?", gameId, now)
+      .toArray().length
+  )
+    throw new InputError("Upload the sheet once the game has started.", "file");
+  checkPlayers(core.storage.sql, game, sheet);
+  const warnings = heldByOtherSide(core.storage.sql, game, sheet);
+  const result = applySheet(core, game, sheet, "upload", now);
+  return { ...result, warnings: [...warnings, ...result.warnings] };
+}
+
+/** Rows named in one refusal: enough to fix a file without filling the screen. */
+const ROWS_NAMED = 5;
+
+const refsNamed = (sheet: LeagueSheetRecord) =>
+  new Set(
+    [
+      ...sheet.players.map((p) => p.playerRef),
+      ...sheet.goalies.map((g) => g.playerRef),
+      ...sheet.goals.flatMap((g) => [g.scorerRef, ...g.assistRefs]),
+      ...sheet.penalties.map((p) => p.playerRef),
+    ].filter((ref): ref is string => !!ref),
+  );
+
+/** Where a ref stands in the uploaded file, for the parsers that say. */
+const rowsNaming = (sheet: LeagueSheetRecord, ref: string) =>
+  (sheet as { rows?: Record<string, number[]> }).rows?.[ref] ?? [];
+
+/**
+ * An uploaded sheet names only the team's players for that season and the people in the game, substitutes
+ * included. A printed name that is nobody's link stays a name. Checked before anything is written.
+ */
+function checkPlayers(sql: Sql, game: SheetGame, sheet: LeagueSheetRecord) {
+  const ours = refsOf(sql, game, sheet.teams).ours;
+  const people = new Set(gamePeople(sql, game));
+  const rostered = (ref: string) =>
+    sql
+      .exec(
+        "SELECT 1 FROM league_roster WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ? AND player_ref = ?",
+        game.provider,
+        game.league_ref,
+        game.season_ref ?? "",
+        ours,
+        ref,
+      )
+      .toArray().length > 0;
+  // A hand-made game may later be adopted by a league game, so its refs are read under the team's leagues.
+  const linked = (ref: string) =>
+    sql
+      .exec<{ person_id: string }>(
+        `SELECT person_id FROM player_league_links WHERE player_ref = ?1 AND (
+           (provider = ?2 AND league_ref = ?3) OR (?2 = ?4 AND EXISTS (SELECT 1 FROM team_league_links t
+             WHERE t.team_id = ?5 AND t.provider = player_league_links.provider AND t.league_ref = player_league_links.league_ref)))`,
+        ref,
+        game.provider,
+        game.league_ref,
+        LOCAL,
+        game.team_id,
+      )
+      .toArray();
+  const bad = [...refsNamed(sheet)].filter((ref) => {
+    if (rostered(ref)) return false;
+    const links = linked(ref);
+    return links.length
+      ? !links.every((link) => people.has(link.person_id))
+      : !ref.startsWith("name:");
+  });
+  if (!bad.length) return;
+  const named = bad.slice(0, ROWS_NAMED).map((ref) => {
+    const rows = rowsNaming(sheet, ref);
+    const who = ref.replace(/^name:/, "");
+    return rows.length ? `${who} (row ${rows.join(", ")})` : who;
+  });
+  throw new InputError(`Not in this game: ${named.join("; ")}.`, "file");
+}
+
+/** Lines the other team of the game already holds are left as they are, and the uploader is told. */
+function heldByOtherSide(sql: Sql, game: SheetGame, sheet: LeagueSheetRecord) {
+  const ours = refsOf(sql, game, sheet.teams).ours;
+  const held = new Set(
+    sql
+      .exec<{ ref: string }>(
+        "SELECT player_ref AS ref FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND league_team_ref != ?",
+        game.provider,
+        game.league_ref,
+        game.game_ref,
+        ours,
+      )
+      .toArray()
+      .map((row) => row.ref),
+  );
+  return [...sheet.players, ...sheet.goalies]
+    .filter((line) => held.has(line.playerRef))
+    .map((line) => `${line.name}: already on the other team's sheet`);
 }
 
 /** The side of the team in a game, for parsing an uploaded sheet. */

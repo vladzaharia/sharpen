@@ -1,5 +1,14 @@
 import type { LeagueDivisionRecord } from "../../provider.ts";
-import { htmlText } from "../../util.ts";
+import { pageText } from "../plain.ts";
+import {
+  attributes,
+  cellsOf,
+  elements,
+  findLink,
+  firstElement,
+  matchAt,
+  startTags,
+} from "../scan.ts";
 import { teamLogoFile } from "./khl-pages.ts";
 
 /**
@@ -10,20 +19,46 @@ import { teamLogoFile } from "./khl-pages.ts";
 
 /** The league's label for a division as its teams store it: the heading without its leading "Division". */
 export const divisionLabel = (text: string): string =>
-  htmlText(text).replace(/^Division\s+/i, "");
+  pageText(text).replace(/^Division\s+/i, "");
 
 export type DivisionPageResult<T> = T & { warnings: string[] };
+
+/** The first `<h1>name</h1>` followed by the `p3` line that names the division. */
+function headingOf(
+  html: string,
+): { index: number; name: string; division: string } | null {
+  const betweenThem = /<\/h1>\s*(?=<div\b)/iy;
+  const lineEnd = /<\/div>/iy;
+  for (const heading of startTags(html, "h1")) {
+    const nameEnd = html.indexOf("<", heading.end);
+    if (nameEnd < 0) break;
+    if (nameEnd === heading.end) continue;
+    const close = matchAt(betweenThem, html, nameEnd);
+    if (!close) continue;
+    const line = nameEnd + close[0].length;
+    const tagEnd = html.indexOf(">", line);
+    if (tagEnd < 0) break;
+    const tag = html.slice(line, tagEnd + 1);
+    if (!attributes(tag, "class").some((value) => /\bp3\b/i.test(value)))
+      continue;
+    const textEnd = html.indexOf("<", tagEnd + 1);
+    if (textEnd <= tagEnd + 1 || !matchAt(lineEnd, html, textEnd)) continue;
+    return {
+      index: heading.index,
+      name: html.slice(heading.end, nameEnd),
+      division: html.slice(tagEnd + 1, textEnd),
+    };
+  }
+  return null;
+}
 
 /** A team page's heading: the team's name and its division's label. */
 export function parseTeamHeader(
   html: string,
 ): { name: string; division: string; logoFile?: string } | null {
-  const head =
-    /<h1\b[^>]*>([^<]+)<\/h1>\s*<div\b[^>]*class="[^"]*\bp3\b[^"]*"[^>]*>([^<]+)<\/div>/i.exec(
-      html,
-    );
-  const name = head ? htmlText(head[1] as string) : "";
-  const division = head ? divisionLabel(head[2] as string) : "";
+  const head = headingOf(html);
+  const name = head ? pageText(head.name) : "";
+  const division = head ? divisionLabel(head.division) : "";
   if (!head || !name || !division) return null;
   // Only the image immediately before the team heading belongs to this team.
   const start = html.lastIndexOf("<img", head.index);
@@ -34,17 +69,25 @@ export function parseTeamHeader(
   return { name, division, ...(logoFile ? { logoFile } : {}) };
 }
 
+/** The elements of a link whose href `pattern` takes, with what the pattern captured. */
+function* linksTo(html: string, pattern: RegExp) {
+  const refOf = (tag: string) =>
+    attributes(tag, "href")
+      .map((href) => pattern.exec(href)?.[1])
+      .find((ref) => ref !== undefined);
+  for (const link of elements(html, "a", (tag) => refOf(tag) !== undefined))
+    yield { ...link, ref: refOf(link.tag) as string };
+}
+
 /** Every division in the menu of a standings page, with the id of its standings page. */
 export function parseDivisionDirectory(
   html: string,
 ): { divisionRef: string; standingsRef: string }[] {
   const found = new Map<string, string>();
-  for (const link of html.matchAll(
-    /<a\b[^>]*href="\/standings\/(\d+)\/?\?season=\d+"[^>]*>([\s\S]*?)<\/a>/gi,
-  )) {
-    const divisionRef = divisionLabel(link[2] as string);
+  for (const link of linksTo(html, /^\/standings\/(\d+)\/?\?season=\d+$/i)) {
+    const divisionRef = divisionLabel(link.inner);
     if (divisionRef && !found.has(divisionRef))
-      found.set(divisionRef, link[1] as string);
+      found.set(divisionRef, link.ref);
   }
   return [...found].map(([divisionRef, standingsRef]) => ({
     divisionRef,
@@ -58,39 +101,56 @@ export type DivisionStandings = {
   teams: { leagueTeamRef: string; name: string; played: number }[];
 };
 
+function divisionHeading(html: string): string | undefined {
+  const text = /\s*(Division[^<]*)<\/h2>/iy;
+  for (const heading of startTags(html, "h2")) {
+    const found = matchAt(text, html, heading.end);
+    if (found) return found[1];
+  }
+}
+
+function firstNumberCell(html: string): string | undefined {
+  const number = /\s*(\d+)\s*<\/t[hd]>/iy;
+  for (const cell of startTags(html, "t[hd]")) {
+    const found = matchAt(number, html, cell.end);
+    if (found) return found[1];
+  }
+}
+
 /** One division's standings page: each team with the games it has played. */
 export function parseDivisionStandings(
   html: string,
 ): DivisionPageResult<DivisionStandings> {
   const warnings: string[] = [];
-  const heading = /<h2\b[^>]*>\s*(Division[^<]*)<\/h2>/i.exec(html);
+  const heading = divisionHeading(html);
   const teams = new Map<
     string,
     { leagueTeamRef: string; name: string; played: number }
   >();
   const body = html.slice(html.search(/<tbody\b/i) + 1);
-  for (const row of body.matchAll(/<tr>([\s\S]*?)<\/tr>/gi)) {
-    const link =
-      /<a\b[^>]*href="\/team\/(\d+)\/home\/?\?season=\d+"[^>]*>([\s\S]*?)<\/a>/i.exec(
-        row[1] as string,
-      );
+  const bare = (tag: string) => tag.toLowerCase() === "<tr>";
+  for (const row of elements(body, "tr", bare)) {
+    const link = linksTo(
+      row.inner,
+      /^\/team\/(\d+)\/home\/?\?season=\d+$/i,
+    ).next().value;
     if (!link) continue;
-    const after = (row[1] as string).slice((link.index ?? 0) + link[0].length);
+    const after = row.inner.slice(link.close);
     // The page closes its number cells with the wrong tag: the first number after the name is the games played.
-    const played = /<t[hd]\b[^>]*>\s*(\d+)\s*<\/t[hd]>/i.exec(after)?.[1];
+    const played = firstNumberCell(after);
     if (played === undefined) {
-      warnings.push(`standings: team ${link[1]} has no games played`);
+      warnings.push(`standings: team ${link.ref} has no games played`);
       continue;
     }
-    teams.set(link[1] as string, {
-      leagueTeamRef: link[1] as string,
-      name: htmlText(link[2] as string),
+    teams.set(link.ref, {
+      leagueTeamRef: link.ref,
+      name: pageText(link.inner),
       played: Number(played),
     });
   }
   if (!teams.size) warnings.push("standings: no teams");
   return {
-    divisionRef: heading ? divisionLabel(heading[1] as string) : "",
+    divisionRef: heading ? divisionLabel(heading) : "",
     teams: [...teams.values()],
     warnings,
   };
@@ -100,43 +160,41 @@ const whole = (text: string): number | null =>
   /^\d+$/.test(text) ? Number(text) : null;
 
 const rowsOf = (table: string) =>
-  [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((row) =>
-    [...(row[1] as string).matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(
-      (cell) => cell[1] as string,
-    ),
-  );
+  [...elements(table, "tr")].map((row) => cellsOf(row.inner));
 
-const tableOf = (html: string, id: string) =>
-  new RegExp(`<table\\b[^>]*id="${id}"[^>]*>[\\s\\S]*?</table>`, "i").exec(
-    html,
-  )?.[0];
+const tableOf = (html: string, id: string) => {
+  const named = new RegExp(`id="${id}"`, "i");
+  const found = firstElement(html, "table", (tag) => named.test(tag));
+  return found && html.slice(found.index, found.close);
+};
 
 /** A team's final games. The league prints the winner's score first regardless of which team was home. */
 export function parseDivisionResults(html: string, teamRef: string) {
   const results: NonNullable<LeagueDivisionRecord["results"]> = [];
   const warnings: string[] = [];
   let found = false;
-  for (const table of html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)) {
-    const headers = [...table[0].matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)].map(
-      (cell) => htmlText(cell[1] ?? ""),
+  for (const element of elements(html, "table")) {
+    const table = html.slice(element.index, element.close);
+    const headers = [...elements(table, "th")].map((cell) =>
+      pageText(cell.inner),
     );
     const columns = ["H/A", "Opponent", "Result", "Score", "Status"].map(
       (name) => headers.indexOf(name),
     );
     if (columns.includes(-1)) continue;
     found = true;
-    for (const row of rowsOf(table[0])) {
+    for (const row of rowsOf(table)) {
       const [side, opponent, outcome, score, status] = columns.map(
         (i) => row[i] ?? "",
       );
-      if (!/^final\b/i.test(htmlText(status ?? ""))) continue;
-      const home = htmlText(side ?? "");
-      const result = htmlText(outcome ?? "");
+      if (!/^final\b/i.test(pageText(status ?? ""))) continue;
+      const home = pageText(side ?? "");
+      const result = pageText(outcome ?? "");
       const opponentRef = /href="\/team\/(\d+)\/home\b/i.exec(
         opponent ?? "",
       )?.[1];
       const gameRef = /href="\/game\/(\d+)\/summary\b/i.exec(status ?? "")?.[1];
-      const scores = /^(\d+)\s*-\s*(\d+)$/.exec(htmlText(score ?? ""));
+      const scores = /^(\d+)\s*-\s*(\d+)$/.exec(pageText(score ?? ""));
       const high = Number(scores?.[1]),
         low = Number(scores?.[2]);
       if (
@@ -184,11 +242,12 @@ export function parseTeamSeasonStats(
   const skaters: TeamSeasonStats["skaters"] = [];
   const goalies: TeamSeasonStats["goalies"] = [];
   const player = (cells: string[]) => {
-    const link = /<a\b[^>]*href="[^"]*\/player\/(\d+)\/home[^"]*"[^>]*>/i.exec(
-      cells[1] ?? "",
-    );
+    const link = findLink(cells[1] ?? "", /\/player\/(\d+)\/home/i);
     return link
-      ? { playerRef: link[1] as string, name: htmlText(cells[1] as string) }
+      ? {
+          playerRef: link.match[1] as string,
+          name: pageText(cells[1] as string),
+        }
       : null;
   };
   for (const cells of rowsOf(skatersTable ?? "")) {
@@ -196,7 +255,7 @@ export function parseTeamSeasonStats(
     if (!who) continue;
     const [games, goals, assists, , , , , pim] = cells
       .slice(2)
-      .map((cell) => whole(htmlText(cell)));
+      .map((cell) => whole(pageText(cell)));
     if (
       !who.name ||
       games == null ||
@@ -219,7 +278,7 @@ export function parseTeamSeasonStats(
   for (const cells of rowsOf(goaliesTable ?? "")) {
     const who = player(cells);
     if (!who) continue;
-    const text = cells.map(htmlText);
+    const text = cells.map(pageText);
     const games = whole(text[2] ?? "");
     const goalsAgainst = whole(text[7] ?? "");
     const percent = /^\.?\d+(?:\.\d+)?$/.test(text[10] ?? "")

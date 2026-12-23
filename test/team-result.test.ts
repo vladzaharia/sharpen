@@ -223,6 +223,11 @@ describe("game details scoring", () => {
     ]);
   });
 
+  it("places their goals between ours without naming anyone", async () => {
+    const summary = await inServer((_, sql) => resultSummary(sql, "g1"));
+    expect(summary.against).toEqual([{ period: 2, time: "5:00", after: 1 }]);
+  });
+
   it("withholds sheet goals before a result", async () => {
     const summary = await inServer((_, sql) => {
       sql.exec("UPDATE games SET status = 'scheduled' WHERE id = 'g1'");
@@ -230,6 +235,7 @@ describe("game details scoring", () => {
     });
     expect(summary.goals).toEqual([]);
     expect(summary.goalRows).toEqual([]);
+    expect(summary.against).toEqual([]);
   });
 });
 

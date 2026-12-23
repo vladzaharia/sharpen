@@ -1,0 +1,114 @@
+@layer screens {
+  .office-pane__refusal {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 14px;
+    border-block-start: 3px solid var(--danger);
+    background: var(--ground);
+    color: var(--snow);
+    text-align: start;
+  }
+  .office-pane__refusal > svg {
+    flex: none;
+    color: var(--danger);
+  }
+
+  .office-pane__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-pane__rows > li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 56px;
+    padding-block: 8px;
+  }
+  .office-pane__rows > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-pane__who {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-pane__who > b {
+    font-weight: 600;
+  }
+  .office-pane__who > small,
+  .office-pane__end {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-pane__end {
+    max-inline-size: 50%;
+    text-align: end;
+  }
+
+  .office-pane__rows > li > svg,
+  .office-pane__press > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .office-pane__press {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 14px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .office-pane__press:hover:not(:disabled) .office-pane__who > b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .office-pane__press:disabled {
+    cursor: default;
+  }
+  .office-pane__rows > li[data-blocked] .office-pane__who > b {
+    color: var(--muted);
+  }
+  .office-pane__rows > li[data-blocked] .office-pane__end {
+    color: var(--warning);
+  }
+
+  .office-pane__group {
+    margin: 20px 0 4px;
+    font-size: var(--t-body);
+    font-weight: 700;
+  }
+  .office-pane__note {
+    margin: 16px 0 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-pane__fields {
+    display: grid;
+    gap: 16px;
+    margin-block-start: 16px;
+  }
+  .office-pane__rows > li[data-danger] .office-pane__press,
+  .office-pane__rows > li[data-danger] .office-pane__who > b {
+    color: var(--danger);
+  }
+  .office-pane__press:any-link {
+    text-decoration: none;
+  }
+  .office-pane__rows[data-dense] > li {
+    min-block-size: 0;
+    padding-block: 8px;
+  }
+}

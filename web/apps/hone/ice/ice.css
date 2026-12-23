@@ -12,12 +12,15 @@
     margin: 0;
   }
   .hi-heading {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    display: flex;
     gap: var(--control-gap);
     align-items: center;
   }
-  .hi-heading > :first-child {
+  .hi-heading > h1 {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .hi-heading > .icon-button:first-child {
     margin-inline-start: calc(-1 * var(--space-sm));
   }
   .hi-heading > :last-child {

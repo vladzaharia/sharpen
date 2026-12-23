@@ -94,6 +94,10 @@ const built = (message: Message) => {
   globalThis.__messageBuilt?.(message);
   return message;
 };
+/** How much of a message's text is shown before the rest is cut. */
+const TEXT_LIMIT = 3800;
+export const fitsMessage = (title: string, lines: string[]) =>
+  title.length + 4 + lines.join("\n").length <= TEXT_LIMIT;
 export type MessageImage = { url: string; description: string };
 export function richMessage(
   title: string,
@@ -105,7 +109,7 @@ export function richMessage(
   const visible: string[] = [];
   let length = title.length + 4;
   for (const line of lines) {
-    if (length + line.length > 3800) break;
+    if (length + line.length > TEXT_LIMIT) break;
     visible.push(line);
     length += line.length + 1;
   }
@@ -276,7 +280,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "ask-order",
     "sub-list",
   ]),
-  ...anyOf("cancel", ["stop-asking"]),
+  // Stopping the asking cancels no session, and no other emoji means it.
+  ["stop-asking", () => undefined],
   // Clear is not Cancel, and no other emoji means clearing a number: the button keeps its words alone.
   ["phone-clear", () => undefined],
   ["sub-block", () => undefined],
@@ -291,7 +296,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("link_linked", ["claim", "link"]),
   ...anyOf("link_unlinked", ["not-me", "unlink"]),
   ...anyOf("link_suggested", ["ask-access"]),
-  ...anyOf("stats", ["stats", "season", "game-stats", "leaders", "film"]),
+  ...anyOf("stats", ["stats", "season", "game-stats", "leaders"]),
+  ...anyOf("film", ["film"]),
   ...anyOf("history", [
     "train-away-log",
     "group-away-log",
@@ -422,6 +428,9 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "hollows:withdraw": "cancel",
   "sharpen:confirm-hollow": "reserved",
   "sharpen:finish-confirm": "complete",
+  "sharpen:undo": () => undefined,
+  "sharpen:walkin": () => undefined,
+  "sharpen:confirm-drop": "cancel",
   "hollows:usage": "blade",
   "hollows:replace": "cycles",
   "hollows:replace-confirm": "cycles",
@@ -463,7 +472,7 @@ const navigation =
   /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Teams$|Statistics$|Hollow requests$)/i;
 const paging = /^(?:Previous|Next)$/;
 const destructive =
-  /^(?:Cancel session|Cancel reservation|Confirm cancellation|Confirm new ring)$/i;
+  /^(?:Cancel session|Cancel reservation|Cancel Walk-in|Confirm cancellation|Confirm new ring)$/i;
 
 export function messageRows(rows: MessageRows): MessageRows {
   const keep = KEEP_ORDER.has(rows);

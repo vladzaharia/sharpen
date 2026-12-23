@@ -206,15 +206,6 @@ const screens = [
     photo: { selector: "[role=dialog]", pad: 0 },
   },
   {
-    name: "person-sign-in",
-    path: "/profiles",
-    act: async (p) => {
-      await text(p, "Kim").click();
-      await button(p, "Sign out everywhere").waitFor();
-    },
-    photo: { full: true },
-  },
-  {
     ...promotion,
     name: "promotion",
     act: async (p) => {

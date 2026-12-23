@@ -1,62 +1,8 @@
 @layer tokens, base, components, layout, features, print;
-@import "./office-shell.css";
 @import "./apps/native.css";
-@import "./apps/account-center.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
-@import "./setup/style.css";
 
-@layer tokens {
-  /* Product controls keep the selected fill. Text and edges use lighter
-     tones when that fill would disappear on a dark surface. */
-  @media screen and (forced-colors: none) {
-    :root[data-product] {
-      --primary: var(--palette-primary);
-      --primary-ink: var(--palette-primary-ink);
-      --primary-edge: var(--palette-primary-edge);
-      --primary-hover: var(--palette-primary-hover);
-      --accent: var(--palette-accent);
-      --selected: var(--palette-selected);
-      --selected-hover: var(--palette-selected-hover);
-    }
-    :root[data-scheme] {
-      --ground: var(--palette-ground);
-      --surface: var(--palette-surface);
-      --raised: var(--palette-raised);
-      --steel: var(--palette-steel);
-      --snow: var(--palette-snow);
-      --frost: var(--palette-frost);
-      --muted: var(--palette-muted);
-      --rule: var(--palette-rule);
-      --line-strong: var(--palette-line-strong);
-      --segment-active: var(--palette-segment-active);
-      --ice-line: var(--palette-ice-line);
-      --completed: var(--palette-completed);
-      --warning: var(--palette-warning);
-      --danger: var(--palette-danger);
-      --danger-fill-hover: var(--palette-danger-fill-hover);
-      --tone-success: var(--palette-tone-success);
-      --tone-warning: var(--palette-tone-warning);
-      --tone-error: var(--palette-tone-error);
-    }
-    :root[data-scheme="light"] {
-      color-scheme: light;
-    }
-    @supports (color: contrast-color(black)) {
-      :root[data-product] {
-        --primary-ink: contrast-color(var(--primary));
-      }
-    }
-  }
-  @media screen and (prefers-contrast: more) {
-    :root[data-product] {
-      --primary-edge: var(--accent);
-    }
-    :root[data-scheme] {
-      --muted: var(--frost);
-    }
-  }
-}
 @layer base {
   .lookup-results :focus-visible {
     outline-offset: -2px;
@@ -107,7 +53,10 @@
   .segmented--fill > .button {
     flex: 1 1 max-content;
   }
-  .segmented > .button[aria-pressed="true"] {
+  .segmented > .button[aria-pressed="true"],
+  /* A main button keeps its accent on hover, which this ink cannot be read on. */
+  .segmented
+  > .button[aria-pressed="true"]:is(.button, :hover):not(:disabled):hover {
     background: var(--segment-active);
     color: var(--ink);
   }
@@ -517,7 +466,7 @@
     .page {
       padding: 1rem 0.9rem 5rem;
     }
-    .page-heading > h1 {
+    .page-heading h1 {
       flex: 1 1 100%;
     }
     .page-heading .actions:empty {
@@ -562,10 +511,6 @@
   .hollow-readout dd {
     font-size: var(--text-md);
     font-weight: var(--weight-strong);
-  }
-  :where(.people-line) .hollow-value > span {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   .upload-control {
     justify-self: start;
@@ -687,6 +632,19 @@
   }
   .app-wordmark > svg {
     color: var(--silver);
+  }
+  .app-start {
+    display: grid;
+    place-content: center;
+    place-items: center;
+    gap: var(--space-md);
+    min-block-size: 100dvh;
+  }
+  .session-cover {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--background);
   }
   .app-header-mark {
     flex: none;
@@ -909,15 +867,6 @@
     border: 1px solid var(--swatch-edge);
     border-radius: 50%;
   }
-  .theme-form input[type="radio"] {
-    inline-size: max(20px, 1.1rem);
-    block-size: max(20px, 1.1rem);
-    border-radius: 50%;
-  }
-  .theme-form input[type="radio"]:checked:not(:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
   button.theme-option {
     padding-inline: 4px;
   }
@@ -927,16 +876,6 @@
   }
   .theme-option > svg {
     color: var(--accent);
-  }
-  .theme-actions {
-    display: flex;
-    gap: 12px;
-    margin-block-start: var(--space-sm);
-    flex-shrink: 0;
-  }
-  .theme-actions .button {
-    flex: 1 1 0;
-    padding-inline: 6px;
   }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog:has(.theme-form) {
@@ -1068,12 +1007,11 @@
   .choice-dialog > :is(.pending, .empty, .failure) {
     padding: var(--space) var(--space-sm);
   }
-  .choice-utilities,
-  .launcher-utilities {
+  .choice-utilities {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  :is(.choice-utilities, .launcher-utilities) > a {
+  .choice-utilities > a {
     position: relative;
     display: flex;
     align-items: center;
@@ -1087,10 +1025,10 @@
     scroll-margin-block: var(--space-sm);
     padding-block: var(--space-xs);
   }
-  :is(.choice-utilities, .launcher-utilities) svg {
+  .choice-utilities svg {
     flex: none;
   }
-  :is(.choice-utilities, .launcher-utilities) a + a::before {
+  .choice-utilities a + a::before {
     content: "";
     position: absolute;
     inset-inline-start: 0;
@@ -1106,34 +1044,6 @@
   }
   .choice-utilities > a.native-update::before {
     content: none;
-  }
-  .people-blocks,
-  .people-blocks ul {
-    display: grid;
-    min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .people-blocks {
-    gap: var(--space);
-  }
-  .people-blocks-pick,
-  .people-blocks-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .people-blocks-item {
-    align-items: center;
-    padding-block: var(--space-xs);
-    border-block-start: 1px solid var(--line);
-  }
-  .people-blocks small {
-    display: block;
-    color: var(--muted);
   }
   .choice-utilities {
     border-block-start: 1px solid var(--line);
@@ -1210,7 +1120,6 @@
     }
     .choice-utilities a:hover,
     .choice-heading .server-switch:hover,
-    .launcher-utilities a[href]:hover,
     .entry-body .app-row:hover strong {
       color: var(--accent);
     }
@@ -1337,7 +1246,7 @@
     container: preferences / inline-size;
   }
   .player-page > .personal-settings,
-  .app .gd-home:has(> .personal-settings) {
+  .gd-home:has(> .personal-settings) {
     --gutter: max(var(--pad), (100% - 62.5rem) / 2);
     padding-inline: max(var(--gutter), env(safe-area-inset-left))
       max(var(--gutter), env(safe-area-inset-right));
@@ -1431,34 +1340,6 @@
     background: var(--well);
     color: var(--snow);
   }
-  /* Give all six actions, including the Hone menu button, the same space.
-     Wrap into balanced rows at large text sizes without covering tour actions. */
-  @container app-header (inline-size < 20rem) {
-    .app:is([data-app="player"], [data-app="gameday"])
-      .app-nav:has(> :is(a, button):nth-child(6))
-      > :is(a, button) {
-      flex-basis: 30%;
-      min-inline-size: max(44px, 26%);
-      padding-inline: 4px;
-    }
-  }
-  @container app-header (17rem <= inline-size < 20rem) {
-    .app[data-app="gameday"]
-      .app-nav:has(> .hone-nav):has(> :nth-child(6):last-child)
-      > :is(a, button) {
-      flex-basis: auto;
-      min-inline-size: 44px;
-      padding-inline: 1px;
-    }
-  }
-  @container app-header (inline-size < 12rem) {
-    .app:is([data-app="player"], [data-app="gameday"])
-      .app-nav:has(> :is(a, button):nth-child(6))
-      > :is(a, button) {
-      font-family: var(--heading);
-      font-stretch: var(--display-width);
-    }
-  }
   @container app-header (max-width: 30rem) {
     .app-context {
       font-size: var(--text-sm);
@@ -1528,17 +1409,13 @@
   }
 
   /* Home, sign-in, account and recovery share one wardrobe and one action column. */
-  .app[data-app="launcher"] {
-    overflow: auto;
-  }
-  :is(.access-page, .office) > .skip-link:focus-visible {
+  :is(.access-page, .platform) > .skip-link:focus-visible {
     inset-block-start: max(6px, env(safe-area-inset-top));
     inset-inline-start: max(6px, env(safe-area-inset-left));
     min-block-size: var(--control-height);
     border-radius: var(--radius-control);
   }
-  .access-surface,
-  .launcher-screen {
+  .access-surface {
     --entry-display: clamp(2.4rem, 1.5rem + 3.2dvw, 3.75rem);
     min-block-size: 100dvh;
     display: grid;
@@ -1667,9 +1544,6 @@
       grid-row: 2;
       margin-inline-start: 0;
       min-block-size: max(var(--control-height), 2.4 * var(--text-sm));
-    }
-    .launcher-screen:has(.launcher-pending) .entry-server:empty {
-      display: block;
     }
   }
   .sweater-rack {
@@ -1908,52 +1782,7 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
-  .launcher-screen {
-    --row-height: clamp(58px, 8.5dvh, 92px);
-    --mark-size: 34px;
-    --app-name: clamp(1.45rem, 1.16rem + 1.25dvw, 2rem);
-    --title-gap: clamp(10px, 2dvh, 24px);
-    --utility-gap: clamp(12px, 2.25dvh, 24px);
-  }
-  .launcher-identity {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    place-content: center;
-    flex: 1;
-    gap: 10px;
-    padding: 10px var(--pad) 20px;
-    margin: 0;
-  }
-  .launcher-identity .sweater-rack {
-    padding-block: 0;
-  }
-  .launcher-identity figcaption,
-  .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-    min-block-size: 1lh;
-    font-size: 1.0625rem;
-    font-weight: var(--weight-strong);
-    text-align: center;
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-  }
-  .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-    content: "";
-  }
-  .launcher-screen .entry-body {
-    margin-block-start: 0;
-    max-inline-size: 38rem;
-    padding-block: clamp(20px, 2.8dvh, 36px) 22px;
-  }
-  .launcher-title {
-    margin-block-end: var(--title-gap);
-  }
-  .launcher-pending {
-    /* Keep the heading and utilities in place as the four grants arrive. */
-    display: grid;
-    grid-template-rows: repeat(4, var(--row-height));
-    gap: 1px;
-    padding-block: 1px;
-  }
+  /* Home stands low in the frame of the pages outside an app. */
   .entry-body .app-list {
     border-block: 1px solid var(--rule);
   }
@@ -2031,15 +1860,6 @@
     inline-size: 1em;
     text-align: center;
   }
-  .launcher-utilities {
-    margin-block-start: var(--utility-gap);
-  }
-  .launcher-utilities a:only-child {
-    grid-column: 1 / -1;
-  }
-  .launcher-utilities .launcher-account[aria-disabled] {
-    grid-column: 2;
-  }
   .entry-body :is(.empty, .empty > .actions) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -2063,28 +1883,6 @@
       padding-block: 12px;
     }
   }
-  @media (max-width: 44rem) and (max-height: 44rem) {
-    .launcher-screen {
-      --entry-display: 2rem;
-      --row-height: 52px;
-      --title-gap: 9px;
-      --utility-gap: var(--space-sm);
-    }
-    .launcher-identity {
-      gap: 3px;
-      padding-block: 5px 9px;
-    }
-    .launcher-identity .sweater {
-      block-size: 22dvh;
-    }
-    .launcher-identity figcaption,
-    .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-      font-size: var(--text-action);
-    }
-    .launcher-screen .entry-body {
-      padding-block: 14px 12px;
-    }
-  }
   @media (min-width: 34rem) and (height > 32rem) {
     .sweater {
       block-size: clamp(225px, 33dvh, 440px);
@@ -2092,13 +1890,9 @@
     .entry-body {
       padding-block: 32px;
     }
-    .launcher-identity .sweater {
-      block-size: clamp(138px, 28dvh, 350px);
-    }
   }
   @media (min-width: 56rem) and (height > 32rem) {
-    .access-surface,
-    .launcher-screen {
+    .access-surface {
       grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
       grid-template-rows: auto;
     }
@@ -2120,32 +1914,7 @@
     .entry-footer {
       max-inline-size: min(39dvw, 38rem);
     }
-    .launcher-screen {
-      --row-height: clamp(72px, 10.5dvh, 105px);
-      --mark-size: 38px;
-      --app-name: clamp(1.75rem, 1.44rem + 0.8dvw, 2.14rem);
-      --utility-gap: 24px;
-    }
-    .launcher-identity {
-      padding-block: 32px clamp(38px, 9dvh, 100px);
-      gap: 21px;
-    }
-    .launcher-identity figcaption,
-    .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-      font-size: 1.25rem;
-    }
-    .launcher-identity .sweater {
-      inline-size: min(37dvw, 53.2dvh, 532px);
-      block-size: auto;
-    }
-    .launcher-screen .entry-body {
-      max-inline-size: min(40dvw, 36rem);
-      margin-block: auto;
-    }
     .app-row small,
-    .launcher-utilities > a {
-      font-size: var(--text-md);
-    }
     .entry-body > h1 > span {
       display: block;
     }
@@ -2159,7 +1928,6 @@
   }
   /* A short landscape viewport puts the next action alongside the sweater. */
   @media (min-width: 34rem) and (max-height: 32rem) {
-    .launcher-screen,
     .access-surface {
       --pad: clamp(14px, 2.4dvw, 24px);
       --entry-display: 2.25rem;
@@ -2178,8 +1946,7 @@
       min-block-size: 0;
       grid-template-rows: minmax(0, 1fr);
     }
-    .wardrobe > .sweater-rack,
-    .launcher-identity {
+    .wardrobe > .sweater-rack {
       padding-block: 6px max(12px, env(safe-area-inset-bottom));
     }
     .wardrobe .sweater {
@@ -2191,20 +1958,7 @@
     .entry-body {
       padding-block: 6px;
     }
-    .launcher-screen {
-      --row-height: clamp(52px, 14dvh, 68px);
-      --title-gap: 4px;
-      --utility-gap: 4px;
-      --app-name: 1.33rem;
-      --mark-size: 32px;
-    }
-    .launcher-screen .entry-body {
-      padding-block: 6px;
-    }
-    .launcher-identity {
-      min-block-size: 0;
-      grid-template-rows: minmax(0, var(--hanger-height)) auto;
-    }
+    /* Home stands under a header and its heading: the shirt and the name fit in what is left. */
     .entry-body > h1:has(> span) {
       font-size: 2.4rem;
     }
@@ -2235,15 +1989,6 @@
       flex-direction: column;
     }
     .app-row .app-matchup > span {
-      display: none;
-    }
-    .launcher-utilities {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .launcher-utilities .launcher-account[aria-disabled] {
-      grid-column: 1;
-    }
-    .launcher-utilities a + a::before {
       display: none;
     }
   }
@@ -2311,112 +2056,6 @@
       break-inside: avoid;
       print-color-adjust: exact;
     }
-  }
-}
-
-@layer layout {
-  .emoji-page .section-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-  }
-  .policy,
-  .emoji-page {
-    max-width: 55rem;
-    margin: 0 auto;
-    padding: 1rem;
-  }
-  .policy :is(ul, pre, .table-scroll) {
-    margin-block: 0.7rem;
-  }
-  .policy ul {
-    padding-inline-start: 1.25rem;
-  }
-  .policy li + li {
-    margin-block-start: 0.35rem;
-  }
-  .policy code {
-    font:
-      var(--text-sm) ui-monospace,
-      monospace;
-    overflow-wrap: anywhere;
-  }
-  .policy pre {
-    padding: 0.75rem;
-    background: var(--raised);
-    border-radius: var(--radius-control);
-    overflow-x: auto;
-  }
-  .policy :is(h1, h2, p),
-  .emoji-page .section-heading {
-    margin-block: 0.7rem;
-  }
-  .emoji-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem;
-  }
-  .emoji-filters label {
-    display: grid;
-    gap: 0.35rem;
-    font-weight: var(--weight-strong);
-  }
-  .emoji-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr));
-    margin-block-start: calc(1.5 * var(--space));
-    padding: 0;
-    list-style: none;
-    gap: 1.4rem 1rem;
-  }
-  .emoji-card {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    justify-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .emoji-card img {
-    width: 56px;
-    height: 56px;
-    object-fit: contain;
-  }
-  .emoji-card code {
-    text-align: center;
-    overflow-wrap: anywhere;
-    font-size: var(--text-sm);
-  }
-  .emoji-actions {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-xs);
-  }
-  .emoji-actions .button {
-    min-block-size: max(44px, var(--control-height));
-    padding-inline: 0.65rem;
-  }
-  /* The emoji page's live region is the shared toast. */
-  #status {
-    position: fixed;
-    z-index: 60;
-    /* Top, so a receipt never covers a sheet's or dialog's actions. */
-    inset-block: max(0.5rem, env(safe-area-inset-top)) auto;
-    inset-inline: 0.5rem;
-    inline-size: min(calc(100% - 2rem), 24rem);
-    margin-inline: auto;
-    padding: 0.7rem 0.9rem;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-inline-start: 3px solid var(--accent);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-  }
-  #status:empty {
-    display: none;
   }
 }
 @layer features {
@@ -2622,20 +2261,6 @@
       border-radius: var(--radius-panel);
     }
   }
-
-  /* Emoji page */
-  #emoji-state {
-    margin-block: 0.7rem;
-  }
-  .emoji-filters {
-    align-items: end;
-  }
-  .emoji-filters label {
-    flex: 1 1 11rem;
-  }
-  #emoji-state:empty {
-    display: none;
-  }
 }
 
 /* profile: shell, access cards, launch, profile view */
@@ -2798,33 +2423,6 @@
 }
 
 /* team messages */
-@layer features {
-  .team-messages .message-group-heading {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .team-messages .message-group-heading > a {
-    display: inline-flex;
-    align-items: center;
-    max-inline-size: 100%;
-    min-block-size: var(--control-height);
-  }
-  .team-messages .record {
-    flex-wrap: wrap;
-  }
-  .team-messages .record-value {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  @container (width < 22rem) {
-    .team-messages .record-value {
-      flex-basis: 100%;
-      justify-items: start;
-      text-align: start;
-    }
-  }
-}
-
 /* Games and message settings */
 @layer features {
   .form-grid--one {
@@ -3058,50 +2656,6 @@
     padding-inline: max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-left))
       max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-right));
   }
-  .support-page .app-header {
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  @container app-header (inline-size < 24rem) {
-    .support-page .site-lockup span {
-      display: none;
-    }
-    .support-page .button {
-      padding-inline: 10px;
-    }
-  }
-  .support-page :is(.policy, .emoji-page) {
-    padding-block: clamp(18px, 3dvw, 40px) var(--space);
-    padding-inline: max(var(--space), env(safe-area-inset-left))
-      max(var(--space), env(safe-area-inset-right));
-  }
-  .policy {
-    max-inline-size: 46rem;
-    line-height: 1.55;
-  }
-  .policy :is(p, li) a {
-    color: var(--accent-ink);
-  }
-  .policy :is(p, li) {
-    max-inline-size: 70ch;
-  }
-  .policy h2 {
-    margin-block-start: 1.75rem;
-    padding-block-start: var(--space);
-    border-block-start: 1px solid var(--line);
-  }
-  .policy > h1 + p:has(time) {
-    color: var(--muted);
-  }
-  @container table (max-width: 36rem) {
-    .policy td {
-      display: block;
-      text-align: start;
-    }
-    .policy td::before {
-      content: none;
-    }
-  }
   .site-top {
     background: var(--background);
     border-block-end: 1px solid var(--line);
@@ -3118,77 +2672,14 @@
     font-weight: 800;
     line-height: 1;
   }
-  .support-page .site-lockup {
-    margin-inline-end: auto;
-    min-inline-size: 44px;
-    font-size: var(--text-xl);
-  }
   .site-lockup > img {
     inline-size: 2rem;
     block-size: 2rem;
-  }
-  .site-foot nav a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-block-size: var(--control-height);
-    min-inline-size: var(--control-height);
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    text-decoration: none;
-    border-radius: var(--radius-control);
-    overflow-wrap: anywhere;
-    text-align: start;
-  }
-  .policy :is(h1, h2, p, li) {
-    overflow-wrap: anywhere;
-  }
-  /* Sticky footer: the page is a column at least the viewport tall, and the footer takes the leftover room. */
-  body:has(> .site-foot) {
-    min-block-size: 100vh;
-    display: flex;
-    flex-direction: column;
-  }
-  @supports (min-block-size: 100dvh) {
-    body:has(> .site-foot) {
-      min-block-size: 100dvh;
-    }
-  }
-  body:has(> .site-foot) > main {
-    inline-size: 100%;
-    margin-block-end: 2rem;
-  }
-  .site-foot {
-    margin-block-start: auto;
-    padding-block: 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
-    border-block-start: 1px solid var(--line);
-  }
-  .site-foot .site-wrap {
-    flex-wrap: wrap;
-  }
-  .site-foot nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.25rem;
-  }
-  .site-foot nav a {
-    justify-content: flex-start;
-    font-weight: var(--weight-regular);
-  }
-  .site-foot nav a:hover {
-    color: var(--ink);
   }
 }
 
 /* Front Office game detail. The rink and the roster use the same panel heading. */
 @layer features {
-  .game-score {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    font-weight: var(--weight-strong);
-  }
   .game-form {
     container: game-form / inline-size;
   }
@@ -3197,105 +2688,20 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .games-schedule > section + section {
-    border-block-start: 1px solid var(--rule);
-    padding-block-start: var(--space);
-  }
-  .games-schedule h2 {
-    margin-block-end: var(--space-sm);
-  }
-  .games-schedule .list-row__lead {
-    gap: var(--space-sm);
-  }
-  .games-schedule .list-row__lead > time {
-    display: flex;
-    justify-content: center;
-    min-inline-size: 2.5rem;
-  }
-  .game-work {
-    container: game / inline-size;
-  }
-  .game-toolbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-    overflow-wrap: anywhere;
-  }
-  .game-toolbar > .actions {
-    min-inline-size: 0;
-    margin-inline-start: auto;
-  }
-  .game-toolbar:not(:has(strong, button)),
-  .game-toolbar > .actions:empty {
-    display: none;
-  }
-  .game-panels,
-  .game-side {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    align-items: start;
-    min-inline-size: 0;
-  }
-  @container game (width >= 59rem) {
-    .game-panels {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, 42px);
-    }
-  }
-  .game-capacity {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-  }
-  .game-group > h3,
   .game-line > h3 {
     font-size: var(--text-md);
     padding-block: var(--space-sm);
     border-block-end: 1px solid var(--line);
   }
-  .game-group .game-person {
-    padding-inline: 0;
-    min-block-size: var(--control-height);
-  }
-  .game-lineup .tactical-rink {
-    inline-size: 100%;
-  }
-  .game-line ul,
-  .game-goals {
+  .game-line ul {
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  .game-seat {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: var(--control-height);
-    padding-block: var(--space-sm);
-  }
-  .game-person__name {
-    display: grid;
-    min-inline-size: 0;
-    line-height: var(--leading-tight);
-    overflow-wrap: anywhere;
-  }
-  .game-person__name > .muted {
-    font-size: var(--text-sm);
   }
   .game-line ul {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
     gap: 0 var(--space-sm);
-  }
-  .game-goals > li {
-    padding-block: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .game-goals > li + li {
-    border-block-start: 1px solid var(--rule);
   }
 }
 
@@ -3453,11 +2859,6 @@
     background: var(--accent);
     border-radius: 0 3px 3px 0;
   }
-  .list-row--cancelled .list-row__name,
-  .list-row--cancelled .list-row__open:hover .list-row__name {
-    text-decoration: line-through;
-    color: var(--muted);
-  }
 
   /* Sheet rows keep their own height; a tall sheet scrolls instead of squeezing rows into each other. */
   .sheet .history-row {
@@ -3515,69 +2916,17 @@
 }
 
 @layer features {
-  .choice-dialog:has(.theme-form) .choice-heading .ui-choices {
-    flex: 1;
-    min-inline-size: 0;
+  .icon-unlock {
+    display: block;
+    margin-inline: auto;
+    border-radius: 25px;
   }
-  .theme-form .icon-preview {
-    border-radius: 8px;
-    outline: 1px solid var(--line-strong);
-  }
-  /* The pack changes only App color and Sharpen. Let it borrow the bottom
-     of the list without moving either tab or the row under a finger. */
-  .choice-dialog:has([data-device-icons]) {
-    block-size: calc(40.5rem + 2 * var(--choice-gap));
-  }
-  .theme-choices {
-    display: contents;
-  }
-  [data-device-icons] .theme-options {
-    flex: 1;
-  }
-  .theme-form .icon-pack {
-    flex: none;
-    margin-block-start: var(--space-sm);
-  }
-  @media (height <= 18rem), (height <= 25rem) and (width <= 36rem) {
-    .theme-choices:has(.icon-pack) {
-      display: block;
-      min-block-size: 0;
-      overflow-y: auto;
-    }
-    .theme-choices:has(.icon-pack) .theme-options {
-      margin-inline: 0;
-      overflow: visible;
-    }
-  }
-  .icon-unlock.popover {
-    inline-size: min(19rem, calc(100dvw - 24px));
-    gap: var(--space);
-  }
-  .icon-unlock-title {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-    overflow-wrap: anywhere;
-  }
-  .icon-unlock-title img {
-    flex: none;
-    border-radius: 22%;
-  }
-  .icon-unlock .button {
-    flex: 1 1 auto;
-  }
-  .theme-form .ui-color-list + .ui-color-list {
-    margin-block-start: var(--space-sm);
-  }
-  .theme-form .ui-color-list legend,
   .theme-editions {
+    margin: var(--space-sm) 0 0;
     padding-inline: 4px;
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     color: var(--muted);
-  }
-  .theme-editions {
-    margin: var(--space-sm) 0 0;
   }
   @media screen and (forced-colors: none) {
     :root[data-theme="pride"]
@@ -3593,4 +2942,10 @@
       background-size: 100% 100%;
     }
   }
+}
+
+/* In no layer, so that nothing shows itself again. Under the cover all stays where it is, with what was typed. */
+:root[data-covered] body > :not(.session-cover),
+:root[data-covered] body > :not(.session-cover) * {
+  visibility: hidden;
 }

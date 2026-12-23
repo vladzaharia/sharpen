@@ -1,13 +1,3 @@
-export type HoneTier = "training" | "plus";
-export const honeTitle = (tier?: HoneTier, staff = false) =>
-  tier === "training"
-    ? staff
-      ? "Practice"
-      : "Training"
-    : tier === "plus"
-      ? "Hone+"
-      : "Hone";
-
 export function HoneMark({
   plus = false,
   size = 22,
@@ -39,13 +29,5 @@ export function HoneMark({
         />
       )}
     </svg>
-  );
-}
-export function HoneNav({ tier, staff }: { tier?: HoneTier; staff?: boolean }) {
-  return (
-    <>
-      <HoneMark plus={tier === "plus"} />
-      <span>{honeTitle(tier, staff)}</span>
-    </>
   );
 }

@@ -19,7 +19,7 @@ import { expectVideo } from "./evidence";
 import { filmPlans } from "./film-limits";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
-import { iceRink } from "./ice-rinks";
+import { atGameRink, iceRink } from "./ice-rinks";
 import { iceAccess, iceFixture, iceRequest } from "./ice-source";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
@@ -273,16 +273,22 @@ function assignment(
   };
 }
 
-function recordingRequest(r: Recording | undefined, env: Runtime) {
+function recordingRequest(
+  r: Recording | undefined,
+  env: Runtime,
+  rink?: string,
+) {
   if (!r) return;
   expectVideo(liveBarnAccess(env), "LiveBarn is unavailable.");
   expectVideo(r.view === "auto" || r.view === "pano");
   // Older clients can request a provider crop. All new jobs use one full-rink master.
-  return {
+  const recording = {
     venue: label(r.venue),
     surface: label(r.surface),
     view: "pano" as const,
   };
+  expectVideo(atGameRink(recording, rink), "Choose the rink on the schedule.");
+  return recording;
 }
 
 export function blocks(start: number, end: number) {
@@ -536,7 +542,10 @@ function consider(
       "Use the original home and away assignments.",
     );
   }
-  const recording = old ? undefined : recordingRequest(input.recording, env);
+  // Only a team's own game has a rink to hold a recording to; ice and camera requests are built here.
+  const recording = old
+    ? undefined
+    : recordingRequest(input.recording, env, source ? undefined : game.rink);
   const downloads = recording ? blocks(game.startsAt, game.endsAt) : 0;
   const ids = new Set<string>();
   let size = 0,

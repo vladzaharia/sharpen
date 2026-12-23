@@ -9,6 +9,7 @@ import type { Core, Post, PostKind } from "../../core/module";
 import { resolveChannel } from "../../core/slots";
 import { richMessage, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
+import { escapeMarkdown } from "../../markdown";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { seasonAlertMessage, seasonAlertPhase } from "../season";
@@ -244,15 +245,15 @@ function failedMessage(core: Core, teamId: string): Message | null {
   // A calendar that has to be replaced: Captains cannot cure it, so the control leads to the dashboard.
   if (still && calendarFailure(core, teamId))
     return richMessage(
-      `${textEmoji("sync_failed")} ${team.name} sync failed`,
+      `${textEmoji("sync_failed")} ${escapeMarkdown(team.name)} sync failed`,
       [CAL_UNREADABLE],
       [{ type: 1, components: [dashboard(core, teamId)] }],
       [],
       RED,
     );
   const title = still
-    ? `${textEmoji("sync_failed")} ${team.name} sync failed`
-    : team.name;
+    ? `${textEmoji("sync_failed")} ${escapeMarkdown(team.name)} sync failed`
+    : escapeMarkdown(team.name);
   if (!still)
     return richMessage(
       title,

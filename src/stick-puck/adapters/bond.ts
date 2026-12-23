@@ -8,7 +8,7 @@ import {
   type SessionKind,
   type SourceRequest,
 } from "../types";
-
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type BondConfig = { adapter: "bond"; slug: string };
@@ -134,7 +134,7 @@ export const bond: AdapterDescriptor<"bond", BondConfig> = {
     const slots = slotsOf(body);
     if (!rink) return sessions;
     for (const slot of slots) {
-      const raw = typeof slot.title === "string" ? slot.title : "";
+      const raw = typeof slot.title === "string" ? cleanTitle(slot.title) : "";
       const lower = raw.toLowerCase();
       if (slot.slotType === "maintenance") continue;
       const kind: SessionKind | undefined =

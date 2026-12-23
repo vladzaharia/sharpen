@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { clock } from "../src/core/game-clock";
 import type { ModuleId } from "../src/core/module-registry";
 import type { Attempt, SyncSource } from "../src/sync-history";
+import { Quiet } from "../web/apps/office/quiet";
 import type { OfficeHome } from "../web/client";
 import { syncOverview } from "../web/office-home";
-import { HomeSummary } from "../web/overview";
 
 const viewer = vi.hoisted(() => ({
   guild: "club",
@@ -37,6 +37,9 @@ vi.mock("@tanstack/react-router", () => ({
     );
   },
   useSearch: () => ({ team: "old-team" }),
+}));
+vi.mock("../web/office-overview.css?url", () => ({
+  default: "/office-overview.css",
 }));
 vi.mock("../web/client", () => ({
   ApiError: class extends Error {},
@@ -92,12 +95,7 @@ const render = (
   Object.assign(viewer, grants);
   try {
     return renderToStaticMarkup(
-      <HomeSummary
-        data={data}
-        syncs={syncOverview(history)}
-        retry={vi.fn()}
-        fetching={false}
-      />,
+      <Quiet data={data} syncs={syncOverview(history)} reading={false} />,
     );
   } finally {
     Object.assign(viewer, before);
@@ -105,34 +103,24 @@ const render = (
 };
 
 describe("Front Office totals", () => {
-  it("links completed work, registrations and actionable exceptions to the right server", () => {
+  it("links completed work, registrations and settings to the right server", () => {
     const html = render();
     for (const path of [
       "/settings?guild=club",
+      "/teams?guild=club",
       "/profiles?guild=club&amp;registered=1",
       "/sessions?guild=club&amp;view=reports&amp;by=hollow",
       "/sessions?guild=club&amp;view=reports&amp;by=people",
-      "/settings/sharpening?guild=club&amp;part=posts",
-      "/league?guild=club&amp;part=review",
-      "/hollows?guild=club",
-      "/requests?guild=club",
+      "/settings/roles?guild=club",
+      "/settings/channels?guild=club",
+      "/settings/sharpening?guild=club&amp;part=booking",
       "/settings/ice-times?guild=club&amp;part=rinks",
       "/settings/time?guild=club",
       "/sync-history?guild=club&amp;status=failed",
       `/sync-history?guild=club&amp;source=${encodeURIComponent(failing.id)}`,
     ])
       expect(html).toContain(path);
-    for (const text of [
-      "2 league changes",
-      "1 hollow request",
-      "2 posts failed",
-      "3 low rings",
-      "8 people served",
-      "Eastern time",
-      "Choose area",
-      "1 team",
-      "Failed sync",
-    ])
+    for (const text of ["Eastern time", "Choose area", "Failed sync"])
       expect(html).toContain(text);
     expect(html).not.toMatch(/old-team|reservation|next game|Scan/i);
   });
@@ -142,23 +130,22 @@ describe("Front Office totals", () => {
       manager: false,
       administrator: false,
     });
-    expect(operator).toContain("/labels");
+    for (const path of ["/labels", "/hollows", "/requests", "/profiles"])
+      expect(operator).toContain(path);
     expect(operator).toContain("People served");
     expect(operator).not.toMatch(
-      /Server settings|Modules on|Failed sync|Recent syncs|league|rinks|North Shore/,
+      /Settings|Modules|Failed sync|Recent syncs|rinks|North Shore/,
     );
     const manager = render(home, [failing], {
       administrator: false,
       operator: false,
     });
     expect(manager).toContain("Registered profiles");
-    expect(manager).toContain("Server settings");
-    expect(manager).not.toMatch(
-      /view=reports|hollow request|people served|posts failed|Ice times/,
-    );
+    expect(manager).toContain("Settings");
+    expect(manager).not.toMatch(/view=reports|People served|ice-times/);
   });
 
-  it("retains actions when modules are off and distinguishes zero from missing", () => {
+  it("keeps settings when modules are off and distinguishes zero from missing", () => {
     const off = render(
       {
         timeZone: home.timeZone,
@@ -167,30 +154,22 @@ describe("Front Office totals", () => {
       [],
       { enabledModules: [] },
     );
-    expect(off).toContain("Server settings");
-    expect(off).toContain("No sync history.");
-    expect(off).not.toMatch(
-      /Enabled modules|Needs attention|Registered profiles|Failed sync/,
-    );
+    expect(off).toContain("/settings/channels");
+    expect(off).toContain("No sync history");
+    expect(off).not.toMatch(/Registered profiles|Failed sync|Totals/);
     const empty = render({
       ...home,
       registered: 0,
       server: { ...server, teams: { count: 0 }, ice: { rinks: 0 } },
-      sharpening: {
-        completed: 0,
-        served: 0,
-        requests: 0,
-        lowRings: 0,
-        failedPanels: 0,
-      },
+      sharpening: { ...sharpening, completed: 0, served: 0 },
     });
     expect(empty).toContain("Registered profiles");
     expect(empty).toContain("0 rinks");
-    expect(empty).toContain("0 people served");
-    expect(empty).not.toMatch(/Choose area|Needs attention|Retry/);
+    expect(empty).toContain("People served");
+    expect(empty).not.toContain("Choose area");
   });
 
-  it("keeps unavailable modules and incomplete ring counts out of the totals", () => {
+  it("keeps unavailable modules out", () => {
     const html = render(
       {
         ...home,
@@ -200,15 +179,12 @@ describe("Front Office totals", () => {
           ice: undefined,
           unavailable: ["team", "stick-puck"],
         },
-        sharpening: { ...sharpening, lowRings: null },
       },
       [],
       { enabledModules: ["sharpening"] },
     );
-    expect(html).toContain("Unavailable");
-    expect(html).toContain("Retry");
-    expect(html).toContain("8 people served");
-    expect(html).not.toMatch(/low ring|\/teams\\?|\/league|\/ice-times/);
+    expect(html).toContain("People served");
+    expect(html).not.toMatch(/\/teams\?|\/ice-times/);
   });
 });
 

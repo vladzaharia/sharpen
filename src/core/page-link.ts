@@ -51,7 +51,7 @@ const selectors = new Set([
 
 const playerPages = new Set<string>(Object.values(playerPaths));
 const rallyTeam =
-  /^\/apps\/gameday\/team\/(?:calendar|players|subs|rules|settings|add-player|find-sub|discipline|hone)$/;
+  /^\/apps\/gameday\/team\/(?:calendar|players|subs|rules|blocked|settings|add-player|find-sub|discipline|hone)$/;
 
 const staffSelectors = new Set([
   "id",

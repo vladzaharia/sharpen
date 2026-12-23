@@ -780,7 +780,7 @@ export function alertMessage(
                 {
                   type: 2,
                   style: 2,
-                  label: "Retry",
+                  label: "Try again",
                   custom_id: `tm:alert:${ref}:retry`,
                 },
                 {
@@ -1076,7 +1076,7 @@ export function detectAlerts(core: Core, now: number) {
     const published = game.card_message !== null;
     const away = game.starts_at - now;
     const base = { teamId: game.team_id, gameId: game.id, now } as const;
-    const vs = versus(game);
+    const vs = escapeMarkdown(versus(game));
     if (live && published && away <= 72 * HOUR) {
       const goalie = goalieOut(core, game, names);
       if (goalie) {
@@ -1274,7 +1274,7 @@ function lineupEligibilityAlerts(
         title: `${ELIGIBILITY_TITLE[issue.kind] ?? INELIGIBLE_IN_LINEUP} · ${name}`,
         lines: [
           `${textEmoji(ISSUE_EMOJI[issue.kind] ?? "warning")} ${issueWords(issue, name) ?? name}`,
-          `${versus(game)} · <t:${game.starts_at}:R>`,
+          `${escapeMarkdown(versus(game))} · <t:${game.starts_at}:R>`,
         ],
       });
     }
@@ -1320,7 +1320,7 @@ export function playedWhileSuspended(
       mention: true,
       title: `Played while suspended · ${name}`,
       lines: [
-        `${textEmoji("susp_active")} ${name} played · ${versus(game)} · <t:${game.starts_at}:f>`,
+        `${textEmoji("susp_active")} ${name} played · ${escapeMarkdown(versus(game))} · <t:${game.starts_at}:f>`,
       ],
       now: Math.floor(Date.now() / 1000),
     },
@@ -2712,10 +2712,19 @@ export function alertNoticeReady(
   core: Core,
   noticeId: string,
 ): "send" | "drop" {
-  const subject = noticeId.slice("ca:".length, noticeId.lastIndexOf(":"));
-  if (subject.endsWith(":status")) return "send";
-  const alert = findAlert(core, subject);
-  return alert && alert.resolved_at === null ? "send" : "drop";
+  const split = noticeId.lastIndexOf(":");
+  const subject = noticeId.slice("ca:".length, split);
+  const status = subject.endsWith(":status");
+  const alert = status ? undefined : findAlert(core, subject);
+  if (!status && (!alert || alert.resolved_at !== null)) return "drop";
+  const teamId = status
+    ? gameOf(core, subject.slice(0, -":status".length))?.team_id
+    : alert?.team_id;
+  const userId = noticeId.slice(split + 1);
+  // The message is for Captains and Alternates: whoever no longer is one gets nothing.
+  return teamId && currentCa(core, teamId).some((ca) => ca.discordId === userId)
+    ? "send"
+    : "drop";
 }
 
 // ---- The alert's Manage Game button ----
@@ -2787,7 +2796,7 @@ export const alertSheet: TeamHandler = (context) => {
   );
 };
 
-/** Retry on a Could not post alert (`tm:alert:<ref>:retry`): the failed card is queued again; only the team's Captain or Alternate. */
+/** Try again on a Could not post alert (`tm:alert:<ref>:retry`): the failed card is queued again; only the team's Captain or Alternate. */
 export const alertRetry: TeamHandler = (context) => {
   const { core, actor } = context;
   const sql = core.storage.sql;

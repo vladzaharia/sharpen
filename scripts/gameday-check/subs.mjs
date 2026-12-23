@@ -290,7 +290,7 @@ export async function run(h, size) {
     );
     assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
     assert.match(await t.page.locator(".gd-sub").first().textContent(), /30/);
-    assert.equal(await t.page.locator(".gd-sub svg").count(), 0);
+    assert.equal(await t.page.locator(".gd-sub svg.lucide").count(), 0);
     await noOverflow(t, "subs");
     await shot(t, "subs-list");
 
@@ -626,7 +626,7 @@ export async function run(h, size) {
     await t.page.getByText(/^Asking Ann until /).waitFor();
     await t.page.getByText("Asked 1 of 4 goalies").waitFor();
     await t.page.getByText("Up now", { exact: true }).waitFor();
-    await t.page.getByText("Next", { exact: true }).waitFor();
+    await t.page.getByRole("main").getByText("Next", { exact: true }).waitFor();
     // The form stays where it was: no jump when the ask starts.
     await t.page.getByRole("button", { name: "Ask all" }).waitFor();
     assert.equal(

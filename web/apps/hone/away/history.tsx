@@ -6,7 +6,6 @@ import {
   Metric,
   RowList,
 } from "../../../../packages/ui/src";
-import charts from "../../../../packages/ui/src/charts.css?url";
 import type { Exercise } from "../../../../src/training/away/catalog";
 import type { StrengthState } from "../../../../src/training/away/session";
 import {
@@ -95,15 +94,12 @@ export function ProgressHistory({
         )}
       </div>
       {history.length > 1 && (
-        <>
-          <link rel="stylesheet" href={charts} precedence="hone-charts" />
-          <Chart
-            label={`${x.title} · ${label}`}
-            category="Workout"
-            labels={samples.map((h) => stamp(h.item.at))}
-            series={[{ kind: "bar", label, values }]}
-          />
-        </>
+        <Chart
+          label={`${x.title} · ${label}`}
+          category="Workout"
+          labels={samples.map((h) => stamp(h.item.at))}
+          series={[{ kind: "bar", label, values }]}
+        />
       )}
       <RowList label="Previous sets">
         {history.map(({ item, line }) => (

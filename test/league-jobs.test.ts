@@ -769,14 +769,11 @@ describe("reserve", () => {
   it("reports the protected requests still planned today once, and again when the count changes", async () => {
     await inServer(async (ctx) => {
       await imported(ctx);
-      // The import, while it waits.
-      expect(ctx.feed.reserves).toEqual([["2030-01-01", 1]]);
+      // The season is not confirmed while its import waits, so nothing is held back.
+      expect(ctx.feed.reserves).toEqual([["2030-01-01", 0]]);
       await ctx.run(NOW + MINUTE);
       await ctx.run(NOW + 2 * MINUTE);
-      expect(ctx.feed.reserves).toEqual([
-        ["2030-01-01", 1],
-        ["2030-01-01", 0],
-      ]);
+      expect(ctx.feed.reserves).toEqual([["2030-01-01", 0]]);
       // Tomorrow: the pre-game check. The game's first round after it ends is the league-wide ticker at 3 hours,
       // which is charged to the global ceiling only, whether or not its job exists yet.
       const tomorrow = at("2030-01-02T08:30:00Z");

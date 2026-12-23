@@ -3,6 +3,7 @@ import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Empty, IconButton } from "../../../../packages/ui/src";
 import type { KitChange } from "../../../../src/team/coaching/learning-types";
+import { PageBack } from "../../../shell/back";
 import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
 import { failure, readOptions, videoKey } from "./api";
@@ -132,14 +133,16 @@ function Workspace({
     <div className="app-content hone-video">
       <link rel="stylesheet" href={styles} precedence="hone-video" />
       <header className="hv-line">
-        <IconButton
-          label="Back"
-          variant="quiet"
-          disabled={busy}
-          onClick={onBack}
-        >
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
+        <PageBack onBack={onBack} disabled={busy}>
+          <IconButton
+            label="Back"
+            variant="quiet"
+            disabled={busy}
+            onClick={onBack}
+          >
+            <ChevronLeft size={22} aria-hidden />
+          </IconButton>
+        </PageBack>
         <h1 ref={heading} tabIndex={-1}>
           Game film
         </h1>

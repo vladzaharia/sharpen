@@ -1,0 +1,60 @@
+import type { Entry } from "./directory";
+
+/** The four places under 768 px. Everything is always last. Without `main` its room is kept: the
+ * read that decides it is still on its way, and no place may change under a thumb. */
+export type Bar = { next: string; main?: Entry; training?: Entry };
+
+const trimmed = (path: string) => path.replace(/\/+$/, "") || "/";
+
+const asks = (entry: Entry) =>
+  new URLSearchParams(/\?([^#]*)/.exec(entry.to)?.[1]);
+const compare = (a: number[], b: number[]) =>
+  a.map((value, index) => value - (b[index] ?? 0)).find(Boolean) ?? 0;
+
+/** The place a page belongs to: its own, or the closest one above it. A place that is
+ * a view of a page (`/games?view=results`) stands behind the page itself, unless `search`
+ * shows that view. Of several, the one that asks for most is meant. */
+export function placeOf(
+  pathname: string,
+  entries: Entry[],
+  search = "",
+): Entry | undefined {
+  const here = trimmed(pathname);
+  const shown = new URLSearchParams(search);
+  let found: { entry: Entry; rank: number[] } | undefined;
+  for (const entry of entries) {
+    const path = trimmed(entry.to.replace(/[?#].*$/, ""));
+    if (here !== path && (path === "/" || !here.startsWith(`${path}/`)))
+      continue;
+    const asked = [...asks(entry)];
+    const fits =
+      here === path && asked.every(([key, value]) => shown.get(key) === value);
+    const rank = [
+      path.length,
+      fits ? asked.length : -1,
+      /[?#]/.test(entry.to) ? 0 : 1,
+    ];
+    if (!found || compare(rank, found.rank) > 0) found = { entry, rank };
+  }
+  return found?.entry;
+}
+
+/** A path with the tab it shows: two addresses are one place only when both agree. */
+export function address(url: string, search?: string): string {
+  const [path = "", query = ""] = url.split("#")[0]?.split("?") ?? [];
+  const tab = new URLSearchParams(search ?? query).get("tab");
+  return tab ? `${trimmed(path)}?tab=${tab}` : trimmed(path);
+}
+
+/** Which of the phone's places holds this page. */
+export function barPlace(
+  pathname: string,
+  search: string | undefined,
+  { next, main, training }: Bar,
+  here: Entry | undefined,
+): "next" | "main" | "training" | undefined {
+  if (address(pathname, search) === address(next)) return "next";
+  // Some places are the main page in a mode, as all events are of the calendar.
+  if (main && here && address(here.to) === address(main.to)) return "main";
+  if (training && here?.group === "training") return "training";
+}

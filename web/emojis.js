@@ -1,33 +1,40 @@
 import { prepareDiscord } from "/discord.js";
 
-prepareDiscord().catch((error) => {
-  document.querySelector("#status").textContent = error.message;
-});
-const grid = document.querySelector("#emoji-grid");
-const search = document.querySelector("#emoji-search");
-const group = document.querySelector("#emoji-group");
-const state = document.querySelector("#emoji-state");
-const refresh = document.querySelector("#emoji-refresh");
-const status = document.querySelector("#status");
+const $ = (selector) => document.querySelector(selector);
+const grid = $("#emoji-grid");
+const search = $("#emoji-search");
+const group = $("#emoji-group");
+const state = $("#emoji-state");
+const count = $("#emoji-count");
+const refresh = $("#emoji-refresh");
+const toast = $("#emoji-toast");
+const parts = $("#emoji-parts").content;
 let emojis = [];
 let receipt;
-const pending = state.innerHTML;
-function notice(text, tone) {
-  const box = document.createElement("div");
-  box.className = tone ? `notice notice--${tone}` : "empty";
-  const line = document.createElement("p");
-  line.textContent = text;
-  box.append(line);
-  if (tone === "error") box.setAttribute("role", "alert");
-  state.replaceChildren(box);
-}
-function announce(message) {
-  status.textContent = message;
+
+const icon = (name) =>
+  parts
+    .querySelector(`[data-icon="${name}"]`)
+    .firstElementChild.cloneNode(true);
+function say(message, name) {
+  toast.querySelector("i").replaceChildren(icon(name));
+  toast.querySelector("span").textContent = message;
+  if (!toast.matches(":popover-open")) toast.showPopover?.();
   clearTimeout(receipt);
-  receipt = setTimeout(() => {
-    status.textContent = "";
-  }, 4000);
+  receipt = setTimeout(() => toast.hidePopover?.(), 4000);
 }
+function notice(text, label, act) {
+  const box = parts.querySelector(".nohits").cloneNode(true);
+  const button = box.querySelector("button");
+  box.querySelector("p").append(text);
+  if (label) {
+    button.textContent = label;
+    button.addEventListener("click", act);
+  } else button.remove();
+  state.replaceChildren(box);
+  return box;
+}
+
 const category = (name) => {
   if (/(^|_)hollow_\d/.test(name)) return "hollows";
   if (/(^|_)number_/.test(name)) return "numbers";
@@ -42,9 +49,64 @@ const category = (name) => {
   if (name.endsWith("_ring")) return "rings";
   return "service";
 };
+
+function card(emoji, index) {
+  const item = document.createElement("li");
+  const art = parts.querySelector(".emos__art").cloneNode();
+  const image = document.createElement("img");
+  image.alt = "";
+  image.width = 56;
+  image.height = 56;
+  image.decoding = "async";
+  if (index >= 24) image.loading = "lazy";
+  image.addEventListener("error", () => {
+    art.classList.add("is-lost");
+    art.replaceChildren(icon("image"));
+  });
+  image.src = emoji.url;
+  art.append(image);
+  const name = document.createElement("code");
+  name.textContent = emoji.name;
+  const actions = document.createElement("div");
+  const extension = emoji.animated ? "gif" : "png";
+  const download = document.createElement("a");
+  download.className = "btn";
+  download.href = emoji.url;
+  download.download = `${emoji.name}.${extension}`;
+  download.textContent = extension.toUpperCase();
+  download.setAttribute(
+    "aria-label",
+    `Download ${emoji.name} ${extension.toUpperCase()}`,
+  );
+  actions.append(download);
+  if (emoji.id && navigator.clipboard) {
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn";
+    copy.textContent = "Copy";
+    copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(
+          `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
+        );
+        say(`Copied ${emoji.name}`, "copy");
+      } catch {
+        say(
+          "Copying is blocked here. Download the picture instead.",
+          "circle-alert",
+        );
+      }
+    });
+    actions.append(copy);
+  }
+  item.append(art, name, actions);
+  return item;
+}
+
 function render() {
-  const query = search.value.trim().toLowerCase();
-  const filtered = emojis.filter(
+  const query = search.value.trim().toLowerCase().replaceAll(" ", "_");
+  const found = emojis.filter(
     (emoji) =>
       emoji.name.toLowerCase().includes(query) &&
       (group.value === "all" ||
@@ -52,78 +114,54 @@ function render() {
           ? emoji.animated
           : category(emoji.name) === group.value)),
   );
-  const fragment = document.createDocumentFragment();
-  for (const [index, emoji] of filtered.entries()) {
-    const card = document.createElement("li");
-    card.className = "emoji-card";
-    const image = document.createElement("img");
-    image.src = emoji.url;
-    image.alt = "";
-    image.width = 128;
-    image.height = 128;
-    image.decoding = "async";
-    if (index >= 12) image.loading = "lazy";
-    const name = document.createElement("code");
-    name.textContent = emoji.name;
-    const actions = document.createElement("div");
-    actions.className = "emoji-actions";
-    const download = document.createElement("a");
-    const extension = emoji.animated ? "gif" : "png";
-    download.className = "button button--quiet";
-    download.href = emoji.url;
-    download.download = `${emoji.name}.${extension}`;
-    download.textContent = extension.toUpperCase();
-    download.setAttribute(
-      "aria-label",
-      `Download ${emoji.name} ${extension.toUpperCase()}`,
-    );
-    actions.append(download);
-    if (emoji.id && navigator.clipboard) {
-      const copy = document.createElement("button");
-      copy.type = "button";
-      copy.className = "button button--secondary";
-      copy.textContent = "Copy";
-      copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
-      copy.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(
-            `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
-          );
-          announce(`Copied ${emoji.name}.`);
-        } catch {
-          announce("Clipboard unavailable. Download the image instead.");
-        }
-      });
-      actions.append(copy);
-    }
-    card.append(image, name, actions);
-    fragment.append(card);
-  }
-  grid.replaceChildren(fragment);
-  if (!emojis.length) notice("No emojis.");
-  else if (!filtered.length)
-    state.replaceChildren(
-      Object.assign(document.createElement("p"), {
-        className: "empty",
-        textContent: "No matches.",
-      }),
-    );
+  grid.replaceChildren(...found.map(card));
+  count.textContent = found.length
+    ? `${found.length} ${found.length === 1 ? "emoji" : "emojis"}`
+    : "";
+  if (!emojis.length) notice("No emojis");
+  else if (!found.length)
+    notice("No matches", "Clear search", () => {
+      search.value = "";
+      group.value = "all";
+      render();
+      search.focus();
+    });
   else state.replaceChildren();
 }
+
 async function load() {
   refresh.disabled = true;
   emojis = [];
-  state.innerHTML = pending;
-  grid.replaceChildren();
+  count.textContent = "Loading…";
+  state.replaceChildren();
+  grid.setAttribute("aria-busy", "true");
+  grid.replaceChildren(
+    ...Array.from({ length: 12 }, () => {
+      const item = document.createElement("li");
+      item.className = "is-wait";
+      item.append(
+        parts.querySelector(".emos__art").cloneNode(),
+        document.createElement("code"),
+        document.createElement("div"),
+      );
+      return item;
+    }),
+  );
   try {
     const response = await fetch("/api/emojis");
-    if (!response.ok) throw new Error("Unable to load emojis.");
+    if (!response.ok) throw new Error();
     emojis = (await response.json()).emojis;
     render();
   } catch {
-    notice("Unable to load emojis.", "error");
+    grid.replaceChildren();
+    count.textContent = "";
+    const box = notice("", "Try again", load);
+    box.classList.add("nohits--bad");
+    box.setAttribute("role", "alert");
+    box.querySelector("p").append(icon("circle-alert"), "Emojis did not load");
   } finally {
     refresh.disabled = false;
+    grid.removeAttribute("aria-busy");
   }
 }
 function filter() {
@@ -132,4 +170,5 @@ function filter() {
 search.addEventListener("input", filter);
 group.addEventListener("change", filter);
 refresh.addEventListener("click", load);
+prepareDiscord().catch((error) => say(error.message, "circle-alert"));
 load();

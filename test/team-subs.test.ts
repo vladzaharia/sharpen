@@ -1,6 +1,14 @@
 import { runInDurableObject } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { CA_ONLY } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { subWindows } from "../src/core/sub-window";
@@ -549,6 +557,93 @@ describe("sub asks", () => {
   // The queued sub DM is a stand-in; its Accept and Decline controls come with the Discord side.
   beforeEach(() => allowNoControl());
 
+  it("refuses a second goalie ask while one is open, naming who asked", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const input = (personIds: string[]) => ({
+        kind: "goalie" as const,
+        mode: "all" as const,
+        personIds,
+      });
+      const first = startAsk(sql, as("cap"), gameId, input(["g1"]), now, QUIET);
+      // The same ask again, and another Captain's that waited for a signal.
+      for (const [who, ids] of [
+        ["cap", ["g1"]],
+        ["alt", ["s3"]],
+      ] as const)
+        expect(
+          fails(() =>
+            startAsk(sql, as(who), gameId, input([...ids]), now + 600, QUIET),
+          ),
+        ).toBe("cap is already asking.");
+      expect(notices(sql)).toHaveLength(1);
+      stopAsk(sql, as("cap"), first.id, now + 700);
+      startAsk(sql, as("alt"), gameId, input(["s3"]), now + 800, QUIET);
+      expect(replyAsk(sql, first.id, "g1", "accept", now + 900, QUIET)).toEqual(
+        {
+          state: "closed",
+        },
+      );
+    });
+  });
+
+  it("lets only one goalie take the net when two asks are open after a merge", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const ask = (personId: string) =>
+        startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          { kind: "goalie", mode: "all", personIds: [personId] },
+          now,
+          QUIET,
+        );
+      const first = ask("g1");
+      sql.exec("UPDATE sub_asks SET game_id = 'other'");
+      const second = ask("s3");
+      sql.exec("UPDATE sub_asks SET game_id = ?", gameId);
+      expect(replyAsk(sql, first.id, "g1", "accept", now + 1, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(replyAsk(sql, second.id, "s3", "accept", now + 2, QUIET)).toEqual({
+        state: "closed",
+      });
+    });
+  });
+
+  it("does not ask again someone who declined or let their turn pass in an open ask", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId }) => {
+      const now = at("2027-01-12", "10:00");
+      const input = (personIds: string[]) => ({
+        kind: "skater" as const,
+        mode: "order" as const,
+        personIds,
+      });
+      const first = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        input(["s1", "s2", "s3"]),
+        now,
+        QUIET,
+      );
+      replyAsk(sql, first.id, "s1", "decline", now + 1, QUIET);
+      sql.exec(
+        "UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ? AND person_id = 's2'",
+        first.id,
+      );
+      expect(
+        fails(() =>
+          startAsk(sql, as("alt"), gameId, input(["s1", "s2"]), now + 2, QUIET),
+        ),
+      ).toBe("Already asking them.");
+    });
+  });
+
   it("only Captains and Alternates start or stop an ask", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {
@@ -569,6 +664,62 @@ describe("sub asks", () => {
       expect(replyAsk(sql, ask.id, "s1", "accept", now + 1, QUIET)).toEqual({
         state: "closed",
       });
+    });
+  });
+
+  it("sends one person a few requests a day for a game, however often the ask restarts", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId }) => {
+      const now = at("2027-01-12", "10:00");
+      const input = {
+        kind: "skater" as const,
+        mode: "all" as const,
+        personIds: ["s1"],
+      };
+      const round = (step: number, sent: boolean) => {
+        const ask = startAsk(sql, as("cap"), gameId, input, now + step, QUIET);
+        const queued = notices(sql).length;
+        // A sent request leaves the outbox.
+        if (sent) sql.exec("DELETE FROM notices WHERE id LIKE 'sub:%'");
+        stopAsk(sql, as("cap"), ask.id, now + step);
+        return queued;
+      };
+      // Withdrawn before it went out: none of these count.
+      expect([0, 1, 2, 3].map((step) => round(step, false))).toEqual([
+        1, 1, 1, 1,
+      ]);
+      expect([4, 5, 6, 7, 8].map((step) => round(step, true))).toEqual([
+        1, 1, 1, 0, 0,
+      ]);
+    });
+  });
+
+  it("counts a request that was on its way when its ask was stopped", async () => {
+    const { inside } = await server();
+    await inside(({ storage, sql, gameId }) => {
+      const now = at("2027-01-12", "10:00");
+      vi.setSystemTime(now * 1000);
+      const input = {
+        kind: "skater" as const,
+        mode: "all" as const,
+        personIds: ["s1"],
+      };
+      const round = () => {
+        const ask = startAsk(sql, as("cap"), gameId, input, now, QUIET);
+        const [queued] = notices(sql);
+        stopAsk(sql, as("cap"), ask.id, now);
+        if (queued)
+          teamModule.noticeSent?.(
+            { storage } as Parameters<
+              NonNullable<typeof teamModule.noticeSent>
+            >[0],
+            queued.id,
+            queued.user_id,
+            { channelId: "c", messageId: "m" },
+          );
+        return queued ? 1 : 0;
+      };
+      expect([0, 1, 2, 3, 4].map(round)).toEqual([1, 1, 1, 0, 0]);
     });
   });
 

@@ -33,9 +33,9 @@ import {
 import { FINISH_PATH } from "./options";
 import {
   issueSession,
-  type SignedIn,
-  sessionKey,
+  requestWith,
   startedClears,
+  takeSessionCookies,
 } from "./session";
 import { confirmSheetLink } from "./unconfirmed.ts";
 
@@ -51,11 +51,11 @@ export interface Pending {
   started: number;
   /** Correlates this browser navigation without forwarding app state to a provider. */
   attempt: string;
-  /** Only the session set by the callback for this attempt can become an approval. */
+  /** The signed session the callback made for this attempt, the only one that can become an approval. It is kept here and never in the browser's shared cookies, so a website session stays as it was. */
   approved?: string;
   /** Key of the session the sheet held when it started; that session is never approved. */
   before: string | null;
-  /** The account whose web view asked to link a provider, from a spent ticket: `key` is the web view's session, `session` the link-only session once the sheet has started its link. */
+  /** The account whose web view asked to link a provider, from a spent ticket: `key` is the web view's session, `session` the signed link-only session once the sheet has started its link. */
   link?: {
     accountId: string;
     method: "apple" | "google";
@@ -155,8 +155,9 @@ export async function nativePending(
 export const finishPath = (sheet?: string) =>
   sheet ? `${FINISH_PATH}?sheet=${encodeURIComponent(sheet)}` : FINISH_PATH;
 
-/** Bind a successful callback to the cookie it actually set. A concurrent
- * login in another tab must never supply the identity to an app. */
+/** Moves the session a sheet's sign-in made out of the shared cookies and into
+ * the pending sign-in. The browser's own session stays, and a concurrent login
+ * in another tab never supplies the identity to an app. */
 export async function bindNativeSession(
   request: Request,
   env: Env,
@@ -164,26 +165,21 @@ export async function bindNativeSession(
 ) {
   const location = headers.get("Location");
   if (!location?.startsWith(`${FINISH_PATH}?`)) return;
-  const pending = await nativePending(
-    request,
-    env,
-    new URL(location, request.url),
-  );
+  const url = new URL(location, request.url);
+  if (!url.searchParams.has("sheet")) return;
+  const approved = takeSessionCookies(headers);
+  if (!approved) return;
+  const pending = await nativePending(request, env, url);
   if (
     !pending ||
     pending.link ||
     pending.approved ||
     location !== finishPath(pending.attempt)
-  )
+  ) {
+    // No sign-in is waiting for this session, so nobody would hold it.
+    await revokeSession([], requestWith(request, approved), env);
     return;
-  const token = headers
-    .getSetCookie()
-    .map((c) => /^__Secure-sharpen\.session_token=([^;]+)/.exec(c)?.[1])
-    .find(Boolean);
-  if (!token) return;
-  const approved = await sessionKey(
-    decodeURIComponent(token).split(".")[0] ?? "",
-  );
+  }
   headers.append(
     "Set-Cookie",
     await pendingCookie({ ...pending, approved }, env),
@@ -208,14 +204,12 @@ export async function nativeInProgress(
 export async function nativeFinish(
   request: Request,
   env: Env,
-  session: SignedIn | null,
 ): Promise<Response | null> {
   const pending = await nativePending(request, env);
   if (!pending) return null;
   const url = new URL(request.url);
   const end = (
     result: { code: string } | { error: "cancelled" | "failed" },
-    clear: string[] = [],
   ) => {
     const response = nativeCallback(
       pending.app,
@@ -223,19 +217,22 @@ export async function nativeFinish(
       pending.state,
       result,
     );
-    for (const value of [...clear, NATIVE_CLEAR, LOGIN_CLEAR])
+    for (const value of [NATIVE_CLEAR, LOGIN_CLEAR])
       response.headers.append("Set-Cookie", value);
     return response;
   };
-  // A link sheet's own session ends with the sheet, however it ends.
-  const linkEnd = async () =>
-    pending.link?.session ? await revokeSession([], request, env) : [];
+  // The sheet's own session ends with the sheet, however it ends. The browser's is not touched.
+  const signed = pending.link ? pending.link.session : pending.approved;
+  const own = signed ? requestWith(request, signed) : null;
+  const session = own && (await loginSession(own, env, true));
+  const endOwn = async () => {
+    if (own) await revokeSession(session ?? [], own, env);
+  };
   const error = url.searchParams.get("error");
-  if (error)
-    return end(
-      { error: error === "access_denied" ? "cancelled" : "failed" },
-      await linkEnd(),
-    );
+  if (error) {
+    await endOwn();
+    return end({ error: error === "access_denied" ? "cancelled" : "failed" });
+  }
   // A prefetch must not spend the sign-in.
   if (!browserNavigation(request))
     return new Response("Sign in again", { status: 400 });
@@ -253,37 +250,29 @@ export async function nativeFinish(
     return code;
   };
   if (pending.link) {
-    const cleared = await linkEnd();
+    await endOwn();
     // Only the link's own end, after the provider is held, approves; a session never does. Nor does a link without the asking session's key.
     if (!pending.linked || typeof pending.link.key !== "string")
-      return end({ error: "failed" }, cleared);
+      return end({ error: "failed" });
     try {
-      return end(
-        {
-          code: await approve({
-            accountId: pending.link.accountId,
-            issuedAt: new Date().toISOString(),
-            next: pending.next,
-            method: "discord",
-            kind: "link",
-            link: pending.link.key,
-            provider: pending.link.method,
-            sheet: pending.attempt,
-          }),
-        },
-        cleared,
-      );
+      return end({
+        code: await approve({
+          accountId: pending.link.accountId,
+          issuedAt: new Date().toISOString(),
+          next: pending.next,
+          method: "discord",
+          kind: "link",
+          link: pending.link.key,
+          provider: pending.link.method,
+          sheet: pending.attempt,
+        }),
+      });
     } catch {
-      return end({ error: "failed" }, cleared);
+      return end({ error: "failed" });
     }
   }
-  // A session the sheet already had is not this sign-in.
-  if (
-    !session ||
-    session.key === pending.before ||
-    session.key !== pending.approved
-  )
-    return end({ error: "failed" });
+  // A session the browser already had is not this sign-in.
+  if (!session) return end({ error: "failed" });
   try {
     const code = await approve({
       accountId: session.accountId,
@@ -291,9 +280,10 @@ export async function nativeFinish(
       next: pending.next,
       method: session.method,
     });
-    // The system browser keeps no session.
-    return end({ code }, await revokeSession(session, request, env));
+    await endOwn();
+    return end({ code });
   } catch {
+    await endOwn().catch(() => undefined);
     return end({ error: "failed" });
   }
 }
@@ -325,7 +315,8 @@ export async function nativeExchange(
   if (identity.method != null && identity.method !== "password" && !method)
     return again();
   const ended = await env.ACCOUNTS.prepare(
-    `SELECT 1 FROM "account_events" WHERE "accountId" = ?1 AND "createdAt" > ?2 AND ("kind" = 'signed-out-everywhere' OR ("kind" = 'method-removed' AND "method" = ?3)) LIMIT 1`,
+    `SELECT 1 FROM "account_events" WHERE "accountId" = ?1 AND "createdAt" > ?2 AND ("kind" = 'signed-out-everywhere' OR ("kind" = 'method-removed' AND "method" = ?3))
+     UNION ALL SELECT 1 FROM "user" WHERE "id" = ?1 AND "signedOutAt" > ?2 LIMIT 1`,
   )
     .bind(identity.accountId, identity.issuedAt, method ?? "discord")
     .first()

@@ -1,12 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useWrite } from "../use-write";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { offlineOf } from "../offline/attached";
 import {
   createQueue,
   defaultClassify,
   type QueueDeps,
   type QueueState,
 } from "./queue-controller";
-import { indexedDbStore, type Op, type QueueStore } from "./queue-store";
+import {
+  indexedDbStore,
+  keptWithout,
+  type Op,
+  ownsQueue,
+  type QueueStore,
+} from "./queue-store";
 
 const key = (app: string, guild: string) => `sharpen-queue:${app}:${guild}`;
 const defaultStore = indexedDbStore();
@@ -15,56 +22,34 @@ const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
 /** Sign-out: no queued change is ever sent under the next person's session. */
 export const clearQueues = () => defaultStore.clearAll();
 
-/**
- * `useWrite` with an offline queue (see `createQueue`). Online it is the same
- * call. Credentials are never stored.
- */
-export function useQueuedWrite(
-  app: string,
+/** A server answer named who is signed in: nobody else's queued work stays on the device. Whether any of their own does. */
+export async function purgeQueues(
   guild: string,
-  csrf: string,
-  profile = false,
-  store: QueueStore = defaultStore,
+  viewer: { discordId: string; personId: string | null },
 ) {
-  const write = useWrite(guild, csrf, profile);
-  const { mutateAsync } = write;
-  const name = key(app, guild);
-  const [state, setState] = useState<QueueState>(IDLE);
-  const queue = useMemo(
-    () =>
-      createQueue({
-        store,
-        name,
-        post: (payload, requestId) => mutateAsync({ ...payload, requestId }),
-        online: () => navigator.onLine,
-        now: () => Date.now(),
-        setTimer: (run, ms) => setTimeout(run, ms),
-        clearTimer: (handle) => clearTimeout(handle as number),
-        newId: () => crypto.randomUUID(),
-        onChange: setState,
-      }),
-    [mutateAsync, name, store],
+  const left = await defaultStore.purge(
+    (name) => ownsQueue(name, guild, viewer),
+    Date.now(),
   );
+  return left.some((name) => name.split(":").includes(viewer.discordId));
+}
 
-  useEffect(() => {
-    const replay = () => void queue.replay();
-    replay();
-    window.addEventListener("online", replay);
-    document.addEventListener("visibilitychange", replay);
-    return () => {
-      queue.dispose();
-      window.removeEventListener("online", replay);
-      document.removeEventListener("visibilitychange", replay);
-    };
-  }, [queue]);
+/** Removes what waits for a server the person lost, or for one team of it. A change that names no team goes with any. */
+export const dropQueues = async (guild: string, team?: string) =>
+  void (await defaultStore.purge(keptWithout(guild, team), Date.now()));
 
-  return {
-    ...write,
-    ...state,
-    send: queue.send,
-    dismiss: queue.dismiss,
-    replay: queue.replay,
-  };
+/** The state of one queue, counted among everything that waits for a signal. */
+function useQueueState(name: string) {
+  const [state, setState] = useState<QueueState>(IDLE);
+  const signal = offlineOf(useQueryClient())?.signal;
+  const onChange = useCallback(
+    (next: QueueState) => {
+      setState(next);
+      signal?.waiting(name, next.queued);
+    },
+    [name, signal],
+  );
+  return [state, onChange] as const;
 }
 
 type Listeners<R> = Pick<
@@ -78,6 +63,7 @@ type Listeners<R> = Pick<
   | "blocked"
   | "wait"
   | "prepare"
+  | "team"
 >;
 
 /**
@@ -98,7 +84,7 @@ export function useOfflineQueue<R>(
   const name = key(app, scope);
   const latest = useRef({ post, listeners, ready });
   latest.current = { post, listeners, ready };
-  const [state, setState] = useState<QueueState>(IDLE);
+  const [state, onChange] = useQueueState(name);
   const [ops, setOps] = useState<Op[]>([]);
   const queue = useMemo(
     () =>
@@ -112,7 +98,7 @@ export function useOfflineQueue<R>(
         setTimer: (run, ms) => setTimeout(run, ms),
         clearTimer: (handle) => clearTimeout(handle as number),
         newId: () => crypto.randomUUID(),
-        onChange: setState,
+        onChange,
         onOps: setOps,
         ready: () => latest.current.ready,
         beforeReplay: async (store) =>
@@ -120,6 +106,7 @@ export function useOfflineQueue<R>(
         blocked: (op) => latest.current.listeners.blocked?.(op) ?? false,
         wait: (op) => latest.current.listeners.wait?.(op) ?? 0,
         prepare: (op) => latest.current.listeners.prepare?.(op) ?? op.payload,
+        team: (payload) => latest.current.listeners.team?.(payload),
         classify: (error) =>
           (latest.current.listeners.classify ?? defaultClassify)(error),
         onResult: (op, result, awaiting) =>
@@ -128,7 +115,7 @@ export function useOfflineQueue<R>(
         onHold: (op, error) => latest.current.listeners.onHold?.(op, error),
         onExpired: (count) => latest.current.listeners.onExpired?.(count),
       }),
-    [name, store],
+    [name, store, onChange],
   );
 
   useEffect(() => {
@@ -141,9 +128,11 @@ export function useOfflineQueue<R>(
       document.removeEventListener("visibilitychange", replay);
     };
   }, [queue]);
-  // Replays once the credentials and the person are known, and after every reload.
+  // Reads what waits, so it shows after a reload without a signal, and sends it
+  // once the credentials and the person are known.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `ready` turning true sends what was read.
   useEffect(() => {
-    if (ready) void queue.replay();
+    void queue.replay();
   }, [queue, ready]);
 
   return { ...state, ops, queue, store, name };

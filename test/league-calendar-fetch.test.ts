@@ -23,7 +23,8 @@ import { teamStub } from "./team-stub";
  * blocked; each request below is answered by a fake that records what was asked.
  */
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const received: { guild: string; response: FeedResponse }[] = [];
 const receiver: Module = {
   id: "team",
@@ -51,7 +52,7 @@ afterAll(() => {
   if (stubbed) MODULES.push(teamStub);
 });
 
-type Page = () => Response;
+type Page = () => Response | Promise<Response>;
 const world = {
   dns: {} as Record<string, string[]>,
   pages: {} as Record<string, Page>,
@@ -282,5 +283,102 @@ describe("calendar link: a stored link through the feed", () => {
     world.pages[theirs] = ICS;
     expect((await read(first, mine))?.status).toBe(403);
     expect((await read(second, theirs))?.status).toBe(200);
+  });
+
+  it("holds one link a host put off, and the host once links of three servers are held", async () => {
+    world.dns["calendar.example.test"] = PUBLIC;
+    const busy = () =>
+      new Response("later", {
+        status: 429,
+        headers: { "Retry-After": "7200" },
+      });
+    const first = await server();
+    const second = await server();
+    const mine = "https://calendar.example.test/one.ics";
+    const theirs = "https://calendar.example.test/two.ics";
+    world.pages[mine] = busy;
+    world.pages[theirs] = ICS;
+    expect((await read(first, mine))?.status).toBe(429);
+    const start = Date.now();
+    expect((await read(second, theirs))?.status).toBe(200);
+    expect(Date.now() - start).toBeLessThan(HOUR);
+    for (const n of [3, 4]) {
+      const url = `https://calendar.example.test/${n}.ics`;
+      world.pages[url] = busy;
+      await read(await server(), url);
+    }
+    world.pages[mine] = busy;
+    await read(second, mine);
+    const held = Date.now();
+    expect((await read(await server(), theirs))?.status).toBe(200);
+    expect(Date.now() - held).toBeGreaterThanOrEqual(HOUR - 60_000);
+  });
+
+  it("keeps one hold for a host whether or not its name ends in a dot", async () => {
+    world.dns["calendar.example.test"] = PUBLIC;
+    world.dns["calendar.example.test."] = PUBLIC;
+    const dotted = "https://calendar.example.test./team.ics";
+    world.pages[dotted] = ICS;
+    world.pages[LINK] = ICS;
+    await read(await server(), LINK);
+    world.calls = [];
+    await read(await server(), dotted);
+    expect(world.calls.filter((c) => c.endsWith("/robots.txt"))).toEqual([]);
+  });
+
+  it("drops the stored calendar as soon as its link is let go", async () => {
+    const guild = await server();
+    world.dns["calendar.example.test"] = PUBLIC;
+    world.pages[LINK] = ICS;
+    const stored = () =>
+      runInDurableObject(feed(), (_i, state) =>
+        state.storage.sql
+          .exec("SELECT key FROM responses WHERE key LIKE ?", `ical:${guild}:%`)
+          .toArray()
+          .map((row) => row.key as string),
+      );
+    await read(guild, LINK);
+    const keys = await stored();
+    expect(keys).toHaveLength(1);
+    await feed().forget(guild, keys);
+    expect(await stored()).toEqual([]);
+    await read(guild, LINK);
+    await feed().scope(guild, "off");
+    expect(await stored()).toEqual([]);
+  });
+
+  it("stores nothing for a link let go while it is being read", async () => {
+    const guild = await server();
+    world.dns["calendar.example.test"] = PUBLIC;
+    let running: LeagueFeed | undefined;
+    await runInDurableObject(feed(), (instance) => {
+      running = instance as LeagueFeed;
+    });
+    const stored = () =>
+      runInDurableObject(
+        feed(),
+        (_i, state) =>
+          state.storage.sql
+            .exec(
+              "SELECT key FROM responses WHERE key LIKE ?",
+              `ical:${guild}:%`,
+            )
+            .toArray().length,
+      );
+    const request = requestFor(guild, LINK);
+    for (const letGo of [
+      () => running?.forget(guild, [request.key]),
+      () => running?.scope(guild, "off"),
+    ]) {
+      world.pages[LINK] = async () => {
+        await letGo();
+        return ICS();
+      };
+      await feed().request(guild, `job-${++counter}`, request);
+      await drain();
+      expect(await stored()).toBe(0);
+    }
+    expect(pagesFetched()).toEqual([LINK, LINK]);
+    expect(answers(guild)).toMatchObject([{ refused: "scope" }]);
   });
 });

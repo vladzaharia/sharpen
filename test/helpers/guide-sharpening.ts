@@ -97,14 +97,15 @@ export async function sharpeningNotices() {
         const jo = await reserve(0, "Jo");
         const sam = await reserve(1, "Sam");
         vi.setSystemTime((session.startsAt + 600) * 1000);
-        for (const [slot, pairs] of [
-          [0, 1],
-          [1, 0],
+        for (const [slot, profileId, pairs] of [
+          [0, jo, 1],
+          [1, sam, 0],
         ])
           await change({
             action: "complete",
             sessionId: session.id,
             slot,
+            profileId,
             pairs,
             cyclesPerBlade: 4,
           });

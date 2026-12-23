@@ -162,12 +162,12 @@ const added = async (
   opponentTeam = "",
 ) => {
   const { kind = "scrimmage", ...form } = { ...FORM, ...fields };
-  if (who === captain) {
-    await send(click("tm:game:t1:add"));
-    await send(click("tm:game:t1:add-kind", captain, [kind]));
+  if (who.id === captain.id) {
+    await send(click("tm:game:t1:add", who));
+    await send(click("tm:game:t1:add-kind", who, [kind]));
     if (opponentTeam)
-      await send(click("tm:game:t1:add-opponent", captain, [opponentTeam]));
-    await send(click("tm:game:t1:add-next"));
+      await send(click("tm:game:t1:add-opponent", who, [opponentTeam]));
+    await send(click("tm:game:t1:add-next", who));
   }
   return send(submit("tm:game:t1:add-submit", form, who));
 };
@@ -685,6 +685,18 @@ describe("fixes from review", () => {
   });
 });
 
+/** The Captain, leading the second team t2 as well. */
+async function leadBoth(): Promise<Actor> {
+  const role = "100000000000000041";
+  await inServer((sql) =>
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t2', ?, 'test', 0)",
+      role,
+    ),
+  );
+  return { ...captain, roles: [...captain.roles, role] };
+}
+
 describe("Add game against a server team", () => {
   const seedOther = () =>
     inServer((sql) =>
@@ -698,26 +710,31 @@ describe("Add game against a server team", () => {
   it("lists the other teams and Another team, and sends the team as the web does", async () => {
     await seed();
     await seedOther();
-    const step = await send(click("tm:game:t1:add"));
+    const both = await leadBoth();
+    const step = await send(click("tm:game:t1:add", both));
     const text_ = text(step);
     expect(text_).toContain("Red Team");
     expect(text_).not.toContain("Blue Team");
     expect(text_).toContain("Another team");
-    await send(click("tm:game:t1:add-opponent", captain, ["t2"]));
-    await send(click("tm:game:t1:add-next"));
+    await send(click("tm:game:t1:add-opponent", both, ["t2"]));
+    await send(click("tm:game:t1:add-next", both));
     // With a team chosen the modal holds no Opponent text.
-    expect(text(await send(click("tm:game:t1:add-next")))).not.toContain(
+    expect(text(await send(click("tm:game:t1:add-next", both)))).not.toContain(
       '"Opponent"',
     );
     expect(
       text(
         await send(
-          submit("tm:game:t1:add-submit", {
-            date: "2030-01-15",
-            time: "19:00",
-            rink: "Rink 1",
-            minutes: "90",
-          }),
+          submit(
+            "tm:game:t1:add-submit",
+            {
+              date: "2030-01-15",
+              time: "19:00",
+              rink: "Rink 1",
+              minutes: "90",
+            },
+            both,
+          ),
         ),
       ),
     ).toContain("Game added");
@@ -737,6 +754,27 @@ describe("Add game against a server team", () => {
       "Blue Team",
       "Red Team",
     ]);
+  });
+
+  it("offers and accepts no team the Captain does not lead", async () => {
+    await seed();
+    await seedOther();
+    const step = text(await send(click("tm:game:t1:add")));
+    expect(step).not.toContain("Red Team");
+    expect(step).toContain("Another team");
+    await send(click("tm:game:t1:add-opponent", captain, ["t2"]));
+    await send(submit("tm:game:t1:add-submit", FORM));
+    expect((await games()).map((game) => game.team_id)).toEqual(["t1"]);
+  });
+
+  it("stores no pair when the other team's role goes after it was chosen", async () => {
+    await seed();
+    await seedOther();
+    const both = await leadBoth();
+    await send(click("tm:game:t1:add", both));
+    await send(click("tm:game:t1:add-opponent", both, ["t2"]));
+    await send(submit("tm:game:t1:add-submit", FORM, captain));
+    expect(await count()).toBe(0);
   });
 
   it("Another team keeps the free text, Length is stored and a bad Length is refused", async () => {
@@ -762,7 +800,7 @@ describe("Add game against a server team", () => {
   it("Edit hides Opponent on a paired game", async () => {
     await seed();
     await seedOther();
-    await added({}, captain, "t2");
+    await added({}, await leadBoth(), "t2");
     const [mine] = (await games()).filter((game) => game.team_id === "t1");
     const id = (mine as Stored).id as string;
     expect(text(await send(click(`tm:game:${id}:edit`)))).not.toContain(
@@ -829,22 +867,23 @@ describe("Add game state", () => {
         "INSERT INTO teams (id, name, archived_at) VALUES ('t3', 'Old Team', 5)",
       );
     });
-    await send(click("tm:game:t1:add"));
-    await send(click("tm:game:t1:add-opponent", captain, ["t2"]));
+    const both = await leadBoth();
+    await send(click("tm:game:t1:add", both));
+    await send(click("tm:game:t1:add-opponent", both, ["t2"]));
     for (const forged of ["t3", "t1", "nope"]) {
       const reply = text(
-        await send(click("tm:game:t1:add-opponent", captain, [forged])),
+        await send(click("tm:game:t1:add-opponent", both, [forged])),
       );
       expect(reply).not.toContain("Old Team");
     }
     // The choice of t2 stands: the modal has no Opponent text and the game pairs with Red Team.
-    await send(click("tm:game:t1:add-next"));
+    await send(click("tm:game:t1:add-next", both));
     await send(
-      submit("tm:game:t1:add-submit", {
-        date: "2030-01-15",
-        time: "19:00",
-        rink: "Rink 1",
-      }),
+      submit(
+        "tm:game:t1:add-submit",
+        { date: "2030-01-15", time: "19:00", rink: "Rink 1" },
+        both,
+      ),
     );
     const names = (await games()).map((game) => game.opponent).sort();
     expect(names).toEqual(["Blue Team", "Red Team"]);

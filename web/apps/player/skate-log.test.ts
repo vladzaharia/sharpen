@@ -208,6 +208,20 @@ describe("private skate log", () => {
     expect(key).toHaveLength(73);
   });
 
+  it("starts one pair's count again at a shop sharpening not yet linked", () => {
+    const one = savePair({ pairs: [], entries: [] }, "Primary", 2);
+    const id = one.pairs[0]?.id ?? "";
+    const due = outing(outing(one, 25, id), 30, id);
+    const shop = [{ ...completed, at: 40, sessionId: "shop" }];
+    expect(pairSummaries(due, shop)[0]).toMatchObject({ count: 0 });
+    expect(pairSummaries(outing(due, 45, id), shop)[0]).toMatchObject({
+      count: 1,
+    });
+    expect(pairSummaries(savePair(due, "Backup", 2), shop)[0]).toMatchObject({
+      count: 2,
+    });
+  });
+
   it("refuses invalid names, duplicate pairs, invalid intervals and malformed logs", () => {
     for (const name of [
       "",

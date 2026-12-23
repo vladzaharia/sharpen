@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
-import { openAccount, openServers } from "./account-controls.mjs";
+import { openAccount, openClubs } from "./account-controls.mjs";
 import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
@@ -53,7 +53,10 @@ try {
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   const alert = page.getByRole("alert");
   await alert.getByText("Sign in with Discord.").waitFor();
-  assert.equal(await alert.getByRole("button", { name: "Retry" }).count(), 0);
+  assert.equal(
+    await alert.getByRole("button", { name: "Try again" }).count(),
+    0,
+  );
   const signIn = alert.getByRole("link", { name: "Sign in", exact: true });
   assert.match(
     (await signIn.getAttribute("href")) ?? "",
@@ -144,6 +147,7 @@ try {
         offers: { sent: 0, reserved: 0, open: 0 },
         reservations: [],
         walkups: [],
+        walkIns: [],
       },
     });
   });
@@ -153,9 +157,9 @@ try {
   const heading = (event) => by("heading", event.description).waitFor();
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   await heading(current);
-  await by("img", "Jersey 00", by("button", "My account Jersey 00")).waitFor();
+  await by("button", "My account, Jamie 00").waitFor();
   const controls = await openAccount(page);
-  await controls.getByRole("link", { name: "Hollows", exact: true }).waitFor();
+  await controls.getByRole("link", { name: /^Hollows/ }).waitFor();
   await controls.getByRole("link", { name: "Labels", exact: true }).waitFor();
   assert.equal(
     await controls.getByRole("link", { name: "Server settings" }).count(),
@@ -164,6 +168,15 @@ try {
   await page.keyboard.press("Escape");
   await controls.waitFor({ state: "hidden" });
   assert.equal(await page.getByRole("dialog").count(), 0);
+  // Every place of Grind stands behind Everything on a phone, and Back shuts it.
+  const places = by("navigation", "Places");
+  const everything = by("navigation", "Everything");
+  await click("Everything", places);
+  await by("link", "Rings", everything).waitFor();
+  await by("link", "Labels", everything).waitFor();
+  await page.goBack();
+  await everything.waitFor({ state: "hidden" });
+  await heading(current);
   assert.equal(
     await page.evaluate(() =>
       localStorage.getItem("sharpen.icon-release.sharpening"),
@@ -218,11 +231,11 @@ try {
   await click("Open session");
   await heading(next);
   assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
-  await openServers(page, "North Shore");
-  await by("dialog", "Switch server")
+  await openClubs(page, "North Shore");
+  await by("region", "Switch club")
     .getByRole("button", { name: /Blue Ice/ })
     .click();
-  await by("img", "Jersey 0", by("button", "My account Jersey 0")).waitFor();
+  await by("button", "My account, Jamie 0").waitFor();
   await page.getByText("No upcoming sessions.", { exact: true }).waitFor();
   const switched = new URL(page.url()).searchParams;
   assert.equal(switched.get("guild"), other);
@@ -234,7 +247,7 @@ try {
   );
   await page.goBack();
   await heading(next);
-  await by("img", "Jersey 00", by("button", "My account Jersey 00")).waitFor();
+  await by("button", "My account, Jamie 00").waitFor();
   // A shift board stays open overnight in the rink's time zone. At midnight,
   // pick the first eligible shift, but preserve an explicit choice and search.
   gone = false;
@@ -269,10 +282,11 @@ try {
       assert.ok(
         await by("button", "Open session").evaluate((action) => {
           const box = action.getBoundingClientRect();
-          const page = action.closest(".app-page").getBoundingClientRect();
+          const header = document.querySelector("header");
+          // The pinned places are a bar or a rail; the hit test below covers either.
           return (
-            box.top >= page.top &&
-            box.bottom <= page.bottom &&
+            box.top >= header.getBoundingClientRect().bottom &&
+            box.bottom <= innerHeight &&
             action.contains(
               document.elementFromPoint(
                 box.left + box.width / 2,
@@ -355,7 +369,7 @@ try {
   const picker = by("dialog", "Sessions");
   await picker.getByRole("button", { name: /Evening skate/ }).click();
   await heading(next);
-  await by("link", "Walk-in", by("navigation", "Grind")).click();
+  await by("link", "Walk-in", places).click();
   await by("heading", "Walk-in").waitFor();
   const attachment = by("combobox", "Session");
   await attachment.getByText(/Evening skate/).waitFor();
@@ -369,23 +383,17 @@ try {
   await attachment.click();
   await page.getByRole("option", { name: /Saturday skate/ }).click();
   await attachment.getByText(/Saturday skate/).waitFor();
-  await by("link", "Bench").click();
+  await by("link", "Next", places).click();
   await heading(current);
-  await click("More");
-  const more = by("dialog", "More");
-  await more.waitFor();
-  await page.goBack();
-  await more.waitFor({ state: "hidden" });
-  await heading(current);
-  for (const [label, path, title, sheet] of [
-    ["Hollows", "hollows", "Hollows"],
+  for (const [label, path, title] of [
+    ["Rings", "hollows", "Hollows"],
     ["Sessions", "sessions", "Sessions"],
-    ["Past sessions", "history", "Past sessions", true],
-    ["Reports", "reports", "Reports", true],
-    ["Requests", "requests", "Requests", true],
+    ["Past sessions", "history", "Past sessions"],
+    ["Reports", "reports", "Reports"],
+    ["Hollow requests", "requests", "Requests"],
   ]) {
-    if (sheet) await click("More");
-    await by("link", label, sheet ? more : page).click();
+    await click("Everything", places);
+    await by("link", label, everything).click();
     await by("heading", title).waitFor();
     const url = new URL(page.url());
     assert.equal(
@@ -394,7 +402,7 @@ try {
     );
     assert.equal(url.searchParams.get("guild"), guild);
     assert.equal(await by("button", "Schedule").count(), 0);
-    await by("navigation", "Grind").waitFor();
+    await places.waitFor();
     if (path === "history") {
       await page.getByText("Morning skate", { exact: true }).waitFor();
       assert.equal(
@@ -404,11 +412,7 @@ try {
     }
     await page.goBack();
     await heading(current);
-    await by(
-      "img",
-      "Jersey 00",
-      by("button", "My account Jersey 00"),
-    ).waitFor();
+    await by("button", "My account, Jamie 00").waitFor();
   }
   // A direct scheduling path cannot make a read on behalf of a non-scheduler.
   const privateReads = [];
@@ -528,6 +532,7 @@ try {
         offers: { sent: 0, reserved: 0, open: 0 },
         reservations: skaters,
         walkups: [],
+        walkIns: [],
       },
     }),
   );
@@ -620,8 +625,7 @@ try {
   assert.equal(await nextRow.count(), 0);
   assert.deepEqual(changes, []);
 
-  // A scanner review can be left with browser Back even while saving.
-  // The completion is still acknowledged, but must not pop Sessions.
+  // A scanner review stays until its save is over, whatever is pressed.
   const code = "0123456789AB";
   skaters.push(directory[2]);
   await page.route("**/api/label?*", (route) =>
@@ -652,16 +656,18 @@ try {
     click("Complete reservation", noel),
   ]);
   assert.equal(edit.postDataJSON().profileId, directory[2].user_id);
+  // Back is refused while the sheet saves; it shuts the sheet once that is over.
+  await noel.getByRole("button", { name: "Close", disabled: true }).waitFor();
   await page.goBack();
-  await noel.waitFor({ state: "hidden" });
-  await by("link", "Sessions").click();
-  await by("heading", "Sessions").waitFor();
-  const destination = page.url();
+  assert.ok(await noel.isVisible());
   complete(directory[2]);
   saving.resolve();
   await page.getByText("Noel Lewis · Reservation completed.").waitFor();
-  assert.equal(page.url(), destination);
-  assert.ok(await by("heading", "Sessions").isVisible());
+  if (await noel.isVisible()) await page.goBack();
+  await noel.waitFor({ state: "hidden" });
+  await click("Everything", places);
+  await by("link", "Sessions", everything).click();
+  await by("heading", "Sessions").waitFor();
   assert.deepEqual(failures, []);
   await checkGrindTools(browser, preview.origin, fixture);
 } finally {

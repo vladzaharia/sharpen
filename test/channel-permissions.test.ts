@@ -66,8 +66,8 @@ describe("install link permissions", () => {
     expect(hasPanelPermissions(INSTALL_PERMISSIONS)).toBe(true);
     expect(hasPostPermissions(INSTALL_PERMISSIONS)).toBe(true);
     expect(hasThreadPermissions(INSTALL_PERMISSIONS)).toBe(true);
-    // View Channel, Send Messages, Embed Links, Create Private Threads, Send Messages in Threads, Pin Messages.
-    expect(INSTALL_PERMISSIONS.toString()).toBe("2252143411088384");
+    // View Channel, Send Messages, Embed Links, Attach Files, Read Message History, Create Private Threads, Send Messages in Threads, Pin Messages.
+    expect(INSTALL_PERMISSIONS.toString()).toBe("2252143411186688");
   });
 
   it("builds the Reinstall link for one server with the full permissions", () => {
@@ -78,7 +78,7 @@ describe("install link permissions", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       client_id: "100000000000000001",
       scope: "bot applications.commands",
-      permissions: "2252143411088384",
+      permissions: "2252143411186688",
       guild_id: "100000000000000002",
       disable_guild_select: "true",
     });

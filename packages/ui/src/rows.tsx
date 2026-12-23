@@ -9,6 +9,7 @@ import {
   useContext,
   useId,
 } from "react";
+import type { Tone } from "./badge.js";
 
 /** Keep a declared cell in the grid even when a particular row has no value. */
 export type RowCells = {
@@ -16,7 +17,9 @@ export type RowCells = {
   check?: boolean;
   /** A leading image or icon. */
   lead?: boolean;
-  /** At most one badge or short fact. */
+  /** One short current value. The values of a list stand in one column. */
+  fact?: boolean;
+  /** At most one badge. */
   badge?: boolean;
   /** At most one button. */
   action?: boolean;
@@ -47,18 +50,22 @@ export function RowList({
   // Subgrid charges row padding to the outer tracks. Let each track
   // reserve its content as well, including a plate at larger text sizes.
   const columns = [
-    cells.check && "minmax(44px, max-content)",
+    cells.check && "max-content",
     cells.lead && "minmax(32px, max-content)",
     "minmax(0, 1fr)",
   ];
+  if (cells.fact) columns.push("fit-content(45%)");
   const wide = [
     ...columns,
     cells.badge && "auto",
     cells.action && "auto",
     cells.last && "minmax(var(--control-height), max-content)",
   ].filter(Boolean);
+  // Alone at the end, an action keeps its place beside the name on a phone.
+  const beside = cells.action && !cells.badge && !cells.fact;
   const narrow = [
     ...columns,
+    beside && "fit-content(50%)",
     cells.last &&
       "minmax(var(--list-end-width, var(--control-height)), max-content)",
   ].filter(Boolean);
@@ -76,7 +83,7 @@ export function RowList({
   } as const;
   const { ordered, ...attrs } = list;
   return (
-    <div className="list-rows">
+    <div className="list-rows" data-beside={beside ? "" : undefined}>
       <Cells.Provider value={cells}>
         {ordered ? (
           <ol {...(attrs as ComponentProps<"ol">)} {...shared}>
@@ -99,6 +106,8 @@ export function ListRow({
   open,
   check,
   lead,
+  fact,
+  tone,
   badge,
   action,
   menu,
@@ -120,7 +129,11 @@ export function ListRow({
     "aria-label"?: string;
     "aria-labelledby"?: string;
   }>;
+  /** A sign: an icon, a crest, a plate or a day. */
   lead?: ReactNode;
+  /** Shown large. With a tone it is small and takes the tone color. */
+  fact?: ReactNode;
+  tone?: Tone;
   badge?: ReactNode;
   action?: ReactNode;
   menu?: ReactNode;
@@ -184,6 +197,11 @@ export function ListRow({
           </span>
         ) : null}
       </span>
+      {cells.fact && (
+        <span className="list-row__fact" data-status-tone={tone}>
+          {fact}
+        </span>
+      )}
       {(cells.badge || cells.action) && (
         <span className="list-row__end">
           {cells.badge && <span className="list-row__badge">{badge}</span>}

@@ -1,12 +1,4 @@
-import {
-  Button,
-  ConfirmDialog,
-  Menu,
-  MenuGroup,
-  MenuItem,
-  MenuLink,
-  Submenu,
-} from "@sharpen/ui";
+import { Button, ConfirmDialog, Menu, MenuItem, MenuLink } from "@sharpen/ui";
 import { useId, useState } from "react";
 
 const players = ["Kim", "Max"];
@@ -29,26 +21,22 @@ export default function LineupActions() {
       <Menu label="Lineup" trigger={<Button>Lineup</Button>}>
         <MenuLink href={`#${id}-Kim`}>Kim</MenuLink>
         <MenuLink render={<a href={`#${id}-Max`}>Max</a>} />
-        <MenuGroup label="Captain">
-          <Submenu label="Choose captain">
-            {players.map((name) => (
-              <MenuItem
-                key={name}
-                disabled={captain === name}
-                onClick={() => setCaptain(name)}
-              >
-                {name}
-              </MenuItem>
-            ))}
-          </Submenu>
+        {players.map((name) => (
           <MenuItem
-            destructive
-            disabled={!captain}
-            onClick={() => setConfirm(true)}
+            key={name}
+            disabled={captain === name}
+            onClick={() => setCaptain(name)}
           >
-            Clear captain
+            Captain {name}
           </MenuItem>
-        </MenuGroup>
+        ))}
+        <MenuItem
+          destructive
+          disabled={!captain}
+          onClick={() => setConfirm(true)}
+        >
+          Clear captain
+        </MenuItem>
       </Menu>
       {confirm && (
         <ConfirmDialog

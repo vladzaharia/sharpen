@@ -61,6 +61,49 @@ describe("migrations", () => {
     });
   });
 
+  it("adds the time of the first record before, after and with a step landed elsewhere", async () => {
+    const ages: Migration = {
+      name: "core-0015-receipt-ages",
+      run: (sql) => {
+        sql.exec(
+          "CREATE TABLE IF NOT EXISTS mutation_ages (id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL)",
+        );
+      },
+    };
+    const before = CORE_MIGRATIONS.filter((step) => step.name < "core-0015");
+    const first = CORE_MIGRATIONS.filter(
+      (step) => step.name === "core-0016-first-completed",
+    );
+    expect(first).toHaveLength(1);
+    const all = [...before, ages, ...first];
+    const shapes = [];
+    for (const earlier of [
+      [],
+      before,
+      [...before, ages],
+      [...before, ...first],
+    ])
+      shapes.push(
+        await runInDurableObject(
+          namespace().getByName(`order-${shapes.length}`),
+          async (_, state) => {
+            const sql = state.storage.sql;
+            sql.exec("DELETE FROM _migrations WHERE module = 'core'");
+            sql.exec("DROP TABLE IF EXISTS mutation_ages");
+            sql.exec("ALTER TABLE reservations DROP COLUMN first_completed_at");
+            runMigrations(state.storage, earlier);
+            runMigrations(state.storage, all);
+            expect(applied(state.storage)).toHaveLength(all.length);
+            const { mutation_ages, reservations } = shape(state.storage);
+            return { mutation_ages, reservations };
+          },
+        ),
+      );
+    expect(shapes[0]?.reservations).toContain("first_completed_at");
+    expect(shapes[0]?.mutation_ages).toEqual(["id", "seen_at"]);
+    for (const other of shapes) expect(other).toEqual(shapes[0]);
+  });
+
   it("upgrades a server from before the profiles tables to today's shape", async () => {
     const current = await runInDurableObject(workshop(), async (_, state) =>
       shape(state.storage),

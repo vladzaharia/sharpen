@@ -7,6 +7,8 @@ export class DiscordError extends Error {
     readonly status: number,
     readonly retryAfterMs: number,
     readonly global = false,
+    /** Discord's own numeric code, when the body had one. */
+    readonly code?: number,
   ) {
     super(`Discord request failed (${status})`);
   }
@@ -41,6 +43,13 @@ export function rateInfo(headers: Headers): RateInfo | null {
   return { remaining: left, resetAfterMs: Math.ceil(seconds * 1000) };
 }
 
+/** A file that goes with a message, named by its components as `attachment://<name>`. */
+export type DiscordFile = {
+  name: string;
+  description: string;
+  bytes: Uint8Array;
+};
+
 /** `onRate` hears the bucket headers of a successful response; no caller needs it but the send loop. */
 export async function discordRequest<T>(
   method: string,
@@ -49,6 +58,30 @@ export async function discordRequest<T>(
   botToken?: string,
   timeoutMs = 5000,
   onRate?: (info: RateInfo) => void,
+): Promise<T | null> {
+  return send<T>(method, path, payload, botToken, timeoutMs, onRate);
+}
+
+/** A message with its files, as `multipart/form-data`. A file that is not named again is dropped by an edit. */
+export async function discordUpload<T>(
+  method: string,
+  path: string,
+  payload: object,
+  files: DiscordFile[],
+  botToken?: string,
+  onRate?: (info: RateInfo) => void,
+): Promise<T | null> {
+  return send<T>(method, path, payload, botToken, 15000, onRate, files);
+}
+
+async function send<T>(
+  method: string,
+  path: string,
+  payload: unknown,
+  botToken: string | undefined,
+  timeoutMs: number,
+  onRate?: (info: RateInfo) => void,
+  files?: DiscordFile[],
 ): Promise<T | null> {
   if (
     method === "PATCH" &&
@@ -59,22 +92,49 @@ export async function discordRequest<T>(
     payload.flags & COMPONENTS_V2
   )
     payload = { ...payload, content: null, embeds: [], poll: null };
+  let body: BodyInit | undefined;
+  if (files) {
+    const form = new FormData();
+    form.set(
+      "payload_json",
+      JSON.stringify({
+        ...(payload as object),
+        attachments: files.map((file, id) => ({
+          id,
+          filename: file.name,
+          description: file.description,
+        })),
+      }),
+    );
+    files.forEach((file, id) => {
+      form.set(
+        `files[${id}]`,
+        new Blob([file.bytes as Uint8Array<ArrayBuffer>], {
+          type: "image/png",
+        }),
+        file.name,
+      );
+    });
+    body = form;
+  } else if (payload !== undefined) body = JSON.stringify(payload);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`https://discord.com/api/v10${path}`, {
       method,
       headers: {
-        "Content-Type": "application/json",
+        // A form names its own boundary.
+        ...(files ? {} : { "Content-Type": "application/json" }),
         "User-Agent": `DiscordBot (${CANONICAL_ORIGIN}, 1.0)`,
         ...(botToken ? { Authorization: `Bot ${botToken}` } : {}),
       },
-      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+      ...(body === undefined ? {} : { body }),
       signal: controller.signal,
     });
     if (!response.ok) {
       let retryAfterMs = 0;
       let global = false;
+      let code: number | undefined;
       if (response.status === 429) {
         let seconds = Number.NaN;
         try {
@@ -98,9 +158,14 @@ export async function discordRequest<T>(
           (Number.isFinite(seconds) && seconds >= 0 ? seconds : 1) * 1000,
         );
       } else {
-        await response.body?.cancel();
+        try {
+          const answer = (await response.json()) as { code?: unknown };
+          if (typeof answer.code === "number") code = answer.code;
+        } catch {
+          // No body, or not JSON: the status says enough.
+        }
       }
-      throw new DiscordError(response.status, retryAfterMs, global);
+      throw new DiscordError(response.status, retryAfterMs, global, code);
     }
     const rate = onRate ? rateInfo(response.headers) : null;
     try {

@@ -1,0 +1,121 @@
+@layer features {
+  .ui-chart {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    margin: 0;
+    gap: var(--space);
+  }
+  .ui-chart {
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-chart {
+    container-type: inline-size;
+  }
+  .ui-chart-axis {
+    display: grid;
+    grid-template-columns: fit-content(24%) minmax(0, 1fr);
+    gap: min(1rem, 20px) min(1.35rem, 26px);
+    padding-block-start: 1rem;
+    padding-inline-end: 1.1rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .ui-chart-ticks {
+    display: grid;
+    position: relative;
+    text-align: end;
+  }
+  .ui-chart-ticks span {
+    position: relative;
+    grid-area: 1 / 1;
+    align-self: start;
+    translate: 0 -50%;
+  }
+  .ui-chart-plot {
+    position: relative;
+    block-size: clamp(160px, 32dvh, 272px);
+    min-inline-size: 0;
+  }
+  @media (max-height: 380px) {
+    .ui-chart-plot {
+      block-size: 128px;
+    }
+  }
+  .ui-chart-plot > svg {
+    display: block;
+    overflow: visible;
+  }
+  .ui-chart-plot:has(:enabled) {
+    touch-action: pan-y;
+    cursor: crosshair;
+  }
+  .ui-chart-plot:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 6px;
+  }
+  .ui-chart-plot:has(:focus-visible) .ui-chart-cursor {
+    stroke-dasharray: none;
+  }
+  .ui-chart-plot > input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ui-chart-limits {
+    position: relative;
+    min-block-size: 1.5em;
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .ui-chart-limits span:where(:last-child) {
+    text-align: end;
+  }
+  .ui-chart-limits span:where(:not(:first-child):not(:last-child)) {
+    display: none;
+  }
+  .ui-chart-limits span:where([data-selected]) {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  @container (min-width: 19rem) {
+    .ui-chart-limits span[data-position] {
+      display: block;
+      position: absolute;
+      translate: -50% 0;
+    }
+  }
+  .ui-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-sm) var(--space);
+  }
+  .ui-chart > .ui-chart-legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+  .ui-chart-legend > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-chart-key {
+    flex: none;
+  }
+  .ui-chart-legend > span {
+    color: var(--muted);
+  }
+  .ui-chart-legend b {
+    color: var(--ink);
+  }
+}

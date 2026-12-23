@@ -1,10 +1,9 @@
-import { Check, Copy, Download } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type ComponentProps, useLayoutEffect, useRef, useState } from "react";
-import { ActionLink } from "./action-buttons.js";
 import { Button } from "./buttons.js";
-import { InFlight } from "./feedback.js";
 import { Field } from "./forms.js";
 import { Popover } from "./popups.js";
+import { InFlight } from "./states.js";
 
 export function CopyButton({
   text,
@@ -105,32 +104,5 @@ export function CopyButton({
         </Popover>
       )}
     </div>
-  );
-}
-
-/** Small text exports stay native links, including in server-rendered pages.
- * For a large or remote file, pass its URL and download to ActionLink. */
-export function DownloadLink({
-  text,
-  filename,
-  format = "text/plain",
-  variant = "secondary",
-  children = "Download",
-  ...props
-}: Omit<ComponentProps<typeof ActionLink>, "href" | "download"> & {
-  filename: string;
-  text: string;
-  format?: "text/plain" | "text/csv" | "application/json" | "text/calendar";
-}) {
-  return (
-    <ActionLink
-      {...props}
-      variant={variant}
-      download={filename}
-      href={`data:${format};charset=utf-8,${encodeURIComponent(text)}`}
-    >
-      <Download size={17} aria-hidden />
-      {children}
-    </ActionLink>
   );
 }

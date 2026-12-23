@@ -27,6 +27,22 @@ type Quote = Pick<BudgetQuote, "jobId" | "level" | "duplicate" | "upgrade">;
 
 export const filmReference = (id: string) => `hone:${id}`;
 
+// A tenth of the Regular team month, so one player cannot use up the team's.
+export const PLAYER_DAILY_CREDITS = 30;
+
+function playerDay(sql: CreditSql, who: Initiator) {
+  return sql
+    .exec<{ spent: number }>(
+      `SELECT coalesce(sum(c.amount),0) spent FROM credit_entries c
+       JOIN hone_jobs j ON c.reference='hone:'||j.id
+       WHERE c.team_id=? AND c.account='' AND j.owner=? AND c.state IN ('reserved','used') AND c.created_at>?`,
+      who.teamId,
+      who.userId,
+      who.now - 86400,
+    )
+    .one().spent;
+}
+
 function featureOf(level: Quote["level"], film: Film): CreditFeature {
   if (level === "quick") return "quick";
   if (level === "medium") return "basic";
@@ -72,6 +88,10 @@ export function checkFilmCredits(
   if (!who.staff && !charge.userId && charge.amount > balance.available)
     throw new InputError("There aren’t enough team credits for this video.");
   checkCredits(balance, charge.amount, charge.userId !== null);
+  // The day's first video goes through at any length: one long clip costs more than the share.
+  const spent = who.staff || charge.userId ? 0 : playerDay(sql, who);
+  if (spent && spent + charge.amount > PLAYER_DAILY_CREDITS)
+    throw new InputError("You’ve used your share of team credits for today.");
   if (commit && !reserveCredits(sql, charge, who.now))
     throw new InputError("This review has already been requested.");
 }

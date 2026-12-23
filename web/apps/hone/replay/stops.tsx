@@ -78,7 +78,7 @@ export const questions: Record<Metric, readonly [string, string, string]> = {
   ],
   ownClear: [
     "Is a short pass available?",
-    "Where is the puck at release relative to the centre red line?",
+    "Where is the puck at release relative to the center red line?",
     "Is there a touch before the puck clears the far goal line?",
   ],
   offside: [
@@ -123,7 +123,7 @@ export const questions: Record<Metric, readonly [string, string, string]> = {
   ],
   scout4: [
     "Who reaches our skater with the puck first?",
-    "Does their second skater block the pass to our centre?",
+    "Does their second skater block the pass to our center?",
     "Is the middle open?",
   ],
   scout5: [
@@ -148,8 +148,8 @@ export const questions: Record<Metric, readonly [string, string, string]> = {
   ],
   scout9: [
     "Who comes back to help their defender?",
-    "Does their centre curl below the faceoff dot?",
-    "Is the short pass to their centre open?",
+    "Does their center curl below the faceoff dot?",
+    "Is the short pass to their center open?",
   ],
   scout10: [
     "Where is the teammate trailing their puck carrier?",

@@ -38,10 +38,11 @@ export async function settingsIndex(page) {
   assert.equal(await nav.isVisible(), wide);
   if (!wide) return null;
   if (page.viewportSize().width >= 1100) {
-    assert.equal(
-      body.width,
-      1000,
-      "Stride and Rally share the desktop Settings width",
+    // Stride and Rally share the cap; beside the side pane the column is all there is.
+    const column = await page.getByRole("main").boundingBox();
+    assert.ok(
+      body.width <= 1000 && body.width >= Math.min(1000, column.width - 64),
+      `Settings width ${body.width} in a column of ${column.width}`,
     );
   }
   const links = nav.getByRole("button");
@@ -58,40 +59,24 @@ export async function settingsIndex(page) {
 export async function accountControls(page, shot) {
   const general = page.getByRole("group", { name: "General", exact: true });
   await general.getByText("App color", { exact: true }).waitFor();
-  await button(page, "Blocked people").waitFor();
-  const padding = await page.evaluate(() => {
-    const brand = document.querySelector(".app-switcher .app-wordmark");
-    const box = brand.getBoundingClientRect();
-    const content = [...brand.children]
-      .map((node) => node.getBoundingClientRect())
-      .filter((rect) => rect.width > 1);
-    const start = content[0].left - box.left;
-    const end = box.right - content.at(-1).right;
-    const rows = [...document.querySelectorAll(".preference-links .list-row")];
-    return {
-      start,
-      end,
-      height: box.height,
-      insets: rows.map(
-        (row) =>
-          row.querySelector(".list-row__lead svg").getBoundingClientRect()
-            .left - row.getBoundingClientRect().left,
-      ),
-    };
-  });
-  assert.ok(
-    padding.start >= 8 && Math.abs(padding.start - padding.end) < 1,
-    `The app mark has equal padding on both sides ${JSON.stringify(padding)}`,
+  await page.getByRole("link", { name: "Blocked people" }).first().waitFor();
+  const insets = await page.evaluate(() =>
+    [...document.querySelectorAll(".preference-links .list-row")].map(
+      (row) =>
+        row.querySelector(".list-row__lead svg").getBoundingClientRect().left -
+        row.getBoundingClientRect().left,
+    ),
   );
-  assert.ok(padding.height >= 44);
   assert.ok(
-    padding.insets.every((value) => value >= 16),
-    `Settings icons clear the panel edge ${JSON.stringify(padding.insets)}`,
+    insets.every((value) => value >= 16),
+    `Settings icons clear the panel edge ${JSON.stringify(insets)}`,
   );
   await button(general, "Theme picker").click();
   const picker = page.getByRole("dialog", { name: "Theme picker" });
-  await picker.getByRole("radio", { name: "Pride" }).check();
-  await button(picker, "Cancel").click();
+  await picker.getByRole("radio", { name: "Pride" }).locator("..").click();
+  await button(picker, "Undo").click();
+  await picker.locator(".shell-theme__undo").waitFor({ state: "hidden" });
+  await button(picker, "Close").click();
   await picker.waitFor({ state: "hidden" });
   await general.getByText("App color", { exact: true }).waitFor();
   await iconControls(page, button(general, "Theme picker"), shot);
@@ -146,6 +131,31 @@ export async function accountControls(page, shot) {
   }
   await signInControls(page, shot);
   await linkControls(page, shot);
+  await phoneFeatures(page, shot);
+  const blocks = `${origin}/api/people/blocks**`;
+  const api = (route) =>
+    route.fulfill({
+      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
+    });
+  await page.route(blocks, api);
+  try {
+    await page.getByRole("link", { name: "Blocked people" }).first().click();
+    await page
+      .getByRole("heading", { name: "Blocked people", level: 1 })
+      .waitFor();
+    await button(page, "Unblock Sam").click();
+    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
+    await page.keyboard.press("Escape");
+    await button(page, "Unblock Sam").waitFor();
+    await page.goBack();
+    await general.getByText("App color", { exact: true }).waitFor();
+  } finally {
+    await page.unroute(blocks, api);
+  }
+}
+
+/** The sheet of what this phone offers the app: search, and widgets on Android. */
+export async function phoneFeatures(page, shot) {
   await button(page, "Phone features").click();
   const features = page.getByRole("dialog", { name: "Phone features" });
   const search = features.getByRole("switch", {
@@ -196,8 +206,19 @@ export async function accountControls(page, shot) {
       if (action === "widgetTraining" && size.width >= 1100) {
         // Let the desktop popup finish closing before switching to a phone.
         await page.locator(".select-positioner").waitFor({ state: "hidden" });
+        const close = async () => {
+          await button(features, "Close").click();
+          await features.waitFor({ state: "hidden" });
+        };
+        // Stride's settings leave the side for a sheet, which would open over
+        // this one. Open it again on the narrow screen.
+        await close();
         try {
           await page.setViewportSize({ width: 390, height: 844 });
+          await page
+            .locator(".shell-side--task")
+            .waitFor({ state: "detached" });
+          await button(page, "Phone features").click();
           await shot("widget-training");
           await page.setViewportSize({ width: 320, height: 680 });
           await setTextScale(page, 200);
@@ -218,7 +239,14 @@ export async function accountControls(page, shot) {
           await shot("widget-large-text");
         } finally {
           await setTextScale(page, null);
+          await close();
           await page.setViewportSize(size);
+          await page
+            .locator(".shell-side--sheet")
+            .waitFor({ state: "detached" });
+          await button(page, "Phone features").click();
+          await widgetPicker.click();
+          await page.getByRole("option", { name: choice, exact: true }).click();
         }
       }
       await add.click();
@@ -237,24 +265,6 @@ export async function accountControls(page, shot) {
   await shot("phone-features");
   await page.keyboard.press("Escape");
   await features.waitFor({ state: "hidden" });
-  const blocks = `${origin}/api/people/blocks**`;
-  const api = (route) =>
-    route.fulfill({
-      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
-    });
-  await page.route(blocks, api);
-  try {
-    await button(page, "Blocked people").click();
-    const list = page.getByRole("dialog", { name: "Blocked people" });
-    await button(list, "Unblock Sam").click();
-    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
-    await page.keyboard.press("Escape");
-    await button(list, "Unblock Sam").waitFor();
-    await button(list, "Close").click();
-    await list.waitFor({ state: "hidden" });
-  } finally {
-    await page.unroute(blocks, api);
-  }
 }
 
 export async function assertPickerInsets(dialog) {
@@ -262,17 +272,12 @@ export async function assertPickerInsets(dialog) {
     const box = panel.getBoundingClientRect();
     const rect = (selector) =>
       panel.querySelector(selector).getBoundingClientRect();
-    const heading = (
-      panel.querySelector(".choice-heading .ui-segments") ??
-      panel.querySelector(".choice-heading")
-    ).getBoundingClientRect();
-    const actions = rect(".theme-actions");
+    const heading = rect(".choice-heading h1");
+    const body = rect(".shell-theme");
     return [
-      heading.top - box.top,
       heading.left - box.left,
-      actions.left - box.left,
-      box.right - actions.right,
-      box.bottom - actions.bottom,
+      body.left - box.left,
+      box.right - body.right,
     ];
   });
   assert.ok(
@@ -283,8 +288,19 @@ export async function assertPickerInsets(dialog) {
 
 async function iconControls(page, trigger, shot) {
   const dialog = page.getByRole("dialog", { name: "Theme picker" });
+  // The app's mark heads the page: a way home in an installed app, the app switch elsewhere.
   const mark = () =>
-    page.locator(".app-switcher .app-header-mark").getAttribute("src");
+    page
+      .getByRole("banner")
+      .getByRole("button", { name: /, switch app$/, includeHidden: true })
+      .or(
+        page
+          .getByRole("banner")
+          .getByRole("link", { name: /, home$/, includeHidden: true }),
+      )
+      .locator("img")
+      .first()
+      .getAttribute("src");
   const original = await mark();
   assert.match(original, /^\/app-icons\/(player|gameday)\/snow\.svg$/);
   const tab = () =>
@@ -293,93 +309,98 @@ async function iconControls(page, trigger, shot) {
   assert.equal(await tab(), favicon);
   const option = (name) => dialog.getByRole("radio", { name, exact: true });
   const calls = () => page.evaluate(() => window.iconCalls);
+  const undo = button(dialog, "Undo");
+  const cookie = async () =>
+    (await page.context().cookies()).some((c) => c.name === "sharpen_icon");
+  // A press is kept at once; the icon never restyles the app's own marks.
+  const press = async (name) => {
+    const before = (await calls()).length;
+    await option(name).locator("..").click();
+    await page.waitForFunction(
+      (count) => window.iconCalls.length > count,
+      before,
+    );
+    assert.equal(await mark(), original);
+    assert.equal(await tab(), favicon);
+  };
   const open = async () => {
     await trigger.click();
+    await option("App color").waitFor();
     assert.ok(await option("App color").isChecked());
     await option("App icon").check();
   };
-  const done = async () => {
-    await button(dialog, "Done").click();
+  const close = async () => {
+    await button(dialog, "Close").click();
     await dialog.waitFor({ state: "hidden" });
   };
   await open();
   assert.ok(await option("Enamel").isChecked());
   await assertPickerInsets(dialog);
-  const positions = () =>
-    dialog.evaluate((panel) =>
-      [".choice-heading", ".ui-color-list .ui-choice", ".theme-actions"].map(
-        (selector) => panel.querySelector(selector).getBoundingClientRect().top,
-      ),
-    );
-  const fixed = await positions();
   const image = () =>
-    dialog.locator(".icon-preview").first().getAttribute("src");
+    dialog.locator(".shell-theme__cloth img").first().getAttribute("src");
   const enamel = await image();
-  await option("Clean").check();
+  await press("Clean");
   const clean = await image();
-  await option("Cut Steel").check();
+  await press("Cut Steel");
   assert.equal(new Set([clean, enamel, await image()]).size, 3);
-  assert.equal(await mark(), original);
-  assert.deepEqual(await positions(), fixed);
   await shot("icon-packs");
-  await button(dialog, "Cancel").click();
-  await dialog.waitFor({ state: "hidden" });
-  assert.deepEqual(await calls(), []);
-  await open();
+  await undo.click();
+  await dialog.locator(".shell-theme__undo").waitFor({ state: "hidden" });
+  assert.equal((await calls()).at(-1), "AppIcon");
   assert.ok(await option("Enamel").isChecked());
-  await option("Cut Steel").check();
+  // A refusal says so, keeps what was worn, and Try again goes through.
   await page.evaluate(() => {
     window.failIcon = true;
   });
-  await button(dialog, "Done").click();
-  await dialog.getByText("The app icon didn’t change. Try again.").waitFor();
-  assert.ok(
-    !(await page.context().cookies()).some((c) => c.name === "sharpen_icon"),
-  );
+  await option("Cut Steel").click({ force: true });
+  await dialog
+    .getByRole("alert")
+    .getByText("The icon didn’t change.")
+    .waitFor();
+  assert.ok(await option("Enamel").isChecked());
+  assert.equal(await cookie(), false);
   await page.evaluate(() => {
     window.failIcon = false;
   });
-  await done();
-  assert.deepEqual(await calls(), ["AppSteel", "AppSteel"]);
+  await button(dialog, "Try again").click();
+  await dialog.getByRole("alert").waitFor({ state: "hidden" });
+  assert.deepEqual((await calls()).slice(-2), ["AppSteel", "AppSteel"]);
   assert.equal(await mark(), original);
   assert.equal(await tab(), favicon);
-  assert.equal(
-    (await page.context().cookies()).some((c) => c.name === "sharpen_icon"),
-    false,
-  );
+  assert.equal(await cookie(), false);
+  await close();
   await open();
   assert.ok(await option("Cut Steel").isChecked());
   const tiles = new Set();
   for (const value of ["Team color", "Team dark", "Team light"]) {
-    await option(value).check();
-    assert.equal(await mark(), original);
-    assert.equal(await dialog.locator(".icon-pack").count(), 0);
-    assert.deepEqual(await positions(), fixed, value);
+    await press(value);
+    assert.equal(
+      await dialog.getByRole("radio", { name: "Clean", exact: true }).count(),
+      0,
+    );
     tiles.add(
       await option(value).evaluate(
-        (radio) => radio.closest(".ui-choice").querySelector("img").src,
+        (radio) => radio.closest(".shell-theme__look").querySelector("img").src,
       ),
     );
   }
   assert.equal(tiles.size, 3, "Each team icon has its own preview");
   await shot("team-icon");
-  await done();
   assert.match((await calls()).at(-1), /^Light/);
-  assert.equal(await mark(), original);
-  assert.equal(await tab(), favicon);
+  await close();
   await open();
   assert.ok(await option("Team light").isChecked());
-  await option("App color").check();
+  await press("App color");
   assert.ok(await option("Cut Steel").isChecked());
-  await option("Enamel").check();
-  await done();
+  await press("Enamel");
   assert.equal((await calls()).at(-1), "AppIcon");
+  await close();
 }
 
 const address = "player.with.a.long.address@example.com";
 const linkTicket = "B".repeat(43);
 
-async function linkControls(page, shot) {
+export async function linkControls(page, shot) {
   // Only the visible, trusted tap may leave Settings. An automatic click
   // has no user activation in either native shell.
   const here = new URL(page.url());
@@ -413,7 +434,7 @@ async function linkControls(page, shot) {
     const action = button(methods, `Link ${name}`);
     await action.click();
     const modal = page.getByRole("dialog", { name: `Link ${name}?` });
-    if (name === "Apple") await button(modal, "Retry").click();
+    if (name === "Apple") await button(modal, "Try again").click();
     const proceed = modal.getByRole("link", { name: "Continue", exact: true });
     await proceed.waitFor();
     assert.equal(page.url(), here.href);
@@ -435,7 +456,7 @@ async function linkControls(page, shot) {
       await page.clock.fastForward(61_000);
       await proceed.waitFor({ state: "hidden" });
       assert.equal((await taps()).length, count);
-      await button(modal, "Retry").click();
+      await button(modal, "Try again").click();
     }
     const [navigation] = await Promise.all([
       page.waitForRequest(expected.href),
@@ -454,7 +475,7 @@ async function linkControls(page, shot) {
   await page.unroute(links, intercept);
 }
 
-async function signInControls(page, shot) {
+export async function signInControls(page, shot) {
   await page.getByRole("heading", { name: "Sign-in methods" }).waitFor();
   const add = button(page, "Add email");
   const size = page.viewportSize();
@@ -491,13 +512,16 @@ async function signInControls(page, shot) {
   const code = dialog.locator(
     'input[autocomplete="one-time-code"][inputmode="numeric"]',
   );
-  await code.fill("012345");
+  await code.fill("01234567");
   await shot("email-code");
   await button(dialog, "Add").click();
   await dialog.waitFor({ state: "hidden" });
   const email = page.getByText(address, { exact: true });
   await email.waitFor();
-  await button(page.locator(".toast-viewport"), "Dismiss").click();
+  // A receipt has no button: a tap on it puts it away.
+  const receipt = page.locator(".toast-viewport .toast--success");
+  await receipt.click();
+  await receipt.waitFor({ state: "hidden" });
   assert.equal(await email.getAttribute("title"), address);
   assert.ok(
     await email.evaluate((el) => {
@@ -563,7 +587,7 @@ async function ownMethods(page, origin) {
       return route.fulfill({ json: { request: "enroll" } });
     }
     if (url.pathname === "/api/account/email/verify") {
-      assert.deepEqual(data, { request: "enroll", code: "012345" });
+      assert.deepEqual(data, { request: "enroll", code: "01234567" });
       linked = true;
     } else {
       assert.equal(url.pathname, "/api/account/methods/remove");

@@ -25,7 +25,12 @@ import { type GameRow, onChanged } from "./games";
 import { effectiveScope } from "./league/jobs";
 import { sheetKeyOf } from "./league/sheet-key";
 import { gameSeasonStarted, quietTimes } from "./posts";
-import { type GoalRow, teamGoals } from "./scoring";
+import {
+  type GoalAgainst,
+  type GoalRow,
+  goalsAgainst,
+  teamGoals,
+} from "./scoring";
 import { gameStats } from "./stats";
 import { gameStatsButton, myStatsButton } from "./stats-discord";
 import { quietAdjust } from "./timing";
@@ -481,10 +486,12 @@ export function resultSummary(sql: Sql, gameId: string, viewer?: string) {
       mvp: null,
       goals: [] as string[],
       goalRows: [] as GoalRow[],
+      against: [] as GoalAgainst[],
       score: null as ReturnType<typeof scoreWords>,
     };
   const mvp = mvpOf(sql, gameId);
-  const goalRows = isFinal(game) ? teamGoals(sheetOf(sql, game), viewer) : [];
+  const sheet = isFinal(game) ? sheetOf(sql, game) : null;
+  const goalRows = teamGoals(sheet, viewer);
   return {
     score: scoreWords(game),
     mvp: mvp
@@ -493,6 +500,7 @@ export function resultSummary(sql: Sql, gameId: string, viewer?: string) {
           .toArray()[0]?.name ?? null)
       : null,
     goalRows,
+    against: goalsAgainst(sheet),
     goals: goalRows.map((goal) => {
       const period = goal.overtime ? "OT" : (goal.period ?? "");
       return [

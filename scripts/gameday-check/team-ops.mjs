@@ -165,15 +165,19 @@ export async function run(h, size) {
     );
     await t.page.clock.install({ time: new Date(now * 1000) });
     await t.page.goto(url());
+    // Below the desktop width the games are behind Details.
+    if (size[0] !== "desktop")
+      await t.page.getByRole("button", { name: "Details" }).click();
     const menu = t.page.getByRole("button", { name: "More games actions" });
     const sync = t.page.getByRole("menuitem", { name: "Sync now" });
     await menu.waitFor();
     await t.page.evaluate(() => document.fonts.ready);
     await noOverflow(t, "home with sync");
     const box = await menu.boundingBox();
-    const head = await t.page
-      .locator(".gd-games-panel .gd-panel-head")
-      .boundingBox();
+    const header = t.page
+      .locator(".ui-group__head")
+      .filter({ has: t.page.getByRole("heading", { name: "Games" }) });
+    const head = await header.boundingBox();
     await menu.click();
     await sync.waitFor();
     await shot(t, "sync-now");
@@ -182,24 +186,19 @@ export async function run(h, size) {
     );
     await sync.click();
     const sent = (await request).postDataJSON();
-    await t.page
-      .locator(".gd-sync-state")
-      .getByText("Checking the league for changes")
-      .waitFor();
+    await header.getByText("Checking the league for changes").waitFor();
     assert.deepEqual(await menu.boundingBox(), box, "the menu holds its place");
     assert.deepEqual(
-      await t.page.locator(".gd-games-panel .gd-panel-head").boundingBox(),
+      await header.boundingBox(),
       head,
       "the header holds its height",
     );
     await shot(t, "sync-now-running");
-    await t.page.getByText("Checking the league for changes").first().waitFor();
     assert.equal(sent.action, "sync-now");
     assert.equal(sent.team, "t1");
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
     reply.resolve();
-    await t.page
-      .locator(".gd-sync-state")
+    await header
       .getByText("Checking the league for changes")
       .waitFor({ state: "detached" });
     await menu.click();
@@ -210,8 +209,7 @@ export async function run(h, size) {
       .waitFor();
     await shot(t, "sync-now-refused");
     // Offline the press is not queued: the entry keeps its label and looks disabled.
-    await t.page
-      .locator(".gd-sync-state")
+    await header
       .getByText("Checking the league for changes")
       .waitFor({ state: "detached" });
     await t.context.setOffline(true);
@@ -233,7 +231,10 @@ export async function run(h, size) {
       s.games = [game("g2", { startsAt: now + 2 * 86400 })];
     });
     await t.page.goto(url());
-    await t.page.getByRole("heading", { name: "Games" }).waitFor();
+    if (size[0] !== "desktop")
+      await t.page.getByRole("button", { name: "Details" }).click();
+    await t.page.getByRole("button", { name: "More games actions" }).click();
+    await t.page.getByRole("menuitem", { name: "Add event" }).waitFor();
     assert.equal(
       await t.page.getByRole("menuitem", { name: "Sync now" }).count(),
       0,

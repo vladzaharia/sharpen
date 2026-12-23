@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { placeCard } from "../packages/ui/src/tour-place";
 import { writeTourProgress } from "../src/core/tour-progress";
 import {
   DEMO_TOUR,
@@ -9,6 +8,7 @@ import {
   resumeStep,
   shouldOffer,
   TOUR_PAGES,
+  TOUR_SHELL,
   type TourDescriptor,
   type TourProgress,
   tourProblems,
@@ -26,6 +26,7 @@ import {
   type TourAction,
   tourReducer,
 } from "../web/tour/machine";
+import { placeCard } from "../web/tour/place";
 import { guildId, nextId, turnTeamsOff, userId, workshop } from "./helpers";
 import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
@@ -905,5 +906,21 @@ describe("/api/tours", () => {
     expect(await offered(person([], "32"))).toEqual(["access"]);
     expect(await offered(person([managerRole]))).toEqual([]);
     expect(await offered(person([]))).toEqual([]);
+  });
+});
+
+describe("the files a tour page lists", () => {
+  it("are all there", () => {
+    const here = new Set(
+      Object.keys(
+        import.meta.glob("../web/**/*.tsx", {
+          eager: true,
+          query: "?raw",
+          import: "default",
+        }),
+      ).map((path) => path.replace("../web/", "")),
+    );
+    const listed = [...Object.values(TOUR_PAGES).flat(), ...TOUR_SHELL];
+    expect(listed.filter((file) => !here.has(file))).toEqual([]);
   });
 });

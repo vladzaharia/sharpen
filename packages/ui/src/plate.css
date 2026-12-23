@@ -1,0 +1,178 @@
+@layer parts {
+  .ui-plate {
+    /* Read by the drawing. A part around it sets the first of each pair. */
+    --face: var(--plate-face, var(--steel));
+    --text: var(--plate-ink, var(--frost));
+    --tab: var(--snow);
+    --tab-text: var(--ground);
+    --sign: var(--ground);
+    position: relative;
+    flex: none;
+    display: inline-block;
+    inline-size: var(--plate, 2.5rem);
+    block-size: var(--plate, 2.5rem);
+    border: 0;
+    background: none;
+    line-height: 0;
+    vertical-align: middle;
+  }
+  /* On a field of paint a plate is the field turned round. */
+  .ui-plate:where(
+    [data-paint]:not([data-volume="calm"], [data-volume="calm"] *) *
+  ) {
+    --face: var(--plate-face, var(--ink));
+    --text: var(--plate-ink, var(--block));
+    --tab: var(--block);
+    --tab-text: var(--ink);
+  }
+  .ui-plate svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+  .ui-plate text {
+    font-family: var(--heading);
+    font-weight: 850;
+    font-stretch: 76%;
+    font-variant-numeric: normal;
+    letter-spacing: 0;
+    word-spacing: 0;
+    text-anchor: middle;
+  }
+  .ui-plate__face {
+    fill: var(--face);
+    /* A near-black team would be lost on the ground. */
+    stroke: var(--plate-rim, none);
+  }
+  .ui-plate__text {
+    fill: var(--text);
+  }
+  .ui-plate__none {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 3.2;
+  }
+  .ui-plate__tab {
+    fill: var(--tab);
+  }
+  .ui-plate__letter {
+    fill: var(--tab-text);
+  }
+  .ui-plate__open {
+    fill: none;
+    stroke: var(--plate-edge, var(--line-strong));
+    stroke-width: 2;
+    stroke-dasharray: 4.6 3.4;
+    stroke-linecap: round;
+  }
+  .ui-plate__ring {
+    fill: none;
+    stroke: var(--plate-edge, var(--line-strong));
+    stroke-width: 2;
+  }
+  .ui-plate__mark circle {
+    fill: var(--mark);
+  }
+  .ui-plate__mark path {
+    fill: none;
+    stroke: var(--sign);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ui-plate[data-me] {
+    --face: var(--plate-face, var(--accent));
+    --text: var(--plate-ink, var(--on-accent));
+  }
+  .ui-plate[data-me]:where(
+    [data-paint]:not([data-volume="calm"], [data-volume="calm"] *) *
+  ) {
+    --face: var(--plate-face, var(--ink));
+    --text: var(--plate-ink, var(--block));
+  }
+  .ui-plate[data-state="here"] {
+    --mark: var(--success);
+  }
+  .ui-plate[data-state="late"] {
+    --face: var(--tone-warning);
+    --text: var(--warning);
+    --mark: var(--warning);
+  }
+  .ui-plate[data-state="out"],
+  .ui-plate[data-state="excused"] {
+    --face: var(--raised);
+    --text: var(--muted);
+    --mark: var(--danger);
+  }
+  .ui-plate[data-state="excused"] {
+    --mark: var(--line-strong);
+  }
+  .ui-plate[data-state="asked"] {
+    --text: var(--plate-edge, var(--muted));
+    --mark: var(--warning);
+  }
+  .ui-plate[data-state="open"] {
+    --text: var(--plate-edge, var(--muted));
+  }
+  .ui-plate[data-state="unmarked"] {
+    --text: var(--ink);
+    --tab: var(--ink);
+    --tab-text: var(--block);
+  }
+  /* The dashes and the outline stand in the ink of a paint. */
+  .ui-plate:is(
+    [data-state="open"],
+    [data-state="asked"],
+    [data-state="unmarked"]
+  ):where([data-paint]:not([data-volume="calm"], [data-volume="calm"] *) *) {
+    --plate-edge: var(--dim);
+  }
+
+  @media (forced-colors: active) {
+    .ui-plate {
+      forced-color-adjust: none;
+    }
+    .ui-plate,
+    .ui-plate[data-state],
+    .ui-plate[data-me] {
+      --face: Canvas;
+      --text: CanvasText;
+      --tab: CanvasText;
+      --tab-text: Canvas;
+      --mark: CanvasText;
+      --sign: Canvas;
+      --plate-edge: CanvasText;
+    }
+    .ui-plate[data-me] {
+      --face: Highlight;
+      --text: HighlightText;
+    }
+    .ui-plate__face {
+      stroke: CanvasText;
+      stroke-width: 2;
+    }
+  }
+}
+@layer print {
+  @media print {
+    .ui-plate,
+    .ui-plate[data-state],
+    .ui-plate[data-me] {
+      --face: white;
+      --text: black;
+      --tab: black;
+      --tab-text: white;
+      --mark: black;
+      --sign: white;
+      --plate-edge: black;
+    }
+    .ui-plate__face {
+      stroke: black;
+    }
+    .ui-plate[data-me] .ui-plate__face {
+      stroke-width: 3;
+    }
+  }
+}

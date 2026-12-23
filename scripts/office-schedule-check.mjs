@@ -54,11 +54,11 @@ export async function checkGameDates({
   await page.route(pattern, fixture);
   try {
     await page.goto(list);
-    await page.locator("#main .pending").waitFor();
+    await page.getByRole("main").locator(".pending").waitFor();
     resolve();
     await page.getByText("No teams.").waitFor();
     assert.match(
-      await page.locator("#main .empty a").getAttribute("href"),
+      await page.getByRole("main").locator(".empty a").getAttribute("href"),
       /\/teams\?/,
     );
     await screenshot("games-no-teams");
@@ -73,7 +73,7 @@ export async function checkGameDates({
     await page.getByText("Server changed.").waitFor();
     assert.equal(await button("Add game").count(), 0);
     data = model;
-    await button("Retry").click();
+    await button("Try again").click();
     await page.locator('[data-tour="office-next-game"]').waitFor();
     assert.equal(await rows.count(), 2);
     assert.match(await upcoming.textContent(), /2 games/);
@@ -207,7 +207,7 @@ export async function checkGameDates({
       assert.equal(detail.searchParams.get("range"), "past");
       await open.click();
       await page
-        .locator("#main")
+        .getByRole("main")
         .getByRole("link", { name: "Games", exact: true })
         .click();
       await button("Page 2 of 7").waitFor();
@@ -325,7 +325,7 @@ export async function checkGameRights({
     await page.goto(`${game("g-next")}&range=past&q=wolves`);
     await page.getByText("Game not found.").waitFor();
     await page
-      .locator("#main")
+      .getByRole("main")
       .getByRole("link", { name: "Games", exact: true })
       .click();
     await page.waitForURL(
@@ -344,9 +344,9 @@ export async function checkGameRights({
     response = { json: final };
     await page.goto(`${game("g-old")}&part=posts`);
     await button("Check again").waitFor();
-    assert.equal(await button("Retry").count(), 1);
+    assert.equal(await button("Try again").count(), 1);
     await screenshot("game-final-post");
-    await button("Retry").click();
+    await button("Try again").click();
     await page.getByText("Retrying.", { exact: true }).waitFor();
     assert.equal(payloads[0].action, "post-retry");
     assert.equal(payloads[0].key, "result");
@@ -396,7 +396,8 @@ export async function checkGameRights({
     await page.getByText("No longer a manager.").waitFor();
     assert.equal(await edit.count(), 0);
     assert.equal(await page.locator(".game-hero").count(), 0);
-    assert.equal(await page.title(), "Front Office");
+    // The shell names the place; the matchup is gone with the game.
+    assert.equal(await page.title(), "Games · Front Office");
     assert.equal(payloads.length, 3);
 
     response = { json: { ...next, seasonDeleted: true } };
@@ -404,7 +405,7 @@ export async function checkGameRights({
     await page.locator(".game-hero").waitFor();
     for (const name of [
       "Edit",
-      "Retry",
+      "Try again",
       "Game actions",
       "Restore game",
       "Check again",

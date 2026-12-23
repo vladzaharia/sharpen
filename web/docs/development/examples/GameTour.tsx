@@ -1,4 +1,4 @@
-import { Button, IconButton, Popover, Stepper, Tooltip } from "@sharpen/ui";
+import { Button, IconButton, Popover } from "@sharpen/ui";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -27,22 +27,16 @@ export default function GameTour() {
       <div className="spread">
         <strong>{game.name}</strong>
         <div className="actions">
-          <Tooltip
-            trigger={
-              <IconButton
-                label={index ? "Previous game" : "Next game"}
-                onClick={() => {
-                  setIndex(next);
-                  setStep(0);
-                  setOffer(true);
-                }}
-              >
-                <Arrow size={18} aria-hidden />
-              </IconButton>
-            }
+          <IconButton
+            label={index ? "Previous game" : "Next game"}
+            onClick={() => {
+              setIndex(next);
+              setStep(0);
+              setOffer(true);
+            }}
           >
-            {games[next].name}
-          </Tooltip>
+            <Arrow size={18} aria-hidden />
+          </IconButton>
           <Button
             ref={action}
             onClick={() => {
@@ -76,13 +70,10 @@ export default function GameTour() {
         </div>
       </div>
       {step > 0 && (
-        <>
-          <Stepper label="Game tour" steps={stops} current={step} />
-          <p role="status">
-            <span className="sr-only">{stops[step - 1]} </span>
-            <span>{[game.arrival, game.puck, game.jersey][step - 1]}</span>
-          </p>
-        </>
+        <p role="status">
+          <strong>{stops[step - 1]} </strong>
+          <span>{[game.arrival, game.puck, game.jersey][step - 1]}</span>
+        </p>
       )}
     </div>
   );

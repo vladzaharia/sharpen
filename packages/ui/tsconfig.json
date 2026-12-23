@@ -10,7 +10,8 @@
     "outDir": "dist",
     "strict": true,
     "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src"]
+  "files": ["src/index.ts"]
 }

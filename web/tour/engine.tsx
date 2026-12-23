@@ -2,6 +2,7 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import {
   type CSSProperties,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -10,15 +11,6 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { follow } from "../../packages/ui/src/tour-follow";
-import { pageEnv } from "../../packages/ui/src/tour-page-env";
-import {
-  ACROSS_MIN,
-  type Box,
-  DOCK_WIDTH,
-  type Placement,
-  placeCard,
-} from "../../packages/ui/src/tour-place";
 import { TOUR_COPY } from "../../src/copy";
 import {
   onPage,
@@ -28,7 +20,8 @@ import {
 } from "../../src/core/tours";
 import type { Search } from "../router";
 import { Button, IconButton } from "../ui";
-import { DIALOG, over as dialogOver, POPUP, target } from "./anchors";
+import { APP_MARK, DIALOG, over as dialogOver, POPUP, target } from "./anchors";
+import { follow } from "./follow";
 import {
   arrival,
   canGoBack,
@@ -40,6 +33,14 @@ import {
   type TourState,
   tourReducer,
 } from "./machine";
+import { pageEnv } from "./page-env";
+import {
+  ACROSS_MIN,
+  type Box,
+  DOCK_WIDTH,
+  type Placement,
+  placeCard,
+} from "./place";
 import { matches } from "./plan";
 
 /** How long a step waits for its anchor, or for its page, before it is skipped. */
@@ -111,6 +112,17 @@ function reveal(anchor: HTMLElement) {
     inline: "nearest",
     behavior: "instant",
   });
+  // Nearest stops at the viewport's edge, which a header or a dock may cover.
+  if (anchor.closest("[data-tour-clear], .app-header, .app-nav")) return;
+  const frame = clearOf({
+    left: 0,
+    top: 0,
+    width: innerWidth,
+    height: innerHeight,
+  });
+  const box = anchor.getBoundingClientRect();
+  if (box.top < frame.top || box.bottom > frame.top + frame.height)
+    window.scrollBy({ top: box.top - frame.top - 12, behavior: "instant" });
 }
 
 /** Nearest scrolling may leave a control halfway down a short page with
@@ -222,6 +234,13 @@ export default function TourEngine({
   const bodyId = useId();
   const positionId = useId();
 
+  // Shown as it is attached, so the first measure sees its box. A dialog that just closed may still
+  // be the host for one commit: off the page, showing the layer would throw.
+  const attachLayer = useCallback((node: HTMLDivElement | null) => {
+    layer.current = node;
+    if (node?.popover && node.isConnected) node.showPopover?.();
+  }, []);
+
   // The latest values, so the effects below run on state changes only.
   const live = useRef({ record, onEnd, reach, open });
   live.current = { record, onEnd, reach, open };
@@ -229,8 +248,8 @@ export default function TourEngine({
   // Start once; unmounting (the module went off) ends it without a record.
   useEffect(() => {
     opener.current =
-      document.activeElement?.closest(".app-wordmark") ??
-      document.querySelector(".app-switcher .app-wordmark");
+      document.activeElement?.closest(APP_MARK) ??
+      document.querySelector(APP_MARK);
     dispatch({ type: "start", tour, at });
     return () => dispatch({ type: "stop" });
   }, [tour, at]);
@@ -268,9 +287,7 @@ export default function TourEngine({
             ? (boundary.querySelector<HTMLElement>(
                 ".layer-heading > button:not(:disabled)",
               ) ?? boundary.querySelector<HTMLElement>(focusable))
-            : document.querySelector<HTMLElement>(
-                ".app-switcher .app-wordmark, main h1",
-              );
+            : document.querySelector<HTMLElement>(`${APP_MARK}, main h1`);
       if (target && !target.matches(focusable)) target.tabIndex = -1;
       target?.focus();
     }
@@ -393,7 +410,8 @@ export default function TourEngine({
         !event.shiftKey &&
         event.target instanceof Element &&
         !event.target.closest(".coach") &&
-        event.target.closest(selector)
+        // A way through to the anchor, such as the button of its sheet, is not its use.
+        event.target.closest(selector)?.matches(":not([data-tour-through])")
       )
         dispatch({ type: "used" });
     };
@@ -472,9 +490,8 @@ export default function TourEngine({
         watching.observe(anchor);
         watched = anchor;
       }
-      const owner = state.tour?.steps[state.index]?.within
-        ? anchor.closest(DIALOG)
-        : null;
+      // A page a phone shows as a sheet holds the card too, or the sheet keeps the focus and presses.
+      const owner = anchor.closest(DIALOG);
       if (owner !== host) {
         setHost(owner);
         return;
@@ -528,9 +545,12 @@ export default function TourEngine({
         frame: round(frame),
         dialog: host && round(host.getBoundingClientRect()),
         spot: round({
-          left: rect.left - SPOT_PAD,
+          // An anchor from edge to edge keeps its outline on the screen.
+          left: Math.max(0, rect.left - SPOT_PAD),
           top: fieldTop - SPOT_PAD,
-          width: rect.width + 2 * SPOT_PAD,
+          width:
+            Math.min(innerWidth, rect.right + SPOT_PAD) -
+            Math.max(0, rect.left - SPOT_PAD),
           height: rect.bottom - fieldTop + 2 * SPOT_PAD,
         }),
         layer: round(layer.current.getBoundingClientRect()),
@@ -644,7 +664,14 @@ export default function TourEngine({
       }
     : { left: 0, top: 0, visibility: "hidden" };
   return createPortal(
-    <>
+    <div
+      className="tour-layer"
+      data-in-dialog={host ? "" : undefined}
+      // A sheet clips everything inside it to its cut head; the top layer is
+      // the way out that leaves the card inside the dialog's focus trap.
+      popover={host ? "manual" : undefined}
+      ref={attachLayer}
+    >
       {spot && (
         <div
           className="tour-spot"
@@ -657,106 +684,100 @@ export default function TourEngine({
           }}
         />
       )}
-      <div
-        className="tour-layer"
-        data-in-dialog={host ? "" : undefined}
-        ref={layer}
+      <section
+        ref={card}
+        className="coach"
+        role="dialog"
+        aria-modal="false"
+        aria-busy={busy || undefined}
+        aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
+        data-anchor={view.step.anchor}
+        data-across={place?.across ? "" : undefined}
+        data-limited={
+          place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
+        }
+        aria-describedby={view.step.body ? bodyId : undefined}
+        data-side={place?.side}
+        style={cardStyle}
       >
+        {place?.arrow !== undefined && (
+          <i className="coach-arrow" style={{ left: place.arrow }} />
+        )}
+        {!!reading?.track && (
+          <span
+            aria-hidden
+            className="coach-scroll"
+            style={{ top: reading.top, height: reading.track }}
+          >
+            <i style={{ top: reading.offset, height: reading.length }} />
+          </span>
+        )}
         <section
-          ref={card}
-          className="coach"
-          role="dialog"
-          aria-modal="false"
-          aria-busy={busy || undefined}
-          aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
-          data-anchor={view.step.anchor}
-          data-across={place?.across ? "" : undefined}
-          data-limited={
-            place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
-          }
-          aria-describedby={view.step.body ? bodyId : undefined}
-          data-side={place?.side}
-          style={cardStyle}
+          className="coach-copy"
+          ref={copy}
+          aria-labelledby={reading ? titleId : undefined}
+          tabIndex={reading ? 0 : undefined}
         >
-          {place?.arrow !== undefined && (
-            <i className="coach-arrow" style={{ left: place.arrow }} />
-          )}
-          {!!reading?.track && (
-            <span
-              aria-hidden
-              className="coach-scroll"
-              style={{ top: reading.top, height: reading.track }}
+          <header className="coach-heading">
+            <h2 id={titleId} ref={heading} tabIndex={-1}>
+              {view.step.title}
+            </h2>
+            <IconButton
+              label={TOUR_COPY.close}
+              variant="quiet"
+              onClick={() => dispatch({ type: "close" })}
             >
-              <i style={{ top: reading.offset, height: reading.length }} />
+              <X size={16} aria-hidden />
+            </IconButton>
+          </header>
+          {view.step.body && <p id={bodyId}>{view.step.body}</p>}
+        </section>
+        <footer className="coach-footer">
+          {of > 1 && (
+            <span id={positionId} className="coach-position">
+              {TOUR_COPY.position(n, of)}
+              <span aria-hidden>
+                <i style={{ transform: `scaleX(${n / of})` }} />
+              </span>
             </span>
           )}
-          <section
-            className="coach-copy"
-            ref={copy}
-            aria-labelledby={reading ? titleId : undefined}
-            tabIndex={reading ? 0 : undefined}
-          >
-            <header className="coach-heading">
-              <h2 id={titleId} ref={heading} tabIndex={-1}>
-                {view.step.title}
-              </h2>
-              <IconButton
-                label={TOUR_COPY.close}
-                variant="quiet"
-                onClick={() => dispatch({ type: "close" })}
-              >
-                <X size={16} aria-hidden />
-              </IconButton>
-            </header>
-            {view.step.body && <p id={bodyId}>{view.step.body}</p>}
-          </section>
-          <footer className="coach-footer">
-            {of > 1 && (
-              <span id={positionId} className="coach-position">
-                {TOUR_COPY.position(n, of)}
-                <span aria-hidden>
-                  <i style={{ transform: `scaleX(${n / of})` }} />
-                </span>
-              </span>
-            )}
-            {view.back && (
-              <Button
-                variant="quiet"
-                disabled={busy}
-                onClick={() => dispatch({ type: "back" })}
-              >
-                {TOUR_COPY.back}
-              </Button>
-            )}
-            {view.step.kind === "do" ? (
-              // Move only keyboard focus. A person always activates their
-              // control themselves, including when it opens a real dialog.
-              <Button
-                variant="quiet"
-                disabled={busy}
-                onClick={() => {
-                  if (tour.overview) dispatch({ type: "skip" });
-                  else
-                    actionOf(anchorOf(tour, state.index))?.focus({
-                      preventScroll: true,
-                    });
-                }}
-              >
-                {tour.overview ? TOUR_COPY.skip : TOUR_COPY.focus}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => dispatch({ type: "next" })}
-              >
-                {view.last ? TOUR_COPY.done : TOUR_COPY.next}
-              </Button>
-            )}
-          </footer>
-        </section>
-      </div>
-    </>,
+          {view.back && (
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => dispatch({ type: "back" })}
+            >
+              {TOUR_COPY.back}
+            </Button>
+          )}
+          {view.step.kind === "do" ? (
+            // Move only keyboard focus. A person always activates their
+            // control themselves, including when it opens a real dialog.
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => {
+                if (tour.overview) dispatch({ type: "skip" });
+                else
+                  actionOf(anchorOf(tour, state.index))?.focus({
+                    preventScroll: true,
+                  });
+              }}
+            >
+              {tour.overview ? TOUR_COPY.skip : TOUR_COPY.focus}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => dispatch({ type: "next" })}
+            >
+              {view.last ? TOUR_COPY.done : TOUR_COPY.next}
+            </Button>
+          )}
+        </footer>
+      </section>
+    </div>,
     host ?? document.body,
   );
 }

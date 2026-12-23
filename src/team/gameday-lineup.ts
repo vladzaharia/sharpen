@@ -133,7 +133,7 @@ const rosterConflict = (
   revision: revisionOf(sql, gameId),
 });
 
-/** The lineup the device edited, or a refusal; a stale revision is the conflict the device reviews with Retry and Discard. */
+/** The lineup the device edited, or a refusal; a stale revision is the conflict the device reviews with Try again and Discard. */
 function rosterAt(
   sql: Sql,
   gameId: string,

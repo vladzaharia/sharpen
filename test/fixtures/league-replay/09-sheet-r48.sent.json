@@ -544,7 +544,7 @@
           "page": "suspensions",
           "accept": "html",
           "ttlMs": 3600000,
-          "maxBytes": 1000000,
+          "maxBytes": 500000,
           "cls": 5
         },
         "cls": 5,

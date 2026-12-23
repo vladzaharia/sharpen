@@ -13,6 +13,7 @@ const suites = [
   "hosts-browser-check",
   "email-sign-in-browser-check",
   "sign-in-methods-browser-check",
+  "posted-forms-browser-check",
   "gameday-browser-check",
   "rules-browser-check",
   "tour-browser-check",
@@ -25,6 +26,11 @@ const suites = [
   "scan-browser-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
+  "shell-history-check",
+  "layer-check",
+  "motion-parts-check",
+  "offline-browser-check",
+  "parts-shots --check",
 ];
 
 const groups = {
@@ -33,7 +39,7 @@ const groups = {
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],
-    gameDayShard: "1/2",
+    gameDayShard: "1/3",
   },
   hone: { suites: ["hone-browser-check"] },
   identity: {
@@ -41,11 +47,16 @@ const groups = {
       "hosts-browser-check",
       "email-sign-in-browser-check",
       "sign-in-methods-browser-check",
+      "posted-forms-browser-check",
     ],
   },
   "gameday-2": {
     suites: ["gameday-browser-check"],
-    gameDayShard: "2/2",
+    gameDayShard: "2/3",
+  },
+  "gameday-3": {
+    suites: ["gameday-browser-check"],
+    gameDayShard: "3/3",
   },
   "players-1": {
     suites: ["player-browser-check"],
@@ -59,8 +70,15 @@ const groups = {
     suites: ["player-browser-check", "scan-browser-check"],
   },
   components: {
-    suites: ["sharpen-ui-browser-check", "apps-browser-check"],
+    suites: [
+      "sharpen-ui-browser-check",
+      "apps-browser-check",
+      "shell-history-check",
+      "motion-parts-check",
+    ],
   },
+  parts: { suites: ["parts-shots --check"] },
+  settings: { suites: ["settings-browser-check"] },
   guides: {
     suites: [
       "docs-browser-check",
@@ -88,6 +106,7 @@ if (list) {
   console.log(JSON.stringify(plan));
 } else {
   const ci = process.env.GITHUB_ACTIONS === "true";
+  const red = [];
   for (const suite of plan.suites) {
     const env =
       suite === "gameday-browser-check" && plan.gameDayShard
@@ -95,15 +114,25 @@ if (list) {
         : suite === "player-browser-check" && plan.playerShard
           ? { ...process.env, PLAYER_SHARD: plan.playerShard }
           : process.env;
-    const script = fileURLToPath(new URL(`./${suite}.mjs`, import.meta.url));
+    const [name, ...options] = suite.split(" ");
+    const script = fileURLToPath(new URL(`./${name}.mjs`, import.meta.url));
     if (ci) console.log(`::group::${suite}`);
-    const { status, error, signal } = spawnSync(process.execPath, [script], {
-      env,
-      stdio: "inherit",
-    });
+    const { status, error, signal } = spawnSync(
+      process.execPath,
+      [script, ...options],
+      {
+        env,
+        stdio: "inherit",
+      },
+    );
     if (ci) console.log("::endgroup::");
     if (error) throw error;
     if (signal) console.error(`${suite} stopped with ${signal}`);
-    if (status !== 0) process.exit(status ?? 1);
+    // The next suite still runs, so that one run names every red one.
+    if (status !== 0) red.push(suite);
+  }
+  if (red.length) {
+    console.error(`Failed: ${red.join(", ")}`);
+    process.exit(1);
   }
 }

@@ -141,3 +141,29 @@ export function Matchup({
     </section>
   );
 }
+
+/** Two clubs in one line, home first. The crests speak for our own club. */
+export function Versus({
+  home,
+  away,
+  ours,
+  size = 34,
+}: {
+  home: CrestTeam;
+  away: CrestTeam;
+  /** Whose page it is: the other club is the one that is written. */
+  ours?: "home" | "away";
+  size?: number;
+}) {
+  const written = ours === "away" ? home : away;
+  return (
+    <span className="ui-matchup">
+      <Crest team={home} size={size} decorative />
+      <Crest team={away} size={size} decorative />
+      <span className="ui-matchup__words">
+        {!ours && `${home.name} `}
+        {ours === "away" ? "at" : "vs"} {written.name}
+      </span>
+    </span>
+  );
+}

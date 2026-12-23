@@ -215,7 +215,7 @@ export const TOURS: readonly TourDescriptor[] = [
       },
       {
         route: "/apps/gameday/$gameId",
-        anchor: "gd-result",
+        anchor: "gd-score-fields",
         kind: "point",
         ...TOUR_STEP_COPY.gamedayResult,
       },

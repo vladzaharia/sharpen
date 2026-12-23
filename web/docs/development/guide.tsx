@@ -1,5 +1,5 @@
 import { Button, ComponentProvider, toast } from "@sharpen/ui";
-import { ChevronRight, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
 import { type ComponentType, useEffect, useState } from "react";
 import type { Example, Sources } from "./catalog";
 import { components } from "./components";
@@ -10,13 +10,13 @@ async function copySource(target: HTMLElement) {
   try {
     await navigator.clipboard.writeText(target.textContent ?? "");
     if (current !== request || !target.isConnected) return;
-    toast("Copied.", "success", "source");
+    toast("Copied", "success", "source");
   } catch {
     if (current !== request || !target.isConnected) return;
     const selection = window.getSelection();
     selection?.selectAllChildren(target);
     toast(
-      selection ? "Code selected. Copy it manually." : "Copy failed.",
+      selection ? "Code selected. Copy it yourself." : "Copy failed",
       "neutral",
       "source",
     );
@@ -49,7 +49,7 @@ function CopyButton({ file, target }: { file: string; target: string }) {
         if (element) void copySource(element);
       }}
     >
-      <Copy size={17} aria-hidden />
+      <Copy size={20} aria-hidden />
       Copy<span className="sr-only"> {file}</span>
     </Button>
   );
@@ -137,29 +137,39 @@ export function Guide({ examples, previews, sources, related }: Gallery) {
             </fieldset>
             <details className="kit-source">
               <summary>
-                <ChevronRight size={17} aria-hidden />
-                Source and API<span className="sr-only"> for {title}</span>
+                <span>
+                  Source<span className="sr-only"> for {title}</span>
+                </span>
               </summary>
               <div className="kit-detail">
-                <div className="spread">
-                  <a id={sourceId} href={`#${sourceId}`}>
-                    {file}
-                  </a>
+                <a id={sourceId} href={`#${sourceId}`}>
+                  {file}
+                </a>
+                <div className="kit-code">
+                  <pre>
+                    <code data-source={file} id={codeId}>
+                      {sources[file]}
+                    </code>
+                  </pre>
                   {active && <CopyButton file={file} target={codeId} />}
                 </div>
-                <pre>
-                  <code data-source={file} id={codeId}>
-                    {sources[file]}
-                  </code>
-                </pre>
                 {related &&
-                  (file === "main.tsx" || file === "GameReply.tsx") && (
+                  (file === "main.tsx" || file === "GameJobs.tsx") && (
                     <a data-related="" href={related.href}>
                       {related.file}
                     </a>
                   )}
+              </div>
+            </details>
+            <details className="kit-source">
+              <summary>
+                <span>
+                  API<span className="sr-only"> for {title}</span>
+                </span>
+              </summary>
+              <div className="kit-detail">
                 {!setup && <p>{usage}</p>}
-                <dl>
+                <dl className="defs">
                   {Object.entries(reference).map(([name, info]) => (
                     <div key={name}>
                       {names.includes(name) ? (

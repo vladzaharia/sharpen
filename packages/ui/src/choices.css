@@ -1,0 +1,278 @@
+@layer features {
+  .ui-choice > input {
+    flex: none;
+  }
+  .ui-switch > input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    opacity: 0;
+  }
+
+  .ui-binary {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0;
+  }
+  .ui-binary > label {
+    display: flex;
+    align-items: center;
+    grid-area: 1 / 2;
+    min-block-size: var(--control-height);
+    padding-inline-start: var(--control-gap);
+  }
+  .ui-binary--checkbox > label {
+    padding-inline-start: 12px;
+    font-weight: 600;
+  }
+  .ui-binary > .field-error {
+    grid-column: 1 / -1;
+  }
+  .ui-binary--switch {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ui-binary--switch > label {
+    grid-area: 1 / 1;
+    padding-inline: 0 var(--control-gap);
+  }
+  .ui-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .ui-binary:has(:disabled, [aria-disabled="true"]) > label,
+  .ui-choice:has(:disabled) {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+  .ui-switch {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-block-size: var(--control-height);
+  }
+  .ui-switch {
+    --switch-on: var(--on, var(--accent));
+    --switch-thumb-on: var(--on-ink, var(--on-accent, #000));
+    --switch-off: var(--off, var(--steel));
+    --switch-thumb: var(--off-ink, var(--snow));
+    /* The off tone is too close to the page to show where the track is. */
+    --switch-edge: var(--line-strong);
+    min-inline-size: 56px;
+  }
+  /* On paint a black track with the thumb in snow, and the other way round once
+     it is on. */
+  .ui-switch:where([data-paint] *):not(:where([data-volume="calm"] *)) {
+    --switch-on: var(--solid-ink);
+    --switch-thumb-on: var(--solid);
+    --switch-off: var(--solid);
+    --switch-thumb: var(--solid-ink);
+    --switch-edge: var(--solid-edge);
+    --switch-edge-on: var(--solid-edge);
+  }
+  .ui-switch__track {
+    position: relative;
+    inline-size: 56px;
+    block-size: 28px;
+    border-radius: 6px;
+    background: var(--switch-off);
+    box-shadow: inset 0 0 0 2px var(--switch-edge, transparent);
+    pointer-events: none;
+  }
+  .ui-switch__track > span {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    inset-block-start: 3px;
+    inset-inline-start: 4px;
+    inline-size: 24px;
+    block-size: 22px;
+    border-radius: 4px;
+    background: var(--switch-thumb);
+    transform: skewX(var(--slant, -9deg));
+    transition: translate 260ms var(--spring-settle, var(--motion-ease));
+  }
+  .ui-switch input:checked + .ui-switch__track {
+    background: var(--switch-on);
+    box-shadow: inset 0 0 0 2px var(--switch-edge-on, transparent);
+  }
+  .ui-switch input:checked + .ui-switch__track > span {
+    translate: 24px 0;
+    background: var(--switch-thumb-on);
+  }
+  .ui-switch input:focus-visible + .ui-switch__track {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .ui-switch input:is(:disabled, [aria-disabled="true"]) + .ui-switch__track {
+    opacity: 0.55;
+  }
+  .ui-switch input[aria-busy="true"] + .ui-switch__track {
+    opacity: 1;
+  }
+  .ui-switch .in-flight {
+    color: var(--switch-off);
+  }
+  .ui-switch input:checked + .ui-switch__track .in-flight {
+    color: var(--switch-on);
+  }
+  .ui-binary--checkbox > input,
+  .ui-options > .ui-choice > input,
+  .ui-tiles > .ui-choice > input {
+    appearance: none;
+    /* A 26px box with 44px to press: the rest is a clear border. */
+    inline-size: 44px;
+    block-size: 44px;
+    margin: -9px;
+    border: 9px solid transparent;
+    border-radius: 15px;
+    background-clip: padding-box;
+    outline-offset: -7px;
+    box-shadow: inset 0 0 0 2px var(--choice-edge, var(--line-strong));
+  }
+  .ui-options > .ui-choice > input[type="radio"],
+  .ui-tiles > .ui-choice > input[type="radio"] {
+    border-radius: 50%;
+  }
+  .ui-binary--checkbox > input:checked,
+  .ui-options > .ui-choice > input[type="checkbox"]:checked,
+  .ui-tiles > .ui-choice > input[type="checkbox"]:checked {
+    background:
+      var(--on, var(--accent))
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / 18px no-repeat padding-box;
+    box-shadow: none;
+  }
+  .ui-binary--checkbox > input:indeterminate {
+    background:
+      linear-gradient(var(--snow) 0 0) center / 14px 4px no-repeat padding-box;
+  }
+  .ui-options > .ui-choice > input[type="radio"]:checked,
+  .ui-tiles > .ui-choice > input[type="radio"]:checked {
+    box-shadow: inset 0 0 0 8px var(--on, var(--accent));
+  }
+  :is(.ui-binary--checkbox, .ui-choice):where([data-paint] *):not(
+    :where([data-volume="calm"] *)
+  ) {
+    --choice-edge: var(--ink);
+  }
+  /* The check is white, so the box under it is black on every paint. */
+  :is(
+      .ui-binary--checkbox,
+      .ui-options > .ui-choice,
+      .ui-tiles > .ui-choice
+    ):where([data-paint] *):not(:where([data-volume="calm"] *))
+    > input[type="checkbox"]:checked {
+    background-color: var(--solid);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+    box-shadow: inset 0 0 0 2px var(--solid-edge);
+  }
+  /* On a light page the accent is dark. */
+  :is(
+      .ui-binary--checkbox,
+      .ui-options > .ui-choice,
+      .ui-tiles > .ui-choice
+    ):where([data-scheme="light"] *):not(:where([data-night], [data-night] *))
+    > input[type="checkbox"]:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+  .ui-fieldset[data-blocked] .ui-choice {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+  .ui-fieldset[data-blocked] .ui-choice > input {
+    opacity: 0.45;
+  }
+  .ui-fieldset > legend {
+    max-inline-size: 100%;
+    padding: 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .ui-fieldset > .field-error {
+    margin-block-start: var(--space-xs);
+  }
+  .ui-fieldset > .field + .field {
+    margin-block-start: var(--space-md, 16px);
+  }
+  .ui-options > .ui-choice {
+    padding-block: 6px;
+  }
+  .ui-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+    gap: var(--space-sm);
+  }
+  .ui-tiles > .ui-choice {
+    padding: var(--control-padding);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control, var(--radius));
+    background: var(--raised);
+  }
+  .ui-tiles > .ui-choice:has(:checked) {
+    background: var(--selected);
+    border-color: var(--accent);
+  }
+  .ui-tiles
+    > .ui-choice:where([data-paint] *):not(:where([data-volume="calm"] *)) {
+    --ink: var(--solid-ink);
+    --on: var(--solid-ink);
+    border: 2px solid var(--solid-edge);
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+  .ui-tiles
+    > .ui-choice:has(:checked):where([data-paint] *):not(
+      :where([data-volume="calm"] *)
+    ) {
+    --ink: var(--solid);
+    --on: var(--solid);
+    background: var(--solid-ink);
+    color: var(--solid);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-switch__track > span {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-binary--checkbox > input,
+    .ui-options > .ui-choice > input,
+    .ui-tiles > .ui-choice > input {
+      forced-color-adjust: none;
+      background-color: Canvas;
+      box-shadow: inset 0 0 0 2px CanvasText;
+    }
+    .ui-binary--checkbox > input:is(:checked, :indeterminate),
+    .ui-options > .ui-choice > input:checked,
+    .ui-tiles > .ui-choice > input:checked {
+      background-color: Highlight;
+      box-shadow: inset 0 0 0 2px CanvasText;
+    }
+    .ui-binary--checkbox > input:disabled,
+    .ui-choice > input:disabled {
+      box-shadow: inset 0 0 0 2px GrayText;
+    }
+    .ui-switch__track,
+    .ui-switch__track > span,
+    .ui-switch input:checked + .ui-switch__track {
+      forced-color-adjust: none;
+      color: CanvasText;
+      background: Canvas;
+      border: 1px solid CanvasText;
+    }
+    .ui-switch__track > span,
+    .ui-switch input:checked + .ui-switch__track > span {
+      background: CanvasText;
+    }
+    .ui-tiles > .ui-choice:has(:checked) {
+      outline: 2px solid Highlight;
+      outline-offset: -4px;
+    }
+  }
+}

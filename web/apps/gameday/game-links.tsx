@@ -30,10 +30,7 @@ export function gameBack(
     return {
       ...link,
       search:
-        gameId &&
-        gameId === search.replyGame &&
-        search.entry === "venue" &&
-        search.tab === "rink"
+        gameId && gameId === search.replyGame
           ? { ...link.search, replyGame: gameId }
           : link.search,
       replace: true,
@@ -66,12 +63,14 @@ type Venue = {
   teamId: string;
   game: { id: string; rink: string };
   origin: "hero" | "list" | "calendar";
+  /** Instead of the rink's name. */
+  words?: string;
 };
 
 // The next game can occur twice on Home. Only restore the link we left.
 let returning: string | undefined;
 
-function VenueLink({ guild, teamId, game, origin }: Venue) {
+function VenueLink({ guild, teamId, game, origin, words }: Venue) {
   const search = useSearch({ strict: false });
   const link = gameLink(
     search,
@@ -92,8 +91,13 @@ function VenueLink({ guild, teamId, game, origin }: Venue) {
       {...link}
       ref={ref}
       className="rink-place-link"
-      aria-label={`Rink guide, ${game.rink}`}
-      search={{ ...link.search, entry: "venue" }}
+      aria-label={`Rink guide, ${words ?? game.rink}`}
+      search={{
+        ...link.search,
+        entry: "venue",
+        // Back opens the game again.
+        ...(origin === "calendar" && { replyGame: game.id }),
+      }}
       onClick={(event) => {
         if (
           origin !== "calendar" &&
@@ -106,7 +110,7 @@ function VenueLink({ guild, teamId, game, origin }: Venue) {
           returning = target;
       }}
     >
-      {game.rink}
+      {words ?? game.rink}
     </Link>
   );
 }
@@ -116,10 +120,17 @@ export function rallyPlaceLink(
   teamId: string,
   game: Venue["game"],
   origin: Venue["origin"],
+  words?: string,
 ) {
   if (!rinkGuideFor(game.rink)) return;
   return (
-    <VenueLink guild={guild} teamId={teamId} game={game} origin={origin} />
+    <VenueLink
+      guild={guild}
+      teamId={teamId}
+      game={game}
+      origin={origin}
+      words={words}
+    />
   );
 }
 

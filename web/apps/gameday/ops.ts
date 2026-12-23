@@ -16,6 +16,8 @@ import {
   slotKind,
   slotTitle,
 } from "../../../src/team/lineup-slots";
+import { ApiError } from "../../client";
+import { isStale, mayPass } from "../../refusals";
 import type { ServerClock } from "../../server-clock";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
@@ -353,17 +355,20 @@ export function classifyGameday(error: unknown): Outcome {
   };
   if (typeof code === "string" && code in BY_CODE)
     return BY_CODE[code] as Outcome;
-  // 401 and 403 keep the queue (sign in again, or not in the server); 405 never succeeds.
-  if (status === 401 || status === 403) return "hold";
+  // 401 and 403 keep the queue (sign in again, or not in the server), and so does a 404 that may pass; 405 never succeeds.
+  if (status === 401 || status === 403 || mayPass(error as { status?: number }))
+    return "hold";
   if (status === 405) return "drop";
   return defaultClassify(error);
 }
 
 /** A withdrawn grant must never turn into a new post if the person is later
- * made captain again. A stale page still follows the normal token refresh. */
+ * made captain again. A stale page still follows the normal token refresh,
+ * and a refusal that may pass holds. */
 export function classifyTeamWrite(error: unknown) {
-  const { status, code } = (error ?? {}) as { status?: number; code?: string };
-  if (status === 403 && code !== "stale-page") return "drop";
+  const refusal = (error ?? {}) as { status?: number; code?: string };
+  if (refusal.status === 403 && !isStale(refusal) && !mayPass(refusal))
+    return "drop";
   return classifyGameday(error);
 }
 
@@ -394,6 +399,22 @@ export function nextMark(status: Mark, runningLate = false): Mark {
 
 /** A cycled mark is sent once its row has stayed unchanged this long. */
 export const SETTLE_MS = 1200;
+
+/** Whether a mark made on this device is still the one that stands. */
+export const standsAsMade = (
+  made: { personId: string; status: Mark; deviceAt: number },
+  mark: Pick<RowState, "status" | "queued"> | undefined,
+  rows: Pick<AttendanceRow, "personId" | "byId" | "deviceAt">[],
+  viewerId: string,
+) =>
+  mark?.status === made.status &&
+  (mark.queued ||
+    rows.some(
+      (row) =>
+        row.personId === made.personId &&
+        row.byId === viewerId &&
+        row.deviceAt === made.deviceAt,
+    ));
 
 /** Which queued marks are still settling: stored on the device, not yet sent. */
 export function createSettle(now: () => number) {
@@ -487,7 +508,7 @@ export async function submitOp(
     else settle.release(merged.opId);
     if (await queue.update(merged)) {
       if (!settles) await queue.replay();
-      return;
+      return merged.opId;
     }
     // Another tab sent that operation first; this mark goes in as a new one.
     settle.release(merged.opId);
@@ -495,6 +516,7 @@ export async function submitOp(
   const opId = deps.newId();
   if (settles) settle.hold(opId);
   await queue.enqueue(deps.stamp(payload, queue.ops()), opId);
+  return opId;
 }
 
 /** Where a row's mark is: on the server, waiting, on the wire, held, or in conflict. */
@@ -803,9 +825,9 @@ export function wirePayload(payload: Payload, game: Game | undefined): Payload {
   return wire;
 }
 
-/** A poll answer applied to the cached game; one older than a save this device saw is ignored. */
+/** A poll answer applied to the cached game; one older than a save this device saw is ignored, unless it is the game this one was merged into. */
 export function applyPoll(before: Game | undefined, next: Game): Game {
-  if (!before) return next;
+  if (!before || before.id !== next.id) return next;
   const floor = before.savedRevision ?? 0;
   if (next.revision < floor)
     return { ...before, csrf: next.csrf, viewer: next.viewer };
@@ -1030,7 +1052,7 @@ export type MvpConflict = ConflictBase & {
   mine: string | null;
   current: MvpRow | null;
 };
-/** A lineup change made on a lineup someone else changed first: Retry or Discard. */
+/** A lineup change made on a lineup someone else changed first: Try again or Discard. */
 export type RosterConflict = ConflictBase & {
   kind: "roster";
   personId: "";
@@ -1041,10 +1063,7 @@ export type RosterConflict = ConflictBase & {
 };
 /** A version conflict waiting for review; stored so it survives a reload. */
 export type Conflict =
-  | MarkConflict
-  | AnswerConflict
-  | MvpConflict
-  | RosterConflict;
+  MarkConflict | AnswerConflict | MvpConflict | RosterConflict;
 export const isMarkConflict = (conflict: Conflict): conflict is MarkConflict =>
   !conflict.kind || conflict.kind === "mark";
 
@@ -1219,10 +1238,10 @@ export function replacement(
 }
 
 /**
- * Keep (or Discard) and Replace (or Retry), the same for every kind: the ops
+ * Keep (or Discard) and Replace (or Try again), the same for every kind: the ops
  * the conflict holds are removed while still blocked, then the review record;
  * Replace sends the latest intent on the version held when it goes out, and a
- * lineup Retry sends the conflicted change and the held ones after it again,
+ * lineup Try again sends the conflicted change and the held ones after it again,
  * in order, each on the answer before it.
  */
 export async function resolveConflict(
@@ -1401,20 +1420,36 @@ export const reviewRecord = (op: Op, conflict: Conflict, at: number): Op => ({
   opId: `review:${op.opId}`,
   at,
   payload: conflict,
+  ...(op.team ? { team: op.team } : {}),
 });
 
-/** One stale-page answer fetches a fresh token and sends once more before anyone sees it. */
+/** A token and the person it belongs to, as one read returned them. */
+export type SessionRead = {
+  csrf: string;
+  viewer?: { discordId: string | null } | null;
+};
+
+/**
+ * Every attempt sends one person's change with the token of that same person's read. One
+ * stale-page answer reads again and sends once more before anyone sees it.
+ */
 export async function sendFresh<T>(
-  attempt: () => Promise<T>,
-  refresh: () => Promise<unknown>,
+  owner: string,
+  read: SessionRead | undefined,
+  reread: () => Promise<SessionRead | undefined>,
+  attempt: (csrf: string) => Promise<T>,
 ): Promise<T> {
+  const send = async (from: SessionRead | undefined) => {
+    if (!owner || !from?.csrf || from.viewer?.discordId !== owner)
+      throw new ApiError("Sign in again.", 401);
+    return attempt(from.csrf);
+  };
   try {
-    return await attempt();
+    return await send(read);
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code !== "stale-page")
       throw error;
-    await refresh();
-    return attempt();
+    return send(await reread());
   }
 }
 

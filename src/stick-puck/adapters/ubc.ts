@@ -8,7 +8,7 @@ import {
   type SessionKind,
   type SourceRequest,
 } from "../types";
-
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type UbcConfig = { adapter: "ubc"; location: string };
@@ -92,7 +92,9 @@ export const ubc: AdapterDescriptor<"ubc", UbcConfig> = {
       const e = recordOf(item);
       if (!e || typeof e.title !== "string")
         throw new Error("ubc: event without a title");
-      const title = e.title.replace(/\s*\|\s*reserve\s*$/i, "").trim();
+      const title = cleanTitle(e.title)
+        .replace(/\s*\|\s*reserve\s*$/i, "")
+        .trim();
       const kind: SessionKind = STICK_PUCK.test(title)
         ? "stick-puck"
         : "drop-in";

@@ -9,16 +9,17 @@ export const examples = [
       "Install lucide-react as a direct dependency for the reset icon. Choose a reply, then confirm it, fill the spot or simulate an error. Reset offer cancels the pending reply.",
     api: {
       Button:
-        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink. When a type="button" action disables itself, set aria-disabled="true" and omit onClick to keep focus.',
+        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink. Set size="big" for the main action of a block and wide to fill its width. Set blocked to the reason it cannot be used: it keeps its label and focus, and a press says the reason. When a type="button" action disables itself, set aria-disabled="true" and omit onClick to keep focus.',
       IconButton: "Add a label to Button props and mark the icon decorative.",
       InFlight:
         "Pass the pending action as children. Keep its controls in place.",
       Failure:
-        "Pass an Error as error. Supply a retry callback or a custom action that replaces Retry.",
+        "Pass an Error as error. Supply a retry callback or a custom action that replaces Try again, and since for when the content was read. Place it above that content. Without a signal it says so.",
       Notice:
         "Pass the message as children. The optional tone accepts any Tone (neutral, success, warning or error). Errors interrupt as alerts.",
     },
     types: {
+      Blockable: "Adds blocked, the reason a control cannot be used now.",
       Tone: "Use neutral, success, warning or error. Reserve success for completed work.",
     },
   },
@@ -38,10 +39,6 @@ export const examples = [
         "Pass native select props and options with id and name. Set empty to label a blank choice.",
       SelectField:
         "Pass label, options, value and onValueChange. Each SelectOption takes value, label and optional content. Optional props include name, required, disabled, empty, hideLabel, renderValue and className.",
-      toast:
-        "toast(title, tone?, scope?). Use success, neutral or error and keep the same scope for retries.",
-      clearToasts:
-        "clearToasts(scope?) clears one operation or all notifications when omitted.",
     },
     types: {
       SelectOption: "Supply value and label. Add content for a richer choice.",
@@ -56,21 +53,6 @@ export const examples = [
     api: {
       Switch:
         "Pass a stable label (text or an element), checked or defaultChecked and onCheckedChange. Use pending while saving to retain focus and block repeat changes. Native checkbox props include disabled, name, ref and onChange.",
-    },
-  },
-  {
-    id: "game-posts",
-    title: "Game posts",
-    file: "GamePosts.tsx",
-    usage:
-      "Type to filter, then use the arrow keys and Enter. Escape cancels a search. Pick #news to try a rejected save without losing the role.",
-    api: {
-      Combobox:
-        "Pass label and options. Use value or defaultValue and onValueChange for one option ID. Clearing sends an empty string. Set empty for the placeholder, unknown for a missing choice and error for a failed save. Supports name, form, ref, disabled and required.",
-    },
-    types: {
-      ChoiceOption:
-        "Supply a unique nonempty string value, a searchable label and optional disabled or content. Keep each label meaningful when using custom content.",
     },
   },
   {
@@ -105,23 +87,32 @@ export const examples = [
         "Provide label, name, options and an array through value or defaultValue. onValueChange returns the chosen values. Set required for at least one pick, or tiles for larger targets.",
       RadioGroup:
         "Provide label, name and options for one choice. Use value or defaultValue and onValueChange. Set tiles to give each option a larger target.",
-      Slider:
-        "Use label and native range props. Set min, max, step and defaultValue or value with onChange. Use format to name the displayed and spoken value.",
+    },
+    types: {
+      ChoiceOption:
+        "Supply a unique nonempty string value, a label and optional disabled or content. Keep each label meaningful when using custom content.",
     },
   },
   {
-    id: "find-subs",
-    title: "Find subs",
-    file: "FindSubs.tsx",
+    id: "sub-requests",
+    title: "Off means closed",
+    file: "SubRequests.tsx",
     usage:
-      "Search by name and combine filters. Arrow keys move between positions and Space toggles one. Clear the search without changing the filters.",
+      "Turn a switch off to close what belongs to it, then on again. The time you chose is kept.",
     api: {
-      SearchField:
-        "Use label and native search props. The clear button and Escape clear the text, call onChange and keep focus in the field.",
-      Toggle:
-        "Pass a stable label as children. Use pressed or defaultPressed and onPressedChange for an independent on or off action.",
-      ToggleGroup:
-        "Use label and options for independent pressed buttons with one tab stop. Pass a string array to value or defaultValue and receive changes through onValueChange.",
+      SwitchBlock:
+        "Pass name, value, onChange and what matters while it is on: one SwitchBlockValue on the slope, or fields, which stand level. Optional: sign, paint, pending, blocked, a note on who sees it, one word as fact on the closed line, and a message with tone waits or failed, which keeps it open. Blocks in a row share their cut, so give their parent no gap.",
+      SwitchBlockValue:
+        "Pass label, value, open and onOpen for the one value a SwitchBlock is about. Optional: sign and unit. Its digits turn when the value changes.",
+      SwitchHalves:
+        "Pass name, halves and onChange(id, value) for one thing that is switched for each team. Optional: sign, paint and a message that stands under the name.",
+      Reveal:
+        "Pass when and children. Closed, they are hidden from everybody and keep their values. Place it under its control.",
+    },
+    types: {
+      SwitchMessage: "Supply tone, text, action and onAction.",
+      SwitchHalf:
+        "Supply id, name and value. Optional: sign, pending and blocked.",
     },
   },
 ] as const satisfies readonly Example[];

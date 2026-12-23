@@ -81,11 +81,12 @@ it("links both apps to public deletion information, requires sign-in and never s
   const form = await signed.text();
   expect(form).toContain("&#60;Forward&#62;");
   expect(form).not.toContain("<Forward>");
-  expect(form).toContain('name="confirm" value="delete" required');
+  expect(form).toMatch(
+    /<input[^>]*name="confirm" value="delete"[^>]* required>/,
+  );
   expect(form).toContain(`name="csrf" value="${s.csrf}"`);
   expect(form).not.toContain(s.accountId);
   expect(form).not.toContain(player);
-  expect(outbound).not.toHaveBeenCalled();
   outbound.mockResolvedValueOnce(Response.json([]));
   const account = await get(publicUrl("/signin", apex), s);
   expect(await account.text()).toContain(`href="${direct}">Delete account`);
@@ -125,6 +126,7 @@ it("stores exactly one request for the current account across devices and retrie
   const theirPage = await (await get(direct, other)).text();
   expect(theirPage).not.toContain(code);
   expect(theirPage).toContain("Request deletion");
+  outbound.mockClear();
   const read = await post(direct, null, `receipt=${code}`);
   expect(read.headers.has("Location")).toBe(false);
   const status = await read.text();
@@ -223,8 +225,14 @@ it("only a current platform operator can attest after the account is gone, leavi
   expect(await (await get(inbox, operator)).text()).not.toContain(
     "previously-removed",
   );
+  const asked = await (await get(direct)).text();
+  expect(asked).toContain("may still hold records that name you");
+  expect(asked).not.toContain("across all servers");
   const done = await (await post(direct, null, `receipt=${code}`)).text();
-  expect(done).toContain("Deletion complete");
+  expect(done).toContain("Account deleted");
+  expect(done).toContain("We deleted your Sharpen account on");
+  expect(done).toContain("may still hold records that name you");
+  expect(done).not.toContain("associated data");
   expect(done).not.toContain(code);
   expect(done).not.toContain("previously-removed");
   await env.ACCOUNTS.prepare('UPDATE "user" SET disabledAt=? WHERE id=?')

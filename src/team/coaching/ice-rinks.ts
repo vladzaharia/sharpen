@@ -1,3 +1,5 @@
+import { rinkGuideFor } from "../../core/rink-guides";
+
 // Calendar labels stay with the session. Only the processor uses the exact
 // directory labels. Authorize its quote against the pinned pair of IDs as
 // well, so a sponsor rename or a reused name cannot select another sheet.
@@ -76,4 +78,21 @@ register("Planet Ice Maple Ridge", "1054", [["Rink 2", "1723"]]);
 
 export function iceRink(rink: Rink): Sheet | undefined {
   return sheets.get(key(rink.venue, rink.surface));
+}
+
+const recorded = new Set(
+  Array.from(sheets.values(), (s) => rinkGuideFor(s.venue, s.surface)?.id),
+);
+
+/**
+ * Whether a recording is from the building a game is in. A game whose rink names no building recorded here
+ * says nothing about it.
+ */
+export function atGameRink(recording: Rink, rink: string | undefined): boolean {
+  const home = rinkGuideFor(rink)?.id;
+  return (
+    !home ||
+    !recorded.has(home) ||
+    rinkGuideFor(recording.venue, recording.surface)?.id === home
+  );
 }

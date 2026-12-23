@@ -1,22 +1,7 @@
-import {
-  AspectRatio,
-  Button,
-  Center,
-  Container,
-  DescriptionList,
-  Divider,
-  Grid,
-  Item,
-  KeyValue,
-  Stack,
-} from "@sharpen/ui";
+import { Button, DescriptionList, KeyValue, Panel } from "@sharpen/ui";
 import { MapPin } from "lucide-react";
 import { useState } from "react";
 
-const card = {
-  background: "var(--surface)",
-  borderRadius: "var(--radius-panel)",
-};
 const room = {
   color: "var(--accent)",
   fontFamily: "var(--font-display)",
@@ -47,40 +32,24 @@ export default function LockerCards() {
   const slot = slots[index];
   if (!slot) return null;
   return (
-    <Container max="40rem">
-      <Stack>
-        <Item
-          lead={<MapPin aria-hidden size={22} />}
-          name="Harbor Ice"
-          action={
-            <Button onClick={() => setIndex((index + 1) % slots.length)}>
-              Next team
-            </Button>
-          }
-        >
-          East rink
-        </Item>
-        <Divider />
-        <Grid
-          columns={2}
-          min="13rem"
-          align="center"
-          role="status"
-          aria-atomic="true"
-        >
-          <AspectRatio ratio={2} style={card}>
-            <Center overlay gap="xs">
-              <strong style={room}>Room {slot.room}</strong>
-              <span>{slot.team}</span>
-            </Center>
-          </AspectRatio>
-          <DescriptionList>
-            <KeyValue label="Arrive">{slot.arrival}</KeyValue>
-            <KeyValue label="On ice">{slot.ice}</KeyValue>
-            <KeyValue label="Clear by">{slot.clear}</KeyValue>
-          </DescriptionList>
-        </Grid>
-      </Stack>
-    </Container>
+    <Panel className="stack">
+      <div className="spread">
+        <strong>
+          <MapPin aria-hidden size={18} /> Harbor Ice, East rink
+        </strong>
+        <Button onClick={() => setIndex((index + 1) % slots.length)}>
+          Next team
+        </Button>
+      </div>
+      <div role="status" aria-atomic="true">
+        <strong style={room}>Room {slot.room}</strong>
+        <p>{slot.team}</p>
+      </div>
+      <DescriptionList>
+        <KeyValue label="Arrive">{slot.arrival}</KeyValue>
+        <KeyValue label="On ice">{slot.ice}</KeyValue>
+        <KeyValue label="Clear by">{slot.clear}</KeyValue>
+      </DescriptionList>
+    </Panel>
   );
 }

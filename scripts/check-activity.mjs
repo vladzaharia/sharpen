@@ -31,6 +31,25 @@ export async function checkActivity(browser, origin, fixture, output) {
     );
 }
 
+// Discord owns the session, the server and the device.
+async function assertDiscordAccount(panel) {
+  // Inside Discord the card is the only door to the person's own page.
+  assert.equal(
+    await panel.getByRole("link", { name: "My profile", exact: true }).count(),
+    1,
+  );
+  for (const name of [/^Switch club/, "Sign out", /^This (phone|tablet)/])
+    assert.equal(
+      await panel.getByRole("button", { name }).count(),
+      0,
+      String(name),
+    );
+  assert.equal(
+    await panel.getByRole("link", { name: "Account", exact: true }).count(),
+    0,
+  );
+}
+
 async function checkActivityAt(
   browser,
   origin,
@@ -216,6 +235,7 @@ async function checkActivityAt(
             status: "scheduled",
             workOpen: true,
             walkups: [],
+            walkIns: [],
             offers: { sent: 0, reserved: 0, open: 0 },
             reservations: game.reservations.map((r) => ({
               ...r,
@@ -305,20 +325,23 @@ window.addEventListener('message', (event) => {
       .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
     await go("Home");
-    await frame
-      .getByRole("heading", { name: "Server overview", exact: true })
-      .waitFor();
-    const apps = frame.getByRole("link", {
-      name: "Front Office, Switch apps",
+    await frame.getByRole("list", { name: "Totals" }).waitFor();
+    const apps = frame.getByRole("button", {
+      name: "Front Office, switch app",
       exact: true,
     });
     await apps.waitFor();
-    const destination = new URL(await apps.getAttribute("href"), embedded);
+    await apps.click();
+    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
+    // The way to the apps page keeps the frame's own parameters.
+    const everyApp = chooser.getByRole("link", {
+      name: "My apps",
+      exact: true,
+    });
+    const destination = new URL(await everyApp.getAttribute("href"), embedded);
     assert.equal(destination.pathname, "/apps");
     assert.equal(destination.searchParams.get("guild"), "100000000000000009");
     assert.equal(destination.searchParams.get("frame_id"), "frame-test");
-    await apps.click();
-    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
     const mine = chooser.getByRole("link", { name: "My profile", exact: true });
     const personal = new URL(await mine.getAttribute("href"), embedded);
     assert.equal(personal.origin, embedded);
@@ -430,7 +453,7 @@ window.addEventListener('message', (event) => {
       .waitFor();
     assert.equal(writes.length, beforePicking);
     await frame
-      .locator("#main")
+      .getByRole("main")
       .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await page.waitForFunction(
@@ -443,7 +466,7 @@ window.addEventListener('message', (event) => {
       window.failExternal = true;
     });
     await frame
-      .locator("#main")
+      .getByRole("main")
       .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await frame
@@ -464,14 +487,13 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("link", { name: "Front Office", exact: true })
       .click();
-    await frame
-      .getByRole("heading", { name: "Server overview", exact: true })
-      .waitFor();
+    await frame.getByRole("list", { name: "Totals" }).waitFor();
     const controls = await openAccount(frame);
-    assert.equal(
-      await controls.getByRole("button", { name: /^Switch server/ }).count(),
-      0,
-    );
+    await assertDiscordAccount(controls);
+    await page.screenshot({
+      path: `${output}/activity-account-${name}.png`,
+      animations: "disabled",
+    });
     await controls
       .getByRole("link", { name: "My profile", exact: true })
       .click();
@@ -570,18 +592,17 @@ window.addEventListener('message', (event) => {
       0,
     );
     const memberControls = await openAccount(frame);
-    assert.equal(
-      await memberControls
-        .getByRole("button", { name: /^Switch server/ })
-        .count(),
-      0,
-    );
+    await assertDiscordAccount(memberControls);
+    await page.screenshot({
+      path: `${output}/activity-account-member-${name}.png`,
+      animations: "disabled",
+    });
     await memberControls
       .getByRole("button", { name: "Close", exact: true })
       .click();
     await memberControls.waitFor({ state: "hidden" });
     await frame
-      .getByRole("link", { name: "Stride, Switch apps", exact: true })
+      .getByRole("button", { name: "Front Office, switch app", exact: true })
       .click();
     await chooser.getByRole("link", { name: "Rally", exact: true }).waitFor();
     assert.equal(
@@ -589,24 +610,31 @@ window.addEventListener('message', (event) => {
       personal.href,
     );
     assert.equal(
-      await chooser.getByRole("button", { name: /^Switch server/ }).count(),
+      await chooser.getByRole("button", { name: /^Switch club/ }).count(),
       0,
     );
     const themeTrigger = chooser.getByRole("button", { name: "Theme picker" });
-    await themeTrigger.click();
-    const theme = frame.getByRole("dialog", { name: "Theme picker" });
-    await theme.getByRole("radio", { name: "Pride" }).check();
     const color = () =>
       frame
         .locator("html")
         .evaluate((node) =>
           getComputedStyle(node).getPropertyValue("--primary").trim(),
         );
+    // What Undo must bring back.
+    const kept = await color();
+    await themeTrigger.click();
+    const theme = frame.getByRole("dialog", { name: "Theme picker" });
+    // The radio lies under its swatch: press the choice as a person does.
+    await theme.locator("label").filter({ hasText: "Pride" }).click();
+    assert.ok(await theme.getByRole("radio", { name: "Pride" }).isChecked());
     assert.equal(await color(), "#ff87ad");
     await page.screenshot({ path: `${output}/activity-theme-${name}.png` });
-    await theme.getByRole("button", { name: "Cancel" }).click();
+    // A choice applies at once: Undo takes it back.
+    await theme.getByRole("button", { name: "Undo" }).click();
+    await theme.locator(".shell-theme__undo").waitFor({ state: "hidden" });
+    await theme.getByRole("button", { name: "Close", exact: true }).click();
     await themeTrigger.and(frame.locator(":focus")).waitFor();
-    assert.equal(await color(), "#14d6ff");
+    assert.equal(await color(), kept);
     await chooser.getByRole("link", { name: "My apps", exact: true }).click();
     await frame
       .getByRole("heading", { name: "My apps", exact: true })

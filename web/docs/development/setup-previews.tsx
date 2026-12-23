@@ -1,7 +1,7 @@
 import type { Previews } from "./catalog";
-import GameReply from "./examples/GameReply";
+import GameJobs from "./examples/GameJobs";
 import type { examples } from "./setup";
 
 export const previews = {
-  "main.tsx": GameReply,
+  "main.tsx": GameJobs,
 } satisfies Previews<typeof examples>;

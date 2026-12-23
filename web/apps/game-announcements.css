@@ -174,6 +174,13 @@
       var(--space-sm)
     );
   }
+  /* The long cut takes the right edge of a page that has the side beside it. */
+  @media (min-width: 68.75em) {
+    :root .shell-shell[data-wing="beside"] > .shell-shell__main .game-notice {
+      inline-size: min(38rem, calc(100% - var(--lean) - 2 * var(--space-sm)));
+      margin-inline: var(--space-sm) calc(var(--lean) + var(--space-sm));
+    }
+  }
   @media (forced-colors: active) {
     .game-notice {
       border-color: CanvasText;

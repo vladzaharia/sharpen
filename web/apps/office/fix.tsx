@@ -1,0 +1,303 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import {
+  CalendarClock,
+  CalendarSync,
+  CircleDot,
+  Inbox,
+  MapPin,
+  MessageSquareWarning,
+  Shield,
+  Trophy,
+  Unplug,
+} from "lucide-react";
+import type { ReactElement } from "react";
+import { Fault, WasNow } from "../../../packages/ui/src";
+import { counted, MODULE_NAMES, SESSION_POSTS } from "../../../src/copy";
+import { Crest, clubCrest } from "../../brand";
+import { stamp } from "../../team/format";
+import { useScheduleWrite } from "../../team/schedule";
+import { Button, toast, when } from "../../ui";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { answeredHere, type Job, jobId, jobTone } from "./jobs";
+import { dayName } from "./lanes";
+import { changeOf, type Held, type LeagueData } from "./league-changes";
+import type { WeekGame, WeekTeam } from "./week";
+
+export type OfficeJob = Job<Held, WeekGame>;
+
+/** One row for each thing that waits, with its fix. */
+export function Fixes({
+  jobs,
+  teams,
+  league,
+  zone,
+  paused,
+  busy,
+  retry,
+  done,
+}: {
+  jobs: OfficeJob[];
+  teams: WeekTeam[];
+  league?: LeagueData;
+  zone: string;
+  paused: boolean;
+  busy: boolean;
+  /** Reads the page again. */
+  retry: () => void;
+  done: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const link = scopedSearch(search, guild);
+  const write = useScheduleWrite(guild, league?.csrf ?? "", "team-league");
+  const team = (id?: string | null) => teams.find((item) => item.id === id);
+  const crest = (of: WeekTeam | undefined, other: ReactElement) =>
+    of ? <Crest team={clubCrest(of)} size={32} decorative /> : other;
+  const failed = (error: Error) => toast(error.message, "error");
+  const go = (words: string, to: ReactElement, main = true) => (
+    <to.type
+      {...(to.props as object)}
+      className={`button button--${main ? "primary" : "secondary"}`}
+    >
+      {words}
+    </to.type>
+  );
+  const decide = (change: Held, decision: "apply" | "keep") =>
+    write.mutate(
+      {
+        action: "league-decide",
+        id: change.id,
+        decision,
+        target: undefined,
+        seenAt: change.seenAt ?? undefined,
+      },
+      {
+        onSuccess: () => {
+          toast(decision === "keep" ? "Kept." : "Saved.");
+          document.getElementById("shell-heading")?.focus();
+          done();
+        },
+        onError: failed,
+      },
+    );
+
+  const face = (
+    job: OfficeJob,
+    first: boolean,
+  ): Omit<React.ComponentProps<typeof Fault>, "tone"> => {
+    switch (job.kind) {
+      case "rings-unknown":
+        return {
+          name: "Couldn’t check ring life",
+          sign: <CircleDot />,
+          action: (
+            <Button
+              variant={first ? "primary" : "secondary"}
+              disabled={busy}
+              onClick={retry}
+            >
+              Try again
+            </Button>
+          ),
+        };
+      case "unavailable":
+        return {
+          name: `${MODULE_NAMES[job.module]} is unavailable`,
+          sign: <Unplug />,
+          action: go("Settings", <Link to="/settings" search={link} />, first),
+        };
+      case "sync": {
+        const { source } = job;
+        const good = source.attempts.findLast((a) => a.outcome === "Updated");
+        const own = league?.teams.find((item) => item.id === job.team);
+        const again = own?.canSync && league?.features.sync ? own : undefined;
+        return {
+          name: `${source.name} ${source.task.toLowerCase()} failed`,
+          since: [
+            source.latest?.reason,
+            good && `Last updated ${when(good.at / 1000, zone)}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          sign: crest(team(job.team), <CalendarSync />),
+          action: (
+            <>
+              {again && (
+                <Button
+                  variant={first ? "primary" : "secondary"}
+                  disabled={paused || league?.paused || write.isPending}
+                  onClick={() =>
+                    write.mutate(
+                      { action: "sync-now", teamId: again.id },
+                      {
+                        onSuccess: () => {
+                          toast(
+                            `Checking the league for ${again.name}.`,
+                            "neutral",
+                          );
+                          done();
+                        },
+                        onError: failed,
+                      },
+                    )
+                  }
+                >
+                  Try again
+                </Button>
+              )}
+              {go(
+                "Details",
+                <Link
+                  to="/sync-history"
+                  search={{ ...link, source: source.id }}
+                />,
+                first && !again,
+              )}
+            </>
+          ),
+        };
+      }
+      case "game-post": {
+        const { game } = job;
+        return {
+          name: `${team(game.teamId)?.name ?? "Game"} vs ${game.opponent}`,
+          since: `Game post failed · ${stamp(game.startsAt, zone)}`,
+          sign: crest(team(game.teamId), <MessageSquareWarning />),
+          action: go(
+            "Open game",
+            <Link
+              to="/games/$gameId"
+              params={{ gameId: game.id }}
+              search={link}
+            />,
+            first,
+          ),
+        };
+      }
+      case "session-posts":
+        return {
+          name: SESSION_POSTS,
+          since: counted(job.count, "post failed", "posts failed"),
+          sign: <MessageSquareWarning />,
+          action: go(
+            "Open posts",
+            <Link
+              to="/settings/$section"
+              params={{ section: "sharpening" }}
+              search={{ ...link, part: "posts" }}
+            />,
+            first,
+          ),
+        };
+      case "change": {
+        const words = changeOf(job.change, zone);
+        return {
+          name: words.title,
+          since: words.now ? (
+            <>
+              <WasNow was={words.was} now={words.now} />
+              {answeredHere(job.change) &&
+                job.change.startsAt !== null &&
+                ` ${dayName(job.change.startsAt, zone)}`}
+            </>
+          ) : (
+            words.rest
+          ),
+          sign: crest(
+            teams.find((item) => item.name === job.change.team),
+            <Trophy />,
+          ),
+          action: answeredHere(job.change) ? (
+            <>
+              <Button
+                variant={first ? "primary" : "secondary"}
+                disabled={paused || write.isPending}
+                onClick={() => decide(job.change, "apply")}
+              >
+                {words.apply}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={paused || write.isPending}
+                onClick={() => decide(job.change, "keep")}
+              >
+                {words.keep}
+              </Button>
+            </>
+          ) : (
+            go(
+              "Review",
+              <Link
+                to="/league"
+                search={{
+                  ...link,
+                  part: "review",
+                  change: String(job.change.id),
+                }}
+              />,
+              first,
+            )
+          ),
+        };
+      }
+      case "changes":
+        return {
+          name: counted(
+            job.count,
+            job.more ? "more league change" : "league change",
+          ),
+          sign: <Trophy />,
+          action: go(
+            "Review",
+            <Link to="/league" search={{ ...link, part: "review" }} />,
+            first,
+          ),
+        };
+      case "requests":
+        return {
+          name: counted(job.count, "hollow request"),
+          sign: <Inbox />,
+          action: go("Answer", <Link to="/requests" search={link} />, first),
+        };
+      case "rings":
+        return {
+          name: counted(job.count, "low ring"),
+          sign: <CircleDot />,
+          action: go("Hollows", <Link to="/hollows" search={link} />, first),
+        };
+      case "no-teams":
+        return {
+          name: "No teams",
+          sign: <Shield />,
+          action: go("Add team", <Link to="/teams" search={link} />, first),
+        };
+      case "no-sessions":
+        return {
+          name: "No sessions",
+          sign: <CalendarClock />,
+          action: go("Schedule", <Link to="/sessions" search={link} />, first),
+        };
+      case "no-rinks":
+        return {
+          name: "No rinks",
+          sign: <MapPin />,
+          action: go(
+            "Choose rinks",
+            <Link
+              to="/settings/$section"
+              params={{ section: "ice-times" }}
+              search={{ ...link, part: "rinks" }}
+            />,
+            first,
+          ),
+        };
+    }
+  };
+  return (
+    <ul className="office-week__fixes">
+      {jobs.map((job, n) => (
+        <Fault key={jobId(job)} tone={jobTone(job)} {...face(job, n === 0)} />
+      ))}
+    </ul>
+  );
+}

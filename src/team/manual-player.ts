@@ -1,6 +1,7 @@
 import { PLAYER_NAME_MAX as NAME_MAX } from "../copy";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
+import { cleanName } from "../profiles";
 import type { Who } from "./games";
 import { teamMembership } from "./league/matching";
 import { normalizeName } from "./league/util";
@@ -67,7 +68,7 @@ export function addManualPlayer(
   const rank = who.rank(teamId);
   if (!who.access.manager && rank !== "captain" && rank !== "alternate")
     throw new InputError(ADD_PLAYER_REFUSAL);
-  const name = String(input.name ?? "").trim();
+  const name = cleanName(String(input.name ?? ""));
   if (!name) throw new InputError("Enter a name.", "name");
   if (name.length > NAME_MAX)
     throw new InputError(`Name is ${NAME_MAX} characters or fewer.`, "name");

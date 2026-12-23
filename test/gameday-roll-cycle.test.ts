@@ -24,6 +24,7 @@ import {
   nextMark,
   type Payload,
   SETTLE_MS,
+  standsAsMade,
   submitOp,
 } from "../web/apps/gameday/ops";
 import { createQueue, POST_TIMEOUT } from "../web/apps/queue-controller";
@@ -893,5 +894,25 @@ describe("a held mark", () => {
     for (let i = 0; i < 10; i++) await queue.replay();
     expect(tries).toBe(20);
     expect(timers).toBe(8);
+  });
+});
+
+describe("undoing Mark all", () => {
+  const made = { personId: "p1", status: "here" as const, deviceAt: 7 };
+  const saved = { status: "here" as const, queued: false };
+  const row = { personId: "p1", byId: "me", deviceAt: 7 };
+
+  it("takes back a mark that still stands as this device made it", () => {
+    expect(standsAsMade(made, saved, [row], "me")).toBe(true);
+    expect(standsAsMade(made, { ...saved, queued: true }, [], "me")).toBe(true);
+  });
+
+  it("leaves a mark somebody else made or changed", () => {
+    expect(standsAsMade(made, saved, [{ ...row, byId: "sam" }], "me")).toBe(
+      false,
+    );
+    expect(standsAsMade(made, { ...saved, status: "late" }, [row], "me")).toBe(
+      false,
+    );
   });
 });

@@ -7,6 +7,7 @@ import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 
+export { toPlace } from "./account-controls.mjs";
 export { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 
 export const origin =
@@ -272,7 +273,11 @@ export async function open(
           team: { ...team, minDressed: 6 },
           teams: server.teams,
           today: isToday
-            ? { ...gameSnapshot(live[0]), standing: standing(live[0]) }
+            ? {
+                ...gameSnapshot(live[0]),
+                standing: standing(live[0]),
+                wrapUp: live[0].wrapUp ?? true,
+              }
             : null,
           upcoming: upcoming.map((item) => ({
             ...item,
@@ -1141,7 +1146,7 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .me-toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {
@@ -1155,7 +1160,19 @@ export const guide = async (t, name) => {
       if (
         box.width &&
         box.right > width + 1 &&
+        // A drawing cuts off its own shapes. The drawing itself is measured.
+        !(
+          node.ownerSVGElement &&
+          getComputedStyle(node.ownerSVGElement).overflow !== "visible"
+        ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // A result's halves stand aside for the winner; their board clips them.
+        !node.closest(".ui-score-entry__board") &&
+        // The sign-in cloth bleeds off both sides, and the page does not scroll.
+        !(
+          node.closest(".auth-cloth") &&
+          document.documentElement.scrollWidth <= width
+        ) &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);
@@ -1171,13 +1188,14 @@ export const guide = async (t, name) => {
     // A row shows an icon only for a state it has: never an empty ring or an action icon on every row.
     const icons = [];
     for (const row of document.querySelectorAll(".player-row")) {
-      const stray = [...row.querySelectorAll("svg")].filter(
-        (icon) => !icon.closest(".roll-disc"),
+      // A number plate is a drawing. Only the sign at its corner is an icon.
+      const drawn = [...row.querySelectorAll("svg, .ui-plate__mark")].filter(
+        (icon) => !icon.matches(".ui-plate > svg"),
       );
+      const stray = drawn.filter((icon) => !icon.closest(".roll-disc"));
       if (
         stray.length ||
-        (row.matches(".player-row--none, .player-row--running") &&
-          row.querySelector("svg"))
+        (row.matches(".player-row--none, .player-row--running") && drawn.length)
       )
         icons.push(row.textContent?.slice(0, 20));
     }
@@ -1190,6 +1208,27 @@ export const guide = async (t, name) => {
   for (const word of FORBIDDEN)
     assert.ok(!word.test(found.text), `${where}: shows ${word}`);
 };
+
+/** The plan of the open rink guide: a sheet in the address stands lit, a
+ * game's own sheet is marked as ours, and a chosen place is pressed. */
+export const planMark = (page, id) =>
+  page
+    .getByRole("region", { name: "Plan" })
+    .locator(
+      `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [data-ours], [aria-pressed="true"])`,
+    )
+    .first()
+    .waitFor();
+// Where an element stands on the page, however far the page or a column of the
+// frame has scrolled.
+export const placed = (locator) =>
+  locator.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    let scrolled = 0;
+    for (let up = element.parentElement; up; up = up.parentElement)
+      scrolled += up.scrollTop;
+    return { x, y: y + scrolled, width, height };
+  });
 export const shot = async (t, name) => {
   await guide(t, name);
   await t.page.screenshot({ path: `${output}/${name}-${t.size[0]}.png` });
@@ -1273,3 +1312,35 @@ export const alert = (id, kind, more = {}) => ({
 export const step = (t, key) => t.page.locator(`[data-step="${key}"]`);
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
+
+/** Roll call's sweater: it marks. Named by first name, number and mark. */
+export const sweater = (t, name) =>
+  t.page.getByRole("group", { name: "Roll call" }).getByRole("button", {
+    name: new RegExp(`^${name.split(" ")[0]}, \\d+, `),
+  });
+/** The list of players: beside the page on a desktop, behind "Details" below. */
+export const openList = async (t) => {
+  const list = t.page.getByRole("list", { name: "Players" });
+  const details = t.page.getByRole("button", { name: "Details", exact: true });
+  await list.or(details).first().waitFor();
+  if (!(await list.isVisible())) await details.click();
+  await list.waitFor();
+  return list;
+};
+export const closeList = async (t) => {
+  const sheet = t.page.getByRole("dialog", { name: "Players" });
+  if (!(await sheet.isVisible())) return;
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await sheet.waitFor({ state: "detached" });
+};
+/** One person's sheet with every mark, by "Find player". */
+export const findPlayer = async (t, name) => {
+  await t.page.getByRole("button", { name: "Find player" }).click();
+  await t.page
+    .getByRole("dialog", { name: "Find player" })
+    .getByRole("button", { name })
+    .click();
+  const sheet = t.page.getByRole("dialog", { name });
+  await sheet.waitFor();
+  return sheet;
+};

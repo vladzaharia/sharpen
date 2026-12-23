@@ -57,8 +57,7 @@
       align-items: center;
       column-gap: var(--space-sm);
     }
-    .sport-session:has(.session-grind, .grind-next)
-      :is(.session-title, .sport-session__actions) {
+    .sport-session:has(.session-grind, .grind-next) .sport-session__actions {
       display: contents;
     }
     .sport-session:has(.session-grind, .grind-next) h1 {
@@ -78,9 +77,6 @@
       padding-inline: var(--space-xs);
     }
     @container work-title (width < 13rem) {
-      .sport-session:has(.session-grind) .session-title h1 {
-        grid-column: 1 / -1;
-      }
       .sport-session:has(.session-grind) .sport-session__actions {
         display: flex;
         grid-area: 3 / 1 / auto / -1;
@@ -232,7 +228,7 @@
     padding-block-start: var(--space-sm);
     font-size: var(--text-sm);
   }
-  @container session-work (min-width: 58rem) {
+  @container session-work (min-width: 56rem) {
     .session-work__columns {
       grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
       column-gap: clamp(24px, 3.2dvw, 46px);
@@ -255,20 +251,37 @@
   }
 }
 @layer features {
-  .app[data-app="sharpening"] .app-page[hidden] {
-    display: none;
+  .grind-camera {
+    display: grid;
+    min-block-size: calc(
+      100dvh -
+      var(--head) -
+      var(--safe-top) -
+      var(--app-nav-clearance)
+    );
+    position: relative;
+    isolation: isolate;
   }
-  .app[data-app="sharpening"] .app-dock {
-    max-block-size: calc(100dvh - var(--app-header-height));
+  .grind-camera > video {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .grind-camera .app-dock {
+    max-block-size: 100%;
     overflow-y: auto;
   }
-  .app[data-app="sharpening"] .app-dock .scan-footer {
+  .grind-camera .scan-footer {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
   }
-  .app[data-app="sharpening"] .scan-footer > .button {
+  .grind-camera .scan-footer > .button {
     padding-inline: var(--space-sm);
   }
-  .app[data-app="sharpening"] .app-dock .scan-cancel {
+  .grind-camera .scan-cancel {
     grid-column: 1 / -1;
     background: var(--well);
     color: var(--ink);
@@ -286,14 +299,6 @@
     background: var(--surface);
   }
 }
-@layer features {
-  .app[data-app="sharpening"] > video {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-  }
-}
-
 @layer features {
   .work-pane {
     --work-inset: clamp(16px, 1.7dvw, 24px);
@@ -1116,7 +1121,7 @@
 }
 
 @layer features {
-  .office > .app-content:has(> .session-directory),
+  .office .old-page.app-content:has(> .session-directory),
   .grind-tools:has(.session-directory) {
     container: session-directory / inline-size;
   }

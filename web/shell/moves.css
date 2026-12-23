@@ -1,0 +1,62 @@
+@layer shell {
+  .shell-moves {
+    /* How far the cut leans over the height of the screen. */
+    --lean-over: calc(100vh * var(--tan, 0));
+  }
+  /* The old page can be pressed through its own picture. */
+  .shell-moves::view-transition {
+    pointer-events: none;
+  }
+  .shell-moves::view-transition-group(*) {
+    animation-duration: 220ms;
+  }
+  .shell-moves::view-transition-old(root),
+  .shell-moves::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  .shell-moves:active-view-transition-type(forward)::view-transition-new(root) {
+    animation: shell-cut 220ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+  .shell-moves:active-view-transition-type(back)::view-transition-old(root) {
+    z-index: 1;
+    animation: shell-cut 200ms cubic-bezier(0.2, 0, 0.7, 0.3) reverse both;
+  }
+  .shell-moves[data-volume="calm"]:active-view-transition-type(
+    forward
+  )::view-transition-new(root),
+  .shell-moves[data-volume="calm"]:active-view-transition-type(
+    back
+  )::view-transition-new(root) {
+    z-index: 1;
+    animation: shell-fade 120ms linear both;
+  }
+  .shell-moves[data-volume="calm"]:active-view-transition-type(
+    back
+  )::view-transition-old(root) {
+    animation: none;
+  }
+}
+@keyframes shell-cut {
+  from {
+    clip-path: polygon(
+      calc(100% + var(--lean-over)) 0,
+      calc(100% + var(--lean-over)) 0,
+      100% 100%,
+      100% 100%
+    );
+  }
+  to {
+    clip-path: polygon(
+      0 0,
+      calc(100% + var(--lean-over)) 0,
+      100% 100%,
+      calc(-1 * var(--lean-over)) 100%
+    );
+  }
+}
+@keyframes shell-fade {
+  from {
+    opacity: 0;
+  }
+}

@@ -13,6 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { pruneWebReceipts } from "../src/core/ledger";
 import { originOf } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
@@ -25,9 +26,10 @@ import {
   mvpCandidates,
   OP_AGE_MS,
   pruneGamedayOps,
+  pruneInteractionReplies,
   REFUSAL_STATUS,
 } from "../src/team/gameday";
-import type { Who } from "../src/team/games";
+import { deleteGame, type Who } from "../src/team/games";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, interaction, userId, workshop } from "./helpers";
@@ -407,6 +409,23 @@ describe("mvp-set", () => {
     expect(await refusal(op(captain, set("sub", 2)))).toBe(
       "That player is not on this team.",
     );
+  });
+
+  it("takes the MVP back once that player is marked as not there", async () => {
+    await seed();
+    const g = await game(nowSeconds() - HOUR);
+    const set = {
+      action: "mvp-set",
+      gameId: g,
+      personId: "me",
+      expectedVersion: null,
+    };
+    await result(op(captain, set));
+    await result(op(captain, mark(g, "me", "no_show", null)));
+    // Version 1: a device still holding the award is told it changed.
+    expect(
+      (await result(op(alternate, { ...set, personId: "alt" }))).conflict,
+    ).toMatchObject({ current: { personId: null, version: 1 }, by: "Cap" });
   });
 });
 
@@ -1235,6 +1254,95 @@ const refused = async (outcome: ReturnType<typeof op>) => {
   if (!("error" in value)) throw new Error("expected a refusal");
   return value as { error: string; code: string };
 };
+
+describe("a game that is gone", () => {
+  const boss: Who = {
+    access: { manager: true },
+    actorId: "mgr",
+    rank: () => null,
+  };
+  const remove = (id: string) => inServer((sql) => deleteGame(sql, boss, id));
+  const absorb = (from: string, to: string) =>
+    inServer((sql) => {
+      moveDependents(sql, from, to);
+      sql.exec("DELETE FROM games WHERE id = ?", from);
+    });
+  const read = (who: Actor, id: string) =>
+    workshop().gamedayGame(who, id, null);
+  const GONE = { error: "Game not found.", code: "unknown-game" };
+  const UNSEEN = {
+    error: "Captains and Alternates only.",
+    code: "not-captain",
+  };
+
+  it("is unknown to those who may open its team, or the game it was merged into", async () => {
+    await seed();
+    const [deleted, merged, stands, chained, last] = [
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+    ];
+    await remove(deleted);
+    await absorb(merged, stands);
+    await absorb(chained, last);
+    await remove(last);
+    for (const who of [captain, alternate, manager]) {
+      for (const id of [deleted, chained, last])
+        expect(await read(who, id)).toEqual({ ...GONE, game: null });
+      const { game: followed } = await read(who, merged);
+      expect(followed).toMatchObject({ id: stands, teamId: "t1" });
+      // What a device holds of the absorbed game says nothing about this one, though the numbers agree.
+      const { revision, audience } = followed as unknown as {
+        revision: number;
+        audience: string;
+      };
+      const since = (id: string) =>
+        workshop().gamedayGame(who, id, revision, audience);
+      expect((await since(stands)).game).toHaveProperty("unchanged");
+      expect((await since(merged)).game).toHaveProperty("id", stands);
+      for (const body of [
+        mark(deleted, "me", "here", null),
+        mark(chained, "me", "here", null),
+        { action: "game-nudge", gameId: deleted },
+        { action: "lineup-method", gameId: deleted, method: "rotation" },
+      ])
+        expect(await refused(op(who, body))).toEqual(GONE);
+    }
+  });
+
+  it("answers everybody else as an id that names nothing does", async () => {
+    await seed();
+    const [deleted, merged, stands] = [
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+    ];
+    await remove(deleted);
+    await absorb(merged, stands);
+    for (const who of [rival, player, sharpener, elsewhere])
+      for (const id of [deleted, merged, stands, "nope"]) {
+        expect(await read(who, id)).toEqual({ ...UNSEEN, game: null });
+        expect(await refused(op(who, mark(id, "me", "here", null)))).toEqual(
+          UNSEEN,
+        );
+      }
+    expect(await read(captain, "nope")).toEqual({ ...UNSEEN, game: null });
+  });
+
+  it("is an id that names nothing once its seat or its week is over", async () => {
+    await seed();
+    const deleted = await game(nowSeconds());
+    await remove(deleted);
+    const former = { ...captain, roles: [teamRole] };
+    expect(await read(former, deleted)).toEqual({ ...UNSEEN, game: null });
+    await inServer((sql) =>
+      pruneGamedayOps(sql, Date.now() + OP_AGE_MS + 1000),
+    );
+    expect(await read(captain, deleted)).toEqual({ ...UNSEEN, game: null });
+  });
+});
 const lineup = (g: string, ...people: string[]) =>
   inServer((sql) => {
     for (const person of people)
@@ -1555,6 +1663,70 @@ describe("ledger wake", () => {
   });
 });
 
+describe("kept Discord replies", () => {
+  it("go once their interaction is seven days old, and no other receipt does", async () => {
+    await seed();
+    const at = Date.parse("2027-01-12T00:00:00Z");
+    const id = (ms: number) => `tm-int:${BigInt(ms - 1420070400000) << 22n}`;
+    const kept = await inServer((sql) => {
+      for (const key of [id(at - OP_AGE_MS - 1000), id(at - 1000), "team:u:r"])
+        sql.exec("INSERT INTO mutations VALUES (?, '{}')", key);
+      pruneInteractionReplies(sql, at);
+      return sql
+        .exec<{ id: string }>("SELECT id FROM mutations ORDER BY id")
+        .toArray()
+        .map((row) => row.id);
+    });
+    expect(kept).toEqual(["team:u:r", id(at - 1000)].sort());
+  });
+});
+
+describe("kept web receipts", () => {
+  it("go seven days after they are first seen, and Discord's are left alone", async () => {
+    await seed();
+    const at = Date.parse("2027-01-12T00:00:00Z");
+    const passes = await inServer((sql, storage) => {
+      const ids = () =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM mutations ORDER BY id")
+          .toArray()
+          .map((row) => row.id);
+      for (const key of ["team:u:r", "tm-int:1", "sp-int:1"])
+        sql.exec("INSERT INTO mutations VALUES (?, '{}')", key);
+      pruneWebReceipts(storage, at);
+      sql.exec("INSERT INTO mutations VALUES ('profile:u:r', '{}')");
+      pruneWebReceipts(storage, at + 3 * 86_400_000);
+      const early = ids();
+      pruneWebReceipts(storage, at + OP_AGE_MS + 1);
+      return [early, ids()];
+    });
+    expect(passes).toEqual([
+      ["profile:u:r", "sp-int:1", "team:u:r", "tm-int:1"],
+      ["profile:u:r", "sp-int:1", "tm-int:1"],
+    ]);
+  });
+});
+
+describe("the pass over kept web receipts", () => {
+  it("runs at most once an hour", async () => {
+    await seed();
+    const at = Date.parse("2027-01-12T00:00:00Z");
+    const seen = await inServer((sql, storage) => {
+      const count = () =>
+        sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM mutation_ages").one()
+          .n;
+      pruneWebReceipts(storage, at);
+      const before = count();
+      sql.exec("INSERT INTO mutations VALUES ('team:u:r', '{}')");
+      pruneWebReceipts(storage, at + 59 * 60_000);
+      const within = count();
+      pruneWebReceipts(storage, at + 60 * 60_000);
+      return [within - before, count() - before];
+    });
+    expect(seen).toEqual([0, 1]);
+  });
+});
+
 describe("a game that merged away", () => {
   const attend = (
     sql: SqlStorage,
@@ -1770,15 +1942,17 @@ describe("the MVP candidates in the snapshot", () => {
     const home = (await workshop().gamedayHome(alternate, "t1")).view;
     expect(home?.today?.id).toBe(second);
     expect(home?.played.find((game) => game.id === first)?.wrapUp).toBe(false);
+    expect(home?.today?.wrapUp).toBe(true);
     expect(
       (await workshop().gamedayToday(alternate)).view?.games.map(
         (game) => game.id,
       ),
     ).toEqual([second]);
     await result(op(captain, mark(first, "me", "late", 0)));
-    expect(
-      (await workshop().gamedayHome(alternate, "t1")).view?.today?.id,
-    ).toBe(first);
+    const again = (await workshop().gamedayHome(alternate, "t1")).view;
+    // Today's game is not in `played`: it says itself whether it still waits.
+    expect(again?.today).toMatchObject({ id: first, wrapUp: true });
+    expect(again?.played.some((game) => game.id === first)).toBe(false);
   });
 
   const candidates = async (marks: [string, string][]) => {

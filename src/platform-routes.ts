@@ -151,7 +151,7 @@ export async function platformRoute(
   if (!session) return null;
   if (page)
     return request.method === "GET" && PAGE.test(url.pathname)
-      ? appDocument(env, url, "dashboard")
+      ? appDocument(env, request, "dashboard")
       : null;
   const directory = env.WORKSHOPS.getByName("member-directory");
   if (request.method === "GET") {

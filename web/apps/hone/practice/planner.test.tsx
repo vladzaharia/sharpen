@@ -158,7 +158,7 @@ describe("Session history", () => {
     const html = renderToStaticMarkup(
       <Log editor={e} open={noop} viewPlan={noop} />,
     );
-    expect(html).toContain("19</strong>");
+    expect(html).toContain('sr-only">19</span>');
     const older = {
       id: "1",
       at: at - 172800,
@@ -172,8 +172,8 @@ describe("Session history", () => {
       <Log editor={e} open={noop} viewPlan={noop} />,
     );
     expect(past).toContain("Saved in Rally");
-    expect(past).toContain("19</strong>");
-    expect(past).not.toContain("27</strong>");
+    expect(past).toContain('sr-only">19</span>');
+    expect(past).not.toContain('sr-only">27</span>');
     expect(past.match(/<summary>/g)).toHaveLength(3);
     expect(
       renderToStaticMarkup(

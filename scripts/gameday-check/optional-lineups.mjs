@@ -20,6 +20,18 @@ export async function run(h, size) {
     ];
   });
   const p = t.page;
+  /** The pane of today: beside the page, or behind Details below the desktop width. */
+  const today = async (page) => {
+    if (size[0] !== "desktop")
+      await page.getByRole("button", { name: "Details" }).first().click();
+    const pane = page.locator(".rally-day__pane");
+    await pane.waitFor();
+    return pane;
+  };
+  const openLineup = async (page) =>
+    (await today(page))
+      .getByRole("link", { name: /^(Lineup|Replies)$/ })
+      .click();
   const team = p.getByRole("switch", { name: "Team lineups" });
   const match = p.getByRole("switch", { name: "Match positions" });
   const hone = p.getByRole("switch", { name: "Hone" });
@@ -52,13 +64,15 @@ export async function run(h, size) {
   await noOverflow(t, "numbered lines");
   await shot(t, "lineup-numbered");
   await p.goto(url());
-  await p.locator(".published-skaters").getByText("Kim Lee").waitFor();
+  const skaters = (await today(p)).locator(".published-skaters");
+  await skaters.getByText("Kim Lee").waitFor();
   await noOverflow(t, "numbered lines home");
   await shot(t, "lineup-numbered-home");
-  await p.locator(".published-skaters").getByText("Kim Lee").click();
+  await skaters.getByText("Kim Lee").click();
   await p.getByRole("dialog", { name: "Kim Lee" }).waitFor();
   await p.keyboard.press("Escape");
-  await p.locator(".gd-full-lineup").click();
+  await p.goto(url());
+  await openLineup(p);
   await team.waitFor();
   await team.click();
   const dialog = p.getByRole("dialog");
@@ -88,14 +102,18 @@ export async function run(h, size) {
   await noOverflow(t, "replies only");
   await shot(t, "lineup-off");
   await p.goto(url());
-  await p.locator(".gd-lineup").getByText("Kim Lee").waitFor();
+  // Who is in is behind Replies; today itself says nothing of a lineup.
   assert.doesNotMatch(
-    await p.locator(".gd-lineup").textContent(),
+    await (await today(p)).textContent(),
     /Lineup|draft|published/i,
   );
   await noOverflow(t, "replies on home");
   await shot(t, "lineup-off-home");
-  await p.locator(".gd-full-lineup").click();
+  await p
+    .locator(".rally-day__pane")
+    .getByRole("link", { name: "Replies", exact: true })
+    .click();
+  await p.getByText("Kim Lee", { exact: true }).first().waitFor();
   await p.getByRole("button", { name: /Maybe 0/ }).click();
   await choice(() => team.click(), "lineupEnabled", true);
   await p.getByRole("button", { name: "Publish lineup" }).waitFor();
@@ -125,10 +143,17 @@ export async function run(h, size) {
   await positions.waitFor();
   assert.equal(await traditional.page.locator(".method-switch").count(), 0);
   assert.equal(await traditional.page.getByText(/Hone|Traditional/).count(), 0);
-  assert.equal(
-    await traditional.page.locator(".app-nav .hone-nav").textContent(),
-    "Practice",
-  );
+  // Training stays without a method to pick: in the bar, or in its group of the side.
+  const places = traditional.page.getByRole("navigation", { name: "Places" });
+  const training = places.getByRole("link", { name: /^(Training|Overview)$/ });
+  const shut = places.getByRole("button", {
+    name: "Training",
+    exact: true,
+    expanded: false,
+  });
+  await training.or(shut).first().waitFor();
+  if (await shut.isVisible()) await shut.click();
+  await training.first().waitFor();
   assert.equal(
     await traditional.page
       .getByRole("switch", { name: "Team lineups" })
@@ -173,7 +198,7 @@ export async function run(h, size) {
   const page = bare.page;
   await page.goto(url());
   await page.getByRole("link", { name: "Find goalie" }).waitFor();
-  await page.locator(".gd-full-lineup").click();
+  await openLineup(page);
   await page.getByRole("button", { name: "In 1", exact: true }).waitFor();
   await page.getByRole("button", { name: "Waitlist 2", exact: true }).waitFor();
   assert.equal(await page.locator(".player-rows .player-row").count(), 1);

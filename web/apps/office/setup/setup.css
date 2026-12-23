@@ -1,0 +1,448 @@
+@layer screens {
+  .office-setup,
+  .office-setup__body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .office-setup__body {
+    min-height: calc(100dvh - var(--head) - var(--safe-top) - 40px);
+    @media (width < 48em) {
+      min-height: calc(100dvh - var(--head) - var(--safe-top) - 168px);
+    }
+  }
+  .office-setup .list-row__lead,
+  .office-setup__modules svg {
+    color: var(--muted);
+  }
+  .office-setup .list-row__lead > b {
+    display: inline-block;
+    width: 20px;
+    text-align: center;
+  }
+  .office-setup .list-row__fact {
+    font: inherit;
+    font-weight: 600;
+    text-align: end;
+    overflow-wrap: anywhere;
+    [data-muted] {
+      color: var(--muted);
+      font-weight: 400;
+    }
+  }
+  .office-setup .list-row:has([aria-current="true"]) {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .office-setup__modules,
+  .office-setup__checks,
+  .office-setup__faults {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    li {
+      border-block-end: 1px solid var(--rule);
+    }
+  }
+  .office-setup__modules {
+    li {
+      display: grid;
+      align-content: center;
+      min-height: 64px;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space);
+      width: 100%;
+    }
+    strong {
+      margin-inline-end: auto;
+    }
+  }
+  .office-setup__checks li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px var(--space);
+    min-height: 60px;
+    > svg {
+      color: var(--muted);
+    }
+    &[data-state="done"] > svg {
+      color: var(--success);
+    }
+    &[data-state="failed"] > svg {
+      color: var(--danger);
+    }
+    p {
+      grid-column: 2 / -1;
+      margin: 0 0 var(--space);
+      color: var(--muted);
+    }
+    label {
+      grid-column: 2 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space);
+      min-height: var(--control-height);
+      cursor: pointer;
+    }
+    input {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent);
+    }
+  }
+  .office-setup__faults li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space);
+    min-height: 60px;
+    padding-block: 8px;
+    strong {
+      flex: 1 1 12em;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+  .office-setup__clash {
+    display: grid;
+    gap: 8px;
+    > div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  }
+
+  .office-setup__deck {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space);
+    margin-block-start: auto;
+    padding-block: var(--space) calc(var(--space) + var(--safe-bottom, 0px));
+    border-block-start: 1px solid var(--rule);
+    background: var(--ground);
+    > span {
+      flex: 1;
+    }
+    .button--primary {
+      min-width: 132px;
+      justify-content: center;
+    }
+    @media (width < 30em) {
+      .button--primary {
+        flex: 1 1 100%;
+      }
+    }
+  }
+
+  .office-setup__tells {
+    margin: 0;
+    color: var(--muted);
+  }
+  .office-setup__picks {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    label {
+      display: flex;
+      align-items: center;
+      gap: var(--space);
+      min-height: 44px;
+      border-block-end: 1px solid var(--rule);
+      cursor: pointer;
+      &:has(:disabled) {
+        cursor: default;
+        opacity: 0.5;
+      }
+    }
+    input {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+    }
+    span {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    small {
+      display: block;
+      color: var(--muted);
+    }
+    em {
+      color: var(--muted);
+      font-style: normal;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+  }
+  .office-setup__stepper {
+    > div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    input {
+      width: 5ch;
+      min-height: var(--control-height);
+      font: inherit;
+      font-size: 1.5rem;
+      font-weight: 700;
+      text-align: center;
+      appearance: textfield;
+    }
+    input::-webkit-inner-spin-button {
+      appearance: none;
+    }
+    button {
+      min-width: 44px;
+      justify-content: center;
+    }
+    span {
+      color: var(--muted);
+    }
+  }
+
+  .office-setup__next {
+    display: grid;
+    a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 52px;
+      border-block-end: 1px solid var(--rule);
+      color: inherit;
+      text-decoration: none;
+      font-weight: 600;
+    }
+  }
+  .office-setup__sheet {
+    display: grid;
+    > * {
+      grid-area: 1 / 1;
+      place-self: center;
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      fill: none;
+      stroke-width: 0.7;
+    }
+    .ice {
+      fill: var(--surface);
+    }
+    .goal {
+      stroke: var(--ice-red);
+    }
+    .blue {
+      stroke: var(--rink-blue);
+      stroke-width: 1.6;
+    }
+    .red {
+      stroke: var(--ice-red);
+      stroke-width: 1.6;
+    }
+    .center {
+      fill: var(--surface);
+      stroke: var(--rink-blue);
+    }
+    .spot {
+      fill: var(--ice-red);
+    }
+    .crease {
+      fill: var(--raised);
+      stroke: var(--ice-red);
+    }
+  }
+
+  /* The way through: a sheet of ice with a zone for each page. */
+  .office-setup__way {
+    --rink-line: var(--line-strong);
+    ol {
+      display: flex;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      overflow: hidden;
+      border: 2px solid var(--rink-line);
+      background: var(--surface);
+    }
+    li {
+      position: relative;
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+    }
+    li[data-done],
+    li[data-now] {
+      background: var(--raised);
+    }
+    button {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2px;
+      min-width: 0;
+      padding: 8px 20px 8px 26px;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+      &:disabled {
+        cursor: default;
+      }
+    }
+    b {
+      font-family: var(--font-display);
+      font-size: 1.125rem;
+      font-stretch: 86%;
+    }
+    li[data-now] b {
+      font-size: 1.375rem;
+      font-weight: 850;
+      font-stretch: 80%;
+    }
+    button > span {
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+    &[data-stands="up"] {
+      position: absolute;
+      inset: calc(var(--head) + var(--safe-top) + 4px) 0 20px 20px;
+      display: flex;
+      ol {
+        flex: 1;
+        flex-direction: column;
+        border-inline-end: 0;
+        border-radius: 72px 0 0 72px;
+      }
+      /* The paint on the ice: a crease at each end and the circle at centre. */
+      li:nth-child(2) button::before,
+      li:nth-last-child(2) button::after,
+      li:nth-child(4) button::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: 74%;
+        translate: -50% 0;
+        border: 1.5px solid var(--line-strong);
+        pointer-events: none;
+      }
+      li:nth-child(2) button::before {
+        inset-block-start: 0;
+        width: 48px;
+        height: 24px;
+        border-block-start: 0;
+        border-radius: 0 0 24px 24px;
+      }
+      li:nth-last-child(2) button::after {
+        inset-block-end: 0;
+        width: 48px;
+        height: 24px;
+        border-block-end: 0;
+        border-radius: 24px 24px 0 0;
+      }
+      li:nth-child(4) button::before {
+        inset-block-start: 0;
+        translate: -50% -50%;
+        width: 104px;
+        height: 104px;
+        border-radius: 50%;
+      }
+      li:nth-child(2)[data-done] button::before,
+      li:nth-last-child(2)[data-done] button::after {
+        border-color: var(--ice-red);
+      }
+      li:nth-child(4)[data-done] button::before {
+        border-color: var(--rink-blue);
+      }
+      li[data-now]::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        width: 9px;
+        background: var(--accent);
+      }
+      li[data-line]::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        inset-block-end: -1px;
+        z-index: 1;
+        border-block-end: 2px dashed var(--line-strong);
+      }
+      li[data-done][data-line="goal"]::after {
+        border-block-end: 3px solid var(--ice-red);
+      }
+      li[data-done][data-line="red"]::after {
+        border-block-end: 8px solid var(--ice-red);
+        inset-block-end: -4px;
+      }
+      li[data-done][data-line="blue"]::after {
+        border-block-end: 8px solid var(--rink-blue);
+        inset-block-end: -4px;
+      }
+    }
+    &[data-stands="flat"] {
+      margin-block-start: -6px;
+      ol {
+        height: 48px;
+        border-radius: 24px;
+      }
+      li + li {
+        border-inline-start: 2px dashed var(--line-strong);
+      }
+      li[data-done] + li {
+        border-inline-start: 3px solid var(--accent);
+      }
+      li[data-now]::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        inset-block-end: 0;
+        height: 5px;
+        background: var(--accent);
+      }
+      button {
+        padding: 0;
+      }
+      b,
+      button > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+  }
+  @media (width >= 48em) {
+    .office-setup__way[data-stands="flat"] {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .office-setup__way li {
+      transition: background-color 200ms;
+    }
+  }
+}

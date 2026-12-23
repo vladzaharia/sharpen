@@ -1,0 +1,70 @@
+@layer components {
+  .facts-row {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(9.4rem, 34%)), 1fr)
+      );
+    gap: 7px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-weight: 650;
+  }
+  @media (min-width: 48em) {
+    .facts-row {
+      grid-template-columns: repeat(
+          auto-fit,
+          minmax(min(100%, max(9.4rem, 28%)), 1fr)
+        );
+    }
+  }
+  /* Two in a line where three would break. Places are longer than times. An
+     odd last one has the row. */
+  @container (min-width: 22.5rem) and (max-width: 36rem) {
+    .facts-row:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      column-gap: 8px;
+    }
+    .facts-row > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  .facts-row__item,
+  .facts-row__item > a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    min-block-size: 24px;
+    overflow-wrap: anywhere;
+  }
+  .facts-row__item[data-status-tone] {
+    color: var(--status-color);
+  }
+  .facts-row__item > a {
+    min-block-size: 44px;
+    margin-block: -4px;
+    color: inherit;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 4px;
+    outline-offset: -2px;
+  }
+  /* A fact to press is taller than the line: then every line is, and no gap. */
+  .facts-row:has(> .facts-row__item > a) {
+    row-gap: 0;
+  }
+  .facts-row:has(> .facts-row__item > a) > .facts-row__item {
+    min-block-size: 36px;
+  }
+  .facts-row__item svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 2.3;
+  }
+  .facts-row__sign {
+    display: flex;
+    flex: none;
+  }
+}

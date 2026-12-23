@@ -595,7 +595,7 @@ describe("initialise", () => {
     );
     expect(failed).toMatchObject({
       status: "failed",
-      error: "Discord member sync failed. Retry sync.",
+      error: "Discord member sync failed. Try the sync again.",
     });
     // Running it again starts the job at once, and the step waits for it.
     await initialise();
@@ -1095,6 +1095,7 @@ describe("POST and GET /api/setup", () => {
     expect(await other.json()).toEqual({
       error:
         "You don’t have access to this server. Check your Discord account or ask a server admin.",
+      code: "not-member",
     });
   });
 

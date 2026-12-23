@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /
+    directories: [/, /video/browser]
     schedule:
       interval: weekly
     cooldown:
@@ -17,4 +17,41 @@ updates:
       default-days: 7
     groups:
       actions:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /video
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Odd Node releases are not long-term, so majors are taken by hand.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      docker:
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directories: [/video/vision, /scripts/mobile]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pip:
+        update-types: [minor, patch]
+    ignore:
+      # 5.1 has no classic DNN engine, which film reading uses.
+      - dependency-name: opencv-python-headless
+        versions: [">=5.1"]
+  # Dependabot leaves android/gradle/verification-metadata.xml alone, so its pull request fails
+  # until this runs on its branch and the file is committed: bash android/update-verification.sh
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      gradle:
         update-types: [minor, patch]

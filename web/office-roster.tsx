@@ -4,14 +4,14 @@ import type { Team } from "../src/profiles";
 import { Crest, useChangeMotion } from "./brand";
 import { profileQuery, workspaceKey } from "./client";
 import styles from "./office-roster.css?url";
-import { accessLost } from "./query-client";
+import { accessRefused } from "./query-client";
 import { PageHeading } from "./ui";
 
 /** Retire the refused page, including any other filters, before verifying current grants. */
 export function useRosterDenial(guild: string, resource: string) {
   const client = useQueryClient();
   return (error: unknown) => {
-    if (!accessLost(error)) return false;
+    if (!accessRefused(error)) return false;
     void client.resetQueries({ queryKey: [...workspaceKey(guild), resource] });
     void client.invalidateQueries({ queryKey: profileQuery(guild).queryKey });
     return true;

@@ -12,6 +12,8 @@ from pathlib import Path
 from threading import Lock
 from time import monotonic
 
+from vision.confine import CODECS, confined
+
 from .catalog import Location, Media, allowance, catalog_path, resolve, select
 from .planning import (
     FEEDS,
@@ -43,27 +45,33 @@ def _verify(probe: str, path: Path, block: Block) -> None:
     """Reject truncated files before fetching another recording."""
     try:
         result = subprocess.run(
-            [
-                probe,
-                "-v",
-                "error",
-                "-protocol_whitelist",
-                "file",
-                "-f",
-                "mov",
-                "-enable_drefs",
-                "0",
-                "-use_absolute_path",
-                "0",
-                "-select_streams",
-                "v:0",
-                "-count_packets",
-                "-show_entries",
-                "stream=duration,time_base,duration_ts,nb_frames,nb_read_packets",
-                "-of",
-                "json",
-                str(path.absolute()),
-            ],
+            confined(
+                [
+                    probe,
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    "-f",
+                    "mov",
+                    "-enable_drefs",
+                    "0",
+                    "-use_absolute_path",
+                    "0",
+                    "-codec_whitelist",
+                    CODECS,
+                    "-max_alloc",
+                    str(128 * 1024**2),
+                    "-select_streams",
+                    "v:0",
+                    "-count_packets",
+                    "-show_entries",
+                    "stream=duration,time_base,duration_ts,nb_frames,nb_read_packets",
+                    "-of",
+                    "json",
+                    str(path.absolute()),
+                ]
+            ),
             env={},
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,

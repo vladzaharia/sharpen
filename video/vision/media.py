@@ -26,6 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import closeups
+from .confine import CODECS, confined
 from .end_motion import CROP_SHAPE, EndScan
 from .goal_frame import END_CROPS
 
@@ -56,6 +57,8 @@ _LOCAL = [
     "file",
     "-format_whitelist",
     "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts",
+    "-codec_whitelist",
+    CODECS,
     "-max_alloc",
     str(128 * 1024**2),
     "-max_pixels",
@@ -187,9 +190,10 @@ class Source:
 
 def _run(command: list[str], index: int, code: str, timeout: int) -> bytes:
     try:
+        env = media_env()
         return subprocess.run(
-            command,
-            env=media_env(),
+            confined(command, env["PATH"]),
+            env=env,
             check=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -641,7 +645,7 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
                 )
             proc = stack.enter_context(
                 subprocess.Popen(
-                    args,
+                    confined(args),
                     env=media_env(),
                     pass_fds=inherit,
                     stdin=subprocess.DEVNULL,
@@ -777,7 +781,10 @@ def _render(
     seek_args = ["-ss", f"{seek:.6f}"] if seek > 0 else []
     times = _clip_clock(src, start_pts, end_pts, pts) if src.window else []
     rebase = ""
-    timing = ["-fps_mode", "vfr"]
+    # setpts clears frame durations in FFmpeg 7, so give the last packet one.
+    step = src.time_base * src.frame_ticks
+    fill = f"setts=pts=PTS:dts=DTS:duration='if(DURATION,DURATION,{step}/TB)'"
+    timing = ["-fps_mode", "vfr", "-bsf:v", fill]
     if times:
         # Same rounding as the replay clock. Keep the original cadence,
         # including partial final pictures and cuts between native ticks.

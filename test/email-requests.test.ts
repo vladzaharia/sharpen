@@ -16,6 +16,7 @@ import {
   networkOf,
   normalEmail,
   peekLink,
+  siteOf,
   takeCode,
   takeLink,
   takeRequest,
@@ -116,13 +117,13 @@ function idOf(result: { id: string } | { limited: true }): string {
 }
 
 function fromMail(mail: SentMail | undefined) {
-  const code = /Your code is (\d{6})\./.exec(mail?.text ?? "")?.[1];
+  const code = /Your code is (\d{8})\./.exec(mail?.text ?? "")?.[1];
   const token = /\?token=([A-Za-z0-9]{43})$/m.exec(mail?.text ?? "")?.[1];
   if (!token) throw new Error("no link in the mail");
   return { code: code as string, token };
 }
 
-/** Another six digits than the right ones. */
+/** Another eight digits than the right ones. */
 const wrong = (code: string, n = 1) =>
   String((Number(code) + n) % 1_000_000).padStart(6, "0");
 
@@ -223,6 +224,13 @@ describe("limit keys", () => {
     for (const other of ["2001:db8:1:3::1", "2001:db8:2:2::1", "::1"])
       expect(networkOf(other), other).not.toBe(net);
     expect(networkOf("unknown")).toBe("unknown");
+  });
+
+  it("puts an IPv6 address in its /48 and an IPv4 address in none", () => {
+    expect(siteOf("2001:DB8:a:b:c::1")).toBe("2001:0db8:000a::/48");
+    expect(siteOf("2001:db8:a:ffff::")).toBe("2001:0db8:000a::/48");
+    for (const ip of ["203.0.113.9", "::ffff:203.0.113.9", "unknown", ""])
+      expect(siteOf(ip)).toBeNull();
   });
 
   it("one IPv6 /64 shares the IP limit however many addresses it rotates through", async () => {
@@ -337,7 +345,7 @@ describe("email requests", () => {
     expect(mail.sent[0]?.to).toBe("p@example.com");
     expect(mail.sent[0]?.subject).toBe(MAIL_SIGN_IN_SUBJECT);
     const { code, token } = fromMail(mail.sent[0]);
-    expect(code).toMatch(/^\d{6}$/);
+    expect(code).toMatch(/^\d{8}$/);
     expect(mail.sent[0]?.text).toContain(
       `https://auth.sharpen.here/auth/email?token=${token}`,
     );
@@ -523,7 +531,7 @@ describe("email requests", () => {
       const sent = mail.sent[before];
       expect(sent?.to).toBe(address);
       expect(sent?.subject).toBe(MAIL_NOT_LINKED_SUBJECT);
-      expect(sent?.text).not.toMatch(/\d{6}/);
+      expect(sent?.text).not.toMatch(/\d{8}/);
       const { token } = fromMail(sent);
       expect(sent?.text).toContain(
         `https://auth.sharpen.here/auth/email?token=${token}`,
@@ -535,7 +543,7 @@ describe("email requests", () => {
         address,
         next: "/apps/player",
       });
-      for (const code of ["000000", "123456", "999999"])
+      for (const code of ["00000000", "12345678", "99999999"])
         expect(
           await takeCode(testEnv, { id, code, bound: { browser: B } }),
           address,
@@ -756,25 +764,90 @@ describe("email requests", () => {
     });
   });
 
-  it("the whole service sends at most 1,000 a day", async () => {
+  it("the whole service sends at most 1,000 a day to people who asked to sign in or add", async () => {
     const mail = fakeMail();
     const now = new Date().toISOString();
     await testEnv.ACCOUNTS.prepare(
       `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 999)
        INSERT INTO "email_requests" ("id","purpose","addressKey","address","accountId","ipKey","browserKey","codeHash","linkHash","native","next","attempts","createdAt","expiresAt")
-       SELECT 'seed-' || i, 'not-linked', 'address-' || i, NULL, NULL, 'ip-' || i, NULL, 'code', 'link-' || i, 0, '/', 0, ?1, ?1 FROM n`,
+       SELECT 'seed-' || i, 'sign-in', 'address-' || i, NULL, NULL, 'ip-' || i, NULL, 'code', 'link-' || i, 0, '/', 0, ?1, ?1 FROM n`,
     )
       .bind(now)
       .run();
+    await personWithEmail("one@example.com");
+    await personWithEmail("two@example.com");
     expect(await ask("one@example.com")).toEqual({ id: expect.any(String) });
-    expect(await ask("two@example.com", { ip: "192.0.2.9" })).toEqual({
-      limited: true,
-    });
+    // A known and an unknown address are told the same once it is spent.
+    for (const address of ["two@example.com", "nobody@example.com"])
+      expect(await ask(address, { ip: "192.0.2.9" })).toEqual({
+        limited: true,
+      });
     expect(mail.sent).toHaveLength(1);
     later(DAY);
     expect(await ask("two@example.com", { ip: "192.0.2.9" })).toEqual({
       id: expect.any(String),
     });
+  });
+
+  it("mail to addresses no account uses stops at 200 a day, and sign-ins and adds go on", async () => {
+    const mail = fakeMail();
+    const now = new Date().toISOString();
+    await testEnv.ACCOUNTS.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1199)
+       INSERT INTO "email_requests" ("id","purpose","addressKey","address","accountId","ipKey","browserKey","codeHash","linkHash","native","next","attempts","createdAt","expiresAt")
+       SELECT 'seed-' || i, 'not-linked', 'address-' || i, NULL, NULL, 'ip-' || i, NULL, 'code', 'link-' || i, 0, '/', 0, CASE WHEN i < 200 THEN ?1 ELSE ?2 END, ?1 FROM n`,
+    )
+      .bind(now, new Date(Date.now() - 2 * DAY).toISOString())
+      .run();
+    const known = await personWithEmail("known@example.com");
+    const last = idOf(await ask("last@example.com"));
+    expect(mail.sent).toHaveLength(1);
+    const unsent = idOf(await ask("unsent@example.com"));
+    expect(mail.sent).toHaveLength(1);
+    // The unsent ask is stored like any other, so what follows it is the same.
+    const shape = async (id: string) => Object.keys((await rowOf(id)) ?? {});
+    expect(await shape(unsent)).toEqual(await shape(last));
+    expect(await rowOf(unsent)).toMatchObject({ purpose: "not-linked" });
+    expect(
+      await takeCode(testEnv, {
+        id: unsent,
+        code: "00000000",
+        bound: { browser: B },
+      }),
+    ).toEqual({ error: "wrong" });
+    expect(await ask("known@example.com")).toEqual({ id: expect.any(String) });
+    expect(await add("extra@example.com", known.accountId)).toEqual({
+      id: expect.any(String),
+    });
+    expect(mail.sent).toHaveLength(3);
+  });
+
+  it("asks for unknown addresses never use the share sign-ins need", async () => {
+    fakeMail();
+    const now = new Date().toISOString();
+    await testEnv.ACCOUNTS.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1100)
+       INSERT INTO "email_requests" ("id","purpose","addressKey","address","accountId","ipKey","browserKey","codeHash","linkHash","native","next","attempts","createdAt","expiresAt")
+       SELECT 'seed-' || i, 'not-linked', 'address-' || i, NULL, NULL, 'ip-' || i, NULL, 'code', 'link-' || i, 0, '/', 0, ?1, ?1 FROM n`,
+    )
+      .bind(now)
+      .run();
+    await personWithEmail("known@example.com");
+    for (const address of ["known@example.com", "nobody@example.com"])
+      expect(await ask(address)).toEqual({ id: expect.any(String) });
+  });
+
+  it("one IPv6 /48 sends at most 300 a day, however many /64s it uses", async () => {
+    fakeMail();
+    const from = (site: string, n: number) =>
+      ask(`p${n}@${site}.example.com`, {
+        ip: `2001:db8:${site}:${Math.floor(n / 15).toString(16)}::1`,
+      });
+    for (let n = 0; n < 300; n++)
+      expect(await from("a", n)).toEqual({ id: expect.any(String) });
+    expect(await from("a", 300)).toEqual({ limited: true });
+    expect(await from("b", 300)).toEqual({ id: expect.any(String) });
+    expect(await ask("four@example.com")).toEqual({ id: expect.any(String) });
   });
 
   it("a request keeps only hashes of its code, link, browser and IP", async () => {

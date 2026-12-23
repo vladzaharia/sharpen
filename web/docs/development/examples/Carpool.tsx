@@ -1,19 +1,14 @@
 import {
-  Avatar,
-  AvatarGroup,
   Button,
-  Inline,
   ListRow,
   Modal,
   Panel,
-  Person,
   type RowCells,
   RowList,
-  Stack,
 } from "@sharpen/ui";
 import { useState } from "react";
 
-const columns: RowCells = { check: true, lead: true, action: true, last: true };
+const columns: RowCells = { check: true, action: true, last: true };
 const passengers = ["Kim Allen", "Sam Chen", "Jo Park"];
 const toggle = (list: string[], name: string) =>
   list.includes(name) ? list.filter((item) => item !== name) : [...list, name];
@@ -27,17 +22,10 @@ export default function Carpool() {
       ? "North gate · 5\u00a0PM"
       : "South gate · 5:15\u00a0PM";
   return (
-    <Stack>
-      <Inline justify="space-between">
-        <strong role="status">
-          {riders.length} {riders.length === 1 ? "rider" : "riders"}
-        </strong>
-        <AvatarGroup label="Carpool" max={2}>
-          {riders.map((name) => (
-            <Avatar key={name} name={name} />
-          ))}
-        </AvatarGroup>
-      </Inline>
+    <div className="stack">
+      <strong role="status">
+        {riders.length} {riders.length === 1 ? "rider" : "riders"}
+      </strong>
       <Panel>
         <RowList label="Pickup stops" cells={columns}>
           {passengers.map((name) => (
@@ -45,7 +33,6 @@ export default function Carpool() {
               key={name}
               name={name}
               meta={stop(name)}
-              lead={<Avatar decorative size="sm" name={name} />}
               check={
                 <input
                   type="checkbox"
@@ -75,11 +62,14 @@ export default function Carpool() {
       </Panel>
       {details && (
         <Modal title="Pickup details" onClose={() => setDetails("")}>
-          <Person size="lg" name={details}>
+          <p>
+            <strong>{details}</strong>
+          </p>
+          <p>
             {riders.includes(details) ? stop(details) : "No ride requested"}
-          </Person>
+          </p>
         </Modal>
       )}
-    </Stack>
+    </div>
   );
 }

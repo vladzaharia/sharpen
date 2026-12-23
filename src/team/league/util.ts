@@ -72,11 +72,22 @@ export function decodeEntities(text: string): string {
   );
 }
 
+/** Each `<…>` replaced by `by`, in one pass: an unfinished `<` and what follows it stay. */
+export function stripTags(text: string, by: string): string {
+  let out = "";
+  let from = 0;
+  for (let lt = text.indexOf("<"); lt >= 0; lt = text.indexOf("<", from)) {
+    const gt = text.indexOf(">", lt + 1);
+    if (gt < 0) break;
+    out += text.slice(from, lt) + by;
+    from = gt + 1;
+  }
+  return out + text.slice(from);
+}
+
 /** The text of an HTML fragment: tags dropped, entities decoded, whitespace collapsed. */
 export function htmlText(fragment: string): string {
-  return decodeEntities(fragment.replace(/<[^>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
+  return decodeEntities(stripTags(fragment, " ")).replace(/\s+/g, " ").trim();
 }
 
 /** The key a name without a league id is stored under: case, accents, punctuation and spacing do not matter. */
@@ -155,7 +166,7 @@ export const LOGO_MIN_SIDE = 16;
 export const LOGO_MAX_SIDE = 1024;
 
 /** Width and height read from the file's own header; null when the header does not hold them. */
-function imageSize(
+export function imageSize(
   bytes: Uint8Array,
 ): { width: number; height: number } | null {
   const b = (i: number) => bytes[i] ?? 0;
@@ -215,5 +226,40 @@ export function imageProblem(bytes: Uint8Array): string | null {
     size.height > LOGO_MAX_SIDE
   )
     return "bad dimensions";
+  if (bytes[0] === 0xff && jpegScans(bytes) > LOGO_MAX_SCANS)
+    return "too many scans";
+  if (bytes[0] === 0x47 && !gifFits(bytes, size))
+    return "a frame outside the image";
   return null;
+}
+/** An ordinary progressive JPEG has about ten. Each one is a pass over the whole image. */
+const LOGO_MAX_SCANS = 32;
+function jpegScans(bytes: Uint8Array) {
+  let scans = 0;
+  for (let i = 0; i + 1 < bytes.length; i++)
+    if (bytes[i] === 0xff && bytes[i + 1] === 0xda) scans++;
+  return scans;
+}
+/** Every frame of a GIF lies inside the size its header states, and the file reads to its end. */
+function gifFits(bytes: Uint8Array, size: { width: number; height: number }) {
+  const b = (i: number) => bytes[i] ?? 0;
+  const table = (flags: number) =>
+    flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0;
+  const skip = (i: number) => {
+    while (i < bytes.length && b(i)) i += b(i) + 1;
+    return i + 1;
+  };
+  let frames = 0;
+  for (let i = 13 + table(b(10)); i < bytes.length; ) {
+    if (b(i) === 0x3b) break;
+    if (b(i) === 0x21) i = skip(i + 2);
+    else if (b(i) === 0x2c) {
+      const at = (n: number) => b(i + n) | (b(i + n + 1) << 8);
+      if (at(1) + at(5) > size.width || at(3) + at(7) > size.height)
+        return false;
+      frames++;
+      i = skip(i + 11 + table(b(i + 9)));
+    } else return false;
+  }
+  return frames > 0;
 }

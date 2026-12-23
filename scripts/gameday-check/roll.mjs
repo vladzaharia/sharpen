@@ -1,67 +1,58 @@
 import assert from "node:assert/strict";
 import { assertReadable, assertToastClear } from "../browser-media.mjs";
 
-/** The disc that marks a player: a button named for the player, whatever its state. */
-const disc = (page, name) =>
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+/** The same box, give or take the half pixel a scrolled page rounds away. */
+const still = (now, then, message) => {
+  for (const side of ["x", "y", "width", "height"])
+    assert.ok(Math.abs(now[side] - then[side]) < 0.5, `${message}: ${side}`);
+};
+const mode = (page, name) =>
   page
-    .getByRole("button", { name: `${name}: `, exact: false })
-    .filter({ has: page.locator(".roll-disc__face") })
-    .first();
+    .getByRole("radiogroup", { name: "Mark as" })
+    .getByRole("radio", { name, exact: true })
+    .check();
+const line = (page, name) =>
+  page
+    .getByRole("list", { name: "Players" })
+    .getByRole("listitem")
+    .filter({ hasText: name });
 
-/** Roll call: the disc's cycle, All showed, offline, held saves and conflicts. */
+/** Roll call: a sweater takes the chosen mark, All showed, offline, held saves and conflicts. */
 export async function run(h, size) {
   const { open, shot, noOverflow, samMarkedKim, url, now, game, people } = h;
+  const roll = `${url("/g1")}&tab=roll`;
+  const disc = h.sweater;
   // Marking, All showed.
   {
     const t = await open(size);
-    await t.page.goto(url("/g1"));
-    const kim = disc(t.page, "Kim Lee");
+    const p = t.page;
+    await p.goto(roll);
+    const kim = disc(t, "Kim Lee");
     await kim.waitFor();
-    await t.page
-      .locator(".roll-row")
-      .getByText("Running late", { exact: true })
-      .waitFor();
     await assertReadable(
-      t.page,
-      ".gd-roll .jersey-disc",
+      p,
+      ".rally-roll__board .ui-plate",
       "attendance jersey number",
     );
-    if (size[0] === "desktop") {
-      await assertReadable(
-        t.page,
-        ".gd-roll-rink .jersey-disc",
-        "lineup jersey number",
-      );
-    } else {
-      assert.ok(!(await t.page.locator(".gd-roll-rink").isVisible()));
-    }
-    // The rink test: every disc is a named button of at least 44 px, its state in words.
+    // The lines stand beside the roll call on a desktop, behind "Details" below.
+    assert.equal(
+      await p.getByRole("region", { name: "Lineup" }).isVisible(),
+      size[0] === "desktop",
+    );
+    await (await h.openList(t)).getByText("Running late").first().waitFor();
+    await h.closeList(t);
+    // The rink test: every sweater is a named button of at least 44 px, its state in words.
     for (const name of ["Kim Lee", "Jo Park", "Dana Cruz"]) {
-      const box = await disc(t.page, name).boundingBox();
+      const box = await disc(t, name).boundingBox();
       assert.ok(
         box && box.width >= 44 && box.height >= 44,
         `${name} is ${box?.width}x${box?.height}`,
       );
     }
-    assert.match(
-      await kim.getAttribute("aria-label"),
-      /^#19 Kim Lee: not marked\. Mark here$/,
-    );
-    assert.match(
-      await disc(t.page, "Jo Park").getAttribute("aria-label"),
-      /running late, not marked\. Mark late$/,
-    );
-    const more = await t.page
-      .getByRole("button", { name: "More for Kim Lee" })
-      .boundingBox();
-    assert.ok(more && more.width >= 44 && more.height >= 44);
-    await t.page.getByText(/^Next #/).waitFor();
-    assert.equal(
-      await t.page.locator(".player-panel").count(),
-      1,
-      "one panel for the list",
-    );
-    assert.equal(await t.page.locator(".chip").count(), 0);
+    assert.equal(await kim.getAttribute("aria-label"), "Kim, 19, not marked");
+    const find = await button(p, "Find player").boundingBox();
+    assert.ok(find && find.width >= 44 && find.height >= 44);
     await shot(t, "rollcall");
     const first = await t.written(() => kim.click());
     assert.deepEqual(
@@ -79,117 +70,89 @@ export async function run(h, size) {
       },
     );
     assert.match(first.opId, /^[0-9a-f-]{36}$/);
-    assert.match(
-      await kim.getAttribute("aria-label"),
-      /Kim Lee: here\. Mark late$/,
-    );
+    await p.getByText("#19 Kim Lee · Here").waitFor();
+    await p.getByText(/Next, /).waitFor();
     if (size[0] === "phone") {
-      await t.page.evaluate(() => {
+      const plate = kim.locator(".ui-plate");
+      const before = (await plate.boundingBox()).width;
+      await p.evaluate(() => {
         document.documentElement.style.fontSize = "200%";
       });
-      const glyph = kim.locator(".jersey-disc__glyph");
       assert.ok(
-        await glyph.evaluate((chip) => {
-          const svg = chip.querySelector("svg").getBoundingClientRect();
-          return (
-            svg.width <= chip.clientWidth && svg.height <= chip.clientHeight
-          );
-        }),
-        "The roll call mark fits its chip at 200%",
+        (await plate.boundingBox()).width > before,
+        "The plate grows with the text",
       );
-      await t.page.evaluate(() => {
+      await p.evaluate(() => {
         document.documentElement.style.removeProperty("font-size");
       });
     }
-    // The disc cycles Here, Late, No-show, Excused, Not marked, Here; the row never moves.
-    const rowBox = await t.page
-      .locator(".player-row", { hasText: "Kim Lee" })
-      .boundingBox();
-    for (const [status, words] of [
-      ["late", /Kim Lee: late\. Mark no-show$/],
-      ["no_show", /Kim Lee: no-show\. Mark excused$/],
-      ["excused", /Kim Lee: excused\. Clear$/],
-      [null, /Kim Lee: not marked\. Mark here$/],
-      ["here", /Kim Lee: here\. Mark late$/],
+    // The same mark again clears; every other mark is chosen first. The sweater never moves.
+    const place = await h.placed(kim);
+    for (const [chosen, status, words] of [
+      ["Here", null, "not marked"],
+      ["Late", "late", "late"],
+      ["No-show", "no_show", "out"],
+      ["Excused", "excused", "excused"],
+      ["Here", "here", "here"],
     ]) {
+      await mode(p, chosen);
       const sent = await t.written(() => kim.click());
       assert.equal(sent.status, status);
-      assert.match(await kim.getAttribute("aria-label"), words);
-      const now = await t.page
-        .locator(".player-row", { hasText: "Kim Lee" })
-        .boundingBox();
-      assert.deepEqual(
-        [now.x, now.y, now.width, now.height],
-        [rowBox.x, rowBox.y, rowBox.width, rowBox.height],
-        "the row neither moves nor resizes",
+      assert.equal(await kim.getAttribute("aria-label"), `Kim, 19, ${words}`);
+      still(
+        await h.placed(kim),
+        place,
+        "the sweater neither moves nor resizes",
       );
     }
-    await t.page.getByText("#19 Kim Lee · Here").waitFor();
-    await t.page.getByText(/^Next #/).waitFor();
-    // A running-late player is marked Late with one tap.
-    const jo = await t.written(() => disc(t.page, "Jo Park").click());
-    assert.equal(jo.status, "late");
-    await t.page.locator(".badge", { hasText: "Late" }).waitFor();
-    // More: No-show, then Clear.
-    await t.page.getByRole("button", { name: "More for Sam Ortiz" }).click();
-    const noShow = await t.written(() =>
-      t.page.getByRole("button", { name: "No-show" }).click(),
-    );
+    // No-show, then Undo.
+    await mode(p, "No-show");
+    const noShow = await t.written(() => disc(t, "Sam Ortiz").click());
     assert.equal(noShow.status, "no_show");
-    const badge = t.page.locator(".badge", { hasText: "No-show" });
-    await badge.waitFor();
-    assert.match(await badge.getAttribute("class"), /badge--neutral/);
-    const undo = await t.written(() =>
-      t.page.getByRole("button", { name: "Undo" }).click(),
-    );
+    const undo = await t.written(() => button(p, "Undo").click());
     assert.equal(undo.status, null);
     assert.equal(undo.expectedVersion, 0);
     await shot(t, "rollcall-marked");
     // Filters keep Not marked to those who are not marked.
-    await t.page.getByRole("button", { name: /^Not marked/ }).click();
-    assert.equal(
-      await t.page
-        .locator(".player-row")
-        .filter({ hasText: "Kim Lee" })
-        .count(),
-      0,
-    );
-    await t.page.getByRole("button", { name: /^All 6/ }).click();
+    await h.openList(t);
+    await p.getByRole("button", { name: /^Not marked/ }).click();
+    assert.equal(await line(p, "Kim Lee").count(), 0);
+    await p.getByRole("button", { name: /^All 6/ }).click();
+    await h.closeList(t);
     // An Out player who shows up is asked first.
-    await t.page.locator("summary", { hasText: "Out" }).click();
-    await disc(t.page, "Max Hill").click();
-    const anyway = t.page.getByRole("dialog", { name: "Here anyway?" });
+    const comes = async () =>
+      (await h.findPlayer(t, "Max Hill"))
+        .getByRole("button", { name: "Here", exact: true })
+        .click();
+    await comes();
+    const anyway = p.getByRole("dialog", { name: "Here anyway?" });
     await anyway.waitFor();
     await shot(t, "rollcall-anyway");
     await anyway.getByRole("button", { name: "Cancel" }).click();
     await anyway.waitFor({ state: "detached" });
     const max = await t.written(async () => {
-      await disc(t.page, "Max Hill").click();
-      await t.page
-        .getByRole("dialog", { name: "Here anyway?" })
-        .getByRole("button", { name: "Mark here" })
-        .click();
+      await comes();
+      await anyway.getByRole("button", { name: "Mark here" }).click();
     });
     assert.equal(max.personId, "p7");
     assert.equal(max.status, "here");
-    await t.page.getByRole("button", { name: "Options" }).click();
-    await t.page
-      .getByRole("button", { name: "All showed", exact: true })
-      .click();
+    await h.openList(t);
+    await button(p, "All showed").click();
     const all = await t.written(() =>
-      t.page
+      p
         .getByRole("dialog", { name: "All showed" })
         .getByRole("button", { name: "All showed" })
         .click(),
     );
     assert.equal(all.action, "attendance-all-showed");
-    await t.page.getByText("Confirmed by Vlad").waitFor();
+    await h.closeList(t);
+    await p.getByText(/^Confirmed by Vlad/).waitFor();
     await noOverflow(t, "rollcall");
     await shot(t, "rollcall-confirmed");
     await t.context.close();
   }
 
-  // A long name and a new badge never resize the row.
+  // A long name and a new mark never resize a sweater.
   {
     const long = "Bartholomew Montgomery-Featherstonehaugh";
     const t = await open(size, (s) => {
@@ -199,94 +162,86 @@ export async function run(h, size) {
         }),
       ];
     });
-    await t.page.goto(url("/g1"));
-    const sam = disc(t.page, long);
+    await t.page.goto(roll);
+    const sam = disc(t, long);
     await sam.waitFor();
-    const row = t.page.locator(".player-row", { hasText: long });
-    const box = await row.boundingBox();
-    for (const status of ["here", "late", "no_show", "excused", null]) {
+    const box = await h.placed(sam);
+    for (const [chosen, status] of [
+      ["Here", "here"],
+      ["Late", "late"],
+      ["No-show", "no_show"],
+      ["Excused", "excused"],
+      ["Excused", null],
+    ]) {
+      await mode(t.page, chosen);
+      // The mode falls back to Here after a press, so choosing it again replaces.
       const sent = await t.written(() => sam.click());
       assert.equal(sent.status, status);
-      const next = await row.boundingBox();
-      assert.deepEqual(
-        [next.x, next.y, next.width, next.height],
-        [box.x, box.y, box.width, box.height],
-        `the row holds its size at ${status}`,
+      still(
+        await h.placed(sam),
+        box,
+        `the sweater holds its size at ${status ?? "unmarked"}`,
       );
     }
     await noOverflow(t, "rollcall-long-name");
     await t.context.close();
   }
 
-  // After the start the dock offers no-show for those still missing.
+  // After the start the list offers no-show for those still missing.
   {
     const t = await open(
       size,
       (s) => (s.games = [game("g1", { startsAt: now - 600 })]),
     );
-    await t.page.goto(url("/g1"));
-    await t.page.getByRole("button", { name: /Mark 6 no-shows/ }).click();
+    await t.page.goto(roll);
+    await h.openList(t);
+    await button(t.page, "Mark 6 no-shows").click();
     await shot(t, "rollcall-noshow-confirm");
     const sent = await t.written(() =>
-      t.page.getByRole("button", { name: "Confirm no-show" }).click(),
+      button(t.page, "Confirm no-show").click(),
     );
     assert.equal(sent.status, "no_show");
-    await t.page.getByText("Confirmed by Vlad").waitFor();
+    await h.closeList(t);
+    await t.page.getByText(/^Confirmed by Vlad/).waitFor();
     await t.context.close();
   }
 
   // Offline, then back online: the marks are saved in order.
   {
     const t = await open(size);
-    await t.page.goto(url("/g1"));
-    await disc(t.page, "Kim Lee").waitFor();
+    await t.page.goto(roll);
+    await disc(t, "Kim Lee").waitFor();
     await t.context.setOffline(true);
-    // Rapid taps on one row are one change carrying the latest value.
-    for (let i = 0; i < 3; i++) await disc(t.page, "Kim Lee").click();
-    await disc(t.page, "Sam Ortiz").click();
+    // Rapid taps on one sweater are one change carrying the latest value.
+    for (let i = 0; i < 3; i++) await disc(t, "Kim Lee").click();
+    await disc(t, "Sam Ortiz").click();
     await t.page.getByText("Offline · 2 not saved").waitFor();
-    // A mark that is not saved yet is drawn differently from a saved one.
-    assert.equal(await t.page.locator(".player-row.is-queued").count(), 2);
-    // Not by colour alone: the words "To send" and a dashed ring.
-    assert.equal(
-      await t.page
-        .locator(".player-row .badge", { hasText: "To send" })
-        .count(),
-      2,
-    );
-    assert.equal(
-      await t.page
-        .locator(".roll-disc--queued")
-        .first()
-        .evaluate((node) => getComputedStyle(node, "::after").borderTopStyle),
-      "dashed",
-    );
-    // The disc itself says the mark is not saved yet.
-    const note = await disc(t.page, "Kim Lee").getAttribute("aria-describedby");
-    assert.equal(
-      (await t.page.locator(`[id="${note}"]`).textContent()).trim(),
-      "To send",
-    );
-    assert.match(
-      await disc(t.page, "Kim Lee").getAttribute("aria-label"),
-      /Kim Lee: no-show\. Mark excused$/,
-    );
+    // A mark that is not saved yet says so, in words.
+    await t.page.getByText("2 to send").waitFor();
+    await h.openList(t);
+    for (const name of ["Kim Lee", "Sam Ortiz"])
+      await line(t.page, name)
+        .getByText(/To send/)
+        .waitFor();
+    await h.closeList(t);
     await shot(t, "rollcall-offline");
     const before = t.writes.length;
     await t.context.setOffline(false);
     await t.page.getByText("2 changes saved.").waitFor();
     await assertToastClear(t.page, `offline ${size[0]}`);
+    // A press on it puts it away.
+    await t.page.getByText("2 changes saved.").click();
+    await t.page.locator(".toast").waitFor({ state: "detached" });
     const seen = t.writes.slice(before);
     assert.deepEqual(
       seen.map((p) => [p.personId, p.status]),
       [
-        ["p1", "no_show"],
+        ["p1", "here"],
         ["p2", "here"],
       ],
     );
     assert.equal(new Set(seen.map((p) => p.opId)).size, 2);
-    await t.page.getByText("Offline").waitFor({ state: "detached" });
-    assert.equal(await t.page.locator(".player-row.is-queued").count(), 0);
+    await t.page.getByText("2 to send").waitFor({ state: "detached" });
     await t.context.close();
   }
 
@@ -304,15 +259,15 @@ export async function run(h, size) {
           });
       };
     });
-    await t.page.goto(url("/g1"));
+    await t.page.goto(roll);
     // The sender only sends a mark once it is stored.
-    await t.written(() => disc(t.page, "Kim Lee").click());
-    await t.page.getByText("Saving…").waitFor();
+    await t.written(() => disc(t, "Kim Lee").click());
+    await t.page.getByText("1 to send").waitFor();
     await t.page.reload();
-    await t.page.getByText("Saving…").waitFor();
+    await t.page.getByText("1 to send").waitFor();
     fail = false;
     await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await t.page.getByText("Saving…").waitFor({ state: "detached" });
+    await t.page.getByText("1 to send").waitFor({ state: "detached" });
     assert.ok(ids.length >= 2);
     assert.equal(new Set(ids).size, 1, "a retry keeps its opId");
     await t.context.close();
@@ -327,58 +282,44 @@ export async function run(h, size) {
           json: { error: "Not allowed.", code: "not-captain" },
         });
     });
-    await t.page.goto(url("/g1"));
-    await t.page.locator(".game-hero .crest").first().waitFor();
-    await disc(t.page, "Kim Lee").click();
-    await t.page
-      .locator(".player-row", { hasText: "Kim Lee" })
-      .locator(".badge", { hasText: "Couldn’t save" })
-      .waitFor();
+    await t.page.goto(roll);
+    await disc(t, "Kim Lee").click();
+    await (await h.openList(t)).getByText(/Couldn’t save/).waitFor();
+    await h.closeList(t);
     await shot(t, "rollcall-held");
     await t.page.getByRole("button", { name: "Discard" }).click();
     await t.page.getByRole("button", { name: "Discard all" }).waitFor();
     await shot(t, "rollcall-held-discard");
     await t.page.getByRole("button", { name: "Discard all" }).click();
-    await t.page.locator(".player-row.is-exception").waitFor({
-      state: "detached",
-    });
+    await t.page.getByText("1 to send").waitFor({ state: "detached" });
+    await t.page
+      .getByRole("button", { name: "Discard all" })
+      .waitFor({ state: "detached" });
     await noOverflow(t, `held ${size[0]}`);
     await t.context.close();
   }
 
-  // A conflict shows Keep and Replace.
+  // A conflict is one line with both marks: keep theirs, or use mine.
+  const meanwhile = (t) => t.page.locator(".rally-roll__meanwhile");
   {
     const t = await open(size, samMarkedKim);
-    await t.page.goto(url("/g1"));
-    await disc(t.page, "Kim Lee").click();
-    await t.page.locator(".conflict-line").waitFor();
-    await t.page
-      .locator(".player-row", { hasText: "Kim Lee" })
-      .locator(".badge", { hasText: "Changed" })
-      .waitFor();
-    await t.page.getByRole("button", { name: "Review" }).click();
-    await t.page.getByText("Sam marked late").waitFor();
-    await t.page.getByText("You marked here").waitFor();
+    await t.page.goto(roll);
+    await disc(t, "Kim Lee").click();
+    await meanwhile(t).getByText("Sam: Kim is late.").waitFor();
     await shot(t, "rollcall-conflict");
-    const kept = await t.page.getByRole("button", { name: "Keep" }).count();
-    assert.equal(kept, 1);
-    const replaced = await t.written(() =>
-      t.page.getByRole("button", { name: "Replace" }).click(),
-    );
+    const replaced = await t.written(() => button(t.page, "Use here").click());
     assert.equal(replaced.status, "here");
     assert.equal(replaced.expectedVersion, 4);
-    await t.page.locator(".conflict-line").waitFor({ state: "detached" });
-    await t.page.locator(".gd-dock-line:not(.conflict-line)").waitFor();
+    await meanwhile(t).waitFor({ state: "detached" });
     assert.equal(t.server.attendance.get("p1").status, "here");
     await t.context.close();
   }
   {
     const t = await open(size, samMarkedKim);
-    await t.page.goto(url("/g1"));
-    await disc(t.page, "Kim Lee").click();
-    await t.page.getByRole("button", { name: "Review" }).click();
-    await t.page.getByRole("button", { name: "Keep" }).click();
-    await t.page.locator(".conflict-line").waitFor({ state: "detached" });
+    await t.page.goto(roll);
+    await disc(t, "Kim Lee").click();
+    await button(t.page, "Keep late").click();
+    await meanwhile(t).waitFor({ state: "detached" });
     assert.equal(t.server.attendance.get("p1").status, "late");
     assert.equal(t.server.attendance.get("p1").version, 4);
     await t.context.close();
@@ -387,8 +328,8 @@ export async function run(h, size) {
   // A new token after load: the mark is refused once, then saved.
   {
     const t = await open(size);
-    await t.page.goto(url("/g1"));
-    const kim = disc(t.page, "Kim Lee");
+    await t.page.goto(roll);
+    const kim = disc(t, "Kim Lee");
     await kim.waitFor();
     t.server.csrf = "csrf-2";
     let attempts = 0;
@@ -397,7 +338,7 @@ export async function run(h, size) {
       (p) => p.personId === "p1" && ++attempts === 2,
     );
     await t.page.getByText("#19 Kim Lee · Here").waitFor();
-    await t.page.getByText("Saving…").waitFor({ state: "detached" });
+    await t.page.getByText("1 to send").waitFor({ state: "detached" });
     assert.equal(t.server.refused, 1);
     assert.equal(t.server.attendance.get("p1").status, "here");
     const sent = t.writes.filter((p) => p.personId === "p1");

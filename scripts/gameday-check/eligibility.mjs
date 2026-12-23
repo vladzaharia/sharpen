@@ -105,14 +105,23 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
+    await t.page.getByRole("heading", { name: /Puck drop/ }).waitFor();
     await t.page
-      .locator(".game-hero")
-      .getByText(/^In \d+ min$/)
+      .getByRole("main")
+      .getByText(/need 6 more/i)
       .waitFor();
-    await t.page.locator(".sport-note").getByText("need 6 more").waitFor();
-    const top = await t.page.locator(".gd-roll-filters").boundingBox();
+    // The mark row stands in the pinned foot: what must hold is where it is seen.
+    const seen = async () => {
+      const box = await t.page
+        .getByRole("radiogroup", { name: "Mark as" })
+        .boundingBox();
+      return [box.x, box.y, box.width, box.height].map(Math.round);
+    };
+    const top = await seen();
     // All showed asks first, naming the suspended player, before anyone is marked.
-    await t.page.getByRole("button", { name: "Options" }).click();
+    // Below the desktop width the players are behind Details.
+    const narrow = t.page.viewportSize().width < 1024;
+    if (narrow) await t.page.getByRole("button", { name: "Details" }).click();
     await t.page.getByRole("button", { name: "All showed" }).click();
     await t.page
       .getByRole("dialog", { name: "All showed" })
@@ -124,8 +133,9 @@ export async function run(h, size) {
     await all.getByText(/game 1 of 2/i).waitFor();
     await shot(t, "elig-roll-all-showed");
     await all.getByRole("button", { name: "Cancel" }).click();
-    await t.page.getByRole("button", { name: "Close" }).first().click();
-    await t.page.getByRole("button", { name: /Sam Ortiz.*Mark here/ }).click();
+    if (narrow)
+      await t.page.getByRole("button", { name: "Close" }).first().click();
+    await t.page.getByRole("button", { name: /^Sam, 7, not marked/ }).click();
     const dialog = t.page.getByRole("dialog", {
       name: "Sam Ortiz is suspended",
     });
@@ -138,14 +148,10 @@ export async function run(h, size) {
     assert.equal(mark.status, "here");
     // A suspended player marked here does not count toward the start.
     await t.page
-      .locator(".game-hero")
-      .getByText(/^In \d+ min$/)
+      .getByRole("main")
+      .getByText(/need 6 more/i)
       .waitFor();
-    await t.page.locator(".sport-note").getByText("need 6 more").waitFor();
-    assert.deepEqual(
-      await t.page.locator(".gd-roll-filters").boundingBox(),
-      top,
-    );
+    assert.deepEqual(await seen(), top);
     await noOverflow(t, "elig-roll");
     await shot(t, "elig-roll");
     await t.context.close();

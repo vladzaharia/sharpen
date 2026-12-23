@@ -493,12 +493,35 @@ describe("Answered for you", () => {
   const send = (g: string, p: { id: string }) =>
     inServer((core) => queueAnsweredFor(core, g, p.id, "in", by, AFTER));
 
+  it("keeps one waiting message however often the answer changes, and sends a few a day", async () => {
+    await seed();
+    const g = await game(GAME);
+    for (let n = 0; n < 6; n++) expect(await send(g, pa)).toBe(true);
+    expect(await notices()).toHaveLength(1);
+    // A correction is a new notice: the one a send may be holding takes neither its row nor its nonce.
+    const [before] = await notices();
+    await send(g, pa);
+    const after = await notices();
+    expect(after).toHaveLength(1);
+    expect(after[0]).not.toBe(before);
+    const sent = () =>
+      inServer((_, sql) => sql.exec("DELETE FROM notices").rowsWritten);
+    const results: boolean[] = [];
+    for (let n = 0; n < 4; n++) {
+      await sent();
+      results.push(await send(g, pa));
+    }
+    expect(results).toEqual([true, true, false, false]);
+  });
+
   it("goes to a player on level All or Game day, never to a blocked one or one on Essentials", async () => {
     await seed();
     const g = await game(GAME);
     expect(await send(g, pa)).toBe(true);
     expect(await notices()).toEqual([
-      `game:${g}:answered:${AFTER}:${pa.discord}`,
+      expect.stringMatching(
+        new RegExp(`^game:${g}:answered:[^:]+:${pa.discord}$`),
+      ),
     ]);
     await level(pb.id, "gameday");
     expect(await send(g, pb)).toBe(true);
@@ -1200,7 +1223,7 @@ describe("a season that has not started", () => {
       ),
     ).toBe(false);
     expect(await notices()).toEqual([]);
-    const queued = `game:${id}:answered:${AFTER}:${pa.discord}`;
+    const queued = `game:${id}:answered:${pa.discord}`;
     expect(
       await inServer((core) => noticeReady(core, queued, AFTER * 1000)),
     ).toBe("drop");

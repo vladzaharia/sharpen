@@ -251,7 +251,7 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
   const id = "00000000-0000-4000-8000-000000000101";
   await db((sql) => {
     sql.exec(
-      "INSERT INTO player_kinds VALUES('p0',?,'goalie','self','test',1)",
+      "INSERT INTO player_kinds VALUES('p0',?,'goalie','ca','test',1)",
       team,
     );
     sql.exec(
@@ -304,7 +304,7 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
 it("offers a goalie clip on a particular listing to the goalie and C/As only", async () => {
   await db((sql) =>
     sql.exec(
-      "INSERT INTO player_kinds VALUES('p0',?,'goalie','self','test',1)",
+      "INSERT INTO player_kinds VALUES('p0',?,'goalie','ca','test',1)",
       team,
     ),
   );
@@ -628,7 +628,7 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   await configure(false);
   await db((sql) => {
     sql.exec(
-      "INSERT INTO player_kinds VALUES('p0',?,'goalie','self','test',1)",
+      "INSERT INTO player_kinds VALUES('p0',?,'goalie','ca','test',1)",
       team,
     );
     sql.exec(

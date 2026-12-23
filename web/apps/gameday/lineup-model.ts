@@ -210,7 +210,13 @@ export function conflictWords(conflict: Conflict, game: Game) {
           .map((item) => `${name(item.personId)} to ${slotTitle(item.slot)}`)
           .join(", ")}`
       : `${by} changed the lineup`;
-    return { title: "Lineup", theirs, mine, keep: "Discard", replace: "Retry" };
+    return {
+      title: "Lineup",
+      theirs,
+      mine,
+      keep: "Discard",
+      replace: "Try again",
+    };
   }
   return {
     title: name(conflict.personId),

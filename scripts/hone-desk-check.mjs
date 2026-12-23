@@ -146,7 +146,7 @@ async function depth(ctx, desk) {
       calls,
       "Opening a saved report must not request film",
     );
-    await button(report, "Back").click();
+    await button(report.page(), "Back").click();
     await video.getByText("Video analysis is unavailable.").waitFor();
     return;
   }
@@ -198,9 +198,9 @@ async function openDesk(ctx, desk) {
     .getByText(/retrievals with a second forechecker in view/)
     .waitFor();
   await noPrices(page);
-  await button(scouting, "Back").click();
+  await button(scouting.page(), "Back").click();
   await scouting.getByRole("heading", { name: "Scouting" }).waitFor();
-  await button(scouting, "Back").click();
+  await button(scouting.page(), "Back").click();
   assert.equal(desk.reads, 0, "Saved reports are read-only");
   await button(page, "Manage film").click();
   const video = page.locator(".hone-video");
@@ -736,7 +736,7 @@ export async function checkDesk(ctx) {
     await session(ctx, desk);
     await own(ctx, desk);
     await scout(ctx, desk);
-    await button(page.locator(".hone-video"), "Back").click();
+    await button(page, "Back").click();
     await button(page, "Manage film").waitFor();
   } finally {
     await desk.close();

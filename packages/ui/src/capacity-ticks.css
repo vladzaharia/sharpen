@@ -1,0 +1,48 @@
+@layer components {
+  .nr-capacity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small, var(--text-sm));
+  }
+  .nr-capacity b {
+    color: var(--ink);
+    font-weight: 800;
+  }
+  .nr-capacity__ticks {
+    display: flex;
+    flex-basis: 100%;
+    gap: clamp(1px, 0.7%, 3px);
+    block-size: 16px;
+    margin-inline: 3px;
+    transform: skewX(var(--slant, -9deg));
+  }
+  .nr-capacity__ticks i {
+    flex: 1 1 0;
+    min-inline-size: 1px;
+    block-size: 100%;
+    background: var(--off, var(--steel));
+    transition-property: none;
+  }
+  .nr-capacity__ticks i.on {
+    background: var(--on, var(--accent));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nr-capacity__ticks i {
+      transition: background-color var(--motion-count) var(--motion-ease);
+    }
+  }
+  @media (forced-colors: active) {
+    .nr-capacity__ticks i {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .nr-capacity__ticks i.on {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}

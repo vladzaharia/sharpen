@@ -9,7 +9,6 @@ import {
 } from "../player-checks/fixture.mjs";
 import {
   button,
-  checkCounts,
   checkCue,
   chooseTour,
   coach,
@@ -213,8 +212,8 @@ export async function rally({
       name,
     );
   };
-  const cue = async (name, position) => {
-    await checkCue(page, name, position);
+  const cue = async (name, position, at) => {
+    await checkCue(page, name, position, at);
     await shot(name);
   };
   const next = () => button(coach(page), "Next").click();
@@ -226,20 +225,45 @@ export async function rally({
     await saved;
     await coach(page).waitFor({ state: "detached" });
   };
-  const filters = () =>
-    checkCounts(page, ".gd-roll-filters .button", [
-      "All",
-      "Not marked",
-      "Here",
-      "Late",
-    ]);
+  // Below the desktop the list and its filters stand behind "Details".
+  const filters = async () => {
+    const details = button(page, "Details");
+    const behind = await details.isVisible();
+    if (behind) await details.click();
+    const chips = page.locator('[data-tour="gd-roll-filter"] button');
+    await chips.first().waitFor();
+    const rows = await chips.evaluateAll(async (nodes) => {
+      await document.fonts.ready;
+      return nodes.map((chip) =>
+        chip.scrollWidth > chip.clientWidth + 1 ||
+        chip.getBoundingClientRect().height > 56
+          ? `Overflow: ${chip.textContent}`
+          : chip.textContent.trim().replace(/\d+$/, "#"),
+      );
+    });
+    assert.deepEqual(
+      rows,
+      ["All #", "Not marked #", "Here #", "Late #", "No-show #", "Excused #"],
+      `filters at ${page.viewportSize().width}px`,
+    );
+    return behind;
+  };
+  const closeDetails = async () => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "Players" }).waitFor({
+      state: "detached",
+    });
+  };
   try {
     if (filtersOnly) {
       state.available = [];
       server.current = game("g1");
       await show("roll");
+      await target(page, "gd-roll-total").waitFor();
       await filters();
-      await page.locator(".gd-roll-filters").scrollIntoViewIfNeeded();
+      await page
+        .locator('[data-tour="gd-roll-filter"]')
+        .scrollIntoViewIfNeeded();
       await shot("filters");
       assert.deepEqual(errors, []);
       assert.deepEqual(server.writes, []);
@@ -257,7 +281,10 @@ export async function rally({
     await cue("gd-no-reply", "3 of 3");
     await done();
     assert.equal(state.progress.rallyReplies.status, "done");
-    assert.equal(await target(page, "gd-no-reply").textContent(), "Nudge 2");
+    assert.equal(
+      await target(page, "gd-no-reply").textContent(),
+      "Nudge all 2 players",
+    );
 
     server.current = draft();
     await show("lineup");
@@ -307,46 +334,37 @@ export async function rally({
           response.request().method() === "GET",
       );
       await show(tab);
-      await target(page, "gd-roll-total").waitFor();
+      // Home names the game; the roll call and its total are a step further in.
+      await target(page, tab ? "gd-roll-total" : "gd-game-time").waitFor();
       await progress;
-      if (tab) await filters();
+      if (tab && (await filters())) await closeDetails();
       assert.equal(await offer(page).count(), 0);
       const picker = await chooseTour(page);
       await button(picker, "Mark arrivals").click();
       await cue("gd-roll-total", "1 of 3");
       if (tab) await shot("roll-tab");
       await next();
-      await cue("gd-roll-filter", "2 of 3");
-      await uncovered("gd-roll-filter");
+      const filter = (await target(page, "gd-roll-filter").isVisible())
+        ? "gd-roll-filter"
+        : "gd-roll-left";
+      await cue("gd-roll-filter", "2 of 3", filter);
+      await uncovered(filter);
       await next();
       await cue("gd-roll-status", "3 of 3");
       await uncovered("gd-roll-status");
-      const clearance = await target(page, "gd-roll-status").evaluate((el) => {
-        const name = el.closest(".roll-row").querySelector(".roll-name");
-        const ring = document.querySelector(".tour-spot");
-        return (
-          name.getBoundingClientRect().left -
-          ring.getBoundingClientRect().right -
-          Number.parseFloat(getComputedStyle(ring).outlineWidth)
-        );
-      });
-      assert.ok(
-        clearance >= 4,
-        "The jersey highlight crowds the player’s name.",
-      );
       if (tab) await shot("mark-tab");
+      // The next player to mark is named on the board, with the mark it takes.
+      await button(page, "Sam, 7, not marked").waitFor();
       assert.equal(
-        await target(page, "gd-roll-status").getAttribute("aria-label"),
-        "#7 Sam Ortiz: not marked. Mark here",
+        await target(page, "gd-roll-status").textContent(),
+        "HereLateNo-showExcused",
       );
       await done();
       await uncovered("gd-roll-status");
+      // The tour points at the filters or the way to them and presses neither.
+      assert.equal(new URL(page.url()).searchParams.get("attendance"), null);
       assert.equal(
-        await target(page, "gd-roll-filter").getAttribute("aria-pressed"),
-        "false",
-      );
-      assert.equal(
-        await target(page, "gd-roll-total").textContent(),
+        (await target(page, "gd-roll-total").textContent()).trim(),
         "1 of 6 here",
       );
     }
@@ -450,30 +468,32 @@ export async function rally({
       await checkCue(page, "gd-game-time", "1 of 2");
       await next();
       await checkCue(page, "gd-reply-counts", "2 of 2");
-      assert.equal(await target(page, "gd-reply-counts").textContent(), "1 in");
+      assert.match(
+        await target(page, "gd-reply-counts").textContent(),
+        /^Players in\s*1 of 6\s*$/,
+      );
       await shot("next-game");
       await page.keyboard.press("Escape");
       await coach(page).waitFor({ state: "detached" });
 
       if (width === 320 && scale === 200) {
-        // The off-day board keeps every destination on two rows below the tour.
+        // The bar keeps each of its places, and the way to the rest, within reach.
         for (const size of [
           { width, height },
           { width: 360, height: 320 },
         ]) {
           await page.setViewportSize(size);
           await page.evaluate(() => document.fonts.ready);
-          const links = await page
-            .locator(".app-nav > a")
-            .evaluateAll((nodes) =>
-              nodes.map((a) => {
+          const bar = page.getByRole("navigation", { name: "Places" });
+          await bar.getByRole("button", { name: "Everything" }).waitFor();
+          const places = await bar.evaluate((nav) =>
+            [...nav.querySelectorAll("a, button")]
+              .filter((a) => a.checkVisibility())
+              .map((a) => {
                 const rect = a.getBoundingClientRect();
-                const label = a.querySelector("span").getBoundingClientRect();
                 return {
-                  text: a.querySelector("span").textContent.split(",")[0],
-                  top: rect.top,
-                  left: label.left,
-                  right: label.right,
+                  left: rect.left,
+                  right: rect.right,
                   reachable: a.contains(
                     document.elementFromPoint(
                       rect.x + rect.width / 2,
@@ -482,17 +502,12 @@ export async function rally({
                   ),
                 };
               }),
-            );
-          assert.deepEqual(
-            links.map((link) => link.text),
-            ["Game day", "Calendar", "Players", "Hone", "Subs", "Settings"],
           );
-          assert.equal(new Set(links.map((link) => link.top)).size, 2);
-          for (const [i, link] of links.entries()) {
-            assert.ok(link.reachable);
-            const previous = links[i - 1];
-            if (previous?.top === link.top)
-              assert.ok(link.left - previous.right >= 8);
+          assert.ok(places.length >= 3);
+          for (const [i, place] of places.entries()) {
+            assert.ok(place.reachable);
+            assert.ok(place.left >= 0 && place.right <= size.width);
+            if (i) assert.ok(place.left >= places[i - 1].right - 0.5);
           }
         }
         await page.setViewportSize({ width, height });

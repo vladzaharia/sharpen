@@ -1,9 +1,10 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { openAccount } from "./account-controls.mjs";
+import { closeAccount, openAccount } from "./account-controls.mjs";
+import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { setGoalie, visitHone } from "./hone-menu.mjs";
+import { openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
 import { person, playerUrl } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -35,12 +36,11 @@ export function checkGoalie(capture) {
       await capture(t, "start-skater");
       const reads = traffic.reads;
       await setGoalie(page, true);
-      assert.equal(traffic.reads, reads, "Settings doesn't fetch film");
+      assert.equal(traffic.reads, reads, "Saving it doesn't fetch film");
       await capture(t, "goalie-setting");
       await page.reload();
-      await page
-        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
-        .waitFor();
+      assert.ok(await (await openGoalie(page)).isChecked());
+      await closeAccount(page);
       await visitHone(page, "Overview");
       await skill.filter({ hasText: "Finding center" }).waitFor();
       assert.equal(await add.count(), 0);
@@ -71,9 +71,10 @@ export function checkGoalie(capture) {
         0,
       );
       assert.equal(
-        await page.locator(".player-board__drill b").textContent(),
+        await page.locator(".stride-next__drill .sr-only").textContent(),
         title,
       );
+      await assertTouchLink(page.locator(".stride-next__drill"));
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
@@ -99,18 +100,13 @@ export function checkGoalie(capture) {
       await capture(t, "goalie-account");
       await goalies.press("Space");
       await goalies
-        .and(page.locator('input:checked:not([aria-busy="true"])'))
+        .and(page.locator('[aria-checked="true"]:not([aria-busy="true"])'))
         .waitFor();
       assert.equal(page.url(), here);
       await page.keyboard.press("Escape");
       await quick.waitFor({ state: "hidden" });
-      await page
-        .locator(".app-nav")
-        .getByRole("link", { name: "Settings" })
-        .click();
-      await page
-        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
-        .waitFor();
+      assert.ok(await (await openGoalie(page)).isChecked());
+      await closeAccount(page);
       await visitHone(page, "Overview");
       await skill.filter({ hasText: choice }).waitFor();
       assert.deepEqual(
@@ -178,9 +174,7 @@ export function checkGoalie(capture) {
     await page
       .locator('.hone-video [type="file"]')
       .setInputFiles(
-        fileURLToPath(
-          new URL("../public/sharpen-ui-media/breakout.mp4", import.meta.url),
-        ),
+        fileURLToPath(new URL("./fixtures/breakout.mp4", import.meta.url)),
       );
     const offset = page.getByRole("spinbutton", {
       name: /Seconds from scheduled start/,

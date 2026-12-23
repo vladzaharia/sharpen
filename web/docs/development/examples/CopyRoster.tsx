@@ -1,4 +1,4 @@
-import { Button, CodeBlock, CopyButton, InlineCode } from "@sharpen/ui";
+import { Button, CopyButton, InlineCode } from "@sharpen/ui";
 import { useRef } from "react";
 
 const roster = [
@@ -16,19 +16,17 @@ export default function CopyRoster() {
   }
 
   return (
-    <CodeBlock
-      ref={code}
-      caption={<InlineCode>line-one.csv</InlineCode>}
-      actions={
-        <div className="actions">
-          <Button variant="quiet" onClick={select}>
-            Select code
-          </Button>
-          <CopyButton text={roster}>Copy CSV</CopyButton>
-        </div>
-      }
-    >
-      {roster}
-    </CodeBlock>
+    <div className="stack">
+      <InlineCode>line-one.csv</InlineCode>
+      <p>
+        <InlineCode ref={code}>{roster}</InlineCode>
+      </p>
+      <div className="actions">
+        <Button variant="quiet" onClick={select}>
+          Select code
+        </Button>
+        <CopyButton text={roster}>Copy CSV</CopyButton>
+      </div>
+    </div>
   );
 }

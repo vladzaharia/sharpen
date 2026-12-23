@@ -581,6 +581,33 @@ describe("claims", () => {
       expect(links(sql)).toEqual(["pa=900001"]);
     }));
 
+  it("needs the role of every team that rosters the player to link at once", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      rostered(sql, KRAKEN_RED, "900001", "Jane Doe", "17");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      refreshPlayerSuggestions(sql);
+      expect(
+        claimPlayer(
+          sql,
+          "pa",
+          target("900001"),
+          { id: userId, roles: [BLUE_ROLE] },
+          1,
+        ),
+      ).toBe("claimed");
+      expect(links(sql)).toEqual([]);
+      expect(
+        claimPlayer(
+          sql,
+          "pa",
+          target("900001"),
+          { id: userId, roles: [BLUE_ROLE, RED_ROLE] },
+          1,
+        ),
+      ).toBe("linked");
+    }));
+
   it("leaves a claim on a player two people may match to a manager", () =>
     inServer((sql) => {
       rostered(sql, KRAKEN_RED, "900011", "Mika Rowan", "22");

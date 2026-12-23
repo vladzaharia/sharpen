@@ -7,6 +7,7 @@ import {
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
+import { LIVE_POLL_MS } from "../../poll";
 import { clockForRead } from "../../session-clock";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
@@ -93,10 +94,16 @@ export const subsKey = (guild: string, team: string, game: string | null) => [
 ];
 
 /** The team's sub list and who may be added; with a game, also who could be asked and the asks. Refreshed while open. */
-export function useSubsRead(guild: string, team: string, game: string | null) {
+export function useSubsRead(
+  guild: string,
+  team: string,
+  game: string | null,
+  enabled = true,
+) {
   const online = useOnline();
   return useQuery({
     queryKey: subsKey(guild, team, game),
+    enabled,
     queryFn: (query) =>
       get<SubsRead>("/api/gameday/bench/subs", {
         guild,
@@ -105,7 +112,7 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
       }).then(clockForRead(query)),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-    refetchInterval: online ? 10_000 : false,
+    refetchInterval: online ? LIVE_POLL_MS : false,
     retry: retryRead,
   });
 }
@@ -139,7 +146,7 @@ export function useSubQueue(session: QueueSession) {
   const refresh = useCallback(() => refreshTeam(team), [team, refreshTeam]);
   const state = useOfflineQueue<Answer>(
     "gameday-subs",
-    `${guild}:${viewer?.personId ?? `discord:${viewer?.discordId}`}`,
+    `${guild}:discord:${viewer?.discordId}`,
     (payload, requestId, signal) =>
       session.post<Answer>(
         "/api/gameday/bench/subs",
@@ -148,6 +155,14 @@ export function useSubQueue(session: QueueSession) {
       ),
     {
       classify: classifyGameday,
+      // Changes stored under the person's id join the queue named by their sign-in.
+      beforeReplay: async (store) => {
+        if (viewer?.personId)
+          await store.move(
+            `sharpen-queue:gameday-subs:${guild}:${viewer.personId}`,
+            `sharpen-queue:gameday-subs:${guild}:discord:${viewer.discordId}`,
+          );
+      },
       onResult: async (op, result) => {
         const owner = origin(op);
         const view = result.conflict?.current ?? (result.current as ListView);

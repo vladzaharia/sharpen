@@ -100,17 +100,26 @@ export function parseSkates(raw: string | null | undefined): SkateLog | null {
   }
 }
 
-export function pairSummaries(log: SkateLog): SkatePairSummary[] {
+export function pairSummaries(
+  log: SkateLog,
+  history: Source["history"] = [],
+): SkatePairSummary[] {
+  // With one pair, a sharpening at the shop starts the count before it is linked.
+  const shop =
+    log.pairs.length === 1
+      ? history.find((row) => row.outcome === "sharpened")
+      : undefined;
   return log.pairs.map(({ id, name, interval }) => {
     const entries = log.entries.filter((row) => row.pairId === id);
     let cut: SkateEntry | undefined;
     for (const row of entries)
       if (row.kind === "cut" && (!cut || row.at > cut.at)) cut = row;
     const count = entries.filter(
-      (row) => row.kind !== "cut" && row.at > (cut?.at ?? 0),
+      (row) => row.kind !== "cut" && row.at > (cut?.at ?? shop?.at ?? 0),
     ).length;
     // Stable across reloads, renames and extra outings in the same sharpening cycle.
-    const dueKey = cut ? `${id}.${cut.id}` : id;
+    const since = cut?.id ?? shop?.sessionId;
+    const dueKey = since ? `${id}.${since}` : id;
     return {
       id,
       name,
@@ -125,10 +134,14 @@ export function pairSummaries(log: SkateLog): SkatePairSummary[] {
 export function skatePairs(
   guildId: string,
   discordId: string,
+  source?: Source,
 ): SkatePairSummary[] {
   if (!guildId || !discordId) return [];
   const log = parseSkates(skateSnapshot(skateStorageKey(guildId, discordId)));
-  return log ? pairSummaries(log) : [];
+  if (!log) return [];
+  return source
+    ? pairSummaries(reconcileCuts(log, source), source.history)
+    : pairSummaries(log);
 }
 
 export function subscribeSkates(refresh: () => void) {

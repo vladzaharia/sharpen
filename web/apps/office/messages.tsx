@@ -1,0 +1,534 @@
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { MessageSquare, Minus, Plus } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Segmented, Switch } from "../../../packages/ui/src";
+import { Slab } from "../../../packages/ui/src/slab";
+import {
+  DEFENSE_PAIRS,
+  FORWARD_LINES,
+  MESSAGE_CHOICE,
+  OPEN_IN_DISCORD,
+  SKATER_LINES,
+} from "../../../src/copy";
+import type { GameSettings } from "../../../src/team/settings";
+import { ApiError, get, settingsQuery, workspaceKey } from "../../client";
+import type { PageData } from "../../settings/data";
+import { Place } from "../../shell/place";
+import { Styles } from "../../shell/styles";
+import { dayLabel, plural, stamp } from "../../team/format";
+import { patchOf, toValues, type Values } from "../../team/messages";
+import { Button, ConfirmDialog, Notice, toast } from "../../ui";
+import { useWrite } from "../../use-write";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { GoesOut, Lanes } from "./message-lanes";
+import css from "./messages.css?url";
+import type { TeamData } from "./team-data";
+import { TeamLogo } from "./team-logo";
+import { useTeams } from "./teams-data";
+
+type Flags = { lineupEnabled?: boolean; matchPositions?: boolean };
+type Key = keyof Values;
+
+const span = (minutes: number) =>
+  minutes % 1440 === 0
+    ? plural(minutes / 1440, "day")
+    : minutes % 60 === 0
+      ? plural(minutes / 60, "hour")
+      : plural(minutes, "minute");
+
+const GAMEDAY: Record<string, string> = {
+  noon: "Noon",
+  "3h": "3 hours",
+  off: "Off",
+};
+
+/** The word on a choice, and in a line about another team. */
+function word(key: Key, value: string) {
+  if (key === "open_days") return plural(Number(value), "day");
+  if (key === "nudge") return value === "off" ? "Off" : span(Number(value));
+  if (key === "gameday") return GAMEDAY[value] ?? value;
+  if (key === "roster")
+    return value === "hand" ? "Captain" : span(Number(value));
+  if (key === "ping_role") return value === "yes" ? "On" : "Off";
+  return value;
+}
+
+/** The offered values, with the saved one kept when it is none of them. */
+function offered(key: Key, values: string[], current: string) {
+  const all = values.includes(current) ? values : [...values, current];
+  if (all !== values) all.sort((a, b) => Number(a) - Number(b));
+  return all.reverse().map((value) => ({ value, label: word(key, value) }));
+}
+
+function choices(settings: GameSettings, flags: Required<Flags>) {
+  const now = toValues(settings);
+  const nudges = offered(
+    "nudge",
+    ["1440", "2880", "4320"],
+    now.nudge === "off" ? "2880" : now.nudge,
+  );
+  const rows: {
+    key: Key;
+    label: string;
+    options: { value: string; label: string }[];
+  }[] = [
+    {
+      key: "open_days",
+      label: MESSAGE_CHOICE.openDays,
+      options: offered("open_days", ["3", "5", "6", "7"], now.open_days),
+    },
+    {
+      key: "nudge",
+      label: MESSAGE_CHOICE.nudge,
+      options: [...nudges, { value: "off", label: "Off" }],
+    },
+    {
+      key: "gameday",
+      label: MESSAGE_CHOICE.gameday,
+      options: ["noon", "3h", "off"].map((value) => ({
+        value,
+        label: word("gameday", value),
+      })),
+    },
+  ];
+  if (!flags.lineupEnabled) return { posts: rows, lineup: [] as typeof rows };
+  const hand = { value: "hand", label: word("roster", "hand") };
+  rows.push({
+    key: "roster",
+    label: MESSAGE_CHOICE.lineup,
+    options: [
+      ...offered(
+        "roster",
+        ["60", "120", "180", "1440"],
+        now.roster === "hand" ? "60" : now.roster,
+      ),
+      hand,
+    ],
+  });
+  const count = (key: Key, label: string, values: string[]) => ({
+    key,
+    label,
+    options: values.map((value) => ({ value, label: value })),
+  });
+  const lineup = [
+    count("max_lines", flags.matchPositions ? FORWARD_LINES : SKATER_LINES, [
+      "1",
+      "2",
+      "3",
+      "4",
+    ]),
+  ];
+  if (flags.matchPositions)
+    lineup.push(count("max_pairs", DEFENSE_PAIRS, ["2", "3"]));
+  return { posts: rows, lineup };
+}
+
+type Save = (patch: Record<string, unknown>) => Promise<unknown>;
+
+/** The choices of one team or of the server. Each saves as it is made. */
+function Choices({
+  settings,
+  flags,
+  editable,
+  note,
+  save,
+}: {
+  settings: GameSettings;
+  flags?: Flags;
+  editable: boolean;
+  note: (key: Key) => ReactNode;
+  save: Save;
+}) {
+  const [draft, setDraft] = useState<Values>();
+  const [refusal, setRefusal] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const shown = draft ?? toValues(settings);
+  const all = {
+    lineupEnabled: flags?.lineupEnabled ?? true,
+    matchPositions: flags?.matchPositions ?? true,
+  };
+  const { posts, lineup } = choices(settings, all);
+
+  const put = async (next: Values) => {
+    const patch = patchOf(settings, next);
+    if (!Object.keys(patch).length) {
+      setDraft(undefined);
+      setRefusal(undefined);
+      return;
+    }
+    setDraft(next);
+    setRefusal(undefined);
+    setBusy(true);
+    const before = toValues(settings);
+    const saved = {
+      ...settings,
+      ...patch,
+    } as GameSettings;
+    try {
+      await save(patch);
+      setDraft(undefined);
+      toast("Messages saved.", "success", {
+        undo: () => {
+          void save(patchOf(saved, before)).catch((error: Error) =>
+            toast(error.message, "error"),
+          );
+        },
+      });
+    } catch (error) {
+      setRefusal(error instanceof Error ? error.message : "Unable to save.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pick = (key: Key) => (value: string) =>
+    void put({ ...shown, [key]: value });
+  const row = ({ key, label, options }: (typeof posts)[number]) => (
+    <div className="office-messages__row" key={key}>
+      <Segmented
+        label={label}
+        value={shown[key]}
+        onValueChange={pick(key)}
+        disabled={!editable || busy}
+        options={options}
+      />
+      {note(key)}
+    </div>
+  );
+  const needed = Number(shown.min_dressed);
+  const step = (by: number) => () =>
+    void put({ ...shown, min_dressed: String(needed + by) });
+
+  return (
+    <>
+      {refusal && (
+        <div className="office-messages__refusal">
+          <Notice tone="error">{refusal}</Notice>
+          <div className="actions">
+            <Button disabled={busy} onClick={() => draft && void put(draft)}>
+              Try again
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setDraft(undefined);
+                setRefusal(undefined);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      <section
+        className="office-messages__panel"
+        aria-label={MESSAGE_CHOICE.messagesGroup}
+      >
+        {posts.map(row)}
+        <div className="office-messages__row">
+          <Switch
+            label={MESSAGE_CHOICE.pingRole}
+            checked={shown.ping_role === "yes"}
+            disabled={!editable || busy}
+            onCheckedChange={(on) => pick("ping_role")(on ? "yes" : "no")}
+          />
+          {note("ping_role")}
+        </div>
+      </section>
+      <section className="office-messages__panel">
+        <h2>{all.lineupEnabled ? MESSAGE_CHOICE.lineupGroup : "Attendance"}</h2>
+        {lineup.map(row)}
+        <div className="office-messages__row">
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset cannot lay its legend beside the control. */}
+          <div
+            className="office-messages__step"
+            role="group"
+            aria-label={MESSAGE_CHOICE.minimum}
+          >
+            <span aria-hidden="true">{MESSAGE_CHOICE.minimum}</span>
+            <div>
+              <Button
+                aria-label="One fewer"
+                disabled={!editable || busy || needed <= 1}
+                onClick={step(-1)}
+              >
+                <Minus aria-hidden="true" />
+              </Button>
+              <output>{needed}</output>
+              <Button
+                aria-label="One more"
+                disabled={!editable || busy || needed >= 40}
+                onClick={step(1)}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+          {note("min_dressed")}
+        </div>
+      </section>
+    </>
+  );
+}
+
+const COLUMN: Partial<Record<Key, keyof GameSettings>> = {
+  roster: "roster_publish_minutes",
+};
+const columnOf = (key: Key) => COLUMN[key] ?? (key as keyof GameSettings);
+
+/** One team's messages, with the next game's times. */
+export function TeamMessages({
+  data,
+  editable,
+}: {
+  data: TeamData;
+  editable: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  const write = useWrite(guild, data.csrf, "team");
+  const [resetting, setResetting] = useState(false);
+  const { messages } = data;
+  if (!messages) return null;
+  const { settings, defaults, overrides, next } = messages;
+  const { id: teamId, name } = data.team;
+  const refetch = () =>
+    client.invalidateQueries({
+      queryKey: [...workspaceKey(guild), "team", teamId],
+    });
+  const save: Save = async (patch) => {
+    await write.mutateAsync({ action: "settings-team", teamId, patch });
+    await refetch();
+  };
+  const reset = () =>
+    write.mutate(
+      { action: "settings-team", teamId, useDefaults: true },
+      {
+        onSuccess: async () => {
+          await refetch();
+          setResetting(false);
+          toast("Using defaults.");
+        },
+      },
+    );
+  const note = (key: Key) => {
+    const own = overrides.includes(columnOf(key));
+    const fallback = toValues(defaults)[key];
+    return own && fallback !== toValues(settings)[key] ? (
+      <p className="office-messages__note">Default {word(key, fallback)}</p>
+    ) : null;
+  };
+  return (
+    <div className="office-messages">
+      <Styles href={css} />
+      <Choices
+        key={teamId}
+        settings={settings}
+        flags={data}
+        editable={editable}
+        note={note}
+        save={save}
+      />
+      {next && (
+        <section className="office-messages__panel">
+          <h2>
+            <Link
+              to="/games/$gameId"
+              params={{ gameId: next.id }}
+              search={scopedSearch({}, guild)}
+            >
+              {dayLabel(next.starts_at, data.timeZone)}
+              {next.opponent ? ` vs ${next.opponent}` : ""}
+            </Link>
+          </h2>
+          <ul className="office-messages__times">
+            {next.times.map((time) => (
+              <li key={time.key}>
+                <span>{time.label}</span>
+                <span>
+                  {time.at === null
+                    ? "After the game"
+                    : stamp(time.at, data.timeZone)}
+                </span>
+                {data.guildId && time.channelId && time.messageId && (
+                  <a
+                    className="button"
+                    href={`https://discord.com/channels/${data.guildId}/${time.channelId}/${time.messageId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {OPEN_IN_DISCORD}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {editable && overrides.length > 0 && (
+        <Button
+          className="office-messages__reset"
+          disabled={write.isPending}
+          onClick={() => {
+            write.reset();
+            setResetting(true);
+          }}
+        >
+          Use defaults
+        </Button>
+      )}
+      {editable && resetting && (
+        <ConfirmDialog
+          title={`Use defaults for ${name}?`}
+          confirm="Use defaults"
+          cancel="Keep settings"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setResetting(false)}
+          onConfirm={reset}
+        >
+          Replaces this team’s message and lineup settings.
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+const teamQuery = (guild: string, teamId: string) => ({
+  queryKey: [...workspaceKey(guild), "team", teamId],
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const page = await get<TeamData>("/api/team/team", {
+      guild,
+      values: { id: teamId },
+      signal,
+    });
+    if (page.team.id !== teamId || (page.guildId && page.guildId !== guild))
+      throw new Error("Team unavailable.");
+    return page;
+  },
+});
+
+/** The server's defaults and each team's own messages. */
+export function MessagesPage({
+  data,
+  notice,
+}: {
+  data: PageData & { messageDefaults: GameSettings };
+  notice?: ReactNode;
+}) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  const write = useWrite(guild, data.csrf, "settings");
+  const teams = useTeams().data?.teams ?? [];
+  const pages = useQueries({
+    queries: teams.map((team) => teamQuery(guild, team.id)),
+  });
+  const [chosen, setChosen] = useState("");
+  const current = data.messageDefaults;
+  const at = teams.findIndex((team) => team.id === chosen);
+  const team = pages[at];
+  const save: Save = async (patch) => {
+    const refetch = () =>
+      client.invalidateQueries({ queryKey: settingsQuery(guild).queryKey });
+    try {
+      await write.mutateAsync({
+        action: "settings-section",
+        section: "teams",
+        values: { messages: patch },
+        base: { messages: current },
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) await refetch();
+      throw error;
+    }
+    await refetch();
+    await client.invalidateQueries({
+      queryKey: [...workspaceKey(guild), "team"],
+    });
+  };
+  const loaded = pages.flatMap((page) =>
+    page.data?.messages ? [page.data] : [],
+  );
+  const note = (key: Key) => {
+    const column = columnOf(key);
+    const differing = pages.flatMap((page) => {
+      const messages = page.data?.messages;
+      if (!messages?.overrides.includes(column)) return [];
+      const own = toValues(messages.settings)[key];
+      return own === toValues(current)[key]
+        ? []
+        : [{ team: page.data?.team, own }];
+    });
+    return differing.length ? (
+      <p className="office-messages__note">
+        {differing.map(({ team, own }) => (
+          <button
+            type="button"
+            key={team?.id}
+            onClick={() => setChosen(team?.id ?? "")}
+          >
+            <TeamLogo id={team?.logo_emoji_id} size={16} />
+            {team?.name}: {word(key, own)}
+          </button>
+        ))}
+      </p>
+    ) : null;
+  };
+  return (
+    <Place
+      id="office-messages"
+      title="Messages"
+      paint="snow"
+      low
+      sign={<MessageSquare />}
+      wide
+    >
+      <Styles href={css} />
+      {notice}
+      {teams.length > 0 && (
+        <div className="office-messages__teams">
+          <Slab
+            views
+            label="Team"
+            value={at < 0 ? "" : chosen}
+            onChange={setChosen}
+            options={[
+              { value: "", label: "All teams" },
+              ...teams.map((item) => ({
+                value: item.id,
+                label: item.name,
+                sign: item.logo_emoji_id ? (
+                  <TeamLogo id={item.logo_emoji_id} size={20} />
+                ) : undefined,
+              })),
+            ]}
+          />
+        </div>
+      )}
+      {at < 0 ? (
+        <div className="office-messages__all">
+          <div className="office-messages__all-body">
+            <div className="office-messages">
+              {loaded.length > 0 && <Lanes pages={loaded} onPick={setChosen} />}
+              <Choices
+                key="server"
+                settings={current}
+                editable={data.access.manager}
+                note={note}
+                save={save}
+              />
+            </div>
+            <GoesOut pages={loaded} />
+          </div>
+        </div>
+      ) : team?.data?.messages ? (
+        <TeamMessages
+          data={team.data}
+          editable={team.data.manager && team.data.administrator}
+        />
+      ) : (
+        team?.isError && <Notice tone="error">Team unavailable.</Notice>
+      )}
+    </Place>
+  );
+}

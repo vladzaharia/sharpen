@@ -98,7 +98,7 @@ ${training(app)}
 
 ${appearance}
 
-Sign in from a game link with Discord. If offered, try your linked email with its six-digit code or use Apple or Google. ${end}
+Sign in from a game link with Discord. If offered, try your linked email with its eight-digit code or use Apple or Google. ${end}
 
 Send TestFlight feedback with the step, widget size, device, iOS version, expected and displayed time, and whether the phone was locked. Leave out codes, links, names and team details.`;
   return `${app} ${version} (${code})
@@ -129,7 +129,7 @@ ${appearance}
 
 Also try sign-in and Calendar
 
-Start with Discord. Cancel once, then sign in from a team link. Try a linked email with its six-digit code, Apple or Google when offered. Check that the same team opens.
+Start with Discord. Cancel once, then sign in from a team link. Try a linked email with its eight-digit code, Apple or Google when offered. Check that the same team opens.
 Open Settings. ${plan} ${end}
 
 Send TestFlight feedback with the step, widget size, device, iOS or iPadOS version and approximate time. Leave out codes, email addresses, links and player details.`;

@@ -3,10 +3,12 @@ import accessStyles from "../web/access-styles";
 import discordScript from "../web/discord.js?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
+import besideHashes from "../web/generated/beside-csp.json";
 import botPage from "../web/generated/bot.html?raw";
 import emojiPage from "../web/generated/emojis.html?raw";
 import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
+import missingPage from "../web/generated/missing.html?raw";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
@@ -17,33 +19,40 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
+import { hostApp, workerPath } from "../web/offline/files";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
+import { markSession, startsSession } from "./accounts/marker";
+import { afterPost, leavesHost } from "./accounts/moving";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
-import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
-import { selfAccountRoute } from "./accounts/self-routes";
+import { ownMethods, selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
+  heldSession,
   isDoubled,
   renewedCookies,
   type SignedIn,
 } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
-import { landing, listApps, signedInAccount } from "./apps";
+import { landing, listApps } from "./apps";
 import {
   accessPage,
   accessUnavailable,
   apiSession,
   authenticate,
   browserNavigation,
+  chargeReads,
   forgetServers,
+  GUILD_CHOICE_UNITS,
   HANDOFF_PATH,
+  LookupsExceeded,
   loginSession,
   managedServers,
+  postedForm,
   revokeSession,
   type ServerList,
   safeReturnPath,
@@ -54,6 +63,7 @@ import {
   validOrigin,
 } from "./auth";
 import { signInHandoff } from "./auth-handoff";
+import { readBody } from "./body-stream";
 import {
   guildChoices,
   installUrl,
@@ -63,6 +73,15 @@ import {
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import { PINNED_ACCOUNT } from "./core/app-head";
+import {
+  CONTENT_POLICY,
+  DOCS_EXTRA,
+  hashedPolicy,
+  PAGE_HEADERS,
+  type PageHashes,
+} from "./core/content-policy";
+import { MARKER_HEADER } from "./core/marker";
+import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
@@ -86,9 +105,9 @@ import { privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
-import { GUIDE_MEDIA, guideMedia } from "./guide-media";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
+  authUrl,
   type HostRole,
   hostMode,
   hostRole,
@@ -111,7 +130,7 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkPage } from "./rink-page";
-import { signedServer } from "./server-brand";
+import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
 
@@ -131,6 +150,7 @@ import {
 } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
+export { Pictures } from "./pictures/render";
 export { RinkFeed } from "./stick-puck/feed";
 export { LeagueFeed } from "./team/league/feed";
 
@@ -140,10 +160,6 @@ export { ReviewWorkshop } from "./review/workshop";
 export { HoneCoordinator } from "./team/coaching/coordinator";
 export { HoneRunner } from "./team/coaching/runner";
 export { Workshop } from "./workshop";
-
-/** The two origins Cloudflare Web Analytics needs: its beacon script, and where the beacon reports. */
-const beaconScript = "https://static.cloudflareinsights.com";
-const beaconConnect = "https://cloudflareinsights.com";
 
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
 const ownPolicy = new WeakSet<Response>();
@@ -156,13 +172,14 @@ const motionPreviews = new Map([
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
-function localLinks(page: Response, origin: string) {
+/** `keep` names one path whose links stay on this host. */
+function localLinks(page: Response, origin: string, keep = "") {
   if (hostMode(new URL(origin).hostname) !== "single")
     page = new HTMLRewriter()
       .on('a[href^="/"], link[rel="alternate"][href^="/docs/"]', {
         element(link) {
           const path = link.getAttribute("href");
-          if (path && !path.startsWith("//"))
+          if (path && path !== keep && !path.startsWith("//"))
             link.setAttribute("href", publicUrl(path, origin));
         },
       })
@@ -170,30 +187,51 @@ function localLinks(page: Response, origin: string) {
   return page;
 }
 
-function supportPage(html: string, origin: string) {
-  return localLinks(
-    new Response(html, {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    }),
+/** The pages beside the guides carry the guides' head, so they fill the same links. */
+function supportPage(
+  env: Env,
+  name: keyof typeof besideHashes,
+  html: string,
+  origin: string,
+  status = 200,
+  keep = "",
+) {
+  const attr = (value: string) =>
+    value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return hashedPage(
+    html
+      .replaceAll("{{install}}", () =>
+        attr(installUrl(env.DISCORD_APPLICATION_ID)),
+      )
+      .replaceAll("{{signin}}", () => attr(authUrl(origin, "/apps"))),
+    besideHashes[name],
     origin,
+    false,
+    "",
+    status,
+    keep,
   );
 }
 
 /** Both public sites admit their own inline code by hash. Only their page links change with the host. */
 function hashedPage(
   html: string,
-  hashes: typeof siteHashes & { bundle?: string },
+  hashes: PageHashes,
   origin: string,
   preview = false,
+  extra = "",
+  status = 200,
+  keep = "",
 ) {
   let page = new Response(html, {
+    status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
-      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": hashedPolicy(hashes, origin, extra),
     },
   });
-  page = localLinks(page, origin);
+  page = localLinks(page, origin, keep);
   ownPolicy.add(page);
   return page;
 }
@@ -213,8 +251,8 @@ function marketingPage(
   return hashedPage(
     edition.html
       .replaceAll("{{install}}", install)
-      .replace("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
-      .replace("{{account-label}}", signedIn ? "My apps" : "Sign in"),
+      .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
+      .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
     edition.hashes,
     origin,
     Boolean(preview),
@@ -222,12 +260,8 @@ function marketingPage(
 }
 
 const security = {
-  "Content-Security-Policy": `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; media-src 'self' blob:; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
-  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
-  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-  "Cache-Control": "no-store",
+  "Content-Security-Policy": CONTENT_POLICY,
+  ...PAGE_HEADERS,
 };
 const openSharpen = (origin: string, guildId?: string) => [
   {
@@ -364,6 +398,32 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     final ? 301 : 302,
   );
 }
+const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
+/** Each host serves its own app's worker, revalidated every time so an update or the way out arrives. */
+async function offlineWorker(url: URL, assets: Fetcher) {
+  const app = hostApp(url.hostname);
+  const file =
+    app && url.pathname === workerPath(app) && (await assets.fetch(url.href));
+  if (!file || !/javascript/.test(file.headers.get("Content-Type") ?? ""))
+    return new Response("Not found", { status: 404 });
+  const response = new Response(file.body, file);
+  response.headers.set("Content-Type", "text/javascript; charset=utf-8");
+  response.headers.set("Cache-Control", "no-cache");
+  return response;
+}
+
+/** The raster types `/hollow-images` passes on; anything that can carry script is not one. */
+const HOLLOW_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+];
+/** The catalogue's pictures are thumbnails of a few kilobytes; this leaves ample room. */
+const HOLLOW_IMAGE_MAX_BYTES = 1024 * 1024;
+/** The contact the privacy and terms pages publish. Renew `Expires` within a year of each edit. */
+const SECURITY_TXT =
+  "Contact: mailto:support@sharpen.here\nExpires: 2027-12-01T00:00:00Z\n";
 async function route(
   incoming: Request,
   env: Env,
@@ -372,11 +432,7 @@ async function route(
   const url = new URL(incoming.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
-  if (
-    (incoming.method === "GET" || incoming.method === "HEAD") &&
-    GUIDE_MEDIA.includes(url.pathname)
-  )
-    return guideMedia(incoming, env.ASSETS);
+  if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
   const request =
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })
@@ -397,6 +453,14 @@ async function route(
     const target = page && (await landing(request, env, "/go"));
     if (target) return Response.redirect(new URL(target, url).href, 302);
   }
+  if (
+    request.method === "GET" &&
+    role === "apex" &&
+    url.pathname === "/.well-known/security.txt"
+  )
+    return new Response(SECURITY_TXT, {
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
   if (request.method === "GET") {
     const association = nativeDocument(url);
     if (association) return association;
@@ -440,12 +504,16 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        if (html !== null) return hashedPage(html, hashes, url.origin);
+        if (html !== null)
+          return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
       }
+      if (/^\/docs\//.test(path) && browserNavigation(request))
+        return supportPage(env, "missing", missingPage, url.origin, 404);
     }
   }
   if (request.method === "GET" && role === "apex") {
-    if (/^\/rinks(?:\/|$)/.test(url.pathname)) return rinkPage(url, env.ASSETS);
+    if (/^\/rinks(?:\/|$)/.test(url.pathname))
+      return rinkPage(request, env.ASSETS);
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {
@@ -495,14 +563,19 @@ async function route(
     if (body.length > 64) return invalid();
     const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
-    return new Response(null, {
+    // With `next`, the page this leads back to can move on to the app. The
+    // script's own post needs the redirect to know that the theme was saved.
+    const moves = postedForm(request) && url.searchParams.has("next");
+    const saved = new Response(null, {
       status: 303,
       headers: {
-        Location: `${url.href}#theme-open`,
+        // From a page at this very address, a fragment alone would load nothing.
+        Location: moves ? url.href : `${url.href}#theme-open`,
         "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
+    return moves ? leavesHost(saved) : saved;
   }
   if (
     request.method === "GET" &&
@@ -523,8 +596,15 @@ async function route(
       return signedInPage(
         session,
         url.origin,
-        await signedInAccount(request, session, env),
+        await ownAccount(request, session, env),
         readTheme(request.headers.get("Cookie")),
+        // The demo has no methods of its own.
+        session.audience
+          ? undefined
+          : {
+              rows: await ownMethods(env, session.accountId).catch(() => null),
+              canChange: session.method === "discord",
+            },
       );
     return signInPage(
       next,
@@ -596,8 +676,6 @@ async function route(
     return new Response(accessStyles + accessThemeStyles, {
       headers: { "Content-Type": "text/css; charset=utf-8" },
     });
-  const peopleAccount = await peopleAccountRoute(request, env);
-  if (peopleAccount) return peopleAccount;
   const selfAccount = await selfAccountRoute(request, env, ctx);
   if (selfAccount) return selfAccount;
   const creditResponse = await creditRoute(request, env);
@@ -631,7 +709,12 @@ async function route(
         { status: 400 },
       );
     }
-    return activitySignIn(payload, env, url.origin);
+    return activitySignIn(
+      payload,
+      env,
+      url.origin,
+      request.headers.get("CF-Connecting-IP") ?? "unknown",
+    );
   }
   if (url.pathname === "/api/config" && request.method === "GET")
     return Response.json({ applicationId: env.DISCORD_APPLICATION_ID });
@@ -654,14 +737,19 @@ async function route(
     );
     if (!hollow) return new Response("Not found", { status: 404 });
     const response = await fetch(hollowImage(hollow.id), {
+      redirect: "manual",
       signal: AbortSignal.timeout(5000),
     });
-    return new Response(response.body, {
-      status: response.status,
-      headers: {
-        "Content-Type": response.headers.get("Content-Type") || "image/png",
-      },
-    });
+    const type = response.headers.get("Content-Type")?.split(";")[0]?.trim();
+    const image =
+      response.ok && type && HOLLOW_IMAGE_TYPES.includes(type)
+        ? await readBody(response, HOLLOW_IMAGE_MAX_BYTES)
+        : null;
+    if (!image || !type) {
+      if (!response.bodyUsed) await response.body?.cancel();
+      return new Response("Not found", { status: 404 });
+    }
+    return new Response(image, { headers: { "Content-Type": type } });
   }
   if (request.method === "GET") {
     const photo =
@@ -682,7 +770,16 @@ async function route(
         headers: { "Content-Type": "image/png" },
       });
     }
-    if (url.pathname === "/emojis") return supportPage(emojiPage, url.origin);
+    if (url.pathname === "/emojis")
+      return supportPage(
+        env,
+        "emojis",
+        emojiPage,
+        url.origin,
+        200,
+        // Inside Discord, Front Office opens in the frame.
+        url.searchParams.has("frame_id") ? "/dashboard" : "",
+      );
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
@@ -698,7 +795,9 @@ async function route(
     (url.pathname === "/terms" || url.pathname === "/privacy") &&
     request.method === "GET"
   )
-    return supportPage(url.pathname === "/terms" ? terms : privacy, url.origin);
+    return url.pathname === "/terms"
+      ? supportPage(env, "terms", terms, url.origin)
+      : supportPage(env, "privacy", privacy, url.origin);
   if (url.pathname === "/bot" && request.method === "GET") {
     const limits = botLimits(env);
     const fill: Record<string, string> = {
@@ -710,7 +809,12 @@ async function route(
       rinkLimits: rinkLimits(env),
     };
     return supportPage(
-      botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
+      env,
+      "bot",
+      botPage.replace(
+        /\{\{(\w+)\}\}/g,
+        (token, name: string) => fill[name] ?? token,
+      ),
       url.origin,
     );
   }
@@ -834,7 +938,7 @@ async function route(
       try {
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
-        list = await listApps(session, env);
+        list = await listApps(session, env, undefined, true);
       } catch {
         return accessUnavailable("apps");
       }
@@ -907,12 +1011,15 @@ async function route(
         : manager
           ? await workshop.dashboard(auth.actor, guildId)
           : await workshop.sharpenerDashboard(auth.actor, guildId);
+      await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const choices = await guildChoices(env, guildId, auth.actor, manager);
       return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && setupRoute) {
       const view = await workshop.setupRead(auth.actor);
       // Ordinary onboarding polls do not need Discord's pick lists.
+      if (url.searchParams.get("lists") === "1")
+        await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const choices =
         url.searchParams.get("lists") === "1"
           ? await guildChoices(env, guildId, auth.actor, true)
@@ -930,6 +1037,7 @@ async function route(
       }
       const view = await workshop.settingsRead(auth.actor, guildId);
       const manager = view.scope === "manager";
+      await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const { channels, roles } = await guildChoices(
         env,
         guildId,
@@ -1010,6 +1118,14 @@ async function route(
       return Response.json(outcome.result);
     }
     if (!operator && payload.action !== "schedule") return operatorRequired();
+    if (payload.action === "equipment-detach")
+      return Response.json(
+        await workshop.detachEquipmentServer(
+          auth.actor,
+          guildId,
+          payload.target,
+        ),
+      );
     if (payload.action === "equipment-pool")
       return Response.json(
         await connectEquipment(
@@ -1224,7 +1340,10 @@ export default {
     const head = request.method === "HEAD";
     let response: Response;
     try {
-      response = await route(request, env, ctx);
+      response = await route(request, env, ctx).catch((error) => {
+        if (error instanceof LookupsExceeded) return tooManyRequests();
+        throw error;
+      });
     } catch (error) {
       // RPC errors preserve the message but not always the original prototype.
       const input =
@@ -1248,28 +1367,38 @@ export default {
             );
     }
     const secured = new Response(head ? null : response.body, response);
-    if (
-      response.status < 400 &&
-      secured.headers
-        .getSetCookie()
-        .some((c) => /^__Secure-sharpen\.session_token=[^;]/.test(c))
-    ) {
+    if (response.status < 400 && startsSession(secured.headers)) {
       await bindNativeSession(request, env, secured.headers);
       clearEndedSoon(env, ctx);
     }
+    // Before renewedCookies: it also clears ended sessions, and markSession would
+    // read that as a sign-out, which drops the changes still waiting to be sent.
+    if (response.status !== 403)
+      markSession(
+        request.url,
+        secured.headers,
+        request.headers.has(MARKER_HEADER) && heldSession(request),
+      );
     // A refused request sets no cookie at all.
     renewedCookies(
       request,
       response.status === 403 ? new Headers() : secured.headers,
     );
-    const immutable =
+    const ownCaching =
       response.ok &&
-      ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
-        response.headers.get("Cache-Control") ?? "",
-      );
+      (WORKER_FILE.test(url.pathname) ||
+        ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
+          response.headers.get("Cache-Control") ?? "",
+        ));
+    if (url.pathname.startsWith("/api/"))
+      secured.headers.set(MINIMUM_BUILD_HEADER, String(MINIMUM_BUILD));
     for (const [name, value] of Object.entries(security))
       if (
-        !(immutable && name === "Cache-Control") &&
+        !(
+          name === "Cache-Control" &&
+          (ownCaching ||
+            response.headers.get("Cache-Control") === "private, no-store")
+        ) &&
         !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
@@ -1286,7 +1415,7 @@ export default {
     if (
       secured.headers
         .getSetCookie()
-        .some((c) => /^(?:__Secure-)?sharpen[._]session/.test(c)) &&
+        .some((c) => /^(?:__Secure-)?sharpen[._](?:session|marker)/.test(c)) &&
       !/(?=.*\bprivate\b)(?=.*\bno-store\b)/.test(
         secured.headers.get("Cache-Control") ?? "",
       )
@@ -1308,11 +1437,16 @@ export default {
     )
       secured.headers.set(
         "Content-Security-Policy",
-        security["Content-Security-Policy"].replace(
+        // The emoji page admits its own style by hash, so its policy stays.
+        (
+          (ownPolicy.has(response) &&
+            response.headers.get("Content-Security-Policy")) ||
+          security["Content-Security-Policy"]
+        ).replace(
           "frame-ancestors 'none'",
           "frame-ancestors 'self' https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
         ),
       );
-    return secured;
+    return afterPost(request, response, secured);
   },
 } satisfies ExportedHandler<Env>;

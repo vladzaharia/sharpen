@@ -1,0 +1,199 @@
+@layer screens {
+  .office-messages {
+    display: grid;
+    gap: var(--space-4, 1rem);
+    min-width: 0;
+    max-width: 44rem;
+  }
+  .office-messages__panel {
+    min-width: 0;
+  }
+  .office-messages__panel > h2 {
+    margin: 0;
+    padding: 0 0 0.75rem;
+    font-size: 1rem;
+  }
+  .office-messages__row {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--rule);
+    min-width: 0;
+  }
+  .office-messages__row fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .office-messages__note {
+    margin: 0.5rem 0 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .office-messages__step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .office-messages__step > div {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .office-messages__step output {
+    min-width: 2.5ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .office-messages__times {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-messages__times li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--rule);
+  }
+  .office-messages__times li > span:first-child {
+    flex: 1 1 10rem;
+  }
+  .office-messages__reset {
+    justify-self: start;
+  }
+  .office-messages__refusal {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .office-messages__teams {
+    max-inline-size: 44rem;
+    margin-block-end: 1rem;
+  }
+  .office-messages__all {
+    container-type: inline-size;
+  }
+  .office-messages__all-body {
+    display: grid;
+    grid-template-columns: minmax(0, 44rem);
+    align-items: start;
+    gap: 1.5rem;
+  }
+  @container (min-width: 62rem) {
+    .office-messages__all-body {
+      grid-template-columns: minmax(0, 44rem) minmax(16rem, 26rem);
+    }
+  }
+  .office-messages__scroll {
+    overflow-x: auto;
+  }
+  .office-messages__lanes {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .office-messages__lanes :is(th, td) {
+    padding: 0.25rem 0.125rem;
+    border-block-start: 1px solid var(--rule);
+    text-align: center;
+  }
+  .office-messages__lanes :is(td, thead th:not(:first-child)) {
+    min-width: 1.75rem;
+    border-inline-start: 1px solid var(--rule);
+  }
+  .office-messages__lanes thead th {
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  .office-messages__lanes :is(thead th:first-child, tbody th) {
+    text-align: start;
+  }
+  .office-messages__lanes tbody button,
+  .office-messages__note button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .office-messages__note {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+  }
+  .office-messages__note button {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .office-messages__mark {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border-radius: 0.3rem;
+    position: relative;
+    isolation: isolate;
+  }
+
+  .office-messages__mark::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0.14;
+  }
+  .office-messages__mark.is-card {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .office-messages__mark svg {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+  }
+  .office-messages__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .office-messages__legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .office-messages__post {
+    display: grid;
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+  .office-messages__post small {
+    color: var(--muted);
+  }
+  .office-messages__out .team-logo {
+    flex: 0 0 auto;
+  }
+  @container (max-width: 30rem) {
+    .office-messages__lanes :is(td, thead th:not(:first-child)) {
+      min-width: 1.5rem;
+    }
+    .office-messages__lanes tbody button {
+      gap: 0.25rem;
+      white-space: nowrap;
+    }
+  }
+}

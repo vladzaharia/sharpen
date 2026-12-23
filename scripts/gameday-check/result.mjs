@@ -11,14 +11,29 @@ const held = (goalsFor, goalsAgainst, over = {}) => ({
   ...over,
 });
 
-/** Result on Wrap-up: enter and edit in the sheet, a stale write, offline, a league review. */
+/** Result on Wrap-up: enter and edit on the board, a stale write, offline, a league review. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, game, now } = h;
   const started = (over = {}) =>
     game("g1", { status: "final", startsAt: now - 3600, ...over });
-  const line = (t) => t.page.locator(".gd-result");
+  const wrap = (t) => t.page.locator(".rally-wrap-up");
+  const goals = (t, team) =>
+    wrap(t).getByRole("textbox", { name: `${team}, goals` });
+  const save = (t) => wrap(t).getByRole("button", { name: "Save score" });
+  const block = (t, name) => wrap(t).getByRole("button", { name });
+  const confirm = (t, words) =>
+    t.page.getByRole("dialog", { name: `Save ${words}?` });
+  /** Set both sides, press Save score and answer the question. */
+  const enter = async (t, ours, theirs) => {
+    await goals(t, "Blue Team").fill(ours);
+    await goals(t, "Wolves").fill(theirs);
+    await save(t).click();
+    await confirm(t, `${ours}–${theirs}`)
+      .getByRole("button", { name: "Save score" })
+      .click();
+  };
 
-  // Enter: the form checks the score, then the write carries the op id and what the device saw.
+  // Enter: nothing is sent before the answer, then the write carries the op id and what the device saw.
   {
     const t = await open(size, (s) => {
       s.games = [started()];
@@ -36,24 +51,28 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await line(t).getByText("No result").waitFor();
-    const before = await line(t).boundingBox();
-    await shot(t, "result-none");
-    await line(t).getByRole("button", { name: "Enter result" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Enter result" });
-    await sheet.getByLabel("Blue Team").waitFor();
-    await sheet.getByLabel("Wolves").waitFor();
-    await sheet.getByLabel("Ended in").waitFor();
+    const board = wrap(t).getByRole("group", { name: /no score yet/ });
+    await board.waitFor();
+    await goals(t, "Wolves").waitFor();
+    await wrap(t).getByRole("radiogroup", { name: "Ended in" }).waitFor();
+    assert.equal(await save(t).isDisabled(), true, "no score, nothing to save");
     await noOverflow(t, "result form");
+    await shot(t, "result-none");
+    const before = await wrap(t).locator(".ui-score-entry").boundingBox();
+    await goals(t, "Blue Team").fill("3");
+    await goals(t, "Wolves").fill("2");
+    await goals(t, "Wolves").blur();
+    assert.deepEqual(
+      await wrap(t).locator(".ui-score-entry").boundingBox(),
+      before,
+      "the board holds its place as it lights",
+    );
+    await save(t).click();
+    await confirm(t, "3–2").waitFor();
+    assert.equal(t.writes.length, 0, "nothing is sent before the answer");
     await shot(t, "result-form");
-    await sheet.getByLabel("Blue Team").fill("3");
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await sheet.getByText("Required.").waitFor();
-    assert.equal(t.writes.length, 0, "a bad score is not sent");
-    await shot(t, "result-form-error");
-    await sheet.getByLabel("Wolves").fill("2");
     const sent = await t.written(() =>
-      sheet.getByRole("button", { name: "Save" }).click(),
+      confirm(t, "3–2").getByRole("button", { name: "Save score" }).click(),
     );
     assert.deepEqual(
       {
@@ -72,27 +91,23 @@ export async function run(h, size) {
       },
     );
     assert.match(sent.opId, /^[0-9a-f-]{36}$/);
-    await line(t).getByText("3–2").waitFor();
-    await line(t).getByRole("button", { name: "Edit result" }).waitFor();
-    assert.deepEqual(
-      await line(t).boundingBox(),
-      before,
-      "the result line keeps its height",
-    );
-    // Edit: the form opens on the saved score, and the write says which score it replaces.
-    await line(t).getByRole("button", { name: "Edit result" }).click();
-    const edit = t.page.getByRole("dialog", { name: "Edit result" });
-    assert.equal(await edit.getByLabel("Blue Team").inputValue(), "3");
-    await edit.getByLabel("Wolves").fill("4");
+    await block(t, /Final score.*3–2/).waitFor();
+    // Edit: the board opens on the saved score, and the write says which score it replaces.
+    await block(t, /^Final(?! score)/).click();
+    await block(t, "Edit result").click();
+    await goals(t, "Blue Team").waitFor();
+    assert.equal(await goals(t, "Blue Team").inputValue(), "3");
+    await goals(t, "Wolves").fill("4");
+    await save(t).click();
     const second = await t.written(() =>
-      edit.getByRole("button", { name: "Save" }).click(),
+      confirm(t, "3–4").getByRole("button", { name: "Save score" }).click(),
     );
     assert.deepEqual(second.expected, {
       goalsFor: 3,
       goalsAgainst: 2,
       decidedIn: "REG",
     });
-    await line(t).getByText("3–4").waitFor();
+    await block(t, /Final score.*3–4/).waitFor();
     assert.equal(t.errors.length, 0, t.errors.join("\n"));
     await t.context.close();
   }
@@ -114,19 +129,15 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await line(t).getByRole("button", { name: "Enter result" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Enter result" });
-    await sheet.getByLabel("Blue Team").fill("2");
-    await sheet.getByLabel("Wolves").fill("1");
-    await sheet.getByRole("button", { name: "Save" }).click();
+    await enter(t, "2", "1");
     await t.page.getByText("Sam changed the result: 5–1").first().waitFor();
-    await line(t).getByText("5–1").waitFor();
-    assert.equal(await line(t).getByText("2–1").count(), 0);
+    await block(t, /Final score.*5–1/).waitFor();
+    assert.equal(await wrap(t).getByText("2–1").count(), 0);
     await shot(t, "result-stale");
     await t.context.close();
   }
 
-  // Offline: the line says it is not saved, then it goes when the connection returns.
+  // Offline: the page says it is not saved, then it goes when the connection returns.
   {
     const t = await open(size, (s) => {
       s.games = [started()];
@@ -143,21 +154,18 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await line(t).getByText("No result").waitFor();
-    const before = await line(t).boundingBox();
+    await goals(t, "Wolves").waitFor();
     await t.context.setOffline(true);
-    await line(t).getByRole("button", { name: "Enter result" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Enter result" });
-    await sheet.getByLabel("Blue Team").fill("1");
-    await sheet.getByLabel("Wolves").fill("0");
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await line(t).getByText("Not saved").waitFor();
-    await line(t).getByText("1–0").waitFor();
-    assert.equal(
-      (await line(t).boundingBox()).height,
-      before.height,
-      "the line keeps its height offline",
-    );
+    await enter(t, "1", "0");
+    await wrap(t)
+      .getByText(/1 not saved/)
+      .waitFor();
+    const row = block(t, /Final score.*1–0/);
+    await row.waitFor();
+    // The page moves on after the win; measure the row once it lies still.
+    await wrap(t).getByRole("button", { name: "Done" }).waitFor();
+    await settled(t);
+    const before = await row.boundingBox();
     await shot(t, "result-offline");
     const replay = t.answered(
       (payload) => payload.action === "result-enter" && payload.gameId === "g1",
@@ -166,9 +174,17 @@ export async function run(h, size) {
     const acknowledgement = await replay;
     assert.equal(acknowledgement.status(), 200);
     assert.equal((await acknowledgement.json()).saved, true);
-    await line(t).getByText("Not saved").waitFor({ state: "detached" });
-    await line(t).getByRole("button", { name: "Edit result" }).waitFor();
-    await line(t).getByText("1–0").waitFor();
+    await wrap(t)
+      .getByText(/not saved/)
+      .waitFor({ state: "detached" });
+    await settled(t);
+    assert.equal(
+      (await row.boundingBox()).height,
+      before.height,
+      "the row keeps its height once sent",
+    );
+    await block(t, /^Final(?! score)/).click();
+    await block(t, "Edit result").waitFor();
     await t.context.close();
   }
 
@@ -194,25 +210,32 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await line(t).getByText("4–3").waitFor();
+    await block(t, /^Final(?! score).*4–3/).click();
+    await wrap(t)
+      .getByText(/Win 4–3/)
+      .waitFor();
     assert.equal(
-      await line(t)
-        .getByRole("button", { name: /Edit result/ })
-        .count(),
+      await block(t, /Edit result/).count(),
       0,
       "a league result is not edited here",
     );
-    await line(t).getByRole("button", { name: "Review result" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Review result" });
-    await sheet.getByRole("button", { name: "Use league" }).waitFor();
-    await sheet.getByRole("button", { name: "Keep ours" }).waitFor();
-    await sheet.getByText("Win 4–3").first().waitFor();
-    assert.equal(await sheet.getByLabel("Wolves").count(), 0);
+    assert.equal(await goals(t, "Wolves").count(), 0);
+    await block(t, "Use league").waitFor();
+    await block(t, "Keep ours").waitFor();
     await noOverflow(t, "result review");
-    await shot(t, "result-review");
-    const decided = await t.written(() =>
-      sheet.getByRole("button", { name: "Keep ours" }).click(),
+    assert.ok(
+      await wrap(t)
+        .locator(".ui-score-entry__crest, .ui-score-entry__name")
+        .evaluateAll((nodes) =>
+          nodes.every((node) => {
+            const { left, right } = node.getBoundingClientRect();
+            return left >= 0 && right <= innerWidth;
+          }),
+        ),
+      "both teams are whole on the final board",
     );
+    await shot(t, "result-review");
+    const decided = await t.written(() => block(t, "Keep ours").click());
     assert.deepEqual(
       { action: decided.action, id: decided.id, decision: decided.decision },
       { action: "league-decide", id: "r1", decision: "keep" },
@@ -220,18 +243,31 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // A game that has not started has no result line to act on.
+  // A game that has not started has no score to act on.
   {
     const t = await open(size, (s) => {
       s.games = [game("g1", { status: "scheduled", startsAt: now + 3600 })];
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await line(t).getByText("No result").waitFor();
+    await block(t, /Final score/).click();
+    await wrap(t).getByText("No score yet").first().waitFor();
+    assert.equal(await goals(t, "Wolves").count(), 0);
     assert.equal(
-      await line(t).getByRole("button").count(),
+      await block(t, /Save score|Enter result|Edit result/).count(),
       0,
       "no entry before the game",
     );
     await t.context.close();
   }
 }
+
+/** Every finite animation of the page has ended. */
+const settled = (t) =>
+  t.page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );

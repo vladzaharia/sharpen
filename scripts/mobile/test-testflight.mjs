@@ -159,7 +159,7 @@ for (const app of ["Stride", "Rally"]) {
     assert.match(text, /TestFlight feedback/);
     for (const item of [
       "Discord",
-      "six-digit code",
+      "eight-digit code",
       "Apple or Google",
       "Sign out",
       "Leave out codes",

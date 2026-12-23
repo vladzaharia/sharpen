@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "./buttons.js";
-import { Failure } from "./feedback.js";
 import { Progress } from "./progress.js";
+import { Failure } from "./states.js";
 
 export type UploadItem = { file: File } & (
   | { state: "staged" }
@@ -103,10 +103,10 @@ function Entry({
   const { file } = item;
   const replace = item.state === "failed" && item.replace;
   const recover = replace ? onReplace : onRetry;
-  const action = replace ? "Replace" : "Retry";
+  const action = replace ? "Replace" : "Try again";
   const row = useRef<HTMLLIElement>(null);
   function act(action: (file: File) => void) {
-    // Retry and cancel replace the focused button. Keep the reader in this row.
+    // Try again and cancel replace the focused button. Keep the reader in this row.
     row.current?.focus();
     action(file);
   }

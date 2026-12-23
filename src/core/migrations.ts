@@ -373,6 +373,53 @@ export const CORE_MIGRATIONS: Migration[] = [
     name: "core-0012-team-jerseys",
     run: (sql) => addColumns(sql, "teams", [["jerseys", "TEXT"]]),
   },
+  {
+    // The outcome DMs that left (or are leaving), so an undo can rewrite them.
+    name: "core-0013-undo-settled",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS settled_notices (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL, sending_at INTEGER NOT NULL, channel_id TEXT, message_id TEXT, undone TEXT)",
+      );
+    },
+  },
+  {
+    // Walk-ins of a session: waiting, or settled there. The columns a settled pair fills are those of `reservations`.
+    name: "core-0014-walk-ins",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS walkins (session_id TEXT NOT NULL, user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, added_by TEXT NOT NULL, added_at INTEGER NOT NULL, prior_note TEXT NOT NULL DEFAULT '', completed_at INTEGER, actual_hollow_id TEXT, actual_pairs INTEGER, actual_cycles_per_blade INTEGER, confirmed_by TEXT, confirmation_note TEXT NOT NULL DEFAULT '', outcome TEXT, prior_hollow TEXT, prior_known INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (session_id, user_id))",
+      );
+      addColumns(sql, "pending_completions", [["player_id", "TEXT"]]);
+    },
+  },
+  {
+    // A table of its own: `mutations` keeps its two-column insert.
+    name: "core-0015-receipt-ages",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS mutation_ages (id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL)",
+      );
+    },
+  },
+  {
+    // A corrected pair keeps the time its work was first recorded.
+    name: "core-0016-first-completed",
+    run: (sql) =>
+      addColumns(sql, "reservations", [["first_completed_at", "INTEGER"]]),
+  },
+  {
+    // The drawing that goes with a post's message, and the drawings kept.
+    name: "core-0017-post-pictures",
+    run: (sql) => {
+      addColumns(sql, "posts", [
+        ["picture_key", "TEXT"],
+        ["attachment_id", "TEXT"],
+      ]);
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS pictures (key TEXT PRIMARY KEY, bytes BLOB NOT NULL, used_at INTEGER NOT NULL)",
+      );
+    },
+  },
 ];
 
 /**

@@ -1,0 +1,29 @@
+@layer components {
+  /* A fixed space in the row, including an unnumbered player. */
+  .jersey-disc {
+    --plate: 2rem;
+    flex: none;
+    display: inline-block;
+    inline-size: var(--plate);
+    block-size: var(--plate);
+  }
+  .jersey-disc--24 {
+    --plate: 1.5rem;
+  }
+  .jersey-disc--40 {
+    --plate: 2.5rem;
+  }
+  .jersey-disc--44 {
+    --plate: 2.75rem;
+  }
+  .jersey-disc--48 {
+    --plate: 3rem;
+  }
+  .jersey-disc--92 {
+    --plate: 5.75rem;
+  }
+  /* The box stays empty when a page of its own colors it. */
+  .jersey-disc--blank {
+    background: none;
+  }
+}

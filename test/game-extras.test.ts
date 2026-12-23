@@ -562,6 +562,21 @@ describe("private announcement dismissals", () => {
 });
 
 describe("team-only game announcements", () => {
+  it("holds a fixed number for one game, and removing one makes room", async () => {
+    const first = announce("Notice 0");
+    await write(people.cap, first);
+    for (let n = 1; n < 20; n++)
+      await write(people.cap, announce(`Notice ${n}`));
+    expect(await write(people.cap, announce("One more"))).toMatchObject({
+      error: "This game has too many announcements.",
+    });
+    await write(people.cap, withdraw(first.requestId, 1));
+    expect(await write(people.cap, announce("One more"))).toHaveProperty(
+      "result.saved",
+      true,
+    );
+  });
+
   it("orders multiple notices by latest change and keeps reads consistent without delivering anything", async () => {
     const first = announce("  Use the side door  ");
     const second = announce("White jerseys");

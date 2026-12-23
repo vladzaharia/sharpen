@@ -26,7 +26,9 @@ import {
 } from "../../../../src/team/coaching/scrimmage-types";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { EventRink } from "../../../rinks/event";
+import { PageBack } from "../../../shell/back";
 import { dateLabel } from "../../../team/format";
+import { scrollerOf } from "../../scroller";
 import { useHonePages } from "../pages";
 import { type Origin, useOrigin } from "../return";
 import { JerseyDispute } from "../review/jersey-dispute";
@@ -204,16 +206,23 @@ function Workspace({
       followMine: session.myNumber === skater.number,
       resource: selected.date === session.date ? selected.resource : undefined,
     });
-    root.current?.closest(".app-page")?.scrollTo(0, 0);
+    scrollerOf(root.current)?.scrollTo(0, 0);
     picker.current?.focus({ preventScroll: true });
   }
 
   const session = sessions.find((s) => s.date === selected.date);
   const heading = (
     <div className="hsc-heading">
-      <IconButton label="Back" variant="quiet" disabled={busy} onClick={onBack}>
-        <ChevronLeft size={22} aria-hidden />
-      </IconButton>
+      <PageBack onBack={onBack} disabled={busy}>
+        <IconButton
+          label="Back"
+          variant="quiet"
+          disabled={busy}
+          onClick={onBack}
+        >
+          <ChevronLeft size={22} aria-hidden />
+        </IconButton>
+      </PageBack>
       <h1>Scrimmages</h1>
     </div>
   );

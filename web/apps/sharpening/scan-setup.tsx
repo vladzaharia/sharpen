@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { WALK_IN } from "../../../src/copy";
-import { APP_NAMES } from "../../../src/core/app-names";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { DayBlock, SessionHero } from "../../brand";
 import {
@@ -59,9 +58,9 @@ import {
   signInUrl,
   useWorkspace,
 } from "../../workspace";
+import { OldPage } from "../frame";
 import { rememberRun, runKey, storedRun } from "../run";
-import { AppPage, AppShell } from "../shell";
-import { GrindHeader, GrindPage } from "./frame";
+import { GrindPage, useBench } from "./frame";
 import { ScannerExperience } from "./scanner";
 import { BehindScanner, GrindPlans, walkSteps } from "./work-tours";
 
@@ -103,7 +102,7 @@ export function Scanner() {
     );
   if (embedded || !events.data || !canRetainWork(events.error))
     return (
-      <GrindPage header={<GrindHeader direct={Boolean(code)} />}>
+      <GrindPage>
         {embedded ? (
           <ExternalLink
             className="button button--primary"
@@ -196,14 +195,12 @@ function SessionList({
 }
 
 function UpcomingSessions({
-  header,
   events,
   zone = DEFAULT_TIMEZONE,
   now,
   warning,
   onChoose,
 }: {
-  header: ReactNode;
   events: Sessions;
   zone?: string;
   now: number;
@@ -214,29 +211,24 @@ function UpcomingSessions({
   const { guild, scheduler } = useWorkspace();
   const search = useSearch({ strict: false });
   return (
-    <AppShell
-      app="sharpening"
-      title={APP_NAMES.sharpening}
-      label={APP_NAMES.sharpening}
-      header={header}
-    >
-      <AppPage>
-        <GrindPlans
-          pair={{
-            subject: "unattached",
-            steps: [
-              ...(first ? ["grind-upcoming"] : []),
-              "grind-walk",
-              ...walkSteps,
-            ],
-            offer: !warning,
-          }}
-        />
-        {first ? (
-          <SessionHero
-            title={first.description}
-            when={sessionWhen(first, now, zone)}
-            actions={
+    <OldPage title="Sessions" kind="own">
+      <GrindPlans
+        pair={{
+          subject: "unattached",
+          steps: [
+            ...(first ? ["grind-upcoming"] : []),
+            "grind-walk",
+            ...walkSteps,
+          ],
+          offer: !warning,
+        }}
+      />
+      {first ? (
+        <SessionHero
+          title={first.description}
+          when={sessionWhen(first, now, zone)}
+          actions={
+            <>
               <Button
                 variant="primary"
                 className="grind-next"
@@ -245,47 +237,56 @@ function UpcomingSessions({
               >
                 Open session
               </Button>
-            }
-          />
-        ) : (
-          <SessionHero
-            title="Sessions"
-            when="No upcoming sessions."
-            actions={
-              <>
+              <Link
+                className="button"
+                data-tour="grind-walk"
+                to={grindPaths.walkIn}
+                search={scopedSearch(search, guild)}
+              >
+                {WALK_IN}
+              </Link>
+            </>
+          }
+        />
+      ) : (
+        <SessionHero
+          title="Sessions"
+          when="No upcoming sessions."
+          actions={
+            <>
+              <Link
+                className="button button--primary"
+                data-tour="grind-walk"
+                to={grindPaths.walkIn}
+                search={scopedSearch(search, guild)}
+              >
+                {WALK_IN}
+              </Link>
+              {scheduler && (
                 <Link
-                  className="button button--primary"
-                  to={grindPaths.walkIn}
+                  className="button"
+                  to={grindPaths.schedule}
                   search={scopedSearch(search, guild)}
                 >
-                  {WALK_IN}
+                  Schedule
                 </Link>
-                {scheduler && (
-                  <Link
-                    className="button"
-                    to={grindPaths.schedule}
-                    search={scopedSearch(search, guild)}
-                  >
-                    Schedule
-                  </Link>
-                )}
-              </>
-            }
-          />
-        )}
-        {(warning || later.length > 0) && (
-          <div className="app-content grind-later">
-            {warning}
-            {later.length > 0 && (
-              <>
-                <h2>Later sessions</h2>
-                <SessionList events={later} zone={zone} onChoose={onChoose} />
-              </>
-            )}
-          </div>
-        )}
-      </AppPage>
-    </AppShell>
+              )}
+            </>
+          }
+        />
+      )}
+      {(warning || later.length > 0) && (
+        <div className="app-content grind-later">
+          {warning}
+          {later.length > 0 && (
+            <>
+              <h2>Later sessions</h2>
+              <SessionList events={later} zone={zone} onChoose={onChoose} />
+            </>
+          )}
+        </div>
+      )}
+    </OldPage>
   );
 }
 
@@ -385,12 +386,13 @@ function WorkSurface({
     unavailable && target?.kind === "event"
       ? upcoming.filter((item) => item.id !== target.id)
       : upcoming;
-  const header = (
-    <GrindHeader
-      direct={Boolean(directCode)}
-      event={unavailable ? undefined : event?.id}
-    />
-  );
+  const named = directCode || unavailable ? undefined : event;
+  useBench({
+    event: named?.id,
+    name: named?.description,
+    open: sessions,
+    choose: chooseSessions,
+  });
   function chooseWalkIn(id: string) {
     if (id === event?.id) {
       if (sessions) closeSessions();
@@ -465,13 +467,13 @@ function WorkSurface({
   );
   if (error && !event)
     return (
-      <GrindPage header={header}>
+      <GrindPage>
         <Failure error={error} retry={refresh} />
       </GrindPage>
     );
   if (walkIn && unavailable)
     return (
-      <GrindPage header={header}>
+      <GrindPage>
         <GrindPlans />
         <PageHeading title={WALK_IN} />
         {warning}
@@ -482,7 +484,6 @@ function WorkSurface({
     if (!directCode)
       return (
         <UpcomingSessions
-          header={header}
           events={available}
           zone={data.timeZone}
           now={now}
@@ -494,7 +495,7 @@ function WorkSurface({
       choice?.kind === "adhoc" ||
       (choice?.kind === "event" && available.some((e) => e.id === choice.id));
     return (
-      <GrindPage header={header}>
+      <GrindPage>
         <PageHeading title="Skate label" />
         {warning}
         <Form
@@ -524,7 +525,7 @@ function WorkSurface({
   }
   if (event && (!roster.data || !canRetainWork(roster.error)))
     return (
-      <GrindPage header={header}>
+      <GrindPage>
         {roster.error ? (
           <Failure error={roster.error} retry={() => void roster.refetch()} />
         ) : (
@@ -546,8 +547,6 @@ function WorkSurface({
         refresh();
         if (event) void roster.refetch();
       }}
-      header={header}
-      cameraHeader={<GrindHeader direct={Boolean(directCode)} camera />}
       onStart={() => rememberRun(storeKey, target, data.timeZone, serverClock)}
       onChange={() => {
         rememberRun(storeKey);

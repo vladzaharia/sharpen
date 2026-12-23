@@ -1,0 +1,26 @@
+@layer components {
+  .ui-upload-list,
+  .ui-upload-list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    padding: 0;
+    margin: 0;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+  .ui-upload-list {
+    list-style: none;
+    gap: 0;
+  }
+  .ui-upload-list > li {
+    padding-block: var(--space-sm);
+  }
+  .ui-upload-list > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-upload-list li > .failure {
+    margin: 0;
+  }
+}

@@ -68,11 +68,11 @@ export default defineConfig({
 `;
 
 const html = `<!doctype html>
-<html lang="en" data-sharpen-ui>
+<html lang="en" data-sharpen-ui data-volume="loud">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Game reply</title>
+    <title>Game jobs</title>
     <style>
       #root {
         max-inline-size: 44rem;

@@ -493,6 +493,8 @@ describe("sharpening receipts", () => {
       passes_per_blade: 9,
       cycles: 18,
       created_at: expect.any(Number),
+      completed_at: expect.any(Number),
+      note: "",
     });
     expect(view.walkups.find((w) => w.user_id === b)).toMatchObject({
       passes_per_blade: 7,
@@ -521,7 +523,7 @@ describe("sharpening receipts", () => {
         pairs: 0,
       }),
     ).toMatchObject({
-      error: expect.stringContaining("Reservation not found"),
+      error: expect.stringContaining("This reservation changed"),
     });
     expect(await ring(booked)).toMatchObject({ uses: 3, cycles_used: 56 });
     expect(await usage()).toHaveLength(3);
@@ -556,7 +558,9 @@ describe("sharpening receipts", () => {
         sessionId: id,
         slot: 0,
       }),
-    ).toMatchObject({ error: expect.stringContaining("no longer available") });
+    ).toMatchObject({
+      error: expect.stringContaining("This reservation changed"),
+    });
     expect(await failure((i) => i.eventRoster(operator, "missing"))).toContain(
       "not found",
     );

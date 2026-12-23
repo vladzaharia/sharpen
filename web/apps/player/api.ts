@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useContext } from "react";
 import type {
   GamesSegment,
   IceSession,
@@ -18,8 +18,11 @@ import type {
 import type { Duty } from "../../../src/team/duties";
 import type { SubWindow } from "../../../src/team/player-prefs";
 import { ApiError, get, workspaceKey } from "../../client";
+import { read, readPart } from "../../offline/read";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
+import { ANSWER_WAITS, AnswersContext, waits } from "./answers";
+import { keepGame, keepHeader, keepHome, keepSchedule } from "./keep";
 
 export type * from "../../../src/player/views";
 
@@ -39,8 +42,9 @@ const remember = <T extends { csrf: string; guildId: string }>(payload: T) => {
 const root = (guild: string) => [...workspaceKey(guild), "player"] as const;
 
 export const homeQuery = (guild: string) =>
-  queryOptions({
+  read({
     queryKey: [...root(guild), "home"],
+    keep: keepHome,
     queryFn: (query) =>
       get<Read<PlayerHome>>("/api/player", { guild, signal: query.signal })
         .then(remember)
@@ -68,8 +72,9 @@ export const gamesQuery = (guild: string, params: GamesParams) =>
   });
 
 export const gameQuery = (guild: string, id: string) =>
-  queryOptions({
+  read({
     queryKey: [...root(guild), "game", id],
+    keep: keepGame,
     queryFn: (query) =>
       get<Read<PlayerGame>>(`/api/player/games/${encodeURIComponent(id)}`, {
         guild,
@@ -93,14 +98,18 @@ export const personQuery = (guild: string, id: string) =>
       ).then(remember),
   });
 
-export const meQuery = (guild: string) =>
-  queryOptions({
+const ownRead = (guild: string) =>
+  readPart({
+    keep: keepHeader,
     queryKey: [...root(guild), "me"],
     queryFn: (query) =>
       get<Read<PlayerMe>>("/api/player/me", { guild, signal: query.signal })
         .then(remember)
         .then(clockForRead(query)),
   });
+export const meQuery = (guild: string) => ownRead(guild).whole;
+/** What the header shows of it while the server has not answered. */
+export const savedHeaderQuery = (guild: string) => ownRead(guild).saved;
 
 export type ScheduleParams = {
   from?: string;
@@ -109,8 +118,9 @@ export type ScheduleParams = {
   arenas?: string;
 };
 export const scheduleQuery = (guild: string, params: ScheduleParams = {}) =>
-  queryOptions({
+  read({
     queryKey: [...root(guild), "schedule", params],
+    keep: keepSchedule,
     // A different month reuses this mounted observer. Revalidate its grants
     // even if we visited it recently and it is still in the query cache.
     staleTime: 0,
@@ -354,6 +364,8 @@ export type Outcome<T> =
   | { ok: false; kind: "changed"; message: string }
   /** Dropping out of a published lineup spot: ask, then send again with `confirmed: true`. */
   | { ok: false; kind: "confirm"; message: string }
+  /** Said and kept: it goes out with the next signal. */
+  | { ok: false; kind: "waits"; message: string }
   | {
       ok: false;
       kind: "failed";
@@ -371,6 +383,7 @@ export function useAct(guild: string) {
     guild,
     csrfFor.get(guild) ?? "",
   );
+  const answers = useContext(AnswersContext);
   return useCallback(
     async <A extends ActionName>(
       key: string,
@@ -379,6 +392,15 @@ export function useAct(guild: string) {
       feedbackScope: string,
     ): Promise<Outcome<Actions[A]["result"]>> => {
       try {
+        if (waits(action)) {
+          const said = { ...body, action } as Parameters<
+            typeof answers.send
+          >[0];
+          const data = await answers.send(said);
+          return data === undefined
+            ? { ok: false, kind: "waits", message: ANSWER_WAITS[action] }
+            : { ok: true, data: data as Actions[A]["result"] };
+        }
         const data = await send<Actions[A]["result"]>(
           { ...body, action },
           key,
@@ -401,6 +423,6 @@ export function useAct(guild: string) {
         };
       }
     },
-    [send],
+    [send, answers],
   );
 }

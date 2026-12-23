@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
-import { openAccount, openTeams } from "./account-controls.mjs";
+import { openAccount, showTeam } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -22,15 +22,17 @@ import {
   serverIcon,
   teamImage,
 } from "./browser-media.mjs";
+import { fileChooser } from "./file-chooser.mjs";
 import { game } from "./gameday-fixture.mjs";
 import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { checkLeagueControls } from "./office-league-check.mjs";
 import {
+  assertTapTargets,
   closeOfficeMenu,
-  officeBar,
   officeDestinations,
   officeLink,
+  openOffice,
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
@@ -105,18 +107,17 @@ let unadded = [];
 let unadded2 = [];
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
-// Each staff destination marks exactly one tab, and one link inside that group.
+// Each staff destination marks exactly one place. The bottom bar of a phone lights only its
+// own places, so the whole list is what says where a person is.
 async function currentDestination(page) {
-  const bar = officeBar(page);
-  const current = bar.locator("a[aria-current=page],button[data-active]");
-  assert.equal(await current.count(), 1);
-  const name = (await current.textContent()).trim();
-  if (await bar.locator("a[aria-current=page]").count()) return name;
-  const menu = await openOfficeGroup(page, name);
-  const marked = menu.locator("a[aria-current=page]");
+  const places = await openOffice(page);
+  const marked = places.locator("a[aria-current=page]");
   assert.equal(await marked.count(), 1);
   const label = (await marked.textContent()).trim();
-  await closeOfficeMenu(menu);
+  await closeOfficeMenu(places);
+  assert.ok(
+    (await page.locator(".shell-bar [aria-current=page]").count()) <= 1,
+  );
   return label;
 }
 // Whether Players is in the navigation for the signed-in reader.
@@ -1380,6 +1381,7 @@ try {
             status: sessionStatus(shift, clubClock.now),
             workOpen: workOpen(shift, clubClock.now),
             walkups: event.id === sunday ? [walkIn] : [],
+            walkIns: [],
             offers: teamsOn
               ? { sent: 3, reserved: 1, open: 1 }
               : { sent: 0, reserved: 0, open: 0 },
@@ -2070,7 +2072,7 @@ try {
                 strong: false,
               },
             ],
-            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411088384&guild_id=${guildId}&disable_guild_select=true`,
+            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411186688&guild_id=${guildId}&disable_guild_select=true`,
             setup: teamsOn
               ? null
               : { captainRoleId: "100000000000000502", alternateRoleId: "" },
@@ -2304,9 +2306,6 @@ try {
       }
       if (u.pathname === "/api/setup")
         return route.fulfill({ json: { offered: false } });
-      // Sign-in methods are covered by the People check; nobody here has signed in.
-      if (u.pathname === "/api/people/account")
-        return route.fulfill({ json: { csrf: "csrf", account: null } });
       // No tour is offered here: the tours have their own check.
       if (u.pathname === "/api/tours")
         return route.fulfill({
@@ -2369,9 +2368,7 @@ try {
           .waitFor();
         const controls = await openAccount(page);
         assert.equal(
-          await controls
-            .getByRole("button", { name: /^Switch server/ })
-            .count(),
+          await controls.getByRole("button", { name: /^Switch club/ }).count(),
           0,
         );
         await page.keyboard.press("Escape");
@@ -2482,10 +2479,7 @@ try {
             new URL(target, origin).searchParams.get("id"),
             profile.discord_id,
           );
-          await menu
-            .getByRole("button", { name: "Close", exact: true })
-            .click();
-          await menu.waitFor({ state: "hidden" });
+          await closeOfficeMenu(menu);
         }
         teamsOn = false;
       }
@@ -2595,19 +2589,17 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-tiles-no-link");
-        const [replacement] = await Promise.all([
-          page.waitForEvent("filechooser"),
+        const replacement = await fileChooser(page, () =>
           tileDialog.getByText("Replace", { exact: true }).click(),
-        ]);
+        );
         await replacement.setFiles([]);
         assert.equal(
           await tileDialog.getByRole("radio", { name: "Uploaded" }).isChecked(),
           true,
         );
-        const [invalid] = await Promise.all([
-          page.waitForEvent("filechooser"),
+        const invalid = await fileChooser(page, () =>
           tileDialog.getByText("Replace", { exact: true }).click(),
-        ]);
+        );
         await invalid.setFiles({
           name: "sample.txt",
           mimeType: "text/plain",
@@ -2646,7 +2638,7 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-tiles");
-        // League tile states: a badge only for an exception, Retry only after a failure.
+        // League tile states: a badge only for an exception, Try again only after a failure.
         for (const [state, label] of [
           ["pending", null],
           ["no-image", "No image"],
@@ -2691,7 +2683,7 @@ try {
             `${state} badge inside tile`,
           );
           assert.equal(
-            await tileDialog.getByRole("button", { name: "Retry" }).count(),
+            await tileDialog.getByRole("button", { name: "Try again" }).count(),
             state === "failed" ? 1 : 0,
           );
           await page.waitForFunction(() =>
@@ -2702,7 +2694,7 @@ try {
           await screenshot(`team-logo-league-${state}`);
           if (state === "failed") {
             writeError = { error: "The league image could not be fetched." };
-            await tileDialog.getByRole("button", { name: "Retry" }).click();
+            await tileDialog.getByRole("button", { name: "Try again" }).click();
             await page
               .getByRole("alert")
               .filter({ hasText: "The league image could not be fetched." })
@@ -2717,7 +2709,7 @@ try {
               1,
             );
             const retried = await written(() =>
-              tileDialog.getByRole("button", { name: "Retry" }).click(),
+              tileDialog.getByRole("button", { name: "Try again" }).click(),
             );
             assert.equal(retried.action, "team-logo-retry");
             assert.equal(retried.teamId, team.id);
@@ -2766,7 +2758,7 @@ try {
         assert.equal(reinstall.searchParams.get("guild_id"), guildId);
         assert.equal(
           reinstall.searchParams.get("permissions"),
-          "2252143411088384",
+          "2252143411186688",
         );
         await screenshot("teams-no-thread");
         await teamRow(team.name)
@@ -2844,7 +2836,8 @@ try {
           .getByRole("heading", { name: "Ice Owls", exact: true })
           .waitFor();
         await page.getByRole("list", { name: "Members" }).waitFor();
-        assert.equal(await currentDestination(page), "Team list");
+        // The fixture's office read names no teams, so their list stays marked.
+        assert.equal(await currentDestination(page), "Teams");
         // The rank menu is offered only on rows of members who are on the team with an account.
         assert.equal(await page.getByRole("combobox").count(), 1);
         assert.equal(
@@ -3277,13 +3270,11 @@ try {
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     const players = page.getByRole("list", { name: "Players" });
     await players.waitFor();
-    for (const [from, to, id] of [
-      ["All teams", "Blue Team", "blue"],
-      ["Blue Team", "All teams", null],
+    for (const [to, id] of [
+      ["Blue Team", "blue"],
+      ["All teams", null],
     ]) {
-      const picker = await openTeams(page, from);
-      await picker.getByRole("radio", { name: to }).click();
-      await picker.waitFor({ state: "hidden" });
+      await showTeam(page, "Players", to);
       assert.equal(new URL(page.url()).searchParams.get("team"), id);
       await players.waitFor();
     }
@@ -3448,7 +3439,7 @@ try {
       true,
     );
     await joinDialog
-      .getByRole("button", { name: "Retry", exact: true })
+      .getByRole("button", { name: "Try again", exact: true })
       .click();
     await joinDialog
       .getByText("This cannot be undone.", { exact: true })
@@ -3873,7 +3864,7 @@ try {
     await screenshot("league-empty");
     leagueState = "error";
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("button", { name: "Retry" }).waitFor();
+    await page.getByRole("button", { name: "Try again" }).waitFor();
     await screenshot("league-error");
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/league?guild=${guildId}`);
@@ -4331,7 +4322,7 @@ try {
     await screenshot("season-empty");
     seasonState = "error";
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    await page.getByRole("button", { name: "Retry" }).waitFor();
+    await page.getByRole("button", { name: "Try again" }).waitFor();
     await screenshot("season-error");
     seasonState = seasonStates.open;
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
@@ -4495,93 +4486,130 @@ try {
     await screenshot("league-source-unlinked");
     teamsManager = true;
     leagueState = leagueStates.healthy;
-    // The same groups and child links appear on desktop and phone.
+    // Every place of the office is listed in its group, at every width.
     {
+      const listed = async () => {
+        const places = await openOffice(page);
+        const groups = [];
+        for (const section of await places
+          .locator("section[data-group]")
+          .all()) {
+          const fold = section.locator("button[aria-expanded=false]");
+          if (await fold.count()) await fold.click();
+          const links = section.getByRole("link");
+          for (const link of await links.all()) {
+            assert.equal(await link.isVisible(), true);
+            assert.ok(await link.getAttribute("href"));
+          }
+          await assertTapTargets(links);
+          groups.push([
+            (
+              await section.locator(".shell-everything__title").textContent()
+            ).trim(),
+            await links.locator(".shell-everything__name").allTextContents(),
+          ]);
+        }
+        await screenshot(`navigation-places${teamsOn ? "" : "-teams-off"}`);
+        await closeOfficeMenu(places);
+        return groups;
+      };
       await page.goto(`${origin}/games?guild=${guildId}`);
       await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-      const bar = officeBar(page);
-      const items = () => bar.locator("a,button").allTextContents();
-      assert.deepEqual(await items(), [
-        "Home",
-        "Server",
-        "Teams",
-        "Sharpening",
-        "Ice times",
-      ]);
+      // The phone's bar has its own places; wider, the side list is the whole of it.
+      const bar = page.locator(".shell-bar");
+      if (await bar.isVisible())
+        assert.deepEqual(
+          await bar
+            .locator(".shell-bar__place > span:not(.shell-bar__sign, .sr-only)")
+            .allTextContents(),
+          ["Next", "Players", "Everything"],
+        );
       assert.equal(await currentDestination(page), "Games");
-      for (const [name, links, heading, settings] of [
+      assert.deepEqual(await listed(), [
         [
-          "Server",
-          ["Settings", "People", "Sync history"],
-          "Discord",
-          ["Roles", "Channels", "Time zone"],
+          "Games",
+          ["This week", "Games", "League sync", "Sync history", "Rules"],
         ],
-        [
-          "Teams",
-          ["Team list", "Players", "Games", "League sync", "Rules"],
-          "Settings",
-          ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
-        ],
+        ["Team", ["Players", "People", "Teams", "Roles"]],
         [
           "Sharpening",
-          ["Sessions", "Hollows", "Requests", "Labels", "Reports"],
-          "Settings",
-          ["Bookings", "Session posts", "Equipment", "Offers"],
+          [
+            "Sessions",
+            "Hollows",
+            "Requests",
+            "Labels",
+            "Reports",
+            "Bookings",
+            "Equipment",
+            "Offers",
+          ],
         ],
-        ["Ice times", ["Area and rinks", "Weekly posts"], null, []],
+        ["Ice Times", ["Area and rinks", "Weekly posts"]],
+        [
+          "Settings",
+          [
+            "Messages",
+            "Channels",
+            "Session posts",
+            "Team defaults",
+            "League and rinks",
+            "Rulebooks",
+            "Settings",
+            "Time zone",
+          ],
+        ],
+      ]);
+      // Each team is a place under Teams, once the office has the team list.
+      await page.goto(`${origin}/players?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Players", exact: true })
+        .waitFor();
+      assert.equal(await currentDestination(page), "Players");
+      assert.deepEqual((await listed())[1], [
+        "Team",
+        [
+          "Players",
+          "People",
+          "Teams",
+          ...playersFixture.teams.map(({ name }) => name),
+          "Roles",
+        ],
+      ]);
+      // The settings links also stand inside their own page, under its headings.
+      await page.goto(`${origin}/settings?guild=${guildId}`);
+      for (const [heading, links] of [
+        ["Server", ["Roles", "Channels", "Time zone"]],
+        [
+          "Teams",
+          ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
+        ],
+        ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
+        ["Ice times", ["Area and rinks", "Weekly posts"]],
       ]) {
-        const menu = await openOfficeGroup(page, name);
-        const nav = menu.getByRole("navigation", { name, exact: true });
-        assert.deepEqual(await nav.getByRole("link").allTextContents(), [
-          ...links,
-          ...settings,
-        ]);
-        assert.equal(
-          await nav.locator("a[aria-current=page]").count(),
-          name === "Teams" ? 1 : 0,
+        const list = page.getByRole("list", { name: heading, exact: true });
+        await list.waitFor();
+        assert.deepEqual(
+          await list
+            .getByRole("link")
+            .evaluateAll((nodes) =>
+              nodes.map((node) => node.getAttribute("aria-label")),
+            ),
+          links,
         );
-        assert.equal(
-          await nav.locator(".nav-heading a, .nav-heading button").count(),
-          0,
-        );
-        if (heading) {
-          assert.deepEqual(
-            await nav
-              .getByRole("list", { name: heading, exact: true })
-              .getByRole("link")
-              .allTextContents(),
-            settings,
-          );
-          assert.equal(
-            await nav
-              .locator(".nav-heading")
-              .evaluate((node) => getComputedStyle(node).textTransform),
-            "uppercase",
-          );
-        } else assert.equal(await nav.locator(".nav-heading").count(), 0);
-        await screenshot(`navigation-${name.toLowerCase().replace(" ", "-")}`);
-        await closeOfficeMenu(menu);
       }
       teamsOn = false;
       await page.goto(`${origin}/dashboard?guild=${guildId}`);
-      await page
-        .getByRole("heading", { name: "Server overview", exact: true })
-        .waitFor();
-      assert.deepEqual(await items(), [
-        "Home",
-        "Server",
-        "Sharpening",
-        "Ice times",
-      ]);
-      assert.equal(await currentDestination(page), "Home");
+      await page.getByRole("list", { name: "Totals" }).waitFor();
+      assert.equal(await currentDestination(page), "This week");
       const other = await officeDestinations(page);
       assert.ok(!other.includes("Games"));
-      assert.ok(!other.includes("Team list"));
+      assert.ok(!other.includes("Teams"));
+      assert.ok(
+        playersFixture.teams.every(({ name }) => !other.includes(name)),
+      );
       assert.ok(!other.includes("Offers"));
       assert.ok(other.includes("People"));
-      const off = await openOfficeGroup(page, "Sharpening");
-      await screenshot("navigation-teams-off");
-      await closeOfficeMenu(off);
+      await listed();
       teamsOn = true;
     }
     // Games, the game page, Add game, team Messages and the settings panels.
@@ -4773,6 +4801,8 @@ try {
     assert.equal(resulted.goalsFor, "2");
     assert.equal(resulted.goalsAgainst, "1");
     // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
+    // Closing the dialog is a step back through history, which would cancel a goto begun before it lands.
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/games/g-old?guild=${guildId}`);
     await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
     await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
@@ -4817,13 +4847,24 @@ try {
       })
       .waitFor();
     const heroBox = await matchup.boundingBox();
-    const barBox = await page.locator(".office > .app-header").boundingBox();
-    assert.ok(Math.abs(heroBox.y - (barBox.y + barBox.height)) < 1);
-    assert.equal(heroBox.x, 0);
-    assert.equal(
-      heroBox.width,
-      await page.evaluate(() => document.documentElement.clientWidth),
-    );
+    // The matchup stands under the header and fills the rest of the width: all of it
+    // on a phone, what is beside the places on a wider screen.
+    {
+      const barBox = await page.getByRole("banner").boundingBox();
+      const sideBox = await page
+        .getByRole("navigation", { name: "Places" })
+        .boundingBox();
+      const left = sideBox.width < width ? sideBox.x + sideBox.width : 0;
+      assert.ok(Math.abs(heroBox.y - (barBox.y + barBox.height)) < 1);
+      assert.ok(Math.abs(heroBox.x - left) < 1);
+      assert.ok(
+        Math.abs(
+          heroBox.x +
+            heroBox.width -
+            (await page.evaluate(() => document.documentElement.clientWidth)),
+        ) < 1,
+      );
+    }
     await page.locator('[data-tour="office-game-facts"]').waitFor();
     const gameDetails = page.getByRole("group", { name: "Game details" });
     const selectGamePanel = async (name) => {
@@ -4942,8 +4983,11 @@ try {
     if (device === "phone") {
       // A private matchup leaves the browser tab on navigation or lost access.
       await (await officeLink(page, "Games")).click();
-      await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-      assert.equal(await page.title(), "Front Office");
+      // The list of places has its own "Games" heading; the page's is level 1.
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
+      assert.equal(await page.title(), "Games · Front Office");
       await page.goBack();
       await matchup.waitFor();
       assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
@@ -4961,9 +5005,9 @@ try {
       );
       await page.getByRole("heading", { name: "Access required" }).waitFor();
       assert.equal(await matchup.count(), 0);
-      assert.equal(await page.title(), "Front Office");
+      assert.equal(await page.title(), "Access required · Sharpen");
       await page
-        .getByRole("button", { name: "Retry" })
+        .getByRole("button", { name: "Try again" })
         .and(page.locator(":focus"))
         .waitFor();
       await page.keyboard.press("Enter");
@@ -5048,7 +5092,7 @@ try {
     await screenshot("game");
     await selectGamePanel("Posts");
     const postRetried = await written(() =>
-      page.getByRole("button", { name: "Retry", exact: true }).click(),
+      page.getByRole("button", { name: "Try again", exact: true }).click(),
     );
     await page.getByText("Retrying.").waitFor();
     await assertToastClear(page, `${device} game toast`);
@@ -5216,6 +5260,7 @@ try {
       resetMessages.getByRole("button", { name: "Use defaults" }).click(),
     );
     assert.equal(usedDefaults.useDefaults, true);
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/settings/offers?guild=${guildId}`);
     await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
@@ -5405,8 +5450,10 @@ try {
 
     async function chooseSession(eventId) {
       const title = upcoming.find((event) => event.id === eventId).description;
-      const nav = page.getByRole("navigation", { name: "Grind", exact: true });
-      await nav.waitFor();
+      // The frame's places: a bar on a phone, a column on a wide screen.
+      await page
+        .getByRole("navigation", { name: "Places", exact: true })
+        .waitFor();
       await page.getByRole("heading", { level: 1 }).first().waitFor();
       const session = page.getByRole("button", {
         name: "Session actions",
@@ -5691,18 +5738,32 @@ try {
     await chooseRun("Event", friday, "Start camera", "scan-start-event");
     await page.waitForFunction(
       () =>
-        document.querySelector(".app video")?.srcObject &&
+        document.querySelector(".grind-camera video")?.srcObject &&
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
-    await assertAppHeader(page, headerTeam);
+    // On the bench the header names the session, which also changes it.
+    await assertAppHeader(page, { name: "Friday game" });
     await screenshot("scanner-camera");
+    // The camera fills all that the frame leaves it: under the header, over the
+    // bar on a phone and beside the places on a wide screen.
+    const masthead = await page.getByRole("banner").boundingBox();
+    const places = await page
+      .getByRole("navigation", { name: "Places" })
+      .boundingBox();
+    const beside = places.width < width;
+    const left = beside ? places.x + places.width : 0;
     assert.deepEqual(
-      await page.locator(".app video").evaluate((video) => {
+      await page.locator(".grind-camera video").evaluate((video) => {
         const box = video.getBoundingClientRect();
-        return [box.width, box.height];
+        return [box.x, box.y, box.width, box.height];
       }),
-      [width, height],
+      [
+        left,
+        masthead.height,
+        width - left,
+        (beside ? height : places.y) - masthead.height,
+      ],
     );
     await page.evaluate((code) => {
       window.testQr = code;
@@ -5712,7 +5773,7 @@ try {
     await review.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForFunction(
       () =>
-        document.querySelector(".app video")?.srcObject &&
+        document.querySelector(".grind-camera video")?.srcObject &&
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
@@ -5967,7 +6028,7 @@ try {
       await refocus();
       await currentEditor.getByText("Update unavailable.").waitFor();
       assert.ok(await complete.isDisabled());
-      await action(currentEditor, "Retry").click();
+      await action(currentEditor, "Try again").click();
       await currentEditor
         .getByText("135 left on ring", { exact: true })
         .waitFor();
@@ -6292,8 +6353,12 @@ try {
       `/s/${labels[0].code}`,
     ]) {
       await page.goto(origin + entry);
-      await page
-        .getByRole("region", { name: "My profile", exact: true })
+      // The Front Office's own address refuses in place; every other page of it leads home.
+      const refused = entry === "/dashboard";
+      await (refused
+        ? page.getByText("Staff access required", { exact: true })
+        : page.getByRole("region", { name: "My profile", exact: true })
+      )
         .waitFor()
         .catch(async (error) => {
           throw new Error(
@@ -6301,6 +6366,19 @@ try {
             { cause: error },
           );
         });
+      if (refused) {
+        assert.equal(new URL(page.url()).pathname, "/dashboard");
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "My apps", exact: true })
+          .waitFor();
+        assert.equal(
+          await page
+            .getByRole("region", { name: "My profile", exact: true })
+            .count(),
+          0,
+        );
+      }
       assert.equal(
         await page.getByRole("button", { name: "Menu", exact: true }).count(),
         0,
@@ -6327,14 +6405,21 @@ try {
     teamsManager = false;
     captainOnly = true;
     await page.goto(`${origin}/profile?guild=${guildId}`);
-    const header = page.locator(".office-member .app-header");
+    const header = page.locator(".office-member .shell-header");
     await page
       .getByRole("region", { name: "My profile", exact: true })
       .waitFor();
     // Captains switch apps from the wordmark, with no administration menu.
-    await header
-      .getByRole("link", { name: "Stride, Switch apps", exact: true })
-      .waitFor();
+    const switcher = header.getByRole("button", {
+      name: "Stride, switch app",
+      exact: true,
+    });
+    await switcher.click();
+    const chooser = page.getByRole("dialog", { name: "Switch apps" });
+    await chooser.waitFor();
+    await screenshot("captain-chooser");
+    await page.keyboard.press("Escape");
+    await chooser.waitFor({ state: "hidden" });
     assert.equal(await header.getByRole("button", { name: "Menu" }).count(), 0);
     for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
       assert.equal(
@@ -6343,7 +6428,31 @@ try {
         `${device} Captain header has ${name}`,
       );
     await screenshot("captain-navigation");
-    // A dashboard address opens Game Day: the same game when it names one, else the home.
+    // A dashboard address opens Rally: the same game when it names one, else Next, with the
+    // team's next game and the way into its lineup.
+    const onNext = async () => {
+      const main = page.getByRole("main");
+      await main
+        .getByRole("heading", { name: "Next", level: 1, exact: true })
+        .waitFor();
+      await page
+        .getByRole("banner")
+        .getByText(captainTeam.name, { exact: true })
+        .waitFor();
+      const next = main.getByRole("region", { name: "Next", exact: true });
+      await next
+        .getByRole("heading", { name: /^vs Fog Hawks /, level: 2 })
+        .waitFor();
+      const lineup = new URL(
+        await next
+          .getByRole("link", { name: "Open lineup", exact: true })
+          .getAttribute("href"),
+        origin,
+      );
+      assert.equal(lineup.pathname, "/apps/gameday/g-next");
+      assert.equal(lineup.searchParams.get("team"), captainTeam.id);
+      assert.equal(lineup.searchParams.get("tab"), "lineup");
+    };
     for (const [path, landed] of [
       ["/games/g-next", "/apps/gameday/g-next"],
       ["/games/g-cancelled", "/apps/gameday"],
@@ -6357,15 +6466,15 @@ try {
         .catch(() => {
           throw new Error(`${device} ${path} opened ${page.url()}`);
         });
-      const destination =
-        path === "/games/g-next"
-          ? page.getByRole("heading", {
-              name: "Ice Owls vs Fog Hawks",
-              level: 1,
-              exact: true,
-            })
-          : page.getByRole("heading", { name: "Games", level: 2, exact: true });
-      await destination.waitFor();
+      if (path === "/games/g-next")
+        await page
+          .getByRole("heading", {
+            name: "Ice Owls vs Fog Hawks",
+            level: 2,
+            exact: true,
+          })
+          .waitFor();
+      else await onNext();
     }
     const officeGame = new URL(
       publicUrl(`/games/g-next?guild=${guildId}&part=lineup`, origin),
@@ -6379,12 +6488,10 @@ try {
         url.searchParams.get("tab") === "lineup",
     );
     await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 1 })
+      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
       .waitFor();
     await page.goBack();
-    await page
-      .getByRole("heading", { name: "Games", level: 2, exact: true })
-      .waitFor();
+    await onNext();
     await screenshot("captain-gameday");
     captainOnly = false;
     // A manager with no Sharpener role keeps Games and Players.
@@ -6523,7 +6630,7 @@ try {
       await screenshot("manager-phone-error");
       assert.equal(writes.length, beforePhone);
       await phoneModal
-        .getByRole("button", { name: "Retry", exact: true })
+        .getByRole("button", { name: "Try again", exact: true })
         .click();
     } else await editPhone.click();
     await phoneModal.getByLabel("Phone", { exact: true }).waitFor();
@@ -6763,7 +6870,7 @@ try {
       for (const skew of [-7200, 7200]) {
         await page.clock.setFixedTime((clubClock.now + skew) * 1000);
         await page.goto(`${origin}/dashboard?guild=${guildId}`);
-        await page.getByText("Server settings", { exact: true }).waitFor();
+        await page.getByRole("list", { name: "Settings" }).waitFor();
         assert.equal(await active.count(), 0, "Home is server-wide");
         assert.equal(await page.locator(".game-hero").count(), 0);
         if (skew < 0) {

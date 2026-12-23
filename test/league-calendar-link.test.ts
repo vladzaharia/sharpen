@@ -855,6 +855,59 @@ describe("calendar link: one server's links", () => {
     }
   });
 
+  it("drops the stored calendar when a link is cleared or replaced, though another team reads one", async () => {
+    const feed = env.LEAGUE_FEEDS.getByName(
+      "ical",
+    ) as DurableObjectStub<LeagueFeed>;
+    const other = await addTeam("Other calendar");
+    await setLink(admin, { teamId: other, url: LINK });
+    const keyOf = async (teamId: string) => {
+      const row = await sourceRow(teamId);
+      const guild = await runInDurableObject(workshop(), (instance) =>
+        (instance as unknown as { serverIdOrNull(): string }).serverIdOrNull(),
+      );
+      return `ical:${guild}:${JSON.parse(row?.link_json ?? "{}").urlHash}`;
+    };
+    // The body a successful read leaves: no job holds its key any more.
+    const store = (key: string) =>
+      runInDurableObject(feed, (_, state) => {
+        state.storage.sql.exec(
+          "INSERT OR REPLACE INTO responses(key,url,status,fetched_at,expires_at) VALUES (?,NULL,200,1,?)",
+          key,
+          Date.now() + 86_400_000,
+        );
+      });
+    const has = (key: string) =>
+      runInDurableObject(
+        feed,
+        (_, state) =>
+          state.storage.sql
+            .exec("SELECT 1 FROM responses WHERE key = ?", key)
+            .toArray().length > 0,
+      );
+    for (const change of [
+      { clear: true },
+      { url: "https://other.example.test/new.ics" },
+    ]) {
+      const id = await addTeam(`Own ${Object.keys(change)[0]}`);
+      await setLink(admin, {
+        teamId: id,
+        url: `https://calendar.example.test/own-${Object.keys(change)[0]}.ics`,
+      });
+      const key = await keyOf(id);
+      await store(key);
+      await setLink(admin, { teamId: id, ...change });
+      expect(await has(key)).toBe(false);
+    }
+    // A link another team of the server still reads is kept.
+    const twin = await addTeam("Twin");
+    await setLink(admin, { teamId: twin, url: LINK });
+    const shared = await keyOf(twin);
+    await store(shared);
+    await setLink(admin, { teamId: twin, clear: true });
+    expect(await has(shared)).toBe(true);
+  });
+
   it("leaves a team on another source on that source when its link is cleared", async () => {
     const id = await addTeam("Moved");
     await setLink(admin, { teamId: id, url: LINK });

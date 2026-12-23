@@ -2,6 +2,7 @@
 import os
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 from .planning import LiveBarnError
@@ -16,8 +17,11 @@ def sign_in(email: str, password: str) -> str:
             ["node", str(Path(__file__).with_name("session-cli.mjs"))],
             input=json.dumps([email,password]),
             text=True, env=env, timeout=115,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
         )
+        # Only the browser mode reaches the container log; other output may name the account.
+        if "sign_in_browser_without_sandbox" in login.stderr.splitlines():
+            print("sign_in_browser_without_sandbox", file=sys.stderr)
         token = login.stdout
         if not 16<=len(token)<=32768 or not token.isascii() or not token.isprintable() or " " in token:
             raise LiveBarnError("unauthorized")

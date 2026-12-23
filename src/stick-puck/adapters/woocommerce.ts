@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { classify } from "../groups";
 import { assertUniqueRefs, logRejected, zonedEpoch } from "../time";
 import type { Session, SourceRequest } from "../types";
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 type CatalogConfig = { adapter: "woocommerce"; category: string };
@@ -35,7 +36,7 @@ function listings(body: string, category: string) {
       !p.categories.some((item: unknown) => recordOf(item)?.slug === category)
     )
       throw new Error("woocommerce: unexpected product");
-    const name = p.name.trim();
+    const name = cleanTitle(p.name);
     const match = TITLE.exec(name);
     if (
       !match?.[1] ||

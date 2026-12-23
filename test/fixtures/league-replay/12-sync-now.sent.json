@@ -771,7 +771,7 @@
           "page": "roster",
           "accept": "html",
           "ttlMs": 86400000,
-          "maxBytes": 1000000,
+          "maxBytes": 500000,
           "cls": 5,
           "bypassTtl": true
         },
@@ -809,7 +809,7 @@
           "page": "suspensions",
           "accept": "html",
           "ttlMs": 3600000,
-          "maxBytes": 1000000,
+          "maxBytes": 500000,
           "cls": 2,
           "bypassTtl": true
         },

@@ -27,7 +27,7 @@ import {
 
 // The public UI guide's animated rink exercises actual decoding without private footage.
 const rink = fileURLToPath(
-  new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
+  new URL("./fixtures/breakout.webm", import.meta.url),
 );
 /** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */

@@ -258,8 +258,7 @@
       "at": 1893528180200
     },
     "league-fail:job:logo:khl:9941:15309:Orcas-Logo.png": 3,
-    "league-logo-mime:1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647": "image/png",
-    "league-reserve": "2030-01-01:0"
+    "league-logo-mime:1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647": "image/png"
   },
   "domain": {
     "teams": [
@@ -811,18 +810,12 @@
         "count": 1
       }
     ],
-    "reserves": [
-      {
-        "day": "2030-01-01",
-        "guild_id": "100000000000000002",
-        "count": 0
-      }
-    ],
     "servers": [
       {
         "guild_id": "100000000000000002",
         "scope": "full",
-        "served_at": 1893529020000
+        "served_at": 1893529020000,
+        "synced_at": 1893528010100
       }
     ],
     "delivered": [

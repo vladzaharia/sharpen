@@ -22,8 +22,10 @@ import {
 import { keyOf } from "../../../src/team/coaching/report-key";
 import { isMetric } from "../../../src/team/coaching/topics";
 import { endpoint, post, request } from "../../client";
+import { PageBack } from "../../shell/back";
 import { Failure, Pending } from "../../ui";
 import { usePhone } from "../device/context";
+import { scrollerOf } from "../scroller";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
 import { draftExample, learningVisit } from "./learning";
@@ -176,7 +178,7 @@ function Workspace({ guild, team, staff }: Props) {
       surface === "camera" ||
       surface === "replays"
     )
-      pane.current?.closest(".app-page")?.scrollTo(0, 0);
+      scrollerOf(pane.current)?.scrollTo(0, 0);
   }, [surface, pane]);
   if (query.error)
     return <Failure error={query.error} retry={() => void query.refetch()} />;
@@ -552,7 +554,9 @@ function Workspace({ guild, team, staff }: Props) {
         return (
           <div className="app-content">
             <Empty>Clip unavailable</Empty>
-            <Button onClick={back}>Back</Button>
+            <PageBack onBack={back}>
+              <Button onClick={back}>Back</Button>
+            </PageBack>
           </div>
         );
       return review(

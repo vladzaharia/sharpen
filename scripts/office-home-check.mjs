@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { openServers } from "./account-controls.mjs";
+import { openClubs } from "./account-controls.mjs";
 import { assertLayerFits } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { openStaffActions } from "./office-navigation.mjs";
+import { refreshOffice } from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const north = "100000000000000002";
@@ -78,7 +78,15 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     if (pathname === "/api/apps") return json({ apps: [] });
     if (pathname === "/api/setup") return json({ offered: false });
     if (pathname === "/api/tours") return json({ available: [], progress: {} });
+    // The week: coming games, open sessions, held changes and whether the server is paused.
+    if (pathname === "/api/team/overview-games")
+      return json({ teams: [], games: [] });
+    if (pathname === "/api/team/league")
+      return json({ csrf: "", teams: [], held: [], features: {} });
+    if (pathname === "/api/dashboard") return json(fixture);
     if (pathname === "/api/settings" && route.request().method() === "GET") {
+      if (!searchParams.has("home") && !searchParams.has("sync"))
+        return json({ scope: "manager", paused: false });
       if (fail && searchParams.has(fail))
         return route.fulfill({
           status: 400,
@@ -103,17 +111,24 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
         return json(data);
       }
     }
+    // The list of places asks for the teams; this check has none to name.
+    if (pathname === "/api/team/overview")
+      return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected read or write ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });
   });
-  const refresh = async () => {
-    const menu = await openStaffActions(page);
-    await menu.getByRole("button", { name: "Refresh" }).click();
-    await menu.waitFor({ state: "hidden" });
-  };
+  const refresh = () => refreshOffice(page);
   const main = page.getByRole("main");
-  const totals = main.locator(".office-totals");
-  const failed = totals.getByRole("link", { name: /Failed sync/ });
+  const totals = main.getByRole("list", { name: "Totals" });
+  const failed = totals.getByRole("link", {
+    name: "Failed syncs",
+    exact: true,
+  });
+  const registered = (count) =>
+    totals
+      .getByRole("listitem")
+      .filter({ hasText: "Registered profiles" })
+      .getByText(count, { exact: true });
   const result = main.getByRole("link", { name: /North Shore · Results/ });
   const sheet = page.getByRole("dialog", { name: "North Shore · Results" });
   const noOverflow = async (label) => {
@@ -129,10 +144,10 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     const home = `${origin}/dashboard?guild=${north}`;
     await page.goto(home);
     await failed.waitFor();
-    const problem = main.getByRole("alert").filter({ hasText: "ring life" });
+    const problem = main.getByRole("listitem").filter({ hasText: "ring life" });
     await problem.waitFor();
     ringCount = 1;
-    await problem.getByRole("button", { name: "Retry" }).click();
+    await problem.getByRole("button", { name: "Try again" }).click();
     await main.getByText("1 low ring").waitFor();
     assert.equal(await result.locator("[data-outcome]").count(), 10);
     const times = main.getByText(/Next attempt/);
@@ -146,16 +161,19 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await failure.waitFor();
     assert.equal(await result.count(), 0);
     assert.equal(await failed.count(), 0);
-    await totals.getByText("11", { exact: true }).waitFor();
+    await registered("11").waitFor();
     fail = undefined;
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await failure.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
     fail = "home";
     await refresh();
-    await failure.waitFor();
+    const unread = main
+      .getByRole("alert")
+      .filter({ hasText: "Couldn’t load Front Office." });
+    await unread.waitFor();
     assert.equal(await totals.count(), 0);
     fail = undefined;
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await unread.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
 
     await failed.tap();
@@ -228,27 +246,24 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       scheduler: false,
     };
     await refresh();
-    await main
-      .getByRole("heading", { name: "Sharpening", exact: true })
-      .waitFor();
-    await main.getByText("Tools", { exact: true }).waitFor();
+    await main.getByRole("list", { name: "Tools" }).waitFor();
     assert.equal(holdHome, undefined);
     hold.resolve();
     await previous.response();
-    assert.equal(await main.getByText("Server settings").count(), 0);
+    assert.equal(await main.getByRole("list", { name: "Settings" }).count(), 0);
     assert.equal(await result.count(), 0);
     live = administrator;
     await refresh();
     await result.waitFor();
-    await openServers(page, "North Shore");
+    await openClubs(page, "North Shore");
     await page
-      .getByRole("dialog", { name: "Switch server" })
+      .getByRole("region", { name: "Switch club" })
       .getByRole("button", { name: "Harbor Hockey" })
       .click();
-    await totals.getByText("24", { exact: true }).waitFor();
-    await main.getByText("No sync history.").waitFor();
+    await registered("24").waitFor();
+    await main.getByText("No sync history", { exact: true }).waitFor();
     assert.equal(await result.count(), 0);
-    assert.equal(await totals.getByText("11", { exact: true }).count(), 0);
+    assert.equal(await registered("11").count(), 0);
     for (const link of await main.getByRole("link").all())
       assert.equal(
         new URL(await link.getAttribute("href"), origin).searchParams.get(
@@ -257,6 +272,26 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
         harbor,
       );
     assert.deepEqual(failures, []);
+
+    // A member stays at the office's address and is told why, with a way out.
+    // Scheduling alone is staff too: it leads to Sessions, so the member has none.
+    live = {
+      ...administrator,
+      administrator: false,
+      manager: false,
+      operator: false,
+      scheduler: false,
+    };
+    await page.goto(home);
+    await main.getByText("Staff access required", { exact: true }).waitFor();
+    await main.getByRole("link", { name: "My apps", exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, "/dashboard");
+    // One place: the search keys open nothing.
+    await page.keyboard.press("/");
+    assert.equal(
+      await page.getByRole("navigation", { name: "Everything" }).count(),
+      0,
+    );
   } finally {
     await context.close();
   }

@@ -23,6 +23,7 @@ import {
   pairRoles,
   roleOf,
 } from "./pairing";
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type DaysmartConfig = {
@@ -57,6 +58,8 @@ const typesOf = (s: Source) =>
   s.eventTypes ?? (s.eventTypeId === undefined ? undefined : [s.eventTypeId]);
 /** The facility a source serves, by either field. */
 const facilityOf = (s: Source | null) => s?.facility ?? s?.facilityId;
+/** How much of a team's description is read for its rules: they stand in its first paragraphs. */
+const DESCRIPTION_MAX = 4000;
 const LOCKER = /^LR\d+|^locker room/i;
 
 type Resource = { name: string; facilityId: number | null };
@@ -156,7 +159,8 @@ function iceplexPosting(
   team: Record<string, unknown>,
 ): SessionPosting {
   const body = team.best_description || team.description;
-  const text = typeof body === "string" ? htmlText(body) : "";
+  const text =
+    typeof body === "string" ? htmlText(body.slice(0, DESCRIPTION_MAX)) : "";
   const posting: SessionPosting = {};
   if (kind === "drop-in") {
     // Paired goalie registrations can have different eligibility.
@@ -401,7 +405,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         if (LOCKER.test(resource.name)) continue;
         const team = teams.get(String(a.hteam_id));
         if (!team) throw new Error(`daysmart: unknown team ${a.hteam_id}`);
-        const title = String(team.name ?? "");
+        const title = cleanTitle(String(team.name ?? ""));
         const [startDate, startTime] = splitLocal(a.start);
         const [endDate, endTime] = splitLocal(a.end);
         // A rink serves the event when its event type matches; an exact facility wins,

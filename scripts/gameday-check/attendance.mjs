@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const dialog = (page, name) => page.getByRole("dialog", { name });
-const sheet = async (t, tab, name) => {
-  if (tab === "roll") await button(t.page, `More for ${name}`).click();
-  else
-    await t.page.locator("button.player-row-label", { hasText: name }).click();
-  return dialog(t.page, name);
-};
-const confirmAll = async (t, tab) => {
-  if (tab === "roll") await button(t.page, "Options").click();
+/** "All showed" stands under the list of players. */
+const confirmAll = async (h, t) => {
+  await h.openList(t);
   await button(t.page, "All showed").click();
   const all = dialog(t.page, "All showed");
   await button(all, "All showed").click();
+};
+/** The filters of the list say how many stand under each. */
+const filters = async (h, t, ...names) => {
+  await h.openList(t);
+  for (const name of names) await button(t.page, name).waitFor();
 };
 const allClosed = async (p) => {
   await p.keyboard.press("/");
@@ -26,10 +26,12 @@ const allClosed = async (p) => {
   );
   assert.equal(await p.getByText(/^Next #/).count(), 0);
   assert.equal(await dialog(p, "Find player").count(), 0);
+  // With no roll to search, the key is the frame's "Find anything"; leave it again.
+  await p.keyboard.press("Escape");
 };
 
 export async function run(h, size) {
-  const { open, game, now, url, step, shot, people } = h;
+  const { open, game, now, url, shot, people } = h;
   for (const tab of ["roll", "after"]) {
     // No global suspended flag can substitute for this game's issues.
     const g = game("g1", {
@@ -39,7 +41,7 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: now * 1000 });
     await p.goto(`${url("/g1")}&tab=${tab}`);
-    const kim = await sheet(t, tab, "Kim Lee");
+    const kim = await h.findPlayer(t, "Kim Lee");
     const clear = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
     assert.deepEqual(
@@ -47,7 +49,7 @@ export async function run(h, size) {
       [],
     );
     await p.getByText("#19 Kim Lee · Here").waitFor();
-    await sheet(t, tab, "Sam Ortiz");
+    await h.findPlayer(t, "Sam Ortiz");
     const change = (of) => {
       g.people = g.people.map((person) =>
         person.id === "p2"
@@ -74,7 +76,7 @@ export async function run(h, size) {
     await button(warning, "Cancel").click();
     await warning.waitFor({ state: "detached" });
     assert.equal(t.writes.length, 1);
-    await confirmAll(t, tab);
+    await confirmAll(h, t);
     await warning.getByText(/Game 1 of 3/i).waitFor();
     await shot(t, `attendance-${tab}-warning`);
     assert.equal(t.writes.length, 1);
@@ -85,9 +87,9 @@ export async function run(h, size) {
     assert.deepEqual(ack.request().postDataJSON().checkedSuspensions, [
       { personId: "p2", game: 1, of: 3 },
     ]);
-    if (tab === "roll") await button(p, "Close").first().click();
+    await h.closeList(t);
     await p.getByText(/^Confirmed by Vlad/).waitFor();
-    await sheet(t, tab, "Sam Ortiz Jr");
+    await h.findPlayer(t, "Sam Ortiz Jr");
     await button(sam, "Late").click();
     await warning.getByText(/Game 1 of 3/i).waitFor();
     const late = t.answered((body) => body.action === "attendance-mark");
@@ -111,21 +113,19 @@ export async function run(h, size) {
     const t = await open(size, (s) => (s.games = [g]));
     const p = t.page;
     await p.goto(url("/g1"));
-    await button(p, "All 2").waitFor();
-    await button(p, "Here 1").waitFor();
-    await button(p, "Not marked 1").waitFor();
-    await button(p, "Options").click();
+    await filters(h, t, "All 2", "Here 1", "Not marked 1");
     await button(p, "All showed").click();
     const all = dialog(p, "All showed");
     await all.getByText("Mark 1 player here and confirm.").waitFor();
     await button(all, "Cancel").click();
-    await button(p, "Close").first().click();
+    await h.closeList(t);
     await shot(t, "attendance-recovered");
-    await step(t, "after").click();
-    await button(p, "Not marked 1").waitFor();
+    await button(p, "Wrap-up").click();
+    await filters(h, t, "Not marked 1");
     await button(p, "Here 1").click();
-    await p.locator(".player-row").getByText("Alex Wu").waitFor();
-    assert.equal(await p.locator(".player-row").count(), 1);
+    const rows = p.getByRole("list", { name: "Players" }).getByRole("listitem");
+    await rows.getByText("Alex Wu").waitFor();
+    assert.equal(await rows.count(), 1);
     assert.equal(t.writes.length, 0);
     await t.context.close();
   }
@@ -145,11 +145,14 @@ export async function run(h, size) {
     const chosen = dialog(p, "Kim Lee");
     await button(chosen, "Here").click();
     await p.getByText("#19 Kim Lee · Here").waitFor();
-    await button(p, "All 1").waitFor();
-    await button(p, "Here 1").waitFor();
-    await step(t, "after").click();
-    await button(p, "Here 1").waitFor();
-    await p.locator(".player-row").getByText("Kim Lee").waitFor();
+    await filters(h, t, "All 1", "Here 1");
+    await h.closeList(t);
+    await button(p, "Wrap-up").click();
+    await filters(h, t, "Here 1");
+    await p
+      .getByRole("list", { name: "Players" })
+      .getByText("Kim Lee")
+      .waitFor();
     await t.context.close();
   }
   for (const tab of ["roll", "after"]) {
@@ -173,21 +176,22 @@ export async function run(h, size) {
     });
     const p = t.page;
     await p.goto(`${url("/g1")}&tab=${tab}`);
-    const kim = await sheet(t, tab, "Kim Lee");
+    const kim = await h.findPlayer(t, "Kim Lee");
     const result = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
-    await p.getByText("Saving…").waitFor();
+    await p.getByText("1 to send").waitFor();
     assert.equal(await button(p, "Undo").count(), 0);
     release();
     assert.equal((await result).status(), 400);
     await p.locator(".toast", { hasText: "Eligibility changed" }).waitFor();
-    await button(p, "Here 0").waitFor();
+    await filters(h, t, "Here 0");
+    await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
     assert.equal(await p.getByText("#19 Kim Lee · Here").count(), 0);
     await shot(t, `attendance-${tab}-refused`);
     const refuse = t.server.action;
     t.server.action = null;
-    const retry = await sheet(t, tab, "Kim Lee");
+    const retry = await h.findPlayer(t, "Kim Lee");
     await button(retry, "Here").click();
     await p.getByText("#19 Kim Lee · Here").waitFor();
     await p
@@ -200,11 +204,12 @@ export async function run(h, size) {
     const undone = await undo;
     assert.equal(undone.request().postDataJSON().expectedVersion, 0);
     assert.equal((await undone.json()).saved, true);
-    await button(p, "Here 0").waitFor();
+    await filters(h, t, "Here 0");
+    await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
 
     // A refused Undo leaves the acknowledged mark in place without offering a second Undo.
-    const late = await sheet(t, tab, "Kim Lee");
+    const late = await h.findPlayer(t, "Kim Lee");
     await button(late, "Late").click();
     await p.getByText("#19 Kim Lee · Late").waitFor();
     t.server.action = refuse;
@@ -214,7 +219,8 @@ export async function run(h, size) {
     await button(p, "Undo").click();
     assert.equal((await refused).status(), 400);
     await p.locator(".toast", { hasText: "Eligibility changed" }).waitFor();
-    await button(p, "Late 1").waitFor();
+    await filters(h, t, "Late 1");
+    await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
     assert.equal(await p.getByText("#19 Kim Lee · Cleared").count(), 0);
     assert.deepEqual(t.errors, []);
@@ -226,12 +232,16 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: (now + 3600) * 1000 });
     await p.goto(`${url("/g1")}&tab=roll`);
-    await p.getByText(/^Roll call opens/).waitFor();
+    const turn = (tab) => p.goto(`${url("/g1")}&tab=${tab}`);
+    const shut = (words) =>
+      p.getByText(words).filter({ visible: true }).first().waitFor();
+    await shut(/^Opens /);
     await allClosed(p);
-    await step(t, "after").click();
-    await p.getByText(/^Roll call opens/).waitFor();
+    await turn("after");
+    await shut(/^Opens /);
     await allClosed(p);
-    await step(t, "roll").click();
+    await turn("roll");
+    await shut(/^Opens /);
     await t.advance(65_000);
     await button(p, "Find player").click();
     await dialog(p, "Find player").waitFor();
@@ -239,17 +249,11 @@ export async function run(h, size) {
     g.startsAt = now + 38 * 60;
     t.server.revision++;
     await t.advance(11_000);
-    await p.getByText("Cancelled.").waitFor();
+    await shut(/^Cancelled$/);
     await allClosed(p);
-    assert.equal(
-      await p
-        .locator(".game-hero")
-        .getByText(/^In \d+ min$/)
-        .count(),
-      0,
-    );
-    await step(t, "after").click();
-    await p.getByText("Cancelled.").waitFor();
+    assert.equal(await p.getByText(/^In \d+ min$/).count(), 0);
+    await turn("after");
+    await shut(/^Cancelled$/);
     await allClosed(p);
     assert.equal(t.writes.length, 0);
     await t.context.close();

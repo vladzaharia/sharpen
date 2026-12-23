@@ -29,9 +29,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
             try {
                 PlanStore.Sample sample = new PlanStore(context).read();
                 if (!WIDGET.equals(action) || sample == null) new GameAlerts(context).receive(sample, intent);
-                GameWidget.update(context, sample);
-                if (sample == null || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
-                    GameFinder.update(context, sample);
+                PlanStore.Sample shown = new PlanStore(context).shown();
+                GameWidget.update(context, shown);
+                if (shown == null || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                    GameFinder.update(context, shown);
                 }
                 if (BuildConfig.PRODUCT.equals("rally") && Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
                     CalendarEntries.retireDepartures(new HockeyCalendars(context), System.currentTimeMillis());

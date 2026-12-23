@@ -188,6 +188,7 @@ const ROWS: Spec[] = [
   },
   { table: "sub_asks", column: "started_by", key: ["id"], remap: true },
   { table: "sub_ask_people", column: "person_id", key: ["ask_id"] },
+  { table: "sub_ask_sends", column: "person_id", key: ["notice_id"] },
   { table: "person_phones", column: "person_id", key: [] },
   { table: "person_phone_meta", column: "person_id", key: [] },
   {
@@ -275,6 +276,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   team_subs: "subs",
   sub_asks: "subRequests",
   sub_ask_people: "subRequests",
+  sub_ask_sends: "subRequests",
   person_phones: "phones",
   player_prefs: "prefs",
 };

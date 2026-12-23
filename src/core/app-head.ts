@@ -1,10 +1,5 @@
 import type { HostRole } from "../hosts.ts";
-import {
-  APP_BACKGROUND,
-  APP_NAMES,
-  APP_THEME,
-  type Product,
-} from "./app-names.ts";
+import { APP_NAMES, appGround, type Product } from "./app-names.ts";
 import { startupImages } from "./app-startup.ts";
 
 // The shared /apps prefix is also home to Stride, Rally and Grind. A manifest
@@ -39,8 +34,8 @@ export const installFor = (id: Product) => ({
   name: PRODUCT_NAMES[id],
   shortName: PRODUCT_NAMES[id],
   icons: `/app-icons/${id}`,
-  themeColor: APP_THEME,
-  backgroundColor: APP_BACKGROUND,
+  themeColor: appGround(id),
+  backgroundColor: appGround(id),
 });
 
 export const manifestPath = (id: Product, hosted: boolean) =>

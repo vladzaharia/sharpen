@@ -301,7 +301,7 @@
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
     }
-    .hone-video .hv-entry:has(.ui-segments) .hv-player {
+    .hone-video .hv-entry:has(.ui-slab) .hv-player {
       padding-block-end: var(--space-xs);
     }
   }

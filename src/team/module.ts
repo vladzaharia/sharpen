@@ -18,7 +18,11 @@ import {
 } from "./discipline-alerts";
 import { routeTeam } from "./discord";
 import { teamBroken, teamOn, teamOwns } from "./discord-controls";
-import { gamedayWake, pruneGamedayOps } from "./gameday";
+import {
+  gamedayWake,
+  pruneGamedayOps,
+  pruneInteractionReplies,
+} from "./gameday";
 import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
@@ -53,6 +57,7 @@ import {
   modelWake,
   refreshModels,
 } from "./smartmatch/store";
+import { recordSubAskSent } from "./sub-asks";
 import { subNoticeReady } from "./subs-discord";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
@@ -171,6 +176,7 @@ export const teamModule: Module = {
     );
     await runModuleStep(core.storage, "team", "tick:gameday", async () => {
       pruneGamedayOps(core.storage.sql, Date.now());
+      pruneInteractionReplies(core.storage.sql, Date.now());
       core.storage.sql.exec(
         "DELETE FROM gameday_dms WHERE starts_at < ?",
         Math.floor(Date.now() / 1000) - 86400,
@@ -187,7 +193,14 @@ export const teamModule: Module = {
           : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => movedManyDone(core, noticeId),
   noticeSent: (core, noticeId, userId, sent) =>
-    recordGameDayDm(core, noticeId, userId, sent),
+    noticeId.startsWith("sub:")
+      ? recordSubAskSent(
+          core.storage.sql,
+          noticeId,
+          userId,
+          Math.floor(Date.now() / 1000),
+        )
+      : recordGameDayDm(core, noticeId, userId, sent),
   noticeEdit: (core, noticeId) => gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => {
     scoutResponse(core, jobId, response);

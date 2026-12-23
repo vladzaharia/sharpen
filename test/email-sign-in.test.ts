@@ -5,10 +5,12 @@ import { hashPassword } from "../src/accounts/password";
 import { HANDOFF_PATH, randomToken } from "../src/auth";
 import { EMAIL_LIMITED } from "../src/copy";
 import type { Env } from "../src/env";
+import { publicUrl } from "../src/hosts";
 import { pkce } from "../src/native-auth";
 import { fakeMail } from "./fakes/mail";
 import { guildId } from "./helpers";
 import { expectNoSecrets } from "./logs";
+import { expectMoved } from "./moved";
 import { signedIn } from "./session";
 
 const origin = "https://auth.sharpen.here";
@@ -69,7 +71,7 @@ const jarOf = (...responses: Response[]) =>
     .join("; ");
 const hidden = (html: string, name: string) =>
   new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? "";
-const codeOf = (text: string) => /Your code is (\d{6})/.exec(text)?.[1] ?? "";
+const codeOf = (text: string) => /Your code is (\d{8})/.exec(text)?.[1] ?? "";
 const linkOf = (text: string) =>
   /https:\/\/auth\.sharpen\.here\/auth\/email\?token=[\w-]+/.exec(text)?.[0] ??
   "";
@@ -140,7 +142,7 @@ describe("sign-in by email", () => {
     await person("seen@example.com");
     const asked = await ask("seen@example.com", mail);
     expect(asked.sent?.to).toBe("seen@example.com");
-    expect(asked.code).toMatch(/^\d{6}$/);
+    expect(asked.code).toMatch(/^\d{8}$/);
   });
 
   it("a known and an unknown address get the same page, the same cookies and one mail each", async () => {
@@ -153,7 +155,7 @@ describe("sign-in by email", () => {
     const scrub = (html: string, address: string) =>
       html
         .replaceAll(address, "ADDRESS")
-        .replace(/name="request" value="[^"]*"/, 'name="request" value=""');
+        .replace(/name="request" value="[^"]*"/g, 'name="request" value=""');
     expect(scrub(unknown.html, "unknown@example.com")).toBe(
       scrub(known.html, "known@example.com"),
     );
@@ -171,6 +173,51 @@ describe("sign-in by email", () => {
       "unknown@example.com",
     ]);
     expect(known.sent?.subject).not.toBe(unknown.sent?.subject);
+  });
+
+  it("a refused Send again stays on the code step, where the last code still works", async () => {
+    const mail = fakeMail();
+    await person("again@example.com");
+    const sendAgain = (html: string, cookie: string) =>
+      post(
+        {
+          step: "email",
+          email: "again@example.com",
+          next: NEXT,
+          request: hidden(html, "request"),
+        },
+        cookie,
+      );
+    let last = await ask("again@example.com", mail);
+    let refused = await sendAgain(last.html, last.cookie);
+    while (refused.status === 200) {
+      await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
+      const html = await refused.text();
+      const sent = mail.sent.at(-1);
+      last = {
+        ...last,
+        html,
+        request: hidden(html, "request"),
+        code: codeOf(sent?.text ?? ""),
+      };
+      refused = await sendAgain(html, last.cookie);
+    }
+    const html = await refused.text();
+    expect(refused.status).toBe(429);
+    expect(html).toContain("Too many tries. Wait a few minutes.");
+    expect(html).toContain('autocomplete="one-time-code"');
+    expect(hidden(html, "request")).toBe(last.request);
+    const signed = await post(
+      {
+        step: "code",
+        email: "again@example.com",
+        next: NEXT,
+        request: last.request,
+        code: last.code,
+      },
+      last.cookie,
+    );
+    expect(signed.status).toBeLessThan(400);
   });
 
   it.each([
@@ -192,8 +239,8 @@ describe("sign-in by email", () => {
       await vi.waitFor(() => expect(mail.sent.length).toBe(1));
       const message = mail.sent[0]?.text ?? "";
       expect(message).toContain("Discord");
-      expect(message).toContain("Settings");
-      expect(message).toContain("Add email");
+      expect(message).toContain("Open My account, then Account.");
+      expect(message).toContain("Under Sign-in methods, add this email.");
       expect(message).not.toContain("token=");
       expect(codeOf(message)).toBe("");
     },
@@ -253,8 +300,8 @@ describe("sign-in by email", () => {
       next: NEXT,
     };
     const refused = await post(fields, `${held.cookie}; ${asked.cookie}`);
-    expect(refused.status).toBe(303);
-    expect(refused.headers.get("Location")).toBe(`${origin}/`);
+    // Back to sign-in, which moves the signed-in person on to where they were going.
+    expect(expectMoved(refused)).toBe(`/?next=${encodeURIComponent(NEXT)}`);
     expect(await sessions(accountId)).toBe(0);
     const response = await post(fields, asked.cookie);
     expect(response.status).toBe(303);
@@ -273,6 +320,74 @@ describe("sign-in by email", () => {
     expect(await sessions(accountId)).toBe(1);
   });
 
+  it("an expired code keeps the typed address", async () => {
+    const mail = fakeMail();
+    await person("late@example.com");
+    const asked = await ask("late@example.com", mail);
+    await env.ACCOUNTS.prepare('UPDATE "email_requests" SET "expiresAt" = ?')
+      .bind(new Date(0).toISOString())
+      .run();
+    const response = await post(
+      {
+        step: "code",
+        request: asked.request,
+        email: "late@example.com",
+        code: asked.code,
+        next: NEXT,
+      },
+      asked.cookie,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('value="late@example.com"');
+  });
+
+  it("a code pasted with a space or a dash signs in, with no script to strip it", async () => {
+    const mail = fakeMail();
+    await person("spaced@example.com");
+    const asked = await ask("spaced@example.com", mail);
+    expect(asked.html).toContain('maxlength="20"');
+    // The browser itself must let it through.
+    const pattern = /name="code"[^>]* pattern="([^"]+)"/.exec(asked.html)?.[1];
+    expect(`${asked.code.slice(0, 4)} - ${asked.code.slice(4)}`).toMatch(
+      new RegExp(`^(?:${pattern})$`, "v"),
+    );
+    const response = await post(
+      {
+        step: "code",
+        request: asked.request,
+        email: "spaced@example.com",
+        code: ` ${asked.code.slice(0, 4)} - ${asked.code.slice(4)} `,
+        next: NEXT,
+      },
+      asked.cookie,
+    );
+    expect(response.headers.get("Location")).toContain(HANDOFF_PATH);
+  });
+
+  it("a mailed link pressed when already signed in goes to the page that asked, and only for the browser that asked", async () => {
+    const mail = fakeMail();
+    await person("twice@example.com");
+    const asked = await ask("twice@example.com", mail);
+    const token = new URL(asked.link).searchParams.get("token") ?? "";
+    const held = await signedIn({ id: "100000000000000902" });
+    const stranger = await postLink(token, held.cookie);
+    expect(stranger.headers.get("Location")).toBe(`${origin}/`);
+    const response = await postLink(token, `${held.cookie}; ${asked.cookie}`);
+    expect(expectMoved(response)).toBe(`/?next=${encodeURIComponent(NEXT)}`);
+  });
+
+  it("the report's sign-in button leads back to the report", async () => {
+    const report = "/signin?report=abuse";
+    const page = await (await get("/?report=abuse")).text();
+    const way = publicUrl(`/signin?next=${encodeURIComponent(report)}`, origin);
+    expect(page).toContain(`href="${way}"`);
+    const signIn = await (await get(way.slice(origin.length))).text();
+    expect(signIn).toContain(encodeURIComponent(report));
+    const held = await signedIn({ id: "100000000000000903" });
+    const onward = await get(way.slice(origin.length), held.cookie);
+    expect(onward.headers.get("Location")).toBe(publicUrl(report, origin));
+  });
+
   it("a wrong code keeps the step, and another browser's code is refused", async () => {
     const mail = fakeMail();
     await person("wrong@example.com");
@@ -284,7 +399,7 @@ describe("sign-in by email", () => {
       next: NEXT,
     };
     const wrong = await post(
-      { ...fields, code: "000000" === asked.code ? "000001" : "000000" },
+      { ...fields, code: "00000000" === asked.code ? "00000001" : "00000000" },
       asked.cookie,
     );
     expect(wrong.status).toBe(401);
@@ -379,7 +494,8 @@ describe("sign-in by email", () => {
       expect(html).toContain(
         `action="${origin}/signin?sheet=${first.attempt}"`,
       );
-      expect(html).toContain(`&amp;sheet=${first.attempt}`);
+      // "Use another email" stays in the sheet that asked.
+      expect(html).toContain(`&#38;sheet=${first.attempt}"`);
       await vi.waitFor(() => expect(mail.sent.length).toBe(1));
       const message = mail.sent[0];
       const product = app === "stride" ? "Stride" : "Rally";
@@ -411,8 +527,8 @@ describe("sign-in by email", () => {
       expect((await post(fields, cookie)).status).toBe(401);
       expect(await sessions(accountId)).toBe(0);
       const finished = await send(fields, cookie, first.attempt);
-      expect(finished.status).toBe(303);
-      const target = finished.headers.get("Location") ?? "";
+      const target = expectMoved(finished);
+      expect(jarOf(finished)).not.toContain("session_token");
       expect(target).toBe(`/auth/finish?sheet=${first.attempt}`);
       const result = await get(target, jarOf(finished));
       expect(result.status).toBe(302);
@@ -558,7 +674,7 @@ describe("sign-in by email", () => {
         step: "code",
         request: asked.request,
         email: "quiet@example.com",
-        code: "999999" === asked.code ? "999998" : "999999",
+        code: "99999999" === asked.code ? "99999998" : "99999999",
         next: NEXT,
       },
       asked.cookie,
@@ -580,5 +696,31 @@ describe("sign-in by email", () => {
     const count = mail.sent.length;
     await post({ step: "email", email: address, next: NEXT });
     expect(mail.sent.length).toBe(count);
+  });
+
+  it("keeps the code page when Send again is limited", async () => {
+    const mail = fakeMail();
+    const email = "again@example.com";
+    const asked = await ask(email, mail);
+    let last: Response | undefined;
+    for (let i = 0; i < 6 && last?.status !== 429; i++)
+      last = await post(
+        { step: "email", email, next: NEXT, request: asked.request },
+        asked.cookie,
+      );
+    expect(last?.status).toBe(429);
+    const html = (await last?.text()) ?? "";
+    expect(html).toContain(EMAIL_LIMITED);
+    expect(html).toContain('name="code"');
+    expect(hidden(html, "request")).toBe(asked.request);
+    // A made-up request never gets a code page.
+    const foreign = await post({
+      step: "email",
+      email,
+      next: NEXT,
+      request: "../../made-up",
+    });
+    expect(foreign.status).toBe(429);
+    expect(await foreign.text()).not.toContain('name="code"');
   });
 });

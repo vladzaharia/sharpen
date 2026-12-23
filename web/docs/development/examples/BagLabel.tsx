@@ -1,11 +1,4 @@
-import {
-  AccessibleIcon,
-  CopyButton,
-  Inline,
-  QRCode,
-  Segmented,
-  Stack,
-} from "@sharpen/ui";
+import { CopyButton, QRCode, Segmented } from "@sharpen/ui";
 import { Luggage } from "lucide-react";
 import { useState } from "react";
 import { encode } from "uqr";
@@ -15,23 +8,23 @@ export default function BagLabel() {
   const code = `BAG-${bag}`;
   const matrix = encode(code, { border: 0, ecc: "M" }).data;
   return (
-    <Stack>
+    <div className="stack">
       <Segmented
         label="Jersey"
         value={bag}
         onValueChange={select}
         options={["12", "8", "27"].map((value) => ({ value, label: value }))}
       />
-      <Inline gap="md">
+      <div className="actions">
         <QRCode label={`QR code for ${code}`} matrix={matrix} />
-        <Stack gap="sm">
-          <Inline>
-            <AccessibleIcon icon={Luggage} label="Bag number" />
+        <div className="stack">
+          <span className="actions">
+            <Luggage role="img" aria-label="Bag number" size={18} />
             <code>{code}</code>
-          </Inline>
+          </span>
           <CopyButton text={code}>Copy code</CopyButton>
-        </Stack>
-      </Inline>
-    </Stack>
+        </div>
+      </div>
+    </div>
   );
 }

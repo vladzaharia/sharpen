@@ -1,0 +1,158 @@
+@layer parts {
+  .ui-net {
+    --ice: color-mix(in srgb, var(--ice-sheet) 72%, var(--ice-shade));
+    --post: 9px;
+    --sheet: 26px;
+    position: relative;
+    container-type: size;
+    display: grid;
+    flex: 1 1 170px;
+    min-block-size: 8.25rem;
+    max-block-size: min(84cqi, 470px);
+    margin-inline: calc(-1 * var(--pad)) calc(-1 * var(--pad-r));
+    padding-inline: calc(var(--pad) + 8px) calc(var(--pad-r) + 8px);
+    padding-block-end: 16px;
+  }
+  /* On snow the ice is a shade deeper, or its edge is lost. */
+  .ui-net:where([data-paint="snow"] *) {
+    --ice: color-mix(in srgb, var(--ice-sheet) 45%, var(--ice-shade));
+  }
+  .ui-net:has(> .ui-net__ice) {
+    --sheet: 44px;
+    padding-block-end: 34px;
+  }
+  .ui-net::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: var(--sheet);
+    background: var(--ice);
+    border-block-start: 4px solid var(--ice-line);
+    forced-color-adjust: none;
+  }
+  /* The posts stand in the ice, so they go through its line. */
+  .ui-net__frame {
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-block-size: 0;
+    border: var(--post) solid var(--ice-line);
+    border-block-end: 0;
+    border-radius: 14px 14px 0 0;
+    forced-color-adjust: none;
+  }
+  .ui-net:has(> .ui-net__ice) > .ui-net__frame {
+    margin-block-end: -24px;
+    padding-block-end: 24px;
+  }
+  .ui-net__mesh,
+  .ui-net__in {
+    grid-area: 1 / 1;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .ui-net__mesh {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+  }
+  .ui-net__mesh path {
+    opacity: 0.2;
+  }
+  .ui-net__mesh rect {
+    stroke: none;
+  }
+  .ui-net__mesh g {
+    stroke-width: 3;
+    opacity: 0.5;
+  }
+  .ui-net__in {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    min-inline-size: 0;
+    padding-inline: 9%;
+    font: 800 min(var(--t-lead), 15cqh, 6.5cqi) / 1 var(--heading);
+    font-stretch: 82%;
+    text-align: center;
+  }
+  .ui-net:has(> .ui-net__ice) > .ui-net__frame > .ui-net__in {
+    padding-block-end: min(16px, 10cqh);
+  }
+  /* A number and its word climb like everything else that is written large. */
+  .ui-net__in > p {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin: 0;
+    transform: skewY(var(--cut));
+  }
+  .ui-net__in > p > b {
+    font: 900 min(7rem, 50cqh, 24cqi) / 0.8 var(--heading);
+    font-stretch: 62%;
+  }
+  .ui-net__in .ui-segment {
+    font-size: min(4.5rem, 40cqh, 15.5cqi);
+  }
+  /* A sweater is as tall as the net and hangs from its bar. */
+  .ui-net__in > .ui-sweater {
+    --sweater: min(82cqh, 40cqi);
+  }
+  .ui-net__in > .ui-sweater:only-child {
+    --sweater: min(82cqh, 60cqi);
+  }
+  .ui-net__ice {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: calc(var(--pad) + 8px + var(--post))
+      calc(var(--pad-r) + 8px + var(--post));
+    display: grid;
+    block-size: 44px;
+    color: var(--ice-ink);
+    font: 750 min(1rem, 4.4cqi) / 1.1 var(--heading);
+    font-stretch: 88%;
+  }
+  .ui-net__ice,
+  .ui-net__ice > a {
+    --focus: var(--ice-ink);
+    align-items: center;
+  }
+  .ui-net__ice > a {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    block-size: 100%;
+    color: inherit;
+    text-decoration: none;
+    outline-offset: -4px;
+  }
+  .ui-net__ice > a > :first-child,
+  .ui-net__ice > a:not(:has(> span)) {
+    text-decoration: underline 1.5px;
+    text-underline-offset: 4px;
+  }
+  .ui-net__ice > * {
+    margin: 0;
+    padding-inline: 12px;
+  }
+  .ui-net__ice > a > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-inline-size: min-content;
+    overflow-wrap: break-word;
+  }
+  .ui-net__ice svg {
+    flex: none;
+    inline-size: 19px;
+    block-size: 19px;
+    stroke-width: 2.4;
+  }
+  @media (forced-colors: active) {
+    .ui-net__ice {
+      forced-color-adjust: none;
+    }
+  }
+}

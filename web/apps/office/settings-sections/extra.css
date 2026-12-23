@@ -1,0 +1,274 @@
+@layer screens {
+  .office-extra__picture {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .office-extra__rows {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-extra__rows > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-block-size: 52px;
+    padding-block: 8px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-extra__rows svg {
+    flex: none;
+    inline-size: 17px;
+    block-size: 17px;
+    color: var(--muted);
+  }
+  .office-extra__rows-words {
+    display: grid;
+    flex: 1;
+    min-inline-size: 8rem;
+    overflow-wrap: anywhere;
+  }
+  .office-extra__rows small,
+  .office-extra__rows-value {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-extra__facts {
+    display: grid;
+    margin: 0;
+  }
+  .office-extra__facts > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding-block: 10px;
+    border-block-end: 1px solid var(--rule);
+    font-weight: 600;
+  }
+  .office-extra__facts dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .office-extra__quiet-night {
+    position: relative;
+    block-size: 56px;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--raised);
+  }
+  .office-extra__quiet-band {
+    position: absolute;
+    inset-block: 0;
+    background: var(--ground);
+    outline: 1px solid var(--rule);
+  }
+  .office-extra__quiet-night > svg {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .office-extra__quiet-now {
+    position: absolute;
+    inset-block: 0;
+    inline-size: 2px;
+    background: var(--accent);
+  }
+  .office-extra__quiet-hours {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-block: 6px;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-extra__spine {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-extra__spine > li {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding: 6px 0 6px 20px;
+  }
+  .office-extra__spine > li::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0.85em;
+    inline-size: 8px;
+    block-size: 8px;
+    background: var(--muted);
+  }
+  .office-extra__spine > li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 3px;
+    inset-block: calc(0.85em + 10px) calc(-0.85em + 2px);
+    inline-size: 2px;
+    background: var(--rule);
+  }
+  .office-extra__spine > li:last-child::before {
+    background: var(--accent);
+  }
+  .office-extra__spine span {
+    color: var(--muted);
+  }
+  .office-extra__rack {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
+    gap: 3px;
+  }
+  .office-extra__rack > span {
+    block-size: 30px;
+    border-radius: 3px;
+    background: var(--raised);
+  }
+
+  .office-extra__panels {
+    margin-block-start: 24px;
+  }
+  .office-extra__panels > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding-block-end: 8px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-extra__panels h2 {
+    margin: 0;
+    font-size: var(--heading);
+  }
+
+  .office-extra__links {
+    margin-block-start: 24px;
+  }
+  .office-extra__links > a {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-block-size: 52px;
+    padding-inline: 8px;
+    border-block-end: 1px solid var(--rule);
+    color: inherit;
+    text-decoration: none;
+  }
+  .office-extra__links > a:hover {
+    background: var(--surface);
+  }
+  .office-extra__links svg {
+    flex: none;
+    inline-size: 17px;
+    block-size: 17px;
+    color: var(--muted);
+  }
+  .office-extra__links strong {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .office-extra__links span {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-extra__noarea {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 8px 8px 16px;
+    border-inline-start: 3px solid var(--warning, var(--accent));
+    background: var(--surface);
+  }
+  .office-extra__noarea > svg {
+    flex: none;
+    inline-size: 17px;
+    block-size: 17px;
+  }
+  .office-extra__noarea > strong {
+    flex: 1;
+    min-inline-size: 9rem;
+  }
+
+  .office-extra__rinks-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block-end: 8px;
+    border-block-end: 1px solid var(--rule);
+    color: var(--muted);
+  }
+  .office-extra__rinks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    column-gap: 16px;
+  }
+  .office-extra__rinks-region {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .office-extra__rinks-unfold {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--control-height);
+    padding-inline: 8px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .office-extra__rinks-unfold > svg {
+    inline-size: 16px;
+    block-size: 16px;
+  }
+  .office-extra__rinks-unfold[aria-expanded="true"] > svg {
+    transform: scaleY(-1);
+  }
+  .office-extra__rinks-under {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    column-gap: 16px;
+    padding-inline-start: 36px;
+  }
+  .office-extra__rinks-under[hidden] {
+    display: none;
+  }
+  .office-extra__groups > div {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
+    column-gap: 16px;
+  }
+  .office-extra__groups {
+    padding-block: 8px;
+  }
+
+  .office-extra__answers {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 380px;
+  }
+  .office-extra__answers .ui-slab {
+    inline-size: 100%;
+  }
+  .office-extra__answers .ui-slab__option {
+    flex: 1;
+  }
+}

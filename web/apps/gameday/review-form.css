@@ -1,0 +1,27 @@
+@layer screens {
+  .rally-review-form__who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .rally-review-form__who > span {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .rally-review-form__who small {
+    color: var(--muted);
+  }
+  .rally-review-form__field {
+    display: grid;
+    gap: 8px;
+  }
+  .rally-review-form__field > b {
+    font-weight: 650;
+  }
+  .rally-review-form__main.button {
+    flex: 1 1 auto;
+    min-block-size: 56px;
+    font-size: var(--t-lead, 1.125rem);
+    font-weight: 750;
+  }
+}

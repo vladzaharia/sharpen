@@ -6,43 +6,23 @@
     align-items: center;
     gap: var(--space-sm);
   }
-  .grind-more {
-    display: grid;
-    gap: 8px;
-  }
-  .grind-more > .button {
-    justify-content: start;
-    min-block-size: max(44px, var(--control-height));
-  }
   .grind-tools {
     display: grid;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
-  .grind-tools > .page-heading > h1 {
+  .grind-tools > .page-heading h1 {
     flex-basis: auto;
     text-wrap: balance;
   }
-  .grind-tools > .page-heading > .actions:empty {
+  .grind-tools > .page-heading .actions:empty {
     display: none;
-  }
-  @container app-header (width < 18rem) {
-    .app[data-app="sharpening"] .app-nav > :is(a, button) {
-      min-inline-size: 44px;
-      min-block-size: 52px;
-    }
-    .app[data-app="sharpening"] .app-nav > :is(a, button) > svg {
-      display: block;
-    }
-    .app[data-app="sharpening"] .app-nav > :is(a, button) > span {
-      display: none;
-    }
   }
 }
 
 @layer features {
-  .app[data-app="sharpening"] .app-page > .grind-walk {
+  .old-page .grind-walk {
     max-inline-size: 68rem;
     display: grid;
     align-content: start;
@@ -81,7 +61,7 @@
     margin-inline-end: 0;
   }
   @media (height <= 38rem) {
-    .app[data-app="sharpening"] .app-page > .grind-walk {
+    .old-page .grind-walk {
       gap: 14px;
       padding-block-start: 12px;
     }
@@ -90,7 +70,7 @@
     }
   }
   @media (orientation: landscape) and (height <= 28rem) and (width >= 39rem) {
-    .app[data-app="sharpening"] .app-page > .grind-walk {
+    .old-page .grind-walk {
       grid-template-columns: 1fr 1.6fr;
       align-items: center;
     }
@@ -111,13 +91,13 @@
   }
   .grind-bench .sport-session {
     padding-block: clamp(18px, 2.2dvw, 24px);
+  }
+  .grind-bench .sport-session > div {
+    display: grid;
     gap: 10px;
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .grind-bench .session-title {
-    display: contents;
-  }
-  .grind-bench .sport-session__actions {
+  .grind-bench .sport-session > div > div:has(.sport-session__actions) {
     grid-area: 1 / 2 / 3;
     justify-content: end;
   }
@@ -145,7 +125,14 @@
   .grind-bench .grind-meter {
     display: none;
   }
-  @media (width >= 46rem) {
+  /* The session reaches the top of a wide window, where the account button stands. */
+  @media (min-width: 68.75em) {
+    .grind-bench .sport-session {
+      padding-inline-end: 72px;
+    }
+  }
+  /* The side takes its share of a tablet, so these follow the column, not the window. */
+  @container shell-main (width >= 46rem) {
     .grind-code-option {
       display: none;
     }
@@ -172,7 +159,7 @@
       color: var(--ink);
     }
   }
-  @media (width < 46rem) {
+  @container shell-main (width < 46rem) {
     .grind-bench .grind-code,
     .grind-bench .grind-slot {
       display: none;
@@ -221,7 +208,7 @@
     .grind-bench .sport-session__actions {
       margin-block-start: 0;
     }
-    .app[data-app="sharpening"] .app-page > .session-work {
+    .old-page .session-work {
       padding-block-start: 12px;
     }
   }
@@ -309,27 +296,27 @@
       grid-row: 1;
     }
   }
-  .app[data-app="sharpening"] .ring-usage__group h3 {
+  .old-page .ring-usage__group h3 {
     display: flex;
     align-items: center;
     gap: 10px;
     overflow-wrap: anywhere;
   }
-  .app[data-app="sharpening"] .ring-usage__group dl div {
+  .old-page .ring-usage__group dl div {
     min-block-size: 36px;
     font-size: var(--text-sm);
   }
-  .app[data-app="sharpening"] .ring-usage__group:has(img) dl {
+  .old-page .ring-usage__group:has(img) dl {
     padding-inline-start: 42px;
   }
-  .app[data-app="sharpening"] .ring-usage footer .button {
+  .old-page .ring-usage footer .button {
     margin-inline-end: 0;
   }
   @container session-work (width < 24rem) {
     .grind-progress {
       font-size: var(--text-xs);
     }
-    .app[data-app="sharpening"] .ring-usage__group:has(img) dl {
+    .old-page .ring-usage__group:has(img) dl {
       padding-inline-start: 0;
     }
   }

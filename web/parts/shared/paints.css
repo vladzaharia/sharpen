@@ -1,0 +1,22 @@
+@layer screens {
+  .parts-paints {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+    gap: var(--gap);
+  }
+  .parts-paints__field {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-inline-size: 0;
+    padding: 16px;
+    background: var(--block);
+    color: var(--ink);
+  }
+  /* A block reaches both edges of a phone. */
+  @media (max-width: 47.99em) {
+    .parts-paints {
+      margin-inline: calc(var(--pad) * -1);
+    }
+  }
+}

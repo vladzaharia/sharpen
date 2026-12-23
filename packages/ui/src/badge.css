@@ -1,0 +1,63 @@
+@layer components {
+  /* A short fact in its tone. A fill is for an exception that must stand out. */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    inline-size: max-content;
+    max-inline-size: 100%;
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small, var(--text-sm));
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .badge--success {
+    color: var(--success, var(--completed));
+  }
+  .badge--warning {
+    color: var(--warning);
+  }
+  .badge--error {
+    color: var(--danger);
+  }
+  /* A field of paint carries its own ink: tones are not read on it. */
+  [data-paint]:not(
+      [data-quiet],
+      [data-paint="black"],
+      [data-paint="steel"],
+      [data-paint="trouble"]
+    )
+    .badge {
+    color: var(--ink);
+  }
+  .badge.badge--fill-warning,
+  .badge.badge--fill-danger,
+  .badge.badge--fill-neutral {
+    padding: 0.15rem 0.6rem;
+    clip-path: polygon(
+      calc(5px * var(--lip, 1)) 0,
+      100% 0,
+      calc(100% - 5px * var(--lip, 1)) 100%,
+      0 100%
+    );
+  }
+  .badge.badge--fill-warning {
+    background: var(--warning);
+    color: var(--inverse, var(--ground));
+  }
+  .badge.badge--fill-danger {
+    background: var(--danger);
+    color: var(--inverse, var(--ground));
+  }
+  .badge.badge--fill-neutral {
+    background: var(--steel);
+    color: var(--snow);
+  }
+  @media (forced-colors: active) {
+    .badge[class*="badge--fill"] {
+      border: 1px solid currentColor;
+      clip-path: none;
+    }
+  }
+}

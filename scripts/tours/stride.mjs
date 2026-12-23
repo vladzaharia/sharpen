@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { appSwitch } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   guildId,
@@ -80,7 +81,7 @@ export async function stride({
     await page.reload();
     await setTextScale(page, scale);
     await target(page, "player-settings-link").waitFor();
-    await page.locator(".app-switcher .app-wordmark").click();
+    await appSwitch(page).click();
     await button(page, "Tours").waitFor();
     await shot("entry");
     await button(page, "Tours").click();
@@ -136,7 +137,9 @@ export async function stride({
       true,
     );
     assert.equal(await button(page, "Messages").count(), 0);
-    assert.ok(await button(page, "Edit positions").isVisible());
+    assert.ok(
+      await page.getByRole("list", { name: "Sub positions" }).isVisible(),
+    );
     assert.ok(state.reads.every((r) => r.surface === "player"));
     assert.deepEqual(
       state.writes.map((w) => [w.status, w.step]),
@@ -159,8 +162,9 @@ export async function stride({
       assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
       await page.keyboard.press("Escape");
       await coach(page).waitFor({ state: "detached" });
-      await page.waitForFunction(() =>
-        document.activeElement?.matches(".app-switcher .app-wordmark"),
+      await page.waitForFunction(
+        (node) => document.activeElement === node,
+        await appSwitch(page).elementHandle(),
       );
       assert.equal(state.progress.strideMessages.status, "done");
       state.refuse = true;
@@ -176,7 +180,7 @@ export async function stride({
         (response) =>
           response.url().includes("/api/tours") && response.status() === 403,
       );
-      await page.locator(".app-switcher .app-wordmark").click();
+      await appSwitch(page).click();
       await page.getByRole("dialog", { name: "Switch apps" }).waitFor();
       await again;
       assert.equal(await button(page, "Tours").count(), 0);
@@ -226,8 +230,13 @@ async function start(page, label) {
 }
 
 async function finish(page) {
+  // The next page offers other tours, so this record lands first.
+  const saved = page.waitForResponse((response) =>
+    response.request().postData()?.includes('"status":"done"'),
+  );
   await button(coach(page), "Done").click();
   await coach(page).waitFor({ state: "detached" });
+  await saved;
 }
 
 async function joinAndReserve({ page, player, open, shot, width }) {
@@ -245,8 +254,9 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await button(cue, "Focus").click();
   await page.keyboard.press("Enter");
   await checkCue(page, "player-jersey", "2 of 3");
-  const form = page.getByRole("dialog", { name: "Register", exact: true });
-  assert.equal(await form.locator(".coach").count(), 1);
+  const form = page.locator(".stride-register");
+  // A sheet holds the card; the side pane leaves it outside.
+  assert.equal(await form.locator(".coach").count(), width < 1100 ? 1 : 0);
   await shot("jersey");
   await button(cue, "Next").click();
   await checkCue(page, "player-team", "3 of 3");
@@ -258,7 +268,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
     await form.locator("input[name=number]").inputValue(),
     registration.number,
   );
-  await button(form, "Cancel").click();
+  await button(form, "Close").click();
 
   if (width === 390) {
     player.meFields.registration = {
@@ -272,7 +282,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
     await checkCue(page, "player-memberships", "2 of 2");
     assert.equal(await target(page, "player-jersey").count(), 0);
     await finish(page);
-    await button(form, "Cancel").click();
+    await button(form, "Close").click();
     player.meFields = {
       gameDay: false,
       leagueSuggestions: [
@@ -303,8 +313,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await shot("reserve");
   await target(page, "player-reserve").click();
   await checkCue(page, "player-slot-time", "2 of 3");
-  const sheet = page.getByRole("dialog", { name: "Reserve slot", exact: true });
-  assert.equal(await sheet.locator(".coach").count(), 1);
+  assert.equal(await page.locator(".coach").count(), 1);
   await button(cue, "Next").click();
   await checkCue(page, "player-slot-hollow", "3 of 3");
   await shot("hollow");
@@ -313,7 +322,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await button(cue, "Next").click();
   await checkCue(page, "player-slot-hollow", "3 of 3");
   await finish(page);
-  await button(sheet, "Go back").click();
+  await button(page, "Go back").click();
 
   if (width === 390) {
     player.sharpening = sharpeningPayload(PINNED_NOW);
@@ -333,8 +342,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
     );
     await open("/sharpening", "strideSlot");
     await page
-      .getByRole("button", { name: "Reserve", exact: true })
-      .first()
+      .getByRole("heading", { name: "Sessions", exact: true })
       .waitFor();
     assert.equal(await target(page, "player-reserve").count(), 0);
     assert.equal(await offer(page).count(), 0);
@@ -352,15 +360,12 @@ async function publicIce({ page, player, open, shot, width }) {
   await button(cue, "Next").click();
   await checkCue(page, "player-ice-time", "2 of 3");
   const time = target(page, "player-ice-time");
-  assert.match(await time.getAttribute("aria-label"), /Iceplex/);
+  assert.match(await time.textContent(), /Iceplex/);
   await shot("rink");
   await time.click();
   await checkCue(page, "player-ice-going", "3 of 3");
   await shot("ice");
-  assert.equal(await page.locator(".ice-sheet .coach").count(), 1);
   await finish(page);
-  await page.keyboard.press("Escape");
-  await page.locator(".ice-sheet").waitFor({ state: "detached" });
   for (const [key, value] of new URLSearchParams(search))
     assert.equal(new URL(page.url()).searchParams.get(key), value);
   assert.deepEqual(player.icePicks, {});
@@ -370,7 +375,7 @@ async function publicIce({ page, player, open, shot, width }) {
     await start(page, "Find public ice");
     await checkCue(page, "player-ice-all", "1 of 4");
     assert.equal(new URL(page.url()).searchParams.get("mode"), "mine");
-    await target(page, "player-ice-all").click();
+    await button(cue, "Next").click();
     await checkCue(page, "player-ice-filter", "2 of 4");
     await button(cue, "Next").click();
     await checkCue(page, "player-ice-time", "3 of 4");
@@ -388,7 +393,7 @@ async function publicIce({ page, player, open, shot, width }) {
     assert.equal(new URL(page.url()).searchParams.get("types"), "team");
     player.empty = true;
     await open("/schedule?mode=all", "strideIce");
-    await page.getByText("No events.", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: /^Nothing/ }).waitFor();
     assert.equal(await offer(page).count(), 0);
     player.empty = false;
   }
@@ -422,7 +427,17 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   await next("player-late", "3 of 5");
   await shot("late");
   await next("player-game-details", "4 of 5");
-  await target(page, "player-game-details").click();
+  // Below 1100 px the answered game's details are behind "Details", in its sheet.
+  const openDetails = async () => {
+    const way = target(page, "player-game-details");
+    const through = (await way.getAttribute("data-tour-through")) !== null;
+    await way.click();
+    if (through)
+      await page
+        .locator('[role="dialog"] [data-tour="player-game-details"]')
+        .click();
+  };
+  await openDetails();
   await checkCue(page, "player-game-replies", "5 of 5");
   assert.equal(new URL(page.url()).pathname, "/apps/player/games/g-hero");
   await shot("replies");
@@ -430,7 +445,7 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
     await button(cue, "Back").click();
     await checkCue(page, "player-game-details", "4 of 5");
     assert.equal(new URL(page.url()).pathname, "/apps/player");
-    await target(page, "player-game-details").click();
+    await openDetails();
     await checkCue(page, "player-game-replies", "5 of 5");
     assert.equal(new URL(page.url()).pathname, "/apps/player/games/g-hero");
   }
@@ -442,6 +457,11 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   player.scenario = "quiet";
   state.gameTeams.set("g-ask", "t2");
   await open("", "strideAnswer");
+  // Another game stands open: nothing is offered for the ask that lies shut under it.
+  const ask = page.locator('[data-job^="sub-"] button.ui-strip__press');
+  await ask.and(page.locator('[aria-expanded="false"]')).waitFor();
+  assert.equal(await offer(page).count(), 0);
+  await ask.click();
   await start(page, "Answer a game");
   await checkCue(page, "player-game-time", "1 of 4");
   await next("player-turn", "2 of 4");
@@ -510,7 +530,9 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   game = gamePayload("cancelled", PINNED_NOW);
   select("g-cancelled", "cancelled");
   await open("/games/g-cancelled", "strideAnswer");
-  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  await page
+    .getByText("Cancelled. No ice that night.", { exact: true })
+    .waitFor();
   assert.equal(await offer(page).count(), 0);
   assert.equal(state.writes.length, before);
 }

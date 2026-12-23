@@ -1,0 +1,22 @@
+@layer parts {
+  .ui-line-change {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    isolation: isolate;
+    overflow-x: clip;
+  }
+  .ui-line-change__panel,
+  .ui-line-change__panel > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-line-change__panel:focus {
+    outline: none;
+  }
+  .ui-line-change__panel[data-gone] {
+    position: absolute;
+    z-index: 1;
+    inset: 0 auto auto 0;
+  }
+}

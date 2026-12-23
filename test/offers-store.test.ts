@@ -465,6 +465,41 @@ describe("the confirmation conversion", () => {
   });
 });
 
+describe("a player who waits as a Walk-in", () => {
+  const wait = (s: Setup, player: string) =>
+    inside((storage) =>
+      storage.sql.exec(
+        "INSERT INTO walkins (session_id, user_id, hollow_id, added_by, added_at) VALUES (?, ?, 'radius-1_2', 'm', 0)",
+        s.sessionId,
+        player,
+      ),
+    );
+
+  it("gets no offer for that session with his In answer or in the sweep", async () => {
+    const s = await setup({ players: 2, slots: 2 });
+    const [waiting = "", other = ""] = s.players;
+    await wait(s, waiting);
+    expect((await say(s, waiting, "in")).offer).toBeNull();
+    await rawIn(s, other);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    expect((await offers()).map((r) => r.user_id)).toEqual([other]);
+  });
+
+  it("gives up the offer he had, before it becomes a message", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await say(s, player, "in");
+    await startSweeps();
+    await wait(s, player);
+    vi.setSystemTime(START + 14 * MINUTE);
+    await tick();
+    expect((await offers())[0]?.outcome).toBe("withdrawn");
+    expect(await offerNotices()).toEqual([]);
+  });
+});
+
 describe("the sweep", () => {
   it("opens offerSweepHours before the session, offers In members by DM once, and rolls a declined offer once", async () => {
     const s = await setup({ players: 3, slots: 1 });

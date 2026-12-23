@@ -76,6 +76,10 @@ const draft = {
   state: "draft",
   revision_label: "Winter 2026",
 };
+const ruleRow = (p, title) =>
+  p
+    .locator(".office-rules-page tbody tr")
+    .filter({ hasText: new RegExp(`^${title}`) });
 const previewDraft = (p) =>
   p.route(`${origin}/api/team/rules**`, (r) =>
     r.fulfill({
@@ -181,7 +185,7 @@ const settings = [
         section,
       )
     )
-      return { selector: ".settings-main", fit: true };
+      return { selector: ".office-form", fit: true };
     return kind === "desktop" ? { fit: true } : {};
   },
 }));
@@ -396,14 +400,14 @@ const screens = [
       p.route(`${origin}/api/team/rules**`, (r) =>
         r.fulfill({ json: rulesView }),
       ),
-    ready: (p) => p.locator(".rule-library .rule-book").first().waitFor(),
+    ready: (p) => p.locator(".office-rules-page tbody tr").first().waitFor(),
     act: async (p) => {
-      const search = p.getByLabel("Search rules");
+      const search = p.getByRole("searchbox", { name: "Search rules" });
       await search.fill("elect captain");
       await search.blur();
-      await button(p, "Edit Captains and Alternates").waitFor();
+      await ruleRow(p, "Captains and Alternates").waitFor();
     },
-    photo: { selector: ".office-rules", fit: true },
+    photo: { selector: ".office-rules-page", fit: true },
   },
   {
     name: "rules-edit",
@@ -411,10 +415,10 @@ const screens = [
     only: "desktop",
     setup: previewDraft,
     act: async (p) => {
-      await button(p, "Edit Captains and Alternates").click();
-      await dialog(p, "Captains and Alternates").waitFor();
+      await ruleRow(p, "Captains and Alternates").press("Enter");
+      await p.locator(".office-rule-editor").getByRole("checkbox").waitFor();
     },
-    photo: modal,
+    photo: { selector: ".office-rule-editor" },
   },
   {
     name: "rules-publish",
@@ -423,7 +427,7 @@ const screens = [
     setup: previewDraft,
     act: async (p) => {
       await button(p, "Publish").click();
-      await dialog(p, "Publish Winter 2026?").waitFor();
+      await p.getByRole("dialog", { name: /^Publish / }).waitFor();
     },
     photo: modal,
   },
@@ -462,7 +466,7 @@ const screens = [
           },
         });
       }),
-    ready: (p) => button(p, "Retry").waitFor(),
+    ready: (p) => button(p, "Try again").waitFor(),
     photo: { fit: true },
   },
   {

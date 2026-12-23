@@ -10,6 +10,7 @@ import {
   type SourceRequest,
 } from "../types";
 import { baseTitle, pairRoles, REGISTRATION_ROLES, roleOf } from "./pairing";
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 const INSTANCES = [
@@ -120,7 +121,8 @@ function clockOf(text: string): string {
 
 /** The start and end clock of "Noon - 1:15 PM"; throws on anything else. */
 function rangeOf(value: unknown): [string, string] {
-  const parts = typeof value === "string" ? value.split(/\s+[-–]\s+/) : [];
+  const parts =
+    typeof value === "string" ? cleanTitle(value).split(/\s+[-–]\s+/) : [];
   if (parts.length !== 2)
     throw new Error(`activenet: malformed time range ${value}`);
   return [clockOf(parts[0] as string), clockOf(parts[1] as string)];
@@ -247,7 +249,11 @@ function meetings(
         logRejected(rink.id, ref);
         continue;
       }
-      const classified = classify(pack, "drop-in", String(item.name));
+      const classified = classify(
+        pack,
+        "drop-in",
+        cleanTitle(String(item.name)),
+      );
       if (classified)
         sessions.push({
           rinkId: rink.id,
@@ -474,7 +480,7 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
       };
       const parts: Part[] = [];
       for (const item of items) {
-        const title = (item.name as string).trim();
+        const title = cleanTitle(item.name as string);
         const itemKind: SessionKind = STICK_PUCK.test(title)
           ? "stick-puck"
           : "drop-in";

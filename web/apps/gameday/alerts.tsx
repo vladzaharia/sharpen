@@ -1,10 +1,8 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { Bell } from "lucide-react";
-import { useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   ALERT_NOT_SAVED,
   ALERTS_TITLE,
-  alertsLabel,
   DISC_ADD,
   DISC_DISMISS,
   LEAGUE_DECIDING,
@@ -29,6 +27,7 @@ import type { Game, Payload } from "./ops";
 import { Alert } from "./parts";
 import { ReviewButtons, ReviewSheet } from "./review-form";
 import type { GameStep } from "./steps";
+import { RallyTells } from "./tells";
 
 type LineupAlertData = Game["alerts"][number];
 
@@ -85,7 +84,7 @@ export function useGameAlerts({
   time: { lineupOpen: boolean };
   online: boolean;
   ops: { payload: object }[];
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   step: GameStep;
 }) {
@@ -111,13 +110,13 @@ export function useGameAlerts({
     needs.shown.filter(({ done }) => done === null).length +
     later.filter((alert) => game.alerts.some((item) => item.id === alert.id))
       .length;
-  const bell = count > 0 && (
-    <Button variant="quiet" data-tour="gd-alerts" onClick={() => setOpen(true)}>
-      <Bell size={16} aria-hidden />
-      {count}
-      <span>{alertsLabel(count).slice(String(count).length)}</span>
-    </Button>
-  );
+  const tell = useContext(RallyTells);
+  useLayoutEffect(() => {
+    tell({
+      alerts: count ? { count, open: () => setOpen(true) } : undefined,
+    });
+    return () => tell({ alerts: undefined });
+  }, [count, tell]);
   const sheet = open && (
     <Sheet title={ALERTS_TITLE} onClose={() => setOpen(false)}>
       <ul className="alert-list gd-alert-sheet">
@@ -144,7 +143,10 @@ export function useGameAlerts({
                     ? (["apply", "keep"] as const).map((decision) => ({
                         label: decision === "apply" ? DISC_ADD : DISC_DISMISS,
                         disabled: pending,
-                        onClick: () => setAsk({ need, decision }),
+                        onClick: () => {
+                          setOpen(false);
+                          setAsk({ need, decision });
+                        },
                       }))
                     : []),
                   ...(need.go
@@ -200,10 +202,9 @@ export function useGameAlerts({
   );
   const form = ask && (
     <ReviewSheet
-      gameId={game.id}
+      game={game}
       need={ask.need}
       decision={ask.decision}
-      dates={game.reviewDates ?? []}
       onSend={(need, payload) => {
         needs.acted(need, receipt(need, payload, false));
         void send(payload);
@@ -212,7 +213,6 @@ export function useGameAlerts({
     />
   );
   return {
-    bell,
     sheet:
       sheet || form ? (
         <>
@@ -262,10 +262,9 @@ export function NeedRows({
     ask && (
       <ReviewSheet
         key="review-sheet"
-        gameId={game.id}
+        game={game}
         need={ask.need}
         decision={ask.decision}
-        dates={game.reviewDates ?? []}
         onSend={answer}
         onClose={() => setAsk(null)}
       />
@@ -344,7 +343,7 @@ export function LineupAlert({
   game: Game;
   canAct: boolean;
   dealt: boolean;
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   onDismiss: () => void;
 }) {

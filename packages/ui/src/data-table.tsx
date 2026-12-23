@@ -1,387 +1,310 @@
+import { X } from "lucide-react";
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronDown,
-  ChevronRight,
-} from "lucide-react";
-import { Fragment, type ReactNode, useId, useRef, useState } from "react";
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button, IconButton } from "./buttons.js";
-import { Checkbox } from "./choices.js";
-import { Pagination } from "./destinations.js";
-import { Empty } from "./feedback.js";
-import { Inline, Stack } from "./flow.js";
-import { SearchField } from "./input-fields.js";
-import { Popover } from "./popups.js";
-import { type Cell, type Collection, TableFrame } from "./table-frame.js";
+import {
+  nextSort,
+  pageRange,
+  type RowId,
+  rowAfter,
+  type Sort,
+  selectRows,
+  stretch,
+} from "./data-table-state.js";
+import { Empty } from "./states.js";
 
-export type DataColumn<Row> = Cell<Row> & {
-  sortable?: boolean;
-  compare?: (left: Row, right: Row) => number;
-  hideable?: boolean;
-};
-export type DataSort = { key: string; direction: "ascending" | "descending" };
-
-export type DataSelection<Row> = {
-  value: readonly string[];
-  onValueChange: (keys: string[]) => void;
-  disabled?: (row: Row) => boolean;
-};
-type Props<Row> = Collection<Row> & {
-  columns: readonly DataColumn<Row>[];
-  stickyHeader?: boolean;
-  searchLabel?: string;
-  matches?: (row: Row, query: string) => boolean;
-  columnsLabel?: string;
-  defaultHidden?: readonly string[];
-  sort?: DataSort | null;
-  defaultSort?: DataSort;
-  onSortChange?: (sort: DataSort | null) => void;
-  groupBy?: (row: Row) => string;
-  pageSize?: number;
-  details?: (row: Row) => ReactNode;
-  selection?: DataSelection<Row>;
+export type DataColumn = {
+  key: string;
+  label: string;
+  /** Figures, set to the end. */
+  num?: boolean;
+  /** The heading sorts. The caller puts the rows in order. */
+  sort?: boolean;
+  /** Left out on a narrow screen. */
+  extra?: boolean;
+  /** Running text that may wrap on a wide screen. */
+  long?: boolean;
+  width?: string;
 };
 
-function update(
-  values: readonly string[],
-  keys: readonly string[],
-  add: boolean,
-) {
-  const result = new Set(values);
-  for (const key of keys) {
-    if (add) result.add(key);
-    else result.delete(key);
-  }
-  return [...result];
-}
-function groups<Row>(rows: readonly Row[], groupBy?: (row: Row) => string) {
-  const result = new Map<string, Row[]>();
-  for (const row of rows) {
-    const group = groupBy?.(row) ?? "";
-    const members = result.get(group) ?? [];
-    members.push(row);
-    result.set(group, members);
-  }
-  return result;
-}
-const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-function sorted<Row>(
-  rows: readonly Row[],
-  column: DataColumn<Row> | undefined,
-  sort: DataSort | null,
-) {
-  if (!column?.sortable || !sort) return rows;
-  const compare =
-    column.compare ??
-    ((a: Row, b: Row) => {
-      const x = column.value(a);
-      const y = column.value(b);
-      return typeof x === "number" && typeof y === "number"
-        ? x - y
-        : order.compare(String(x), String(y));
-    });
-  return [...rows].sort(
-    (a, b) => (sort.direction === "ascending" ? 1 : -1) * compare(a, b),
-  );
-}
+export type DataRow = {
+  id: RowId;
+  /** Names the row's checkbox. */
+  name?: string;
+  /** One per column. The first heads the row. */
+  cells: readonly ReactNode[];
+  current?: boolean;
+  className?: string;
+};
 
-function Check({
-  name,
+function Tick({
+  label,
   checked,
-  mixed,
-  disabled,
-  onChange,
+  mixed = false,
+  tabbed,
+  onClick,
 }: {
-  name: string;
+  label: string;
   checked: boolean;
   mixed?: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
+  tabbed: boolean;
+  onClick(event: MouseEvent<HTMLInputElement>): void;
 }) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = mixed;
+  }, [mixed]);
   return (
-    <div className="ui-data-check">
-      <Checkbox
-        label={<span className="sr-only">{name}</span>}
+    <label className="ui-data-table__tick">
+      <input
+        ref={box}
+        type="checkbox"
+        aria-label={label}
         checked={checked}
-        indeterminate={mixed}
-        disabled={disabled}
-        onCheckedChange={onChange}
+        tabIndex={tabbed ? undefined : -1}
+        onChange={() => {}}
+        onClick={onClick}
       />
-    </div>
+    </label>
   );
 }
 
-export function DataTable<Row>({
+/** Rows that sort, tick and open. The rows are one tab stop: arrows walk,
+ * Enter opens, Space ticks, Shift ticks a stretch and Escape lets go. */
+export function DataTable({
   label,
-  rows,
   columns,
-  rowKey,
-  searchLabel,
-  matches,
-  columnsLabel,
-  defaultHidden = [],
-  defaultSort,
+  rows,
   sort,
-  onSortChange,
-  pageSize,
-  selection,
-  groupBy,
-  details,
-  stickyHeader,
-  pin,
-  empty = "No entries.",
-}: Props<Row>) {
-  const id = useId();
-  const viewport = useRef<HTMLElement>(null);
-  const [query, search] = useState("");
-  const [hidden, setHidden] = useState(defaultHidden);
-  const [expanded, expand] = useState<readonly string[]>([]);
-  const [choice, setSort] = useState<DataSort | null>(defaultSort ?? null);
-  const [requested, go] = useState(1);
-  const optional = columns.filter(
-    (column, i) => i > 0 && column.hideable !== false,
-  );
-  const visible = columns.filter(
-    (column) => !optional.includes(column) || !hidden.includes(column.key),
-  );
-  const current = sort === undefined ? choice : sort;
-  const sortColumn = visible.find((column) => column.key === current?.key);
-  const text = query.trim();
-  const words = text.toLocaleLowerCase().split(/\s+/);
-  const filtered = !text
-    ? rows
-    : rows.filter((row) => {
-        if (matches) return matches(row, text);
-        const terms = visible
-          .map((column) => column.value(row))
-          .join(" ")
-          .toLocaleLowerCase();
-        return words.every((word) => terms.includes(word));
-      });
-  const ordered = sorted(filtered, sortColumn, current);
-  // Keep a group together when paginating interleaved source rows.
-  const records = groupBy
-    ? [...groups(ordered, groupBy).values()].flat()
-    : ordered;
-  const size =
-    pageSize && Number.isSafeInteger(pageSize) && pageSize > 0
-      ? pageSize
-      : Math.max(1, records.length);
-  const pages = Math.max(1, Math.ceil(records.length / size));
-  const page = Math.min(requested, pages);
-  const shown = records.slice((page - 1) * size, page * size);
-  const selected = new Set(selection?.value);
-  const enabled = shown
-    .filter((row) => !selection?.disabled?.(row))
-    .map(rowKey);
-  const count = enabled.filter((key) => selected.has(key)).length;
-  function reset(page: number) {
-    go(page);
-    if (viewport.current) viewport.current.scrollTop = 0;
+  onSort,
+  selected = [],
+  onSelect,
+  onOpen,
+  bulk,
+  none = "None yet.",
+  size = 100,
+  stackEarly = false,
+}: {
+  label: string;
+  columns: readonly DataColumn[];
+  rows: readonly DataRow[];
+  sort?: Sort;
+  onSort?(sort: Sort): void;
+  selected?: readonly RowId[];
+  onSelect?(ids: RowId[]): void;
+  onOpen?(id: RowId): void;
+  /** Actions on the ticked rows. */
+  bulk?: ReactNode;
+  none?: ReactNode;
+  /** Rows on one page. */
+  size?: number;
+  /** Stack below tablet width, for tables with many columns and none left out. */
+  stackEarly?: boolean;
+}) {
+  const [first, setFirst] = useState(0);
+  const [at, setAt] = useState<RowId>();
+  const anchor = useRef<RowId>(undefined);
+  const body = useRef<HTMLTableSectionElement>(null);
+  if (!rows.length) return <Empty>{none}</Empty>;
+
+  const { from, to } = pageRange(rows.length, size, first);
+  const page = rows.slice(from, to);
+  const ids = page.map((row) => row.id);
+  const ticked = new Set(selected);
+  const onPage = ids.filter((id) => ticked.has(id)).length;
+  const stop = at !== undefined && ids.includes(at) ? at : ids[0];
+  const walks = !!(onOpen || onSelect);
+
+  function tick(id: RowId, on: boolean, extend: boolean) {
+    const some =
+      extend && anchor.current !== undefined
+        ? stretch(ids, anchor.current, id)
+        : [id];
+    if (!extend) anchor.current = id;
+    onSelect?.(selectRows(selected, some, on));
   }
-  function change(next: DataSort | null) {
-    if (sort === undefined) setSort(next);
-    onSortChange?.(next);
-    reset(1);
+
+  function keys(event: KeyboardEvent<HTMLTableRowElement>, index: number) {
+    if (event.target !== event.currentTarget) return;
+    const id = ids[index] as RowId;
+    const next = rowAfter(event.key, index, ids.length);
+    if (next !== null) {
+      event.preventDefault();
+      const other = ids[next] as RowId;
+      if (event.shiftKey && onSelect)
+        onSelect(selectRows(selected, [id, other], true));
+      setAt(other);
+      (body.current?.rows[next] as HTMLElement | undefined)?.focus();
+    } else if (event.key === "Enter" && onOpen) {
+      event.preventDefault();
+      onOpen(id);
+    } else if (event.key === " " && onSelect) {
+      event.preventDefault();
+      tick(id, !ticked.has(id), event.shiftKey);
+    } else if (event.key === "Escape" && ticked.size && onSelect) {
+      event.stopPropagation();
+      onSelect([]);
+    }
   }
-  function heading(column: DataColumn<Row>) {
-    const active = sortColumn === column ? current?.direction : undefined;
-    const Arrow =
-      active === "ascending"
-        ? ArrowUp
-        : active === "descending"
-          ? ArrowDown
-          : ArrowUpDown;
-    return (
-      <th
-        key={column.key}
-        scope="col"
-        className={column.numeric ? "ui-data-number" : undefined}
-        aria-sort={active}
-      >
-        {column.sortable ? (
-          <Button
-            variant="quiet"
-            onClick={() =>
-              change(
-                active === "descending"
-                  ? null
-                  : {
-                      key: column.key,
-                      direction: active ? "descending" : "ascending",
-                    },
-              )
-            }
-          >
-            <span>{column.label}</span>
-            <Arrow size={15} aria-hidden />
-          </Button>
-        ) : (
-          column.label
-        )}
-      </th>
-    );
-  }
-  const span = visible.length + Number(!!selection);
-  function line(row: Row, index: number) {
-    const key = rowKey(row);
-    const name = String(visible[0]?.value(row) ?? "");
-    const open = details && expanded.includes(key);
-    const detailId = `${id}-detail-${index}`;
-    const Arrow = open ? ChevronDown : ChevronRight;
-    return (
-      <Fragment key={key}>
-        <tr data-selected={selected.has(key) || undefined}>
-          {selection && (
-            <td className="ui-data-select">
-              <Check
-                name={`Select ${name}`}
-                checked={selected.has(key)}
-                disabled={selection.disabled?.(row)}
-                onChange={(mark) =>
-                  selection.onValueChange(update(selection.value, [key], mark))
-                }
+
+  const align = (column: DataColumn) =>
+    [
+      column.num && "num",
+      column.extra && "ui-data-table__extra",
+      column.long && "ui-data-table__long",
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  return (
+    <section
+      aria-label={label}
+      className="ui-data-table"
+      // A table whose rows do nothing is one stop, so keys can scroll to it.
+      tabIndex={walks ? undefined : 0}
+      data-early={stackEarly || undefined}
+      data-walks={walks || undefined}
+    >
+      <table aria-label={label}>
+        {columns.some((column) => column.width) && (
+          <colgroup>
+            {columns.map((column) => (
+              <col
+                key={column.key}
+                className={align(column)}
+                style={{ inlineSize: column.width }}
               />
-            </td>
-          )}
-          {visible.map((column, i) => {
-            const value = column.render
-              ? column.render(row)
-              : column.value(row);
-            const className = column.numeric ? "ui-data-number" : undefined;
-            if (i)
-              return (
-                <td key={column.key} className={className}>
-                  {value}
-                </td>
-              );
-            return (
-              <th key={column.key} scope="row" className={className}>
-                {details ? (
-                  <div className="ui-data-detail">
-                    <IconButton
-                      variant="quiet"
-                      label={`${open ? "Hide" : "Show"} ${name} details`}
-                      aria-expanded={!!open}
-                      aria-controls={open ? detailId : undefined}
-                      onClick={() => expand(update(expanded, [key], !open))}
-                    >
-                      <Arrow size={16} aria-hidden />
-                    </IconButton>
-                    <span>{value}</span>
-                  </div>
+            ))}
+          </colgroup>
+        )}
+        <thead>
+          <tr>
+            {onSelect && (
+              <th className="ui-data-table__ticks">
+                <Tick
+                  label="Select all"
+                  checked={onPage === ids.length}
+                  mixed={onPage > 0 && onPage < ids.length}
+                  tabbed
+                  onClick={() =>
+                    onSelect(selectRows(selected, ids, onPage !== ids.length))
+                  }
+                />
+              </th>
+            )}
+            {columns.map((column) => (
+              <th
+                key={column.key}
+                scope="col"
+                className={align(column)}
+                aria-sort={
+                  sort?.column === column.key ? sort.direction : undefined
+                }
+              >
+                {column.sort && onSort ? (
+                  <button
+                    type="button"
+                    onClick={() => onSort(nextSort(sort, column.key))}
+                  >
+                    {column.label}
+                  </button>
                 ) : (
-                  value
+                  column.label
                 )}
               </th>
-            );
-          })}
-        </tr>
-        {open && (
-          <tr>
-            <td colSpan={span} id={detailId} className="ui-data-extra">
-              {details?.(row)}
-            </td>
-          </tr>
-        )}
-      </Fragment>
-    );
-  }
-  const chooser = columnsLabel && optional.length > 0;
-  let index = 0;
-  return (
-    <Stack gap="sm" className="ui-data">
-      {(searchLabel || chooser) && (
-        <Inline className="ui-data-tools" align="end">
-          {searchLabel && (
-            <SearchField
-              label={searchLabel}
-              value={query}
-              onChange={(event) => {
-                search(event.currentTarget.value);
-                reset(1);
-              }}
-            />
-          )}
-          {chooser && (
-            <Popover
-              label={columnsLabel}
-              trigger={<Button>{columnsLabel}</Button>}
-            >
-              <Stack gap="xs">
-                {optional.map((column) => (
-                  <Checkbox
-                    key={column.key}
-                    label={column.label}
-                    checked={!hidden.includes(column.key)}
-                    onCheckedChange={(show) => {
-                      setHidden(update(hidden, [column.key], !show));
-                      if (!show && sortColumn === column) change(null);
-                      else reset(1);
-                    }}
-                  />
-                ))}
-              </Stack>
-            </Popover>
-          )}
-        </Inline>
-      )}
-      {!shown.length || !visible.length ? (
-        <div role="status">
-          <Empty>{text ? "No matches." : empty}</Empty>
-        </div>
-      ) : (
-        <TableFrame
-          viewport={viewport}
-          label={label}
-          stickyHeader={stickyHeader}
-          pin={pin}
-        >
-          <table aria-label={label}>
-            <thead>
-              <tr>
-                {selection && (
-                  <th scope="col" className="ui-data-select">
-                    <Check
-                      name={pages > 1 ? "Select this page" : "Select all rows"}
-                      disabled={!enabled.length}
-                      checked={!!enabled.length && count === enabled.length}
-                      mixed={count > 0 && count < enabled.length}
-                      onChange={(mark) =>
-                        selection.onValueChange(
-                          update(selection.value, enabled, mark),
-                        )
-                      }
-                    />
-                  </th>
-                )}
-                {visible.map(heading)}
-              </tr>
-            </thead>
-            {Array.from(groups(shown, groupBy), ([group, members]) => (
-              <tbody key={group}>
-                {group && (
-                  <tr>
-                    <th colSpan={span} scope="rowgroup">
-                      {group}
-                    </th>
-                  </tr>
-                )}
-                {members.map((row) => line(row, index++))}
-              </tbody>
             ))}
-          </table>
-        </TableFrame>
+          </tr>
+        </thead>
+        <tbody ref={body}>
+          {page.map((row, index) => (
+            <tr
+              key={row.id}
+              className={row.className}
+              tabIndex={walks ? (row.id === stop ? 0 : -1) : undefined}
+              data-ticked={ticked.has(row.id) || undefined}
+              aria-current={row.current || undefined}
+              onFocus={walks ? () => setAt(row.id) : undefined}
+              onKeyDown={walks ? (event) => keys(event, index) : undefined}
+              onClick={
+                onOpen
+                  ? (event) => {
+                      const target = event.target as Element;
+                      // A row's menu stands outside it and still sends its presses here.
+                      if (
+                        event.currentTarget.contains(target) &&
+                        !target.closest("a, button, input, label, select")
+                      )
+                        onOpen(row.id);
+                    }
+                  : undefined
+              }
+            >
+              {onSelect && (
+                <td className="ui-data-table__ticks">
+                  <Tick
+                    label={`Select ${row.name ?? row.id}`}
+                    checked={ticked.has(row.id)}
+                    tabbed={false}
+                    onClick={(event) =>
+                      tick(row.id, !ticked.has(row.id), event.shiftKey)
+                    }
+                  />
+                </td>
+              )}
+              {columns.map((column, i) =>
+                i === 0 ? (
+                  <th key={column.key} scope="row" className={align(column)}>
+                    {row.cells[i]}
+                  </th>
+                ) : (
+                  <td
+                    key={column.key}
+                    className={align(column)}
+                    data-label={column.label === "Actions" ? "" : column.label}
+                  >
+                    {row.cells[i]}
+                  </td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > size && (
+        <nav className="ui-data-table__pages" aria-label={`${label} pages`}>
+          <span role="status">
+            {from + 1}–{to} of {rows.length}
+          </span>
+          {/* Never `disabled`: at an end the keys stay on the button. */}
+          <Button
+            aria-disabled={from === 0 || undefined}
+            onClick={() => from > 0 && setFirst(from - size)}
+          >
+            Previous
+          </Button>
+          <Button
+            aria-disabled={to === rows.length || undefined}
+            onClick={() => to < rows.length && setFirst(from + size)}
+          >
+            Next
+          </Button>
+        </nav>
       )}
-      {pages > 1 && (
-        <Pagination
-          label={`${label} pages`}
-          page={page}
-          pageCount={pages}
-          onPageChange={reset}
-        />
+      {onSelect && ticked.size > 0 && (
+        <div className="ui-data-table__bulk">
+          <b role="status">{ticked.size} selected</b>
+          {bulk}
+          <IconButton label="Clear selection" onClick={() => onSelect([])}>
+            <X aria-hidden size={20} />
+          </IconButton>
+        </div>
       )}
-    </Stack>
+    </section>
   );
 }

@@ -7,6 +7,7 @@ import {
 import { type ComponentType, lazy } from "react";
 import { moduleOn } from "../src/core/module-registry";
 import { hostMode } from "../src/hosts";
+import { SetupEntry } from "./apps/office/setup/entry";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
 import {
@@ -15,8 +16,12 @@ import {
   playerPaths,
   routePaths,
 } from "./routes";
-import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
+import { browserHistory } from "./shell/history";
+import { connectLayers } from "./shell/layers";
+import { pageMoves } from "./shell/moves";
+import { staysOnPage } from "./shell/page-overlay";
+import { followVolume } from "./theme";
 import { Crashed } from "./ui";
 import {
   NotFound,
@@ -36,8 +41,8 @@ const root = createRootRoute({
 // pages suspend through React after setup or their module gate admits them.
 const nested = (load: () => Promise<ComponentType>) =>
   lazy(async () => ({ default: await load() }));
-const OverviewPage = nested(
-  async () => (await import("./operations")).Overview,
+const OfficeWeekPage = nested(
+  async () => (await import("./apps/office/week")).OfficeWeek,
 );
 const overview = createRoute({
   getParentRoute: () => root,
@@ -45,7 +50,7 @@ const overview = createRoute({
   component: function Landing() {
     return (
       <SetupEntry>
-        <OverviewPage />
+        <OfficeWeekPage />
       </SetupEntry>
     );
   },
@@ -56,14 +61,17 @@ const dashboard = createRoute({
   path: "/dashboard",
   component: () => (
     <SetupEntry>
-      <OverviewPage />
+      <OfficeWeekPage />
     </SetupEntry>
   ),
 });
 const historyPage = createRoute({
   getParentRoute: () => root,
   path: "/sync-history",
-  component: lazyRouteComponent(() => import("./sync-history"), "SyncHistory"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/syncs"),
+    "SyncHistory",
+  ),
 });
 const sessions = createRoute({
   getParentRoute: () => root,
@@ -84,7 +92,7 @@ const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
   component: lazyRouteComponent(
-    () => import("./settings/page"),
+    () => import("./apps/office/settings"),
     "SettingsOverview",
   ),
 });
@@ -92,65 +100,93 @@ const settingsSection = createRoute({
   getParentRoute: () => root,
   path: "/settings/$section",
   component: lazyRouteComponent(
-    () => import("./settings/page"),
+    () => import("./apps/office/settings"),
     "SettingsSection",
   ),
 });
 const setup = createRoute({
   getParentRoute: () => root,
   path: "/setup",
-  component: lazyRouteComponent(() => import("./setup/page"), "SetupPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/setup/page"),
+    "SetupPage",
+  ),
 });
 const people = createRoute({
   getParentRoute: () => root,
   path: "/profiles",
-  component: lazyRouteComponent(() => import("./people"), "People"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/people"),
+    "PeoplePage",
+  ),
 });
 const profile = createRoute({
   getParentRoute: () => root,
   path: "/profile",
-  component: lazyRouteComponent(() => import("./people"), "PlayerProfile"),
+  component: lazyRouteComponent(
+    () => import("./staff-profile"),
+    "PlayerProfile",
+  ),
+});
+// The list stays in place while one team stands beside it.
+const teamsFrame = createRoute({
+  getParentRoute: () => root,
+  id: "teams",
+  component: lazyRouteComponent(
+    () => import("./apps/office/teams"),
+    "TeamsPage",
+  ),
 });
 const teams = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => teamsFrame,
   path: "/teams",
-  component: lazyRouteComponent(() => import("./teams"), "TeamsPage"),
 });
 const games = createRoute({
   getParentRoute: () => root,
   path: "/games",
-  component: lazyRouteComponent(() => import("./team/games"), "GamesPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/games"),
+    "GamesPage",
+  ),
 });
 const players = createRoute({
   getParentRoute: () => root,
   path: "/players",
-  component: lazyRouteComponent(() => import("./team/players"), "PlayersPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/players"),
+    "PlayersPage",
+  ),
 });
 const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
   // LeaguePage checks availability after the workspace has verified the server and role.
-  component: lazyRouteComponent(() => import("./team/league"), "LeaguePage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/league"),
+    "LeaguePage",
+  ),
 });
 const rules = createRoute({
   getParentRoute: () => root,
   path: "/rules",
-  component: lazyRouteComponent(() => import("./team/rules"), "RulesPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/rules-page"),
+    "RulesPage",
+  ),
 });
 const season = createRoute({
   getParentRoute: () => root,
   path: "/league/seasons/$seasonId",
   component: lazyRouteComponent(() => import("./team/season"), "SeasonPage"),
 });
+/** The list stays in place under an open game. */
 const game = createRoute({
-  getParentRoute: () => root,
-  path: "/games/$gameId",
-  component: lazyRouteComponent(() => import("./team/game"), "GamePage"),
+  getParentRoute: () => games,
+  path: "$gameId",
 });
 const team = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => teamsFrame,
   path: "/teams/$teamId",
-  component: lazyRouteComponent(() => import("./team/team"), "TeamPage"),
 });
 const labels = createRoute({
   getParentRoute: () => root,
@@ -160,8 +196,16 @@ const labels = createRoute({
 const ScannerPage = gated(
   nested(async () => (await import("./apps/sharpening/scan-setup")).Scanner),
 );
-const scan = createRoute({
+const grind = createRoute({
   getParentRoute: () => root,
+  id: "grind",
+  component: lazyRouteComponent(
+    () => import("./apps/sharpening/frame"),
+    "GrindFrame",
+  ),
+});
+const scan = createRoute({
+  getParentRoute: () => grind,
   path: routePaths.scan,
   component: ScannerPage,
 });
@@ -170,7 +214,7 @@ const GrindToolsPage = gated(
 );
 const grindPages = Object.values(grindPaths).map((path) =>
   createRoute({
-    getParentRoute: () => root,
+    getParentRoute: () => grind,
     path,
     component: path === grindPaths.walkIn ? ScannerPage : GrindToolsPage,
   }),
@@ -183,7 +227,7 @@ const eventView = createRoute({
   ),
 });
 const labelScan = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => grind,
   path: routePaths.labelScan,
   caseSensitive: labelScanCaseSensitive,
   component: ScannerPage,
@@ -191,34 +235,51 @@ const labelScan = createRoute({
 const apps = createRoute({
   getParentRoute: () => root,
   path: "/apps",
-  component: lazyRouteComponent(() => import("./apps/launcher"), "Launcher"),
+  component: lazyRouteComponent(() => import("./apps/home/apps"), "MyApps"),
 });
 const gameday = createRoute({
   getParentRoute: () => root,
-  path: "/apps/gameday",
+  id: "rally",
   component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
+    () => import("./apps/gameday/app"),
+    "RallyFrame",
   ),
+});
+const gamedayPage = lazyRouteComponent(
+  () => import("./apps/gameday/gameday"),
+  "GameDay",
+);
+const gamedayHome = createRoute({
+  getParentRoute: () => gameday,
+  path: "/apps/gameday",
+  component: gamedayPage,
 });
 /** A team view is the file `apps/gameday/views/<view>.tsx`; the entry resolves it by name. */
 const gamedayView = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => gameday,
   path: "/apps/gameday/team/$view",
-  component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
-  ),
+  component: gamedayPage,
 });
 const gamedayGame = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => gameday,
   path: "/apps/gameday/$gameId",
-  component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
-  ),
+  component: gamedayPage,
 });
 
+/** An app's own route draws its frame once, around all of its pages. */
+const stride = createRoute({
+  getParentRoute: () => root,
+  path: playerPaths.home,
+  component: lazyRouteComponent(
+    () => import("./apps/player/app"),
+    "StrideFrame",
+  ),
+});
+type InStride<P> = P extends `${typeof playerPaths.home}${infer Rest}`
+  ? Rest extends ""
+    ? "/"
+    : Rest
+  : never;
 const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
   path: P,
   load: () => Promise<Record<string, unknown>>,
@@ -228,13 +289,14 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
     playerPaths.games,
     playerPaths.game,
     playerPaths.rules,
+    playerPaths.blocked,
     playerPaths.hone,
     playerPaths.person,
     playerPaths.settings,
   ].some((route) => route === path);
   return createRoute({
-    getParentRoute: () => root,
-    path,
+    getParentRoute: () => stride,
+    path: (path.slice(playerPaths.home.length) || "/") as InStride<P>,
     component: lazyRouteComponent(async () => {
       const Page = (await load())[name] as ComponentType;
       return {
@@ -263,7 +325,7 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
 };
 const playerHome = playerRoute(
   playerPaths.home,
-  () => import("./apps/player/home"),
+  () => import("./apps/player/next"),
   "HomePage",
 );
 const playerSchedule = playerRoute(
@@ -288,7 +350,7 @@ const playerHone = playerRoute(
 );
 const playerSharpening = playerRoute(
   playerPaths.sharpening,
-  () => import("./apps/player/sharpening"),
+  () => import("./apps/player/skates"),
   "SharpeningPage",
 );
 const playerProfile = playerRoute(
@@ -306,13 +368,24 @@ const playerRules = playerRoute(
   () => import("./apps/player/rules"),
   "RulesPage",
 );
+const playerBlocked = playerRoute(
+  playerPaths.blocked,
+  () => import("./apps/player/blocked"),
+  "BlockedPage",
+);
 const playerSettings = playerRoute(
   playerPaths.settings,
   () => import("./apps/player/settings"),
   "SettingsPage",
 );
 
+const history = browserHistory();
+
+/** Whether the step under way leaves the page as it is, with only a chooser or menu on or off. */
+let overlayStep = false;
+
 export const router = createRouter({
+  history,
   routeTree: root.addChildren([
     overview,
     dashboard,
@@ -325,33 +398,30 @@ export const router = createRouter({
     setup,
     people,
     profile,
-    teams,
-    team,
-    games,
+    teamsFrame.addChildren([teams, team]),
+    games.addChildren([game]),
     players,
-    game,
     league,
     season,
     rules,
     labels,
-    scan,
-    ...grindPages,
+    grind.addChildren([scan, ...grindPages, labelScan]),
     eventView,
-    labelScan,
     apps,
-    gameday,
-    gamedayView,
-    gamedayGame,
-    playerHome,
-    playerSchedule,
-    playerGames,
-    playerGame,
-    playerHone,
-    playerSharpening,
-    playerProfile,
-    playerPerson,
-    playerSettings,
-    playerRules,
+    gameday.addChildren([gamedayHome, gamedayView, gamedayGame]),
+    stride.addChildren([
+      playerHome,
+      playerSchedule,
+      playerGames,
+      playerGame,
+      playerHone,
+      playerSharpening,
+      playerProfile,
+      playerPerson,
+      playerSettings,
+      playerRules,
+      playerBlocked,
+    ]),
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
   parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),
@@ -365,10 +435,21 @@ export const router = createRouter({
   defaultPendingComponent: WorkspacePending,
   defaultPreload: "intent",
   // Each setup step focuses its heading and brings the first choice into view.
-  scrollRestoration: ({ location }) => location.pathname !== "/setup",
+  scrollRestoration: ({ location }) =>
+    !overlayStep && location.pathname !== "/setup",
+  // Chromium's headless shell crashes on a page's transition inside Discord's frame.
+  defaultViewTransition: !embedded && pageMoves(history.lastMove),
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
 
+connectLayers(history, router);
+router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
+  overlayStep = staysOnPage(fromLocation, toLocation);
+});
+
+router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
+  followVolume(toLocation.pathname);
+});
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {
     syncProductHead(toLocation.pathname + toLocation.searchStr);

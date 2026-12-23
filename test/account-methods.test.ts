@@ -113,7 +113,7 @@ async function mailed(mail: ReturnType<typeof fakeMail>, n: number) {
   await vi.waitFor(() => expect(mail.sent).toHaveLength(n));
   return mail.sent[n - 1] as (typeof mail.sent)[number];
 }
-const codeOf = (text: string) => /Your code is (\d{6})\./.exec(text)?.[1] ?? "";
+const codeOf = (text: string) => /Your code is (\d{8})\./.exec(text)?.[1] ?? "";
 const linkOf = (text: string) => /(https:\/\/\S+)/.exec(text)?.[1] ?? "";
 
 /** Asks to add `address` as `s` and returns the request id and the mail. */
@@ -157,7 +157,7 @@ describe("adding an email", () => {
     const { message, code } = await asked(mail, a);
     expect(message.to).toBe(ADDRESS);
     expect(message.subject).toBe(MAIL_ADD_SUBJECT);
-    expect(code).toMatch(/^\d{6}$/);
+    expect(code).toMatch(/^\d{8}$/);
   });
 
   it("an email is added only by its code or by its link opened while signed in to the account that asked", async () => {
@@ -171,10 +171,14 @@ describe("adding an email", () => {
     expect(await wrong.json()).toEqual({ error: CODE_WRONG });
     expect((await emailOf(a.accountId)).email).toMatch(/placeholder\.invalid$/);
     // A's own wrong code is wrong too.
-    const miss = await verify(a, first.request, "000000");
+    const miss = await verify(a, first.request, "00000000");
     expect(await miss.json()).toEqual({ error: CODE_WRONG });
     // A, with the code, adds it.
-    const ok = await verify(a, first.request, first.code);
+    const ok = await verify(
+      a,
+      first.request,
+      `${first.code.slice(0, 4)} ${first.code.slice(4)}`,
+    );
     expect(await ok.json()).toEqual({ added: true });
     expect(await emailOf(a.accountId)).toEqual({
       email: ADDRESS,
@@ -214,6 +218,14 @@ describe("adding an email", () => {
     expect(html).toContain(addContinue(ADDRESS));
     expect(html).toContain('name="token"');
     expect(html).toContain(`value="${a.csrf}"`);
+    // The theme picker saves at sign-in: this address takes no theme.
+    expect(html).toContain(
+      `<form class="me-form" method="post" action="${publicUrl("/signin", authOrigin)}">`,
+    );
+    const themed = await formPost(publicUrl("/signin", authOrigin), a, {
+      theme: "team",
+    });
+    expect(themed.status).toBe(303);
     // Opening it spends nothing.
     const token = new URL(link).searchParams.get("token") ?? "";
     // A form without the session's token, from another session, or from a foreign origin changes nothing.
@@ -243,14 +255,23 @@ describe("adding an email", () => {
       ).status,
     ).toBe(403);
     expect((await emailOf(a.accountId)).email).toMatch(/placeholder\.invalid$/);
+    // Signed out before pressing Add: a whole page with a way to sign in.
+    const out = await formPost(`${authOrigin}/auth/email/add`, null, {
+      token,
+      csrf: a.csrf,
+    });
+    expect(out.status).toBe(403);
+    expect(out.headers.get("Content-Type")).toContain("text/html");
+    expect(await out.text()).toContain(`href="${publicUrl("/", authOrigin)}"`);
     const done = await formPost(`${authOrigin}/auth/email/add`, a, {
       token,
       csrf: a.csrf,
     });
     expect(done.status).toBe(303);
-    expect(done.headers.get("Location")).toBe(
-      publicUrl("/apps/player/profile", authOrigin),
-    );
+    // The account page, on the same host, lists the address.
+    const added = done.headers.get("Location") ?? "";
+    expect(added).toBe(publicUrl("/signin", authOrigin));
+    expect(new URL(added).origin).toBe(authOrigin);
     expect((await emailOf(a.accountId)).email).toBe(ADDRESS);
     // Spent: the page and a second post say it expired; the request's code is spent too.
     expect(await (await linkPage(link, a)).text()).toContain(LINK_EXPIRED);
@@ -262,7 +283,7 @@ describe("adding an email", () => {
         })
       ).status,
     ).toBe(400);
-    expect((await verify(a, request, "123456")).status).toBe(400);
+    expect((await verify(a, request, "12345678")).status).toBe(400);
   });
 
   it("an unverified address is stored nowhere a sign-in reads, and its owner can still add it", async () => {
@@ -353,7 +374,7 @@ describe("adding an email", () => {
       );
       for (const response of [
         await ask(s, ADDRESS),
-        await verify(s, "x", "123456"),
+        await verify(s, "x", "12345678"),
         await remove(s, "email"),
       ]) {
         expect(response.status).toBe(403);
@@ -381,7 +402,7 @@ describe("adding an email", () => {
     });
     for (const response of [
       await ask(demo, ADDRESS),
-      await verify(demo, "x", "123456"),
+      await verify(demo, "x", "12345678"),
       await remove(demo, "email"),
     ])
       expect(response.status).toBe(401);

@@ -20,6 +20,7 @@ import {
 } from "../src/server-name";
 import { signInJersey } from "../src/sign-in-jersey";
 import { signInPage } from "../src/web-routes";
+import { Workshop } from "../src/workshop";
 import { namespace } from "./helpers";
 import { outbound } from "./setup";
 
@@ -279,8 +280,9 @@ describe("the name as stored and as rendered", () => {
       icon: "https://evil.example/a.png",
     }).text();
     expect(shown(long)).toBe(
-      `<div class="entry-server"><span>${"x".repeat(39)}…</span></div>`,
+      `<div class="entry-server"><b class="entry-crest" aria-hidden="true">X</b><span>${"x".repeat(39)}…</span></div>`,
     );
+    expect(long).not.toContain("evil.example");
     expect(long).not.toContain("title=");
   });
   it("shows the name at 40 characters on a page, beside the icon", async () => {
@@ -304,7 +306,7 @@ describe("the lookup on the sign-in page", () => {
     const { status, html } = await page();
     expect(status).toBe(200);
     expect(html).not.toContain("entry-server");
-    expect(html).toContain("<h1>Sign in</h1>");
+    expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
   });
   it("is the plain page with status 200 when the lookup is slower than the bound", async () => {
     stub(() => new Promise(() => undefined));
@@ -394,6 +396,30 @@ describe("a server the bot has left", () => {
     expect(await namespace().getByName(guild).serverBrand()).not.toBeNull();
     const { html } = await page(gone, signServer(secret, gone));
     expect(html).not.toContain("entry-server");
+  });
+  it("tells a returned server again after a pass that failed part-way", async () => {
+    const stuck = "100000000000000009";
+    listing(guild, gone, stuck);
+    await sync();
+    // The second server the bot left cannot be reached, so the pass stops after telling the first.
+    const forget = Workshop.prototype.forgetServer;
+    const spy = vi
+      .spyOn(Workshop.prototype, "forgetServer")
+      .mockImplementation(async function (this: Workshop) {
+        const self = this as unknown as { ctx: DurableObjectState };
+        if (self.ctx.id.name === stuck) throw new Error("Unreachable");
+        await forget.call(this);
+      });
+    listing(guild);
+    await sync();
+    spy.mockRestore();
+    expect(await namespace().getByName(gone).serverBrand()).toBeNull();
+    listing(guild, gone);
+    await sync();
+    expect(await namespace().getByName(gone).serverBrand()).not.toBeNull();
+    await runInDurableObject(namespace().getByName(gone), (_, state) =>
+      expect(state.storage.kv.get("absent-since")).toBeUndefined(),
+    );
   });
   it("writes only a name that may be shown", async () => {
     outbound.mockImplementation(async () =>

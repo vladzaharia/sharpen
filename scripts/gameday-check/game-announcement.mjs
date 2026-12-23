@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../../src/hosts.ts";
-import { openAccount, openTeams } from "../account-controls.mjs";
+import { openAccount, pickTeam } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
 
 const endpoint = "/api/gameday/bench/events";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
+// The game's page lists with a menu on each row. Home lists the newest, with Edit.
 const menu = (page, text) => button(page, `Announcement options · ${text}`);
 const edit = async (page, text) => {
   await menu(page, text).click();
   await page.getByRole("menuitem", { name: "Edit announcement" }).click();
   return page.getByRole("dialog", { name: "Edit announcement" });
 };
+const listed = (page, text) => button(page, `Edit announcement ${text}`);
 
 /** Two authorized devices use the same game. The Workshop suite exercises
  * their real role grants and request ledger with the network blocked. */
@@ -127,20 +129,39 @@ export async function run(h, size) {
       page,
       home ? h.url() : `${h.url("/g1")}&tab=game`,
       `${h.origin}/api/gameday/${home ? "home" : "game"}?*`,
-      button(page, "Add announcement"),
-      home && phone ? page.locator(".app-switcher a.app-wordmark") : undefined,
+      home
+        ? size[0] === "desktop"
+          ? button(page, "Announce")
+          : button(page, "Details")
+        : button(page, "Add announcement"),
+      // An installed app stays where it is: its name leads home.
+      home && phone
+        ? page.getByRole("banner").getByRole("link", { name: "Rally, home" })
+        : undefined,
     );
     return t;
   }
   const captain = await device("Sam Ortiz", "p1", true);
   const { page } = captain;
   const notice = gameNotice(page);
+  // Home's list is beside the page, or behind Details below the desktop width.
+  const sheet = page.getByRole("dialog", { name: /^Tonight/ });
+  const pane = async () => {
+    if (size[0] !== "desktop" && !(await sheet.isVisible()))
+      await button(page, "Details").click();
+  };
+  const away = async () => {
+    if (!(await sheet.isVisible())) return;
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+  };
   const acknowledgements = await dismissals(page, h.origin, {
     guildId: h.guildId,
     csrf: captain.server.csrf,
   });
   const first = "Use the west entrance. The lobby doors are locked.";
-  await button(page, "Add announcement").click();
+  await pane();
+  await button(page, "Announce").click();
   const add = page.getByRole("dialog", { name: "Add announcement" });
   const field = add.getByLabel("Visible to Blue Team members");
   assert.equal(await field.inputValue(), "");
@@ -159,24 +180,24 @@ export async function run(h, size) {
       await terms.getByRole("link").getAttribute("href"),
       publicUrl("/terms", h.origin),
     );
-    await button(terms, "Go back").click();
+    await button(terms, "Not now").click();
     assert.equal(await field.inputValue(), first);
     assert.equal(posts.length, 0);
     await button(add, "Post").click();
     await button(terms, "Accept and share").click();
   }
   await add.waitFor({ state: "hidden" });
-  await menu(page, first).waitFor();
+  await listed(page, first).waitFor();
+  await away();
   await notice.shows(first);
   assert.equal(await page.getByText("Announcement posted.").count(), 0);
   await h.shot(captain, "announcement-home");
   // A team switch must hide private text without acknowledging it.
-  await openTeams(page, "Blue Team");
-  await page.getByRole("radio", { name: /Red Team/ }).click();
-  await page.getByText("Hawks", { exact: true }).waitFor();
+  await pickTeam(page, /Red Team/, "Blue Team");
+  await page.waitForURL(/team=t2/);
+  await page.getByText("vs Hawks").first().waitFor();
   assert.equal(await page.getByText(first, { exact: true }).count(), 0);
-  await openTeams(page, "Red Team");
-  await page.getByRole("radio", { name: /Blue Team/ }).click();
+  await pickTeam(page, /Blue Team/, "Red Team");
   await notice.shows(first);
   assert.deepEqual(acknowledgements, []);
   const savedNotice = page.waitForResponse("**/api/announcements/dismiss*");
@@ -193,15 +214,16 @@ export async function run(h, size) {
     },
   ]);
   captain.dismissed.set(original.id, original.version);
-  await menu(page, first).waitFor();
+  await pane();
+  await listed(page, first).waitFor();
+  await away();
   const alternate = await device("Kim Lee", "p2", false);
   const other = alternate.page;
   const account = await openAccount(other);
-  await account
-    .getByRole("button", {
-      name: multipleServers ? /^Switch server/ : /^Switch team/,
-    })
-    .waitFor();
+  await (multipleServers
+    ? account.getByRole("button", { name: /^Switch club/ })
+    : account.getByRole("group", { name: "Team", exact: true })
+  ).waitFor();
   await other.keyboard.press("Escape");
   await account.waitFor({ state: "hidden" });
   const section = other.locator(".game-announcements");
@@ -215,11 +237,14 @@ export async function run(h, size) {
   const draft = "Use the west entrance. Locker room 4.";
   const altText = old.getByLabel("Visible to Blue Team members");
   await altText.fill(draft);
-  const mine = await edit(page, first);
+  await pane();
+  await listed(page, first).click();
+  const mine = page.getByRole("dialog", { name: "Edit announcement" });
   const newer = "Use the front door.";
   await mine.getByRole("textbox").fill(newer);
   await button(mine, "Save changes").click();
   await mine.waitFor({ state: "hidden" });
+  await away();
   await notice.shows(newer);
   await button(old, "Save changes").click();
   await old.getByText("This announcement changed.").waitFor();
@@ -252,10 +277,16 @@ export async function run(h, size) {
   await otherNotice.shows(second);
   await h.shot(alternate, "announcement-details");
   await page.reload();
-  await page.getByRole("link", { name: "All announcements" }).waitFor();
-  assert.equal(await page.locator(".game-announcement").count(), 1);
   await notice.shows(second);
-  const stale = await edit(page, second);
+  await pane();
+  await page.getByRole("link", { name: "All announcements" }).waitFor();
+  await listed(page, second).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /^Edit announcement / }).count(),
+    1,
+  );
+  await listed(page, second).click();
+  const stale = page.getByRole("dialog", { name: "Edit announcement" });
   await stale.getByRole("textbox").fill("Stale draft");
   await menu(other, second).click();
   await other.getByRole("menuitem", { name: "Remove announcement" }).click();
@@ -280,6 +311,8 @@ export async function run(h, size) {
   assert.equal(await stale.getByRole("textbox").inputValue(), "Stale draft");
   await h.shot(captain, "announcement-removed");
   await page.keyboard.press("Escape");
+  await stale.waitFor({ state: "hidden" });
+  await away();
   await notice.shows(draft);
   assert.deepEqual(
     game.announcements.map((n) => n.text),
@@ -288,17 +321,34 @@ export async function run(h, size) {
 
   // A queued draft is tied to this player, team and game.
   await captain.context.setOffline(true);
-  await button(page, "Add announcement").click();
+  await pane();
+  await button(page, "Announce").click();
   await field.fill("Claim free Nitro https://spam.example");
   await button(add, "Post").click();
   await add.getByText("Remove threats or spam before sharing.").waitFor();
   await field.fill("Room 5 after all.");
   await button(add, "Post").click();
   await add.waitFor({ state: "hidden" });
-  await page.getByText(/To send · Room 5/).waitFor();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Room 5 after all." })
+    .getByText("To send")
+    .waitFor();
   await captain.context.setOffline(false);
-  await menu(page, "Room 5 after all.").waitFor();
+  await listed(page, "Room 5 after all.").waitFor();
   assert.equal(posts.filter((p) => p.text === "Room 5 after all.").length, 1);
+
+  // Home removes from the edit sheet, and still asks first.
+  await listed(page, "Room 5 after all.").click();
+  await button(
+    page.getByRole("dialog", { name: "Edit announcement" }),
+    "Remove",
+  ).click();
+  const gone = page.getByRole("dialog", { name: "Remove announcement?" });
+  await button(gone, "Remove").click();
+  await gone.waitFor({ state: "hidden" });
+  await listed(page, "Room 5 after all.").waitFor({ state: "hidden" });
+  assert.ok(!game.announcements.some((n) => n.text === "Room 5 after all."));
 
   await button(other, "Add announcement").click();
   await more.getByRole("textbox").fill("Use the west stairs.");
@@ -324,9 +374,7 @@ export async function run(h, size) {
     .waitFor();
   assert.equal(
     await other
-      .locator(
-        '.app-nav, .app-dock, .game-hero, .header-team, [data-tour="gd-alerts"]',
-      )
+      .locator('.app-dock, .game-hero, [data-tour="gd-alerts"]')
       .count(),
     0,
     "Revoked game controls remained in the frame",

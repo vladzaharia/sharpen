@@ -1,0 +1,342 @@
+import {
+  CircleMinus,
+  ExternalLink,
+  Link,
+  MessageCircle,
+  Unlink,
+  UserMinus,
+  Users,
+} from "lucide-react";
+import { useState } from "react";
+import { Button, Segmented, SelectField } from "../../../packages/ui/src";
+import { UNDO_MERGE, UNLINK_LEAGUE } from "../../../src/copy";
+import type { PlayerRow } from "../../../src/team/players";
+import { TeamCrest } from "../../office-roster";
+import { Styles } from "../../shell/styles";
+import css from "./links.css?url";
+import { OfficePane, type PaneRow, PaneRows } from "./parts/office-pane";
+import { chipText, type PlayersView, playerName } from "./players-list";
+
+type Account = PlayersView["accounts"][number];
+type LeaguePlayer = PlayerRow["links"][number];
+export type MergeFields = Partial<
+  Record<"name" | "number" | "team", "account" | "player">
+>;
+
+const accountName = (account: Account) => account.name || "Discord account";
+
+/** What a choice takes away, said in its confirmation. */
+export function Loses({ lines }: { lines: readonly string[] }) {
+  return (
+    <ul className="office-links__loses">
+      <Styles href={css} />
+      {lines.map((line) => (
+        <li key={line}>
+          <CircleMinus aria-hidden size={18} />
+          {line}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Which Discord account is this player. Picking one only asks what comes next. */
+export function LinkAccountPane({
+  accounts,
+  initial = "",
+  busy,
+  onPick,
+  onClose,
+}: {
+  accounts: Account[];
+  initial?: string;
+  busy: boolean;
+  onPick(discordId: string): void;
+  onClose(): void;
+}) {
+  const [discordId, setDiscordId] = useState(initial);
+  return (
+    <OfficePane
+      title="Link account"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <Button
+          variant="primary"
+          disabled={busy || !discordId}
+          onClick={() => onPick(discordId)}
+        >
+          Link account
+        </Button>
+      }
+    >
+      <SelectField
+        label="Account"
+        options={accounts.map((a) => ({
+          value: a.discordId,
+          label: a.number ? `${accountName(a)} #${a.number}` : accountName(a),
+        }))}
+        value={discordId}
+        empty="Choose an account"
+        disabled={busy}
+        onValueChange={setDiscordId}
+      />
+    </OfficePane>
+  );
+}
+
+const FIELDS = [
+  { field: "name", label: "Name" },
+  { field: "number", label: "Number" },
+  { field: "team", label: "Team" },
+] as const;
+
+/** An account that has its own profile joins a player record: one choice for each field that differs, the account's value first. */
+export function MergePane({
+  account,
+  row,
+  busy,
+  error,
+  onMerge,
+  onClose,
+}: {
+  account: Account;
+  row: PlayerRow;
+  busy: boolean;
+  error: Error | null;
+  onMerge(fields: MergeFields): void;
+  onClose(): void;
+}) {
+  const differ = FIELDS.filter(
+    ({ field }) =>
+      account[field] && row[field] && account[field] !== row[field],
+  );
+  const [fields, setFields] = useState<MergeFields>(() =>
+    Object.fromEntries(differ.map(({ field }) => [field, "account"])),
+  );
+  return (
+    <OfficePane
+      title="Merge profiles"
+      fact={row.team || undefined}
+      busy={busy}
+      onClose={onClose}
+      refusal={error?.message}
+      footer={
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => onMerge(fields)}
+        >
+          Merge
+        </Button>
+      }
+    >
+      <PaneRows
+        label="Records"
+        rows={[
+          {
+            key: "account",
+            sign: <MessageCircle aria-hidden size={20} />,
+            name: accountName(account),
+            under: ["Discord account"],
+            end: [account.name, account.number].filter(Boolean).join(" "),
+          },
+          {
+            key: "player",
+            number: row.number,
+            name: playerName(row),
+            under: ["Player record"],
+          },
+        ]}
+      />
+      <div className="office-pane__fields">
+        {differ.map(({ field, label }) => (
+          <Segmented
+            key={field}
+            label={label}
+            value={fields[field]}
+            disabled={busy}
+            options={[
+              { value: "account", label: account[field] },
+              { value: "player", label: row[field] },
+            ]}
+            onValueChange={(side) =>
+              setFields({ ...fields, [field]: side as "account" | "player" })
+            }
+          />
+        ))}
+      </div>
+    </OfficePane>
+  );
+}
+
+/** The league records behind a player: their profile there, and Unlink. */
+export function LeaguePane({
+  row,
+  teams,
+  timeZone,
+  busy,
+  onUnlink,
+  onClose,
+}: {
+  row: PlayerRow;
+  teams: PlayersView["teams"] extends (infer T)[] ? Map<string, T> : never;
+  timeZone: string;
+  busy: boolean;
+  onUnlink(player: LeaguePlayer): void;
+  onClose(): void;
+}) {
+  return (
+    <OfficePane title="League" fact={playerName(row)} onClose={onClose}>
+      {row.links.length === 0 && (
+        <p className="office-pane__note">Not linked</p>
+      )}
+      {row.links.map((player) => {
+        const linked = row.history.find(
+          (item) =>
+            item.subject === "link:player-league" && item.after === player.ref,
+        );
+        const rows: PaneRow[] = [
+          {
+            key: "record",
+            sign: (
+              <TeamCrest
+                team={player.teamId ? teams.get(player.teamId) : undefined}
+                displayName={player.leagueTeam ?? ""}
+              />
+            ),
+            name: [player.name, player.number].filter(Boolean).join(" "),
+            under: [player.leagueTeam ?? ""],
+            end: linked && `Linked ${day(linked.at, timeZone)}`,
+          },
+        ];
+        if (player.url)
+          rows.push({
+            key: "profile",
+            sign: <ExternalLink aria-hidden size={20} />,
+            name: "League profile",
+            href: player.url,
+          });
+        if (row.personId)
+          rows.push({
+            key: "unlink",
+            sign: <CircleMinus aria-hidden size={20} />,
+            name: UNLINK_LEAGUE,
+            danger: true,
+            blocked: busy,
+            onPress: () => onUnlink(player),
+          });
+        return (
+          <PaneRows key={player.ref} label={chipText(player)} rows={rows} />
+        );
+      })}
+    </OfficePane>
+  );
+}
+
+const happened = (row: PlayerRow) =>
+  [
+    ...row.passedOver.map((item) => ({
+      key: `${item.at}-${item.target}-${item.chosen}`,
+      at: item.at,
+      name: `Passed over for ${item.chosen} by ${item.by}`,
+      sign: <UserMinus aria-hidden size={20} />,
+    })),
+    ...row.history.map((item) => ({
+      key: `${item.at}-${item.subject}-${item.after}`,
+      at: item.at,
+      sign:
+        item.subject === "merge" ? (
+          <Users aria-hidden size={20} />
+        ) : item.after ? (
+          <Link aria-hidden size={20} />
+        ) : (
+          <Unlink aria-hidden size={20} />
+        ),
+      name:
+        item.subject === "merge"
+          ? item.after
+            ? "Merged"
+            : "Unlinked account"
+          : item.after
+            ? "Linked to the league"
+            : "Unlinked from the league",
+    })),
+  ].sort((a, b) => b.at - a.at);
+
+/** A day of the record's past, with its year once that is not this one. */
+function day(at: number, timeZone: string) {
+  const year = (value: number) =>
+    new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric" }).format(
+      value,
+    );
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: year(at) === year(Date.now()) ? undefined : "numeric",
+  }).format(at);
+}
+
+/** Whether a player has a record to open. */
+export const hasHistory = (row: PlayerRow) =>
+  !!row.merge || row.passedOver.length > 0 || row.history.length > 0;
+
+/** What was done to a record, newest first, with the one thing that can be undone at the top. */
+export function HistoryPane({
+  row,
+  timeZone,
+  busy,
+  onUndo,
+  onClose,
+}: {
+  row: PlayerRow;
+  timeZone: string;
+  busy: boolean;
+  onUndo(): void;
+  onClose(): void;
+}) {
+  const events = happened(row);
+  // The merge that can be undone is one row: its event gives it the date.
+  const standing = row.merge
+    ? row.history.find((item) => item.subject === "merge" && item.after)
+    : undefined;
+  const merged: PaneRow[] = row.merge
+    ? [
+        {
+          key: "merge",
+          sign: <Users aria-hidden size={20} />,
+          name: `Merged with ${row.merge.name || "Discord account"}`,
+          under: standing ? [day(standing.at, timeZone)] : undefined,
+          end: (
+            <Button disabled={busy} onClick={onUndo}>
+              {UNDO_MERGE}
+            </Button>
+          ),
+        },
+      ]
+    : [];
+  return (
+    <OfficePane title={`${playerName(row)}'s record`} onClose={onClose}>
+      <PaneRows
+        label="History"
+        rows={[
+          ...merged,
+          ...events
+            .filter(
+              (event) =>
+                !standing ||
+                event.key !==
+                  `${standing.at}-${standing.subject}-${standing.after}`,
+            )
+            .map((event) => ({
+              key: event.key,
+              sign: event.sign,
+              name: event.name,
+              end: day(event.at, timeZone),
+            })),
+        ]}
+      />
+    </OfficePane>
+  );
+}

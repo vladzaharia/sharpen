@@ -65,9 +65,7 @@ export const stalePreview = "Availability changed. Check the video again.";
 export const sample = {
   name: "breakout.mp4",
   mimeType: "video/mp4",
-  buffer: readFileSync(
-    new URL("../public/sharpen-ui-media/breakout.mp4", import.meta.url),
-  ),
+  buffer: readFileSync(new URL("./fixtures/breakout.mp4", import.meta.url)),
 };
 
 /** @param {boolean} enabled @returns {Options} */

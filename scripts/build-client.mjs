@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
+import { buildTokens } from "./build-tokens.mjs";
 import { buildUi } from "./build-ui.mjs";
 
 const result = await build({
@@ -34,6 +35,7 @@ const data = JSON.stringify({ marks, archivo });
 if ((await readFile(file, "utf8").catch(() => null)) !== data)
   await writeFile(file, data);
 
+await buildTokens();
 await import("./build-startup.mjs");
 
 // The marketing page served at / to signed-out visitors.

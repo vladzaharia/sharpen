@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { authUrl, publicUrl } from "../src/hosts.ts";
 import { openAccount } from "./account-controls.mjs";
 import { assertToastClear, fixtureMedia } from "./browser-media.mjs";
-import { guildId, mockPlayer, PINNED_NOW } from "./player-checks/fixture.mjs";
+import {
+  guildId,
+  meFields,
+  mockPlayer,
+  PINNED_NOW,
+} from "./player-checks/fixture.mjs";
 
 import { mockTours, offer } from "./tours/harness.mjs";
 
@@ -10,8 +15,8 @@ import { mockTours, offer } from "./tours/harness.mjs";
 // the same mounted frame through each pose so navigation state must survive.
 export async function checkRail(page, destinations, invitation) {
   const original = page.viewportSize();
-  const screen = page.locator(".app > .app-page");
-  const nav = page.locator(".app-nav");
+  const screen = page.getByRole("banner").first();
+  const nav = page.getByRole("navigation", { name: "Places" });
   await nav.waitFor();
   await page.evaluate(() => document.fonts.ready);
   const address = page.url();
@@ -46,13 +51,6 @@ export async function checkRail(page, destinations, invitation) {
       root.style.setProperty("--sharpen-rail-top", `${top}px`);
       root.style.setProperty("--sharpen-rail-bottom", "34px");
     }, pose);
-    await page.waitForFunction(
-      (bottom) =>
-        !!document.documentElement.style.getPropertyValue(
-          "--app-nav-clearance",
-        ) === bottom,
-      !!enlarged,
-    );
     const box = await nav.boundingBox();
     const content = await screen.boundingBox();
     assert.equal(content.width, 466 - width);
@@ -61,7 +59,6 @@ export async function checkRail(page, destinations, invitation) {
       assert.equal(box.x, content.x);
       assert.equal(box.width, content.width);
       assert.equal(box.y + box.height, 678);
-      assert.equal(content.y + content.height, box.y);
     } else {
       assert.deepEqual(box, {
         x: side === "left" ? 0 : 466 - width,
@@ -69,7 +66,6 @@ export async function checkRail(page, destinations, invitation) {
         width,
         height: 644 - top,
       });
-      assert.equal(content.y + content.height, 678);
     }
     if (invitation && !enlarged) {
       await page.waitForFunction(() => {
@@ -77,19 +73,19 @@ export async function checkRail(page, destinations, invitation) {
           .querySelector(".coach--offer")
           ?.getBoundingClientRect();
         const viewport = document
-          .querySelector(".app > .app-page")
+          .querySelector("header")
           .getBoundingClientRect();
         return (
           coach &&
           coach.left >= viewport.left &&
           coach.right <= viewport.right &&
-          coach.top >= viewport.top &&
-          coach.bottom <= viewport.bottom
+          coach.top >= 0 &&
+          coach.bottom <= innerHeight
         );
       });
       const start = invitation.getByRole("button", { name: "Start tour" });
       const rect = await start.boundingBox();
-      assert.ok(rect && rect.y + rect.height <= content.y + content.height);
+      assert.ok(rect && rect.y + rect.height <= (enlarged ? box.y : 678));
       await start.click({ trial: true });
       if (top === 174 && process.env.SHARPEN_SCREENSHOTS) {
         await page.screenshot({
@@ -103,7 +99,7 @@ export async function checkRail(page, destinations, invitation) {
         elements.map((element) => {
           const rail = element.parentElement.getBoundingClientRect();
           const rect = element.getBoundingClientRect();
-          const label = element.querySelector("span");
+          const label = element.querySelector(":scope > span:not([class])");
           return (
             label.getBoundingClientRect().height <=
               parseFloat(getComputedStyle(label).lineHeight) + 0.5 &&
@@ -135,12 +131,10 @@ export async function checkRail(page, destinations, invitation) {
     for (const key of ["inset-left", "inset-right", "rail-top", "rail-bottom"])
       root.style.removeProperty(`--sharpen-${key}`);
   });
-  await page.setViewportSize({ width: 820, height: 956 });
-  await page.waitForFunction(
-    () =>
-      !!document.documentElement.style.getPropertyValue("--app-nav-clearance"),
-  );
-  assert.equal((await nav.boundingBox()).width, 820);
+  // Without the report of a fold the four are back along the bottom.
+  const flat = await nav.boundingBox();
+  assert.deepEqual([flat.x, flat.width], [0, 466]);
+  assert.equal(flat.y + flat.height, 678);
   assert.equal(page.url(), address);
   await page.setViewportSize(original);
 }
@@ -185,7 +179,8 @@ async function checkDynamicType(page) {
 // The docked keyboard resizes the web view. WebKit can still report the
 // previous visual viewport, or even a zero height, after folding the phone.
 export async function checkKeyboardDraft(page, receipt) {
-  const dialog = page.getByRole("dialog");
+  // A sheet below 1100 px, and from there the same task in the side pane.
+  const dialog = page.locator('[role="dialog"], .shell-side--task');
   const draft = dialog.locator("textarea");
   const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
   const message = "Home game tonight so bring both jerseys and the tape";
@@ -280,7 +275,7 @@ export async function checkKeyboardDraft(page, receipt) {
     await dialog.evaluate(afterLayout);
     const layout = await draft.evaluate(
       (field, { bottom, top }) => {
-        const layer = field.closest('[role="dialog"]');
+        const layer = field.closest('[role="dialog"], .shell-side--task');
         const frame = layer.parentElement.getBoundingClientRect();
         const footer = layer
           .querySelector(".layer-footer")
@@ -296,9 +291,21 @@ export async function checkKeyboardDraft(page, receipt) {
               node.contains(document.elementFromPoint(x, y)),
           );
         };
+        // The painted head is slanted: its title's middle is what must show,
+        // not the corners of the box around it.
+        const titleShows = (node) => {
+          const box = node.getBoundingClientRect();
+          const at = [box.left + box.width / 2, box.top + box.height / 2];
+          return (
+            box.top >= top &&
+            box.bottom <= bottom &&
+            node.contains(document.elementFromPoint(...at))
+          );
+        };
         const audience = layer.querySelector(".pgame-who-sees");
         const game = layer.querySelector(".gd-cancel-game");
         const sheet = layer.classList.contains("sheet");
+        const pane = layer.classList.contains("shell-side--task");
         const timing = layer.querySelector('[role="combobox"]');
         const style = getComputedStyle(field);
         const panel = layer.getBoundingClientRect();
@@ -310,15 +317,17 @@ export async function checkKeyboardDraft(page, receipt) {
           ring:
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
           tablet: {
-            heading: visible(layer.querySelector(".layer-heading")),
+            heading: titleShows(layer.querySelector(".layer-heading h2")),
             timingLabel: sheet || visible(timing?.labels[0]),
-            game: !sheet || visible(game),
-            rinkTime: !sheet || visible(game?.querySelector(".calendar-time")),
+            // A sheet about one game keeps it in sight; the note carries none.
+            game: !game || visible(game),
+            rinkTime: !game || visible(game.querySelector(".calendar-time")),
             visitorTime:
-              !sheet || visible(game?.querySelector(".calendar-visitor")),
-            aligned: sheet
-              ? innerWidth - panel.right <= 24
-              : Math.abs(panel.left + panel.right - innerWidth) < 1,
+              !game || visible(game.querySelector(".calendar-visitor")),
+            aligned:
+              sheet || pane
+                ? innerWidth - panel.right <= 24
+                : Math.abs(panel.left + panel.right - innerWidth) < 1,
           },
           timing: !timing || visible(timing),
           context: visible(field.labels[0]) && (!audience || visible(audience)),
@@ -330,12 +339,16 @@ export async function checkKeyboardDraft(page, receipt) {
             parseFloat(style.lineHeight),
           focused: document.activeElement === field && visible(field),
           receiptRoom:
-            frame.top >= top + 48 ||
+            panel.top >= top + 48 ||
             ((innerHeight <= 101 || innerWidth >= 960) && panel.left >= 48),
           aboveKeyboard: Math.abs(frame.bottom - bottom) < 1,
           anchoring: CSS.supports("overflow-anchor", "none")
             ? getComputedStyle(layer).getPropertyValue("overflow-anchor")
             : null,
+          // Text scrolls under the bottom padding, so a line there shows too.
+          shown:
+            (field.clientHeight + 1 - parseFloat(style.paddingTop)) /
+            parseFloat(style.lineHeight),
           scrolled: field.scrollTop > 0,
           lastLine:
             field.scrollTop + field.clientHeight >= field.scrollHeight - 1,
@@ -353,7 +366,11 @@ export async function checkKeyboardDraft(page, receipt) {
       layout.focused && layout.lastLine,
       "Keep the active line in view",
     );
-    assert.ok(layout.aboveKeyboard && layout.receiptRoom);
+    // Room beside the panel matters when there is a receipt to put there.
+    assert.ok(
+      layout.aboveKeyboard && (!receipt || layout.receiptRoom),
+      "Keep the panel above the keyboard and clear of the receipt",
+    );
     if (height <= 101) {
       assert.ok(
         layout.ring && layout.lines >= 1,
@@ -410,7 +427,7 @@ export async function checkKeyboardDraft(page, receipt) {
           timing: layout.timing,
           audience: layout.context,
           ring: layout.ring,
-          twoLines: layout.lines >= 2,
+          twoLines: layout.shown >= 2,
         };
         assert.deepEqual(
           Object.keys(checks).filter((key) => !checks[key]),
@@ -434,7 +451,7 @@ export async function checkKeyboardDraft(page, receipt) {
     await page.waitForFunction(
       ({ start, end }) => {
         const button = document.querySelector(
-          '[role="dialog"] [type="submit"]',
+          ':is([role="dialog"], .shell-side--task) [type="submit"]',
         );
         const { top, bottom, left, width } = button.getBoundingClientRect();
         return (
@@ -474,11 +491,22 @@ export async function checkNative(browser, origin) {
       await fixtureMedia(page);
       const state = await mockPlayer(page, host);
       await page.goto(start);
-      const nav = page.locator(".app-nav");
-      const logo = page.locator(".app-switcher .app-wordmark");
-      await nav.getByRole("link", { name: "Settings" }).click();
-      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+      const nav = page.getByRole("navigation", { name: "Places" });
+      const logo = page
+        .getByRole("banner")
+        .first()
+        .getByRole("link", { name: /^(Stride|Rally), home$/ });
+      await nav.getByRole("button", { name: "Everything" }).click();
       await page
+        .getByRole("link", { name: "All settings", exact: true })
+        .click();
+      // Settings is a sheet, and Sign out is in its account view.
+      await page
+        .getByRole("dialog", { name: "Settings", exact: true })
+        .getByRole("link", { name: "Sign-in and account", exact: true })
+        .click();
+      await page
+        .getByRole("dialog", { name: "Sign-in and account", exact: true })
         .getByRole("button", { name: "Sign out", exact: true })
         .waitFor();
       assert.equal(
@@ -487,6 +515,8 @@ export async function checkNative(browser, origin) {
           .count(),
         0,
       );
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
       assert.equal(new URL(await logo.getAttribute("href"), host).origin, host);
       const panel = await openAccount(page);
       const identity = panel.getByRole("link", {
@@ -497,12 +527,36 @@ export async function checkNative(browser, origin) {
         new URL(await identity.getAttribute("href"), host).origin,
         host,
       );
-      assert.equal(
-        await panel.getByRole("link", { name: /Account|Rally/ }).count(),
-        0,
-      );
-      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      assert.equal(await panel.getByRole("link", { name: /Rally/ }).count(), 0);
+      // The account door stays, and leads to the account part of this app.
+      const account = panel.getByRole("link", { name: "Account", exact: true });
+      const to = new URL(await account.getAttribute("href"), host);
+      assert.equal(to.origin, host);
+      assert.equal(to.pathname, "/apps/player/settings");
+      assert.equal(to.searchParams.get("tab"), "account");
+      for (const href of await panel
+        .getByRole("link")
+        .evaluateAll((links) => links.map((link) => link.href)))
+        assert.equal(new URL(href).origin, host, `${suffix}: ${href}`);
+      await account.click();
       await panel.waitFor({ state: "hidden" });
+      // The account view takes the focus, on its way back to the settings.
+      await page
+        .getByRole("dialog", { name: "Sign-in and account", exact: true })
+        .getByRole("button", { name: "Settings", exact: true })
+        .and(page.locator(":focus"))
+        .waitFor();
+      await page
+        .getByRole("heading", { name: "Sign-in methods", exact: true })
+        .waitFor();
+      await page
+        .getByRole("link", { name: "Delete account", exact: true })
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      // The update row is with the device's own rows in the account panel.
+      const phone = await openAccount(page);
+      await phone.getByRole("button", { name: /^This / }).click();
       const update = page.getByRole("link", {
         name: "Check for updates",
         exact: true,
@@ -514,8 +568,16 @@ export async function checkNative(browser, origin) {
         );
         await update.click({ trial: true });
       } else assert.equal(await update.count(), 0);
+      // Back to the panel's front, then shut.
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
       await logo.click();
-      await page.locator(".player-ice").waitFor();
+      await page
+        .getByRole("main")
+        .getByText("Out", { exact: true })
+        .first()
+        .waitFor();
       assert.equal(new URL(page.url()).origin, host);
       if (suffix === "iOS Stride") {
         await mockTours(page, host, ["strideIce"]);
@@ -528,15 +590,22 @@ export async function checkNative(browser, origin) {
         await offer(page)
           .getByRole("heading", { name: "Find public ice" })
           .waitFor();
-        await checkRail(page, 5, offer(page));
+        await checkRail(page, 4, offer(page));
         await logo.click();
-        await page.locator(".player-ice").waitFor();
+        await page
+          .getByRole("main")
+          .getByText("Out", { exact: true })
+          .first()
+          .waitFor();
         // Keep a real unresolved reply error while editing and rotating.
         state.refuse = "fail";
         await page
-          .locator(".player-ice")
+          .getByRole("main")
           .getByText("Out", { exact: true })
+          .first()
           .tap();
+        // Stride asks before a game day spot is given up.
+        await page.getByRole("button", { name: /^I.m out$/ }).tap();
         const receipt = page.locator(".toast--error:visible");
         await receipt.waitFor();
         await checkDynamicType(page);
@@ -581,5 +650,48 @@ export async function checkNative(browser, origin) {
     } finally {
       await context.close();
     }
+  }
+  await checkTeamless(browser, host, start);
+}
+
+/** Without a team there is no Settings door; the account stays in reach. */
+async function checkTeamless(browser, host, start) {
+  const context = await browser.newContext({
+    userAgent: "Mozilla/5.0 SharpenNative/1 Android Stride direct",
+    viewport: { width: 320, height: 640 },
+    reducedMotion: "reduce",
+    bypassCSP: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.clock.install({ time: PINNED_NOW * 1000 });
+    await fixtureMedia(page);
+    await mockPlayer(page, host, {
+      meFields: meFields(PINNED_NOW, { teams: [] }),
+    });
+    await page.goto(start);
+    await page.addStyleTag({ content: "html { font-size: 200% }" });
+    const panel = await openAccount(page);
+    const account = panel.getByRole("link", { name: "Account", exact: true });
+    const to = new URL(await account.getAttribute("href"), host);
+    assert.equal(to.origin, host);
+    assert.equal(to.pathname, "/apps/player/settings");
+    assert.equal(to.searchParams.get("tab"), "account");
+    assert.equal(
+      await panel.getByRole("link", { name: "Settings" }).count(),
+      0,
+    );
+    // Large text on a small phone: the corner button clears the number.
+    const corner = await panel
+      .getByRole("button", { name: /Theme/ })
+      .boundingBox();
+    const number = await panel.locator(".shell-account__number").boundingBox();
+    assert.ok(corner.y + corner.height <= number.y, "Theme over the number");
+    await account.click();
+    await page
+      .getByRole("link", { name: "Delete account", exact: true })
+      .waitFor();
+  } finally {
+    await context.close();
   }
 }

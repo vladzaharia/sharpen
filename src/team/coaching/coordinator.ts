@@ -50,10 +50,13 @@ export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
     })
   )
     return [];
+  // A claim is the team's own: another team entitled to the same ice may still record it.
   return quote.blocks.map((at) =>
     sha256Hex(
       new TextEncoder().encode(
         JSON.stringify([
+          job.guildId,
+          job.teamId,
           Number(quote.venue),
           Number(quote.surface),
           quote.view,
@@ -69,7 +72,8 @@ const untilExpiry = 181 * 86400000;
 
 /** The installation has one LiveBarn subscription. This private object
  * serializes balance changes across all teams. Only opaque attempt ids and
- * hashes of provider blocks are retained here. No footage or team identity. */
+ * hashes of each team's provider blocks are retained here. No footage and no
+ * readable team identity. */
 export class HoneCoordinator extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);

@@ -10,8 +10,8 @@ import {
   recorded,
 } from "./chart-data.js";
 import { Dot, dash, ink, Patterns, paint, SymbolKey } from "./chart-marks.js";
-import { Table } from "./layout.js";
 import { Disclosure } from "./sections.js";
+import { Table } from "./table.js";
 
 type Plot = ReturnType<typeof plot>;
 

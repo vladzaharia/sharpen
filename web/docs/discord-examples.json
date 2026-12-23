@@ -283,7 +283,7 @@
     "rows": [
       [
         {
-          "label": "{{e:sync}} Retry",
+          "label": "{{e:sync}} Try again",
           "style": 2
         }
       ],
@@ -909,7 +909,7 @@
     "rows": [
       [
         {
-          "label": "{{e:link_linked}} That's me",
+          "label": "{{e:link_linked}} That’s me",
           "style": 1
         },
         {

@@ -1,0 +1,302 @@
+/* The colours of the scene are the picture’s own and come with it, from road.tsx. */
+@layer screens {
+  .device-road {
+    position: relative;
+    block-size: var(--band, 148px);
+    margin: 14px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    overflow: clip;
+    background: var(--sky);
+    color: var(--white);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    --focus: var(--white);
+  }
+  .device-road__view {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .device-road[data-held] .device-road__view {
+    cursor: grabbing;
+  }
+  .device-road__range:focus-visible + .device-road__ring {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    outline: 3px solid var(--focus);
+    outline-offset: -4px;
+  }
+  .device-road__range {
+    position: absolute;
+    inset: auto 0 0;
+    inline-size: 100%;
+    block-size: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .device-road__world,
+  .device-road__far {
+    position: absolute;
+    inset: 0 auto 0 0;
+    will-change: translate;
+  }
+  .device-road :is(.device-road__world, .device-road__far) > svg {
+    display: block;
+    max-width: none;
+  }
+  .device-road__ridge {
+    fill: var(--ridge);
+  }
+  .device-road__star {
+    fill: var(--white);
+    opacity: 0.7;
+  }
+  .device-road[data-day] .device-road__star {
+    display: none;
+  }
+  .device-road :is(.device-road__snow, .device-road__cap, .device-road__ice) {
+    fill: var(--flake);
+  }
+  .device-road__tree {
+    fill: var(--tree);
+  }
+  .device-road__lamp {
+    fill: var(--lamp);
+  }
+  .device-road .device-road__lit {
+    fill: var(--lit);
+  }
+  .device-road__wall {
+    fill: var(--wall);
+  }
+  .device-road__roof {
+    fill: var(--roof);
+  }
+  .device-road__door {
+    fill: var(--door);
+  }
+  .device-road__hall {
+    fill: var(--hall);
+  }
+  .device-road__room {
+    fill: var(--room);
+  }
+  .device-road__shade {
+    fill: var(--shade);
+    opacity: 0.14;
+  }
+  .device-road__bench {
+    fill: var(--wood);
+  }
+  .device-road__name {
+    fill: var(--name);
+    font: 900 52px / 1 var(--heading);
+    font-stretch: 66%;
+  }
+  .device-road__glass {
+    stroke: var(--glass);
+    stroke-width: 1.6;
+  }
+  .device-road__boards {
+    fill: var(--white);
+  }
+  .device-road__blue {
+    fill: var(--blue);
+  }
+  .device-road__red,
+  .device-road__post {
+    fill: var(--red);
+  }
+  .device-road__post {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 3;
+  }
+  .device-road__mesh {
+    stroke: var(--mesh);
+    stroke-width: 1;
+  }
+  .device-road__kick {
+    fill: var(--kick);
+  }
+  .device-road__board,
+  .device-road__black {
+    fill: var(--black);
+  }
+  .device-road__asphalt {
+    fill: var(--asphalt);
+  }
+  .device-road__pole {
+    fill: var(--lamp);
+  }
+  .device-road__sign {
+    fill: var(--sign);
+  }
+  .device-road__parking {
+    fill: var(--white);
+    font: 900 17px / 1 var(--heading);
+    text-anchor: middle;
+  }
+  .device-road__tick {
+    stroke: var(--dim);
+    stroke-width: 1;
+  }
+  .device-road__tick--big {
+    stroke: var(--white);
+    stroke-width: 1.6;
+  }
+  .device-road__hour {
+    fill: var(--white);
+    font-family: var(--heading);
+    font-weight: 800;
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .device-road__car {
+    position: absolute;
+    inset: calc(var(--s) * 70px) auto auto 0;
+    inline-size: calc(var(--s) * 108px);
+    block-size: calc(var(--s) * 48px);
+  }
+  .device-road__car > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+  .device-road__body {
+    fill: var(--accent);
+  }
+  .device-road__window {
+    fill: var(--sky);
+  }
+  .device-road__front {
+    fill: var(--beam);
+  }
+  .device-road__rear {
+    fill: var(--rear);
+  }
+  .device-road__tire {
+    fill: var(--tire);
+  }
+  .device-road__hub {
+    fill: var(--hub);
+  }
+  .device-road__spoke {
+    stroke: var(--tire);
+    stroke-width: 1.4;
+  }
+  .device-road__sticks {
+    stroke: var(--stick);
+    stroke-width: 2.6;
+  }
+  .device-road__wheel {
+    rotate: var(--spin);
+  }
+  .device-road__beam {
+    fill: var(--beam);
+    opacity: 0;
+    transition: opacity 200ms;
+  }
+  .device-road__car[data-drives] .device-road__beam {
+    opacity: 0.32;
+  }
+
+  .device-road :is(.device-road__man, .device-road__me) {
+    --sweater: calc(var(--s) * 40px);
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: var(--sweater);
+    margin-inline-start: calc(var(--sweater) / -2);
+  }
+  .device-road__man {
+    translate: calc(var(--at) * var(--u)) calc(var(--y) * var(--s) * 1px);
+  }
+  .device-road .device-road__me {
+    --sweater: calc(var(--s) * 46px);
+    inset-block-start: calc(var(--s) * 62px);
+    transition: opacity 160ms;
+  }
+  .device-road__me[data-inside] {
+    opacity: 0;
+  }
+  .device-road__crests {
+    position: absolute;
+    inset: calc(var(--s) * 36px) auto auto calc(var(--at) * var(--u));
+    display: flex;
+    gap: calc(var(--s) * 12px);
+    translate: -50%;
+    scale: var(--s);
+    transform-origin: 50% 0;
+  }
+  .device-road__flag {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: 3px;
+    block-size: calc(var(--s) * 62px);
+    margin-inline-start: -1.5px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .device-road__flag b {
+    position: absolute;
+    inset: 0 auto auto 0;
+    padding: 6px 14px 6px 9px;
+    background: var(--accent);
+    color: var(--black);
+    font: 850 1.125rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
+  }
+  .device-road__flag[data-end] b {
+    inset: 0 0 auto auto;
+    padding: 6px 9px 6px 14px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, calc(7px * var(--lip)) 100%);
+  }
+  /* A tab that grows out of the black under the road. */
+  .device-road__go {
+    position: absolute;
+    inset: auto 0 0 auto;
+    display: flex;
+    block-size: 46px;
+    padding-inline: 16px calc(var(--pad-r) - 10px);
+    background: var(--black);
+    clip-path: polygon(calc(9px * var(--lip)) 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .device-road__go button {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 46px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--white);
+    cursor: pointer;
+    outline-offset: -4px;
+    --icon-size: 24px;
+    --icon-stroke: 3;
+  }
+  .device-road__go button:disabled {
+    color: var(--dim);
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .device-road__go button:hover:not(:disabled) {
+      color: var(--accent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .device-road :is(.device-road__beam, .device-road__me) {
+      transition: none;
+    }
+  }
+}

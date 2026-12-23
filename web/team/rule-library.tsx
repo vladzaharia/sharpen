@@ -16,7 +16,7 @@ import type { RuleView } from "../../src/team/rules/store";
 import { Badge, Field, SelectField } from "../ui";
 import styles from "./rule-library.css?url";
 
-/** All roles search the same way. Front Office can also switch revisions. */
+/** Players and Captains search the same way. */
 export function RuleLookup({
   inputRef,
   search,
@@ -24,7 +24,6 @@ export function RuleLookup({
   topics,
   topic,
   onTopic,
-  version,
   children,
 }: {
   inputRef?: Ref<HTMLInputElement>;
@@ -33,7 +32,6 @@ export function RuleLookup({
   topics?: readonly RuleTopic[];
   topic: string;
   onTopic: (value: string) => void;
-  version?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -63,7 +61,6 @@ export function RuleLookup({
               onValueChange={onTopic}
             />
           )}
-          {version}
         </div>
         {children}
       </div>
@@ -74,16 +71,18 @@ export function RuleLookup({
 type Rule = PlayerRule | RuleView;
 
 /** The citation and league flags have different shapes on the player and staff reads. */
-function RuleText({
+export function RuleText({
   rule,
   heading: Heading,
+  source,
   className,
-  action,
 }: {
   rule: Rule;
-  heading: "h3" | "h4";
+  /** Left out where the title stands over the text already. */
+  heading?: "h3" | "h4";
+  /** The book and the number, over the text, where the page itself is a row. */
+  source?: string;
   className?: string;
-  action?: ReactNode;
 }) {
   const search = useSearch({ strict: false });
   const key = ruleKey(rule);
@@ -93,30 +92,39 @@ function RuleText({
   return (
     <article className={`rule-entry ${className ?? ""}`}>
       <div className="rule-text">
-        <Heading className={duplicate ? "sr-only" : "rule-title"}>
-          {duplicate || search.rule === key ? (
-            rule.title
-          ) : (
-            <Link
-              to="."
-              search={{ ...search, topic: undefined, q: undefined, rule: key }}
-              state={true}
-              preload={false}
-            >
-              {rule.title}
-            </Link>
-          )}
-        </Heading>
+        {Heading && (
+          <Heading className={duplicate ? "sr-only" : "rule-title"}>
+            {duplicate || search.rule === key ? (
+              rule.title
+            ) : (
+              <Link
+                to="."
+                search={{
+                  ...search,
+                  topic: undefined,
+                  q: undefined,
+                  rule: key,
+                }}
+                state={true}
+                preload={false}
+              >
+                {rule.title}
+              </Link>
+            )}
+          </Heading>
+        )}
+        {source && <p className="rule-source">{source}</p>}
         <p>{rule.body}</p>
         <div className="rule-source">
-          <a href={rule.url} target="_blank" rel="noreferrer">
-            {"source" in rule ? rule.source : rule.citation}
-          </a>
+          {!source && (
+            <a href={rule.url} target="_blank" rel="noreferrer">
+              {"source" in rule ? rule.source : rule.citation}
+            </a>
+          )}
           {decides && <Badge>{GAME_LEAGUE_DECIDES}</Badge>}
           {"edited" in rule && rule.edited && <Badge>{RULES_EDITED}</Badge>}
         </div>
       </div>
-      {action}
     </article>
   );
 }
@@ -129,21 +137,16 @@ function BookLink({ book }: { book: RuleGroup }) {
   );
 }
 
-/** Readers see the book title directly. Editors also see the federation and revision. */
 export function RuleLibrary<T extends Rule>({
   groups,
   entries,
   expanded = false,
   entryClassName,
-  renderAction,
-  bookNote,
 }: {
   groups: readonly RuleGroup[];
   entries: readonly T[];
   expanded?: boolean;
   entryClassName?: string;
-  renderAction?: (entry: T) => ReactNode;
-  bookNote?: (book: RuleGroup) => ReactNode;
 }) {
   return (
     <div className="rule-library">
@@ -154,25 +157,11 @@ export function RuleLibrary<T extends Rule>({
             : null;
         return (
           <section key={federation}>
-            {bookNote && (
-              <h2>{single ? <BookLink book={single} /> : federation}</h2>
-            )}
             {books.map(({ book, topics }) => (
               <section className="rule-book" key={book.id}>
-                {bookNote ? (
-                  <div className="rule-heading">
-                    {!single && (
-                      <h3>
-                        <BookLink book={book} />
-                      </h3>
-                    )}
-                    {bookNote(book)}
-                  </div>
-                ) : (
-                  <h2>
-                    <BookLink book={book} />
-                  </h2>
-                )}
+                <h2>
+                  <BookLink book={book} />
+                </h2>
                 {topics.map(({ topic, entries: rows }, index) => (
                   <details
                     className="rule-topic"
@@ -189,7 +178,6 @@ export function RuleLibrary<T extends Rule>({
                             rule={entry}
                             className={entryClassName}
                             heading={single ? "h3" : "h4"}
-                            action={renderAction?.(entry)}
                           />
                           {entry.related?.map((link) => (
                             <p

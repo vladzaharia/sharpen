@@ -17,6 +17,9 @@ import type { CoachingActor } from "./view";
 
 export { PART_SIZE, SOURCE_LIMIT };
 export const SOURCE_AGE = 12 * 3600;
+// A player's share of the team's upload window: a third, so two more can still send theirs.
+const PLAYER_FILES = 12;
+const PLAYER_BYTES = SOURCE_LIMIT;
 type Sql = Pick<SqlStorage, "exec">;
 type State =
   | "starting"
@@ -218,14 +221,20 @@ function prepare(
 
   const cutoff = now - SOURCE_AGE;
   const usage = sql
-    .exec<{ total: number; files: number }>(
-      `SELECT coalesce(sum(bytes),0) total,count(*) files FROM hone_uploads WHERE team_id=? AND created>=?`,
+    .exec<{ total: number; files: number; mine: number; own: number }>(
+      `SELECT coalesce(sum(bytes),0) total,count(*) files,
+        coalesce(sum(bytes) FILTER (WHERE owner=?3),0) mine,count(*) FILTER (WHERE owner=?3) own
+       FROM hone_uploads WHERE team_id=?1 AND created>=?2`,
       teamId,
       cutoff,
+      userId,
     )
     .one();
   expectVideo(
-    usage.total + bytes <= SOURCE_LIMIT * 3 && usage.files < 36,
+    usage.total + bytes <= SOURCE_LIMIT * 3 &&
+      usage.files < 36 &&
+      (a.staff ||
+        (usage.mine + bytes <= PLAYER_BYTES && usage.own < PLAYER_FILES)),
     "Upload limit reached.",
   );
   const id = crypto.randomUUID();

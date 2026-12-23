@@ -1,14 +1,16 @@
 import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import headers from "../public/_headers?raw";
 import { ROLE_SLOT_COPY, SLOT_COPY } from "../src/copy";
 import { DELETE_ACCOUNT } from "../src/core/app-head";
 import {
   APP_ACCENT,
+  APP_INK,
   APP_NAMES,
   APP_SNOW,
-  APP_THEME,
   type AppId,
+  appGround,
   interfaceMarkPath,
 } from "../src/core/app-names";
 import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
@@ -17,7 +19,6 @@ import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import docs from "../web/generated/docs.json";
-import { image, photos } from "../web/site/ice/photos";
 import studies from "../web/site/page.html?raw";
 import { outbound } from "./setup";
 
@@ -56,11 +57,30 @@ const variables = (block: string) => {
   );
 };
 
+const policies = docs.csp as Record<
+  string,
+  { script: string; style: string; bundle?: string; sheet?: string }
+>;
+// The component guide's pages share one stylesheet, served as a static file.
+const sheetFile = async (path: string) => {
+  const src = policies[path]?.sheet;
+  return src ? env.ASSETS.fetch(new URL(src, origin)) : null;
+};
+const sheetText = async (path: string) =>
+  (await (await sheetFile(path))?.text()) ?? "";
+
+// Later rules stand in media queries, so the first value is the usual one.
 const rootVars = (css: string) =>
-  variables(
-    /:root(?::where\(\[data-sharpen-ui\]\))?\s*\{([^}]*)\}/.exec(css)?.[1] ??
-      "",
-  );
+  Object.assign(
+    {},
+    ...[
+      ...css.matchAll(
+        /:root(?::where\(\[data-sharpen-ui\]\))?\s*(?:,[^{}]*)?\{([^}]*)\}/g,
+      ),
+    ]
+      .map((match) => variables(match[1] ?? ""))
+      .reverse(),
+  ) as Record<string, string>;
 
 const fetchPage = async (path: string, base = origin) => {
   const response = await SELF.fetch(`${base}${path}`, { redirect: "manual" });
@@ -198,6 +218,8 @@ describe("the guides under /docs", () => {
       "View Channels",
       "Send Messages",
       "Embed Links",
+      "Attach Files",
+      "Read Message History",
       "Pin Messages",
       "Create Private Threads",
       "Send Messages in Threads",
@@ -240,10 +262,8 @@ describe("the guides under /docs", () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");
     expect(paths).toContain("/docs/development/sharpen-ui");
-    const hashes = docs.csp as Record<
-      string,
-      { script: string; style: string; bundle?: string }
-    >;
+    const hashes = policies;
+    const sheets = new Set<string>();
     expect(Object.keys(hashes).sort()).toEqual([...paths].sort());
     const runtimes = new Set<string>();
     const articles = new Set<string>();
@@ -279,7 +299,10 @@ describe("the guides under /docs", () => {
                 hashes[path]?.bundle,
                 "https://static.cloudflareinsights.com",
               ]
-            : [hash];
+            : [
+                hash,
+                hashes[path]?.sheet && new URL(hashes[path].sheet, origin).href,
+              ];
         expect(allowed, path).toBe(
           [directive, ...sources].filter(Boolean).join(" "),
         );
@@ -310,6 +333,29 @@ describe("the guides under /docs", () => {
         1 + external.length,
       );
       expect(html.match(/<style[ >]/g), path).toHaveLength(1);
+      const links = [...html.matchAll(/<link rel="stylesheet"[^>]*>/g)];
+      if (path.startsWith("/docs/development/")) {
+        const src = hashes[path]?.sheet ?? "";
+        expect(src, path).toMatch(/^\/assets\/sharpen-ui-[0-9a-f]{8}\.css$/);
+        expect(links, path).toHaveLength(1);
+        const link = links[0]?.[0] ?? "";
+        expect(link, path).toContain(` href="${src}" `);
+        expect(html.indexOf(link), path).toBeLessThan(html.indexOf("<style>"));
+        const file = await sheetFile(path);
+        expect(file?.status, path).toBe(200);
+        expect(file?.headers.get("Content-Type"), path).toContain("text/css");
+        const digest = await crypto.subtle.digest(
+          "SHA-384",
+          (await file?.arrayBuffer()) ?? new ArrayBuffer(0),
+        );
+        expect(link, path).toContain(
+          ` integrity="sha384-${btoa(String.fromCharCode(...new Uint8Array(digest)))}"`,
+        );
+        sheets.add(link);
+      } else {
+        expect(links, path).toHaveLength(0);
+        expect(hashes[path]?.sheet, path).toBeUndefined();
+      }
       expect(policy, path).not.toContain("'unsafe-eval'");
       for (const part of directives) {
         if (!part.startsWith("style-src-attr"))
@@ -321,6 +367,11 @@ describe("the guides under /docs", () => {
       expect(response.headers.get("Referrer-Policy"), path).toBe("no-referrer");
     }
     expect(runtimes.size).toBe(1);
+    expect(sheets.size).toBe(1);
+    // Its name changes with its contents, so it stays cached.
+    expect(headers).toMatch(
+      /\/assets\/\*\n\s+Cache-Control: public, max-age=31536000, immutable/,
+    );
     expect(articles.size).toBe(
       paths.filter((path) => path.startsWith("/docs/development/")).length,
     );
@@ -341,7 +392,7 @@ describe("the guides under /docs", () => {
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
-  it("serves exactly the screenshots used by the guides and homepage", () => {
+  it("serves exactly the screenshots used by the guides", () => {
     const shown = new Set(
       [studies, ...Object.values(pages)].flatMap((html) =>
         [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
@@ -349,13 +400,6 @@ describe("the guides under /docs", () => {
         ),
       ),
     );
-    // Some shots appear only after changing tabs or widening the window.
-    for (const gallery of Object.values(photos)) {
-      for (const [, phone, wide] of gallery) {
-        shown.add(image(phone));
-        if (wide) shown.add(image(wide));
-      }
-    }
     expect(shown).toEqual(images);
   });
 
@@ -427,25 +471,33 @@ describe("the guides under /docs", () => {
     expect(pages["/docs"]).not.toContain('href="/docs/kit"');
   });
 
-  it("uses the launcher colors and interface marks across the guides", () => {
+  it("uses the launcher colors and interface marks across the guides", async () => {
     for (const [path, html] of Object.entries(pages)) {
-      const guide = rootVars(html);
-      expect(guide["--ground"], path).toBe(APP_THEME);
-      expect(guide["--snow"], path).toBe(APP_SNOW);
-      expect(guide["--accent"], path).toBe(APP_ACCENT);
+      const guide = rootVars((await sheetText(path)) + html);
+      // The page's own ground stands outside the kit's layer, so it wins.
+      const ground = /\}:root\{--ground:\s*#(\w)(\w)(\w);/.exec(html) ?? [];
+      expect(
+        `#${ground
+          .slice(1)
+          .map((digit) => digit.repeat(2))
+          .join("")}`,
+        path,
+      ).toBe(appGround("launcher"));
+      expect(guide["--snow"], path).toContain(APP_SNOW);
+      expect(guide["--accent"], path).toContain(APP_ACCENT);
       expect(html).toContain("data-sharpen-ui");
-      expect(html).toContain(`name="theme-color" content="${APP_THEME}"`);
-      expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
+      expect(html).toContain(
+        `name="theme-color" content="${appGround("launcher")}"`,
+      );
+      expect(html.match(/class="h-logo"/g), path).toHaveLength(1);
       expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
       expect(html).toContain('href="/fonts/archivo-latin.woff2"');
       expect(html).toContain('href="/fonts/inter-latin.woff2"');
-      expect(html).not.toContain('href="/brand/four-favicon-32.svg"');
     }
-    for (const path of ["/docs", "/docs/start/apps"])
-      for (const app of Object.keys(APP_NAMES) as AppId[])
-        expect(pages[path]).toContain(
-          `src="${interfaceMarkPath(app, "snow")}"`,
-        );
+    for (const app of Object.keys(APP_NAMES) as AppId[])
+      expect(pages["/docs/start/apps"]).toContain(
+        `src="${interfaceMarkPath(app, "snow")}"`,
+      );
   });
 
   it("shares the current artwork and playback only with illustrated guides", () => {
@@ -453,7 +505,7 @@ describe("the guides under /docs", () => {
     const artwork = variables(/\.ice-art\s*\{([^}]*)\}/.exec(kit)?.[1] ?? "");
     expect(artwork["--clock"]).toBe(APP_ACCENT);
     expect(artwork["--ice"]).toBe(APP_SNOW);
-    expect(artwork["--rafters"]).toBe(APP_THEME);
+    expect(artwork["--rafters"]).toBe(APP_INK);
     expect(artwork["--display"]).toContain("Archivo");
     expect(artwork["--text"]).toContain("Inter");
     expect(rootVars(kit)["--font-jersey"]).not.toBe(artwork["--font-jersey"]);
@@ -468,29 +520,30 @@ describe("the guides under /docs", () => {
   });
 
   it("keeps motions attached to the right Guide scenes", () => {
-    const locker = pages["/docs/start"];
-    const bench = pages["/docs/captain"];
-    const sharpener = pages["/docs/player/sharpening"];
+    const lineups = pages["/docs/captain/lineups"];
+    const subs = pages["/docs/captain/subs"];
+    const messages = pages["/docs/admin/messages"];
     const kit = pages["/docs/kit"];
     for (const [chapter, motion] of [
-      [locker, "turn-latch"],
-      [bench, "locker-lift-rack"],
-      [sharpener, "wheel-turn"],
+      [lineups, "draw-reel"],
+      [subs, "missing-keeper"],
+      [messages, "close-sign"],
     ] as const) {
       expect(chapter).toContain(`@keyframes ${motion}`);
-      expect(kit).toContain(`@keyframes ${motion}`);
-      for (const other of [locker, bench, sharpener]) {
+      for (const other of [lineups, subs, messages]) {
         if (other !== chapter)
           expect(other).not.toContain(`@keyframes ${motion}`);
       }
     }
+    for (const motion of ["turn-latch", "locker-lift-rack", "wheel-turn"])
+      expect(kit).toContain(`@keyframes ${motion}`);
     expect(kit).not.toContain("@keyframes two-passes");
   });
 
-  it("ships interactive menu styles only with examples that use them", () => {
+  it("ships interactive menu styles only with the component guide", async () => {
     const base = "/docs/development/sharpen-ui";
-    expect(pages[`${base}/navigation`]).toContain(".row-menu-popup");
-    expect(pages[base]).not.toContain(".row-menu-popup");
+    expect(await sheetText(`${base}/overlays`)).toContain(".row-menu-popup");
+    expect(pages[`${base}/overlays`]).not.toContain(".row-menu-popup");
     expect(pages["/docs/kit"]).not.toContain(".row-menu-popup");
   });
 
@@ -500,10 +553,11 @@ describe("the guides under /docs", () => {
     const markdown = docs.files[`${guide}.md`];
     for (const [group, name] of [
       ["inputs", "SelectField"],
-      ["navigation", "ConfirmDialog"],
-      ["display", "Stack"],
-      ["dates", "Calendar"],
-      ["dates", "Agenda"],
+      ["overlays", "ConfirmDialog"],
+      ["motion", "useChangeMotion"],
+      ["display", "RowList"],
+      ["dates", "DateField"],
+      ["dates", "DateTimeField"],
       ["hockey", "JerseyDisc"],
     ] as const) {
       const path = `${guide}/${group}`;
@@ -515,9 +569,8 @@ describe("the guides under /docs", () => {
       expect(docs.files["/docs/llms.txt"]).toContain(link);
     }
     for (const [group, name] of [
-      ["navigation", "LayerProps"],
+      ["dates", "LocalDateTime"],
       ["display", "palette"],
-      ["display", "useChangeMotion"],
     ] as const) {
       const path = `${guide}/${group}`;
       expect(index).not.toContain(`href="${path}#${name}"`);
@@ -741,7 +794,7 @@ describe("the guides under /docs", () => {
       expect(html).toContain(`rel="canonical" href="${url.href}"`);
       expect(html).toContain(`property="og:url" content="${url.href}"`);
       expect(html).toContain(`href="${base}/start/apps"`);
-      expect(html).toContain('class="lockup" href="https://sharpen.here/"');
+      expect(html).toContain('class="h-logo" href="https://sharpen.here/"');
       for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
         const { hostname } = new URL(href ?? "", url);
         expect(["apex", "docs", "auth"], `${path}: ${href}`).toContain(
@@ -754,6 +807,11 @@ describe("the guides under /docs", () => {
       );
     }
     expect((await fetchPage("/missing-guide", base)).response.status).toBe(404);
+    const missing = await SELF.fetch(`${base}/missing-guide`, {
+      headers: { Accept: "text/html", "Sec-Fetch-Mode": "navigate" },
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain('class="h-logo"');
     const dev = await fetchPage(
       "/start/apps",
       "http://docs.sharpen.localhost:8787",

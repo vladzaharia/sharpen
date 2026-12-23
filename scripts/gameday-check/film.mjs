@@ -198,6 +198,10 @@ export async function run(h, size) {
   await button("Save reports").click();
   await p.getByText("Remove threats or spam before sharing.").first().waitFor();
   await focus.fill("Call for the pass.");
+  // A failure receipt stays until it is put away, over the foot of the sheet.
+  const receipt = p.locator(".toast-viewport");
+  await receipt.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await receipt.locator(".toast").waitFor({ state: "detached" });
   await shot(t, "film-edit");
   await noOverflow(t, "editor");
   if (native) {
@@ -205,7 +209,7 @@ export async function run(h, size) {
     const terms = p.getByRole("dialog", { name: "Accept the terms?" });
     await terms.waitFor();
     await shot(t, "film-sharing");
-    await button("Go back").click();
+    await button("Not now").click();
     await terms.waitFor({ state: "hidden" });
     assert.equal(await focus.inputValue(), "Call for the pass.");
   }

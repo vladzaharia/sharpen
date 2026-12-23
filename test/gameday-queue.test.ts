@@ -138,6 +138,8 @@ describe("game day classification (the contract table)", () => {
     [409, "not-on-roster", "drop"],
     [401, undefined, "hold"],
     [403, undefined, "hold"],
+    [404, undefined, "hold"],
+    [404, "not-known-here", "hold"],
     [405, undefined, "drop"],
     [503, undefined, "retry"],
   ];
@@ -456,6 +458,11 @@ describe("game day marks on the device", () => {
     expect(applyPoll(saved, fresh).attendance).toEqual(stale.attendance);
     expect(applyPoll(saved, fresh).savedRevision).toBe(7);
   });
+  it("lets the game that another was merged into take its place, whatever its revision", () => {
+    const absorbed = { id: "g1", revision: 9, savedRevision: 9 } as Game;
+    const stands = { id: "g2", revision: 2 } as Game;
+    expect(applyPoll(absorbed, stands)).toEqual(stands);
+  });
   it("says how a batch went in words", () => {
     expect(resultWords({ saved: 2, conflicted: 0, held: 0 })).toBe(
       "2 changes saved.",
@@ -735,12 +742,15 @@ function gameday(
     name: "sharpen-queue:gameday:guild:alice",
     post: (payload, opId) =>
       sendFresh(
-        () => {
-          const send = () => server.post(payload, opId, game.csrf);
-          return options.wire ? options.wire(send, opId) : send();
-        },
+        "alice",
+        { csrf: game.csrf, viewer: { discordId: "alice" } },
         async () => {
           game = { ...game, csrf: server.token };
+          return { csrf: game.csrf, viewer: { discordId: "alice" } };
+        },
+        (csrf) => {
+          const send = () => server.post(payload, opId, csrf);
+          return options.wire ? options.wire(send, opId) : send();
         },
       ),
     online: () => online,
@@ -1201,7 +1211,7 @@ describe("game day answers, MVP and lineup changes", () => {
     expect(t.server.mvp()).toEqual({ personId: "a", version: 1 });
   });
 
-  it("a move on a lineup someone else changed holds the moves after it; Retry sends them again in order", async () => {
+  it("a move on a lineup someone else changed holds the moves after it; Try again sends them again in order", async () => {
     const t = gameday();
     t.setOnline(false);
     await t.send(move("L1W1", "L1W2"));
@@ -1520,5 +1530,58 @@ describe("a publish held for an answer in conflict", () => {
     expect(calls).toEqual(["availability-for", "roster-publish"]);
     await second.queue.replay();
     expect(calls).toEqual(["availability-for", "roster-publish"]);
+  });
+});
+
+describe("sending under one person’s session", () => {
+  const read = (discordId: string, csrf = "token") => ({
+    csrf,
+    viewer: { discordId },
+  });
+  const stale = Object.assign(new Error("Refresh and try again."), {
+    code: "stale-page",
+  });
+  const sender = () => {
+    const tokens: string[] = [];
+    return {
+      tokens,
+      attempt: async (csrf: string) => void tokens.push(csrf),
+    };
+  };
+
+  it("sends with the token of the read that names the owner", async () => {
+    const { tokens, attempt } = sender();
+    await sendFresh("alice", read("alice"), async () => undefined, attempt);
+    expect(tokens).toEqual(["token"]);
+  });
+
+  it.each([
+    ["names somebody else", "alice", read("bob")],
+    ["names nobody", "alice", { csrf: "token" }],
+    ["has no token", "alice", read("alice", "")],
+    ["is missing", "alice", undefined],
+    ["has no owner to match", "", read("")],
+  ])("sends nothing when the read %s", async (_case, owner, current) => {
+    const { tokens, attempt } = sender();
+    await expect(
+      sendFresh(owner, current, async () => current, attempt),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(tokens).toEqual([]);
+  });
+
+  it("compares again before the retry", async () => {
+    const tokens: string[] = [];
+    await expect(
+      sendFresh(
+        "alice",
+        read("alice"),
+        async () => read("bob", "theirs"),
+        async (csrf) => {
+          tokens.push(csrf);
+          throw stale;
+        },
+      ),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(tokens).toEqual(["token"]);
   });
 });

@@ -1,14 +1,17 @@
-FROM node:24-bookworm-slim AS browser
+# Both bases are pinned by digest; Dependabot moves the pins.
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS browser
 WORKDIR /app
-RUN npm install --no-fund --no-audit --no-save --ignore-scripts playwright-core@1.65.2
+COPY video/browser/package.json video/browser/package-lock.json ./
+RUN npm ci --no-fund --no-audit --ignore-scripts
 
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HONE_BROWSER_PATH=/usr/bin/chromium HONE_YOLOX_PATH=/opt/hone/yolox.onnx
 WORKDIR /app/video
-RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates ffmpeg libglib2.0-0 curl \
+# Debian packages are left unversioned so that each build takes the current security fixes.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends chromium chromium-sandbox ca-certificates ffmpeg libglib2.0-0 curl \
     && rm -rf /var/lib/apt/lists/*
 COPY video/vision/requirements.txt /app/video/vision/requirements.txt
-RUN pip install --no-cache-dir --only-binary=:all: -r vision/requirements.txt
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r vision/requirements.txt
 # OpenCV Zoo YOLOX, with the exact Git LFS digest and the upstream license.
 RUN mkdir -p /opt/hone \
   && curl --fail --location --proto '=https' --retry 2 -o /opt/hone/yolox.onnx https://media.githubusercontent.com/media/opencv/opencv_zoo/0b263e423d012606b83d1f81238d11c177da2b9c/models/object_detection_yolox/object_detection_yolox_2022nov.onnx \

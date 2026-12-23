@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { renderIceScene } from "../web/site/ice/art.mjs";
+import { scenes } from "../web/site/scenes.mjs";
 import { checkGoalieSave } from "./motion-browser-check.mjs";
 import { checkDownloads } from "./site-examples.mjs";
 
@@ -70,9 +72,15 @@ const featured = {
   "captain-subs": ["net"],
 };
 
+// Beside a guide the list is a rail. On a phone and a tablet it is in a sheet.
+const list = (page) => page.locator(".rail38__in");
+const allGuides = (page) =>
+  page.getByRole("button", { name: "All guides", exact: true });
+const onThisPage = (page) => page.locator(".foot-bar > :nth-child(2)");
+
 async function checkGuideSearch(drawer) {
   const search = drawer.getByRole("searchbox");
-  const results = drawer.locator("a:visible:not(.all-guides)");
+  const results = drawer.locator(".hits a:visible");
   for (const [query, ...paths] of [
     ["Grind", "/docs/player/sharpeners"],
     ["download Stride", "/docs/player/app"],
@@ -88,9 +96,9 @@ async function checkGuideSearch(drawer) {
     ["magic link", "/docs/start/sign-in"],
     [
       "blocked people",
-      "/docs/start/account",
-      "/docs/captain/game-day",
       "/docs/player/app",
+      "/docs/captain/game-day",
+      "/docs/start/account",
     ],
     ["delete account", "/docs/start/account"],
     ["check a request", "/docs/start/account"],
@@ -99,17 +107,17 @@ async function checkGuideSearch(drawer) {
     ["dynamic island", "/docs/start/game-day"],
     [
       "goalie",
-      "/docs/start/game-day",
+      "/docs/player/goalies",
+      "/docs/player/team",
       "/docs/captain/subs",
       "/docs/captain/discord",
-      "/docs/player/team",
-      "/docs/player/goalies",
+      "/docs/start/game-day",
       "/docs/discord/captains",
       "/docs/discord/ice-times",
     ],
     ["invitation", "/docs/player/team", "/docs/discord/players"],
     ["available to sub", "/docs/player/team"],
-    ["calendar sync", "/docs/captain/game-day", "/docs/player/app"],
+    ["calendar sync", "/docs/player/app", "/docs/captain/game-day"],
     ["bench sheet", "/docs/captain/game-day"],
     ["MVP", "/docs/captain/game-day"],
     ["Hockey duties", "/docs/player/app"],
@@ -153,25 +161,25 @@ async function checkGuideSearch(drawer) {
     ["Who’s in", "/docs/discord"],
     ["Answer a sub request", "/docs/player/team"],
     ["Find a sub", "/docs/captain/subs"],
-    ["Modal", "/docs/development/sharpen-ui/navigation#Modal"],
-    ["Agenda", "/docs/development/sharpen-ui/dates#Agenda"],
+    ["Modal", "/docs/development/sharpen-ui/overlays#Modal"],
+    ["DateField", "/docs/development/sharpen-ui/dates#DateField"],
     ["LayerProps"],
-    ["useChangeMotion"],
+    ["useChangeMotion", "/docs/development/sharpen-ui/motion#useChangeMotion"],
     ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
     ["file picker", "/docs/development/sharpen-ui/files#FileInput"],
-    ["OTP", "/docs/development/sharpen-ui/fields#CodeInput"],
+    ["drawer", "/docs/development/sharpen-ui/overlays#Sheet"],
     [
       "shot clock",
       "/docs/development/sharpen-ui/hockey#SegmentTime",
       "/docs/development/sharpen-ui/hockey#SegmentScore",
     ],
-    ["walk in", "/docs/admin/sharpening", "/docs/player/sharpeners"],
+    ["walk in", "/docs/player/sharpeners", "/docs/admin/sharpening"],
     [
       "announcements",
-      "/docs/captain/game-day",
-      "/docs/captain/discord",
       "/docs/player/games",
       "/docs/player/app",
+      "/docs/captain/game-day",
+      "/docs/captain/discord",
     ],
     ["unlisted guide"],
   ]) {
@@ -191,18 +199,22 @@ async function checkGuideSearch(drawer) {
 
 // History can restore the field after startup without firing an input event.
 async function checkSearchHistory(page) {
-  const drawer = page.locator("#drawer");
+  const drawer = list(page);
   const search = drawer.getByRole("searchbox");
   const visibleGuides = async () => {
-    if (!(await drawer.isVisible())) await page.locator("button.open").click();
+    if (!(await search.isVisible())) await allGuides(page).click();
     await search.waitFor();
-    return drawer.locator("a:visible:not(.all-guides)").allTextContents();
+    return drawer
+      .locator(":is(.tree, .hits) a:visible")
+      .evaluateAll((links) =>
+        links.map((link) => (link.querySelector("b") ?? link).textContent),
+      );
   };
   const follow = async (query, title, path) => {
     const url = page.url();
     const defaults = await visibleGuides();
     await search.fill(query);
-    await drawer.getByRole("link", { name: title, exact: true }).press("Enter");
+    await drawer.locator(".hits a", { hasText: title }).press("Enter");
     await page.waitForURL(guideUrl(path));
     return { url, query, title, defaults };
   };
@@ -267,6 +279,16 @@ const tokens = (page) =>
     return values;
   });
 
+// The guides are drawn as the home page is: its ground, accent and faces.
+const shared = async (page) => {
+  const values = await tokens(page);
+  return Object.fromEntries(
+    ["--ground", "--accent", "--heading", "--body", "--control-height"].map(
+      (key) => [key, values[key].replace(/^#000$/, "#000000")],
+    ),
+  );
+};
+let site;
 const browser = await chromium.launch();
 try {
   const access = await browser.newPage();
@@ -275,9 +297,14 @@ try {
     route.fulfill({ json: { apps: [] } }),
   );
   await access.goto(guideUrl("/apps?from=app"));
-  await access.getByRole("heading", { name: "My apps", exact: true }).waitFor();
+  await access
+    .getByRole("heading", { name: "No apps for this account", exact: true })
+    .waitFor();
   const app = await tokens(access);
   for (const [key, value] of Object.entries(app)) assert.ok(value, key);
+  await access.goto(guideUrl("/docs"));
+  site = await shared(access);
+  for (const key of Object.keys(site)) assert.equal(site[key], app[key], key);
   assert.equal(app["--primary"], "#c9fa3d", "Home primary");
   await access.goto(guideUrl("/signin"));
   assert.deepEqual(
@@ -286,8 +313,8 @@ try {
       ...app,
       "--primary": "#ff941a",
       "--primary-hover": "#ffa743",
-      "--accent": "#ff9924",
-      "--focus": "#ff9924",
+      "--accent": "#ff941a",
+      "--focus": "#ff941a",
     },
     "default Auth palette",
   );
@@ -320,21 +347,24 @@ try {
         if (url.protocol !== "data:" && url.origin !== new URL(origin).origin)
           problems.push(`request: ${request.url()}`);
       });
+      // Reduced motion still lets a colour or a control fade; nothing moves.
       const running = () =>
         page.evaluate(
-          () =>
-            document.getAnimations().filter((a) => a.playState === "running")
-              .length,
+          (reduce) =>
+            document
+              .getAnimations()
+              .filter(
+                (a) =>
+                  a.playState === "running" &&
+                  !(reduce && /color|^opacity$/.test(a.transitionProperty)),
+              ).length,
+          reduce,
         );
       for (const [name, route] of Object.entries(pages)) {
         const where = `${label} ${route}`;
         await page.goto(guideUrl(route), { waitUntil: "load" });
         await page.evaluate(() => document.fonts.ready);
-        assert.deepEqual(
-          await tokens(page),
-          app,
-          `${where}: shared app tokens`,
-        );
+        assert.deepEqual(await shared(page), site, `${where}: shared tokens`);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - innerWidth,
         );
@@ -371,14 +401,22 @@ try {
             ),
           ]
             .filter((el) => el.getClientRects().length)
-            .filter((el) => getComputedStyle(el).cursor !== "pointer")
+            // What can be dragged says it can be picked up.
+            .filter((el) => {
+              const cursor = el.matches(".ui-reorder__grip, [data-grab]")
+                ? "grab"
+                : el.matches(".zoom")
+                  ? "zoom-in"
+                  : "pointer";
+              return getComputedStyle(el).cursor !== cursor;
+            })
             .map((el) => el.outerHTML.slice(0, 80)),
         );
         assert.deepEqual(noPointer, [], `${where}: pointer cursor`);
         // The current guide is in view in the sidebar.
-        if (width >= 900 && route !== "/docs/kit") {
+        if (width >= 1100 && !["/docs", "/docs/kit"].includes(route)) {
           const inView = await page.evaluate(() => {
-            const side = document.querySelector(".side");
+            const side = document.querySelector(".rail38");
             const on = side.querySelector('a[aria-current="page"]');
             if (!on) return false;
             const a = on.getBoundingClientRect();
@@ -484,7 +522,7 @@ try {
       // Zoom, return to the thumbnail and answer the illustrative Discord card.
       await page.goto(guideUrl("/docs/kit"));
       const thumbnail = page.locator(".shot .zoom:visible").first();
-      const viewer = page.locator("#lb");
+      const viewer = page.locator("#view");
       await thumbnail.focus();
       await page.keyboard.press("Enter");
       await viewer.waitFor();
@@ -499,9 +537,10 @@ try {
       await capture(page, `${reduce ? "reduced-" : ""}${width}-lightbox`);
       await viewer.getByRole("button", { name: "Zoom" }).click();
       assert.ok(
-        await viewer
+        (await viewer
           .locator("img")
-          .evaluate((img) => img.width === img.naturalWidth),
+          .evaluate((img) => img.getBoundingClientRect().width)) > big,
+        `${label}: zoom enlarges`,
       );
       await page.keyboard.press("Escape");
       await viewer.waitFor({ state: "hidden" });
@@ -517,28 +556,29 @@ try {
         `${label}: answer saved`,
       );
 
-      // The same navigation is a native popover on small screens.
-      const open = page.locator("button.open");
-      const drawer = page.locator("#drawer");
+      // The same list is a modal sheet where there is no room beside the guide.
+      const open = allGuides(page);
+      const drawer = list(page);
       const search = drawer.getByRole("searchbox");
-      if (width < 900) {
+      const sheet = page.getByRole("dialog", { name: "Guides" });
+      if (width < 1100) {
+        assert.equal(await open.getAttribute("aria-haspopup"), "dialog", label);
         await open.focus();
         await page.keyboard.press("Enter");
-        await drawer.waitFor();
+        await sheet.waitFor();
+        await page.keyboard.press("Tab");
         await page.keyboard.press("Tab");
         assert.ok(
           await search.evaluate((el) => el.matches(":focus")),
           `${label}: search focus`,
         );
-        await page.locator('button.open[aria-expanded="true"]').waitFor();
         await capture(page, `${reduce ? "reduced-" : ""}${width}-sheet`);
         await page.keyboard.press("Escape");
-        await drawer.waitFor({ state: "hidden" });
+        await sheet.waitFor({ state: "hidden" });
         assert.ok(
           await open.evaluate((el) => el.matches(":focus")),
           `${label}: menu focus`,
         );
-        await page.locator('button.open[aria-expanded="false"]').waitFor();
         await open.click();
       } else {
         assert.equal(await open.isVisible(), false, `${label}: no sheet`);
@@ -553,8 +593,10 @@ try {
       await drawer.getByRole("button", { name: "Clear search" }).click();
       assert.equal(await search.inputValue(), "");
       await search.fill("sharpenui");
-      await drawer.getByRole("link", { name: "SharpenUI" }).click();
+      await search.press("Enter");
       await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
+      // Following a result leaves no sheet behind.
+      assert.equal(await page.locator("dialog[open]").count(), 0, label);
       assert.equal(await page.locator("h1").textContent(), "SharpenUI");
       if (width === 1440) {
         // Several short sections share the last screen. Mark the one chosen.
@@ -563,7 +605,7 @@ try {
         await page.locator('.toc a[href="#display"][aria-current]').waitFor();
         assert.deepEqual(
           await page.locator(".toc a[aria-current]").allTextContents(),
-          ["Layout and lists"],
+          ["Lists and tables"],
           `${label}: current section`,
         );
         await page.goto(
@@ -571,7 +613,7 @@ try {
           { waitUntil: "commit" },
         );
         await page.waitForURL(
-          guideUrl("/docs/development/sharpen-ui/navigation#ConfirmDialog"),
+          guideUrl("/docs/development/sharpen-ui/overlays#ConfirmDialog"),
         );
         await page.locator("#ConfirmDialog").waitFor();
         await page
@@ -588,107 +630,90 @@ try {
         "Guides",
         `${label}: navigation`,
       );
-      const directory = page.locator(".directory");
-      const roles = directory.locator(".role-link");
-      assert.deepEqual(await roles.locator("span").allInnerTexts(), [
-        "Stride",
-        "Rally",
-        "Grind",
-        "Front Office",
+      const roles = page.locator("#who-works-where .role");
+      assert.deepEqual(await roles.locator("h2").allTextContents(), [
+        "Players",
+        "Captains and Alternates",
+        "Sharpeners",
+        "Managers",
       ]);
-      const personal = directory.locator(".panel").filter({
-        has: page.getByRole("heading", { name: "Account and phone" }),
-      });
+      const group = (name) =>
+        page.locator(`#who-works-where section[data-group="${name}"]`);
+      const links = (name) =>
+        group(name)
+          .locator("a:visible")
+          .evaluateAll((all) => all.map((link) => link.href));
       assert.deepEqual(
-        await personal
-          .getByRole("link")
-          .evaluateAll((links) => links.map((link) => link.href)),
+        await links("Account and phone"),
         ["sign-in", "account", "game-day", "shortcuts"].map((name) =>
           guideUrl(`/docs/start/${name}`),
         ),
         `${label}: account and phone links`,
       );
-      if (width >= 820) {
-        const start = directory.locator(".panel").filter({
-          has: page.getByRole("heading", { name: "Getting started" }),
-        });
-        // Keep both pairs of columns aligned as the guide directory grows.
-        const rows = (links) =>
-          links.evaluateAll((items) =>
-            items.map((item) => [item.offsetTop, item.offsetHeight]),
-          );
-        assert.deepEqual(
-          await rows(roles),
-          await rows(start.locator("a")),
-          `${label}: compact, aligned directory rows`,
-        );
-        const discord = directory.locator(".panel").filter({
-          has: page.getByRole("heading", { name: "Discord messages" }),
-        });
-        const tasks = await rows(personal.getByRole("link"));
-        assert.deepEqual(
-          tasks,
-          (await rows(discord.getByRole("link"))).slice(0, tasks.length),
-          `${label}: account and Discord rows`,
-        );
-      }
-      const development = directory.locator(".panel").filter({
-        has: page.getByRole("heading", { name: "Development" }),
-      });
-      assert.deepEqual(await development.getByRole("link").allTextContents(), [
-        "SharpenUI",
-        "AGENTS.md",
-        "llms.txt",
-      ]);
+      assert.deepEqual(
+        await group("Development").locator("a:visible").allTextContents(),
+        ["SharpenUI", "AGENTS.md", "llms.txt", "Emoji gallery", "SharpenBot"],
+      );
+      // A component is found from here although the list does not show it.
+      const find = page.getByRole("searchbox");
+      await find.fill("ConfirmDialog");
+      assert.deepEqual(
+        await page
+          .locator(".hits a:visible")
+          .evaluateAll((all) => all.map((link) => link.href)),
+        [guideUrl("/docs/development/sharpen-ui/overlays#ConfirmDialog")],
+        `${label}: component search`,
+      );
+      await find.fill("");
+      // The drawing puts two roles under the title; the other two follow below.
       if (width === 1440)
         assert.ok(
           await roles
-            .last()
+            .nth(1)
+            .locator("h2")
             .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
-          "All four roles fit on the Guide home",
+          "The first roles start on the first screen",
         );
       if (width === 820) {
-        // The header and the article must change columns together on rotation.
+        // The list and the article must change columns together on rotation.
+        await page.goto(guideUrl("/docs/player/games"));
+        await open.click();
+        await sheet.waitFor();
         await page.setViewportSize({ width: 1440, height: 900 });
+        await sheet.waitFor({ state: "hidden" });
         assert.equal(await open.isVisible(), false, `${label}: expanded menu`);
-        await page.locator("#drawer:not([popover])").waitFor();
+        await drawer.waitFor();
         await page.setViewportSize({ width, height: 844 });
         assert.ok(await open.isVisible(), `${label}: compact menu`);
-        await page.locator("#drawer[popover]").waitFor({ state: "attached" });
         assert.equal(
           await drawer.isVisible(),
           false,
           `${label}: compact drawer`,
         );
+        await page.goto(guideUrl("/docs"));
       }
       if (reduce) {
         // Snow marks need their usual dark ground even on a white Canvas.
         // Links and focus rings must still follow the system palette.
-        const bar = await page
-          .locator(".top")
-          .evaluate((el) => getComputedStyle(el).backgroundColor);
         await page.emulateMedia({
           forcedColors: "active",
           colorScheme: "light",
         });
-        for (const selector of [".lockup img", ".role-link img"]) {
-          const marks = page.locator(selector);
-          assert.ok(await marks.count(), `${label}: ${selector}`);
-          const failures = await marks.evaluateAll(
-            (images, ground) =>
-              images
-                .filter(
-                  (image) =>
-                    !image.naturalWidth ||
-                    getComputedStyle(image).backgroundColor !== ground ||
-                    getComputedStyle(image.parentElement).forcedColorAdjust !==
-                      "auto",
-                )
-                .map((image) => image.src),
-            bar,
-          );
-          assert.deepEqual(failures, [], `${label}: forced-color marks`);
-        }
+        const marks = page.locator(".h-logo .mark, .role .mark");
+        assert.ok((await marks.count()) > 4, `${label}: marks`);
+        const lost = await marks.evaluateAll(
+          (all) =>
+            all.filter((mark) => {
+              const style = getComputedStyle(mark);
+              return (
+                !mark.getBoundingClientRect().width ||
+                (style.forcedColorAdjust === "none" &&
+                  style.color ===
+                    getComputedStyle(document.body).backgroundColor)
+              );
+            }).length,
+        );
+        assert.equal(lost, 0, `${label}: forced-color marks`);
         await capture(page, `contrast-${width}-home`);
       }
       if (!reduce) await checkSearchHistory(page);
@@ -713,38 +738,46 @@ try {
     assert.equal(await page.locator("[data-replay]:visible").count(), 0);
     await capture(page, `noscript-${width}-kit`, { fullPage: true });
     if (width === 390) {
+      // One source for the art: whatever a guide or the kit draws is the
+      // shared scene, built from web/site/scenes.mjs.
       const artwork = () =>
         page.locator("figure[data-scene]").evaluateAll((figures) =>
-          Object.fromEntries(
-            figures.map((figure) => [
-              figure.dataset.scene,
-              {
-                label: figure.getAttribute("aria-label"),
-                art: figure.innerHTML,
-              },
-            ]),
-          ),
+          figures.map((figure) => ({
+            id: figure.dataset.scene,
+            label: figure.getAttribute("aria-label"),
+            art: figure.innerHTML,
+          })),
         );
-      const kit = await artwork();
-      for (const [name, ids] of Object.entries(featured)) {
-        if (name === "kit") continue;
-        await page.goto(guideUrl(pages[name]));
+      const source = async (id) => {
+        await page.setContent(renderIceScene(id));
+        return (await artwork())[0];
+      };
+      const seen = new Set();
+      for (const route of routes) {
+        await page.goto(guideUrl(route));
         assert.equal(await page.locator("[data-replay]:visible").count(), 0);
         const figures = await artwork();
-        assert.deepEqual(Object.keys(figures), ids);
-        Object.assign(kit, figures);
+        for (const figure of figures) {
+          assert.deepEqual(
+            figure,
+            await source(figure.id),
+            `${route}: artwork matches the shared scene: ${figure.id}`,
+          );
+          seen.add(figure.id);
+        }
       }
-      await page.goto(new URL(publicUrl("/", preview.origin), preview).href, {
-        waitUntil: "load",
-      });
-      const homepage = await artwork();
-      assert.deepEqual(Object.keys(kit).sort(), Object.keys(homepage).sort());
-      for (const scene of Object.keys(kit))
+      for (const [name, ids] of Object.entries(featured)) {
+        await page.goto(guideUrl(pages[name]));
         assert.deepEqual(
-          kit[scene],
-          homepage[scene],
-          `guide artwork matches the homepage: ${scene}`,
+          (await artwork()).map((figure) => figure.id).sort(),
+          ids,
         );
+      }
+      assert.deepEqual(
+        [...seen].sort(),
+        scenes.map((scene) => scene.key).sort(),
+        "every shared scene is shown by a guide",
+      );
     }
     for (const [path, name, destination] of [
       ["/docs/player", "Answer a sub request", "/docs/player/team#sub"],
@@ -777,7 +810,7 @@ try {
       await page.setViewportSize({ width, height: 720 });
       await page.goto(guideUrl("/docs/admin/messages#the-game-card"));
       const clear = await page.locator("#the-game-card").evaluate((heading) => {
-        const bar = document.querySelector(".top");
+        const bar = document.querySelector(".h-bar");
         return (
           heading.getBoundingClientRect().top >=
           bar.getBoundingClientRect().bottom
@@ -795,25 +828,21 @@ try {
     };
     await page.goto(guideUrl("/docs/player/games"));
     await enlarge();
-    await page.locator(".guide-heading .jump:visible").click();
-    const links = page.locator(".toc li a");
-    const section = links.nth(1);
+    await onThisPage(page).click();
+    const section = page.locator(".toc li a").nth(1);
     const target = await section.getAttribute("href");
     await section.click();
-    await page.locator(".toc").waitFor({ state: "hidden" });
+    if (scripts) {
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
+      await page.locator(`${target}:focus`).waitFor();
+    }
     assert.equal(new URL(page.url()).hash, target);
-    assert.ok(
-      await page.locator(target).evaluate((el) => el.matches(":focus")),
-    );
-    await page.locator(".top .open:visible").click();
-    const drawer = page.locator("#drawer");
-    assert.ok(
-      await drawer
-        .getByRole("link", { name: "Sharpeners", exact: true })
-        .isVisible(),
-    );
-    if (scripts)
-      await drawer.getByRole("button", { name: "Development" }).click();
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.locator(".foot-bar > :first-child").click();
+    const drawer = scripts ? list(page) : page.locator("#drawer");
+    await drawer
+      .getByRole("link", { name: "For Sharpeners", exact: true })
+      .waitFor();
     await drawer.getByRole("link", { name: "SharpenUI" }).click();
     await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
     await enlarge();
@@ -824,7 +853,10 @@ try {
       await page.goto(guideUrl("/docs/admin/messages"));
       await enlarge();
       await page.evaluate(() => document.fonts.ready);
-      await page.locator(".guide-heading .jump:visible").press("Tab");
+      await page.locator("#main").focus();
+      const zoomed = page.locator(".shot .zoom:focus");
+      for (let tab = 0; tab < 40 && !(await zoomed.count()); tab += 1)
+        await page.keyboard.press("Tab");
       const room = await page
         .locator(".shot .zoom:focus")
         .evaluate(async (link) => {

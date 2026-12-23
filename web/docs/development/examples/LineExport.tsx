@@ -1,4 +1,4 @@
-import { Button, ButtonGroup, CopyButton, DownloadLink } from "@sharpen/ui";
+import { Button, CopyButton } from "@sharpen/ui";
 import { useState } from "react";
 
 const lines = {
@@ -11,7 +11,8 @@ export default function LineExport() {
   const text = lines[line].join("\n");
   return (
     <div className="stack">
-      <ButtonGroup label="Jersey color">
+      <fieldset className="actions">
+        <legend className="sr-only">Jersey color</legend>
         {(["White", "Blue"] as const).map((name) => (
           <Button
             key={name}
@@ -21,7 +22,7 @@ export default function LineExport() {
             {name}
           </Button>
         ))}
-      </ButtonGroup>
+      </fieldset>
       <div>
         {lines[line].map((player) => (
           <p key={player}>{player}</p>
@@ -29,9 +30,6 @@ export default function LineExport() {
       </div>
       <div className="actions">
         <CopyButton text={text}>Copy line</CopyButton>
-        <DownloadLink text={text} filename={`${line}.txt`}>
-          Download
-        </DownloadLink>
       </div>
     </div>
   );

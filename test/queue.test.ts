@@ -8,10 +8,12 @@ import {
 } from "../web/apps/queue-controller";
 import {
   indexedDbStore,
+  keptWithout,
   loadOps,
   MAX_AGE,
   memoryStore,
   type Op,
+  ownsQueue,
   type QueueStore,
 } from "../web/apps/queue-store";
 
@@ -184,6 +186,23 @@ describe("offline queue controller", () => {
       [{ n: 3 }, "op3"],
     ]);
     expect(t.state.current).toMatchObject({ queued: 0, rejected: 0 });
+  });
+
+  it("tells how a stored operation ended, or that it still waits", async () => {
+    const t = setup({
+      post: async (call) => {
+        if ((call.payload as { n: number }).n === 2)
+          throw Object.assign(new Error("No."), { status: 400 });
+        return "saved";
+      },
+    });
+    const saved = await t.queue.enqueue({ n: 1 });
+    expect(await t.queue.outcome(saved.opId)).toEqual({ result: "saved" });
+    const refused = await t.queue.enqueue({ n: 2 });
+    expect(await t.queue.outcome(refused.opId)).toHaveProperty("error");
+    t.setOnline(false);
+    const waiting = await t.queue.enqueue({ n: 3 });
+    expect(await t.queue.outcome(waiting.opId)).toBeUndefined();
   });
 
   it("queues behind existing operations so order is kept", async () => {
@@ -497,5 +516,94 @@ describe("offline queue controller", () => {
     ]);
     expect(t.signals[1]?.aborted).toBe(false);
     expect(await t.store.list("q")).toEqual([]);
+  });
+});
+
+it("removes what waits for one server, or for one team of it, and leaves the rest", async () => {
+  const store = memoryStore();
+  const ours = "sharpen-queue:gameday:one:me";
+  const other = "sharpen-queue:gameday:two:me";
+  const at = Date.now();
+  await store.append(ours, { opId: "a", at, payload: { team: "blue" } });
+  await store.append(ours, { opId: "b", at, payload: { team: "red" } });
+  await store.append(other, { opId: "c", at, payload: { team: "blue" } });
+  const ids = async (name: string) =>
+    (await store.list(name)).map(({ opId }) => opId);
+  await store.append(ours, { opId: "d", at, payload: { teamId: "red" } });
+  await store.append(ours, { opId: "e", at, payload: {}, team: "red" });
+  await store.append(ours, { opId: "f", at, payload: {}, team: "blue" });
+  // Stored before changes named their team.
+  await store.append(ours, { opId: "g", at, payload: {} });
+  await store.purge(keptWithout("one", "blue"), at);
+  expect([await ids(ours), await ids(other)]).toEqual([["b", "d", "e"], ["c"]]);
+  expect(await store.purge(keptWithout("one"), at)).toEqual([other]);
+  expect([await ids(ours), await ids(other)]).toEqual([[], ["c"]]);
+});
+
+describe("whose queued changes a device keeps", () => {
+  const viewer = { discordId: "d1", personId: "p1" };
+  const mine = [
+    "sharpen-queue:gameday:g:d1",
+    "sharpen-queue:gameday:g:d1:review",
+    "sharpen-queue:gameday:other:d1:sync:t",
+    "sharpen-queue:gameday-events:g:d1",
+    "sharpen-queue:gameday-announcements:g:d1:p1",
+    "sharpen-queue:gameday-subs:g:discord:d1",
+    "sharpen-queue:gameday-subs:g:p1",
+    // Nobody's name on it, or a person id that only its own server can place.
+    "sharpen-queue:gameday-subs:g:",
+    "sharpen-queue:gameday-subs:other:p9",
+  ];
+  const theirs = [
+    "sharpen-queue:gameday:g:d2",
+    "sharpen-queue:gameday:g:d2:remove:p1",
+    "sharpen-queue:gameday:other:d2:waitlist",
+    "sharpen-queue:gameday-announcements:g:d2:p1",
+    "sharpen-queue:gameday-subs:g:discord:d2",
+    "sharpen-queue:gameday-subs:g:p2",
+  ];
+  const owns = (name: string) => ownsQueue(name, "g", viewer);
+
+  it("tells the viewer’s queues from another person’s", () => {
+    expect(mine.filter((name) => !owns(name))).toEqual([]);
+    expect(theirs.filter(owns)).toEqual([]);
+  });
+
+  it.each([
+    ["in memory", memoryStore],
+    ["without a database", indexedDbStore],
+  ])(
+    "removes another person’s records and expired ones %s",
+    async (_, make) => {
+      const store = make();
+      const now = MAX_AGE * 2;
+      for (const name of [...mine, ...theirs])
+        await store.append(name, op(name, now));
+      await store.append("sharpen-queue:gameday:g:d1", op("old", 0));
+      await store.purge(owns, now);
+      for (const name of mine)
+        expect(ids(await store.list(name))).toEqual([name]);
+      for (const name of theirs) expect(await store.list(name)).toEqual([]);
+    },
+  );
+
+  it("leaves an expired record to its own queue when nobody else is there", async () => {
+    const store = memoryStore();
+    await store.append("sharpen-queue:gameday:g:d1", op("old", 0));
+    await store.purge(owns, MAX_AGE * 2);
+    expect(ids(await store.list("sharpen-queue:gameday:g:d1"))).toEqual([
+      "old",
+    ]);
+  });
+
+  it("moves a queue to another name in order", async () => {
+    const store = memoryStore();
+    await store.append("to", op("1", 1000));
+    await store.append("from", op("2", 2000));
+    await store.append("from", { ...op("3", 3000), sent: true });
+    await store.move("from", "to");
+    expect(await store.list("from")).toEqual([]);
+    expect(ids(await store.list("to"))).toEqual(["1", "2", "3"]);
+    expect((await store.list("to"))[2]?.sent).toBe(true);
   });
 });

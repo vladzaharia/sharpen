@@ -113,6 +113,27 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     lintAll.configure { dependsOn(task) }
 }
 
+// For update-verification.sh: resolve what a build on this machine would not, such as the
+// emulator test tooling and the other host's resource compiler, so that its checksums are recorded too.
+tasks.register('resolveForVerification') {
+    group = 'verification'
+    notCompatibleWithConfigurationCache('walks every configuration')
+    doLast {
+        configurations.findAll { it.canBeResolved }.each { configuration ->
+            configuration.incoming.artifactView { lenient(true) }.files.files
+        }
+        // aapt2 is a native binary published per host. It shares its version with aapt2-proto.
+        def aapt2 = rootProject.buildscript.configurations.classpath.incoming.resolutionResult.allComponents
+                .collect { it.moduleVersion }.find { it.name == 'aapt2-proto' }.version
+        ['linux', 'osx'].each { host ->
+            def binary = dependencies.create("com.android.tools.build:aapt2:${aapt2}:${host}")
+            def configuration = configurations.detachedConfiguration(binary)
+            configuration.transitive = false
+            configuration.files
+        }
+    }
+}
+
 // Use the bundletool shipped with the pinned Android Gradle plugin. Check the
 // two final archives themselves before handing them off for upload signing.
 tasks.register('verifyUnsignedPlayBundles') {
@@ -152,13 +173,13 @@ dependencies {
     implementation 'androidx.activity:activity:1.13.0'
     strideImplementation 'androidx.health.connect:connect-client:1.1.0'
     strideImplementation 'androidx.lifecycle:lifecycle-runtime:2.10.0'
-    strideImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    strideImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'androidx.browser:browser:1.10.0'
     implementation 'androidx.core:core:1.18.0'
     implementation 'androidx.webkit:webkit:1.18.0'
     implementation 'androidx.window:window-java:1.5.1'
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20240303'
+    testImplementation 'org.json:json:20261213'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test:core:1.6.1'

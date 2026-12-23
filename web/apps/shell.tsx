@@ -6,6 +6,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  Ban,
   ChevronDown,
   ChevronLeft,
   Compass,
@@ -24,6 +25,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   Frame,
@@ -32,7 +34,7 @@ import {
   Portal,
   RowList,
 } from "../../packages/ui/src";
-import { TOUR_COPY } from "../../src/copy";
+import { BLOCKED_PEOPLE, TOUR_COPY } from "../../src/copy";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeam, type TeamColor } from "../../src/core/theme";
@@ -41,8 +43,11 @@ import { Crest, clubCrest } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
-import { accessLost } from "../query-client";
-import type { playerPaths } from "../routes";
+import { accessRefused } from "../query-client";
+import { playerPaths } from "../routes";
+import { AccountTheme } from "../shell/account/context";
+import { ThemeButton } from "../shell/account/theme-button";
+import { ServerChoice, ServerLabel } from "../shell/apps";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
@@ -53,8 +58,8 @@ import {
   useSignOut,
   useWorkspace,
 } from "../workspace";
-import { AccountTheme } from "./account-center";
 import { ChoiceDialog } from "./choice-dialog";
+import { siteClear } from "./device/bridge";
 import {
   AppLinks,
   ClubProfileLink,
@@ -62,11 +67,9 @@ import {
   plainClick,
   useAppDirectory,
 } from "./directory";
+import { FirstFrame, inShell } from "./first-frame";
 import { IconUnlock } from "./icon-unlock";
 import { OpenInApp, SharePage } from "./page-actions";
-import { BlockedPeopleRow } from "./people-blocks";
-import { ServerChoice, ServerLabel } from "./server-choice";
-import { ThemeButton } from "./theme-picker";
 
 const TourPicker = lazy(() => import("../tour/picker"));
 
@@ -111,24 +114,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-export { AppNav, FramePage as AppPage } from "../../packages/ui/src";
-
-export function HeaderTeamLabel({ team }: { team: HeaderTeam }) {
-  return (
-    <span className="header-team" title={team.name}>
-      <Crest team={clubCrest(team)} size={22} decorative />
-      <span>{team.name}</span>
-    </span>
-  );
-}
-
-export function StaffServer({ servers }: { servers: readonly Server[] }) {
-  const { guild, server } = useWorkspace();
-  const current = server ?? servers.find((item) => item.id === guild);
-  return current ? (
-    <HeaderTeamLabel team={{ name: current.name, logo: current.icon }} />
-  ) : null;
-}
+export { AppNav } from "../../packages/ui/src";
 
 const appName = (app: Interface) =>
   app === "launcher" ? "Sharpen" : APP_NAMES[app];
@@ -148,9 +134,33 @@ export function AppMark({ app }: { app: Interface }) {
   );
 }
 
+/** The app's own picture, before anything of anybody may be shown. */
+export function AppStart({
+  app,
+  children,
+}: {
+  app: Interface;
+  children?: ReactNode;
+}) {
+  return (
+    <main className="app-start" aria-label={appName(app)} aria-busy>
+      <ProductIcon app={app} width="96" height="96" alt="" />
+      {children}
+    </main>
+  );
+}
+
 /** Until the workspace is known, only the requested app is safe to show. */
 export function AppPending({ app }: { app: AppId }) {
   useProductTheme(app);
+  // The phone app is still removing what somebody else left: its start picture stays.
+  const starting = useSyncExternalStore(
+    siteClear.subscribe,
+    siteClear.get,
+    () => false,
+  );
+  if (starting) return <AppStart app={app} />;
+  if (inShell(app)) return <FirstFrame name={appName(app)} />;
   return (
     <main aria-label={appName(app)}>
       <header className="app-header" aria-hidden>
@@ -179,7 +189,7 @@ function AppChooser({
 }: {
   app: AppId;
   theme: ProductTheme;
-  anchor: RefObject<HTMLAnchorElement | null>;
+  anchor: RefObject<HTMLElement | null>;
   serverOpen: boolean;
   chooseServer: () => void;
   chooseTours: () => void;
@@ -199,7 +209,8 @@ function AppChooser({
   }, [selected, guild, setDifferentClub]);
   const club = clubs.find(({ guildId }) => guildId === selected);
   const retry = useMembershipRefresh("apps", !!list && !club);
-  const fallback = !list && !accessLost(error) && server && selected === guild;
+  const fallback =
+    !list && !accessRefused(error) && server && selected === guild;
   const canSwitch = clubs.length > (club ? 1 : 0);
   const canTour =
     !!tours?.items.length &&
@@ -311,18 +322,9 @@ function AppChooser({
   );
 }
 
-function AppSwitcher({
-  app,
-  theme,
-  granted,
-}: {
-  app: AppId;
-  theme: ProductTheme;
-  granted: boolean;
-}) {
+/** The chooser belongs to the page's own history entry, whichever button opens it. */
+export function useAppChooser(app: AppId, theme: ProductTheme) {
   const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const anchor = useRef<HTMLAnchorElement>(null);
   const router = useRouter();
   const dismiss = useCallback(() => router.history.back(), [router]);
   const layer = useLocation({
@@ -330,6 +332,7 @@ function AppSwitcher({
   });
   // Done dismisses both the picker and chooser. When both native dialogs
   // close together the browser can lose the return target of the inner one.
+  const button = useRef<HTMLElement>(null);
   const hadChooser = useRef(false);
   useLayoutEffect(() => {
     if (
@@ -337,7 +340,7 @@ function AppSwitcher({
       hadChooser.current &&
       document.activeElement === document.body
     )
-      anchor.current?.focus({ preventScroll: true });
+      button.current?.focus({ preventScroll: true });
     hadChooser.current = !!layer;
   }, [layer]);
   // Leave the task URL and its filters untouched. Back dismisses one chooser at a time.
@@ -353,7 +356,44 @@ function AppSwitcher({
       resetScroll: false,
       hashScrollIntoView: false,
     });
-  if ((app === "player" || app === "gameday") && appWindow())
+  return {
+    button,
+    open: !!layer,
+    show: () => show("apps"),
+    dialog: layer && (
+      <AppChooser
+        key={guild}
+        app={app}
+        theme={theme}
+        anchor={button}
+        serverOpen={layer === "server"}
+        chooseServer={() => show("server")}
+        chooseTours={() => show("tours")}
+        toursOpen={layer === "tours"}
+        dismiss={dismiss}
+      />
+    ),
+  };
+}
+
+/** Stride and Rally stay where they were installed. */
+export const staysInApp = (app: AppId) =>
+  (app === "player" || app === "gameday") && appWindow();
+
+function AppSwitcher({
+  app,
+  theme,
+  granted,
+}: {
+  app: AppId;
+  theme: ProductTheme;
+  granted: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const { button, open, show, dialog } = useAppChooser(app, theme);
+  const anchor = button as RefObject<HTMLAnchorElement | null>;
+  if (staysInApp(app))
     return (
       <div className="app-switcher">
         <Link
@@ -371,12 +411,7 @@ function AppSwitcher({
         </Link>
         {!embedded && granted && <SharePage />}
         {!embedded && granted && theme.canChangeIcon && (
-          <IconUnlock
-            key={app}
-            anchor={anchor}
-            theme={theme}
-            enabled={!layer}
-          />
+          <IconUnlock key={app} anchor={anchor} theme={theme} enabled={!open} />
         )}
       </div>
     );
@@ -388,39 +423,27 @@ function AppSwitcher({
         aria-label={`${appName(app)}, ${SWITCH_APPS}`}
         title={SWITCH_APPS}
         aria-haspopup="dialog"
-        aria-expanded={!!layer}
+        aria-expanded={open}
         to="/apps"
         search={scopedSearch(search, guild, { from: "app" })}
         preload={false}
         onClick={(event) => {
           if (!plainClick(event)) return;
           event.preventDefault();
-          show("apps");
+          show();
         }}
       >
         <AppMark app={app} />
         <ChevronDown size={15} aria-hidden />
       </Link>
       {!embedded && appWindow() && <SharePage />}
-      {layer && (
-        <AppChooser
-          key={guild}
-          app={app}
-          theme={theme}
-          anchor={anchor}
-          serverOpen={layer === "server"}
-          chooseServer={() => show("server")}
-          chooseTours={() => show("tours")}
-          toursOpen={layer === "tours"}
-          dismiss={dismiss}
-        />
-      )}
+      {dialog}
     </div>
   );
 }
 
 // Keep the theme preview owned by the header that resolved the active team.
-const SettingsTarget = createContext<{
+export const SettingsTarget = createContext<{
   slot: HTMLFieldSetElement | null;
   attach: (node: HTMLFieldSetElement | null) => void;
 } | null>(null);
@@ -442,7 +465,13 @@ export function AppSignOut({ row = false }: { row?: boolean }) {
   );
 }
 
-function GeneralTools({ app, theme }: { app: AppId; theme: ProductTheme }) {
+export function GeneralTools({
+  app,
+  theme,
+}: {
+  app: AppId;
+  theme: ProductTheme;
+}) {
   const tours = useTours();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, show] = useState(false);
@@ -507,8 +536,10 @@ export function SettingsTools({ children }: { children?: ReactNode }) {
   );
 }
 
-export function AccountSettings() {
+export function AccountSettings({ app }: { app: "player" | "gameday" }) {
   const { guild, enabledModules } = useWorkspace();
+  const current = useSearch({ strict: false });
+  const search = scopedSearch(current, guild);
   if (embedded && !enabledModules.includes("team")) return null;
   return (
     <section className="trip-stack account-settings">
@@ -519,16 +550,84 @@ export function AccountSettings() {
         cells={{ lead: true, last: true }}
       >
         {enabledModules.includes("team") && (
-          <BlockedPeopleRow key={guild} guild={guild} />
+          <ListRow
+            name={BLOCKED_PEOPLE}
+            lead={<Ban size={21} aria-hidden />}
+            open={
+              app === "gameday" ? (
+                <Link
+                  to="/apps/gameday/team/$view"
+                  params={{ view: "blocked" }}
+                  search={{ ...search, team: current.team }}
+                />
+              ) : (
+                <Link to={playerPaths.blocked} search={search} />
+              )
+            }
+          />
         )}
         {!embedded && (
-          <AccountActions rows>
+          <AccountActions>
             <AppSignOut row />
           </AccountActions>
         )}
       </RowList>
     </section>
   );
+}
+
+/** The theme follows the team of the page, as far as this person may see it. */
+export function useAppTheme({
+  app,
+  themeTeams,
+  themeTeamId,
+  grants: read = false,
+}: {
+  app: AppId;
+  /** Undefined until they are read. */
+  themeTeams?: readonly TeamColor[];
+  themeTeamId?: string | null;
+  /** A staff app without a team of its own takes them from the grants. */
+  grants?: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const staff = app === "dashboard" || app === "sharpening";
+  const grants = useQuery({
+    ...appsQuery(),
+    enabled: staff && read,
+  });
+  const grant = grants.isSuccess
+    ? grants.data.apps
+        .find((item) => item.id === app)
+        ?.servers.find((server) => server.guildId === guild)
+    : undefined;
+  const teams = staff ? grant?.teams : undefined;
+  // The selected page determines the team. A directory refresh may revoke
+  // the app or one of the captain's teams while that page is still open.
+  const eligible =
+    app === "gameday" && grant?.teams
+      ? themeTeams?.filter(({ id }) =>
+          grant.teams?.some((team) => team.id === id),
+        )
+      : (themeTeams ?? teams);
+  // Until the grants and the teams are read nobody knows whose page this is.
+  const waiting = grants.isPending || (!staff && !themeTeams);
+  const theme = useProductTheme(
+    app,
+    (grant && activeTeam(eligible, themeTeamId)) ??
+      (waiting ? undefined : null),
+  );
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute(
+      "data-team-accent",
+      theme.choice.startsWith("team") && !!theme.team,
+    );
+    return () => {
+      root.removeAttribute("data-team-accent");
+    };
+  }, [theme.choice, theme.team]);
+  return { theme, granted: !!grant, teams };
 }
 
 export function AppHeader({
@@ -556,42 +655,14 @@ export function AppHeader({
   context?: ReactNode;
   identity?: ReactNode;
 }) {
-  const { guild } = useWorkspace();
   const target = useContext(SettingsTarget);
   const chooser = useLocation({ select: ({ state }) => state.appChooser });
-  const staff = app === "dashboard" || app === "sharpening";
-  const grants = useQuery({
-    ...appsQuery(),
-    enabled: staff && !selected && context === undefined,
-  });
-  const grant = grants.isSuccess
-    ? grants.data.apps
-        .find((item) => item.id === app)
-        ?.servers.find((server) => server.guildId === guild)
-    : undefined;
-  const teams = staff ? grant?.teams : undefined;
-  // The selected page determines the team. A directory refresh may revoke
-  // the app or one of the captain's teams while that page is still open.
-  const eligible =
-    app === "gameday" && grant?.teams
-      ? themeTeams?.filter(({ id }) =>
-          grant.teams?.some((team) => team.id === id),
-        )
-      : (themeTeams ?? teams);
-  const theme = useProductTheme(
+  const { theme, granted, teams } = useAppTheme({
     app,
-    grant ? activeTeam(eligible, themeTeamId) : undefined,
-  );
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.toggleAttribute(
-      "data-team-accent",
-      theme.choice.startsWith("team") && !!theme.team,
-    );
-    return () => {
-      root.removeAttribute("data-team-accent");
-    };
-  }, [theme.choice, theme.team]);
+    themeTeams,
+    themeTeamId,
+    grants: !selected && context === undefined,
+  });
   const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
   const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
   const Heading = utility ? "span" : "h1";
@@ -610,7 +681,7 @@ export function AppHeader({
           <ChevronLeft size={20} aria-hidden />
         </Link>
       )}
-      <AppSwitcher app={app} theme={theme} granted={!!grant} />
+      <AppSwitcher app={app} theme={theme} granted={granted} />
       {target?.slot && !chooser && (
         <Portal container={target.slot}>
           <GeneralTools app={app} theme={theme} />
@@ -654,7 +725,7 @@ export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
 
 const RinkBrowser = lazy(() => import("../rinks/browser"));
 
-function RinkLayer() {
+export function RinkLayer() {
   const venue = useSearch({ strict: false, select: (search) => search.venue });
   return venue ? (
     <Suspense fallback={null}>

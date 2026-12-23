@@ -23,7 +23,8 @@ const question = (past) => ({
 /** A changed time, rink or locker room: asked on Home and in the alerts sheet, answered with the seen marker. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, lineupGame } = h;
-  const bell = (t) => t.page.getByRole("button", { name: /^\d+ alerts?$/ });
+  const bell = (t) =>
+    t.page.getByRole("button", { name: /^Notices(, \d+ new)?$/ });
   {
     const t = await open(size, (s) => {
       s.games = [lineupGame({ leagueChanges: [question(false)] })];

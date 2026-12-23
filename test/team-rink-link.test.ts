@@ -886,6 +886,7 @@ describe("the dashboard row over HTTP", () => {
       {
         error:
           "You don’t have access to this server. Check your Discord account or ask a server admin.",
+        code: "not-member",
       },
     ]);
     expect(current.state.looks).toBe(0);

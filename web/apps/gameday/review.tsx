@@ -19,7 +19,7 @@ export function conflictLine(conflicts: Conflict[]) {
     : `${plural(conflicts.length, "change")} by others`;
 }
 
-/** Every change someone else got to first: Keep or Replace, or for the lineup Discard or Retry. */
+/** Every change someone else got to first: Keep or Replace, or for the lineup Discard or Try again. */
 export function ConflictReview({
   game,
   conflicts,

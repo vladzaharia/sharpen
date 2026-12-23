@@ -187,6 +187,22 @@ describe("Manage game access", () => {
     );
   });
 
+  it("answers a press on a shared post privately and leaves the post", async () => {
+    await seed();
+    const id = await game();
+    const opened = (await send(
+      interaction({
+        member: captain,
+        channel_id: channelId,
+        type: 3,
+        message: { id: "100000000000000051", flags: 32768 },
+        data: { custom_id: `tm:game:${id}:manage` },
+      }),
+    )) as unknown as { type: number; data: { flags: number } };
+    expect(opened.type).toBe(4);
+    expect(opened.data.flags & 64).toBe(64);
+  });
+
   it("is offered on the answer confirmation to the Captain only", async () => {
     await seed();
     const id = await game();

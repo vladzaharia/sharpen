@@ -5,7 +5,7 @@ import {
   fixtureMedia,
 } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { openStaffActions } from "./office-navigation.mjs";
+import { openStaffActions, refreshOffice } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 const guildId = "100000000000000002";
@@ -84,11 +84,6 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
   let sync;
   let progress;
   let denyWrite = false;
-  // The person's sign-in methods: signed in, not signed in, or never signed in.
-  let account = "signed-in";
-  const signOuts = [];
-  const accountReads = [];
-  let signOutGate = Promise.resolve();
   page.on("pageerror", (e) => failures.push(e.message));
   await fixtureMedia(page);
   await page.route(`${origin}/api/**`, async (route) => {
@@ -116,40 +111,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
       return json({ saved: true });
     }
-    if (
-      pathname === "/api/people/account/sign-out" &&
-      req.method() === "POST" &&
-      params.get("guild") === guildId
-    ) {
-      signOuts.push(req.postDataJSON());
-      await signOutGate;
-      account = "signed-out";
-      return json({ signedOut: true });
-    }
     if (req.method() === "GET") {
-      if (pathname === "/api/people/account") {
-        accountReads.push(params);
-        return json({
-          csrf: "fixture-csrf",
-          account:
-            account === "none"
-              ? null
-              : {
-                  discordId: params.get("id"),
-                  name: "alex",
-                  methods: [
-                    {
-                      id: "discord",
-                      label: "Discord",
-                      identity: "alex",
-                      removable: false,
-                    },
-                    { id: "email", label: "Email", removable: true },
-                  ],
-                  signedIn: account === "signed-in",
-                },
-        });
-      }
       // This staff server is known. Only a mistaken trip to My profile
       // would look up member servers while opening someone from People.
       if (pathname === "/api/servers")
@@ -174,6 +136,18 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
       if (pathname === "/api/apps") return json({ apps: [] });
       if (pathname === "/api/setup") return json({ offered: false });
+      // What This week reads before the walk leaves it.
+      if (pathname === "/api/team/overview-games")
+        return json({ teams: [], games: [] });
+      if (pathname === "/api/team/league")
+        return json({ csrf: "", teams: [], held: [], features: {} });
+      if (pathname === "/api/dashboard") return json(fixture);
+      if (
+        pathname === "/api/settings" &&
+        !params.has("home") &&
+        !params.has("sync")
+      )
+        return json({ scope: "manager", paused: false });
       if (pathname === "/api/tours")
         return json({ available: [], progress: {} });
       if (pathname === "/api/settings") {
@@ -210,15 +184,18 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
         });
       }
     }
+    // The list of places asks for the teams; this check has none to name.
+    if (pathname === "/api/team/overview")
+      return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected ${req.method()} ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });
   });
   const direct = `${origin}/profiles?guild=${guildId}&registered=1`;
   const main = page.getByRole("main");
-  const rows = main.getByRole("list", { name: "People" });
+  const rows = main.getByRole("table", { name: "People" });
   const search = main.getByRole("searchbox");
   const button = (name) => main.getByRole("button", { name, exact: true });
-  const count = main.locator(".roster-count");
+  const count = main.locator(".ui-band__fact");
   const screenshot = async (name) => {
     await page.evaluate(() => document.fonts.ready);
     assert.ok(
@@ -229,19 +206,37 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     );
     await page.screenshot({ path: `${output}/people-${name}.png` });
   };
-  const refresh = async () => {
-    const menu = await openStaffActions(page);
-    await menu.getByRole("button", { name: "Refresh" }).click();
-    await menu.waitFor({ state: "hidden" });
+  const refresh = () => refreshOffice(page);
+  const choice = (name) => main.getByRole("radio", { name, exact: true });
+  // Member sync is the one entry of the page's More menu.
+  const action = page.getByRole("menuitem", { name: /^Sync members/ });
+  const openSync = async () => {
+    await button("More").click();
+    await action.waitFor();
+  };
+  const closeSync = async () => {
+    await page.keyboard.press("Escape");
+    await action.waitFor({ state: "hidden" });
   };
   try {
     await page.goto(`${origin}/dashboard?guild=${guildId}`);
-    await main.getByRole("link", { name: /102 Registered profiles/ }).tap();
+    const registered = main.getByRole("link", {
+      name: "Registered profiles",
+      exact: true,
+    });
+    await main
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("link", {
+          name: "Registered profiles",
+          exact: true,
+        }),
+      })
+      .getByText("102", { exact: true })
+      .waitFor();
+    await registered.tap();
     await rows.waitFor();
-    assert.equal(
-      await button("Registered").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.ok(await choice("Registered").isChecked());
     assert.equal(await count.textContent(), "102");
     assert.equal(await rows.getByRole("link").count(), 100);
     assert.equal(await rows.getByText("Cameron").count(), 0);
@@ -264,7 +259,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await main.getByText("1–100 of 102").waitFor();
     await main.getByRole("link", { name: "Next", exact: true }).click();
     await main.getByText("101–102 of 102").waitFor();
-    await button("All").click();
+    await choice("All").check();
     await main.getByText("1–100 of 103").waitFor();
     for (const key of ["registered", "offset"])
       assert.equal(new URL(page.url()).searchParams.has(key), false);
@@ -276,7 +271,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       .waitFor({ state: "attached" });
     await rows.getByText("00", { exact: true }).first().waitFor();
     await screenshot("all");
-    await assertStyleOrder(page, "office-roster");
+    await assertStyleOrder(page, "screens");
     for (const [width, height] of [
       [820, 1180],
       [1440, 900],
@@ -304,27 +299,28 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       search.fill("Nobody"),
     ]);
     assert.equal(await rows.count(), 0);
-    assert.equal(await count.textContent(), "");
-    assert.ok(await button("Sync members").isDisabled());
+    assert.equal(await count.count(), 0);
+    await openSync();
+    assert.equal(await action.getAttribute("aria-disabled"), "true");
+    await closeSync();
     assert.equal(new URL(page.url()).searchParams.has("offset"), false);
     hold.resolve();
     hold = undefined;
-    await main.getByText("No matching profiles.").waitFor();
+    await main.getByText("No matching profiles", { exact: true }).waitFor();
     await screenshot("none");
     await button("Clear search").click();
     await rows.waitFor();
-    assert.equal(
-      await button("Registered").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.ok(await choice("Registered").isChecked());
     assert.equal(await search.inputValue(), "");
     sync = Promise.withResolvers();
-    const action = button("Sync members");
+    await openSync();
     await Promise.all([
       page.waitForRequest(`${origin}/api/profile-action**`),
       action.click(),
     ]);
-    await action.and(page.locator(":disabled")).waitFor();
+    await openSync();
+    await action.and(page.locator('[aria-disabled="true"]')).waitFor();
+    await closeSync();
     progress = { count: 1, completedAt: null, error: null };
     sync.resolve();
     await page.getByText("Syncing members.").waitFor();
@@ -332,7 +328,10 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       writes.map((w) => w.action),
       ["sync-members"],
     );
-    await action.and(page.locator('[aria-busy="true"]')).waitFor();
+    await main
+      .getByRole("status")
+      .filter({ hasText: /^\s*Syncing members$/ })
+      .waitFor();
     progress = {
       count: 1,
       completedAt: null,
@@ -340,14 +339,19 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     };
     await refresh();
     await main.getByText(progress.error).waitFor();
-    assert.ok(await action.isEnabled());
+    await openSync();
+    assert.equal(await action.getAttribute("aria-disabled"), null);
     denyWrite = true;
     await action.click();
     await page.getByText("Operator access required.").waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await rows.getByText("Registered Dec 31, 2029").first().waitFor();
+    await rows
+      .getByRole("columnheader", { name: "Registered", exact: true })
+      .waitFor();
+    await rows.getByText("Dec 31, 2029", { exact: true }).first().waitFor();
     assert.equal(await rows.locator(".hollow-value").count(), 0);
-    assert.equal(await action.count(), 0);
+    assert.equal(await button("More").count(), 0);
+    assert.equal(await button("Sync members").count(), 0);
     for (const toast of await page
       .getByRole("button", { name: "Dismiss", exact: true })
       .all())
@@ -373,27 +377,24 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await page.goBack();
     await rows.waitFor();
     assert.equal(await search.inputValue(), "Alex");
-    assert.equal(
-      await button("Registered").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.ok(await choice("Registered").isChecked());
     for (const status of [400, 403]) {
       error = status;
       await refresh();
       await main.getByText("Directory unavailable.").waitFor();
       assert.equal(await rows.count(), 0);
-      assert.equal(await count.textContent(), "");
+      assert.equal(await count.count(), 0);
       error = undefined;
-      await button("Retry").click();
+      await button("Try again").click();
       await rows.waitFor();
     }
     empty = true;
     live = { ...manager, manager: false, operator: true };
     await page.goto(direct);
-    await main.getByText("No registered profiles.").waitFor();
+    await main.getByText("No registered profiles", { exact: true }).waitFor();
     await button("Show all").click();
-    await main.getByText("No members yet.").waitFor();
-    await action.waitFor();
+    await main.getByText("No members yet", { exact: true }).waitFor();
+    await button("Sync members").waitFor();
     empty = false;
     await refresh();
     await rows.locator(".hollow-value").first().waitFor();
@@ -402,135 +403,19 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await rows.waitFor();
     assert.equal(new URL(page.url()).searchParams.has("offset"), false);
 
-    // An administrator sees how a person signs in and can sign them out.
-    const alex = member(0, false).discord_id;
-    const person = `${origin}/profile?guild=${guildId}&id=${alex}`;
-    const section = main.locator("section.staff-section", {
-      has: page.getByRole("heading", { name: "Sign-in methods", exact: true }),
-    });
-    const signOut = section.getByRole("button", {
-      name: "Sign out everywhere",
-      exact: true,
-    });
-    const dialog = page.getByRole("dialog", {
-      name: "Sign Alex Skater out everywhere?",
-    });
+    // An administrator's view of a person has nothing about how they sign in.
     live = administrator;
-    for (const [width, height] of [
-      [390, 844],
-      [820, 1180],
-      [1440, 900],
-    ]) {
-      account = "signed-in";
-      signOuts.length = 0;
-      await page.setViewportSize({ width, height });
-      await page.goto(person);
-      await section.waitFor();
-      await section.getByText("Discord", { exact: true }).waitFor();
-      await section.getByText("alex", { exact: true }).waitFor();
-      // The email method shows by name only, and an administrator cannot remove it.
-      await section.getByText("Email", { exact: true }).waitFor();
-      assert.equal(await section.locator("dl > div").count(), 2);
-      assert.equal(await section.getByText("@").count(), 0);
-      assert.equal(
-        await section.getByRole("button", { name: "Remove" }).count(),
-        0,
-      );
-      assert.equal(await section.locator(".badge, svg").count(), 0);
-      assert.ok(await signOut.isEnabled());
-      assert.equal(
-        await signOut.evaluate((el) => getComputedStyle(el).cursor),
-        "pointer",
-      );
-      const edit = main.getByRole("button", { name: "Edit profile" });
-      assert.equal(
-        (await signOut.boundingBox()).height,
-        (await edit.boundingBox()).height,
-      );
-      // The button shares the heading's row when the column has room (820 px is too narrow, so it wraps below the heading).
-      const [heading, button, rowBox, methods] = await Promise.all([
-        section.getByRole("heading").boundingBox(),
-        signOut.boundingBox(),
-        section.locator(".preference-heading").boundingBox(),
-        section.locator("dl").boundingBox(),
-      ]);
-      const sameRow =
-        Math.abs(
-          heading.y + heading.height / 2 - (button.y + button.height / 2),
-        ) < 4;
-      if (width === 1440) assert.ok(sameRow, "the button shares the row");
-      if (width === 820) assert.ok(!sameRow, "the button wraps below");
-      // Wrapped or not, the methods keep the same gap below the row as the other sections.
-      const gap = await section.evaluate((el) =>
-        Number.parseFloat(getComputedStyle(el).rowGap),
-      );
-      assert.ok(Math.abs(methods.y - (rowBox.y + rowBox.height) - gap) < 1);
-      await screenshot(`sign-in-${width}`);
-      await signOut.click();
-      await dialog.waitFor();
-      await dialog
-        .getByText("They'll need to sign in again on every device.")
-        .waitFor();
-      await screenshot(`sign-in-${width}-confirm`);
-      const buttons = await dialog.getByRole("button").allTextContents();
-      assert.deepEqual(buttons.slice(-2), ["Cancel", "Sign out everywhere"]);
-      await dialog.getByRole("button", { name: "Cancel" }).click();
-      await dialog.waitFor({ state: "hidden" });
-      assert.deepEqual(signOuts, []);
-      await signOut.click();
-      const confirmButton = dialog.getByRole("button", {
-        name: "Sign out everywhere",
-        exact: true,
-      });
-      let release = () => undefined;
-      signOutGate = new Promise((resolve) => {
-        release = resolve;
-      });
-      await confirmButton.click();
-      // While the request is in flight both buttons are disabled and a second click sends nothing.
-      await confirmButton.and(page.locator(":disabled")).waitFor();
-      await dialog
-        .getByRole("button", { name: "Cancel" })
-        .and(page.locator(":disabled"))
-        .waitFor();
-      await confirmButton.click({ force: true });
-      assert.equal(signOuts.length, 1);
-      release();
-      await page.getByText("Alex Skater is signed out everywhere.").waitFor();
-      await dialog.waitFor({ state: "hidden" });
-      assert.equal(signOuts.length, 1);
-      assert.equal(signOuts[0].id, alex);
-      assert.equal(typeof signOuts[0].requestId, "string");
-      await signOut.and(page.locator(":disabled")).waitFor();
-      assert.equal(await signOut.textContent(), "Sign out everywhere");
-      await screenshot(`sign-in-${width}-done`);
-      for (const toast of await page
-        .getByRole("button", { name: "Dismiss", exact: true })
-        .all())
-        await toast.click();
-    }
-    // Someone who never signed in has no section.
-    account = "none";
-    const answered = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === "/api/people/account",
-      { timeout: 10_000 },
+    await page.goto(
+      `${origin}/profile?guild=${guildId}&id=${member(0, false).discord_id}`,
     );
-    await page.goto(person);
     await main
       .getByRole("heading", { name: "Alex Skater", exact: true })
       .waitFor();
-    await answered;
     await page.waitForLoadState("networkidle");
-    assert.equal(await section.count(), 0);
-    // A manager who is not an administrator never asks.
-    const reads = accountReads.length;
-    live = manager;
-    await page.goto(person);
-    await main
-      .getByRole("heading", { name: "Alex Skater", exact: true })
-      .waitFor();
-    assert.equal(accountReads.length, reads);
-    assert.equal(await section.count(), 0);
+    assert.equal(
+      await main.getByRole("heading", { name: "Sign-in methods" }).count(),
+      0,
+    );
     live = { ...manager, manager: false, operator: true };
     await page.goto(direct);
     await rows.waitFor();

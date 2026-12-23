@@ -388,7 +388,7 @@ export async function run(kinds) {
       await shot("home");
       for (const [name, selector] of [
         ["duties", ".gd-duties"],
-        ["watch", ".gd-watch"],
+        ["watch", ".rally-day__leaders"],
       ]) {
         if (!wanted(`captain-${name}-${kind}`)) continue;
         await page

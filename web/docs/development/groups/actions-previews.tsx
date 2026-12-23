@@ -1,19 +1,15 @@
 import type { Previews } from "../catalog";
-import BenchCommands from "../examples/BenchCommands";
-import BoardTools from "../examples/BoardTools";
-import DrillQueue from "../examples/DrillQueue";
-import GearCount from "../examples/GearCount";
+import FinalScore from "../examples/FinalScore";
+import GameActions from "../examples/GameActions";
+import JerseyNumber from "../examples/JerseyNumber";
 import LineExport from "../examples/LineExport";
-import PracticePlan from "../examples/PracticePlan";
 import RinkDirectory from "../examples/RinkDirectory";
 import type { examples } from "./actions";
 
 export const previews = {
-  "PracticePlan.tsx": PracticePlan,
-  "BoardTools.tsx": BoardTools,
-  "GearCount.tsx": GearCount,
-  "DrillQueue.tsx": DrillQueue,
+  "GameActions.tsx": GameActions,
+  "FinalScore.tsx": FinalScore,
+  "JerseyNumber.tsx": JerseyNumber,
   "RinkDirectory.tsx": RinkDirectory,
   "LineExport.tsx": LineExport,
-  "BenchCommands.tsx": BenchCommands,
 } satisfies Previews<typeof examples>;

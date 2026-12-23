@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { grindPaths } from "../../web/routes.ts";
+import { accountTrigger } from "../account-controls.mjs";
 import { openOfficeGroup } from "../office-navigation.mjs";
 import { chooseTour, mockTours } from "../tours/harness.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
@@ -78,10 +79,7 @@ export async function capturePages(kinds, screens) {
         }
         await setup?.(page, kind);
         await page.goto(url.href, { waitUntil: "domcontentloaded" });
-        if (role !== "operator")
-          await page
-            .getByRole("button", { name: "My account Jersey 22" })
-            .waitFor();
+        if (role !== "operator") await accountTrigger(page).waitFor();
         await ready?.(page, kind);
         await act?.(page, kind);
         await page.evaluate(async () => {

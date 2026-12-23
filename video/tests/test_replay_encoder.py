@@ -77,6 +77,9 @@ def synthetic(
             "title=private-title",
             "-metadata:s:v",
             "handler_name=private-handler",
+            # setpts clears frame durations in FFmpeg 7; keep the last picture's.
+            "-bsf:v",
+            f"setts=pts=PTS:dts=DTS:duration='if(DURATION,DURATION,1/({rate})/TB)'",
             "-output_ts_offset",
             "1.25",
             str(path),

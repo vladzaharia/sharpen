@@ -4,7 +4,7 @@ import type { Reservation } from "../model";
 export const ringCycles = (passes: number, pairs = 1) => passes * pairs * 2;
 
 type Person = { user_id: string; name: string; number: string };
-type WalkIn = Person & {
+type SharpenedWalkIn = Person & {
   hollow_id: string;
   passes_per_blade: number | null;
   cycles: number;
@@ -36,6 +36,21 @@ export function bookedWork(
   };
 }
 
+/**
+ * Who is next: reservations in their order, then Walk-ins as they came; hollow changes of both after that.
+ * Takes the reservations as the server keeps them, hollow changes by the time they were reserved.
+ */
+export function waitingOrder<
+  R extends Pick<Reservation, "completed_at" | "hollow_change">,
+  W extends Pick<Reservation, "completed_at" | "hollow_change">,
+>(reservations: R[], walkIns: W[]): (R | W)[] {
+  const waiting = [...reservations, ...walkIns].filter((r) => !r.completed_at);
+  return [
+    ...waiting.filter((r) => !r.hollow_change),
+    ...waiting.filter((r) => r.hollow_change),
+  ];
+}
+
 /** A missing historical measurement must not quietly turn into a zero or a default. */
 function sum(entries: Work[], key: "cycles" | "pairs") {
   let total = 0;
@@ -51,9 +66,13 @@ function sum(entries: Work[], key: "cycles" | "pairs") {
  * This always describes the complete session, independent of UI filters. */
 export function sessionReview(event: {
   reservations: (Reservation & Person)[];
-  walkups: WalkIn[];
+  walkups: SharpenedWalkIn[];
+  /** Walk-ins still waiting, or not sharpened. */
+  walkIns: Pick<Reservation, "completed_at">[];
 }) {
-  let reviewed = event.walkups.length;
+  let reviewed =
+    event.walkups.length +
+    event.walkIns.filter((item) => item.completed_at).length;
   const work: Work[] = [];
   for (const booking of event.reservations) {
     const outcome = bookingOutcome(booking);
@@ -85,7 +104,8 @@ export function sessionReview(event: {
   }
   return {
     reviewed,
-    total: event.reservations.length + event.walkups.length,
+    total:
+      event.reservations.length + event.walkups.length + event.walkIns.length,
     cycles: sum(work, "cycles"),
     pairs: sum(work, "pairs"),
     rings: Array.from(rings, ([hollow, entries]) => ({

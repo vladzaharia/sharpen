@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 export const source = (name) =>
   readFileSync(new URL(`../../${name}`, import.meta.url));
-const palette = source("packages/ui/src/styles.css").toString();
+const palette = source("packages/ui/src/tokens-old.css").toString();
 export const token = (name) => {
   const value = palette.match(
     new RegExp(`--${name}:\\s*(#[a-fA-F0-9]{6});`),

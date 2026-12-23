@@ -200,7 +200,7 @@ describe("Open ice on the authenticated team routes", () => {
     });
     await db((sql) =>
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','ca','me',1)",
       ),
     );
     for (const { id, kind, startsAt, endsAt, venue, surface } of events) {
@@ -418,7 +418,7 @@ describe("Coaching on the authenticated team routes", () => {
         end,
       );
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','ca','me',1)",
       );
     });
     const read = async (route: string, query = "?game=here") => {
@@ -500,7 +500,7 @@ describe("Coaching on the authenticated team routes", () => {
     });
     await db((sql) =>
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','ca','me',1)",
       ),
     );
     const options = await (await call(path)).json();

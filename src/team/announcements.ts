@@ -10,6 +10,11 @@ import { teamMembership } from "./league/matching";
 
 type Sql = Pick<SqlStorage, "exec">;
 
+/** More than one game has news for, and short enough to read. */
+export const MAX_GAME_ANNOUNCEMENTS = 20;
+/** Removed ones are kept for late deliveries, so adding and removing needs its own bound. */
+const MAX_GAME_ANNOUNCEMENT_ROWS = 100;
+
 export { ANNOUNCEMENT_MAX } from "../core/game-announcements";
 export type GameAnnouncement = {
   id: string;
@@ -202,6 +207,19 @@ export function changeAnnouncement(
   const missing = () => new InputError(ANNOUNCEMENT_MISSING);
   if (change.action === "announcement-add") {
     const text = message(change.text);
+    const count = sql
+      .exec<{ live: number; rows: number }>(
+        "SELECT COUNT(text) AS live, COUNT(*) AS rows FROM game_announcements WHERE team_id = ? AND game_id = ?",
+        teamId,
+        gameId,
+      )
+      .one();
+    if (
+      !before &&
+      (count.live >= MAX_GAME_ANNOUNCEMENTS ||
+        count.rows >= MAX_GAME_ANNOUNCEMENT_ROWS)
+    )
+      throw new InputError("This game has too many announcements.");
     // Remember the id even after removal, so a late offline add cannot bring a withdrawn notice back.
     if (
       !sql.exec(

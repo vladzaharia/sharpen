@@ -117,34 +117,17 @@ export default async function ({ browser, origin, output }) {
       await search.evaluate((el) => el === document.activeElement),
       true,
     );
-    // Direct URLs belong to Settings. Keep the primary bar useful on the
-    // lookup itself and restore focus when returning through browser history.
-    const nav = page.locator(".app-nav");
-    assert.equal(await nav.getByRole("link").count(), 5);
-    assert.equal(await nav.getByRole("link", { name: "Rulebook" }).count(), 0);
-    assert.equal(
-      await nav.locator('[aria-current="page"]').textContent(),
-      "Settings",
-    );
-    await page.getByRole("link", { name: "Back to Settings" }).waitFor();
-    await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
-    await nav.getByRole("link", { name: "Settings" }).click();
-    const settings = page
-      .getByRole("group", { name: "General" })
-      .getByRole("link", { name: "Rulebook" });
-    await settings.focus();
-    await settle(page);
-    await noOverflow(page, `rules in Settings ${width}`);
-    await page.screenshot({ path: `${output}/rules-settings-${width}.png` });
-    await settings.press("Enter");
-    await page.waitForURL(/\/apps\/player\/rules/);
-    await page.locator(".player-rule").first().waitFor();
-    await page.goBack();
-    await settings.waitFor();
-    assert.ok(
-      await settings.evaluate((link) => link === document.activeElement),
-    );
-
+    // A direct address marks Rulebook in the side pane; the phone's bar holds no
+    // place for it and offers the way back in the header.
+    const nav = page.getByRole("navigation", { name: "Places" });
+    const current = nav.locator('[aria-current="page"]');
+    const back = (name) =>
+      width < 768
+        ? page.getByRole("banner").getByRole("button", { name: "Back" })
+        : page.getByRole("link", { name });
+    if (width < 768) assert.equal(await current.count(), 0);
+    else assert.match(await current.textContent(), /Rulebook/);
+    await back("Back to Settings").waitFor();
     // The return address stays in this visit, out of the shareable URL.
     await page.route(`${origin}/api/player/games/g1*`, (route) =>
       route.fulfill({
@@ -154,8 +137,10 @@ export default async function ({ browser, origin, output }) {
     await page.goto(
       `${playerUrl(origin, "/games/g1")}&origin=schedule&day=2026-12-12&teams=t1`,
     );
+    // The game page keeps its Rulebook way among its details.
+    await page.getByRole("button", { name: /^Details/ }).click();
     const shortcut = page
-      .locator(".pgame")
+      .getByRole("dialog", { name: "Details" })
       .getByRole("link", { name: "Rulebook" });
     await shortcut.focus();
     await settle(page);
@@ -164,11 +149,7 @@ export default async function ({ browser, origin, output }) {
     await shortcut.press("Enter");
     await page.locator(".player-rule").first().waitFor();
     assert.equal(page.url(), playerUrl(origin, "/rules"));
-    assert.equal(
-      await nav.locator('[aria-current="page"]').textContent(),
-      "Calendar",
-    );
-    await page.getByRole("link", { name: "Back to Game details" }).click();
+    await back("Back to Game details").click();
     await shortcut.waitFor();
     assert.ok(
       await shortcut.evaluate((link) => link === document.activeElement),
@@ -203,7 +184,7 @@ export default async function ({ browser, origin, output }) {
   await disabled.page.goto(playerUrl(origin, "/rules"));
   await disabled.page.waitForURL(/\/apps\/player\/schedule/);
   await disabled.page
-    .locator(".app-nav")
+    .getByRole("navigation", { name: "Places" })
     .getByRole("link", { name: "Calendar" })
     .waitFor();
   assert.equal(
@@ -227,7 +208,7 @@ export default async function ({ browser, origin, output }) {
     fullPage: true,
   });
   failed.state.rulesFail = false;
-  await failed.page.getByRole("button", { name: "Retry" }).click();
+  await failed.page.getByRole("button", { name: "Try again" }).click();
   await failed.page.locator(".player-rule").first().waitFor();
   await failed.context.close();
 }

@@ -9,54 +9,41 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import ui from "../packages/ui/package.json" with { type: "json" };
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
+import { listed } from "../web/docs/development/components.ts";
 import { uiOutput } from "./build-ui.mjs";
 import { check as actions } from "./sharpen-ui/actions.mjs";
 import { check as charts } from "./sharpen-ui/charts.mjs";
 import { check as color } from "./sharpen-ui/color.mjs";
-import { check as conversation } from "./sharpen-ui/conversation.mjs";
-import { check as data } from "./sharpen-ui/data.mjs";
 import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
-import { check as editor } from "./sharpen-ui/editor.mjs";
-import { check as fields } from "./sharpen-ui/fields.mjs";
 import { check as files } from "./sharpen-ui/files.mjs";
-import { checkReply, check as hockey } from "./sharpen-ui/hockey.mjs";
+import { check as hockey } from "./sharpen-ui/hockey.mjs";
+import { check as ice } from "./sharpen-ui/ice.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
-import { check as maps } from "./sharpen-ui/maps.mjs";
 import { check as media } from "./sharpen-ui/media.mjs";
+import { check as motion } from "./sharpen-ui/motion.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
 import { check as overlays } from "./sharpen-ui/overlays.mjs";
-import { check as selection } from "./sharpen-ui/selection.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
+import { check as stage } from "./sharpen-ui/stage.mjs";
 import { check as status } from "./sharpen-ui/status.mjs";
-import { check as structure } from "./sharpen-ui/structure.mjs";
-import { check as transitions } from "./sharpen-ui/transitions.mjs";
-import { check as typography } from "./sharpen-ui/typography.mjs";
-import { check as utilities } from "./sharpen-ui/utilities.mjs";
 
 const checks = {
   inputs,
   actions,
-  fields,
-  selection,
   dates,
   color,
+  stage,
   navigation,
   overlays,
   display,
-  typography,
   status,
-  data,
-  structure,
+  motion,
   charts,
   media,
-  maps,
   files,
-  editor,
-  conversation,
-  transitions,
-  utilities,
   hockey,
+  ice,
 };
 const requested = new Set(process.argv.slice(2));
 for (const key of requested)
@@ -113,6 +100,24 @@ async function checkScript(page, response, script) {
   );
 }
 
+async function checkStyles(page, response) {
+  const link = page.locator('head link[rel="stylesheet"]');
+  const src = await link.getAttribute("href");
+  assert.match(src, /^\/assets\/sharpen-ui-[\da-f]{8}\.css$/);
+  const address = new URL(src, response.url()).href;
+  assert(response.headers()["content-security-policy"].includes(address));
+  const asset = await page.request.get(address);
+  assert(asset.ok());
+  assert.equal(
+    await link.getAttribute("integrity"),
+    `sha384-${createHash("sha384")
+      .update(await asset.body())
+      .digest("base64")}`,
+  );
+  // The browser applied it: the policy and the integrity both let it in.
+  assert(await link.evaluate((node) => node.sheet !== null));
+}
+
 async function checkReference(page, response, { key, examples }) {
   const scripts = await page.locator("script[defer][src][integrity]").all();
   assert.equal(scripts.length, 2);
@@ -129,7 +134,7 @@ async function checkReference(page, response, { key, examples }) {
     assert(markdown.includes(`\`\`\`tsx\n${source}\`\`\``), example.file);
     for (const name of names(example)) {
       assert.equal(await page.locator(`#${name}`).textContent(), name);
-      const component = name in example.api && /^[A-Z]/.test(name);
+      const component = name in example.api && listed(name);
       const link = `(${url(articlePath(key)).href}#${name})`;
       assert.equal(markdown.includes(link), component, name);
       if (!component) {
@@ -193,7 +198,7 @@ async function checkPackage(page) {
     starterName,
   );
   await checkStarter(unzipSync(starter), archive);
-  await checkStarterReply(archive);
+  await checkStarterJobs(archive);
 }
 
 async function checkStarter(files, archive) {
@@ -255,7 +260,17 @@ async function checkStarter(files, archive) {
 
 // Run the verified local entry point against the same unpacked package the
 // Guide uses. The downloaded ZIP never executes and no server is needed.
-async function checkStarterReply(archive) {
+/** Opens the second job of the starter's stack and finishes it. */
+async function checkJobs(root) {
+  const jobs = root.getByRole("region", { name: "Game jobs" });
+  await jobs.getByRole("button", { name: /Bring pucks/ }).click();
+  await jobs.getByRole("button", { name: "Done" }).click();
+  await jobs
+    .getByRole("button", { name: /Bring pucks/ })
+    .waitFor({ state: "detached" });
+}
+
+async function checkStarterJobs(archive) {
   const { outputFiles } = await build({
     entryPoints: [examplePath({ file: "main.tsx" })],
     alias: { "@sharpen/ui": uiOutput(archive).directory },
@@ -269,35 +284,31 @@ async function checkStarterReply(archive) {
   try {
     await page.route("**/*", (route) => route.abort());
     await page.setContent(
-      '<!doctype html><html data-sharpen-ui><main id="root"></main></html>',
+      '<!doctype html><html data-sharpen-ui data-volume="loud"><main id="root"></main></html>',
     );
     for (const { path, text: content } of outputFiles) {
       if (path.endsWith(".css")) await page.addStyleTag({ content });
       else await page.addScriptTag({ content });
     }
-    await checkReply(page.getByRole("main"), 1);
+    await checkJobs(page.getByRole("main"));
   } finally {
     await page.close();
   }
 }
 
 async function checkHeaderClearance(page) {
-  const { height, padding } = await page
-    .locator("header.top")
-    .evaluate((bar) => {
-      const root = document.documentElement;
-      const previous = root.style.fontSize;
-      root.style.fontSize = "200%";
-      const height =
-        getComputedStyle(bar).position === "sticky"
-          ? bar.getBoundingClientRect().height
-          : 0;
-      const padding = Number.parseFloat(
-        getComputedStyle(root).scrollPaddingTop,
-      );
-      root.style.fontSize = previous;
-      return { height, padding };
-    });
+  const { height, padding } = await page.locator(".h-bar").evaluate((bar) => {
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    root.style.fontSize = "200%";
+    const height =
+      getComputedStyle(bar).position === "sticky"
+        ? bar.getBoundingClientRect().height
+        : 0;
+    const padding = Number.parseFloat(getComputedStyle(root).scrollPaddingTop);
+    root.style.fontSize = previous;
+    return { height, padding };
+  });
   // Leave room for the 2px focus ring and its 2px offset.
   assert(
     !height || padding >= height + 4,
@@ -306,8 +317,8 @@ async function checkHeaderClearance(page) {
 }
 
 async function checkGuideRails(page, scripts) {
-  // The directory has enough links for both rails to scroll. Firefox tabs
-  // to the scroll container itself, so its whole outline needs to fit.
+  // The directory has enough links for both rails to scroll. Firefox would tab to
+  // the scroll container itself and leave it half hidden, so it is no tab stop.
   await page.goto(guide.href);
   await checkLayout(page, scripts);
   for (const [width, height, scale] of [
@@ -320,20 +331,29 @@ async function checkGuideRails(page, scripts) {
       document.documentElement.style.fontSize = `${scale}%`;
       scrollTo({ top: 0, behavior: "instant" });
     }, scale);
-    await page.locator(".top .add").press(tab);
-    await page.locator(".side:focus-within").waitFor();
-    for (const top of [0, 500]) {
+    await page.locator(".top38 a").last().press(tab);
+    await page.locator(".rail38:focus-within").waitFor();
+    // The page's title stands above both rails, so measure from where they
+    // begin to stick.
+    const start = await page.evaluate(
+      () =>
+        scrollY + document.querySelector(".rail38").getBoundingClientRect().top,
+    );
+    for (const top of [start, start + 500]) {
       const rails = await page.evaluate((top) => {
         scrollTo({ top, behavior: "instant" });
-        const header = document.querySelector(".top").getBoundingClientRect();
-        return Array.from(document.querySelectorAll(".side, .toc"), (nav) => {
-          const box = nav.getBoundingClientRect();
-          return {
-            name: nav.getAttribute("aria-label"),
-            above: box.top - Math.max(0, header.bottom),
-            below: innerHeight - box.bottom,
-          };
-        });
+        const header = document.querySelector(".h-bar").getBoundingClientRect();
+        return Array.from(
+          document.querySelectorAll(".rail38, .here"),
+          (nav) => {
+            const box = nav.getBoundingClientRect();
+            return {
+              name: nav.getAttribute("aria-label"),
+              above: box.top - Math.max(0, header.bottom),
+              below: innerHeight - box.bottom,
+            };
+          },
+        );
       }, top);
       assert.equal(rails.length, 2);
       for (const { name, above, below } of rails)
@@ -342,15 +362,15 @@ async function checkGuideRails(page, scripts) {
           `${width}×${height} at ${scale}%, scroll ${top}: ${name} has ${above}px above and ${below}px below`,
         );
     }
-    await page.locator(".top .add").focus();
+    await page.locator(".top38 a").last().focus();
     await page.evaluate(() =>
       scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
     );
     await page.keyboard.press(tab);
-    await page.locator(".side:focus-within").waitFor();
+    await page.locator(".rail38:focus-within").waitFor();
     if (scripts) await page.evaluate(() => new Promise(requestAnimationFrame));
     const room = await page.evaluate(() => {
-      const header = document.querySelector(".top").getBoundingClientRect();
+      const header = document.querySelector(".h-bar").getBoundingClientRect();
       return (
         document.activeElement.getBoundingClientRect().top -
         Math.max(0, header.bottom)
@@ -358,6 +378,26 @@ async function checkGuideRails(page, scripts) {
     });
     assert(room >= 4, `Footer left ${room}px for navigation focus`);
   }
+}
+
+// Keys sent back to back, faster than the frame Base UI's guards wait for.
+async function checkHeldFocus(page) {
+  const opener = button(page, "Edit note");
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("input:focus").waitFor();
+  for (const key of [tab, `Shift+${tab}`])
+    for (let press = 0; press < 8; press++) {
+      await page.keyboard.press(key);
+      assert(
+        await dialog.evaluate((node) => node.contains(document.activeElement)),
+        `${key} ${press} left the sheet`,
+      );
+    }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await opener.and(page.locator(":focus")).waitFor();
 }
 
 async function checkFields(page) {
@@ -393,7 +433,7 @@ async function checkMissingScripts(page) {
   reader.on("pageerror", (error) => errors.push(error.message));
   const example = reader.locator(".kit-example:has(#game-reply)");
   const enabled = reader.locator("#ui-examples fieldset:enabled");
-  const reply = example.getByRole("radio", { name: "In", exact: true });
+  const reply = example.getByRole("button", { name: "In", exact: true });
   try {
     for (const [missing, available] of [
       [runtime, article],
@@ -407,14 +447,15 @@ async function checkMissingScripts(page) {
       assert(loaded.ok(), available);
       assert.equal(await enabled.count(), 0);
       assert(await reply.isDisabled());
-      await example.locator("summary").press("Enter");
+      await example.locator("summary").first().press("Enter");
       const source = example.locator("#code-game-reply");
       assert(await source.isVisible());
-      assert.match(await source.textContent(), /<AnswerControl/);
-      await example.locator('.kit-names a[href="#AnswerControl"]').click();
-      await example.locator("h2#AnswerControl:target").waitFor();
+      assert.match(await source.textContent(), /<Choice/);
+      await example.locator('.kit-names a[href="#Choice"]').click();
+      await example.locator("h2#Choice:target").waitFor();
+      await example.locator("summary").last().press("Enter");
       await example
-        .getByText("AnswerControl", { exact: true })
+        .getByText("Choice", { exact: true })
         .and(example.locator("dt"))
         .waitFor();
       assert(await source.isVisible());
@@ -423,6 +464,7 @@ async function checkMissingScripts(page) {
       await reader.reload();
       await example.locator("fieldset:enabled").waitFor();
       await reply.press("ArrowRight");
+      await reader.keyboard.press("Enter");
       await example.getByText("Maybe 1", { exact: true }).waitFor();
       assert.deepEqual(errors, []);
     }
@@ -436,7 +478,7 @@ async function checkSource(page) {
   await first.locator("summary").press("Enter");
   const copy = button(page, "Copy GameReply.tsx");
   await copy.press("Enter");
-  await page.getByText("Copied.", { exact: true }).waitFor();
+  await page.getByText("Copied", { exact: true }).waitFor();
   const text = await first.locator("code").textContent();
   assert.equal(await page.evaluate(() => window.lastCopy), text);
   await focused(page, copy);
@@ -444,14 +486,18 @@ async function checkSource(page) {
     window.denyCopy = true;
   });
   await copy.press("Enter");
-  await page
-    .getByText("Code selected. Copy it manually.", { exact: true })
-    .waitFor();
+  const refused = page.getByText("Code selected. Copy it yourself.", {
+    exact: true,
+  });
+  await refused.waitFor();
   assert.equal(
     await page.evaluate(() => getSelection().toString().trimEnd()),
     text.trimEnd(),
   );
-  await button(page, "Dismiss").click();
+  // Only a failure waits to be dismissed. This receipt leaves on its own,
+  // once no pointer rests on it.
+  await page.mouse.move(0, 0);
+  await refused.waitFor({ state: "hidden" });
 
   await page.locator("details.kit-source").evaluateAll((list) => {
     for (const item of list) item.open = false;
@@ -481,105 +527,22 @@ async function checkInstall(page, scripts) {
   const copy = button(page, "Copy package.json");
   await copy.press("Enter");
   await copy.press("Enter");
-  await page.getByText("Copied.", { exact: true }).waitFor();
+  await page.getByText("Copied", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.lastCopy), entry);
   await page.evaluate(() => {
     window.refuseCopy();
   });
   assert.equal(await page.evaluate(() => getSelection().toString()), "");
-  assert(await page.getByText("Copied.", { exact: true }).isVisible());
-}
-
-// Several components use this example. Each link should focus its own
-// name and expose only its examples, even in the static article.
-async function checkComponentViews(page, scripts, width) {
-  const title = (name) => page.locator(`.kit-topic h2#${name}:target`);
-  const group = page.getByRole("link", { name: "All in this group" });
-  const examples = page.locator(".kit-example > h3:visible");
-  const travel = page.getByRole("form", { name: "Travel dates" });
-  await page.locator("#Agenda a").press("Enter");
-  await title("Agenda").waitFor();
-  if (scripts) assert(await bookmarkVisible(title("Agenda")));
-  assert.deepEqual(await examples.allTextContents(), [
-    "Practice plan",
-    "Road trip",
-  ]);
-  const agenda = page.getByRole("region", { name: "Ice plan" });
-  const calendar = page.getByRole("grid", { name: "Practice day" });
-  assert((await agenda.boundingBox()).y <= (await calendar.boundingBox()).y);
-  assert.equal(
-    await page.locator("#import-Agenda").textContent(),
-    'import { Agenda } from "@sharpen/ui";',
-  );
-  await checkLayout(page, scripts);
-  if (scripts) {
-    const copy = button(page, "Copy Agenda import");
-    await copy.press("Enter");
-    await page.getByText("Copied.", { exact: true }).waitFor();
-    assert.equal(
-      await page.evaluate(() => window.lastCopy),
-      'import { Agenda } from "@sharpen/ui";',
-    );
-    await focused(page, copy);
-    await button(travel, "Plan travel").press("Enter");
-    await page.getByText("Outbound bus", { exact: true }).waitFor();
-  }
-  if (width === 1440) {
-    const contents = page.locator(".toc");
-    await contents.locator('a[href="#Agenda"][aria-current]').waitFor();
-    await contents.locator('a[href="#Calendar"]').click();
-  } else {
-    await group.press("Enter");
-    await page.locator("#Calendar a").press("Enter");
-  }
-  await title("Calendar").waitFor();
-  if (scripts) assert(await bookmarkVisible(title("Calendar")));
-  if (width === 1440) {
-    for (const rail of await page.locator(".side, .toc").all())
-      assert(
-        await bookmarkVisible(rail),
-        "A short preview put the navigation under the header",
-      );
-  }
-  assert.deepEqual(await examples.allTextContents(), ["Practice plan"]);
-  assert(await calendar.isVisible());
-  assert(!(await travel.isVisible()));
-  await page.locator(".kit-example:visible .kit-source summary").press("Enter");
-  await page.locator("#code-practice-day").waitFor();
-  if (scripts) {
-    await button(page, "Copy PracticeDay.tsx").press("Enter");
-    await page.waitForFunction(
-      () =>
-        window.lastCopy ===
-        document.getElementById("code-practice-day").textContent,
-    );
-  }
-  await page.goBack();
-  if (width !== 1440) await page.goBack();
-  await title("Agenda").waitFor();
-  if (scripts)
-    assert(await page.getByText("Outbound bus", { exact: true }).isVisible());
-  await group.click();
-  assert.deepEqual(await examples.allTextContents(), [
-    "Practice plan",
-    "Road trip",
-    "Pacific ice time",
-    "Shift clock",
-  ]);
-  // A bookmarked type remains reachable inside its source disclosure.
-  await page.goto("about:blank");
-  await page.goto(url(`${articlePath("dates")}#AgendaEntry`).href);
-  await page.locator(".kit-source[open] dt#AgendaEntry:target").waitFor();
+  assert(await page.getByText("Copied", { exact: true }).isVisible());
 }
 
 async function checkDirectory(page) {
   const directory = page.getByRole("navigation", { name: "Components" });
-  const input = directory.getByRole("searchbox", { name: "Find a component" });
+  const search = page.locator(".kit-find");
+  const input = search.getByRole("searchbox", { name: "Search components" });
   const links = directory.locator("li a:visible");
   const expectedComponents = articles.flatMap(({ examples }) =>
-    examples.flatMap(({ api }) =>
-      Object.keys(api).filter((name) => /^[A-Z]/.test(name)),
-    ),
+    examples.flatMap(({ api }) => Object.keys(api).filter(listed)),
   );
   assert.deepEqual(
     (await links.allTextContents()).sort(),
@@ -588,40 +551,36 @@ async function checkDirectory(page) {
   const total = expectedComponents.length;
   for (const [term, expected] of [
     ["drawer", ["Sheet"]],
-    ["o-t-p", ["CodeInput"]],
     ["shot   clock", ["SegmentScore", "SegmentTime"]],
-    ["tree table", ["TreeGrid"]],
-    ["speed dial", ["FloatingActions"]],
     ["file picker", ["FileInput"]],
     ["bar chart", ["Chart"]],
-    ["Team colors", ["ThemePicker"]],
-    ["LayerProps", []],
-    ["useChangeMotion", []],
+    ["LocalDateTime", []],
+    ["useReducedMotion", ["useReducedMotion"]],
     ["TeamColor.tsx", []],
   ]) {
     await input.fill(term);
     assert.deepEqual(await links.allTextContents(), expected, term);
   }
   await input.fill("Game reply");
-  assert((await links.allTextContents()).includes("AnswerControl"));
+  assert((await links.allTextContents()).includes("Choice"));
   await input.fill("shot clock");
   await input.press("Enter");
   await focused(page, input);
   await input.fill("jeRsey  disc");
   assert.deepEqual(await links.allTextContents(), ["JerseyDisc"]);
-  assert.equal(await directory.locator("output").textContent(), "1 component");
+  assert.equal(await search.locator("output").textContent(), "1 component");
   await input.press("Escape");
   await focused(page, input);
   assert.equal(await links.count(), total);
   await input.fill("no such component");
   assert.equal(await links.count(), 0);
-  await button(directory, "Clear").click();
+  await button(search, "Clear search").click();
   await focused(page, input);
   await input.fill("hockey");
   assert((await links.allTextContents()).includes("AnswerControl"));
-  const jump = page.locator(".guide-heading .jump:visible");
+  const jump = page.locator(".foot-bar button:last-child:visible");
   if (await jump.count()) await jump.click();
-  await page.locator('.toc a[href="#inputs"]').click();
+  await page.locator('.toc a[href="#inputs"]:visible').click();
   await page.locator("#inputs:target").waitFor();
   assert.equal(await input.inputValue(), "");
   assert.equal(await links.count(), total);
@@ -643,14 +602,16 @@ async function followOldBookmark(page, source, destination) {
 }
 
 async function checkSourceLinks(page, scripts) {
-  const first = page.locator("details.kit-source").first();
-  await first.locator("summary").click();
-  await first.getByRole("link", { name: "main.tsx" }).click();
+  const jobs = page.locator("details.kit-source", {
+    has: page.locator("#source-game-jobs"),
+  });
+  await jobs.locator("summary").click();
+  await jobs.getByRole("link", { name: "main.tsx" }).click();
   await page.waitForURL(url(`${resources.guide}#source-setup`).href);
   await page.locator("#source-setup").waitFor();
-  await page.getByRole("link", { name: "GameReply.tsx", exact: true }).click();
-  await page.waitForURL(url(`${articlePath("hockey")}#source-game-reply`).href);
-  await page.locator("#source-game-reply").waitFor();
+  await page.getByRole("link", { name: "GameJobs.tsx", exact: true }).click();
+  await page.waitForURL(url(`${articlePath("stage")}#source-game-jobs`).href);
+  await page.locator("#source-game-jobs").waitFor();
   const source = `${guide.href}#SelectField`;
   const destination = url(`${articlePath("inputs")}#SelectField`).href;
   if (scripts) await followOldBookmark(page, source, destination);
@@ -660,131 +621,6 @@ async function checkSourceLinks(page, scripts) {
     await page.waitForURL(destination);
   }
   await page.locator("#SelectField:target").waitFor();
-}
-
-function bookmarkVisible(heading) {
-  return heading.evaluate(async (node) => {
-    await document.fonts.ready;
-    await new Promise((done) =>
-      requestAnimationFrame(() => requestAnimationFrame(done)),
-    );
-    const edge = document.querySelector(".top").getBoundingClientRect().bottom;
-    const { top } = node.getBoundingClientRect();
-    return top >= edge && top < innerHeight;
-  });
-}
-
-// A shorter article can clamp the scroll position to its new maximum
-// and put an API bookmark behind the header. The reader hasn't scrolled.
-async function checkApiBookmark(page, width) {
-  const anchor = width === 820 ? "useEnvironment" : "useContainerQuery";
-  await page.goto(url(`${articlePath("utilities")}#${anchor}`).href);
-  const target = page.locator(`#${anchor}:target`);
-  const checklist = page.locator("#bag-check + fieldset:enabled");
-  await checklist.waitFor();
-  assert(await bookmarkVisible(target), `${anchor} hidden on load`);
-  await checklist.evaluate((node) => {
-    document.documentElement.style.overflowAnchor = "none";
-    node.hidden = true;
-  });
-  assert(await bookmarkVisible(target), `${anchor} hidden after resize`);
-  assert.equal(
-    await page.locator(".toc a[aria-current]").getAttribute("href"),
-    "#ClientOnly",
-  );
-
-  // A scrollbar or assistive technology can also move to the end without
-  // a wheel, key or touch event. A later resize must leave the reader there.
-  await checklist.evaluate((node) => {
-    node.hidden = false;
-  });
-  assert(await bookmarkVisible(target), anchor);
-  const atEnd = await checklist.evaluate(async (node) => {
-    const root = document.documentElement;
-    const settle = () =>
-      new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done)),
-      );
-    scrollTo({ top: root.scrollHeight, behavior: "instant" });
-    await settle();
-    node.hidden = true;
-    await settle();
-    return Math.abs(root.scrollHeight - innerHeight - scrollY) <= 1;
-  });
-  assert(atEnd, "The bookmark moved a reader away from the end");
-}
-
-// Let the reader reach the static article before React can measure its grids.
-async function checkBookmark(page) {
-  const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
-  const heading = page.locator("#sharpen-queue");
-  const grid = page.locator("#bench-picks + fieldset");
-  for (const arrival of ["native", "late", "partial"]) {
-    const held = Promise.withResolvers();
-    await page.route(bundle, async (route) => {
-      await held.promise;
-      await route.fallback();
-    });
-    try {
-      // A cold link mustn't restore the previous reader's scroll position.
-      if (arrival === "partial") await page.goto("about:blank");
-      if (arrival === "late") await page.reload({ waitUntil: "commit" });
-      else
-        await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
-          waitUntil: "commit",
-        });
-      await heading.evaluate((node, arrival) => {
-        document.documentElement.style.overflowAnchor = "none";
-        node.scrollIntoView();
-        // WebKit can fire pageshow with the heading outside the viewport
-        // or already visible, a line short of its final fragment alignment.
-        if (arrival !== "native")
-          addEventListener(
-            "pageshow",
-            () => {
-              const top = arrival === "late" ? innerHeight : -22;
-              scrollBy({ top, behavior: "instant" });
-            },
-            { once: true },
-          );
-      }, arrival);
-    } finally {
-      held.resolve();
-    }
-    await page.waitForLoadState("load");
-    await page.unroute(bundle);
-    await page.locator("#ui-examples fieldset:enabled").first().waitFor();
-    if (arrival !== "native")
-      await heading.evaluate((node) =>
-        node.scrollIntoView({ behavior: "instant" }),
-      );
-    assert(
-      await bookmarkVisible(heading),
-      "The grid above the bookmark changed height",
-    );
-    // A second reflow can arrive independently of hydration, as with web fonts.
-    await grid.evaluate((node, adjust) => {
-      node.hidden = true;
-      // WebKit can also adjust the scroll partway as the grid shrinks.
-      if (adjust) scrollBy({ top: -39, behavior: "instant" });
-    }, arrival === "late");
-    assert(
-      await bookmarkVisible(heading),
-      "The bookmark moved behind the header",
-    );
-    if (arrival === "native") await page.keyboard.press("Home");
-    // A reader can scroll up in the same frame as an article reflow.
-    const destination = arrival === "partial" ? 200 : 0;
-    await grid.evaluate((node, top) => {
-      scrollTo({ top, behavior: "instant" });
-      node.hidden = false;
-    }, destination);
-    assert(
-      !(await bookmarkVisible(heading)),
-      "Resizing pulled the reader back to the bookmark",
-    );
-    assert.equal(await page.evaluate(() => Math.round(scrollY)), destination);
-  }
 }
 
 const browser = await engine.launch();
@@ -830,18 +666,6 @@ try {
         },
       });
     });
-    if (
-      scripts &&
-      width === 390 &&
-      selected.some(({ key }) => key === "structure")
-    )
-      await checkBookmark(page);
-    if (
-      scripts &&
-      (width === 820 || width === 1440) &&
-      selected.some(({ key }) => key === "utilities")
-    )
-      await checkApiBookmark(page, width);
     for (const article of selected) {
       const { key } = article;
       const response = await page.goto(url(articlePath(key)).href);
@@ -854,6 +678,7 @@ try {
         else
           await page.locator("#ui-examples fieldset:enabled").first().waitFor();
       }
+      await checkStyles(page, response);
       await checkLayout(page, scripts);
       if (key === "setup") {
         await page
@@ -862,10 +687,7 @@ try {
         await page.locator("#ComponentProvider:target").waitFor();
         await checkLayout(page, scripts);
         if (scripts)
-          await checkReply(
-            page.locator('fieldset[aria-labelledby="starter"]'),
-            3,
-          );
+          await checkJobs(page.locator('fieldset[aria-labelledby="starter"]'));
       }
       await checkFields(page);
       if (key === "setup") await page.locator(".kit-topic > a").click();
@@ -873,15 +695,16 @@ try {
         await checkMissingScripts(page);
       if (key !== "setup") {
         const names = article.examples.flatMap(({ api }) =>
-          Object.keys(api).filter((name) => /^[A-Z]/.test(name)),
+          Object.keys(api).filter(listed),
         );
         assert.deepEqual(
           await page.locator(".kit-names h2 a").allTextContents(),
           names,
         );
+        // A page with one component has no contents list.
         assert.deepEqual(
           await page.locator(".toc li a").allTextContents(),
-          names,
+          names.length > 1 ? names : [],
         );
       }
       if (width === 1440) await checkHeaderClearance(page);
@@ -924,21 +747,13 @@ try {
         for (const item of list) item.open = true;
       });
       await checkLayout(page, scripts);
-      if (key === "hockey") {
-        await page
-          .locator("details.kit-source")
-          .first()
-          .evaluate((item) => {
-            item.open = false;
-          });
-        await checkSourceLinks(page, scripts);
-      }
-      if (key === "dates") {
+      if (key === "stage") {
         await page.locator("details.kit-source").evaluateAll((list) => {
           for (const item of list) item.open = false;
         });
-        await checkComponentViews(page, scripts, width);
+        await checkSourceLinks(page, scripts);
       }
+      if (scripts && key === "overlays") await checkHeldFocus(page);
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);
     }
     if (
@@ -950,7 +765,7 @@ try {
       await page.locator("#ui-examples fieldset:enabled").first().waitFor();
       await button(page, "Update game").waitFor();
       await page
-        .locator('.toc a[href="#Menubar"][aria-current]')
+        .locator('.toc a[href="#Portal"][aria-current]')
         .waitFor({ state: "attached" });
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
@@ -962,10 +777,10 @@ try {
       await page.locator("#source-game-reply:target").waitFor();
       await followOldBookmark(
         page,
-        `${guide.href}#LayerProps`,
-        url(`${articlePath("navigation")}#LayerProps`).href,
+        `${guide.href}#LocalDateTime`,
+        url(`${articlePath("dates")}#LocalDateTime`).href,
       );
-      await page.locator(".kit-source[open] dt#LayerProps:target").waitFor();
+      await page.locator(".kit-source[open] dt#LocalDateTime:target").waitFor();
       await page.goto(`${guide.href}#constructor`);
       await button(page, "Copy package.json").waitFor();
       assert.equal(page.url(), `${guide.href}#constructor`);
@@ -985,7 +800,7 @@ try {
       );
       for (const [key, id, component] of [
         ["inputs", "forms", "SelectField"],
-        ["display", "motion", "Person"],
+        ["display", "sharpen-queue", "Timeline"],
       ]) {
         await page.goto(url(`${articlePath(key)}#${id}`).href);
         await page.locator(`#${id}:target`).waitFor();

@@ -1,0 +1,105 @@
+@layer parts {
+  .ui-ruler {
+    container-type: inline-size;
+    display: block;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .ui-ruler__strip {
+    display: flex;
+    block-size: max(58px, 3.625rem);
+    margin-block-start: calc(100cqi * var(--tan, 0));
+    padding-inline: 24px;
+    background: var(--ground);
+    color: var(--snow);
+    cursor: ew-resize;
+    touch-action: pan-y;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .ui-ruler__track {
+    position: relative;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .ui-ruler__track > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.25;
+  }
+  .ui-ruler__track path {
+    vector-effect: non-scaling-stroke;
+  }
+  .ui-ruler__long {
+    stroke: var(--snow);
+    stroke-width: 1.75;
+  }
+  .ui-ruler__flag {
+    inline-size: 44px;
+    block-size: 100%;
+  }
+  .ui-ruler__flag::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: calc(50% - 1.5px);
+    inline-size: 3px;
+    background: var(--accent);
+  }
+  .ui-ruler__flag b {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    min-inline-size: 44px;
+    padding: 5px 13px 5px 8px;
+    background: var(--accent);
+    color: var(--on-accent, var(--primary-ink));
+    font: 850 1.125rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 7px * var(--lip, 1)) 100%,
+      0 100%
+    );
+  }
+  .ui-ruler__flag b[data-end] {
+    left: auto;
+    right: 50%;
+    padding: 5px 8px 5px 13px;
+    text-align: end;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, calc(7px * var(--lip, 1)) 100%);
+  }
+  .ui-ruler__flag:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .ui-ruler[data-disabled] {
+    opacity: 0.5;
+  }
+  .ui-ruler[data-disabled] .ui-ruler__strip {
+    cursor: not-allowed;
+  }
+  @media (forced-colors: active) {
+    .ui-ruler__strip {
+      border: 1px solid CanvasText;
+    }
+    .ui-ruler__track > svg,
+    .ui-ruler__long {
+      stroke: CanvasText;
+    }
+    .ui-ruler__flag::before {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+    .ui-ruler__flag b {
+      border: 1px solid CanvasText;
+    }
+  }
+}

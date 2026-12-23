@@ -1,31 +1,76 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouterState, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Disc3, Goal, House, Settings } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import {
+  Link,
+  Outlet,
+  useRouter,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  Ban,
+  BookOpen,
+  CalendarDays,
+  Goal,
+  IceSkate,
+  MapPin,
+  Package,
+  Settings,
+} from "lucide-react";
+import {
+  type ComponentProps,
+  createContext,
+  lazy,
+  type ReactElement,
+  Suspense,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
+import { POSITION_NAMES } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
+import { levelOf } from "../../../src/shell/level";
+import { Crest, clubCrest } from "../../brand";
+import { profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
-import { ProductIcon } from "../../product-icon";
+import { useFill } from "../../offline/fill";
+import { accessRefused } from "../../query-client";
+import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
+import { serverNowMs } from "../../server-clock";
+import { useBlockedCount } from "../../shell/account/block";
+import { PlayerAccount } from "../../shell/account/stride";
+import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
+import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import type { TeamPicker } from "../account-center";
-import { HoneNav } from "../hone/mark";
-import { HoneMenu } from "../hone/menu";
+import { installed } from "../device/bridge";
+import { usePhone } from "../device/phone-state";
+import { AppFrame, OldPage, PageTells, usePageFacts } from "../frame";
 import { HoneStyles } from "../hone/styles";
+import type { GameBack } from "../shell";
+import { playerPlan } from "./ahead";
+import { AnswersContext, useAnswers } from "./answers";
+import { HeldAnswers } from "./answers-held";
 import {
-  AppHeader,
-  AppNav,
-  AppPage,
-  AppShell,
-  type GameBack,
-  type HeaderTeam,
-  HeaderTeamLabel,
-} from "../shell";
-import { meQuery, type PlayerMe, type Read } from "./api";
+  homeQuery,
+  meQuery,
+  type PlayerMe,
+  type Read,
+  savedHeaderQuery,
+} from "./api";
+import { headerOf } from "./header";
+import { strideJobs } from "./jobs";
+import { useJobsRead, useKept } from "./next/data";
+import { strideFacts } from "./notices";
+import { StrideNotices, useNoticeCount } from "./notices-sheet";
+import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
-import { PlayerAccount, usePreferredTeam } from "./quick-settings";
-import { profileTeams } from "./shared";
+import { usePreferredTeam } from "./preferred-team";
+import { figureOf, inGoal, lineOf } from "./season-log";
+import { opponentTeam, relativeDay } from "./shared";
+
+const TripPage = lazy(() => import("../device/trip"));
 
 // The header and the player’s spot belong to the same registration. A row
 // mounting after a failed read must not start that read again.
@@ -33,40 +78,11 @@ const PlayerIdentity = createContext<{
   data: Read<PlayerMe> | undefined;
   isLoading: boolean;
   preferredTeamId?: string;
-}>({ data: undefined, isLoading: false });
+  /** Why the person could not be read, and reading them again. */
+  failed?: Error;
+  retry(): void;
+}>({ data: undefined, isLoading: false, retry: () => undefined });
 export const usePlayerIdentity = () => useContext(PlayerIdentity);
-
-const TABS = [
-  { to: playerPaths.home, label: "Home", icon: House },
-  { to: playerPaths.schedule, label: "Calendar", icon: CalendarDays },
-  { to: playerPaths.games, label: "Games", icon: Goal },
-  { to: playerPaths.hone, label: "Hone", icon: HoneNav },
-  { to: playerPaths.sharpening, label: "Sharpening", icon: Disc3 },
-  { to: playerPaths.settings, label: "Settings", icon: Settings },
-] as const;
-
-type Team = HeaderTeam & { id?: string };
-
-// Keep the header slot while registration determines both the club and the Rally shortcut.
-function PlayerTeam({
-  selected,
-  me,
-  loading,
-}: {
-  selected?: Team;
-  me?: PlayerMe;
-  loading: boolean;
-}) {
-  const { server } = useWorkspace();
-  if (loading) return null;
-  const teams = me ? profileTeams(me) : [];
-  const team =
-    teams.find((entry) => entry.id === selected?.id) ??
-    selected ??
-    (teams.length === 1 ? teams[0] : undefined) ??
-    (server && { name: server.name, logo: server.icon });
-  return team ? <HeaderTeamLabel team={team} /> : null;
-}
 
 function registrationPlan(me?: PlayerMe) {
   if (!me) return { steps: [] };
@@ -99,32 +115,22 @@ function registrationPlan(me?: PlayerMe) {
   };
 }
 
-export function PlayerApp({
-  title,
-  back,
-  children,
-  team: selected,
-  teamPicker,
-  themeTeamId,
-  teamLoading,
-  fullBleed,
-  actions,
-  customHeading,
-}: {
-  title: string;
-  back?: GameBack;
-  children: ReactNode;
-  team?: Team;
-  teamPicker?: TeamPicker;
-  themeTeamId?: string | null;
-  teamLoading?: boolean;
-  fullBleed?: boolean;
-  actions?: ReactNode;
-  customHeading?: boolean;
-}) {
+/** Everything of Stride stands in this one frame, which stays from page to page. */
+export function StrideFrame() {
   const scope = useWorkspace();
-  const { guild } = scope;
+  const { guild, server } = scope;
+  const router = useRouter();
   const teamOn = moduleOn(scope, "team");
+  const profile = useQuery({ ...profileQuery(guild), enabled: false }).data;
+  const timeZone = profile?.timeZone;
+  useFill((get) =>
+    playerPlan(
+      guild,
+      scope,
+      serverNowMs(scope.serverClock) / 1000,
+      timeZone,
+    )(get),
+  );
   const identity = useQuery({
     ...meQuery(guild),
     enabled: teamOn,
@@ -134,11 +140,40 @@ export function PlayerApp({
     teamOn && identity.isSuccess && identity.data.guildId === guild
       ? identity.data
       : undefined;
+  const answers = useAnswers(
+    guild,
+    profile?.profile.discord_id,
+    // The token of the person whose answers these are, from the same read.
+    profile?.csrf || undefined,
+  );
+  // A later read that failed leaves the header and the account what they knew.
+  const known =
+    me ??
+    (teamOn &&
+    identity.data?.guildId === guild &&
+    !accessRefused(identity.error)
+      ? identity.data
+      : undefined);
+  const saved = useQuery({ ...savedHeaderQuery(guild), enabled: teamOn });
+  const header = useMemo(
+    () =>
+      known
+        ? headerOf(known)
+        : teamOn && !accessRefused(identity.error)
+          ? (saved.data ?? undefined)
+          : undefined,
+    [known, teamOn, identity.error, saved.data],
+  );
   const current = useSearch({ strict: false });
-  const search = scopedSearch(current, guild);
+  // The trip has a page of its own under the address that phones and tests know.
+  const phone = usePhone();
+  const onTrip = /^trips(\.|$)/.test(current.preference ?? "");
   const page = useRouterState({
-    select: ({ matches }) => matches.at(-1)?.routeId,
+    select: ({ matches }) =>
+      matches.at(-1)?.fullPath.replace(/\/$/, "") as string | undefined,
   });
+  const { facts, tell } = usePageFacts();
+  const { team: selected, teamPicker, themeTeamId, teamLoading } = facts;
   useTourPlan("strideJoin", registrationPlan(me));
   useTourPlan(
     "strideMessages",
@@ -158,23 +193,13 @@ export function PlayerApp({
           }
         : { steps: [] },
   );
-  const selectedPage = page === playerPaths.rules ? back?.to : page;
-  const currentTab =
-    selectedPage === playerPaths.game
-      ? (page === playerPaths.rules ? back?.search : current)?.origin ===
-        "schedule"
-        ? playerPaths.schedule
-        : playerPaths.games
-      : selectedPage === playerPaths.person
-        ? playerPaths.profile
-        : selectedPage;
   const onHone = page === playerPaths.hone;
-  const contextual = me?.teams.find(
+  const contextual = header?.teams.find(
     (t) =>
       t.id ===
       (themeTeamId ?? selected?.id ?? (onHone ? current.team : undefined)),
   );
-  const preference = usePreferredTeam(me);
+  const preference = usePreferredTeam(header);
   const preferred =
     !onHone && !teamPicker && page !== playerPaths.game
       ? preference.preferred
@@ -182,131 +207,259 @@ export function PlayerApp({
   const honeTeam =
     contextual ??
     preferred ??
-    (!onHone && me?.teams.length === 1 ? me.teams[0] : undefined);
-  const memberships = me ? profileTeams(me) : [];
+    (!onHone && header?.teams.length === 1 ? header.teams[0] : undefined);
+  const memberships = header?.memberships ?? [];
   const number =
     memberships.find((team) => team.id === honeTeam?.id)?.numeral ||
-    (me?.numeral &&
-    !memberships.some((team) => team.numeral && team.numeral !== me.numeral)
-      ? me.numeral
+    (header?.numeral &&
+    !memberships.some((team) => team.numeral && team.numeral !== header.numeral)
+      ? header.numeral
       : undefined);
-  const tabs = TABS.filter(({ to }) =>
-    to === playerPaths.games || to === playerPaths.hone
-      ? teamOn
-      : to === playerPaths.sharpening
-        ? !teamOn && moduleOn(scope, "sharpening")
-        : true,
+  // Without a choice, training opens for the team that its page would take.
+  const training = honeTeam ?? preference.preferred ?? header?.teams[0];
+  const level = levelOf(training);
+  const shown = selected ?? preferred;
+  // The slot stays empty while registration decides between the team and its club.
+  const named =
+    teamLoading || (identity.isLoading && !header)
+      ? undefined
+      : (memberships.find((entry) => entry.id === shown?.id) ??
+        shown ??
+        (memberships.length === 1 ? memberships[0] : undefined) ??
+        (server && { name: server.name, logo: server.icon }));
+
+  // Discord's own parameters stay with every link inside its window.
+  const kept = JSON.stringify(scopedSearch(current, guild));
+  const link = useMemo(() => {
+    const own = JSON.parse(kept) as Search;
+    return (path: string, values: Search = {}) =>
+      path + router.options.stringifySearch({ ...own, ...values });
+  }, [kept, router]);
+  // The frame itself never asks for a fact.
+  const home = useQuery({ ...homeQuery(guild), enabled: false }).data;
+  const read = teamOn && home?.guildId === guild ? home : undefined;
+  const games = useMemo(() => gamesAhead(read), [read]);
+  // The slats of the bar: how many things wait. Film and drills are no duty.
+  const next = useJobsRead(read, answers.ops);
+  const [held] = useKept();
+  const jobs = useMemo(
+    () => (next.read ? strideJobs(next.read, held, next.now) : undefined),
+    [next.read, held, next.now],
+  );
+  const plans = useMemo(() => read && strideFacts(read, read.now), [read]);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const count = useNoticeCount(guild, read);
+  const place = me?.kind === "goalie" ? "G" : me?.positions[0];
+  const position = place && POSITION_NAMES[place];
+  const crests = useMemo(() => crestsOf(games, opponentTeam), [games]);
+  const sharpening = moduleOn(scope, "sharpening");
+  const ice = moduleOn(scope, "stick-puck");
+  const registered = !!header?.personId;
+  const line = me ? lineOf(me.stats) : null;
+  const figure = me && line && figureOf(line, inGoal(me.kind, line));
+  const season = figure ? `${figure.number} ${figure.of}` : undefined;
+  const rostered = registered && header.teams.length > 0;
+  const blocked = useBlockedCount(guild);
+  const messages = registered && (!me || !!me.prefs);
+  const trainingTeam = training?.id;
+  const entries = useMemo(
+    () =>
+      stridePlaces(
+        {
+          link,
+          games,
+          facts: plans,
+          position,
+          sharpening,
+          ice,
+          number,
+          season,
+          registered,
+          rostered,
+          messages,
+          blocked,
+          trainingTeam,
+          team: teamOn,
+          phone: installed("player"),
+          when: (row) =>
+            relativeDay(row.startsAt, read?.now ?? row.startsAt, row.timeZone),
+        },
+        level,
+      ),
+    [
+      link,
+      games,
+      plans,
+      position,
+      sharpening,
+      ice,
+      number,
+      season,
+      registered,
+      rostered,
+      messages,
+      blocked,
+      trainingTeam,
+      teamOn,
+      read?.now,
+      level,
+    ],
+  );
+  const bar = useMemo(
+    () => strideBar({ link, team: teamOn && (!header || rostered) }, entries),
+    [link, teamOn, header, rostered, entries],
+  );
+  const spot = useMemo(
+    () => ({
+      data: me,
+      isLoading: identity.isLoading,
+      preferredTeamId: preferred?.id,
+      failed: teamOn ? (identity.error ?? undefined) : undefined,
+      retry: () => void identity.refetch(),
+    }),
+    [
+      me,
+      identity.isLoading,
+      preferred?.id,
+      teamOn,
+      identity.error,
+      identity.refetch,
+    ],
   );
   return (
-    <AppShell
+    <AppFrame
       app="player"
-      title={title}
-      label={APP_NAMES.player}
-      header={
-        <AppHeader
-          app="player"
-          themeTeams={
-            teamOn && !teamLoading && identity.isSuccess && me ? me.teams : []
+      level={level}
+      entries={entries}
+      jobs={jobs}
+      bar={bar}
+      teams={crests}
+      viewer={{ name: header?.name, number }}
+      where={
+        named && {
+          name: named.name,
+          // Under a team stands its club, unless both have one name.
+          detail:
+            "id" in named && named.name !== server?.name
+              ? server?.name
+              : undefined,
+          sign: <Crest team={clubCrest(named)} size={28} decorative />,
+        }
+      }
+      tools={
+        teamOn && me?.gameDay && !appWindow()
+          ? [
+              {
+                name: APP_NAMES.gameday,
+                word: APP_NAMES.gameday,
+                sign: <AppMark app="gameday" />,
+                to: link("/apps/gameday"),
+              },
+            ]
+          : undefined
+      }
+      notices={
+        teamOn
+          ? {
+              count,
+              open: noticesOpen,
+              onPress: () => setNoticesOpen(true),
+            }
+          : undefined
+      }
+      themeTeams={!teamOn ? [] : teamLoading ? undefined : header?.teams}
+      themeTeamId={
+        themeTeamId === undefined
+          ? (selected?.id ?? preferred?.id)
+          : themeTeamId
+      }
+      account={
+        <PlayerAccount
+          me={known}
+          header={header}
+          number={number}
+          current={honeTeam}
+          onTeam={preference.select}
+          teamPicker={teamPicker}
+          onHone={onHone}
+          inGame={page === playerPaths.game}
+          registered={header ? registered : undefined}
+          sharpening={sharpening}
+          onRetry={
+            teamOn && identity.isError && !accessRefused(identity.error)
+              ? () => void identity.refetch()
+              : undefined
           }
-          themeTeamId={
-            themeTeamId === undefined
-              ? (selected?.id ?? preferred?.id)
-              : themeTeamId
-          }
-          back={back}
-          nav={
-            <AppNav label={APP_NAMES.player}>
-              {tabs.map(({ to, label, icon: Icon }) =>
-                to === playerPaths.hone && honeTeam?.hone === "plus" ? (
-                  <HoneMenu
-                    key={to}
-                    team={honeTeam.id}
-                    current={currentTab === to}
-                  />
-                ) : (
-                  <Link
-                    key={to}
-                    to={to}
-                    className={to === playerPaths.hone ? "hone-nav" : undefined}
-                    search={
-                      to === playerPaths.hone
-                        ? scopedSearch(current, guild, { team: honeTeam?.id })
-                        : search
-                    }
-                    activeOptions={{ exact: true }}
-                    aria-current={currentTab === to ? "page" : undefined}
-                  >
-                    {to === playerPaths.hone ? (
-                      <HoneNav tier={honeTeam?.hone} />
-                    ) : (
-                      <>
-                        <Icon aria-hidden />
-                        <span>{label}</span>
-                      </>
-                    )}
-                  </Link>
-                ),
-              )}
-            </AppNav>
-          }
-          context={
-            <PlayerTeam
-              selected={selected ?? preferred}
-              me={me}
-              loading={teamLoading || identity.isLoading}
-            />
-          }
-          identity={
-            <PlayerAccount
-              me={me}
-              number={number}
-              current={honeTeam}
-              onTeam={preference.select}
-              teamPicker={teamPicker}
-              onHone={onHone}
-              inGame={page === playerPaths.game}
-            />
-          }
-        >
-          {teamOn && me?.gameDay && !appWindow() && (
-            <Link
-              to="/apps/gameday"
-              search={search}
-              className="button button--quiet icon-button"
-              aria-label={APP_NAMES.gameday}
-              title={APP_NAMES.gameday}
-            >
-              <ProductIcon app={"gameday"} width="23" height="23" alt="" />
-            </Link>
-          )}
-        </AppHeader>
+        />
       }
     >
       <link rel="stylesheet" href={styles} precedence="player" />
-      {teamOn && <HoneStyles open={page === playerPaths.hone} />}
-      <AppPage
-        className={fullBleed ? "player-page" : "player-page app-content"}
-      >
-        {!fullBleed &&
-          !customHeading &&
-          (actions !== undefined ? (
-            <div className="page-heading">
-              <h1>{title}</h1>
-              {actions}
-            </div>
-          ) : (
-            <h1>{title}</h1>
-          ))}
-        <PlayerIdentity.Provider
-          value={{
-            data: me,
-            isLoading: identity.isLoading,
-            preferredTeamId: preferred?.id,
-          }}
-        >
-          {children}
+      {teamOn && <HoneStyles open={onHone} />}
+      {noticesOpen && (
+        <StrideNotices
+          guild={guild}
+          enabled={!me || registered}
+          onClose={() => setNoticesOpen(false)}
+        />
+      )}
+      <PageTells value={tell}>
+        <PlayerIdentity.Provider value={spot}>
+          <AnswersContext.Provider value={answers}>
+            {onTrip && phone ? (
+              <Suspense fallback={<Pending page />}>
+                <TripPage phone={phone} />
+              </Suspense>
+            ) : (
+              <Outlet />
+            )}
+            <HeldAnswers held={answers.held} />
+          </AnswersContext.Provider>
         </PlayerIdentity.Provider>
-      </AppPage>
-    </AppShell>
+      </PageTells>
+    </AppFrame>
+  );
+}
+
+const SIGNS = {
+  calendar: <CalendarDays />,
+  games: <Goal />,
+  skates: <IceSkate />,
+  bag: <Package />,
+  rink: <MapPin />,
+  rules: <BookOpen />,
+  blocked: <Ban />,
+  settings: <Settings />,
+} satisfies Record<string, ReactElement>;
+
+/** A page of Stride from before the redesign. */
+export function PlayerPage({
+  sign,
+  back,
+  className = "",
+  ...page
+}: Omit<ComponentProps<typeof OldPage>, "sign" | "back"> & {
+  sign?: keyof typeof SIGNS;
+  back?: GameBack;
+}) {
+  return (
+    <OldPage
+      {...page}
+      className={`player-page ${className}`}
+      sign={sign && SIGNS[sign]}
+      back={
+        back &&
+        ((icon) => (
+          <Link
+            className="button button--quiet old-page__back"
+            to={back.to}
+            params={back.params}
+            search={back.search}
+            replace={back.replace}
+          >
+            {icon} {back.label ? `Back to ${back.label}` : "Back"}
+          </Link>
+        ))
+      }
+    />
   );
 }

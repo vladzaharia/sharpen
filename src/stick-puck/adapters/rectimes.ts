@@ -14,7 +14,7 @@ import {
   type SessionKind,
   type SourceRequest,
 } from "../types";
-
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type RectimesConfig = {
@@ -100,7 +100,8 @@ export const rectimes: AdapterDescriptor<"rectimes", RectimesConfig> = {
     if (!Array.isArray(bookings)) throw new Error("rectimes: not an array");
     const sessions: Session[] = [];
     for (const b of bookings) {
-      const group = typeof b.groupName === "string" ? b.groupName : "";
+      const group =
+        typeof b.groupName === "string" ? cleanTitle(b.groupName) : "";
       if (b.hiddenFromPublic === true) continue;
       for (const kind of kinds) {
         const rink = rinks.find(

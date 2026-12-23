@@ -60,6 +60,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run check:static
+      # Here and not only in mobile.yml, whose paths miss most of the files this reads.
+      - name: Check how CI installs tools and verifies dependencies
+        run: python3 -m unittest discover -s scripts/mobile -p 'test_supply_chain.py'
 
   build:
     needs: changes
@@ -220,12 +223,15 @@ jobs:
             profile,
             gameday-1,
             gameday-2,
+            gameday-3,
             hone,
             identity,
             guides,
             components,
+            parts,
             players-1,
             players-2,
+            settings,
             rest,
           ]
     env:
@@ -258,6 +264,7 @@ jobs:
             export SHARPEN_BROWSER=firefox SHARPEN_SCREENSHOTS="$SHARPEN_SCREENSHOTS/firefox"
             node scripts/sharpen-ui-browser-check.mjs
             node scripts/tours-browser-check.mjs filters
+            node scripts/motion-parts-check.mjs
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

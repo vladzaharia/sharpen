@@ -20,10 +20,11 @@ import {
   componentLinks,
   resources,
 } from "../../../packages/ui/llms.mjs";
+import { bundledStyles, foundation } from "../../../scripts/ui-styles.ts";
 import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
 import { articles, groups, hasRootBookmark, names } from "./catalog.ts";
-import { topics } from "./components.ts";
+import { listed, topics } from "./components.ts";
 import { directoryTerms, searchTerms } from "./search-terms.ts";
 import { buildStarter } from "./starter.mjs";
 
@@ -109,10 +110,10 @@ function publishAsset(directory, contents, extension) {
   return `/assets/${name}`;
 }
 
-function publish(directory, script) {
+function publish(directory, contents, extension = "js") {
   return {
-    src: publishAsset(directory, script, "js"),
-    integrity: `sha384-${createHash("sha384").update(script).digest("base64")}`,
+    src: publishAsset(directory, contents, extension),
+    integrity: `sha384-${createHash("sha384").update(contents).digest("base64")}`,
   };
 }
 
@@ -137,7 +138,7 @@ function prepareAssets() {
     const html = read(manifest);
     for (const file of readdirSync(assets)) {
       if (
-        !/^sharpen-ui-[0-9a-f]{8}\.(js|tgz|zip)$/.test(file) ||
+        !/^sharpen-ui-[0-9a-f]{8}\.(js|css|tgz|zip)$/.test(file) ||
         html.includes(file)
       )
         continue;
@@ -197,33 +198,15 @@ async function client(options, ui, key) {
     alias: { ...options.alias, "@sharpen/ui": ui.directory },
     metafile: true,
   });
-  // Follow the packed barrels into the actual browser bundle. A group can
-  // appear on another page, for example a table in a hockey example.
-  const { inputs, outputs } = browser.metafile;
-  const [{ inputs: included }] = Object.values(outputs);
-  // Buttons, forms, layout, dialogs and receipts also power the Guide itself.
-  // Their rules live in styles.css. Following them into their whole public
-  // groups would pull unrelated sliders, tours and lists onto every page.
-  const foundation =
-    /\/@sharpen\/ui\/dist\/(buttons|forms|layers|feedback|flow|layout|motion|palette)\.js$/;
-  const usesGroupStyles = (file) =>
-    included[file]?.bytesInOutput && !foundation.test(file);
-  const used = new Set([key]);
-  for (const [file, entry] of Object.entries(inputs)) {
-    const match = /\/@sharpen\/ui\/dist\/([a-z-]+)\.js$/.exec(file);
-    if (!match || !groups.some((group) => group.key === match[1])) continue;
-    if (
-      usesGroupStyles(file) ||
-      entry.imports.some(({ path }) => usesGroupStyles(path))
-    )
-      used.add(match[1]);
-  }
-  return { code: browser.outputFiles[0].contents, styles: ui.stylesFor(used) };
+  return {
+    code: browser.outputFiles[0].contents,
+    components: bundledStyles(browser.metafile),
+  };
 }
 
 // A simple table is introduced in a hockey example but listed with other tables.
-// Group the runtime components by their packed module. Props, types, hooks
-// and utility functions stay in the full reference and in old bookmarks.
+// Group components and hooks by their packed module. Props, types and utility
+// functions stay in the full reference and in old bookmarks.
 async function directoryLinks(ui) {
   const documented = new Map(
     articles.flatMap(({ key, examples }) =>
@@ -235,7 +218,7 @@ async function directoryLinks(ui) {
   const links = {};
   for (const { key } of groups) {
     const module = await import(
-      pathToFileURL(join(ui.directory, "dist", `${key}.js`))
+      pathToFileURL(join(ui.directory, "dist/groups", `${key}.js`))
     );
     const entries = Object.keys(module).sort((a, b) =>
       a.localeCompare(b, "en"),
@@ -244,7 +227,7 @@ async function directoryLinks(ui) {
       const path = documented.get(name);
       assert(path, `Missing or repeated API entry: ${name}`);
       documented.delete(name);
-      return /^[A-Z]/.test(name) ? [{ name, path }] : [];
+      return listed(name) ? [{ name, path }] : [];
     });
   }
   assert.equal(documented.size, 0, "Every public value belongs to a module");
@@ -283,7 +266,7 @@ function movedBookmarks() {
   })()`;
 }
 
-export async function buildDevelopment(ui) {
+export async function buildDevelopment(ui, finishStyles) {
   const directory = mkdtempSync(join(dirname(ui.archive), ".examples-"));
   try {
     assert.deepEqual(
@@ -315,8 +298,6 @@ export async function buildDevelopment(ui) {
 
     const options = {
       absWorkingDir: here,
-      // Use the public files with normal caching and range requests here.
-      alias: { "@sharpen/ui/example-media": join(here, "example-media.ts") },
       bundle: true,
       target: "es2022",
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
@@ -361,6 +342,16 @@ export async function buildDevelopment(ui) {
     const index = read(join(ui.directory, "llms.txt"));
     const links = await directoryLinks(ui);
     const css = read(join(here, "guide.css"));
+    // One cached sheet for every article, in the order of the installed file.
+    // The header of every Guide page is written in its template.
+    const styles = finishStyles(
+      ui.stylesFor([
+        ...foundation,
+        "frame",
+        ...scripts.flatMap(({ components }) => components),
+      ]),
+    );
+    const sheet = publish(directory, Buffer.from(styles), "css");
     return {
       archive: download(directory, resources.archive, {
         name: basename(ui.archive),
@@ -420,7 +411,7 @@ export async function buildDevelopment(ui) {
             code.replace(/\{{2,}/g, (run) => "&#123;".repeat(run.length)),
           ),
           css: css + shared.join(""),
-          styles: scripts[i].styles,
+          sheet,
           scripts: [runtime, publish(directory, scripts[i].code)],
           markdown: resources.examples,
         };

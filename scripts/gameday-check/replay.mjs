@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { openTeams } from "../account-controls.mjs";
+import { pickTeam } from "../account-controls.mjs";
 
 const teams = [
   { id: "t1", name: "Blue Team", logo: null },
@@ -120,8 +120,7 @@ async function subs(h, size) {
   });
   const sub = (name) => page.locator(".gd-sub-name", { hasText: name });
   const switchTo = async (name, player) => {
-    await openTeams(page);
-    await page.getByRole("radio", { name }).click();
+    await pickTeam(page, name);
     await sub(player).waitFor();
   };
   const remove = async (name) => {
@@ -175,7 +174,7 @@ async function subs(h, size) {
   await sub("Remy").waitFor();
 
   // A manager with no roster person has a Discord account. Old anonymous changes
-  // and another account's changes must not be sent or projected into that list.
+  // and another account's changes are neither sent nor projected into that list.
   server.viewer.personId = null;
   const prefix = `sharpen-queue:gameday-subs:${h.guildId}:`;
   const change = {
@@ -201,9 +200,11 @@ async function subs(h, size) {
   await reopen(t, `${h.url("/team/subs")}&team=t2`);
   await page.getByText(/earlier changes/i).waitFor();
   await sub("Remy").waitFor();
+  // Other people’s changes are never sent. A read leaves them on the device:
+  // only the confirmed profile removes them, and this page confirms nobody.
   assert.deepEqual(
-    (await stored(page, others.length)).map((row) => row.opId),
-    others.map((row) => row.opId),
+    (await stored(page, 3)).map((row) => row.opId).sort(),
+    others.map((row) => row.opId).sort(),
   );
   assert.deepEqual(posts.slice(3), [{ ...change, requestId: mine.opId }]);
   await h.shot(t, "replay-unclaimed-subs");
@@ -309,12 +310,11 @@ async function suspensions(h, size) {
   await ask.getByRole("button", { name: "Cancel" }).click();
   await stored(page, 2, 1);
   await page.goto(`${h.url("/g1")}&tab=roll`);
-  await page.getByRole("button", { name: "Review" }).click();
-  await page.getByText("Sam marked late").waitFor();
-  await page.getByText("You marked excused").waitFor();
+  await page.getByText(/Sam: \S+ is late\./).waitFor();
+  await page.getByRole("button", { name: "Keep late" }).waitFor();
   await h.shot(t, "replay-review");
   const replaced = await t.written(() =>
-    page.getByRole("button", { name: "Replace" }).click(),
+    page.getByRole("button", { name: "Use excused" }).click(),
   );
   assert.equal(replaced.status, "excused");
   assert.equal(replaced.expectedVersion, 4);

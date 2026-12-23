@@ -1,0 +1,31 @@
+@layer parts {
+  .ui-fill {
+    flex: 1 1 0;
+    min-block-size: 0;
+    container: ui-fill / size;
+  }
+  .ui-fill[data-small] {
+    container-name: ui-fill-small;
+  }
+  .ui-fill__drawing {
+    /* The calm volume shows no picture. */
+    inline-size: calc(min(100cqw, 100cqh * var(--ratio)) * var(--lip));
+    max-block-size: 100cqh;
+    overflow: clip;
+  }
+  .ui-fill__drawing > :is(svg, img, canvas, video) {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+  @container ui-fill (max-height: 195px) {
+    .ui-fill__drawing {
+      display: none;
+    }
+  }
+  @container ui-fill-small (max-height: 109px) {
+    .ui-fill__drawing {
+      display: none;
+    }
+  }
+}
