@@ -171,13 +171,14 @@ const motionPreviews = new Map([
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
-function localLinks(page: Response, origin: string) {
+/** `keep` names one path whose links stay on this host. */
+function localLinks(page: Response, origin: string, keep = "") {
   if (hostMode(new URL(origin).hostname) !== "single")
     page = new HTMLRewriter()
       .on('a[href^="/"], link[rel="alternate"][href^="/docs/"]', {
         element(link) {
           const path = link.getAttribute("href");
-          if (path && !path.startsWith("//"))
+          if (path && path !== keep && !path.startsWith("//"))
             link.setAttribute("href", publicUrl(path, origin));
         },
       })
@@ -192,6 +193,7 @@ function supportPage(
   html: string,
   origin: string,
   status = 200,
+  keep = "",
 ) {
   const attr = (value: string) =>
     value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
@@ -206,6 +208,7 @@ function supportPage(
     false,
     "",
     status,
+    keep,
   );
 }
 
@@ -217,6 +220,7 @@ function hashedPage(
   preview = false,
   extra = "",
   status = 200,
+  keep = "",
 ) {
   let page = new Response(html, {
     status,
@@ -226,7 +230,7 @@ function hashedPage(
       "Content-Security-Policy": hashedPolicy(hashes, origin, extra),
     },
   });
-  page = localLinks(page, origin);
+  page = localLinks(page, origin, keep);
   ownPolicy.add(page);
   return page;
 }
@@ -766,7 +770,15 @@ async function route(
       });
     }
     if (url.pathname === "/emojis")
-      return supportPage(env, "emojis", emojiPage, url.origin);
+      return supportPage(
+        env,
+        "emojis",
+        emojiPage,
+        url.origin,
+        200,
+        // Inside Discord, Front Office opens in the frame.
+        url.searchParams.has("frame_id") ? "/dashboard" : "",
+      );
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
@@ -830,8 +842,8 @@ async function route(
     });
   const configured = Boolean(
     env.DISCORD_APPLICATION_ID &&
-      env.DISCORD_PUBLIC_KEY &&
-      env.DISCORD_BOT_TOKEN,
+    env.DISCORD_PUBLIC_KEY &&
+    env.DISCORD_BOT_TOKEN,
   );
   if (url.pathname === "/health" && request.method === "GET") {
     if (configured)
