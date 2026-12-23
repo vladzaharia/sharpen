@@ -307,7 +307,12 @@ export function Calendar({
           )}
         </div>
         {!open && (
-          <Touches of="calendar" title="Calendar" paint="black">
+          <Touches
+            of="calendar"
+            title="Calendar"
+            paint="black"
+            waiting={pending && !visible.length}
+          >
             <CalendarPane
               range={range}
               byDay={byDay}
