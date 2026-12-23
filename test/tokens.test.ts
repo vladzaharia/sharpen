@@ -105,3 +105,8 @@ describe("the volume of a page", () => {
 it("keeps the light a palette gives an edge", () => {
   expect(palette("#15366b")["--primary-edge"]).toBe("#5496ff");
 });
+
+it("remakes what is made of the page's tones where the page stays black", () => {
+  const night = styles.match(/\n {2}\[data-night\] \{[^}]*\}/)?.[0];
+  expect(night).toContain("--block: var(--ground);");
+});

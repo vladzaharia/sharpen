@@ -355,7 +355,8 @@ export function Everything({
       const slash = key === "/" && !metaKey && !ctrlKey && !typing(target);
       const letter =
         key.toLowerCase() === "k" && (metaKey || ctrlKey) && !altKey;
-      if (!slash && !letter) return;
+      // With one place there is nothing to open or find.
+      if ((!slash && !letter) || entries.length < 2) return;
       event.preventDefault();
       if (open) return field.current?.focus();
       byKey.current = true;
@@ -363,7 +364,7 @@ export function Everything({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, show, close]);
+  }, [open, show, close, entries.length]);
 
   // Said once the typing rests, so that a reader hears one number and not five.
   const [said, setSaid] = useState("");
@@ -487,32 +488,35 @@ export function Everything({
       {view === "pane" && (
         <>
           {head}
-          <a
-            className="shell-everything__next"
-            href={router.buildLocation(placeAt(router, bar.next)).publicHref}
-            aria-current={
-              !here &&
-              pathname.replace(/\/$/, "") ===
-                bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
-                ? "page"
-                : undefined
-            }
-            onClick={(event) => {
-              if (
-                event.button ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
-              event.preventDefault();
-              router.navigate(placeAt(router, bar.next));
-            }}
-          >
-            <span>Next</span>
-            {count}
-          </a>
+          {/* In Front Office the front page is one of the entries. */}
+          {app !== "dashboard" && (
+            <a
+              className="shell-everything__next"
+              href={router.buildLocation(placeAt(router, bar.next)).publicHref}
+              aria-current={
+                !here &&
+                pathname.replace(/\/$/, "") ===
+                  bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
+                  ? "page"
+                  : undefined
+              }
+              onClick={(event) => {
+                if (
+                  event.button ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                router.navigate(placeAt(router, bar.next));
+              }}
+            >
+              <span>Next</span>
+              {count}
+            </a>
+          )}
         </>
       )}
       <Find

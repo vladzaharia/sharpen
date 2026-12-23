@@ -1,0 +1,143 @@
+@layer screens {
+  /* The pane: reading. */
+  .office-rule-editor__read {
+    display: grid;
+    gap: 14px;
+    max-inline-size: 70ch;
+  }
+  .office-rule-editor__read .rule-entry {
+    display: grid;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+  }
+  .office-rule-editor__read .rule-entry p {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.5;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .office-rule-editor__read .rule-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .office-rule-editor__read .rule-source:empty {
+    display: none;
+  }
+  .office-rule-editor__read .rule-entry p.rule-source {
+    font-size: var(--t-small);
+  }
+  .office-rule-editor__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 48px;
+    padding: 8px 0;
+    border: 0;
+    border-block-start: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .office-rule-editor__row:hover b {
+    text-decoration: underline;
+  }
+  .office-rule-editor__row b {
+    font-weight: 600;
+  }
+  .office-rule-editor__row small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-rule-editor__row svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .office-rule-editor__edit {
+    inline-size: 100%;
+  }
+
+  /* The pane: editing. */
+  .office-rule-editor__form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .office-rule-editor__counted {
+    position: relative;
+  }
+  .office-rule-editor__count {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-variant-numeric: tabular-nums;
+  }
+  .office-rule-editor__count[data-over] {
+    color: var(--danger);
+  }
+  .office-rule-editor__form textarea {
+    field-sizing: content;
+    min-block-size: 9.5rem;
+    max-block-size: 60vh;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .office-rule-editor__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6rem;
+    align-items: start;
+    gap: 10px;
+  }
+  .office-rule-editor__was {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    padding: 12px 14px;
+    border-inline-start: 3px solid var(--line-strong);
+    background: var(--raised);
+    overflow-wrap: anywhere;
+  }
+  .office-rule-editor__was > * {
+    margin: 0;
+  }
+  .office-rule-editor__was p {
+    line-height: 1.45;
+    white-space: pre-line;
+  }
+  .office-rule-editor__foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+    inline-size: 100%;
+  }
+  .office-rule-editor__foot > button {
+    flex: 1 1 8rem;
+  }
+  .office-rule-editor__trouble {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding-block-start: 10px;
+    border-block-start: 2px solid var(--danger);
+  }
+  .office-rule-editor__trouble > svg {
+    flex: none;
+    color: var(--danger);
+  }
+}
