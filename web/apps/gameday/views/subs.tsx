@@ -71,8 +71,14 @@ export default function Subs({ team, guild }: ViewProps) {
   const online = useOnline();
   const close = useToNext(team.id);
   // What the list knows of a person today is known for the game that comes next.
-  const { game } = useSubGame(guild, team.id);
-  const read = useSubsRead(guild, team.id, game?.id ?? null);
+  const { game, home } = useSubGame(guild, team.id);
+  // Read once, for that game: without one known yet, the list waits for it.
+  const read = useSubsRead(
+    guild,
+    team.id,
+    game?.id ?? null,
+    game !== undefined || !!home.error,
+  );
   const { subs: queue } = useRallyQueues();
   const [moved, setMoved] = useState<string | null>(null);
   const selected = usePageDetail("player");
