@@ -183,13 +183,15 @@ export async function run(h, size) {
     await button(page, "Stop following").waitFor();
     plan.roll.active = true;
     await h.step(t, "roll").click();
+    // Below the desktop width the trip's button stands beside roll call, behind Details.
+    if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Stop following").click();
     await follow.waitFor();
     assert.equal(await button(page, "Follow roll call").count(), 0);
     await h.shot(t, "mobile-roll");
     // Outside the viewport check, a crowded toolbar can still push the last
     // filter out of its own group and under the adjacent search control.
-    const filters = page.locator(".gd-roll-filters .segmented");
+    const filters = page.getByRole("group", { name: "Show", exact: true });
     assert.ok(
       await filters.evaluate(
         (group) => group.scrollWidth <= group.clientWidth + 1,
@@ -341,8 +343,15 @@ export async function run(h, size) {
       // A newer publication cannot print a stale cached bench sheet.
       plan.published -= 1000;
       await page.goto(`${h.url("/g1")}&tab=roll`);
+      await button(page, "Details").click();
       await follow.waitFor();
-      await h.step(t, "lineup").click();
+      await page.keyboard.press("Escape");
+      await follow.waitFor({ state: "detached" });
+      // Within the app, so the cached game is still the one on screen.
+      await page
+        .getByRole("navigation", { name: "Places" })
+        .getByRole("link", { name: "Lineup", exact: true })
+        .click();
       await h
         .step(t, "lineup")
         .and(page.locator("[aria-current=step]"))
@@ -423,6 +432,8 @@ export async function run(h, size) {
     for (const name of ["roll", "bench", "published", "room", "jersey"])
       delete plan[name];
     await page.goto(`${h.url("/g1")}&tab=after`);
+    // With no list beside it, wrap-up keeps the pane behind Details at every width.
+    await button(page, "Details").click();
     await follow.click();
     await button(page, "Stop following").waitFor();
     await h.shot(t, "mobile-wrap-up");
@@ -464,6 +475,8 @@ export async function run(h, size) {
       await button(legacy.page, "Bench sheet").waitFor();
       assert.equal(await button(legacy.page, "Follow trip").count(), 0);
       await h.step(legacy, "roll").click();
+      // This client is the phone only: the pane is behind Details.
+      await button(legacy.page, "Details").click();
       await button(legacy.page, "Follow roll call").click();
       await button(legacy.page, "Stop following").click();
       const game = legacy.server.games[0];
@@ -487,7 +500,7 @@ export async function run(h, size) {
         .waitFor();
       assert.equal(await button(web.page, "Bench sheet").count(), 0);
       await h.step(web, "roll").click();
-      await web.page.locator(".gd-roll-tools").waitFor();
+      await web.page.getByRole("group", { name: "Roll call" }).waitFor();
       assert.equal(await button(web.page, "Follow roll call").count(), 0);
       assert.equal(await button(web.page, "Follow trip").count(), 0);
       assert.equal(await button(web.page, "Follow team").count(), 0);

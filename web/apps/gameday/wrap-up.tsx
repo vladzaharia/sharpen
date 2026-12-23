@@ -31,6 +31,7 @@ import type { Paint } from "../../../packages/ui/src/paint";
 import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
 import { resultAction, UNOFFICIAL } from "../../../src/copy";
+import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { Button, ConfirmDialog } from "../../ui";
@@ -646,6 +647,7 @@ export function WrapUp(props: ScreenProps) {
             onFind={() => setFind(true)}
             onDone={() => go("roll")}
           />
+          <DetailsPlace />
         </>
       ) : (
         <>

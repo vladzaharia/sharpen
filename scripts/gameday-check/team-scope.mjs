@@ -84,8 +84,20 @@ export async function run(h, size) {
     await switchTo(page, "Blue Team");
     await page.getByText("vs Wolves").first().waitFor();
     await page.goto(url("/g2"));
-    await page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
-    await backControl(page).click();
+    // The bar names the team, the page names the other side.
+    await page.getByRole("heading", { name: /vs Hawks/ }).waitFor();
+    await page
+      .getByText("Red Team", { exact: true })
+      .filter({ visible: true })
+      .first()
+      .waitFor();
+    // Beside the standing menu there is no Back: its way home is "Next".
+    await (size[0] === "phone"
+      ? backControl(page)
+      : page
+          .getByRole("navigation", { name: "Places" })
+          .getByRole("link", { name: "Next", exact: true })
+    ).click();
     await page.waitForURL(home("t2"));
     await page.getByText("vs Hawks").first().waitFor();
     await page.reload();
