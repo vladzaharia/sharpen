@@ -37,6 +37,7 @@ import {
 } from "../../../../src/team/coaching/replay-puck";
 import { Task } from "../../../shell/side";
 import { replayClock, stamp } from "./clock";
+import { Ends } from "./ends";
 import type { Log } from "./game-log";
 import { MotionChart } from "./motion-chart";
 import {
@@ -287,19 +288,6 @@ function Ground({
           )}
           {paths && <PuckDots paths={paths} now={now} />}
         </g>
-        {line &&
-          side &&
-          [0, 2].map((end) => (
-            <text
-              key={end}
-              className="hone-rink__end"
-              textAnchor="middle"
-              x={tall ? 42.5 : end ? 178 : 22}
-              y={tall ? (end ? 193 : 11) : 10}
-            >
-              {endNames(side)[end]}
-            </text>
-          ))}
       </svg>
     </button>
   );
@@ -454,13 +442,13 @@ function RoutePanel({
   const route = useMemo(
     () => ({
       ...routeData(points, scope, log, shirt),
-      names: endNames(side),
+      names: endNames(),
     }),
-    [points, scope, log, shirt, side],
+    [points, scope, log, shirt],
   );
   const { dots, rows, held, touches, mappedUs, heldUs, decisions } = route;
   const line = mode === "line";
-  const zoneLabels = endNames(side);
+  const zoneLabels = endNames();
   const micros = Math.round(now * 1e6);
   const current = positionAt(rows, now);
   const puck = !line && only && held.length > 0;
@@ -606,29 +594,8 @@ function RoutePanel({
         seek={seek}
         pick={pick}
         now={now}
-        side={side}
       />
-      {ask && (
-        <fieldset className="hone-rink__ask">
-          <legend>Which end is ours?</legend>
-          {(["left", "right"] as const).map((answer) => (
-            <button
-              key={answer}
-              type="button"
-              className="button"
-              onClick={() => ask(answer)}
-            >
-              {answer === "left"
-                ? tall
-                  ? "Top"
-                  : "Left"
-                : tall
-                  ? "Bottom"
-                  : "Right"}
-            </button>
-          ))}
-        </fieldset>
-      )}
+      <Ends side={side} tall={tall} ask={ask} />
       {!line && (
         <div
           className="hone-rink__zones"

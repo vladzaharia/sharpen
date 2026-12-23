@@ -9,10 +9,8 @@ const spot = (number: number, color: number) =>
   [0, 100, 100, 20, 40, 0, 0, 2, color, 0, 0, 0, 0, 0, number] as ReplaySpot;
 
 describe("what the replay says", () => {
-  it("names the ends by whose they are", () => {
-    expect(endNames("left")).toEqual(["Our end", "Middle", "Their end"]);
-    expect(endNames("right")).toEqual(["Their end", "Middle", "Our end"]);
-    expect(endNames().join()).not.toMatch(/left|right/i);
+  it("never names a third after a team, since ends change by period", () => {
+    expect(endNames()).toEqual(["End", "Middle", "Far end"]);
   });
 
   it("rings one player, or none when two could be meant", () => {

@@ -638,7 +638,7 @@ export function Room({
             mode={way}
             side={film.sides?.[desk.id]}
             ask={
-              film.save && !film.sides?.[desk.id] && session
+              film.save && session
                 ? (side) => film.save?.(desk.id, side)
                 : undefined
             }

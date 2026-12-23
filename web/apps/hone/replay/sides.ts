@@ -9,9 +9,8 @@ export const FilmSides = createContext<{
   save?: (game: string, side: FilmSide) => void;
 }>({});
 
-/** What each third of the drawn rink is called, left to right. */
-export function endNames(side?: FilmSide): [string, string, string] {
-  if (side === "left") return ["Our end", "Middle", "Their end"];
-  if (side === "right") return ["Their end", "Middle", "Our end"];
+/** What each third of the drawn rink is called, left to right. Whose end is
+ * whose changes by period, so a third is never named after a team. */
+export function endNames(): [string, string, string] {
   return ["End", "Middle", "Far end"];
 }

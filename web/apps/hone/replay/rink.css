@@ -192,13 +192,9 @@
     stroke: var(--film-ink);
     stroke-width: 0.6;
   }
-  .hone-rink__end {
-    fill: var(--film-ink);
-    font-size: 6px;
+  .hone-rink__ends {
+    margin: 8px 0 0;
     font-weight: 700;
-    paint-order: stroke;
-    stroke: var(--film);
-    stroke-width: 2px;
   }
   .hone-rink__ask {
     display: flex;
