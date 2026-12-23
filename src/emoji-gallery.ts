@@ -14,11 +14,14 @@ export type GalleryEmoji = {
   animated: boolean;
   url: string;
 };
+/** Emojis of messages that only some people get stay out of the public gallery. */
+const UNLISTED = /^sharpen_hone_plus(?![a-z])/;
 const files = new Map(
-  Object.entries(images).map(([path, data]) => [
-    path.slice(path.lastIndexOf("/") + 1),
-    data,
-  ]),
+  Object.entries(images)
+    .map(
+      ([path, data]) => [path.slice(path.lastIndexOf("/") + 1), data] as const,
+    )
+    .filter(([name]) => !UNLISTED.test(name)),
 );
 const builtins: GalleryEmoji[] = Array.from(files.keys(), (file) => ({
   name: file.replace(/\.(png|gif)$/, ""),
@@ -58,7 +61,8 @@ async function applicationEmojis(env: Env): Promise<RemoteEmoji[]> {
         (item) =>
           /^\d{17,20}$/.test(item.id) &&
           /^[a-zA-Z0-9_]{2,32}$/.test(item.name) &&
-          !TEAM_LOGO.test(item.name),
+          !TEAM_LOGO.test(item.name) &&
+          !UNLISTED.test(item.name),
       );
       remote = {
         applicationId: env.DISCORD_APPLICATION_ID,
