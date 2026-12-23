@@ -1,0 +1,438 @@
+/* The rulebook, for reading: one search over the front, the lists and the rule.
+ * The frame around it is the season's (web/apps/player/season.css). */
+@layer screens {
+  .rally-page.rally-field:has(.rally-book, .rally-roster) {
+    padding-block-start: 0;
+  }
+  .rally-page.rally-field > .gd-home:has(> .rally-book, > .rally-roster) {
+    display: contents;
+  }
+  .rally-book.stride-season {
+    margin-block-start: 0;
+    background: var(--black);
+  }
+
+  /* ---------- the search over every view ---------- */
+  .rally-book__find {
+    position: relative;
+    display: block;
+  }
+  .rally-book__find > input {
+    inline-size: 100%;
+    block-size: 48px;
+    margin: 0;
+    padding: 0 48px;
+    border: 0;
+    border-radius: 6px;
+    background: #000;
+    color: #f3f7f8;
+    font: 600 1rem / 1 var(--body);
+    appearance: none;
+  }
+  .rally-book__find > input:disabled {
+    opacity: 0.6;
+  }
+  .rally-book__over[data-paint="black"] .rally-book__find > input {
+    background: var(--raised);
+    color: var(--snow);
+  }
+  .rally-book__find > input::placeholder {
+    color: #c3ced4;
+    opacity: 1;
+  }
+  .rally-book__over[data-paint="black"] .rally-book__find > input::placeholder {
+    color: var(--muted);
+  }
+  .rally-book__find > input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .rally-book__find > svg {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 14px;
+    inset-inline-start: 14px;
+    inline-size: 20px;
+    block-size: 20px;
+    color: #f3f7f8;
+    pointer-events: none;
+  }
+  .rally-book__find > button {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 2px;
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: #f3f7f8;
+    cursor: pointer;
+  }
+  .rally-book__over[data-paint="black"] .rally-book__find > :is(svg, button) {
+    color: var(--snow);
+  }
+
+  /* ---------- the front ---------- */
+  .rally-book[data-view="book"] .stride-season__hero {
+    min-block-size: min(62dvh, 560px);
+  }
+  .rally-book__ice {
+    position: relative;
+    display: block;
+    flex: 1 1 auto;
+    inline-size: 100%;
+    min-block-size: clamp(140px, 26dvh, 460px);
+    background: #eaf2f6;
+    overflow: clip;
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .rally-book__ice::before {
+    content: "";
+    position: absolute;
+    inset-block-end: -14%;
+    inset-inline-start: 50%;
+    inline-size: 118%;
+    aspect-ratio: 3.1;
+    border: 7px solid #e8a0a8;
+    border-radius: 50%;
+    translate: -50% 0;
+  }
+  .rally-book__ice::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 34%;
+    inset-inline: -5%;
+    block-size: 15px;
+    background: #8fb1de;
+    transform: skewY(var(--cut));
+  }
+  .rally-book__name {
+    padding: 20px var(--pad-r) calc(var(--rise) + 14px) var(--pad);
+  }
+
+  /* ---------- lists ---------- */
+  .rally-book[data-view="list"] .stride-season__hero {
+    min-block-size: 0;
+    padding: calc(var(--bar) + var(--rise) * 0.6 + 8px) var(--pad-r)
+      calc(var(--rise) + 10px) var(--pad);
+  }
+  .rally-book__under {
+    margin-block-start: -14px;
+    padding: 0 var(--pad-r) 32px var(--pad);
+  }
+  /* A search has no paint of its own: its rules start under the row. */
+  .rally-book > .stride-season__over + .rally-book__under {
+    padding-block-start: calc(var(--head) + var(--safe-top) + 106px);
+  }
+  .rally-book__found {
+    display: grid;
+    gap: 28px;
+  }
+  .rally-book :is(.rally-book__rows, .rally-book__near),
+  .rally-book__near {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-book__rows > li + li,
+  .rally-book__near > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .rally-book__rows a {
+    display: block;
+    padding-block: 10px;
+    color: var(--snow);
+    text-decoration: none;
+  }
+  .rally-book__rows b {
+    display: block;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-wrap: pretty;
+  }
+  .rally-book__rows small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin-block-start: 2px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  .rally-book__rows small > i {
+    color: var(--snow);
+    font-style: normal;
+    font-weight: 700;
+  }
+  .rally-book__rows mark {
+    background: none;
+    color: var(--accent-text, var(--accent));
+    font-weight: 700;
+  }
+  .rally-book__near a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-block-size: 48px;
+    padding-block: 6px;
+    color: var(--snow);
+    text-decoration: none;
+  }
+  .rally-book__near b {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .rally-book__near small {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .rally-book__near [aria-current] b,
+  .rally-book__topics .list-row:has([aria-current]) .list-row__name {
+    color: var(--accent-text, var(--accent));
+  }
+  .rally-book__topics .list-row:has(:disabled) {
+    opacity: 0.42;
+  }
+  @media (hover: hover) {
+    :is(.rally-book__rows, .rally-book__near) a:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  .rally-book__all {
+    inline-size: 100%;
+    min-block-size: 48px;
+    margin-block-start: 16px;
+  }
+  .rally-field:has(.rally-book) .old-page__back {
+    display: none;
+  }
+  .rally-book__topics .list-row__chevron {
+    display: none;
+  }
+  .rally-book__head {
+    margin: 0 0 6px;
+    font: 850 1.5rem / 1.1 var(--heading);
+    font-stretch: 75%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .rally-book__topics + * {
+    margin-block-start: 28px;
+  }
+
+  /* ---------- one rule ---------- */
+  .rally-book[data-view="rule"] .stride-season__hero {
+    min-block-size: min(68dvh, 760px);
+  }
+  .rally-book__rule {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: calc(var(--rise) + 2px) var(--pad-r) calc(var(--rise) + 14px)
+      var(--pad);
+  }
+  .rally-book__rule > [tabindex="-1"]:focus {
+    outline: none;
+  }
+  .rally-book__text {
+    max-inline-size: 34em;
+    margin: 20px 0 0;
+    font: 550 1.25rem / 1.42 var(--body);
+    text-wrap: pretty;
+  }
+  .rally-book__decides {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 4px;
+    font-weight: 750;
+  }
+  .rally-book__decides > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .rally-book__other {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-block-size: 48px;
+    margin-block-start: 14px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    background: #000;
+    color: #ffbd60;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 80%;
+    text-decoration: none;
+  }
+  .rally-book__other > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .rally-book__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin-block-start: auto;
+    padding-block-start: 6px;
+    border-block-start: 2px solid
+      color-mix(in srgb, var(--ink) 26%, transparent);
+  }
+  .rally-book__foot::before {
+    content: "";
+    flex-basis: 100%;
+    block-size: 0;
+  }
+  .rally-book__rule > :nth-last-child(2) {
+    margin-block-end: 18px;
+  }
+  .rally-book__foot > p {
+    flex: 1 1 11rem;
+    margin: 0;
+    font: 600 0.875rem / 1.35 var(--body);
+  }
+  .rally-book__foot > div {
+    display: flex;
+    gap: 8px;
+    margin-inline-end: -8px;
+  }
+  .rally-book__foot :is(a, button) {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 4px;
+    min-inline-size: 76px;
+    min-block-size: 52px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: 700 0.875rem / 1.1 var(--body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .rally-book__foot svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  @media (hover: hover) {
+    .rally-book :is(.rally-book__foot a, .rally-book__foot button):hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  /* ---------- nothing to read ---------- */
+  .rally-book[data-view="none"] .stride-season__hero {
+    clip-path: none;
+  }
+  .rally-book[data-view="none"] .rally-book__ice {
+    margin-block-start: 12px;
+  }
+  .rally-book[data-view="none"] .rally-book__ice {
+    background: color-mix(in srgb, var(--ink) 12%, var(--block));
+  }
+  .rally-book[data-view="none"] .rally-book__ice::before {
+    border-color: color-mix(in srgb, var(--ink) 26%, var(--block));
+  }
+  .rally-book[data-view="none"] .rally-book__ice::after {
+    background: color-mix(in srgb, var(--ink) 34%, var(--block));
+  }
+  .rally-book__nothing {
+    display: grid;
+    justify-items: start;
+    gap: 18px;
+    margin-block-start: calc(var(--rise) * -1);
+    padding: calc(var(--rise) + 12px) var(--pad-r) 24px var(--pad);
+    background: #000;
+    color: #f3f7f8;
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .rally-book__nothing[data-plain] {
+    margin: 0;
+    padding: 24px 0;
+    background: none;
+    color: inherit;
+    clip-path: none;
+  }
+  .rally-book__nothing > .ui-poster {
+    inline-size: 100%;
+  }
+  .rally-book__nothing > p {
+    margin: 0;
+    font: 600 1.125rem / 1.4 var(--body);
+  }
+  .rally-book__nothing > .button {
+    inline-size: 100%;
+    background: var(--accent);
+    color: #000;
+  }
+
+  /* ---------- from one view to the next ---------- */
+  @keyframes rally-book-in {
+    from {
+      opacity: 0;
+      translate: 24px 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rally-book__rule,
+    .rally-book[data-view="list"] .stride-season__hero > .ui-poster {
+      animation: rally-book-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .rally-book__find {
+      max-inline-size: 567px;
+    }
+    .rally-book__text {
+      font-size: 1.5rem;
+    }
+    .rally-book__nothing > .button {
+      max-inline-size: 340px;
+    }
+  }
+  @media (min-width: 1100px) {
+    .rally-book:is([data-view="book"], [data-view="rule"])
+      .stride-season__hero {
+      min-block-size: 100dvh;
+    }
+    .rally-book__name {
+      padding-block-end: 40px;
+    }
+    .rally-book[data-view="list"] .stride-season__hero {
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    }
+    .rally-book__topics .list-rows .list-row {
+      min-block-size: 44px;
+    }
+    .rally-book[data-view="none"] .rally-book__ice {
+      min-block-size: 180px;
+    }
+    .rally-book > .stride-season__over + .rally-book__under {
+      padding-block-start: 140px;
+    }
+    .rally-book__near a {
+      min-block-size: 44px;
+    }
+  }
+}

@@ -247,7 +247,7 @@ function EditPhone({
       setError(
         failure instanceof ApiError && failure.status > 0
           ? failure.message
-          : "You are offline.",
+          : "No signal.",
       );
       setBusy(false);
     }
