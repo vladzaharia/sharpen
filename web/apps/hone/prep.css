@@ -1214,6 +1214,9 @@
         "whom whom" auto "call play" 1fr "lines play" auto "jobs jobs" auto
         / minmax(0, 1.4fr) minmax(0, 1fr);
     }
+    .hone-prep__call > p {
+      font-size: 2.5rem;
+    }
     .hone-prep__plates {
       grid-template-columns: none;
       grid-auto-flow: column;
