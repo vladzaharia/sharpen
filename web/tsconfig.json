@@ -43,6 +43,7 @@
     "../test/hone-guide-link.test.tsx",
     "../test/team-game-hero.test.tsx",
     "../test/game-form.test.tsx",
+    "../test/season-dates.test.ts",
     "../test/team-game-roster.test.tsx",
     "../test/jersey-number.test.ts",
     "../test/gameday-alerts.test.ts",
