@@ -14,6 +14,7 @@ import { useFilm } from "./film";
 import { FilmStyles } from "./film/styles";
 import { latestClips, type Shown } from "./hub/clips";
 import { FilmPlace } from "./hub/doors";
+import { MoreDrills } from "./hub/drill";
 import css from "./hub/home.css?url";
 import { Library } from "./hub/library";
 import { type Room, ToolsBeside, ToolsFoot } from "./hub/tools";
@@ -75,6 +76,7 @@ export function Hub(props: HomeProps) {
     turn,
     onTurn: () => setTurn((n) => n + 1),
     library: () => setRoom("drills"),
+    beside: wide,
   };
   const blocks = honeJobs({
     plus,
@@ -117,6 +119,10 @@ export function Hub(props: HomeProps) {
   const tools = { data, staff, go: props.go, plus, open: setRoom };
   const beside = wide && <ToolsBeside {...tools} drills={blocks.length > 0} />;
 
+  const more = wide && (
+    <MoreDrills selection={selection} turn={turn} go={props.go} across={1} />
+  );
+
   return (
     <div
       ref={root}
@@ -149,10 +155,11 @@ export function Hub(props: HomeProps) {
           head={wide ? head : undefined}
           shown={shown}
           show={setShown}
+          more={more}
           tools={beside}
         />
       ) : (
-        <HoneTouches {...props} tools={beside} />
+        <HoneTouches {...props} more={more} tools={beside} />
       )}
       {room === "drills" && (
         <Library {...props} onClose={() => setRoom(undefined)} />

@@ -72,7 +72,7 @@ export const drawn = {
       );
   },
   // Name the two teams everywhere, and give a scrimmage a 4–2 game.
-  dress(data, saves = false) {
+  dress(data, saves = false, alone = false) {
     const walk = (value) => {
       if (!value || typeof value !== "object") return;
       if (typeof value.opponent === "string") {
@@ -105,6 +105,16 @@ export const drawn = {
             },
             matched: saves || (k + i) % 2 > 0,
           });
+    // A first review: one clip, from before the ice was read.
+    if (alone) {
+      const [first] = data.evidence.personal;
+      const [game] = first.games;
+      const [clip] = game.clips;
+      delete clip.print;
+      data.evidence.personal = [
+        { ...first, games: [{ ...game, clips: [clip] }] },
+      ];
+    }
     if (saves)
       data.evidence.personal = data.evidence.personal.filter(
         ({ key }) => key !== "hold",

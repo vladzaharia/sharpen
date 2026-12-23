@@ -168,6 +168,24 @@
   .hone-home__side .hone-drills .hone-drills__still > svg {
     block-size: 124%;
   }
+  /* The drills down the pane fill what a home without film leaves: two, or
+     three in a tall window, each with its play whole. */
+  .hone-home__side .hone-home__row {
+    margin-block: 6px 0;
+  }
+  .hone-home__side .hone-home__row .hone-drills {
+    --frame: clamp(112px, (100dvh - 404px) / 2, 280px);
+  }
+  @media (max-height: 999px) {
+    .hone-home__side .hone-home__row li:nth-child(n + 3) {
+      display: none;
+    }
+  }
+  @media (min-height: 1000px) {
+    .hone-home__side .hone-home__row .hone-drills {
+      --frame: clamp(112px, (100dvh - 470px) / 3, 280px);
+    }
+  }
   .hone-home__side .hone-still {
     inline-size: 112px;
   }

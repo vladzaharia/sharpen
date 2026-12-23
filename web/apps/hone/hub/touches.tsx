@@ -28,12 +28,15 @@ export function FilmTouches({
   data,
   go,
   jump,
+  more,
   tools,
   film,
   head,
   shown,
   show,
 }: HomeProps & {
+  /** Drills, where the game has no other clip to go on to. */
+  more: ReactNode;
   tools: ReactNode;
   film: Clips;
   /** Where its film stands, when there is room for the ice beside it. */
@@ -104,6 +107,7 @@ export function FilmTouches({
             </RowList>
           </section>
         )}
+        {others.length === 0 && more}
         {jump && current && (
           <Button
             wide
@@ -139,8 +143,9 @@ export function HoneTouches({
   data,
   staff,
   go,
+  more,
   tools,
-}: HomeProps & { tools: ReactNode }) {
+}: HomeProps & { more: ReactNode; tools: ReactNode }) {
   const { plan, log } = data.practice;
   const parts = plan ? planParts(plan.drills) : [];
   return (
@@ -170,6 +175,7 @@ export function HoneTouches({
           <SquarePen aria-hidden />{" "}
           {parts.length ? "Open plan" : "Build a plan"}
         </Button>
+        {more}
         {!staff && log.length > 0 && (
           <RowList label="Training log" cells={{ last: true }}>
             {log.slice(0, 3).map((entry) => (
