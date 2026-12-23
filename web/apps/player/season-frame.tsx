@@ -1,3 +1,4 @@
+import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
@@ -81,8 +82,16 @@ export function SeasonFrame({
   useTop(paint ?? null);
   const field = paint ? paintProps(paint) : undefined;
   const open = useOpenView(picked);
+  // While the season is read, the header cannot say yet which team it is.
+  const reading = useIsFetching() > 0;
   return (
-    <PlayerPage title={title} kind="bare" paint={paint} {...page}>
+    <PlayerPage
+      title={title}
+      kind="bare"
+      paint={paint}
+      {...page}
+      teamLoading={page.teamLoading || (waits && reading)}
+    >
       <Styles href={styles} />
       <div
         className="stride-season"

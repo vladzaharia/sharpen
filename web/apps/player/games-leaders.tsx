@@ -165,7 +165,7 @@ export function Leaders({
   return (
     <>
       <Styles href={styles} />
-      {(!data || top) && (
+      {top && (
         <div className="stride-leaders__top" {...paintProps("snow")}>
           <Slab
             className="stride-leaders__by"
@@ -177,10 +177,9 @@ export function Leaders({
           />
           <div
             className="stride-leaders__art"
-            data-loading={!data || undefined}
             data-tie={tie && Math.min(tied.length, 3)}
           >
-            {top && stat && (
+            {stat && (
               <>
                 <p key={by} className="stride-leaders__figure">
                   {tie ? (
