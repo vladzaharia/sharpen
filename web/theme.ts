@@ -4,6 +4,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { toast } from "../packages/ui/src/toast";
 import {
   type IconPack,
   iconPacks,
@@ -13,14 +14,18 @@ import {
 import { APP_MARK_ACCENTS, interfaceMarkPath } from "../src/core/app-names";
 import {
   availableEditions,
+  EDITIONS,
   nextUnlock,
   prideStripe,
 } from "../src/core/editions";
+import { chosen, holidayOn, marked, today, worn } from "../src/core/holidays";
 import { entryApp } from "../src/core/sweater";
 import {
+  holidayCookie,
   isTheme,
   type Preference,
   type Product,
+  readHolidayMark,
   readTheme,
   startingTeam,
   type TeamPalette,
@@ -34,7 +39,9 @@ import { volumeOf } from "../src/shell/volume";
 import { installed, send } from "./apps/device/bridge";
 
 type Choices = Record<Preference, Theme> & { pack: IconPack };
-type Draft = Partial<Choices>;
+/** The two cookies as they were, so that Undo can put them back. */
+type Standing = { theme: Theme; mark: string | null };
+type Draft = Partial<Choices> & { standing?: Standing };
 
 // The theme travels between product hosts. An installed app's launcher
 // choices belong to that product on that device.
@@ -47,14 +54,77 @@ function currentTheme(): Theme {
     return "app";
   }
 }
-function saveTheme(choice: Theme) {
-  temporaryTheme = undefined;
+function writeCookie(cookie: string) {
   try {
     // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
-    document.cookie = themeCookie(choice, new URL(location.href));
-    if (currentTheme() === choice) return;
+    document.cookie = cookie;
   } catch {}
-  temporaryTheme = choice;
+}
+function saveTheme(choice: Theme) {
+  temporaryTheme = undefined;
+  writeCookie(themeCookie(choice, new URL(location.href)));
+  if (currentTheme() !== choice) temporaryTheme = choice;
+}
+
+let temporaryMark: string | undefined;
+function currentMark() {
+  if (temporaryMark) return temporaryMark;
+  try {
+    return readHolidayMark(document.cookie);
+  } catch {
+    return null;
+  }
+}
+function saveMark(mark: string) {
+  temporaryMark = undefined;
+  writeCookie(holidayCookie(mark, new URL(location.href)));
+  if (currentMark() !== mark) temporaryMark = mark;
+}
+
+// The day this visit is dressed for. It is read at the start, which needs no
+// signal, and moves only when the app comes back to find another holiday.
+let day: ReturnType<typeof today> | undefined;
+const deviceDay = () =>
+  today(Intl.DateTimeFormat().resolvedOptions().timeZone, Date.now());
+const visitDay = () => {
+  day ??= deviceDay();
+  return day;
+};
+function wake() {
+  const now = deviceDay();
+  if (holidayOn(now)) day = now;
+}
+function dressed() {
+  return worn({
+    choice: currentTheme(),
+    mark: currentMark(),
+    date: visitDay(),
+  });
+}
+
+/** Sent to every place that shows the look when the holiday is turned off. */
+const CHANGED = "sharpen:theme";
+
+/** The first line of a holiday, four words at most. */
+export function announceHoliday() {
+  // After the commit's effects: the toast's viewport listens from one of them.
+  queueMicrotask(tellHoliday);
+}
+function tellHoliday() {
+  const { holiday, tell } = dressed();
+  if (!holiday || !tell) return;
+  const date = visitDay();
+  saveMark(marked(currentMark(), date, "seen"));
+  toast(
+    holiday.id === "pride" ? "Pride, all June" : EDITIONS[holiday.id].label,
+    "neutral",
+    {
+      undo: () => {
+        saveMark(marked(currentMark(), date, "off"));
+        window.dispatchEvent(new Event(CHANGED));
+      },
+    },
+  );
 }
 
 const iconKey = (app: Product) => `sharpen.icon.${app}`;
@@ -77,7 +147,7 @@ function saveDeviceChoice(key: string, choice: string) {
   }
 }
 function preferences(device?: Product): Choices {
-  const theme = currentTheme();
+  const { theme } = dressed();
   if (!device) return { theme, icon: "app", pack: "enamel" };
   let icon = deviceChoice(iconKey(device));
   if (icon == null) {
@@ -116,7 +186,6 @@ export function useInterfaceMark(app: Product = "launcher") {
 
 type Look = {
   app: Product;
-  choice: Theme;
   /** Null where there is no team, undefined until somebody knows. */
   team?: TeamPalette | null;
 };
@@ -126,18 +195,26 @@ let previous: string[] = [];
 /** The attributes the Worker wrote, again: a page can come from a service
  * worker or change its app, its volume and its theme without a request. */
 function applyLook(look: Look, path = internalPath(new URL(location.href))) {
-  const { app, choice, team } = look;
+  const { app, team } = look;
   shown = look;
+  const dress = dressed();
+  const choice = dress.theme;
   const root = document.documentElement;
   const { attributes, ground, darkFill } = pageLook(
     app,
     volumeOf(app, path),
-    choice,
+    dress,
     team,
   );
   for (const [name, value] of Object.entries(attributes))
     root.setAttribute(name, value);
-  if (!attributes["data-scheme"]) root.removeAttribute("data-scheme");
+  for (const name of [
+    "data-scheme",
+    "data-worn",
+    "data-worn-scheme",
+    "data-th-day",
+  ] as const)
+    if (!attributes[name]) root.removeAttribute(name);
   if (choice === "pride")
     root.style.setProperty("--pride-marker", `url("${prideStripe}")`);
   else root.style.removeProperty("--pride-marker");
@@ -180,7 +257,7 @@ export function followVolume(path: string) {
 export function resetTheme() {
   const url = new URL(location.href);
   const app = entryApp(internalPath(url) + url.search) ?? "launcher";
-  applyLook({ app, choice: currentTheme() });
+  applyLook({ app });
 }
 
 export type ProductTheme = ReturnType<typeof useProductTheme>;
@@ -234,17 +311,23 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
   const known = differentClub ? undefined : activeTeam;
   const team = known ?? undefined;
   const { theme: choice, icon, pack } = saved;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: applyLook reads the chosen theme's cookie
   useLayoutEffect(() => {
-    applyLook({ app, choice, team: known });
+    applyLook({ app, team: known });
   }, [app, choice, known]);
   useLayoutEffect(() => resetTheme, []);
   useEffect(() => {
     const refresh = () => {
+      if (!document.hidden) wake();
       setSaved(preferences(device));
     };
+    window.addEventListener(CHANGED, refresh);
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
+      window.removeEventListener(CHANGED, refresh);
+      document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
     };
@@ -257,6 +340,7 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
     team,
     choice,
     icon,
+    standing: { theme: currentTheme(), mark: currentMark() } as Standing,
     setDifferentClub,
     async save(changes: Draft) {
       if (
@@ -267,7 +351,20 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
       // The colors first: a phone that refuses an icon keeps them all the same.
       if (changes.theme) {
         const { theme } = changes;
-        saveTheme(theme);
+        const kept = chosen({
+          theme,
+          mark: currentMark(),
+          date: visitDay(),
+        });
+        if (kept.theme) saveTheme(kept.theme);
+        if (kept.mark) saveMark(kept.mark);
+        setSaved((last) => ({ ...last, theme }));
+      }
+      // Undo puts both cookies back, whatever a choice wrote into them.
+      if (changes.standing) {
+        saveTheme(changes.standing.theme);
+        saveMark(changes.standing.mark ?? "");
+        const { theme } = dressed();
         setSaved((last) => ({ ...last, theme }));
       }
       if (changes.icon) {

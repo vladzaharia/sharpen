@@ -3,7 +3,7 @@ import {
   env,
   waitOnExecutionContext,
 } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   eventRinkGuide,
   gameRinkPath,
@@ -20,6 +20,17 @@ import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
 import { pageLook } from "../src/shell/look";
 import { SEATTLE } from "../src/stick-puck/packs";
+
+// A day with no holiday on: pages are asserted in the chosen theme.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: Date.parse("2027-04-15T20:00:00Z"),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("Seattle guide selection", () => {
   it("matches every supported public schedule, including the surface names from the rink", () => {

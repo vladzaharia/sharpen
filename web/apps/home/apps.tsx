@@ -60,7 +60,7 @@ import { useArrival } from "../../shell/place";
 import place from "../../shell/place.css?url";
 import signalStyle from "../../shell/signal.css?url";
 import { Styles } from "../../shell/styles";
-import { useProductTheme } from "../../theme";
+import { announceHoliday, useProductTheme } from "../../theme";
 import { focusAfterDialog } from "../../ui";
 import {
   ExternalLink,
@@ -134,6 +134,10 @@ export function MyApps() {
           : requested
             ? "unavailable"
             : "none";
+
+  useEffect(() => {
+    if (state === "apps") announceHoliday();
+  }, [state]);
 
   // Sharpen's own words about what went wrong, never a network page's.
   const said =

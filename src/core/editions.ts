@@ -1,8 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { DEFAULT_TIMEZONE } from "../zones.ts";
+import { nextFirstDay } from "./holidays.ts";
 
-/** First event dates, not annual windows. Released art stays in the
- * collection. The Stanley Cup date commemorates its March 18, 1892 origin. */
+/** First event dates, not annual windows: those are in holidays.ts. Released
+ * art stays in the collection. The Stanley Cup date commemorates its March 18, 1892 origin. */
 export const EDITIONS = {
   pride: {
     label: "Pride",
@@ -152,14 +153,18 @@ const dates = new Map(
         .toZonedDateTime(DEFAULT_TIMEZONE, { disambiguation: "reject" })
         .epochMilliseconds;
     const event = date ? Temporal.PlainDate.from(date) : null;
+    if (!event) return [id, null] as const;
+    // Released two weeks ahead, or by the day it is first worn.
+    const early = event.subtract({ days: 14 });
+    const worn = nextFirstDay(id, event.subtract({ days: 60 })) ?? early;
     return [
       id,
-      event
-        ? {
-            unlock: midnight(event.subtract({ days: 14 })),
-            end: midnight(event.add({ days: 1 })),
-          }
-        : null,
+      {
+        unlock: midnight(
+          Temporal.PlainDate.compare(worn, early) < 0 ? worn : early,
+        ),
+        end: midnight(event.add({ days: 1 })),
+      },
     ] as const;
   }),
 );

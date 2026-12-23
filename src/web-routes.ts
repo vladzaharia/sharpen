@@ -70,9 +70,11 @@ import {
 } from "./core/sweater.ts";
 import {
   type Appearance,
+  type Shown,
   standardThemes,
   THEMES,
   type Theme,
+  themeOf,
   themeVariables,
 } from "./core/theme.ts";
 import type { Env } from "./env.ts";
@@ -195,7 +197,7 @@ export function shell({
   heading = `<h1>${title}</h1>`,
   origin,
   server,
-  theme = "app",
+  theme: shown = "app",
   jerseyHint,
   brand = "auth",
   app = brand,
@@ -213,7 +215,7 @@ export function shell({
   heading?: string;
   origin?: string;
   server?: ServerBrand;
-  theme?: Theme;
+  theme?: Shown;
   jerseyHint?: JerseyHint;
   onward?: string;
   themeAction?: string;
@@ -234,7 +236,8 @@ export function shell({
   const team = jersey
     ? { color: jersey.primary, jerseyColors: jerseyColors(hint?.jerseyColors) }
     : undefined;
-  const { attributes, ground } = pageLook(app, "loud", theme, team ?? null);
+  const theme = themeOf(shown);
+  const { attributes, ground } = pageLook(app, "loud", shown, team ?? null);
   const scheme = attributes["data-scheme"];
   // A handoff that stays on this origin lands on a page without the transition
   // opt-in, and Chrome then throws on the page being left.
@@ -550,7 +553,7 @@ export function signInPage(
   next = DEFAULT_RETURN,
   server?: ServerBrand,
   origin?: string,
-  theme?: Theme,
+  theme?: Shown,
   step: SignInStep = { kind: "email" },
   userAgent = "",
   sheet?: string,
@@ -834,7 +837,7 @@ export function handoffPage(
   identity: PlayerIdentity,
   next: string,
   origin: string,
-  theme?: Theme,
+  theme?: Shown,
 ) {
   const app = entryApp(next);
   const onward = escapeHtml(loginReturnUrl(next, origin));

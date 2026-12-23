@@ -48,7 +48,7 @@ import { playerPaths } from "../routes";
 import { AccountTheme } from "../shell/account/context";
 import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
-import { type ProductTheme, useProductTheme } from "../theme";
+import { announceHoliday, type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
 import {
@@ -634,6 +634,10 @@ export function useAppTheme({
     (grant && activeTeam(eligible, themeTeamId)) ??
       (waiting ? undefined : null),
   );
+  // Once the page is someone's: the line needs the toasts to be there.
+  useEffect(() => {
+    if (!waiting) announceHoliday();
+  }, [waiting]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute(

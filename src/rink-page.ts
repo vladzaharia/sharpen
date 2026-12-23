@@ -6,7 +6,7 @@ import {
   type RinkGuideId,
   rinkGuide,
 } from "./core/rink-guides";
-import { readTheme } from "./core/theme";
+import { readWorn } from "./core/theme";
 import { publicUrl } from "./hosts";
 import { pageLook } from "./shell/look";
 import { volumeOf } from "./shell/volume";
@@ -57,7 +57,7 @@ export async function rinkPage(request: Request, assets: Fetcher) {
   const look = pageLook(
     "launcher",
     volumeOf("launcher", path),
-    readTheme(request.headers.get("Cookie")),
+    readWorn(request),
     null,
   );
   const painted = paintFirst(new HTMLRewriter(), look)

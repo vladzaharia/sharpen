@@ -8,7 +8,7 @@ import {
 } from "./core/app-head";
 import type { Product } from "./core/app-names";
 import { APPS } from "./core/apps";
-import { readTheme } from "./core/theme";
+import { readWorn } from "./core/theme";
 import {
   hostMode,
   hostRole,
@@ -146,11 +146,7 @@ export async function appDocument(
   hosted?: boolean,
 ) {
   const url = new URL(request.url);
-  const look = pageLook(
-    id,
-    volumeOf(id, internalPath(url)),
-    readTheme(request.headers.get("Cookie")),
-  );
+  const look = pageLook(id, volumeOf(id, internalPath(url)), readWorn(request));
   const { ground } = look;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   return paintFirst(new HTMLRewriter(), look)

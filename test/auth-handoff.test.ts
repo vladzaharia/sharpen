@@ -4,7 +4,7 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cuts } from "../packages/ui/src/numerals";
 import {
   HANDOFF_PATH,
@@ -118,6 +118,17 @@ async function callback(next: string, guilds = [guildId]) {
   expect(session).not.toBe("");
   return { session, approval, cookie: `${session}; ${approval}`, state };
 }
+
+// A day with no holiday on: pages are asserted in the chosen theme.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: Date.parse("2027-04-15T20:00:00Z"),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the browser sign-in handoff", () => {
   it("shows only the verified player's sweater and warms the workspace's ordinary first read", async () => {

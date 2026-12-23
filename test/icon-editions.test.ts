@@ -26,6 +26,7 @@ import {
   nextUnlock,
   unlockAt,
 } from "../src/core/editions";
+import { nextFirstDay } from "../src/core/holidays";
 import paths from "../src/core/mark-paths.json";
 import { chooseJersey, sweaterFor } from "../src/core/sweater";
 import { teamTheme } from "../src/core/team-theme";
@@ -225,7 +226,7 @@ describe("icon packs and editions", () => {
       expect(readTheme("sharpen_icon=pride; sharpen_theme=lime")).toBe("lime");
     }
   });
-  it("opens at Pacific midnight fourteen calendar days early and never expires", () => {
+  it("opens at Pacific midnight two weeks early, or by the first day it is worn, and never expires", () => {
     expect(availableEditions(0)).toEqual(["pride"]);
     expect(newEdition(null, 0)).toBeUndefined();
     expect(unlockAt("patrick")).toBe(Date.parse("2027-03-03T08:00:00Z"));
@@ -239,7 +240,18 @@ describe("icon packs and editions", () => {
           DEFAULT_TIMEZONE,
         );
       expect(first.toPlainTime().toString()).toBe("00:00:00");
-      expect(first.add({ days: 14 }).toPlainDate().toString()).toBe(day);
+      // Never later than two weeks ahead, never later than its window.
+      const early = Temporal.PlainDate.from(day).subtract({ days: 14 });
+      const window = nextFirstDay(
+        id,
+        Temporal.PlainDate.from(day).subtract({ days: 60 }),
+      );
+      expect(first.toPlainDate().toString()).toBe(
+        (window && Temporal.PlainDate.compare(window, early) < 0
+          ? window
+          : early
+        ).toString(),
+      );
       expect(nextUnlock(at - 1)).toBe(at);
       expect(isTheme(id, at - 1)).toBe(false);
       expect(editionAvailable(id, at)).toBe(true);

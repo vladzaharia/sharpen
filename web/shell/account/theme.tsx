@@ -56,8 +56,8 @@ function clothOf(value: Theme, { app, team }: Look): CSSProperties {
 
 /** Every press is kept at once. What was worn on the way in can come back. */
 export function useLooks(theme: ProductTheme) {
-  const { choice, icon, pack, save } = theme;
-  const [worn] = useState({ theme: choice, icon, pack });
+  const { choice, icon, pack, save, standing } = theme;
+  const [worn] = useState({ theme: choice, icon, pack, standing });
   const [failed, fail] = useState<Changes>();
   const [said, say] = useState("");
   const saving = useRef(false);
@@ -107,7 +107,7 @@ export function useLooks(theme: ProductTheme) {
     undo: () =>
       wear(
         {
-          theme: worn.theme,
+          standing: worn.standing,
           ...(icons && { icon: worn.icon, pack: worn.pack }),
         },
         "Undone",

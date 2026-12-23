@@ -80,6 +80,7 @@ import {
   PAGE_HEADERS,
   type PageHashes,
 } from "./core/content-policy";
+import { chosen } from "./core/holidays";
 import { MARKER_HEADER } from "./core/marker";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
 import {
@@ -97,7 +98,15 @@ import {
   type SectionId,
   valueAt,
 } from "./core/sections";
-import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
+import {
+  dateOf,
+  holidayCookie,
+  isTheme,
+  readAppearance,
+  readHolidayMark,
+  readWorn,
+  themeCookie,
+} from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
@@ -562,15 +571,23 @@ async function route(
     // With `next`, the page this leads back to can move on to the app. The
     // script's own post needs the redirect to know that the theme was saved.
     const moves = postedForm(request) && url.searchParams.has("next");
+    const kept = chosen({
+      theme,
+      mark: readHolidayMark(request.headers.get("Cookie")),
+      date: dateOf(request),
+    });
     const saved = new Response(null, {
       status: 303,
       headers: {
         // From a page at this very address, a fragment alone would load nothing.
         Location: moves ? url.href : `${url.href}#theme-open`,
-        "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
+    if (kept.theme)
+      saved.headers.append("Set-Cookie", themeCookie(kept.theme, url));
+    if (kept.mark)
+      saved.headers.append("Set-Cookie", holidayCookie(kept.mark, url));
     return moves ? leavesHost(saved) : saved;
   }
   if (
@@ -593,7 +610,7 @@ async function route(
         session,
         url.origin,
         await ownAccount(request, session, env),
-        readTheme(request.headers.get("Cookie")),
+        readWorn(request),
         // The demo has no methods of its own.
         session.audience
           ? undefined
@@ -606,7 +623,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
@@ -657,7 +674,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       undefined,
