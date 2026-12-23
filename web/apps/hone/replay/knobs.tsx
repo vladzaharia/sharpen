@@ -111,7 +111,7 @@ export function Knobs({
           </div>
         )}
         {playerView && (
-          <div className="hone-knobs__nudge" data-spare>
+          <div className="hone-knobs__nudge">
             <Switch
               label="Player view"
               checked={playerView.on}

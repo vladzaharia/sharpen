@@ -182,9 +182,4 @@
       min-height: 48px;
     }
   }
-  @media (min-width: 48em) and (max-width: 68.74em), (min-width: 1260px) {
-    .hone-knobs__nudge[data-spare] {
-      display: none;
-    }
-  }
 }
