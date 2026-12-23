@@ -225,7 +225,9 @@ function Live({
     if (!elsewhere) back();
   }
   async function log(count: number) {
-    const elapsed = Math.floor((Date.now() - started) / 1000);
+    // A held clock ends the session when it last ran, not when this is pressed.
+    const until = run.end === undefined ? run.stood : undefined;
+    const elapsed = Math.floor(((until ?? Date.now()) - started) / 1000);
     const known = elapsed > 0 && elapsed <= maxWorkoutSeconds;
     stopPlayback();
     const change = {

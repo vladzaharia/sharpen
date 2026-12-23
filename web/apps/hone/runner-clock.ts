@@ -19,6 +19,8 @@ export type Run = {
   end?: number;
   /** Its time passed with nobody watching, so it does not count as done. */
   missed?: boolean;
+  /** When it last ran, for a clock that is held. */
+  stood?: number;
 };
 
 const count = (step: number, rest: boolean, total: number, now: number) => ({
@@ -38,7 +40,7 @@ export const leftOf = ({ left, total, end }: Run, now: number) =>
 export const hold = (run: Run, now: number): Run =>
   run.end === undefined
     ? run
-    : { ...run, left: leftOf(run, now), end: undefined };
+    : { ...run, left: leftOf(run, now), end: undefined, stood: now };
 
 export const resume = (run: Run, now: number): Run =>
   run.end !== undefined || !run.left ? run : { ...run, end: now + run.left };
@@ -63,7 +65,7 @@ export function turn(run: Run, minutes: readonly number[], now: number): Run {
   const { step, rest } = run;
   if (rest) return skate(step, minutes[step] ?? 0, now);
   if (step + 1 < minutes.length) return count(step + 1, true, REST, now);
-  return { ...run, left: 0, end: undefined };
+  return { ...run, left: 0, end: undefined, stood: run.end };
 }
 
 /** The clock as it is found. A turn somebody saw is taken; after a longer
@@ -74,9 +76,11 @@ export function settle(run: Run, minutes: readonly number[], now: number): Run {
   if (run.end - now > run.total) return { ...run, end: now + run.total };
   if (run.end > now) return run;
   if (now - run.end <= MISSED) return turn(run, minutes, run.end);
-  if (!run.rest) return { ...run, left: 0, end: undefined, missed: true };
+  const stood = run.end;
+  if (!run.rest)
+    return { ...run, left: 0, end: undefined, stood, missed: true };
   const due = skate(run.step, minutes[run.step] ?? 0, now);
-  return { ...due, end: undefined };
+  return { ...due, end: undefined, stood };
 }
 
 /** The clock of a session. It starts by itself: Start was pressed before. While

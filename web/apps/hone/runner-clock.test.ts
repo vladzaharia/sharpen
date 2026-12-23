@@ -78,6 +78,8 @@ test("a clock nobody watched stands at the drill where it was left", () => {
   const due = settle(water, minutes, 90 * minute);
   expect(due).toMatchObject({ step: 1, rest: false, left: 6 * minute });
   expect(due.end).toBeUndefined();
+  expect(slept.stood).toBe(5 * minute);
   const held = hold(run, minute);
+  expect(held.stood).toBe(minute);
   expect(settle(held, minutes, 90 * minute)).toBe(held);
 });
