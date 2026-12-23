@@ -418,6 +418,16 @@ export default async function ({ browser, origin, output }) {
     // The season page takes over, so the tab is pressed, not checked.
     await segments(page).getByRole("radio", { name: view }).click();
     await page.waitForURL(/\/apps\/player\/profile/);
+    // The same tabs, in the same order, stand on the season's own pages.
+    const tabs = page.getByRole("radiogroup", { name: "Season" });
+    await tabs.getByRole("radio", { name: "Upcoming" }).waitFor();
+    assert.deepEqual((await tabs.innerText()).split("\n"), [
+      "Upcoming",
+      "Me",
+      "Results",
+      "Leaders",
+      "Team",
+    ]);
     await page.goBack();
     await segments(page).waitFor();
   }
