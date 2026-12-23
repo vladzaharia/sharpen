@@ -41,8 +41,39 @@ export function registerWorker() {
     if ("requestIdleCallback" in window) requestIdleCallback(run);
     else setTimeout(run, 1000);
   };
-  if (document.readyState === "complete") idle();
-  else addEventListener("load", idle, { once: true });
+  // `load` comes before the app has its data, and saving every file would take the line from it.
+  const settled = () => whenQuiet(idle);
+  if (document.readyState === "complete") settled();
+  else addEventListener("load", settled, { once: true });
+}
+
+/** How long nothing has to arrive for the first page to count as loaded. */
+const QUIET_MS = 2000;
+/** A page that never stops asking still gets its worker. */
+const MOST_MS = 15_000;
+
+function whenQuiet(then: () => void) {
+  let done = false;
+  let quiet: ReturnType<typeof setTimeout>;
+  let arrivals: PerformanceObserver | undefined;
+  const go = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(quiet);
+    clearTimeout(most);
+    arrivals?.disconnect();
+    then();
+  };
+  const wait = () => {
+    clearTimeout(quiet);
+    quiet = setTimeout(go, QUIET_MS);
+  };
+  const most = setTimeout(go, MOST_MS);
+  if (typeof PerformanceObserver === "function") {
+    arrivals = new PerformanceObserver(wait);
+    arrivals.observe({ type: "resource" });
+  }
+  wait();
 }
 
 let replacing = false;

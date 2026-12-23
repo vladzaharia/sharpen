@@ -8,7 +8,10 @@ let visibility: DocumentVisibilityState;
 let shown: () => void;
 
 /** A page of Stride, loaded, on the line given; its worker is already active. */
-async function open(connection?: { saveData?: boolean; type?: string }) {
+async function open(
+  connection?: { saveData?: boolean; type?: string },
+  settle = 2000,
+) {
   const registration = {
     active: {
       state: "activated",
@@ -36,11 +39,11 @@ async function open(connection?: { saveData?: boolean; type?: string }) {
     },
   });
   registerWorker();
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(settle);
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: 0 });
+  vi.useFakeTimers({ now: -2000 });
   posted = [];
   updates = 0;
   visibility = "visible";
@@ -66,6 +69,15 @@ describe("the pictures", () => {
       expect(posted).toEqual(["files"]);
     },
   );
+});
+
+describe("the worker", () => {
+  it("waits until the page has stopped asking for things", async () => {
+    await open(undefined, 1999);
+    expect(posted).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(posted).toEqual(["media"]);
+  });
 });
 
 describe("a newer build", () => {
