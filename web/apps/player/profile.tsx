@@ -17,13 +17,13 @@ export function ProfilePage() {
   const teamOn = moduleOn(useWorkspace(), "team");
   const { personId } = useParams({ strict: false }) as { personId?: string };
   const { view } = useSearch({ strict: false }) as Search;
-  if (view === "profile" && !personId) return <OldAddress />;
   if (!teamOn)
     return (
       <PlayerPage title={MY_PROFILE} kind="own" className="app-content">
         <PersonalProfile selfOnly memberApp />
       </PlayerPage>
     );
+  if (view === "profile" && !personId) return <OldAddress />;
   return personId ? <PersonPage id={personId} /> : <SeasonPage />;
 }
 
