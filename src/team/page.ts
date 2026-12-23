@@ -1,4 +1,9 @@
-import { HONE_PLUS, LINEUP_METHOD_SWITCH_LABEL } from "../copy";
+import {
+  discWarningDismissed,
+  discWarningRestored,
+  HONE_PLUS,
+  LINEUP_METHOD_SWITCH_LABEL,
+} from "../copy";
 import type { Access } from "../core/access";
 import { InputError } from "../model";
 import type { Actor } from "../settings";
@@ -191,15 +196,19 @@ export function teamPage(
               ? "Roles changed"
               : row.subject === "link:team-channel"
                 ? "Channel changed"
-                : row.subject.startsWith("team-rulebook:")
-                  ? "Rulebook changed"
-                  : row.subject === "film" || row.subject === "scrimmage-link"
-                    ? "Game film updated"
-                    : row.subject === "lineup-method"
-                      ? "Lineup method changed"
-                      : setting
-                        ? `${setting} turned ${row.after === "true" ? "on" : "off"}`
-                        : "Changed",
+                : row.subject.startsWith("discipline-warning:")
+                  ? (row.after === "dismissed"
+                      ? discWarningDismissed
+                      : discWarningRestored)(person)
+                  : row.subject.startsWith("team-rulebook:")
+                    ? "Rulebook changed"
+                    : row.subject === "film" || row.subject === "scrimmage-link"
+                      ? "Game film updated"
+                      : row.subject === "lineup-method"
+                        ? "Lineup method changed"
+                        : setting
+                          ? `${setting} turned ${row.after === "true" ? "on" : "off"}`
+                          : "Changed",
       };
     });
   return {

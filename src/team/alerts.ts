@@ -769,7 +769,12 @@ export function alertMessage(
             now,
           )
         : DISCIPLINE_KINDS.includes(alert.kind)
-          ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
+          ? disciplineRows(
+              resolved ? "" : (detail.key ?? ""),
+              ref,
+              dm,
+              detail.seen,
+            )
           : alert.kind === "cant-post" && game && !resolved
             ? [
                 {

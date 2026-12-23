@@ -1097,7 +1097,7 @@ describe("early warnings in Game Day", () => {
   const warn = (gameId: string, id = "w1") =>
     inServer((sql) => {
       sql.exec(
-        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, minimum, basis, warning) VALUES (?, 'mem', 't1', ?, 'three-penalty', '2030-01-01', 1, 2, 'test', 'open')",
+        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, minimum, basis, warning) VALUES (?, 'mem', 't1', ?, 'three-penalty', '2030-01-01', 1, 2, '{}', 'open')",
         id,
         gameId,
       );
@@ -1123,7 +1123,7 @@ describe("early warnings in Game Day", () => {
         reviewId: "w1",
         decision,
         ...(decision === "keep"
-          ? { target: "other" }
+          ? { target: "other", version: 0 }
           : {
               games: "2",
               date: new Date(Date.now() - 2 * 86400000)
@@ -1203,12 +1203,48 @@ describe("early warnings in Game Day", () => {
     await warn(gameId);
     const bare = (decision: string) =>
       op(skater, { action: "susp-review", reviewId: "w1", decision });
+    const keep = (reviewId: string, version: number) => ({
+      action: "susp-review",
+      reviewId,
+      decision: "keep",
+      version,
+    });
     expect((await refused(bare("apply"))).field).toBe("date");
-    expect((await refused(bare("keep"))).field).toBe("target");
+    expect((await refused(op(skater, keep("w1", 0)))).field).toBe("target");
     const shown = (await snapshot(skater, gameId)) as unknown as {
       reviewDates: string[];
     };
     expect(shown.reviewDates).toHaveLength(15);
+  });
+
+  it("refuses a dismissal of a warning that changed since it was shown", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    const shown = async () =>
+      (
+        (await snapshot(skater, gameId)) as unknown as {
+          reviews: { version: number }[];
+        }
+      ).reviews;
+    expect(await shown()).toEqual([expect.objectContaining({ version: 0 })]);
+    await inServer((sql) =>
+      sql.exec("UPDATE discipline_events SET version = 1 WHERE id = 'w1'"),
+    );
+    for (const version of [undefined, 0])
+      expect(
+        await refused(
+          op(skater, {
+            action: "susp-review",
+            reviewId: "w1",
+            decision: "keep",
+            target: "other",
+            version,
+          }),
+        ),
+      ).toMatchObject({
+        error: "This warning changed. Reload and try again.",
+      });
+    expect(await shown()).toHaveLength(1);
   });
 
   it("a decision made in Discord removes the need from Game Day", async () => {
@@ -1231,7 +1267,7 @@ describe("early warnings in Game Day", () => {
           zone: "America/Los_Angeles",
         },
         warningById(core, "w1") as Warning,
-        { decision: "keep", reason: "other" },
+        { decision: "keep", reason: "other", version: 0 },
       ),
     );
     expect(await alertOpen()).toBe(false);

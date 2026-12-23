@@ -24,7 +24,6 @@ import { QueryContent, QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { useOwnProfilePath } from "../../own-profile";
 import { Styles } from "../../shell/styles";
-import { DisciplinePanel, DisciplineSummary } from "../../team/discipline";
 import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
 import { IconButton, toast, when } from "../../ui";
@@ -32,6 +31,7 @@ import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
+import { DisciplineFact, TeamDiscipline } from "./discipline";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import css from "./team.css?url";
@@ -139,7 +139,6 @@ const TABS = ["lineups", "discord", "film"] as const;
 type Tab = "team" | (typeof TABS)[number];
 const PAGES = {
   members: "Players",
-  discipline: "Discipline",
   messages: "Messages",
   history: "History",
   sources: "Ranking sources",
@@ -209,7 +208,7 @@ function Team({
       ? "history"
       : detail.value === "sources" && hone
         ? "sources"
-        : part === "members" || part === "discipline"
+        : part === "members"
           ? part
           : part === "messages" && data.messages
             ? part
@@ -235,6 +234,17 @@ function Team({
       />
     );
 
+  if (part === "discipline")
+    return (
+      <TeamDiscipline
+        key={id}
+        teamId={id}
+        teamName={name}
+        members={active}
+        onClose={() => go(undefined)}
+      />
+    );
+
   const link = teams && team && linkOf(teams, team);
   const dialog = (kind: "roles" | "channel") => team && setOpen({ kind, team });
   const channelId = link?.channelId ?? link?.effective?.channelId;
@@ -256,14 +266,6 @@ function Team({
         editable={editable}
         busy={write.isPending}
         act={act}
-      />
-    ),
-    discipline: () => (
-      <DisciplinePanel
-        teamId={id}
-        teamName={name}
-        manager={manager}
-        members={active}
       />
     ),
     messages: () =>
@@ -291,13 +293,6 @@ function Team({
   const parts = {
     team: () => (
       <>
-        {manager && (
-          <DisciplineSummary
-            teamId={id}
-            members={active}
-            review={() => go("discipline")}
-          />
-        )}
         <ul className="office-team__rows" aria-label="Team">
           <Line
             sign={<Users aria-hidden />}
@@ -325,6 +320,7 @@ function Team({
           <Line
             sign={<ShieldAlert aria-hidden />}
             name="Discipline"
+            end={manager && <DisciplineFact teamId={id} />}
             onClick={() => go("discipline")}
           />
           {messages && (

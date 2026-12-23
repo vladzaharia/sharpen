@@ -34,6 +34,7 @@ import {
   evaluateAll,
   evaluateLinked,
   evaluateTeamPenalties,
+  restorableWarning,
   settleWarnings,
 } from "./penalties";
 import { isOnTeam } from "./ranks";
@@ -2340,6 +2341,21 @@ export function disciplineView(
     standing: standings,
     record: record.rows,
     warnings: record.warnings,
+    // Managers only, to bring one back.
+    dismissed: who.access.manager
+      ? record.dismissed
+          .filter((row) => restorableWarning(sql, row.id, clock.now))
+          .map((row) => ({
+            ...row,
+            by:
+              sql
+                .exec<{ name: string }>(
+                  "SELECT name FROM members WHERE id = ?",
+                  row.by,
+                )
+                .toArray()[0]?.name ?? null,
+          }))
+      : [],
     games,
   };
 }

@@ -1,0 +1,260 @@
+import { CircleAlert } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  Button,
+  DateField,
+  NumberField,
+  Segmented,
+  SelectField,
+  TextArea,
+} from "../../../packages/ui/src";
+import { SUSPENSION_NOTE_MAX } from "../../../src/team/limits";
+import { ApiError } from "../../client";
+import { Styles } from "../../shell/styles";
+import { dateLabel as day } from "../../team/format";
+import type { Form } from "./discipline";
+import css from "./discipline.css?url";
+import {
+  type Action,
+  lengthOf,
+  type Member,
+  type View,
+} from "./discipline-data";
+import { OfficePane } from "./parts/office-pane";
+
+/** A new suspension, or the length, date and note of one that stands. */
+export function SuspensionForm({
+  data,
+  teamName,
+  members,
+  today,
+  action,
+  form,
+  onClose,
+}: {
+  data: View;
+  teamName: string;
+  members: Member[];
+  today: string;
+  action: Action;
+  form: Form;
+  onClose: () => void;
+}) {
+  const { busy, run, error, reset } = action;
+  const current = data.suspensions.find((row) => row.id === form.id);
+  const [base, setBase] = useState(current);
+  const [who, setWho] = useState(form.personId ?? "");
+  const [games, setGames] = useState(String(current?.games ?? ""));
+  const [open, setOpen] = useState(current?.openEnded ?? false);
+  const [date, setDate] = useState(current?.onDate ?? today);
+  const [note, setNote] = useState(current?.note ?? "");
+  const [sent, setSent] = useState(false);
+  const player = members.find((member) => member.personId === who);
+  const changed = base && current?.version !== base.version;
+  const missing = !base && !!who && !player;
+  const id = useId();
+  const field = error instanceof ApiError ? error.field : undefined;
+  const said = (name: string) => (field === name ? error?.message : null);
+  const dirty = base
+    ? open !== base.openEnded ||
+      date !== base.onDate ||
+      note !== base.note ||
+      (!open && games !== String(base.games ?? ""))
+    : who !== (form.personId ?? "") || !!games || !!note || open;
+  const take = (keepMine: boolean) => {
+    if (!current || !base) return;
+    if (
+      !keepMine ||
+      (open === base.openEnded && (open || games === String(base.games)))
+    ) {
+      setOpen(current.openEnded);
+      setGames(String(current.games ?? ""));
+    }
+    if (!keepMine || date === base.onDate) setDate(current.onDate);
+    if (!keepMine || note === base.note) setNote(current.note);
+    setBase(current);
+    reset();
+  };
+  const lost = !who && sent ? "Choose a player" : null;
+  const versus = current
+    ? [
+        {
+          name: "Length",
+          saved: lengthOf(current.openEnded ? null : current.games),
+          yours: lengthOf(open ? null : Number(games)),
+        },
+        { name: "Date", saved: day(current.onDate), yours: day(date) },
+        { name: "Note", saved: current.note, yours: note },
+      ]
+    : [];
+
+  return (
+    <OfficePane
+      title={base ? `Edit ${base.name}’s suspension` : "Suspend a player"}
+      fact={teamName}
+      onClose={onClose}
+      busy={busy}
+      unsaved={dirty}
+      refusal={
+        missing
+          ? "This player is no longer on the team."
+          : error && !field && !changed
+            ? error.message
+            : undefined
+      }
+      footer={
+        <Button
+          type="submit"
+          form={id}
+          className="office-discipline__wide"
+          variant="primary"
+          disabled={busy || missing || !!changed}
+        >
+          {base ? "Save" : player ? `Suspend ${player.name}` : "Suspend"}
+        </Button>
+      }
+    >
+      <Styles href={css} />
+      {changed && current && (
+        <section className="office-discipline__stale" role="alert">
+          <p className="office-discipline__none">
+            <CircleAlert aria-hidden size={20} />
+            Somebody changed this suspension
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">Saved</th>
+                <th scope="col">Yours</th>
+              </tr>
+            </thead>
+            <tbody>
+              {versus.map((row) => (
+                <tr key={row.name}>
+                  <th scope="row">{row.name}</th>
+                  <td data-differs={row.saved !== row.yours || undefined}>
+                    {row.saved || "None"}
+                  </td>
+                  <td>{row.yours || "None"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="office-discipline__two">
+            <Button disabled={busy} onClick={() => take(false)}>
+              Use saved
+            </Button>
+            <Button disabled={busy} onClick={() => take(true)}>
+              Keep mine
+            </Button>
+          </div>
+        </section>
+      )}
+      <form
+        id={id}
+        className="office-discipline__form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSent(true);
+          if (!who && !base) return;
+          run(
+            {
+              ...(base
+                ? {
+                    action: "susp-edit",
+                    id: base.id,
+                    expectedVersion: base.version,
+                  }
+                : { action: "susp-add", personId: who }),
+              ...(open ? { openEnded: true } : { games: Number(games) }),
+              date,
+              note,
+            },
+            onClose,
+          );
+        }}
+      >
+        {!base && !form.personId && (
+          <div>
+            <SelectField
+              label="Player"
+              empty="Choose a player"
+              options={members.map((member) => ({
+                value: member.personId,
+                label: member.number
+                  ? `${member.name}, ${member.number}`
+                  : member.name,
+              }))}
+              disabled={busy}
+              value={who}
+              onValueChange={(value) => {
+                reset();
+                setWho(value);
+              }}
+            />
+            {lost && (
+              <p className="office-discipline__error" role="alert">
+                <CircleAlert aria-hidden size={16} />
+                {lost}
+              </p>
+            )}
+          </div>
+        )}
+        <Segmented
+          label="Length"
+          options={[
+            { value: "games", label: "Games" },
+            { value: "open", label: "Until the league rules" },
+          ]}
+          value={open ? "open" : "games"}
+          onValueChange={(value) => {
+            reset();
+            setOpen(value === "open");
+          }}
+          disabled={busy}
+        />
+        {!open && (
+          <NumberField
+            label="Games"
+            hideLabel
+            inputMode="numeric"
+            min={1}
+            max={99}
+            value={games}
+            disabled={busy}
+            error={said("games")}
+            onChange={(event) => {
+              reset();
+              setGames(event.currentTarget.value);
+            }}
+          />
+        )}
+        <DateField
+          label="Date"
+          value={date}
+          max={today}
+          disabled={busy}
+          error={said("date") ?? undefined}
+          onValueChange={(value) => {
+            reset();
+            setDate(value);
+          }}
+        />
+        <TextArea
+          label="Note for managers, Captains and Alternates"
+          rows={2}
+          maxLength={SUSPENSION_NOTE_MAX}
+          value={note}
+          disabled={busy}
+          error={said("note")}
+          onChange={(event) => {
+            reset();
+            setNote(event.currentTarget.value);
+          }}
+        />
+      </form>
+    </OfficePane>
+  );
+}
