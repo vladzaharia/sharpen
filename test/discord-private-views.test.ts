@@ -2,7 +2,9 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readDay } from "../src/discord/views/calendar";
+import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
+import { timeAwaySchema } from "../src/team/time-away";
 import { guildId, interaction, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -188,6 +190,16 @@ describe("presses that race or come late", () => {
     ]);
   });
 
+  it("keeps both answers when two are pressed at once in different views", async () => {
+    const one = await game(2);
+    const two = await game(3);
+    await Promise.all([press("next-in", one), press("night-out", two)]);
+    expect(await statuses()).toEqual([
+      { game_id: one, status: "in", source: "card" },
+      { game_id: two, status: "out", source: "card" },
+    ]);
+  });
+
   it("asks still in after the game moved, and pressing In settles it", async () => {
     const id = await game(2);
     await press("next-in", id);
@@ -282,7 +294,9 @@ describe("Everything's notes and What changed", () => {
   });
 
   it("opens the profile and the rulebook from the list", async () => {
-    expect(await press("open-view", "-", ["profile"])).toContain("Skater");
+    const profile = await press("open-view", "-", ["profile"]);
+    for (const held of ["Skater", "Positions", "Phone", "Hollow", "My games"])
+      expect(profile).toContain(held);
     await press("everything");
   });
 });
@@ -372,6 +386,103 @@ describe("time away", () => {
     expect((await statuses()).map((one) => one.game_id).sort()).toEqual(
       [early, late].sort(),
     );
+  });
+
+  const rows = () =>
+    inServer((sql) =>
+      sql
+        .exec<{ game_id: string; status: string; source: string }>(
+          "SELECT game_id, status, source FROM availability ORDER BY game_id",
+        )
+        .toArray(),
+    );
+  const move = (id: string, inDays: number) =>
+    inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+        nowSeconds() + inDays * DAY,
+        nowSeconds() + inDays * DAY + 3600,
+        id,
+      ),
+    );
+
+  it("answers nights added later on both teams, and follows a move in and out", async () => {
+    await game(30);
+    await away(date(0), date(10));
+    await game(3);
+    await game(4, "t2");
+    await move("g1", 5);
+    expect((await rows()).map((one) => [one.game_id, one.source])).toEqual([
+      ["g1", "away"],
+      ["g2", "away"],
+      ["g3", "away"],
+    ]);
+    await move("g1", 30);
+    expect((await rows()).map((one) => one.game_id)).toEqual(["g2", "g3"]);
+  });
+
+  it("leaves a night he answered, also when it moves and when he takes the days back", async () => {
+    await game(20);
+    await press("next-in", "g1");
+    await away(date(0), date(10));
+    await move("g1", 2);
+    await game(3);
+    await game(4);
+    await press("next-maybe", "g3");
+    expect((await rows()).map((one) => one.status)).toEqual([
+      "in",
+      "out",
+      "maybe",
+    ]);
+    await press("away-undo");
+    expect((await rows()).map((one) => one.game_id)).toEqual(["g1", "g3"]);
+    await game(5);
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it("answers a season written at once, in the games' own transaction", async () => {
+    await game(40);
+    await away(date(0), date(20));
+    await runInDurableObject(workshop(), async (_, state) => {
+      expect(() =>
+        state.storage.transactionSync(() => {
+          state.storage.sql.exec(
+            "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at) SELECT 's' || value, 't1', ? + value * 3600, ? + value * 3600, time_zone, local_date, local_time, opponent, source, status, 0, 0 FROM games, json_each('[1,2,3,4,5,6]') WHERE games.id = 'g1'",
+            nowSeconds() + DAY,
+            nowSeconds() + DAY + 3000,
+          );
+          expect(
+            state.storage.sql
+              .exec("SELECT 1 FROM availability WHERE source = 'away'")
+              .toArray(),
+          ).toHaveLength(6);
+          throw new Error("undo");
+        }),
+      ).toThrow("undo");
+    });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("follows the player when the account is linked to another", async () => {
+    await game(40);
+    await away(date(0), date(10));
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('hand', 'Skater')");
+      linkAccount(sql, userId, "hand", {}, "test", nowSeconds());
+    });
+    await game(3);
+    expect(
+      await inServer((sql) =>
+        sql.exec("SELECT person_id, source FROM availability").toArray(),
+      ),
+    ).toEqual([{ person_id: "hand", source: "away" }]);
+  });
+
+  it("can make its table again", async () => {
+    await runInDurableObject(workshop(), async (_, state) => {
+      timeAwaySchema(state.storage.sql);
+      timeAwaySchema(state.storage.sql);
+    });
   });
 
   it("saves nothing for a day it cannot read", async () => {

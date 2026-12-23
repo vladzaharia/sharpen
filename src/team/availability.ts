@@ -52,6 +52,8 @@ export type AnswerRow = {
   after_publish: number;
   reconfirm: number;
   version: number;
+  /** The time away that gave this answer; any answer after it clears it. */
+  away_id?: string | null;
   /** Set while the In waits for a seat; lower goes first. */
   wait_seq: number | null;
   /** When the player last moved up from the waitlist. */
@@ -263,7 +265,7 @@ export function answer(
     (before.running_late_minutes ?? null) === lateMinutes &&
     before.note === stored &&
     // An explicit skip must survive a future date change, even after an ordinary Out.
-    (source !== "away" || before.source === "away") &&
+    (source === "away" ? before.source === "away" : !before.away_id) &&
     !before.reconfirm
   )
     return {
@@ -282,7 +284,7 @@ export function answer(
        source = excluded.source, set_by = excluded.set_by, set_at = excluded.set_at,
        after_publish = MAX(availability.after_publish, excluded.after_publish),
        running_late_at = excluded.running_late_at, running_late_minutes = excluded.running_late_minutes,
-       reconfirm = 0, version = availability.version + 1`,
+       away_id = NULL, reconfirm = 0, version = availability.version + 1`,
     game.id,
     target,
     input.status,

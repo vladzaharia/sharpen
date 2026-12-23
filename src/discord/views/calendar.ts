@@ -17,6 +17,7 @@ import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { SKIP_GAMES } from "../../team/my-games";
 import { publishedSpot } from "../../team/roster";
 import { acceptedSpot } from "../../team/sub-seat";
+import { isAway, saveTimeAway, takeTimeAwayBack } from "../../team/time-away";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { fact, pick, press, row, text, view } from "../parts";
 import { says } from "../refusals";
@@ -249,6 +250,13 @@ export function calendarView(context: TeamContext, done?: string) {
             : "plain",
         }),
         press("open", idOf(context, "away"), { label: "Time away" }),
+        ...(isAway(context.core.storage.sql, mine.personId, mine.now)
+          ? [
+              press("undo", idOf(context, "away-undo"), {
+                label: "Not away",
+              }),
+            ]
+          : []),
       ]),
     ],
     ways,
@@ -391,7 +399,7 @@ const openAway: TeamHandler = (context) => {
       .addLabelComponents(
         field("from", "First day away", "Dec 27"),
         field("to", "Last day away", "Jan 3").setDescription(
-          "Out for every night in these days. Your team sees Out, not why",
+          "Out for every night in these days, also one added later. Your team sees Out, not why",
         ),
       )
       .toJSON(),
@@ -421,37 +429,36 @@ const saveAway: TeamHandler = (context) => {
   const to = day("to", "Jan 3", from);
   // Every night in the days, past what one list holds.
   const mine = seat(context, 500);
-  let out = 0;
-  let done: string | undefined;
-  for (const game of mine?.games ?? []) {
-    const date = local(game.starts_at, zone).toPlainDate();
-    if (
-      Temporal.PlainDate.compare(date, from) < 0 ||
-      Temporal.PlainDate.compare(date, to) > 0
-    )
-      continue;
-    try {
-      answer(context.core.storage.sql, mine?.who as Seat["who"], now, {
-        gameId: game.id,
-        status: "out",
-        source: "away",
-      });
-      out++;
-    } catch (error) {
-      if (!(error instanceof InputError)) throw error;
-      done = error.message;
-    }
-  }
+  if (!mine) return answerTo(context, calendarView(context));
+  const sql = context.core.storage.sql;
+  const teams = sql
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+    .toArray()
+    .map((team) => team.id)
+    .filter((id) => mine.who.rank(id));
+  const { out, refused } = saveTimeAway(sql, mine.who, now, {
+    first: from,
+    last: to,
+    zone,
+    teams,
+    games: mine.games,
+  });
   const short = (date: Temporal.PlainDate) =>
     date.toLocaleString("en-US", { month: "short", day: "numeric" });
   return answerTo(
     context,
     calendarView(
       context,
-      done ??
+      refused ??
         `Away ${short(from)} to ${short(to)}. Out for ${out} ${out === 1 ? "night" : "nights"}`,
     ),
   );
+};
+
+const cancelAway: TeamHandler = (context) => {
+  const mine = seat(context);
+  if (mine) takeTimeAwayBack(context.core.storage.sql, mine.personId, mine.now);
+  return answerTo(context, calendarView(context, "Time away removed"));
 };
 
 export const CALENDAR_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -462,4 +469,5 @@ export const CALENDAR_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "night-out": answerNight("out"),
   away: openAway,
   "away-days": saveAway,
+  "away-undo": cancelAway,
 };
