@@ -474,6 +474,11 @@ export async function grind({
     const confirm = page.getByRole("dialog", { name: "Hollow changed" });
     await confirm.waitFor();
     await noHelp();
+    // One Escape closes one layer, also while focus is still on the button
+    // that asked, before the question has taken it.
+    const asked = work.locator("button", { hasText: /^Sharpened/ });
+    await asked.focus();
+    assert.ok(await asked.evaluate((node) => node === document.activeElement));
     await page.keyboard.press("Escape");
     await confirm.waitFor({ state: "detached" });
     await tile("5/8″").click();
