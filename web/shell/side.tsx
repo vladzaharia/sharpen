@@ -522,12 +522,19 @@ function TaskFrame({
     return focusWhenShown(title);
   }, [startedWide]);
   // Another part of what is open took the pressed row with it: the new title has the focus.
+  // A header's card that led here gives the focus back to its button as it goes: a frame later
+  // that has happened.
   const titled = useRef(title);
   useLayoutEffect(() => {
     if (titled.current === title) return;
     titled.current = title;
-    if (inPane && document.activeElement === document.body)
-      heading.current?.focus({ preventScroll: true });
+    if (!inPane) return;
+    const frame = requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (now === document.body || now?.closest(".shell-header__button"))
+        heading.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [title, inPane]);
   useLayoutEffect(
     () => () => {
