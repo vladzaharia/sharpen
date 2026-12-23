@@ -11,13 +11,13 @@ import {
 import {
   type BlockProps,
   type Leaving,
-  Pending,
   Poster,
   Stack,
 } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import { arrange, nextOf, openOf } from "../../packages/ui/src/stack-state";
 import { type Job, nextJobs } from "../../src/shell/jobs";
+import { Pending } from "../ui";
 import { useRemembered } from "./memory";
 import { useArrival } from "./place";
 import { useStage, useTop } from "./stage";

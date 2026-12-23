@@ -11,7 +11,6 @@ import {
   InFlight,
   Menu,
   MenuItem,
-  Pending,
   Plate,
   SearchField,
   Segmented,
@@ -27,7 +26,7 @@ import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
-import { Avatar, HollowValue, StatusBadge, when } from "../../ui";
+import { Avatar, HollowValue, Pending, StatusBadge, when } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -194,7 +193,7 @@ export function PeoplePage() {
             retry={() => void query.refetch()}
           />
         ) : (
-          <Pending page />
+          <Pending />
         )}
       </div>
     </Place>

@@ -21,7 +21,6 @@ import {
 import {
   Button,
   Chips,
-  Pending,
   SearchField,
   Table,
   toast,
@@ -42,6 +41,7 @@ import {
 import { accessRefused } from "../../query-client";
 import { grindPaths } from "../../routes";
 import { Styles } from "../../shell/styles";
+import { Pending } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";

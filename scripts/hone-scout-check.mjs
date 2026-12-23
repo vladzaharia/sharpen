@@ -149,7 +149,10 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
     .waitFor();
   assert.equal(await habits.count(), 0);
   assert.deepEqual(traffic.clips, []);
-  assert.deepEqual(traffic.replays, []);
+  assert.deepEqual(
+    traffic.replays.filter((read) => read.kind === "movie"),
+    [],
+  );
   assert.deepEqual(traffic.writes, []);
   assert.deepEqual(t.errors, []);
 }

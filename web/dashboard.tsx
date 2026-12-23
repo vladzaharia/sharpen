@@ -42,9 +42,12 @@ export function QueryContent<T>({
   query,
   children,
   accessAction,
+  headed,
 }: {
   query: UseQueryResult<T, Error>;
   accessAction?: ReactNode;
+  /** Whether its heading stands already, so that only the rows are waited for. */
+  headed?: boolean;
   children: (data: T) => ReactNode;
 }) {
   const failure = query.isError && (
@@ -54,7 +57,7 @@ export function QueryContent<T>({
       accessAction={accessAction}
     />
   );
-  if (query.isPending) return <Pending page />;
+  if (query.isPending) return headed ? <Pending /> : <Pending page />;
   if (query.isError && (query.data === undefined || accessRefused(query.error)))
     return failure;
   return (

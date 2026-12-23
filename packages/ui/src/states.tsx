@@ -1,10 +1,17 @@
 import { RotateCw, TriangleAlert, WifiOff } from "lucide-react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { Tone } from "./badge.js";
 import { Button } from "./buttons.js";
 import { Climb } from "./climb.js";
 import { Poster } from "./poster.js";
+import { runStep } from "./poster-shape.js";
 import { useInlineFailure } from "./toast.js";
+import { joinWait } from "./wait.js";
 
 export function Notice({
   children,
@@ -24,19 +31,41 @@ export function Notice({
   );
 }
 
-/** Ghosts where the content will be, for the first load only: with content on
- * the screen, keep it. `page` has the shape of a page, so nothing jumps. */
-export function Pending({ page }: { page?: boolean }) {
+/** The first load only: with content on the screen, keep it. A blade's cut runs where the content
+ * will be. `page` is the banner of a page of which nothing stands yet: `name` is the place that
+ * comes, in the words of its menu, and its slab stands where the page's own will. */
+export function Pending({
+  page,
+  name,
+}: { page?: false; name?: undefined } | { page: true; name: string }) {
+  const banner = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a banner that gets a new name joins again, so that the name is said.
+  useLayoutEffect(() => {
+    if (page && banner.current) return joinWait(banner.current);
+  }, [page, name]);
   return (
     <div
+      ref={banner}
       className={page ? "pending pending--page" : "pending"}
       role="status"
       aria-busy="true"
     >
-      <span className="sr-only">Loading…</span>
-      {(page ? ["a", "b", "c", "d"] : ["a"]).map((row) => (
-        <span className="pending__row" aria-hidden="true" key={row} />
-      ))}
+      <span className="sr-only">{name ? `Loading ${name}` : "Loading…"}</span>
+      {page && name && (
+        <span
+          className="pending__slab"
+          data-paint="accent"
+          data-dress="flush"
+          aria-hidden="true"
+        >
+          <span className="pending__name" data-run={runStep(name)}>
+            {name}
+          </span>
+        </span>
+      )}
+      <span className="pending__cut" aria-hidden="true">
+        <i />
+      </span>
     </div>
   );
 }

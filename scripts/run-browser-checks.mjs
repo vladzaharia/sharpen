@@ -36,6 +36,7 @@ const suites = [
   "parts-shots --check",
   "no-flash-check",
   "reach-check",
+  "first-paint-check",
 ];
 
 const groups = {
@@ -91,7 +92,14 @@ const groups = {
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
-  reach: { suites: ["reach-check", "no-flash-check", "holiday-browser-check"] },
+  reach: {
+    suites: [
+      "first-paint-check",
+      "reach-check",
+      "no-flash-check",
+      "holiday-browser-check",
+    ],
+  },
   guides: {
     suites: [
       "docs-browser-check",

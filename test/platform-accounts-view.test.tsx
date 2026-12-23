@@ -10,6 +10,8 @@ import {
 const place = vi.hoisted(() => {
   const place = {
     origin: "https://sharpen.example",
+    hostname: "sharpen.example",
+    href: "https://sharpen.example/",
     pathname: "/",
     search: "",
   };
@@ -75,6 +77,7 @@ const headingRow = (out: string) =>
   /<div class="preference-heading">([\s\S]*?)<\/div>/.exec(out)?.[1] ?? "";
 const page = (path: string) => {
   place.pathname = path;
+  place.href = place.origin + path;
   vi.stubGlobal("location", place);
   return renderToStaticMarkup(<PlatformApp />);
 };
