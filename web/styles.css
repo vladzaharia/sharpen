@@ -2427,9 +2427,6 @@
 }
 
 /* team messages */
-@layer features {
-}
-
 /* Games and message settings */
 @layer features {
   .form-grid--one {
