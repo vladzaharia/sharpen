@@ -87,7 +87,12 @@ export function GamePanel({ id }: { id: string }) {
     <>
       <Styles href={css} />
       {data && right ? (
-        <Game data={data} now={now} close={close} />
+        <Game
+          data={data}
+          now={now}
+          reread={async () => (await refetch()).data}
+          close={close}
+        />
       ) : (
         <OfficePane title="Game" onClose={close} className="office-game">
           {query.isPending ? (
@@ -109,10 +114,12 @@ type Dialog = "edit" | "result" | "cancel" | "restore" | "delete";
 function Game({
   data,
   now,
+  reread,
   close,
 }: {
   data: OpenGame;
   now: number;
+  reread: () => Promise<OpenGame | undefined>;
   close: () => void;
 }) {
   const { guild } = useWorkspace();
@@ -148,7 +155,7 @@ function Game({
   const played = data.status === "final" || now > data.ends_at;
   const title = practice ? "Practice" : opponentOf(data);
   const team = data.team?.name ?? "Team";
-  const day = dayLabel(data.starts_at, data.timeZone);
+  const day = dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0");
   const act = (
     payload: { action: string; key?: string },
     done: string,
@@ -176,7 +183,13 @@ function Game({
   const layer = (part: string) => change({ part, line: undefined });
   const back = () => change({ part: undefined, line: undefined }, true);
   if (dialog === "edit" && live)
-    return <EditGame data={data} onClose={() => setDialog(undefined)} />;
+    return (
+      <EditGame
+        data={data}
+        reread={reread}
+        onClose={() => setDialog(undefined)}
+      />
+    );
   if (dialog === "result" && mayEnter)
     return <ScorePane data={data} onClose={() => setDialog(undefined)} />;
   const inner = (name: string, children: React.ReactNode) => (

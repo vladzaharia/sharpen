@@ -103,6 +103,14 @@
   }
   .office-game__line > .button {
     flex: none;
+    margin-inline-start: auto;
+  }
+  /* A line with a button moves it below when the words would be squeezed, as with doubled text. */
+  .office-game__line:has(> .button) {
+    flex-wrap: wrap;
+  }
+  .office-game__line:has(> .button) > .office-game__what {
+    flex-basis: 8rem;
   }
   .office-game__what {
     flex: 1;
@@ -177,5 +185,52 @@
   /* It centres itself, and would shrink to nothing in the pane's grid. */
   .office-game .tactical-rink {
     inline-size: 100%;
+  }
+  .office-game .game-form__stale {
+    display: grid;
+    gap: 10px;
+    padding-block-end: 14px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-game .game-form__stale > p {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+  }
+  .office-game .game-form__stale > p > svg {
+    flex: none;
+    color: var(--warning);
+  }
+  .office-game .game-form__stale table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .office-game .game-form__stale :is(th, td) {
+    padding: 6px 8px 6px 0;
+    border-block-start: 1px solid var(--rule);
+    text-align: start;
+    vertical-align: top;
+  }
+  .office-game .game-form__stale thead :is(th, td) {
+    border: 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-game .game-form__stale tbody th {
+    color: var(--muted);
+    font-weight: 650;
+  }
+  .office-game .game-form__stale td[data-changed] {
+    color: var(--warning);
+  }
+  .office-game .game-form__stale td > small {
+    color: var(--muted);
+  }
+  .office-game .game-form__stale-do {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
 }

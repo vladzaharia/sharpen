@@ -11,6 +11,7 @@ import { RESULT_ENDED_IN, RESULT_SAVE, RESULT_SAVED } from "../../../src/copy";
 import { dayLabel } from "../../team/format";
 import {
   AddGameForm,
+  type EditableGame,
   EditGameForm,
   type ScheduleError,
 } from "../../team/game-form";
@@ -79,20 +80,37 @@ export function AddGame({
   );
 }
 
+const editable = (data: OpenGame): EditableGame => ({
+  kind: data.kind,
+  source: data.source,
+  date: data.local_date,
+  time: data.local_time,
+  rink: data.rink,
+  lockerRoom: data.locker_room ?? "",
+  opponent: data.opponent,
+  opponentIsTeam: Boolean(data.opponent_team_id),
+  minutes: Math.round((data.ends_at - data.starts_at) / 60),
+  dressMinutes: data.dress_minutes ?? null,
+});
+
 export function EditGame({
   data,
+  reread,
   onClose,
 }: {
   data: OpenGame;
+  /** The game as it is saved now. */
+  reread: () => Promise<OpenGame | undefined>;
   onClose: () => void;
 }) {
+  const [stale, setStale] = useState(false);
   const { guild } = useWorkspace();
   const write = useScheduleWrite(guild, data.csrf, "team-game");
   const practice = data.kind === "practice";
   return (
     <OfficePane
       title={practice ? "Edit practice" : `Edit ${sides(data).them.name}`}
-      fact={dayLabel(data.starts_at, data.timeZone)}
+      fact={dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0")}
       busy={write.isPending}
       onClose={onClose}
       className="office-game office-games__form"
@@ -101,7 +119,7 @@ export function EditGame({
           type="submit"
           form="edit-game"
           variant="primary"
-          disabled={write.isPending}
+          disabled={write.isPending || stale}
         >
           Save
         </Button>
@@ -109,17 +127,14 @@ export function EditGame({
     >
       <EditGameForm
         id="edit-game"
-        game={{
-          kind: data.kind,
-          source: data.source,
-          date: data.local_date,
-          time: data.local_time,
-          rink: data.rink,
-          lockerRoom: data.locker_room ?? "",
-          opponent: data.opponent,
-          opponentIsTeam: Boolean(data.opponent_team_id),
-          minutes: Math.round((data.ends_at - data.starts_at) / 60),
-          dressMinutes: data.dress_minutes ?? null,
+        game={editable(data)}
+        compare={{
+          name: practice ? "Practice" : sides(data).them.name,
+          reread: async () => {
+            const fresh = await reread();
+            return fresh && editable(fresh);
+          },
+          onStale: setStale,
         }}
         timeZone={data.timeZone}
         error={write.error as ScheduleError}
@@ -175,7 +190,7 @@ export function ScorePane({
   return (
     <OfficePane
       title={them.name}
-      fact={dayLabel(data.starts_at, data.timeZone)}
+      fact={dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0")}
       busy={write.isPending}
       unsaved={score !== saved.score || ended !== saved.ended}
       onClose={onClose}
