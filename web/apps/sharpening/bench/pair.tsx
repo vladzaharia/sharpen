@@ -238,6 +238,14 @@ export function PairBody({
     !(error instanceof ApiError && error.status < 500);
   const unconfirmed =
     (write.isError && mayHaveSaved(write.error)) || (!!held && write.isIdle);
+  // The bench dropped the attempt: the pair showed as recorded in the meantime.
+  const over = unconfirmed && !bench.attempts.has(player);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the attempt is dropped
+  useEffect(() => {
+    if (!over) return;
+    write.reset();
+    setHeld(undefined);
+  }, [over]);
   const denied =
     (work.profile.data && !work.authorized) ||
     (work.profile.error instanceof ApiError &&

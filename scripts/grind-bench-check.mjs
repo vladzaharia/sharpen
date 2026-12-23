@@ -312,7 +312,9 @@ const checks = {
       .first()
       .waitFor({ state: "hidden" });
     const strip = t.page.getByRole("button", { name: /Sam Chen/ }).first();
-    if (await strip.isVisible()) await strip.click();
+    // The bench may show the pairs closed, with the one to take back among them.
+    await strip.or(t.front).first().waitFor();
+    if (!(await t.front.count())) await strip.click();
     await t.by("button", "Sharpened", t.front).waitFor({ timeout: 5000 });
     assert.equal(await t.by("button", "Try again", t.front).count(), 0);
   },

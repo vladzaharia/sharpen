@@ -125,6 +125,12 @@ export function BenchView({
   const [late, setLate] = useState<string>();
   // A pair just added is not listed until the roster is read again.
   const [wanted, setWanted] = useState<string>();
+  // A save that was not answered and shows as recorded is over: nothing is left to try again.
+  useEffect(() => {
+    if (!event || !attempts.size) return;
+    for (const { player } of finishedWork(event))
+      if (!event.order.includes(player)) attempts.delete(player);
+  });
   const ends = event && workEndsAt(event);
   const now = useSessionClock(
     event && ends
