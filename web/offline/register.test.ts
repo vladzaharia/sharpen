@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { registerWorker } from "./register";
+
+let registerWorker: typeof import("./register").registerWorker;
+let removeWorker: typeof import("./register").removeWorker;
+let workers: number;
+/** How long the browser takes to register a worker. */
+let slow: number;
 
 const HOUR = 60 * 60_000;
 let posted: string[];
@@ -26,6 +31,7 @@ async function open(
       addEventListener: () => {},
     },
     update: async () => void updates++,
+    unregister: async () => void workers--,
   };
   const page = { requestIdleCallback: (run: () => void) => run(), top: null };
   page.top = page as never;
@@ -34,7 +40,14 @@ async function open(
   vi.stubGlobal("location", new URL("https://stride.sharpen.here/"));
   vi.stubGlobal("navigator", {
     connection,
-    serviceWorker: { register: async () => registration },
+    serviceWorker: {
+      register: async () => {
+        if (slow) await new Promise((done) => setTimeout(done, slow));
+        workers++;
+        return registration;
+      },
+      getRegistrations: async () => (workers ? [registration] : []),
+    },
   });
   vi.stubGlobal("document", {
     readyState: "complete",
@@ -63,8 +76,13 @@ async function open(
   await vi.advanceTimersByTimeAsync(settle);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Signing out holds for the life of the page, so each test has a page of its own.
+  vi.resetModules();
+  ({ registerWorker, removeWorker } = await import("./register"));
   vi.useFakeTimers({ now: -2000 });
+  workers = 0;
+  slow = 0;
   posted = [];
   updates = 0;
   listeners = [];
@@ -139,6 +157,25 @@ describe("the worker", () => {
     online();
     await vi.advanceTimersByTimeAsync(5000);
     expect(posted).toEqual(["media"]);
+  });
+});
+
+describe("signing out", () => {
+  it.each([
+    [100, 0],
+    [1500, 0],
+    [2500, 0],
+    [2100, 500],
+  ])("%i ms after the load leaves no worker behind", async (at, takes) => {
+    vi.stubGlobal("caches", { keys: async () => [] });
+    slow = takes;
+    await open(undefined, at);
+    await removeWorker();
+    // A slow answer to the sign-out keeps the page standing.
+    await vi.advanceTimersByTimeAsync(16_000);
+    online();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(workers).toBe(0);
   });
 });
 

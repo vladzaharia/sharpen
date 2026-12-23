@@ -14,12 +14,16 @@ export function registerWorker(fetching: () => number) {
   if (!app || window.top !== window || !("serviceWorker" in navigator)) return;
   let asked = false;
   const register = async () => {
-    if (asked) return;
+    if (asked || removed) return;
     asked = true;
     const registration = await navigator.serviceWorker.register(
       workerPath(app),
       { scope: scopeOf(app) },
     );
+    if (removed) {
+      await registration.unregister();
+      return;
+    }
     const worker =
       registration.installing ?? registration.waiting ?? registration.active;
     const rest = () => {
@@ -147,8 +151,12 @@ async function replace(minimum: string) {
   return true;
 }
 
+/** Set by the removal: a page that is on its way out does not bring the worker back. */
+let removed = false;
+
 /** Unregisters this origin's workers and deletes every cache of the origin. */
 export async function removeWorker() {
+  removed = true;
   try {
     for (const registration of (await navigator.serviceWorker?.getRegistrations()) ??
       [])
