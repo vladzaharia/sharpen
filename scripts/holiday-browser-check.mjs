@@ -10,6 +10,15 @@ import { tally } from "./tally.mjs";
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const first = Date.parse("2027-06-01T19:00:00Z");
 const middle = Date.parse("2027-06-15T19:00:00Z");
+/** Every theme that is here, with a day in the middle of its window. */
+const themes = [
+  { id: "pride", name: "Pride", time: middle },
+  {
+    id: "new-year",
+    name: "New Year’s",
+    time: Date.parse("2027-12-30T20:00:00Z"),
+  },
+];
 
 const browser = await chromium.launch();
 const safari = await webkit.launch();
@@ -162,14 +171,14 @@ try {
     await context.close();
   });
 
-  for (const [name, engine] of [
+  for (const [name, engine, { id, name: theme, time }] of [
     ["Chromium", browser],
     ["WebKit", safari],
-  ]) {
+  ].flatMap((pair) => themes.map((one) => [...pair, one]))) {
     await parts.run(
-      `${name}: the number is filled, also mid-roll`,
+      `${theme}, ${name}: the number is filled, also mid-roll`,
       async () => {
-        const { context, page } = await open(middle, { engine });
+        const { context, page } = await open(time, { engine });
         const still = await inked(page);
         // A roll held in its middle, with the letters `Roll` writes.
         await page
@@ -198,41 +207,50 @@ try {
       },
     );
 
-    await parts.run(`${name}: a press hurries a move out`, async () => {
-      const { context, page, errors } = await open(middle, { engine });
-      await sayIn(page);
-      const { rates } = await played(page);
-      assert.ok(
-        rates.every((rate) => rate === 4),
-        `${rates}`,
-      );
-      assert.deepEqual(errors, []);
-      await context.close();
-    });
+    await parts.run(
+      `${theme}, ${name}: a press hurries a move out`,
+      async () => {
+        const { context, page, errors } = await open(time, { engine });
+        await sayIn(page);
+        const { rates } = await played(page);
+        assert.ok(
+          rates.every((rate) => rate === 4),
+          `${rates}`,
+        );
+        assert.deepEqual(errors, []);
+        await context.close();
+      },
+    );
 
-    await parts.run(`${name}: a chosen theme answers once`, async () => {
-      const { context, page } = await open(middle, { told: true, engine });
-      await choose(page, "Pride");
-      await played(page);
-      assert.equal((await dress(page)).worn, "pride");
-      await context.close();
-    });
+    await parts.run(
+      `${theme}, ${name}: a chosen theme answers once`,
+      async () => {
+        const { context, page } = await open(time, { told: true, engine });
+        await choose(page, theme);
+        await played(page);
+        assert.equal((await dress(page)).worn, id);
+        await context.close();
+      },
+    );
 
-    await parts.run(`${name}: without motion it only poses`, async () => {
-      const settings = { engine, reducedMotion: "reduce" };
-      const chosen = await open(middle, { ...settings, told: true });
-      await choose(chosen.page, "Pride");
-      const { states } = await played(chosen.page);
-      assert.ok(
-        states.every((state) => state === "paused"),
-        `${states}`,
-      );
-      await chosen.context.close();
-      const { context, page } = await open(middle, settings);
-      await sayIn(page);
-      assert.deepEqual(await page.evaluate(() => window.moved), []);
-      await context.close();
-    });
+    await parts.run(
+      `${theme}, ${name}: without motion it only poses`,
+      async () => {
+        const settings = { engine, reducedMotion: "reduce" };
+        const chosen = await open(time, { ...settings, told: true });
+        await choose(chosen.page, theme);
+        const { states } = await played(chosen.page);
+        assert.ok(
+          states.every((state) => state === "paused"),
+          `${states}`,
+        );
+        await chosen.context.close();
+        const { context, page } = await open(time, settings);
+        await sayIn(page);
+        assert.deepEqual(await page.evaluate(() => window.moved), []);
+        await context.close();
+      },
+    );
   }
 } finally {
   await browser.close();
