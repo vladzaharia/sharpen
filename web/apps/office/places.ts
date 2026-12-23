@@ -22,6 +22,17 @@ const faces: Record<string, Face> = {
   },
   "/games": { group: "games", sign: "icon:calendar-days", words: "schedule" },
   "/league": { group: "games", sign: "icon:refresh-cw", words: "import" },
+  "/league?review": {
+    group: "games",
+    sign: "icon:list-checks",
+    words: "decide approve",
+  },
+  "/league?seasons": { group: "games", sign: "icon:calendar-range" },
+  "/league?upload": {
+    group: "games",
+    sign: "icon:upload",
+    words: "import schedule",
+  },
   "/sync-history": { group: "games", sign: "icon:history" },
   "/rules": { group: "games", sign: "icon:book-open", words: "rulebook" },
   "/players": { group: "team", sign: "icon:users", words: "roster" },
@@ -73,7 +84,11 @@ const faces: Record<string, Face> = {
 };
 const order = Object.keys(faces);
 const keyOf = ({ to, section, part, view }: NavItem) =>
-  section ? `${section}/${part ?? ""}` : view ? `${to}?${view}` : to;
+  section
+    ? `${section}/${part ?? ""}`
+    : view || part
+      ? `${to}?${view ?? part}`
+      : to;
 
 /** The sign of a place, as in Everything. */
 export const signOf = (item: NavItem) => faces[keyOf(item)]?.sign;
@@ -83,6 +98,10 @@ export type OfficeFacts = {
   players: boolean;
   league: boolean;
   teams: AppTeam[];
+  /** League changes waiting for an answer. */
+  toDecide?: number;
+  /** League syncs that failed. */
+  failed?: number;
 };
 
 /** Every place of the office that this person may open. */
@@ -106,10 +125,18 @@ export function officePlaces(
       name,
       to: item.section
         ? link(`/settings/${item.section}`, { part: item.part })
-        : link(item.to, { view: item.view }),
+        : link(item.to, { view: item.view, part: item.part }),
       words: face.words,
       ...(key === "/teams" &&
         facts?.teams.length && { fact: { text: `${facts.teams.length}` } }),
+      ...(key === "/league?review" &&
+        facts?.toDecide && {
+          fact: { text: `${facts.toDecide} to decide`, tone: "warn" as const },
+        }),
+      ...(key === "/league" &&
+        facts?.failed && {
+          fact: { text: `${facts.failed} failed`, tone: "bad" as const },
+        }),
     });
   }
   const entries = order.flatMap((key) => {

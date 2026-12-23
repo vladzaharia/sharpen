@@ -31,11 +31,13 @@ import {
   appHref,
   appsQuery,
   embedded,
+  officeHomeQuery,
   type ProfileContext,
   profileAccessKey,
   profileQuery,
   rememberServer,
   type Server,
+  syncHistoryQuery,
   workspaceKey,
 } from "../../client";
 import {
@@ -44,6 +46,7 @@ import {
   isCurrent,
   teamScoped,
 } from "../../navigation";
+import { syncOverview } from "../../office-home";
 import { ownProfilePath } from "../../own-profile";
 import type { Search } from "../../router";
 import { DoorFace, door, ProfileDoor } from "../../shell/account/doors";
@@ -203,7 +206,26 @@ export function OfficeFrame({
     managesTeams &&
       (seen || pathname.startsWith("/league") || teamScoped(pathname)),
   );
-  const facts = overview.isSuccess ? overview.data : undefined;
+  // The counts are read only for a menu somebody opens.
+  const home = useQuery({
+    ...officeHomeQuery(scope),
+    enabled: managesTeams && seen,
+  });
+  const history = useQuery({
+    ...syncHistoryQuery(scope),
+    enabled: managesTeams && seen,
+  });
+  const toDecide = home.data?.server?.teams?.held;
+  const failed = history.data
+    ? syncOverview(history.data).sources.filter(
+        (source) => source.status === "Failed",
+      ).length
+    : 0;
+  const facts = useMemo(
+    () =>
+      overview.isSuccess ? { ...overview.data, toDecide, failed } : undefined,
+    [overview.isSuccess, overview.data, toDecide, failed],
+  );
 
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(search, guild));

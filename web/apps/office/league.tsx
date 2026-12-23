@@ -93,6 +93,11 @@ function League({ data }: { data: LeagueRead }) {
   const search = useSearch({ strict: false });
   const sync = useLeagueSync(data);
   const upload = useUpload(data);
+  // "Add from a file" in the menu opens the upload over this page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asking for it is what opens it.
+  useEffect(() => {
+    if (search.part === "upload" && upload.able) upload.open("");
+  }, [search.part, upload.able]);
   const at: LeagueAt =
     search.part === "review" ||
     search.part === "seasons" ||

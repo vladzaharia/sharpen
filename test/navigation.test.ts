@@ -56,6 +56,9 @@ const teams = [
   "Players",
   "Games",
   "League sync",
+  "League changes",
+  "Seasons",
+  "Add from a file",
   "Rules",
   "League and rinks",
   "Rulebooks",
@@ -129,7 +132,15 @@ describe("Front Office destinations", () => {
       teams.filter((name) => name !== "Players"),
     );
     expect(names(manager, { players: true, league: false }).Teams).toEqual(
-      teams.filter((name) => name !== "League sync"),
+      teams.filter(
+        (name) =>
+          ![
+            "League sync",
+            "League changes",
+            "Seasons",
+            "Add from a file",
+          ].includes(name),
+      ),
     );
   });
 
@@ -264,7 +275,9 @@ describe("current destination", () => {
     expect(current("/")).toBe("This week");
     expect(current("/teams/t1")).toBe("Team list");
     expect(current("/games/g1")).toBe("Games");
-    expect(current("/league/seasons/s1")).toBe("League sync");
+    expect(current("/league/seasons/s1")).toBe("Seasons");
+    expect(current("/league", { part: "review" })).toBe("League changes");
+    expect(current("/league")).toBe("League sync");
     expect(current("/events/e1", { view: "reports" })).toBe("Sessions");
     expect(current("/sessions", { view: "reports", by: "people" })).toBe(
       "Reports",
