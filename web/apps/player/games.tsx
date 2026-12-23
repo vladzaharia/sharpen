@@ -141,6 +141,12 @@ export function GamesPage() {
       </PlayerPage>
     );
   const waiting = games.isPending || missingTeam || missingSeason;
+  // With no game played and none ahead the page has said it: no second panel repeats it.
+  const beside =
+    results &&
+    (coming.isError ||
+      (!!coming.data &&
+        (coming.data.games.length > 0 || !!shown?.games.length)));
   return (
     <PlayerPage
       title={
@@ -172,6 +178,7 @@ export function GamesPage() {
           className="calendar-results__hero"
           data-record={results || undefined}
           data-leaders={leaders || undefined}
+          data-alone={(!leaders && !beside) || undefined}
           {...paintProps(field)}
         >
           <div className="calendar-results__hero-slab">
@@ -238,19 +245,30 @@ export function GamesPage() {
               data-waiting={waiting || undefined}
             >
               <SeasonRecord games={shown.games} team={club ?? "All teams"} />
+              {!shown.games.length && (
+                <Link
+                  className={`calendar-results__action ${buttonClass({ variant: "primary" })}`}
+                  to={playerPaths.schedule}
+                  search={clubSearch(guild)}
+                >
+                  Calendar
+                </Link>
+              )}
             </div>
           )}
         </div>
         {results ? (
           shown ? (
-            <div
-              className="calendar-results__list calendar-results__kept"
-              data-waiting={waiting || undefined}
-              aria-busy={waiting || undefined}
-              inert={waiting || undefined}
-            >
-              <ResultList games={shown.games} teams={club === "All teams"} />
-            </div>
+            shown.games.length > 0 && (
+              <div
+                className="calendar-results__list calendar-results__kept"
+                data-waiting={waiting || undefined}
+                aria-busy={waiting || undefined}
+                inert={waiting || undefined}
+              >
+                <ResultList games={shown.games} teams={club === "All teams"} />
+              </div>
+            )
           ) : (
             waiting && (
               <div className="calendar-results__list">
@@ -286,7 +304,7 @@ export function GamesPage() {
         )}
         <DetailsPlace />
       </div>
-      {results && (coming.data || coming.isError) && (
+      {beside && (
         <Touches of="results" title="Next" paint="black">
           {coming.data ? (
             <ComingGames
