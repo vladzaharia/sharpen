@@ -23,6 +23,7 @@ import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { useWrite } from "../../use-write";
 import { OfficePane, type PaneRow, PaneRows } from "./parts/office-pane";
+import { movedRows } from "./players-list";
 
 type Moved = {
   teams: number;
@@ -311,26 +312,7 @@ export function JoinPane({
       {moved && !preview.isFetching && !preview.isError && (
         <>
           <h3 className="office-pane__group">Moves</h3>
-          <PaneRows
-            dense
-            label="Moves"
-            rows={(
-              [
-                ["Teams", moved.teams || undefined],
-                ["Game records", moved.stats],
-                ["Answers", moved.answers],
-                ["Lineup spots", moved.lineupSpots],
-                ["Penalties", moved.penalties],
-                ["Suspensions", moved.suspensions],
-                ["Phone number", Number(moved.phone)],
-                ["League link", moved.leagueLink ? 1 : undefined],
-              ] as const
-            ).flatMap(([name, count]) =>
-              count === undefined
-                ? []
-                : [{ key: name, name, end: String(count) }],
-            )}
-          />
+          <PaneRows dense label="Moves" rows={movedRows(moved)} />
           {keep && moved.replaced > 0 && (
             <p className="office-pane__note">
               {joinReplaced(label(keep), moved.replaced)}

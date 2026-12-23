@@ -410,7 +410,11 @@ export function RecordPane({
                 name="Length and note"
                 under={row.note}
                 disabled={busy}
-                onPress={data.manager ? () => edit({ id: row.id }) : undefined}
+                onPress={
+                  data.manager && row.state === "active"
+                    ? () => edit({ id: row.id })
+                    : undefined
+                }
                 end={lengthOf(row.openEnded ? null : row.games)}
               />
               {data.manager && row.state !== "lifted" && row !== only && (

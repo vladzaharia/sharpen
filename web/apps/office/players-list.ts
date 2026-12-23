@@ -246,3 +246,29 @@ export const matchVerb = (claimed: readonly boolean[]) =>
  * batch is being sent, and typed words are asked about before the form goes. */
 export const paneStep = (standing: unknown, next: unknown, sending: boolean) =>
   sending ? "stay" : standing === "add" && next !== "add" ? "ask" : "go";
+
+/** What a join takes along. Nothing to take has no row; a single thing just moves. */
+export const movedRows = (moved: {
+  teams: number;
+  stats: number;
+  answers: number;
+  lineupSpots: number;
+  penalties: number;
+  suspensions: number;
+  phone: boolean;
+  leagueLink: boolean;
+}) =>
+  (
+    [
+      ["Teams", moved.teams],
+      ["Game records", moved.stats],
+      ["Answers", moved.answers],
+      ["Lineup spots", moved.lineupSpots],
+      ["Penalties", moved.penalties],
+      ["Suspensions", moved.suspensions],
+      ["Phone number", moved.phone && "Moves"],
+      ["League link", moved.leagueLink && "Moves"],
+    ] as const
+  ).flatMap(([name, count]) =>
+    count ? [{ key: name, name, end: String(count) }] : [],
+  );

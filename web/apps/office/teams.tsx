@@ -40,6 +40,7 @@ import { Button, Empty, Failure, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { fetchLeague } from "./league-changes";
+import { useSwap } from "./parts/office-pane";
 import { NameCell, orNone, PersonCellStyles } from "./parts/person-cells";
 import { playersQuery } from "./players-query";
 import { leagueState } from "./sync-words";
@@ -137,7 +138,10 @@ function TeamList({
   retry: () => void;
   teamId?: string;
 }) {
-  const [local, setDialog] = useState<Open>();
+  const [local, setLocal] = useState<Open>();
+  const { swap, Held } = useSwap();
+  // Another row or action takes the pane, once the typed words are asked about.
+  const setDialog = (next: Open) => swap(() => setLocal(next));
   const { act, busy } = useLinkAction(data);
   const search = useSearch({ strict: false });
   const scope = useWorkspace();
@@ -225,18 +229,22 @@ function TeamList({
     : [];
   const route = scopedSearch(search, guild);
   const close = () => {
-    setDialog(undefined);
+    setLocal(undefined);
     if (adding) void navigate({ to: "/teams", search: route, replace: true });
   };
   const open = (team: Team) => {
-    setDialog(undefined);
-    if (data.teamModule)
-      void navigate({
-        to: "/teams/$teamId",
-        params: { teamId: team.id },
-        search: route,
-      });
-    else if (data.manager) setDialog({ kind: "edit", team });
+    const next = () => {
+      setLocal(undefined);
+      if (data.teamModule)
+        void navigate({
+          to: "/teams/$teamId",
+          params: { teamId: team.id },
+          search: route,
+        });
+      else if (data.manager) setLocal({ kind: "edit", team });
+    };
+    if (team.id === teamId && !local) next();
+    else swap(next);
   };
   const unlinked = data.teams.filter(
     (team) => !linkOf(data, team).roles.some((role) => !roleGone(data, role)),
@@ -619,24 +627,26 @@ function TeamList({
           />
         </div>
       )}
-      {teamId && !editing && (
-        <TeamPane
-          key={teamId}
-          teamId={teamId}
-          onClose={() => void navigate({ to: "/teams", search: route })}
-        />
-      )}
-      {dialog && data.manager && (
-        <TeamDialog
-          key={"team" in dialog ? dialog.team?.id : "new"}
-          data={data}
-          dialog={dialog}
-          retry={retry}
-          accepting={accepting}
-          acceptEach={acceptEach}
-          onClose={close}
-        />
-      )}
+      <Held>
+        {teamId && !editing && (
+          <TeamPane
+            key={teamId}
+            teamId={teamId}
+            onClose={() => void navigate({ to: "/teams", search: route })}
+          />
+        )}
+        {dialog && data.manager && (
+          <TeamDialog
+            key={"team" in dialog ? dialog.team?.id : "new"}
+            data={data}
+            dialog={dialog}
+            retry={retry}
+            accepting={accepting}
+            acceptEach={acceptEach}
+            onClose={close}
+          />
+        )}
+      </Held>
     </Frame>
   );
 }

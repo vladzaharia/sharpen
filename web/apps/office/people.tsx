@@ -32,6 +32,7 @@ import { useDraftPage } from "../../use-current-page";
 import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { useSwap } from "./parts/office-pane";
 import {
   type CellTeam,
   orNone,
@@ -71,6 +72,7 @@ export function PeoplePage({
   const navigate = useNavigate();
   const detail = usePageDetail("player");
   const open = person ?? detail.value;
+  const { swap, Held } = useSwap();
   const registered = search.registered === "1";
   const q = (search.q ?? "").slice(0, 100).trim();
   const start = Number(search.offset);
@@ -179,40 +181,44 @@ export function PeoplePage({
           {data && counted(data.total, "member")}
         </span>
         {open && people && (
-          <ProfilePane
-            key={open}
-            discordId={open}
-            onClose={
-              person
-                ? () =>
-                    void navigate({
-                      to: "/profiles",
-                      search: scopedSearch(search, guild, {
-                        ...filters(q, registered, offset),
-                        id: undefined,
-                      }),
-                    })
-                : detail.close
-            }
-          />
+          <Held>
+            <ProfilePane
+              key={open}
+              discordId={open}
+              onClose={
+                person
+                  ? () =>
+                      void navigate({
+                        to: "/profiles",
+                        search: scopedSearch(search, guild, {
+                          ...filters(q, registered, offset),
+                          id: undefined,
+                        }),
+                      })
+                  : detail.close
+              }
+            />
+          </Held>
         )}
         {data ? (
           <PeopleList
             data={data}
             open={open}
-            pick={
-              person
-                ? (id) =>
-                    void navigate({
-                      to: "/profiles",
-                      search: scopedSearch(search, guild, {
-                        ...filters(q, registered, offset),
-                        id: undefined,
-                        player: id,
-                      }),
-                    })
-                : detail.open
-            }
+            pick={(id: string) => {
+              const next = () => {
+                if (!person) return detail.open(id);
+                void navigate({
+                  to: "/profiles",
+                  search: scopedSearch(search, guild, {
+                    ...filters(q, registered, offset),
+                    id: undefined,
+                    player: id,
+                  }),
+                });
+              };
+              if (id === open) next();
+              else swap(next);
+            }}
             q={q}
             offset={offset}
             registered={registered}
