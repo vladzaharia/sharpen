@@ -21,6 +21,7 @@ import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import type { EventRoster } from "../../client";
 import { grindPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
+import { onNewPerson } from "../../shell/memory";
 import { Next } from "../../shell/next";
 import { useTourRest } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -54,6 +55,7 @@ import {
 
 // Kept by session, so a look at the rings does not lose what was set on a pair.
 const sessionsKept = new Map<string, ReturnType<typeof newKept>>();
+onNewPerson(() => sessionsKept.clear());
 function newKept() {
   const watchers = new Set<() => void>();
   let edition = 0;
