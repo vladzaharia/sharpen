@@ -15,6 +15,9 @@ const now = () => Number(document.timeline?.currentTime ?? 0);
 const movesOf = (banner: Element) =>
   banner.getAnimations?.({ subtree: true }) ?? [];
 
+/** The words of the wait that is under way. */
+export const waitSays = () => wait?.said;
+
 /** Takes over from the banner that the document arrived with. Call it before the page is drawn. */
 export function adoptWait(root: Element) {
   const banner = root.querySelector(".pending--page");

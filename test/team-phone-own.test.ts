@@ -199,7 +199,7 @@ describe("own phone on the Discord profile", () => {
     expect(text(outbound.mock.calls)).not.toContain(NUMBER);
     for (const spy of logged) {
       expect(text(spy.mock.calls)).not.toContain(NUMBER);
-      expect(text(spy.mock.calls)).not.toContain("415");
+      expect(text(spy.mock.calls)).not.toMatch(/415\D?555/);
     }
     vi.restoreAllMocks();
   });

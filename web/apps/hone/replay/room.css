@@ -77,6 +77,18 @@
       --word: min(6.75rem, 120px);
       font-size: min(var(--word), 96cqi / var(--n, 5));
     }
+    /* What stands beside the word keeps its place in a narrow room. */
+    .hone-room__panel--live {
+      container-type: inline-size;
+    }
+    .hone-room__word:has(+ .hone-room__live-who:not(:empty)) {
+      flex: none;
+      font-size: min(var(--word), 56cqi / (0.36 * var(--n, 5)));
+    }
+    .hone-room__word + .hone-room__live-who {
+      flex: 0 1 auto;
+      text-wrap: balance;
+    }
   }
   .hone-room__word[data-past] {
     opacity: 0.56;
