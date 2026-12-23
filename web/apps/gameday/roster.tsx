@@ -18,7 +18,7 @@ import { useFieldTop } from "./field-top";
 import {
   countsLine,
   firstName,
-  markOf,
+  marksOf,
   positionWords,
   racksOf,
   rankWord,
@@ -146,7 +146,17 @@ export function Rail({
                     colors={colors}
                   />
                   <b>
-                    {player.personId === me ? "You" : firstName(player.name)}
+                    {player.personId === me ? (
+                      "You"
+                    ) : (
+                      <>
+                        {firstName(player.name)}
+                        {/* Two of one first name must not sound alike. */}
+                        <span className="sr-only">
+                          {player.name.slice(firstName(player.name).length)}
+                        </span>
+                      </>
+                    )}
                   </b>
                   <Under player={player} />
                 </Link>
@@ -160,13 +170,13 @@ export function Rail({
 }
 
 function Under({ player }: { player: GamedayPlayer }) {
-  const mark = markOf(player);
-  if (mark)
-    return (
-      <small className="rally-roster__mark" data-mark={mark}>
+  const marks = marksOf(player);
+  if (marks.length)
+    return marks.map((mark) => (
+      <small key={mark} className="rally-roster__mark" data-mark={mark}>
         {mark === "suspended" ? SUSPENDED : NO_CONTACT}
       </small>
-    );
+    ));
   const words = rankWord(player) ?? positionWords(player);
   return words ? <small>{words}</small> : null;
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { countsLine, markOf, racksOf } from "./roster-words";
+import { countsLine, marksOf, racksOf } from "./roster-words";
 
 const player = {
   personId: "1",
@@ -12,10 +12,12 @@ const player = {
   removable: false,
 };
 
-test("a suspension is said before a missing contact", () => {
-  expect(markOf({ suspended: true, hasContact: false })).toBe("suspended");
-  expect(markOf({ suspended: false, hasContact: false })).toBe("contact");
-  expect(markOf({ suspended: false, hasContact: true })).toBeNull();
+test("a suspension and a missing contact are both said", () => {
+  expect(marksOf({ suspended: true, hasContact: false })).toEqual([
+    "suspended",
+    "contact",
+  ]);
+  expect(marksOf({ suspended: false, hasContact: true })).toEqual([]);
 });
 
 test("the counts leave out who has no position and what has nobody", () => {

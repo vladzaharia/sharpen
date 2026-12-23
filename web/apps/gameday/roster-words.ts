@@ -16,10 +16,13 @@ export const rankWord = (player: Pick<GamedayPlayer, "rank">) =>
 export const positionWords = (player: Pick<GamedayPlayer, "positions">) =>
   player.positions.map((position) => POSITION_NAMES[position]).join(", ");
 
-/** The one thing that keeps a player from a game or from a message. */
-export const markOf = (
+/** What keeps a player from a game or from a message: each is said. */
+export const marksOf = (
   player: Pick<GamedayPlayer, "suspended" | "hasContact">,
-) => (player.suspended ? "suspended" : player.hasContact ? null : "contact");
+) => [
+  ...(player.suspended ? (["suspended"] as const) : []),
+  ...(player.hasContact ? [] : (["contact"] as const)),
+];
 
 /** "Centers 2, Wings 5": who has not answered is counted by the total alone. */
 export const countsLine = (groups: GamedayPlayers["groups"]) =>
