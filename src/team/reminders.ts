@@ -123,7 +123,11 @@ const BENCH = [
   "Sharpening list",
   "an hour before a session",
 ] as const;
-const SPOT = ["sharpening", "Sharpening", "a spot you waited for"] as const;
+const SPOT = [
+  "sharpening",
+  "Sharpening",
+  "a free slot before the game",
+] as const;
 /** The first line and what reaches the player, for each level. */
 const REACHES: Record<
   ReminderLevel,

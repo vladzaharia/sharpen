@@ -24,4 +24,12 @@ describe("the reminder levels", () => {
       expect(await open(b, "Bo")).not.toContain("sharpening list");
     });
   });
+
+  it("call an offer a free slot, which nobody had to ask for", async () => {
+    await run(async (b) => {
+      const his = await open(b, "Jo");
+      expect(his).toContain("a free slot before the game");
+      expect(his).not.toContain("waited");
+    });
+  });
 });
