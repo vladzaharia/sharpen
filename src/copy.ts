@@ -82,6 +82,9 @@ export const OFFER_SETTING_LABELS = {
   offerSweepHours: "Send offers",
 } as const;
 
+/** A ring this server does not offer. */
+export const NOT_ON_OFFER = "Not on offer";
+
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
 export const ADD_WALK_IN = "Add Walk-in";

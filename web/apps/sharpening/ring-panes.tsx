@@ -11,7 +11,13 @@ import {
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { Plate } from "../../../packages/ui/src/plate";
-import { CYCLES, counted, cycles, cyclesLeft } from "../../../src/copy";
+import {
+  CYCLES,
+  counted,
+  cycles,
+  cyclesLeft,
+  NOT_ON_OFFER,
+} from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { reservationArrival, workEndsAt } from "../../../src/session-state";
 import { ringCycles } from "../../../src/sharpening/work";
@@ -562,7 +568,7 @@ function Usage({
         <legend>Hollow</legend>
         {tiles(on)}
       </fieldset>
-      {off.length > 0 && <Fold name="Not on offer">{tiles(off)}</Fold>}
+      {off.length > 0 && <Fold name={NOT_ON_OFFER}>{tiles(off)}</Fold>}
       <Count
         label="Pairs"
         value={uses}

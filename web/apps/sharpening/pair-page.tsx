@@ -210,7 +210,11 @@ export function PairPage({
         {lastNote && <Jot>{lastNote}</Jot>}
       </div>
       <section className="grind-pair__group" data-tour="grind-requested">
-        <HollowTiles catalog={hollows} work={work} />
+        <HollowTiles
+          catalog={hollows}
+          rings={context.equipment?.rings}
+          work={work}
+        />
       </section>
       <section className="grind-pair__group grind-pair__group--passes">
         <PassStep work={work} />

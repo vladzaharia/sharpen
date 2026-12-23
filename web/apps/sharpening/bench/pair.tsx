@@ -1,9 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  ArrowLeftRight,
+  ChevronDown,
   CircleDot,
+  CircleSlash,
   Disc3,
   Ellipsis,
+  MessageSquare,
   Minus,
   Plus,
   ScanLine,
@@ -30,11 +34,13 @@ import {
   Poster,
   toast,
 } from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { feel } from "../../../../packages/ui/src/feel";
 import { prefersReducedMotion } from "../../../../packages/ui/src/motion";
 import {
   cycles,
   HOLLOW_CHANGE_NEEDS,
+  NOT_ON_OFFER,
   PASSES,
   PASSES_PER_BLADE,
   SESSION_POSTS,
@@ -75,6 +81,7 @@ import {
   type Waiting,
 } from "../jobs";
 import { useWorkProfile } from "../player-query";
+import { shelf } from "../stock";
 import { Blade, inches, isFire } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
 import { Jot } from "./jot";
@@ -82,6 +89,10 @@ import { Ring } from "./ring";
 import { Fault } from "./state";
 
 const changes = (pair: Waiting) => Boolean(pair.hollow_change);
+
+/** The note sent with this pair, then the one left the last time. */
+const notes = (pair: Waiting) =>
+  [...new Set([pair.note, pair.last_note])].filter(Boolean) as string[];
 
 export function pairLook(event: EventRoster, pair: Waiting) {
   const sign = <Plate number={pair.number} letter={pair.letter} />;
@@ -94,6 +105,20 @@ export function pairLook(event: EventRoster, pair: Waiting) {
       name: pair.name,
       fact: (
         <>
+          {notes(pair).length > 0 && (
+            <MessageSquare
+              className="grind-bench__mark"
+              role="img"
+              aria-label="Note"
+            />
+          )}
+          {changes(pair) && (
+            <ArrowLeftRight
+              className="grind-bench__mark"
+              role="img"
+              aria-label="Hollow change"
+            />
+          )}
           {inches(pair.hollow_id)}
           <small>
             {face ? `${face.time} ${face.suffix ?? ""}`.trim() : WALK_IN}
@@ -450,6 +475,9 @@ export function PairBody({
           cap={0.19}
           width={was ? 0.72 : 0.66}
         />
+        {shelf(rings, context?.equipment?.rings).rest.some(
+          ({ id }) => id === hollow,
+        ) && <p className="grind-bench__off">{NOT_ON_OFFER}</p>}
         {was && (
           <p className="grind-bench__was" data-tour="grind-change">
             <span className="sr-only">Was </span>
@@ -476,7 +504,9 @@ export function PairBody({
       <Blade hollow={hollow}>
         {!trouble && bench.fault}
         {trouble && <Fault {...trouble} />}
-        {pair.note && <Jot>{pair.note}</Jot>}
+        {notes(pair).map((note) => (
+          <Jot key={note}>{note}</Jot>
+        ))}
         <div className="grind-bench__stand">
           <div className="grind-bench__side">
             <div className="grind-bench__passes" data-tour="grind-passes">
@@ -584,7 +614,10 @@ export function PairBody({
           {rings.length > 0 && (
             <Picks
               className="grind-bench__picks"
-              hollows={nearest(rings, pair.hollow_id, hollow)}
+              fold={false}
+              catalog={rings}
+              rings={context?.equipment?.rings}
+              booked={pair.hollow_id}
               value={hollow}
               disabled={locked}
               onPick={choose}
@@ -614,6 +647,16 @@ export function PairBody({
             >
               Rings
             </Action>
+            {pair.booked && (
+              <Action
+                sign={<CircleSlash aria-hidden />}
+                disabled={locked || !context || !!noSignal}
+                aria-haspopup="dialog"
+                onClick={() => setLayer("leave")}
+              >
+                Not sharpened
+              </Action>
+            )}
             <Menu
               label="More"
               side="top"
@@ -630,14 +673,6 @@ export function PairBody({
               <MenuItem onClick={() => bench.details(player)}>
                 {`${pair.name}’s pair`}
               </MenuItem>
-              {pair.booked && (
-                <MenuItem
-                  disabled={locked || !context || !!noSignal}
-                  onClick={() => setLayer("leave")}
-                >
-                  Not sharpened
-                </MenuItem>
-              )}
               <MenuItem
                 disabled={locked || !csrf || !!noSignal}
                 onClick={() => setLayer("remove")}
@@ -669,7 +704,13 @@ export function PairBody({
       </Blade>
       {layer === "hollow" && (
         <Task title="Hollow" onClose={() => setLayer(undefined)}>
-          <Picks hollows={rings} value={hollow} onPick={choose} />
+          <Picks
+            catalog={rings}
+            rings={context?.equipment?.rings}
+            booked={pair.hollow_id}
+            value={hollow}
+            onPick={choose}
+          />
         </Task>
       )}
       {isChange && <WorkStyles />}
@@ -730,48 +771,78 @@ export function PairBody({
   );
 }
 
-/** Five hollows around the booked one, so the tiles keep still when another is picked. */
-export function nearest(rings: Hollow[], booked: string, picked: string) {
-  const at = rings.findIndex(({ id }) => id === booked);
-  const from = Math.max(0, Math.min(at - 2, rings.length - 5));
-  const near = rings.slice(from, from + 5);
-  const other = rings.find(({ id }) => id === picked);
-  return !other || near.includes(other) ? near : [...near.slice(0, 4), other];
-}
-
 /** The quiet actions, large enough for a glove. */
 export const Glove = ({ children }: { children: ReactNode }) => (
   <Actions className="grind-bench__glove">{children}</Actions>
 );
 
+/**
+ * The one ring picker: the rings this server owns, and the rest of the catalog
+ * behind a fold. A hollow that was asked for and is not owned stands with them,
+ * marked.
+ */
 export function Picks({
-  hollows,
+  catalog,
+  rings,
+  booked,
   value,
   disabled,
   onPick,
   className = "",
+  fold = true,
+  tour,
 }: {
-  hollows: Hollow[];
+  catalog: Hollow[];
+  rings?: Parameters<typeof shelf>[1];
+  booked?: string;
   value: string;
   disabled?: boolean;
   onPick: (id: string) => void;
   className?: string;
+  fold?: boolean;
+  tour?: string;
 }): ReactElement {
+  const { owned, rest } = shelf(catalog, rings);
+  const extra = rest.filter(({ id }) => id === booked || id === value);
+  const others = rest.filter((item) => !extra.includes(item));
+  const tile = (item: Hollow) => (
+    <button
+      key={item.id}
+      type="button"
+      aria-pressed={item.id === value}
+      data-tour={item.id === value ? tour : undefined}
+      onClick={() => onPick(item.id)}
+    >
+      <Ring id={item.id} />
+      {inches(item.id)}
+      {rest.includes(item) && <small>{NOT_ON_OFFER}</small>}
+    </button>
+  );
   return (
-    <fieldset className={`grind-bench__tiles ${className}`} disabled={disabled}>
-      <legend className={className ? "" : "sr-only"}>Hollow</legend>
-      {hollows.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          aria-pressed={item.id === value}
-          onClick={() => onPick(item.id)}
-        >
-          <Ring id={item.id} />
-          {inches(item.id)}
-        </button>
-      ))}
-    </fieldset>
+    <>
+      <fieldset
+        className={`grind-bench__tiles ${className}`}
+        disabled={disabled}
+      >
+        <legend className="sr-only">Hollow</legend>
+        {[...owned, ...extra].map(tile)}
+      </fieldset>
+      {fold && others.length > 0 && (
+        <details className="grind-pair__other">
+          <summary className={buttonClass({ wide: true })}>
+            Other hollows
+            <ChevronDown aria-hidden />
+          </summary>
+          <fieldset
+            className={`grind-bench__tiles ${className}`}
+            disabled={disabled}
+          >
+            <legend className="sr-only">Other hollows</legend>
+            {others.map(tile)}
+          </fieldset>
+        </details>
+      )}
+    </>
   );
 }
 

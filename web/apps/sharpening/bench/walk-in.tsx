@@ -29,7 +29,6 @@ import {
   type EventRoster,
   profileQuery,
 } from "../../../client";
-import { HollowSelect } from "../../../ui";
 import { useWrite } from "../../../use-write";
 import { useWorkspace } from "../../../workspace";
 import { finishedWork, slotWord, wearing } from "../jobs";
@@ -279,11 +278,11 @@ export function WalkInBody({
         </ul>
       )}
       {event && player && context && !usual && !waits && !done && (
-        <HollowSelect
-          label="Hollow"
+        <Picks
           catalog={context.hollows}
+          rings={context.equipment?.rings}
           value={hollow ?? ""}
-          onChange={setHollow}
+          onPick={setHollow}
         />
       )}
       <div

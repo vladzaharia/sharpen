@@ -5866,6 +5866,7 @@ export class Workshop extends DurableObject<Env> {
         rings: this.stock().map((ring) => ({
           id: ring.id,
           generation: ring.generation,
+          enabled: Boolean(ring.enabled),
           remaining: Math.max(0, ring.cycle_capacity - ring.cycles_used),
         })),
       }),

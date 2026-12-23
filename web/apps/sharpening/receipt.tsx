@@ -264,7 +264,11 @@ export function CorrectTask({
             </div>
           ) : (
             <div data-tour="grind-outcome">
-              <HollowTiles catalog={context.hollows} work={fix} />
+              <HollowTiles
+                catalog={context.hollows}
+                rings={context.equipment?.rings}
+                work={fix}
+              />
               <PassStep work={fix} meter={false} />
             </div>
           )}

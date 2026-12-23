@@ -55,6 +55,10 @@
     min-block-size: 120px;
     margin-block-start: 4px;
   }
+  .grind-bench__off {
+    margin: 4px 0 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
   .grind-bench__was {
     margin: 4px 0 0;
     font: 900 var(--t-title) / 1 var(--heading);
@@ -291,6 +295,26 @@
     opacity: 0.55;
   }
 
+  .grind-bench__tiles small {
+    font: 650 var(--t-small) / 1.1 var(--body);
+  }
+  /* What a waiting pair carries. */
+  .grind-bench__mark {
+    display: inline-block;
+    inline-size: 20px;
+    block-size: 20px;
+    margin-inline-end: 8px;
+    stroke-width: 2.5;
+    vertical-align: -2px;
+  }
+  /* A note is read whole on the card, two lines of it at most. */
+  .grind-bench__pair .grind-pair__jot span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   /* Nothing on the bench */
   .grind-bench__bare {
     position: relative;
@@ -503,6 +527,54 @@
   @media (max-height: 780px) and (max-width: 47.99em) {
     .grind-bench__keys .ui-keypad__key {
       min-block-size: 50px;
+    }
+  }
+
+  /* On a phone the card stays low enough for three waiting pairs under it. The
+     numbers keep their size; the curve and the room around them give way. */
+  @media (max-width: 47.99em) {
+    .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] button {
+      margin-block-start: 18px;
+    }
+    .grind-bench__pair {
+      gap: 4px;
+    }
+    .grind-bench__hollow {
+      margin-block-start: 0;
+      min-block-size: 108px;
+    }
+    .grind-bench__hollow figure {
+      --ring: 82px;
+    }
+    .grind-bench__hollow[data-changed] figure {
+      --ring: 72px;
+    }
+    .grind-bench__hollow figcaption {
+      white-space: nowrap;
+    }
+    .grind-bench__steel {
+      --d: 9;
+      margin-block-start: calc(100cqi * var(--tan) - 14px);
+    }
+    .grind-bench__work > .grind-pair__jot {
+      margin-block-end: 6px;
+    }
+    .grind-bench__stand {
+      gap: 6px;
+    }
+    .grind-bench__left {
+      margin-block: 0 4px;
+    }
+    .grind-bench .grind-bench__done {
+      min-block-size: 60px;
+    }
+    .grind-bench__glove > * {
+      min-block-size: 56px;
+      gap: 2px;
+    }
+    .grind-bench__glove svg {
+      inline-size: 22px;
+      block-size: 22px;
     }
   }
 

@@ -99,3 +99,24 @@ export function searched(
     ].join(" "),
   ).includes(term);
 }
+
+/**
+ * The catalog split for the ring picker: what this server owns, the rings with
+ * life left first, and the rest. With no stock to go by, all of it is offered.
+ */
+export function shelf<T extends { id: string }>(
+  catalog: T[],
+  rings: { id: string; enabled: boolean; remaining: number }[] = [],
+) {
+  const left = new Map(
+    rings.filter((r) => r.enabled).map((r) => [r.id, r.remaining]),
+  );
+  if (!left.size) return { owned: catalog, rest: [] as T[] };
+  const spent = ({ id }: T) => Number(!left.get(id));
+  return {
+    owned: catalog
+      .filter(({ id }) => left.has(id))
+      .sort((a, b) => spent(a) - spent(b)),
+    rest: catalog.filter(({ id }) => !left.has(id)),
+  };
+}

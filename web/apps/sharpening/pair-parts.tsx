@@ -5,6 +5,7 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import {
   cycles,
+  NOT_ON_OFFER,
   PASSES,
   PASSES_PER_BLADE,
   passes as passesWord,
@@ -12,9 +13,7 @@ import {
 import type { Hollow } from "../../client";
 import { signInUrl } from "../../workspace";
 import { Alert } from "./alert";
-import { inches } from "./bench/art";
-import { nearest } from "./bench/pair";
-import { Ring } from "./bench/ring";
+import { Picks } from "./bench/pair";
 import { leftPasses, MOST_PASSES } from "./jobs";
 import type { PairWork, Trouble } from "./pair-work";
 
@@ -79,65 +78,35 @@ export function MainButton({
   );
 }
 
-function Tiles({
-  hollows,
-  work,
-  label,
-}: {
-  hollows: Hollow[];
-  work: PairWork;
-  label: string;
-}) {
-  return (
-    <fieldset className="grind-pair__rings" disabled={work.locked}>
-      <legend className="sr-only">{label}</legend>
-      {hollows.map(({ id }) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={id === work.hollow}
-          data-tour={
-            work.least > 1 && id === work.hollow ? "grind-change" : undefined
-          }
-          onClick={() => {
-            feel("tick");
-            // The number of passes belongs to the hollow it was set for.
-            work.keep({
-              note: work.draft.note,
-              hollow: id === work.asked ? undefined : id,
-            });
-          }}
-        >
-          <Ring id={id} />
-          {inches(id)}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
-
-/** Five hollows around the one that was asked for, and the rest of the catalog behind them. */
+/** The ring picker over a pair's own draft. */
 export function HollowTiles({
   catalog,
+  rings,
   work,
 }: {
   catalog: Hollow[];
+  rings?: Parameters<typeof Picks>[0]["rings"];
   work: PairWork;
 }) {
-  const near = nearest(catalog, work.asked, work.hollow);
-  const others = catalog.filter((item) => !near.includes(item));
   return (
     <div data-tour="grind-actual">
-      <Tiles hollows={near} work={work} label="Hollow" />
-      {others.length > 0 && (
-        <details className="grind-pair__other">
-          <summary className={buttonClass({ wide: true })}>
-            Other hollows
-            <ChevronDown aria-hidden />
-          </summary>
-          <Tiles hollows={others} work={work} label="Other hollows" />
-        </details>
-      )}
+      <Picks
+        className="grind-pair__rings"
+        catalog={catalog}
+        rings={rings}
+        booked={work.asked}
+        value={work.hollow}
+        disabled={work.locked}
+        tour={work.least > 1 ? "grind-change" : undefined}
+        onPick={(id) => {
+          feel("tick");
+          // The number of passes belongs to the hollow it was set for.
+          work.keep({
+            note: work.draft.note,
+            hollow: id === work.asked ? undefined : id,
+          });
+        }}
+      />
     </div>
   );
 }
@@ -215,7 +184,7 @@ export function PassStep({
         <span>{cycles(usage)}</span>
         <span>
           {left === undefined
-            ? "Not on offer"
+            ? NOT_ON_OFFER
             : left >= 0
               ? `${left} left after`
               : `${cycles(-left)} past its life`}
