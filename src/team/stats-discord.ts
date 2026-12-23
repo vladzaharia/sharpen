@@ -215,7 +215,7 @@ function noStats(context: TeamContext, viewer: string): Message {
 }
 
 /** The season's picture: his sweater on his club's colour and a mark for every game. */
-function seasonPicture(
+export function seasonPicture(
   context: TeamContext,
   viewer: string,
   games: PlayedGame[],
@@ -223,9 +223,10 @@ function seasonPicture(
   term: string,
 ) {
   const sql = context.core.storage.sql;
-  const [team] = teamsOf(context, viewer);
-  const us = team && teamClub(context.core, team.id);
-  if (!team || !us) return;
+  // The club he played this season's last game for, which may not be the first by name.
+  const team = games.at(-1)?.teamId;
+  const us = team && teamClub(context.core, team);
+  if (!us) return;
   const who = people(sql).get(viewer);
   const { number = "" } =
     sql
@@ -250,7 +251,7 @@ function seasonPicture(
     ...figure,
     games: marks,
     played: games.length,
-    next: !!nextGame(sql, [team]),
+    next: !!nextGame(sql, [{ id: team }]),
     season: term,
   };
   const alt = `${data.who}${data.number ? `, number ${data.number}` : ""}: ${figure.big} ${figure.word} in ${counted(games.length, "game")}, ${term}.`;

@@ -1,16 +1,20 @@
 import { StringSelectMenuBuilder } from "@discordjs/builders";
 import { describe, expect, it } from "vitest";
+import type { TeamContext } from "../src/team/discord";
+import { playedGames } from "../src/team/stats";
+import { seasonPicture } from "../src/team/stats-discord";
 import { type Bench, stored } from "./scenes/bench";
-import { club, game, TEAM } from "./scenes/club";
+import { barnOwls, club, game, TEAM } from "./scenes/club";
 
 const FRIDAY = "2026-12-18T09:00";
 
 /** A played game with a line of Bo's: entered by hand, or on a league's sheet. */
 const played =
-  (id: string, at: string, league = false) =>
+  (id: string, at: string, league = false, team = TEAM) =>
   async (bench: Bench) => {
     await game({ id, at, opponent: "Wolves" })(bench);
     await bench.inServer((_, sql) => {
+      sql.exec("UPDATE games SET team_id = ? WHERE id = ?", team, id);
       if (league) {
         sql.exec(
           "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at) VALUES ('khl', '990001', '1', 'Fall 2026', 1, 1)",
@@ -28,9 +32,9 @@ const played =
         `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, person_id, goalie, goals, assists, pim, source, sheet_hash, fetched_at)
          VALUES (?, ?, ?, 'Bo', ?, 'Bo', 'Bo', 0, 1, 1, 0, 'upload', 'h', 0)`,
         league ? "khl" : "team",
-        league ? "990001" : TEAM,
+        league ? "990001" : team,
         id,
-        league ? "920001" : TEAM,
+        league ? "920001" : team,
       );
     });
   };
@@ -78,6 +82,30 @@ describe("My season in Discord", () => {
         await b.press("tm:me:-:season-term", "Bo", ["khl:990001:1"]);
         await b.press("tm:me:-:season-term", "Bo", ["own"]);
         expect(terms(b)?.options?.find((o) => o.default)?.value).toBe("own");
+      },
+    );
+  });
+
+  it("wears the club of the last game of the season shown", async () => {
+    await run(
+      club(
+        FRIDAY,
+        barnOwls,
+        played("m1", "2026-10-01T21:00"),
+        played("m2", "2026-11-05T21:00", false, "barn-owls"),
+      ),
+      async (b) => {
+        await open(b);
+        const picture = await b.inServer((core, sql) =>
+          seasonPicture(
+            { core } as TeamContext,
+            "Bo",
+            playedGames(sql, "Bo"),
+            { big: "4", word: "points" },
+            "This season",
+          ),
+        );
+        expect(picture?.data.us.name).toBe("Barn Owls");
       },
     );
   });

@@ -531,6 +531,8 @@ export type PlayedGame = GameLine & {
   shotsAgainst: number;
   /** "provider:league:season", or "" for a game entered by hand. */
   seasonId: string;
+  /** The team whose sweater he wore. */
+  teamId: string;
 };
 
 /** A person's own games with a sheet line, oldest first, penalty minutes included. */
@@ -540,6 +542,7 @@ export function playedGames(sql: Sql, personId: string): PlayedGame[] {
       starts_at: number;
       opponent: string;
       season_id: string | null;
+      team_id: string;
       in_goal: number;
       goals: number | null;
       assists: number | null;
@@ -548,7 +551,7 @@ export function playedGames(sql: Sql, personId: string): PlayedGame[] {
       shots_against: number | null;
       goals_against: number | null;
     }>(
-      `SELECT g.starts_at, g.opponent, g.provider || ':' || g.league_ref || ':' || g.season_ref AS season_id,
+      `SELECT g.starts_at, g.opponent, g.provider || ':' || g.league_ref || ':' || g.season_ref AS season_id, g.team_id,
          ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.goals_against
        ${LINES}
        WHERE COALESCE(pl.person_id, gps.person_id) = ?
@@ -560,6 +563,7 @@ export function playedGames(sql: Sql, personId: string): PlayedGame[] {
       startsAt: row.starts_at,
       opponent: row.opponent,
       seasonId: row.season_id ?? "",
+      teamId: row.team_id,
       goalie: row.in_goal === 1,
       goals: row.goals ?? 0,
       assists: row.assists ?? 0,
