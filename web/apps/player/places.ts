@@ -1,5 +1,6 @@
 import type { CrestTeam } from "../../../packages/ui/src";
 import {
+  BLOCKED_PEOPLE,
   MY_PROFILE,
   OPPONENT_FALLBACK,
   RULEBOOK,
@@ -19,6 +20,7 @@ type Sign =
   | `plate:${string}`
   | "glyph:goalie-mask"
   | `icon:${
+      | "ban"
       | "beer"
       | "bell"
       | "book-open"
@@ -55,6 +57,8 @@ export type StrideSnapshot = {
   /** Plays for a team, so has duties and credits. */
   rostered: boolean;
   messages: boolean;
+  /** How many people this person blocked, once read. */
+  blocked?: number;
   number?: string;
   /** The figure of my season, where the frame has read one. */
   season?: string;
@@ -189,6 +193,15 @@ export function stridePlaces(
       "beer water pucks snacks laundry",
       now.facts?.duty,
     );
+  if (now.team)
+    add(
+      "team",
+      "icon:ban",
+      BLOCKED_PEOPLE,
+      link(playerPaths.blocked),
+      "report block unblock",
+      now.blocked ? String(now.blocked) : undefined,
+    );
 
   if (now.sharpening)
     add(
@@ -306,7 +319,7 @@ export function stridePlaces(
     "icon:key-round",
     "Account",
     settings("account"),
-    "sign out delete report blocked people block unblock",
+    "sign out delete",
   );
   return entries;
 }

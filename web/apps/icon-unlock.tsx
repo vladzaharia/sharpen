@@ -1,5 +1,4 @@
 import { type RefObject, useEffect, useState } from "react";
-import { Popover } from "../../packages/ui/src";
 import { iconColors, iconImage } from "../../src/core/app-icons";
 import {
   EDITIONS,
@@ -8,7 +7,7 @@ import {
   unlockAt,
 } from "../../src/core/editions";
 import type { ProductTheme } from "../theme";
-import { Button, InFlight, Notice } from "../ui";
+import { ConfirmDialog, toast } from "../ui";
 
 // Dismissal is local to this product on this device. Switching teams or
 // signing in again should not replay the same announcement.
@@ -38,7 +37,7 @@ export function IconUnlock({
   theme: ProductTheme;
   enabled: boolean;
 }) {
-  const { app, canChangeIcon, now, icon } = theme;
+  const { app, canChangeIcon, now, icon, pack } = theme;
   const [edition, setEdition] = useState<Edition>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -76,49 +75,40 @@ export function IconUnlock({
     setEdition(undefined);
     setFailure("");
   };
+  const use = async () => {
+    if (busy) return;
+    const worn = { icon, pack };
+    setBusy(true);
+    setFailure("");
+    const error = await theme.save({ icon: edition });
+    setBusy(false);
+    if (error) return setFailure(error);
+    close();
+    toast("Icon changed", "success", {
+      undo: () =>
+        void theme
+          .save(worn)
+          .then((refused) => refused && toast(refused, "error")),
+    });
+  };
   return (
-    <Popover
-      label={label}
-      anchor={anchor}
-      align="start"
-      open
-      className="icon-unlock"
-      initialFocus={false}
-      finalFocus={false}
-      onOpenChange={(open) => {
-        if (!open && !busy) close();
-      }}
+    <ConfirmDialog
+      title={`${label} unlocked`}
+      confirm={failure ? "Try again" : "Use icon"}
+      cancel="Dismiss"
+      paint="snow"
+      busy={busy}
+      error={failure ? new Error(failure) : null}
+      onConfirm={() => void use()}
+      onClose={close}
     >
-      <div role="status" className="icon-unlock-title">
-        <img
-          src={iconImage(app, iconColors(app, edition))}
-          width="64"
-          height="64"
-          alt=""
-        />
-        <strong>{label} unlocked</strong>
-      </div>
-      {failure && <Notice tone="error">{failure}</Notice>}
-      <div className="actions">
-        <Button disabled={busy} onClick={close}>
-          Dismiss
-        </Button>
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={async () => {
-            if (busy) return;
-            setBusy(true);
-            setFailure("");
-            const error = await theme.save({ icon: edition });
-            setBusy(false);
-            if (error) setFailure(error);
-            else close();
-          }}
-        >
-          {busy && <InFlight>{null}</InFlight>}Use icon
-        </Button>
-      </div>
-    </Popover>
+      <img
+        className="icon-unlock"
+        src={iconImage(app, iconColors(app, edition))}
+        width="112"
+        height="112"
+        alt=""
+      />
+    </ConfirmDialog>
   );
 }

@@ -40,64 +40,99 @@
 .kit-example {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding-block: 20px;
-  border-block-start: 1px solid var(--line);
+  margin-block-start: 26px;
 }
+#ui-examples > .kit-example:first-of-type { margin-block-start: 0; }
 .kit-example :is(h2,h3) {
   margin: 0;
 }
+.kit-example > p { margin-block: 2px 8px; }
+/* A live example keeps the package's own text size, not the article's. */
 .kit-example fieldset {
   min-inline-size: 0;
+  margin-block: 8px 14px;
+  font-size: 1rem;
+  line-height: var(--leading);
 }
 .kit-source {
   min-inline-size: 0;
-  color: var(--frost);
-  font-size: var(--text-action);
+  border-block-start: 1px solid var(--rule);
 }
 .kit-source summary {
+  justify-content: space-between;
+  min-block-size: 48px;
   list-style: none;
-  color: var(--muted);
+  color: #fff;
+  font: 750 1.0625rem/1 var(--heading);
+  font-stretch: 86%;
+  word-spacing: 0.06em;
   cursor: pointer;
 }
 .kit-source summary::-webkit-details-marker {
   display: none;
 }
-.kit-source[open] summary,
-.kit-source summary:hover {
-  color: var(--ink);
+.kit-source summary::after {
+  content: "";
+  flex: none;
+  inline-size: 9px;
+  block-size: 9px;
+  margin: -5px 6px 0 0;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 45deg;
 }
-.kit-source[open] summary svg {
-  rotate: 90deg;
+.kit-source[open] > summary::after {
+  rotate: 225deg;
+  margin-block-start: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kit-source summary::after {
+    transition: rotate 200ms var(--ease, ease-out), margin 200ms var(--ease, ease-out);
+  }
 }
 .kit-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-sm);
+  padding-block-end: 8px;
 }
-.kit-detail > .spread,
+.kit-code,
+.kit-install {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+.kit-code { margin-block-end: 6px; }
 .kit-detail pre {
-  background: var(--surface);
-  padding-inline: var(--space);
-}
-.kit-detail > .spread {
-  min-block-size: var(--control-height);
-  margin-block-end: calc(-1 * var(--space-sm));
-  border-start-start-radius: var(--radius-panel);
-  border-start-end-radius: var(--radius-panel);
-}
-.kit-detail pre {
+  flex: 1;
+  min-inline-size: 0;
   margin: 0;
-  padding-block: var(--space-sm) var(--space);
-  border-end-start-radius: var(--radius-panel);
-  border-end-end-radius: var(--radius-panel);
-  font: var(--text-sm) / 1.55 ui-monospace, monospace;
+  padding: 8px 0;
+  background: none;
   white-space: pre-wrap;
 }
-.kit-detail code {
-  font: inherit;
+.kit-detail pre code,
+.kit-install code {
+  padding: 0;
+  background: none;
+  color: #eef3f5;
+  font: 600 0.875rem/1.55 ui-monospace, "SF Mono", Menlo, monospace;
   overflow-wrap: anywhere;
   user-select: all;
+}
+.kit-install code {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block: 8px;
+}
+:is(.kit-code,.kit-install) .button {
+  flex: none;
+  align-self: flex-start;
+  min-block-size: 44px;
+  background: #38444b;
+  color: #fff;
 }
 .kit-detail a {
   display: inline-flex;
@@ -108,21 +143,9 @@
   font-weight: var(--weight-strong);
   scroll-margin-block-start: var(--space);
 }
-.kit-detail dl > div {
-  display: grid;
-  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
-  gap: 0 var(--space);
-  align-items: baseline;
-  border-block-start: 1px solid var(--line);
-  padding-block: 6px;
-}
+.kit-detail .defs > div:first-child { border: 0; }
 .kit-detail dt {
-  font-weight: var(--weight-strong);
   scroll-margin-block-start: var(--space);
-}
-.kit-detail dd {
-  color: var(--muted);
-  line-height: 1.5;
 }
 .example-app[open] {
   position: fixed;
@@ -138,14 +161,10 @@
   background: var(--ground);
 }
 html:has(.example-app[open]) { overflow: hidden; }
-@container samples (max-width: 30rem) {
-  .kit-detail dl > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .kit-detail pre,
-  .kit-detail > .spread {
-    padding-inline: 10px;
-  }
+/* A narrow box, or doubled text, puts Copy under the code. */
+@container samples (max-width: 19rem) {
+  :is(.kit-code,.kit-install) { flex-wrap: wrap; }
+  .kit-detail pre, .kit-install code { flex-basis: 100%; }
 }
 @container files (width < 36rem) {
   .kit-files .button { flex: auto; }
@@ -171,64 +190,49 @@ html:has(.example-app[open]) { overflow: hidden; }
   display: none;
 }
 .kit-find {
-  margin-block-end: var(--space);
-}
-.kit-find label {
-  position: relative;
-  display: block;
+  margin-block-end: 6px;
 }
 .kit-find label svg {
   position: absolute;
+  z-index: 1;
   inset-block-start: 50%;
-  inset-inline-start: var(--space-sm);
+  inset-inline-start: 14px;
   translate: 0 -50%;
-  color: var(--muted);
   pointer-events: none;
 }
-.kit-find input {
-  inline-size: 100%;
-  padding-inline-start: calc(var(--space-sm) * 2 + 18px);
-}
-.kit-find div:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm) var(--space);
-  margin-block-start: var(--space-sm);
-}
-.kit-directory section {
-  padding-block: var(--space);
-  border-block-start: 1px solid var(--line);
-}
-.kit-directory h2 {
-  margin: 0;
-}
-.kit-directory a {
+.kit-find output { display: block; }
+:is(.kit-find .nohits,.kit-files,#ui-examples)[hidden] { display: none; }
+.kit-directory section { margin-block-start: 48px; }
+.kit-directory h2 { margin: 0; }
+.prose .kit-directory a {
   display: flex;
   align-items: center;
   min-block-size: var(--control-height);
   text-decoration: none;
   scroll-margin-block-start: var(--space);
 }
-.kit-directory h2 a {
+.prose .kit-directory h2 a {
   justify-content: space-between;
   gap: var(--space);
-  color: var(--ink);
+  color: inherit;
 }
 .kit-directory h2 svg {
   flex-shrink: 0;
 }
 .kit-directory ul {
+  margin: 4px 0 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(100%, max(10rem, 30%)),1fr));
   column-gap: var(--space);
   list-style: none;
 }
-.kit-directory li a {
-  color: var(--frost);
-  font-size: var(--text-action);
+.prose .kit-directory li a {
+  color: #fff;
+  font: 750 1.0625rem/1.2 var(--heading);
+  font-stretch: 86%;
 }
-.kit-directory a:is(:hover,:focus-visible,:target) {
+.prose .kit-directory a:is(:hover,:focus-visible,:target) {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -236,26 +240,6 @@ html:has(.example-app[open]) { overflow: hidden; }
 .kit-directory .kit-bookmark:not(:target) {
   display: none;
 }
-.kit-install {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-xs) var(--space);
-  padding: var(--space-sm) var(--space);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-}
-.kit-install code {
-  flex: 1 1 15rem;
-  min-inline-size: 0;
-  font: var(--text-sm) / 1.55 ui-monospace, monospace;
-  user-select: all;
-}
-.kit-install button {
-  flex-shrink: 0;
-  margin-inline-start: auto;
-}
-
 /* One live instance of each example, even where several components share
    a preview. Component links filter the article without remounting it. */
 .kit-names, .kit-topic {
@@ -286,25 +270,23 @@ html:has(.example-app[open]) { overflow: hidden; }
 .kit-topic .kit-install {
   flex-basis: 100%;
 }
-.kit-topic .kit-install code {
-  flex-basis: 11rem;
-}
 /* The plan is read-only. Bring it forward on its own page without
    changing the order of any controls. */
 .kit-example:has(#Agenda:target) .ui-agenda {
   order: -1;
 }
-.kit-topic h2 {
-  font-size: var(--text-lg);
+.kit-topic h2, .kit-example > h3 {
+  color: #fff;
+  font: 800 1.25rem/1.2 var(--heading);
+  font-stretch: 84%;
+  word-spacing: 0.06em;
 }
-.kit-topic h2:target {
-  font-size: var(--text-xl);
-}
-.kit-topic h2:target a {
-  color: var(--ink);
-}
-.kit-example > h3 {
-  font-size: var(--text-md);
+.prose .kit-topic h2 a:not(:hover,:focus-visible) { color: inherit; text-decoration: none; }
+.kit-example > h3 { margin-block-start: 10px; }
+.kit-names + h3 { font-size: 1.125rem; }
+@media (min-width: 768px) {
+  .kit-topic h2, .kit-example > h3 { font-size: 1.375rem; }
+  .kit-names + h3 { font-size: 1.125rem; }
 }
 .kit-topic:has(h2:target) {
   flex: auto;
@@ -316,8 +298,12 @@ html:has(.example-app[open]) { overflow: hidden; }
 }
 /* At a component bookmark the group title is above the viewport. Leave
    room for the sticky rails even when the selected preview is short. */
-@container guide (width >= 58rem) {
+@media (min-width: 1100px) {
   #ui-examples:has(.kit-topic h2:target) {
-    min-block-size: calc(100dvh - var(--app-header-height) - var(--guide-padding-start));
+    min-block-size: calc(100dvh - var(--bar));
   }
+}
+/* The bar at the foot stays until the rails fit: a receipt sits above it. */
+@media (min-width: 48em) and (max-width: 1099px) {
+  .toast-viewport { --app-nav-clearance: calc(54px + env(safe-area-inset-bottom)); }
 }

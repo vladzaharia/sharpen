@@ -189,7 +189,7 @@ const teams = [
   { name: "Blue Team", colour: "#2557b8" },
   { name: "Wolves" },
   { name: "Owls", colour: "#c9973a" },
-  { name: "Ice Hogs", logoUrl: "/brand/four-favicon-32.svg" },
+  { name: "Ice Hogs", logoUrl: "/app-icons/launcher/favicon.svg" },
   { name: "Friday League", logoUrl: "data:image/png;base64,AA==" },
 ];
 const sizes = [24, 32, 40, 44, 48, 92];

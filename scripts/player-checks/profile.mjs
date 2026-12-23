@@ -1220,7 +1220,7 @@ async function profileScopes(browser, origin) {
     await group(page, "Next game together").waitFor();
     for (const name of ["Record", "Teams", "More", "Suspended"])
       assert.equal(await group(page, name).count(), 0, name);
-    await page.getByRole("button", { name: "Block player" }).click();
+    await page.getByRole("button", { name: "Block Sam Ortiz" }).click();
     const block = page.getByRole("dialog", { name: "Block Sam Ortiz?" });
     await block.waitFor();
     await page.keyboard.press("Escape");

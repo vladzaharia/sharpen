@@ -4,6 +4,7 @@ import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
 import { applyMergeAction } from "../src/team/merge";
 import { noticeReady, nudgeNoticeId, queueNudge } from "../src/team/nudges";
+import { setPhone } from "../src/team/phone";
 import {
   inServer,
   now,
@@ -78,10 +79,81 @@ describe("Private contact controls", () => {
       "error",
     );
     expect(await list(revoked)).toEqual({
-      blocked: [{ name: "Former teammate", at: now, id }],
+      blocked: [{ name: "Former teammate", at: now, id, hidden: "player" }],
       players: [],
     });
     expect((await list(revoked, undo(id))).blocked).toEqual([]);
+  });
+  it("tells number, position and mark only of people the reader may name", async () => {
+    await inServer((sql) => {
+      sql.exec("UPDATE people SET number='19' WHERE id='cap'");
+      sql.exec(
+        "INSERT INTO player_kinds(person_id,team_id,kind,source,updated_by,updated_at) VALUES('cap','','skater','self','x',0),('alt','','goalie','self','x',0),('both','t1','goalie','ca','x',0),('rival','','goalie','self','x',0)",
+      );
+      sql.exec(
+        "INSERT INTO position_ranks(person_id,position,rank,source,updated_by,updated_at) VALUES('cap','D',1,'self','x',0),('cap','C',2,'self','x',0)",
+      );
+    });
+    const { player } = people;
+    const known = {
+      name: "Kim",
+      number: "19",
+      position: "D",
+      mark: "captain",
+    };
+    const { players } = await list(player);
+    const row = (id: string) => players.find((p) => p.personId === id);
+    expect(row("cap")).toMatchObject(known);
+    expect(row("alt")).toMatchObject({ position: "G", mark: "alternate" });
+    // A team's own answer is not on the player's page, so it is not here.
+    expect(row("both")).not.toHaveProperty("position");
+    expect(row("rival")).toBeUndefined();
+    const { blocked } = await list(player, block());
+    expect(blocked).toEqual([
+      { ...known, id: blocked[0]?.id, at: now, personId: "cap" },
+    ]);
+    // Off the team, nothing but the kind of sender is left.
+    const gone = await list({ ...player, roles: [] });
+    expect(gone.blocked).toEqual([
+      {
+        id: blocked[0]?.id,
+        at: now,
+        name: "Former teammate",
+        hidden: "player",
+      },
+    ]);
+    expect(gone.players).toEqual([]);
+  });
+  it("tells a hidden sender by how the reader was reached", async () => {
+    const { rival } = people;
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO person_blocks(id,owner,target,source,blocked_at) VALUES('b1',?1,?2,'ask',3),('b2',?1,?3,'announcement',2),('b3',?1,?4,'player',1)",
+        rival.id,
+        people.cap.id,
+        people.alt.id,
+        people.player.id,
+      );
+    });
+    expect((await list(rival)).blocked).toEqual([
+      { id: "b1", at: 3, name: "Sub request sender", hidden: "ask" },
+      { id: "b2", at: 2, name: "Announcement sender", hidden: "announcement" },
+      { id: "b3", at: 1, name: "Former teammate", hidden: "player" },
+    ]);
+  });
+  it("keeps positions back where the team does not use them", async () => {
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO position_ranks(person_id,position,rank,source,updated_by,updated_at) VALUES('cap','D',1,'self','x',0)",
+      );
+      sql.exec(
+        "INSERT INTO team_lineup_method(team_id,method,lineup_enabled,match_positions,set_by,set_at) VALUES('t1','smartmatch',1,0,'x',0)",
+      );
+    });
+    const { players } = await list(people.player);
+    expect(players.find((p) => p.personId === "cap")).not.toHaveProperty(
+      "position",
+    );
   });
   it("keeps a single private choice across retries, restart, a second club and a fresh choice", async () => {
     const body = block();
@@ -235,6 +307,20 @@ describe("Private contact controls", () => {
         person: "player",
       }),
     ).toMatchObject({ phone: "+14155550132" });
+  });
+  it("lets a Captain who blocked a player keep the team's number for them, never the other way", async () => {
+    const write = (phone: string) =>
+      inServer((sql) =>
+        setPhone(sql, "cap", "player", phone, now, {
+          roles: { captainRoleId: "captain", alternateRoleId: "alternate" },
+          manager: true,
+        }),
+      );
+    const { blocked } = await list(people.cap, block("player"));
+    await write("+14155550133");
+    await list(people.cap, undo(blocked[0]?.id ?? ""));
+    await list(people.player, block());
+    await expect(write("+14155550134")).rejects.toThrow("Only the player");
   });
   it("rechecks personal nudges at dispatch, including after a move, without losing unrelated nudges", async () => {
     const send = (sender: string, ids: string[]) =>

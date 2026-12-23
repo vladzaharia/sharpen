@@ -127,6 +127,8 @@ export const colors = {
   muted: "#abb5bc",
   "line-strong": "#7c8a93",
   success: "#76dfad",
+  /** A pressed "In". More saturated than a completed state, to hold beside a paint. */
+  go: "#3ddc52",
   warning: "#ffbd60",
   danger: "#ff857b",
   "tone-success": "#173329",
@@ -153,13 +155,7 @@ export const shadows = {
 } as const;
 
 export type NamedPaint =
-  | "accent"
-  | "snow"
-  | "steel"
-  | "black"
-  | "trouble"
-  | "warning"
-  | "danger";
+  "accent" | "snow" | "steel" | "black" | "trouble" | "warning" | "danger";
 export const paints: Record<NamedPaint, { paint: string; ink: string }> = {
   accent: { paint: "#c9fa3d", ink: "#000000" },
   snow: { paint: colors.snow, ink: "#000000" },

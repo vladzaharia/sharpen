@@ -11,7 +11,7 @@ export const AccountDoor = createContext<{
   menu: ReturnType<typeof useHeaderMenu>;
 } | null>(null);
 
-export type View = "club" | "team" | "next-team" | "phone" | "until";
+export type View = "club" | "team" | "next-team" | "phone" | "theme" | "until";
 
 /** One level inside the account is open at a time. */
 export const Room = createContext<{

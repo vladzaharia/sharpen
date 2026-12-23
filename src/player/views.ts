@@ -23,11 +23,7 @@ export type GameDayFlag = { gameDay?: true };
 export type PlayerTeam = { id: string; name: string };
 
 export type GameState =
-  | "scheduled"
-  | "started"
-  | "final"
-  | "cancelled"
-  | "postponed";
+  "scheduled" | "started" | "final" | "cancelled" | "postponed";
 
 /** What the hero shows, set by the clock in the game's time zone. */
 export type HeroStage = "far" | "week" | "day" | "started" | "final";

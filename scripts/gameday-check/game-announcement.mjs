@@ -198,11 +198,10 @@ export async function run(h, size) {
   const alternate = await device("Kim Lee", "p2", false);
   const other = alternate.page;
   const account = await openAccount(other);
-  await account
-    .getByRole("button", {
-      name: multipleServers ? /^Switch club/ : /^Switch team/,
-    })
-    .waitFor();
+  await (multipleServers
+    ? account.getByRole("button", { name: /^Switch club/ })
+    : account.getByRole("group", { name: "Team", exact: true })
+  ).waitFor();
   await other.keyboard.press("Escape");
   await account.waitFor({ state: "hidden" });
   const section = other.locator(".game-announcements");

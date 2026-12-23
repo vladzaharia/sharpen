@@ -58,6 +58,10 @@ export function GrindFrame() {
   const navigate = useNavigate();
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
+  // The scanner marks the address it opened from; Back takes the mark away.
+  const camera = useLocation({
+    select: (location) => !!location.state.grindScan,
+  });
   const [bench, setBench] = useState<Bench>();
   // A label opened from its code stays with its server.
   const direct = pathname.startsWith("/s/");
@@ -116,7 +120,7 @@ export function GrindFrame() {
       account={
         <GrindAccount
           servers={servers}
-          scanning={direct || pathname === routePaths.scan}
+          scanning={direct || camera}
           onSelect={(id) => {
             rememberServer(id);
             void navigate({

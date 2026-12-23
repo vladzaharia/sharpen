@@ -1,4 +1,4 @@
-import { RULEBOOK, SUBS } from "../../../src/copy";
+import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
 import type { Bar } from "../../../src/shell/places";
@@ -13,6 +13,8 @@ export type RallySnapshot = {
   /** The team's next game that takes a lineup, from the day's read. */
   lineup?: { gameId: string; when: string };
   counts?: { players: number; subs: number };
+  /** How many people this person blocked, once read. */
+  blocked?: number;
   /** The search of the calendar, with its filters. */
   calendar: Search;
   /** An address on this server, with the team. */
@@ -88,6 +90,14 @@ export function rallyPlaces(
     "substitutes find goalie",
     now.counts && String(now.counts.subs),
   );
+  add(
+    "team",
+    "icon:ban",
+    BLOCKED_PEOPLE,
+    link(view("blocked")),
+    "report block unblock",
+    now.blocked ? String(now.blocked) : undefined,
+  );
 
   if (now.coaching && level) {
     const hone = (section?: string) => link(view("hone"), { section });
@@ -151,10 +161,15 @@ export function standingTeam<T extends { id: string; guildId?: string }>(
   return last;
 }
 
-/** The team's lineup when a game takes one, else its calendar. */
-export function rallyBar(next: string, entries: Entry[]): Bar {
+/** The team's lineup when a game takes one, else its calendar. Neither while the day's read, which
+ * decides it, is still on its way. */
+export function rallyBar(next: string, entries: Entry[], reading = false): Bar {
   const named = (id: string) => entries.find((entry) => entry.id === id);
   const main = named("games Lineup") ?? named("games Calendar");
   if (!main) throw new Error("Rally has no calendar");
-  return { next, main, training: named("training Overview") };
+  return {
+    next,
+    main: reading ? undefined : main,
+    training: named("training Overview"),
+  };
 }

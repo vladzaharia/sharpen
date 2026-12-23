@@ -11,7 +11,7 @@ import { Button, Crest, Sweater } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { move, prefersReducedMotion } from "../../../packages/ui/src/motion";
 import { paintProps } from "../../../packages/ui/src/paint";
-import { runOf } from "../../../packages/ui/src/poster";
+import { runOf } from "../../../packages/ui/src/poster-shape";
 import { goalsOf } from "../../../src/copy";
 import type { StatsLine } from "./api";
 import { GameDetailsLink } from "./game-link";

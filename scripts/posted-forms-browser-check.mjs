@@ -170,14 +170,14 @@ try {
     await page.goto(at("auth", "/auth/link"));
     await leads(
       guest,
-      page.getByRole("button", { name: "Link", exact: true }),
+      page.getByRole("button", { name: "Add", exact: true }),
       "stride.sharpen.localhost",
       "/",
-      "The last Link",
+      "The last Add",
     );
   }
 
-  // A mailed link adds an address and goes on to the profile.
+  // A mailed link adds an address and ends on the account page, which shows it.
   {
     const member = await visitor();
     const { context, page } = member;
@@ -198,10 +198,11 @@ try {
     await leads(
       member,
       page.getByRole("button", { name: "Add", exact: true }),
-      "stride.sharpen.localhost",
-      "/apps/player/profile",
+      "auth.sharpen.localhost",
+      "/",
       "Add",
     );
+    await page.getByText(address).waitFor();
   }
 
   // Linking Apple or Google goes to the provider.
@@ -213,19 +214,13 @@ try {
     const { context, page } = member;
     await signIn(context);
     await page.goto(at("auth", "/signin"));
-    await page.evaluate((id) => {
-      const csrf = document.querySelector('input[name="csrf"]').value;
-      document.body.insertAdjacentHTML(
-        "beforeend",
-        `<form method="post" action="/auth/link/${id}"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="next" value="/apps/player/profile"><button>Link ${id}</button></form>`,
-      );
-    }, id);
+    const name = id === "google" ? "Link Google" : "Link Apple";
     await leads(
       member,
-      page.getByRole("button", { name: `Link ${id}` }),
+      page.getByRole("button", { name, exact: true }),
       host,
       path,
-      `Link ${id}`,
+      name,
     );
   }
 
@@ -268,6 +263,24 @@ try {
       [],
       "The sheet leaves no session in the browser",
     );
+  }
+  // A refused "Send again" leaves the field for the code already mailed.
+  {
+    const { context, page } = await visitor();
+    await signIn(context);
+    await page.goto(at("auth", "/signin"));
+    await page.locator('[data-turn="add"]').first().click();
+    await page.locator("#add-email").fill(`again-${run}@example.com`);
+    await page.locator("#add-email").press("Enter");
+    await page.locator("#add-code").waitFor();
+    await context.setOffline(true);
+    await page.locator("[data-again]").click();
+    await page.locator("#add-code-error").waitFor();
+    assert.ok(
+      await page.locator("#add-code").isVisible(),
+      "A refused Send again keeps the code's field",
+    );
+    await context.close();
   }
   console.log("Posted forms check passed.");
 } finally {

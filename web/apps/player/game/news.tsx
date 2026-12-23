@@ -4,10 +4,10 @@ import { Button, Group } from "../../../../packages/ui/src";
 import type { GameAnnouncement } from "../../../../src/team/announcements";
 import { useChangeMotion } from "../../../brand/motion";
 import { profileQuery } from "../../../client";
+import { BlockButton } from "../../../shell/account/block";
 import { useDismissal } from "../../announcement-dismissal";
 import { unreadAnnouncements } from "../../announcement-notices";
 import { AnnouncementText } from "../../game-announcements";
-import { BlockButton } from "../../people-blocks";
 import { gameQuery } from "../api";
 import { useView } from "./view";
 

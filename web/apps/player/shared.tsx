@@ -62,6 +62,7 @@ import {
   serverNowMs,
   useSessionClock,
 } from "../../session-clock";
+import { BlockButton } from "../../shell/account/block";
 import {
   Badge,
   Button,
@@ -80,7 +81,6 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
 import { CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
-import { BlockButton } from "../people-blocks";
 import { useWaiting } from "./answers";
 import {
   type ActionName,

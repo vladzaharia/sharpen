@@ -5,6 +5,7 @@ import {
   HANDOFF_PATH,
   handoffApproval,
   loginSession,
+  postedForm,
   readCookie,
   revokeSession,
   secretMatches,
@@ -23,6 +24,7 @@ import type { Env } from "../env";
 import { originOf } from "../hosts";
 import { bodyText } from "../request-body";
 import {
+  barePage,
   emailLinkPage,
   linkConfirmPage,
   linkNoticePage,
@@ -271,6 +273,7 @@ async function sheetLink(
         url.origin,
         400,
         readAppearance(request),
+        { method, close: `${finishPath(pending.attempt)}&error=failed` },
       ),
     );
   const issued = await issueSession(
@@ -305,6 +308,16 @@ async function sheetLink(
   return response;
 }
 
+/** A form that is refused is a page somebody reads; anything else gets the status alone. */
+const refused = (request: Request, status: 401 | 403) =>
+  postedForm(request)
+    ? barePage(
+        status === 401 ? "session" : "stale",
+        status,
+        new URL(request.url).origin,
+      )
+    : new Response(null, { status });
+
 /** My Profile's Link on the web: a form post from any of the site's hosts, in the Discord-started session that owns the token. Nothing but the session's own account is ever sent to the provider. */
 export async function linkStartRoute(
   request: Request,
@@ -320,22 +333,22 @@ export async function linkStartRoute(
     (site && site !== "same-origin" && site !== "same-site") ||
     request.headers.get("Content-Type")?.split(";")[0]?.trim() !== FORM
   )
-    return new Response(null, { status: 403 });
+    return refused(request, 403);
   let params: URLSearchParams;
   try {
     params = new URLSearchParams(await bodyText(request, 1024));
   } catch {
-    return new Response(null, { status: 403 });
+    return refused(request, 403);
   }
   const session = await loginSession(request, env, true).catch(() => null);
-  if (!session || session.audience) return new Response(null, { status: 401 });
+  if (!session || session.audience) return refused(request, 401);
   const csrf = params.get("csrf");
   if (
     !csrf ||
     !(await secretMatches(csrf, session.csrf)) ||
     session.method !== "discord"
   )
-    return new Response(null, { status: 403 });
+    return refused(request, 403);
   if (!readyMethods(env).some((m) => m.id === method))
     return new Response(null, { status: 404 });
   const next = checkedReturn(params.get("next")) ?? "/go";
@@ -347,6 +360,7 @@ export async function linkStartRoute(
         url.origin,
         400,
         readAppearance(request),
+        { method },
       ),
     );
   return startProviderLink(request, env, method, next);
@@ -369,7 +383,7 @@ export async function linkRoute(request: Request, env: Env): Promise<Response> {
       !(await secretMatches(csrf, session.csrf)) ||
       !["link", "cancel"].includes(params?.get("choice") ?? "")
     )
-      return new Response(null, { status: 403 });
+      return refused(request, 403);
   } else if (!browserNavigation(request))
     return noStore(new Response(null, { status: 400 }));
   const link = await readLink(request, env);
@@ -469,6 +483,10 @@ export async function linkedRoute(
           url.origin,
           409,
           readAppearance(request),
+          {
+            method: sheet.link.method,
+            close: `${finishPath(sheet.attempt)}&error=failed`,
+          },
         ),
       );
     if (error)
@@ -516,6 +534,7 @@ export async function linkedRoute(
         url.origin,
         409,
         readAppearance(request),
+        { method: link?.method === "email" ? undefined : link?.method },
       ),
     );
   if (error === "access_denied")

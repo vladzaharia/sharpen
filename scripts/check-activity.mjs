@@ -615,7 +615,7 @@ window.addEventListener('message', (event) => {
     const themeTrigger = chooser.getByRole("button", { name: "Theme picker" });
     await themeTrigger.click();
     const theme = frame.getByRole("dialog", { name: "Theme picker" });
-    await theme.getByRole("radio", { name: "Pride" }).check();
+    await theme.getByRole("radio", { name: "Pride" }).locator("..").click();
     const color = () =>
       frame
         .locator("html")
@@ -624,7 +624,9 @@ window.addEventListener('message', (event) => {
         );
     assert.equal(await color(), "#ff87ad");
     await page.screenshot({ path: `${output}/activity-theme-${name}.png` });
-    await theme.getByRole("button", { name: "Cancel" }).click();
+    await theme.getByRole("button", { name: "Undo" }).click();
+    await theme.locator(".shell-theme__undo").waitFor({ state: "hidden" });
+    await theme.getByRole("button", { name: "Close" }).click();
     await themeTrigger.and(frame.locator(":focus")).waitFor();
     assert.equal(await color(), "#14d6ff");
     await chooser.getByRole("link", { name: "My apps", exact: true }).click();
