@@ -1999,18 +1999,26 @@ try {
         behaviour.revoke = true;
         await save.click();
         await page.locator('[data-tour="office-access-limited"]').waitFor();
-        const row = page.getByRole("button", {
-          name: "Announcements",
-          disabled: true,
-        });
-        await row.getByText("None").waitFor();
-        assert.equal(await save.isDisabled(), true);
+        await locked(
+          panel("Server"),
+          "announcementsChannelId",
+          "Announcements",
+          "None",
+        );
+        // What may no longer be changed is said, and there is nothing to save.
+        await page.getByText("Not saved", { exact: true }).waitFor();
+        await page.getByText("#rink-alerts", { exact: true }).waitFor();
+        assert.equal(await save.count(), 0);
         assert.equal(
           await page.getByRole("button", { name: "Game posts" }).isEnabled(),
           true,
         );
         assert.equal(
-          await page.getByRole("link", { name: "Weekly posts" }).count(),
+          await page
+            .getByRole("main")
+            .locator("a")
+            .filter({ has: page.getByText("Weekly posts", { exact: true }) })
+            .count(),
           0,
         );
         assert.equal(writes.length, 1);
