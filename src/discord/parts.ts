@@ -82,6 +82,7 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   week: false,
   site: "venue",
   guide: "rink",
+  session: "blade",
 };
 /** The presses whose emoji their custom id does not tell, or that carry none:
  * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
@@ -90,6 +91,13 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   leave: false,
   stay: false,
   again: "sync",
+  next: "next",
+  calendar: "calendar",
+  leavelist: "waitlist",
+  here: "roll_here",
+  else: "people",
+  session: "blade",
+  create: "sharpening",
   keepit: false,
   bench: false,
   byoverview: false,
@@ -194,6 +202,10 @@ export type Action = keyof typeof ACTIONS;
 
 /** Drawn with words alone, whatever the same id carries elsewhere. */
 const PLAIN: ReadonlySet<Action> = new Set([
+  "in",
+  "maybe",
+  "out",
+  "card",
   "board",
   "open",
   "reserve",
