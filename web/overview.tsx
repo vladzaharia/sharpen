@@ -136,7 +136,10 @@ export function HomeSummary({
     syncs && !syncs.unavailable && syncs.sources.some((row) => row.latest)
       ? syncs.failed
       : undefined;
-  const due = officeAttention({ server, sharpening: work });
+  const due = officeAttention({
+    server: server && { ...server, teams },
+    sharpening: work,
+  });
   const served = work && counted(work.served, "person served", "people served");
   const showRoles = server && !work;
   const showChannels = showRoles && registered == null;

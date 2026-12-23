@@ -297,7 +297,9 @@ try {
     .getByRole("heading", { name: "Rally", exact: true })
     .waitFor();
   await page.getByRole("banner").getByRole("link", { name: "My apps" }).click();
-  await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "No apps for this account", exact: true })
+    .waitFor();
 
   // 2. The session holds on the admin, player, home and Game Day hosts with no second sign-in.
   for (const role of ["admin", "player", "home", "gameday"]) {
@@ -313,7 +315,9 @@ try {
   // 3. Home shows the launcher to a person whose servers give no app, and sends a person with one app straight to it.
   await page.goto(at("go"));
   await page.waitForURL((url) => url.hostname === "home.sharpen.localhost");
-  await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "No apps for this account", exact: true })
+    .waitFor();
   for (const [name, apps] of [
     ["one app", [sharpening]],
     ["several apps", [player, gameday, sharpening, dashboard]],

@@ -1356,7 +1356,7 @@ try {
       .getByRole("combobox", { name: "Group", exact: true })
       .selectOption("hollows");
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
-    await page.getByLabel("Search", { exact: true }).fill("hollow_1_2");
+    await page.getByLabel("Search emojis", { exact: true }).fill("hollow_1_2");
     assert.equal(await page.locator("#emoji-grid li").count(), 1);
     const downloadPromise = page.waitForEvent("download");
     await page

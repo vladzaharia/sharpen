@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type AppContext, type AppGrant, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
+import { officeAttention } from "../src/core/office";
 import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { ownPlayerIdentity } from "../src/player/registration";
@@ -477,8 +478,12 @@ describe("app lines", () => {
     });
     const said = line(await workshop().apps(admin, true), "dashboard");
     const home = await workshop().officeHome(admin);
-    expect(home?.sharpening?.lowRings).toBeNull();
-    expect(said).toBe("1 to fix");
+    expect(home?.sharpening).toMatchObject({ requests: 1, lowRings: null });
+    // The home also lists whatever else is wrong, such as a module that is failing.
+    const listed = Object.values(officeAttention(home!));
+    expect(said).toBe(
+      `${listed.reduce((sum, count) => sum + count, 0)} to fix`,
+    );
   });
 });
 
