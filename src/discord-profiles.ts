@@ -114,7 +114,7 @@ export function registrationModal(
       .addLabelComponents(
         input(
           "name",
-          "Name on the back",
+          "Name",
           profile.person.name,
           // A longer name saved on the web must still open.
           Math.max(24, profile.person.name.length),
