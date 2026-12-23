@@ -45,13 +45,13 @@
   .rally-roll__left {
     position: relative;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0 12px;
     min-block-size: 48px;
   }
   .rally-roll__left > .rally-day__rest {
+    min-inline-size: 0;
     font-size: min(var(--t-title), 4.7cqi);
     min-block-size: 48px;
     margin: 0;
@@ -60,6 +60,26 @@
     background: none;
     text-align: start;
     cursor: pointer;
+  }
+  .rally-roll__saved {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    margin-inline-start: auto;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: end;
+  }
+  /* The words fold in their own height: the board under them does not move. */
+  .rally-roll__saved > span {
+    min-inline-size: 0;
+    max-inline-size: 11em;
+    text-wrap: balance;
+  }
+  .rally-roll__saved > .button {
+    flex: none;
   }
   /* It comes and goes with every mark, so it takes no room. */
   .rally-roll__unsent {

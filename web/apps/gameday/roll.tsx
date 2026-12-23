@@ -302,7 +302,12 @@ export function RollMarks({
         ) : (
           <Climb as="p">Everyone is marked</Climb>
         )}
-        {receipt?.action}
+        {receipt && (
+          <output className="rally-roll__saved">
+            <span>{receipt.text}</span>
+            {receipt.action}
+          </output>
+        )}
         <Unsent count={waiting} />
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus of the sweaters inside. */}
