@@ -152,6 +152,44 @@ export async function run(h, size) {
     await t.context.close();
   }
 
+  // Every player's page shows that player's own number and name, and never the last one's while it loads.
+  {
+    const own = {
+      a1: { phone: "+12065550101", discordId: null, discordName: "kimmy" },
+      a5: { phone: NUMBER, discordId: null, discordName: "alex" },
+      b2: { phone: null, discordId: null, discordName: null },
+    };
+    const t = await open(size);
+    serve(t, origin, { current: FULL });
+    let release;
+    let gate = null;
+    await t.page.route(`${origin}/api/gameday/bench/phone**`, async (route) => {
+      const person = new URL(route.request().url()).searchParams.get("person");
+      if (person === "a5") await gate;
+      return route.fulfill({ json: own[person] });
+    });
+    await t.page.goto(url("/team/players"));
+    let sheet = await reach(t, "Kim");
+    await sheet.getByText("@kimmy", { exact: true }).waitFor();
+    gate = new Promise((done) => {
+      release = done;
+    });
+    await t.page.goBack();
+    sheet = await reach(t, "Alex");
+    await sheet.getByRole("button", { name: "Call" }).waitFor();
+    assert.equal(await sheet.getByText("@kimmy").count(), 0);
+    assert.equal((await buttons(sheet)).Call.enabled, false);
+    release();
+    await sheet.getByText("@alex", { exact: true }).waitFor();
+    assert.equal((await buttons(sheet)).Call.href, `tel:${NUMBER}`);
+    await shot(t, "contact-own");
+    await t.page.goBack();
+    sheet = await reach(t, "Ned");
+    await sheet.getByRole("button", { name: "Add number" }).waitFor();
+    assert.equal(await sheet.getByText(/@(kimmy|alex)/).count(), 0);
+    await t.context.close();
+  }
+
   // No number: Call and Text keep their labels and look disabled; the mention still shows.
   {
     const contact = {
