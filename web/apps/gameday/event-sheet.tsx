@@ -1,4 +1,4 @@
-import { CalendarX2, CircleAlert, Unlink } from "lucide-react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import { useId } from "react";
 import {
   EVENT_ADD,
@@ -15,15 +15,7 @@ import {
 import type { TeamEvent } from "../../../src/team/events";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import {
-  Button,
-  Failure,
-  Field,
-  Form,
-  InFlight,
-  Notice,
-  TextField,
-} from "../../ui";
+import { Button, Failure, Field, Form, Notice, TextField } from "../../ui";
 import { timeLabel } from "./entry-parts";
 import {
   type EventFormProps,
@@ -83,23 +75,27 @@ export function EventSheet(
             variant="primary"
             size="big"
             wide
-            disabled={disabled}
+            disabled={disabled && !busy}
             aria-busy={busy || undefined}
           >
-            {busy ? <InFlight>{word}</InFlight> : word}
+            {busy && <LoaderCircle aria-hidden />}
+            {word}
           </Button>
           {base?.gameId && (
-            <Button disabled={disabled} onClick={() => void submit(true)}>
-              <Unlink size={18} aria-hidden /> Unlink from game
+            <Button
+              disabled={disabled && !busy}
+              onClick={() => void submit(true)}
+            >
+              Unlink from game
             </Button>
           )}
           {base && (
             <Button
               variant="danger"
-              disabled={disabled}
-              onClick={() => onCancel(base)}
+              disabled={disabled && !busy}
+              onClick={() => !busy && onCancel(base)}
             >
-              <CalendarX2 size={18} aria-hidden /> {EVENT_CANCEL}
+              {EVENT_CANCEL}
             </Button>
           )}
         </>

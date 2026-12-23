@@ -12,7 +12,6 @@ import {
 import {
   type CSSProperties,
   type ReactNode,
-  useEffect,
   useLayoutEffect,
   useState,
 } from "react";
@@ -63,13 +62,17 @@ const daysBefore = (date: string, days: number) =>
 /** The header stands on the page's own paint. */
 export function TopPaint({ paint }: { paint: Paint }) {
   const { setTop } = useStage();
-  // After the layout effects: the place around the page has set its own by then.
-  useEffect(() => setTop({ paint, quiet: false }), [paint, setTop]);
+  // The place around the page sets its own in the same pass, after this one, and
+  // does so again when a page that was hidden while a part of it loaded returns.
   // Leaving hands it back before the next page sets its own.
-  useLayoutEffect(
-    () => () => setTop({ paint: "steel", quiet: false }),
-    [setTop],
-  );
+  useLayoutEffect(() => {
+    let here = true;
+    queueMicrotask(() => here && setTop({ paint, quiet: false }));
+    return () => {
+      here = false;
+      setTop({ paint: "steel", quiet: false });
+    };
+  }, [paint, setTop]);
   return null;
 }
 

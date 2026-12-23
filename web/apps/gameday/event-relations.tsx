@@ -1,5 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { ExternalLink, Plus } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DayBlock, Group, ListRow, RowList } from "../../../packages/ui/src";
 import type { TeamEvent } from "../../../src/team/events";
@@ -94,7 +94,7 @@ export function AttachEvent({
           disabled={pending}
           onClick={onAdd}
         >
-          <Plus aria-hidden /> New event
+          New event
         </Button>
         {error && <Notice tone="error">{error}</Notice>}
         {failure ??
@@ -192,7 +192,7 @@ export function EventReplies({
       onClose={onClose}
     >
       <Styles href={sheets} />
-      <div className="stack">
+      <div>
         {failure ??
           (busy && !answers ? (
             <p role="status">Loading replies…</p>
