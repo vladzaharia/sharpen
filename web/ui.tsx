@@ -56,7 +56,12 @@ export function Failure({
       {...props}
       error={error}
       retry={missing ? undefined : retry}
-      action={props.action ?? (onward ? <Onward /> : undefined)}
+      // `false` asks for no way on; left as is it would take the retry too.
+      action={
+        props.action === false
+          ? undefined
+          : (props.action ?? (onward ? <Onward /> : undefined))
+      }
     />
   );
 }

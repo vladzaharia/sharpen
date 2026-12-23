@@ -15,6 +15,18 @@ describe("the way on under a failure", () => {
     expect(shown(404, () => {})).toContain("Way on");
   });
 
+  it("leaves a refused save its retry", () => {
+    const html = renderToStaticMarkup(
+      <Failure
+        error={new ApiError("No.", 403)}
+        retry={() => {}}
+        action={false}
+      />,
+    );
+    expect(html).toContain("Try again");
+    expect(html).not.toContain("Way on");
+  });
+
   it("stays away from a refused save", () => {
     expect(shown(403)).not.toContain("Way on");
     expect(shown(404)).not.toContain("Way on");
