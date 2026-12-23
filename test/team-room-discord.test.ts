@@ -162,7 +162,7 @@ describe("Locker room access in Discord", () => {
     expect(view.controls).toContainEqual(
       expect.objectContaining({ label: "Rink guide", url }),
     );
-    expect(linkEmoji(url)).toBe("venue");
+    expect(linkEmoji(url)).toBe("rink");
     const first = await compose();
     expect(first.components[0].content).toContain("Check the screens");
     const request = submit(player, first, " 12 ");

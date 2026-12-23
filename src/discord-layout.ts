@@ -384,7 +384,7 @@ export const linkEmoji = (url: string): EmojiName => {
     /^\/apps\/player\/games\/[^/]+$/.test(internalPath(parsed)) &&
     parsed.searchParams.get("tab") === "rink"
   )
-    return "venue";
+    return "rink";
   if (parsed.hostname === "discord.com") return "servers";
   if (
     parsed.origin === "https://www.youtube.com" &&

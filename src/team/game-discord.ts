@@ -13,9 +13,10 @@ import {
   TEST_DM_SENT,
 } from "../copy";
 import { runMutation } from "../core/ledger";
+import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import { only, press, row, sentence } from "../discord/parts";
 import { refused, says } from "../discord/refusals";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -86,13 +87,13 @@ import { personOf, playerKind, skaterPositions } from "./positions";
 import { gameTicket, postAgain } from "./posts";
 import { effectiveRank, isOnTeam } from "./ranks";
 import { teamRoom } from "./rink/room";
-import { roomEntry } from "./rink/room-controls";
-import { publishedSpot, readRoster, slotKind } from "./roster";
+import { publishedSpot, readRoster, slotKind, slotLine } from "./roster";
 import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
 import {
   clashView,
   giveUp,
+  type Line,
   moreView,
   noteForm,
   redrawn,
@@ -201,6 +202,26 @@ const onTicket = (context: TeamContext, gameId: string) =>
     )
     .toArray().length;
 
+/** The line or pair a player stands on in the lines that are out. */
+function lineOf(sql: Sql, gameId: string, personId: string): Line | undefined {
+  const spot = publishedSpot(sql, gameId, personId);
+  const kind = spot && slotKind(spot.slot);
+  if (!spot || (kind !== "line" && kind !== "pair")) return undefined;
+  const names = people(sql);
+  const number = slotLine(spot.slot);
+  return {
+    number,
+    pair: kind === "pair",
+    with: (readRoster(sql, gameId)?.publishedSlots ?? []).flatMap((one) =>
+      one.personId !== personId &&
+      slotKind(one.slot) === kind &&
+      slotLine(one.slot) === number
+        ? [names.get(one.personId)?.name ?? "A player"]
+        : [],
+    ),
+  };
+}
+
 /** More, for one player: what the ticket does not say about them, and everything they can still do. */
 function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
   const { core } = context;
@@ -209,7 +230,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
   const place =
     mine?.status === "in" ? waitlistPlace(sql, game.id, seat.personId) : null;
   const held = dutiesOf(sql, game.id, seat.personId);
-  const [guide] = roomEntry(game, context.i.guild_id ?? "", false);
+  const guildId = context.i.guild_id ?? guildOf(context);
   const rank = seat.who.rank(game.team_id);
   const own: MessageRows[number]["components"] = [
     ...held.map((duty) =>
@@ -232,9 +253,14 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
     mine.status !== "out" &&
     playerKind(sql, seat.personId, game.team_id) !== "goalie" &&
     !skaterPositions(sql, seat.personId, game.team_id).length;
-  const rows: MessageRows = matching ? [positionsRow()] : [];
-  for (let at = 0; at < own.length; at += 5)
-    rows.push({ type: 1, components: own.slice(at, at + 5) });
+  const rest = [
+    ...(matching ? positionsRow().components : []),
+    ...own,
+    ...gameExtrasRows(core, game).flatMap((one) => one.components),
+  ];
+  const rows: MessageRows = [];
+  for (let at = 0; at < rest.length; at += 4)
+    rows.push({ type: 1, components: rest.slice(at, at + 4) });
   return moreView(
     game,
     mine && {
@@ -261,17 +287,11 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
           : []),
         ...(unranked ? [["positions", "No positions set"] as const] : []),
       ],
-      guide:
-        guide && "custom_id" in guide ? String(guide.custom_id) : undefined,
-      // The rink guide beside the note is the same press as Rink & room, and an id may stand once.
-      rows: [...rows, ...gameExtrasRows(core, game)].flatMap((one) => {
-        const components = one.components.filter(
-          (item) =>
-            !(guide && "custom_id" in guide && "custom_id" in item) ||
-            item.custom_id !== guide.custom_id,
-        );
-        return components.length ? [{ ...one, components }] : [];
-      }),
+      line: lineOf(sql, game.id, seat.personId),
+      guide: rinkGuideFor(game.rink)
+        ? webUrl(gameRinkPath(game.id), guildId)
+        : undefined,
+      rows,
       next: "tm:me:-:my-games",
     },
   );

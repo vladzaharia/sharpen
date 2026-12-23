@@ -225,6 +225,18 @@ export default [
     show(
       then(boIn, async (bench) => {
         await bench.submit({ note: "Straight from work" }, "Bo");
+        await bench.inServer((_, sql) => {
+          sql.exec(
+            "INSERT OR REPLACE INTO rosters (game_id, state, published_slots, updated_at) VALUES ('northshore', 'published', ?, 0)",
+            JSON.stringify(
+              ["Rae", "Bo", "Tay"].map((personId, at) => ({
+                slot: ["L2W1", "L2C", "L2W2"][at],
+                personId,
+                rankUsed: null,
+              })),
+            ),
+          );
+        });
         await bench.press("More", "Bo");
       }),
       reply,

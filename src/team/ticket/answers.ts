@@ -6,6 +6,7 @@ import {
   type Fact,
   fact,
   form,
+  list,
   name,
   only,
   press,
@@ -87,23 +88,43 @@ export type Mine = {
   /** Where they stand on the waitlist, when every spot was taken. */
   place?: number | null;
 };
+/** The player's line or pair, once the lines are out, and who else is on it. */
+export type Line = { number: number; pair: boolean; with: readonly string[] };
+const LINE_EMOJI = ["line_1", "line_2", "line_3", "line_4"] as const;
+const PAIR_EMOJI = ["pair_1", "pair_2", "pair_3"] as const;
+const lineFact = ({ number, pair, with: mates }: Line): Fact | false => {
+  const emoji = (pair ? PAIR_EMOJI : LINE_EMOJI)[number - 1];
+  return (
+    !!emoji &&
+    mates.length > 0 && [
+      emoji,
+      `${pair ? "Pair" : "Line"} ${number}`,
+      `with ${list(mates.map(name))}`,
+    ]
+  );
+};
+
 export const moreView = (
   game: TicketGame,
   mine: Mine | null,
   {
+    line,
     duties = [],
     guide,
     rows = [],
     next,
   }: {
+    line?: Line;
     duties?: readonly (readonly [EmojiName, string])[];
     /** The rink guide's control, where the club has one. */
     guide?: string;
+    /** What the drawing has no place for on More: they stand as its last rows. */
     rows?: MessageRows;
     next: string;
   },
 ) => {
   const facts: (Fact | false)[] = [
+    !!line && lineFact(line),
     ...duties.map(([emoji, words]): Fact => [emoji, "", words]),
     kitFact(game),
     !!mine?.late && [
@@ -130,6 +151,7 @@ export const moreView = (
       row(guide ? [note, press("guide", guide)] : [note]),
       ...rows,
     ],
+    // Piece 5's row (Next, Calendar, Training, Everything) goes here.
     ways: [press("next", next)],
   });
 };
