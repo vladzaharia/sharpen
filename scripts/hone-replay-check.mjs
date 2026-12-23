@@ -1143,13 +1143,33 @@ async function steps(page) {
     return seconds(page);
   };
   const back = [];
-  for (let i = 0; i < 2; i++)
-    back.push(await press("Back to the last moment"));
+  for (let i = 0; i < 2; i++) back.push(await press("Back to the last moment"));
   const on = [];
-  for (let i = 0; i < 4; i++)
-    on.push(await press("On to the next moment"));
+  for (let i = 0; i < 4; i++) on.push(await press("On to the next moment"));
   assert.deepEqual(back, [32, 14], "Back, past the puck stretches");
-  assert.deepEqual(on, [32, 33, 88, 116], "On, never back to the same question");
+  assert.deepEqual(
+    on,
+    [32, 33, 88, 116],
+    "On, never back to the same question",
+  );
+}
+
+/** The keys and the settings are film black, so in a light theme too the teal
+ * on them is the bright one, under black.
+ * @param {Harness} t with the film open */
+export async function checkTealOnBlack({ page, errors }) {
+  const colors = (/** @type {string} */ selector) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((e) => {
+        const read = getComputedStyle(e);
+        return [read.getPropertyValue("--hone"), read.color];
+      });
+  for (const part of [".hone-keys", ".hone-knobs"])
+    assert.equal((await colors(part))[0], "#12e8ca", `${part} teal`);
+  assert.equal((await colors(".hone-keys__play >> nth=0"))[1], "rgb(0, 0, 0)");
+  assert.deepEqual(errors, []);
 }
 
 /** The signal goes: the browser says so, and nothing of the replay answers.

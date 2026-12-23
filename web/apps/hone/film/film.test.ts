@@ -143,7 +143,9 @@ it("draws a gap to scale, with room on both sides", () => {
 });
 
 it("gives the teal paint the same colours the system would", () => {
-  const [, dark = "", light = ""] = css.split('[data-paint="plus"] {');
+  const [, dark = "", light = ""] = css.split(
+    /^ {2}(?:\[data-scheme="light"\] )?\[data-paint="plus"\] \{$/m,
+  );
   for (const [paint, ink, rules] of [
     ["#12e8ca", "#000000", dark],
     ["#00685b", "#ffffff", light],

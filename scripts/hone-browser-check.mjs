@@ -26,6 +26,7 @@ import {
   checkOpenWithoutSignal,
   checkPictureDrag,
   checkScrimmageReplay,
+  checkTealOnBlack,
   privateScreen,
   frame as replayFrame,
   seconds as replaySeconds,
@@ -2091,6 +2092,10 @@ async function runChecks() {
         await run(t);
       });
     await check(size, { tier: "plus", archive: true }, shiftControls);
+    await check(size, { tier: "plus", theme: "team-light" }, async (t) => {
+      await openFilm(t);
+      await checkTealOnBlack(t);
+    });
   }
   for (const size of sizes) {
     await checkScrimmages(size);

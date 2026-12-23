@@ -59,6 +59,14 @@
     --hone-ink: #ffffff;
     --hone-tint: #d8efeb;
   }
+  /* The replay's keys and settings are film black inside a Hone+ room. */
+  [data-paint="plus"] :is(.hone-keys, .hone-knobs) {
+    --hone: #12e8ca;
+    --hone-ink: #000000;
+    --hone-tint: #0d2f2b;
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+  }
 
   /* A page or a block that is all Hone+. */
   [data-paint="plus"] {
