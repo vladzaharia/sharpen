@@ -1,4 +1,8 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -187,10 +191,17 @@ function Account({ id }: { id: string }) {
   const close = () => go("/platform/accounts", true);
   const account = query.data?.account;
   const missing = query.error instanceof ApiError && query.error.status === 404;
+  // The list knows the name already. Without it the place for it waits, so that
+  // no other title is read first.
+  const listed = useQueryClient()
+    .getQueriesData<Accounts>({ queryKey: ["platform", "accounts", "list"] })
+    .flatMap(([, read]) => read?.accounts ?? [])
+    .find((known) => known.discordId === id);
+  const name = account?.name ?? listed?.name;
   return (
     <Task
       links
-      title={(!missing && account?.name) || "Account"}
+      title={(!missing && name) || (query.isError ? "Account" : "")}
       fact={!missing && account && !account.signedIn ? "Signed out" : undefined}
       onClose={close}
     >

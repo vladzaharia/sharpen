@@ -1082,3 +1082,135 @@ export async function officeReads(page) {
       : route.fulfill({ status: 503, json: { error: "Offline." } });
   });
 }
+
+/** Answers every read of an operator. The preview signs nobody in, so its own app stands in for the page. */
+export async function operatorReads(page) {
+  await officeReads(page);
+  const csrf = "fixture-csrf";
+  const now = nowSeconds * 1000;
+  const day = 24 * 3600 * 1000;
+  const summary = {
+    modulesOn: ["team", "sharpening"],
+    modulesBroken: [],
+    failedPosts: 2,
+    noticesRetrying: 0,
+    cantPost: 1,
+    missingSlots: 0,
+    teams: 3,
+    sessions: 2,
+    lastInteractionAt: now - day,
+  };
+  const server = (id, name, patch) => ({
+    id,
+    name,
+    icon: null,
+    installedAt: now - 30 * day,
+    removedAt: null,
+    suspendedAt: null,
+    lastActivityAt: now - day,
+    summary,
+    ...patch,
+  });
+  const servers = [
+    server("100000000000000009", "Harbor Hockey"),
+    server("100000000000000002", "North Shore Skaters With A Very Long Name", {
+      suspendedAt: now - day,
+    }),
+  ];
+  const account = {
+    discordId: "100000000000000061",
+    name: "skater",
+    avatar: null,
+  };
+  const answers = [
+    [/\/servers$/, { servers, next: "second" }],
+    [
+      /\/servers\/\d+$/,
+      {
+        server: servers[0],
+        live: { ...summary, suspended: false, honeEnabled: true },
+        league: [{ id: "local", name: "Metro league", sent: 41, budget: 150 }],
+      },
+    ],
+    [/\/accounts$/, { accounts: [account] }],
+    [
+      /\/accounts\/\d+$/,
+      {
+        account: {
+          ...account,
+          methods: [
+            {
+              id: "discord",
+              label: "Discord",
+              identity: "skater",
+              removable: false,
+            },
+            { id: "email", label: "Email", removable: true },
+          ],
+          signedIn: true,
+        },
+      },
+    ],
+    [
+      /\/audit$/,
+      {
+        audit: [
+          {
+            id: 1,
+            at: now - day,
+            operatorId: "100000000000000900",
+            action: "suspend",
+            guildId: servers[1].id,
+            name: servers[1].name,
+          },
+        ],
+      },
+    ],
+    [
+      /\/reports$/,
+      {
+        more: false,
+        reports: [
+          {
+            id: "r1",
+            kind: "user",
+            subject: "skater",
+            context: "Rink guide",
+            submittedAt: now - day,
+            details: "The same words posted five times.",
+            discordId: account.discordId,
+          },
+        ],
+      },
+    ],
+    [
+      /\/deletions$/,
+      {
+        more: false,
+        requests: [
+          {
+            id: "q1",
+            requestedAt: now - day,
+            accountId: "acc-1",
+            discordId: account.discordId,
+            removed: null,
+          },
+        ],
+      },
+    ],
+  ];
+  await page.route(
+    (url) => /^\/(api\/)?platform(\/|$)/.test(url.pathname),
+    async (route) => {
+      const { origin, pathname } = new URL(route.request().url());
+      if (route.request().resourceType() === "document")
+        return route.fulfill({
+          response: await route.fetch({ url: `${origin}/hollows` }),
+        });
+      const answer = answers.find(([path]) => path.test(pathname));
+      return pathname.startsWith("/api/") && answer
+        ? route.fulfill({ json: { csrf, ...answer[1] } })
+        : route.fallback();
+    },
+  );
+}

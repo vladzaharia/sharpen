@@ -4,8 +4,8 @@
 // and doubled text on a phone and a desktop.
 import { chromium, webkit } from "./browsers.mjs";
 import { emptyRally, emptyStride, PINNED_NOW } from "./empty-team-fixture.mjs";
-import { officeReads } from "./office-fixture.mjs";
-import { officePaths } from "./office-pages.mjs";
+import { officeReads, operatorReads } from "./office-fixture.mjs";
+import { officePaths, operatorPaths } from "./office-pages.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -197,10 +197,11 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
       : route.abort(),
   );
   if (app === "office") await officeReads(page);
+  else if (app === "operator") await operatorReads(page);
   else
     await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
   // The empty team answers no block list: without this the page is only its failure.
-  if (!failed && app !== "office")
+  if (!failed && ["stride", "rally"].includes(app))
     await page.route(`${origin}/api/people/blocks**`, (route) =>
       route.fulfill({ json: { players: [], blocked: [] } }),
     );
@@ -317,6 +318,13 @@ for (const [engine, type] of engines) {
       .filter((path) => !only || path.includes(only)),
   });
   // The failure a page draws has controls of its own.
+  jobs.push({
+    app: "operator",
+    ahead: false,
+    places: operatorPaths
+      .map(([, path]) => path)
+      .filter((path) => !only || path.includes(only)),
+  });
   jobs.push({
     app: "rally",
     ahead: false,

@@ -8,6 +8,9 @@
   }
   /* An open account or server stands beside the page, not over it. */
   @media (min-width: 68.75em) {
+    .office-platform__do:is([data-wing="over"] *) {
+      margin-inline-end: calc(var(--wing) + var(--lean));
+    }
     .office-platform.platform-page:is([data-wing="over"] *) {
       max-width: calc(
         100vw -

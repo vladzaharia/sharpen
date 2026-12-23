@@ -772,11 +772,17 @@ function ServerPane({ id }: { id: string }) {
   const query = useQuery(detailQuery(id));
   const [film, setFilm] = useState(false);
   const server = query.data?.server;
+  // The list knows the name already. Without it the place for it waits, so that
+  // no other title is read first.
+  const list = useInfiniteQuery(serversQuery()).data?.pages;
+  const known =
+    server ??
+    list?.flatMap((page) => page.servers).find((listed) => listed.id === id);
   return (
     <>
       <Task
         links
-        title={server ? nameOf(server) : "Server"}
+        title={known ? nameOf(known) : query.isError ? "Server" : ""}
         fact={server && server.removedAt !== null ? "Removed" : undefined}
         onClose={() => go("/platform", true)}
       >
