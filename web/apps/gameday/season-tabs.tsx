@@ -7,6 +7,9 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarLink } from "./calendar-search";
 import { gameLink } from "./game-links";
 
+/** Results of every season. Leaders are always of one. */
+export const ALL_SEASONS = "all";
+
 export type RallySeasonView = "results" | "leaders" | "team";
 
 /** Results, Leaders and Team. The team is the page of the players. */
@@ -35,7 +38,9 @@ export function SeasonTabs({
             team: search.team,
             ...(next === "leaders" && { segment: next }),
             // Leaders and results are of the season chosen.
-            ...(next !== "team" && search.season && { season: search.season }),
+            ...(next !== "team" &&
+              search.season &&
+              search.season !== ALL_SEASONS && { season: search.season }),
           }),
           resetScroll: false,
         })
