@@ -1053,6 +1053,21 @@ describe("offer messages", () => {
     expect((await ledger()).reservations).toEqual([]);
   });
 
+  it("Next opened again still shows the offer that is waiting", async () => {
+    const s = await setup();
+    member();
+    await dmOffer(s, s.players[0] ?? "");
+    const press = dmPress(s, s.players[0] ?? "", "no-thanks") as unknown as {
+      data: { custom_id: string };
+    };
+    press.data.custom_id = myGamesId({ dm: true, guildId });
+    await workshop().handleDm(press as never);
+    const queued = await inside(({ sql }) =>
+      sql.exec("SELECT response FROM replies").toArray(),
+    );
+    expect(json(queued)).toContain("Sharpen before the game?");
+  });
+
   it("Reserve slot reserves only after the modal, closes the offer as reserved and swaps the offer for the reservation", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
