@@ -417,35 +417,42 @@ try {
 
     const button = (label) =>
       page.getByRole("button", { name: label, exact: true });
-    const menu = button("Server actions");
+    // What was opened of one server: beside the page, or over it.
+    const pane = page.locator(".platform-pane");
+    const paneButton = (label) =>
+      pane.getByRole("button", { name: label, exact: true });
+    const remove = paneButton("Remove Sharpen");
+    // A confirmation asks a question; the side and its sheet do not.
+    const dialog = page.getByRole("dialog", { name: /\?$/ });
     const openAction = async (action) => {
-      await menu.click();
-      const item = page.getByRole("menuitem", { name: action, exact: true });
-      await item.click();
-      await page.getByRole("dialog").waitFor();
+      await paneButton(action).click();
+      await page
+        .getByRole("dialog", { name: /\?$|^Analysis review$/ })
+        .waitFor();
     };
     const search = page.getByRole("searchbox");
-    const status = page.getByRole("combobox", { name: "Status" });
+    const show = page.getByRole("group", { name: "Show" });
     const filter = async (label) => {
-      await status.click();
-      await page.getByRole("option", { name: label, exact: true }).click();
-      const [field, select] = await Promise.all([
-        search.boundingBox(),
-        status.boundingBox(),
-      ]);
-      assert.equal(
-        select.height,
-        field.height,
-        `${name}: ${label} keeps the control height`,
+      const chip = show.getByRole("button", { name: new RegExp(`^${label}`) });
+      await chip.click();
+      await show.locator('[aria-pressed="true"]', { hasText: label }).waitFor();
+      assert.ok(
+        (await chip.boundingBox()).height >= (await targetSize(page)),
+        `${name}: ${label} is a full target`,
       );
     };
-    const posts = button("Send posts again");
-    const notices = button("Send notices again");
+    const posts = paneButton("Retry posts");
+    const notices = paneButton("Retry notices");
     const directoryUrl = `${origin}/platform`;
     const firstUrl = `${directoryUrl}/servers/${servers[0].id}`;
     // Returning from another tab must retire even recently loaded private records.
     const resume = () =>
       page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    // The side of a server closes on the page it stands beside.
+    const closeSide = async () => {
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await pane.waitFor({ state: "hidden" });
+    };
     async function deny(status, action, trigger = resume) {
       refusal = status;
       await trigger();
@@ -460,7 +467,7 @@ try {
           .then((text) => text.trim()),
         action,
       );
-      assert.equal(await page.getByRole("dialog").count(), 0);
+      assert.equal(await dialog.count(), 0);
       assert.equal(
         await page
           .getByText(/Harbor Hockey|North Shore|Old Rink|Zulu Rink|Operator /)
@@ -475,64 +482,97 @@ try {
       refusal = undefined;
       if (status === 403) await page.keyboard.press("Enter");
       else await resume();
-      await failure.waitFor({ state: "hidden" });
+      await failure.first().waitFor({ state: "hidden" });
     }
 
     await page.goto(`${origin}/platform`);
     await page.getByText("Harbor Hockey").first().waitFor();
     const header = page.getByRole("banner");
-    assert.equal(
-      await header
-        .getByRole("link", { name: "Front Office", exact: true })
-        .getAttribute("href"),
-      "/platform",
-    );
     await header
-      .getByRole("button", { name: "Sign out", exact: true })
+      .getByRole("button", { name: "Front Office, switch app" })
       .waitFor();
-    const nav = header.getByRole("navigation", { name: "Pages" });
-    assert.equal(await nav.getByRole("link").count(), 4);
+    await header.getByRole("button", { name: "My account" }).click();
+    await button("Sign out").waitFor();
+    for (const door of ["Account", "My apps"])
+      await page.getByRole("link", { name: door, exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await button("Sign out").waitFor({ state: "hidden" });
+    // The menu lists every page; a narrow screen keeps the rest under Everything.
+    const nav = page.getByRole("navigation", { name: "Places" });
+    const everything = nav.getByRole("button", { name: "Everything" });
+    const narrow = await everything.isVisible();
+    const goTo = async (label, key) => {
+      let link = nav.getByRole("link", { name: label, exact: true });
+      if (!(await link.isVisible())) {
+        await everything.click();
+        link = page
+          .getByRole("navigation", { name: "Everything" })
+          .getByRole("link", { name: label, exact: true });
+      }
+      if (key) {
+        await link.focus();
+        await page.keyboard.press(key);
+      } else await link.click();
+    };
+    const current = async (label) => {
+      if (narrow && !["Accounts"].includes(label)) return;
+      assert.equal(
+        await nav
+          .getByRole("link", { name: label, exact: true })
+          .getAttribute("aria-current"),
+        "page",
+      );
+    };
+    const pages = [
+      "Servers",
+      "Accounts",
+      "Reports",
+      "Deletion requests",
+      "Audit",
+      "Promotions",
+    ];
+    if (narrow) await everything.click();
+    for (const label of pages)
+      await (narrow
+        ? page.getByRole("navigation", { name: "Everything" })
+        : nav
+      )
+        .getByRole("link", { name: label, exact: true })
+        .waitFor();
+    if (narrow) await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
-    assert.equal(
-      await nav
-        .getByRole("link", { name: "Servers" })
-        .getAttribute("aria-current"),
-      "page",
-    );
+    await current("Servers");
     assert.equal(await page.locator(".card, .server-card").count(), 0);
+    const rows = page
+      .getByRole("table", { name: "Servers" })
+      .locator("tbody tr");
+    assert.equal(await rows.count(), servers.length);
     assert.equal(
-      await page.getByText("Removed", { exact: true }).count(),
+      await rows.getByText("Removed", { exact: true }).count(),
       1,
       "Removed shows once",
     );
-    assert.equal(await page.getByText("Paused", { exact: true }).count(), 2);
-    assert.equal(
-      await page.getByText("2 failed posts", { exact: true }).count(),
-      1,
-    );
+    assert.equal(await rows.getByText("Paused", { exact: true }).count(), 2);
+    await rows.getByText("2 failed posts +3", { exact: true }).waitFor();
     await noOverflow("servers");
-    // The chevron stays at the row's right edge, whatever the badges do.
-    const rows = page
-      .getByRole("list", { name: "Servers" })
-      .getByRole("listitem");
-    assert.equal(await rows.count(), servers.length);
     for (const row of await rows.all()) {
       assert.ok((await row.locator(".badge").count()) <= 1);
-      const box = await row.boundingBox();
-      const chevron = await row.locator("svg").last().boundingBox();
-      assert.ok(box && chevron);
-      assert.ok(
-        box.x + box.width - (chevron.x + chevron.width) < 16,
-        `${name}: the chevron is at the row's right edge`,
-      );
-      assert.ok(
-        chevron.y >= box.y && chevron.y + chevron.height <= box.y + box.height,
-        `${name}: the chevron is inside its row`,
-      );
+      assert.equal(await row.getByRole("link").count(), 1);
     }
+    // What needs a hand stands above the list, each with its one action.
+    const toFix = page.getByRole("region", { name: "To fix" });
+    assert.equal(await toFix.getByRole("listitem").count(), 3);
+    const firstFix = toFix.getByRole("listitem").first();
+    assert.ok(
+      await firstFix
+        .getByRole("button", { name: "Retry posts" })
+        .evaluate((node) => node.classList.contains("button--primary")),
+    );
+    assert.equal(await toFix.locator(".button--primary").count(), 1);
     await page.screenshot({ path: `${output}/servers-${name}.png` });
     await filter("Problems");
     assert.equal(await rows.count(), 2);
+    assert.equal(await toFix.count(), 0);
     await filter("Paused");
     assert.equal(await rows.count(), 2);
     await filter("Removed");
@@ -545,11 +585,14 @@ try {
     assert.equal(await rows.count(), servers.length);
     await search.fill(servers[1].id);
     assert.equal(await rows.count(), 1);
-    await rows.getByText(servers[1].name, { exact: true }).waitFor();
+    await rows.getByRole("link", { name: servers[1].name }).waitFor();
+    await rows.getByText(servers[1].id, { exact: true }).waitFor();
     await search.fill("  zULU  ");
-    assert.equal(await rows.count(), 0);
+    await page
+      .getByText(`No matches in the first ${servers.length} servers.`)
+      .waitFor();
     await page.getByRole("button", { name: "Load more" }).click();
-    await page.getByText("Zulu Rink").waitFor();
+    await rows.getByText("Zulu Rink").waitFor();
     assert.equal(
       await page.getByRole("button", { name: "Load more" }).count(),
       0,
@@ -563,115 +606,50 @@ try {
       "Private searches stay out of the address",
     );
     await search.fill("");
-    assert.equal(await rows.count(), servers.length + 1);
+    await rows.nth(servers.length).waitFor();
     if (name === "desktop") {
       await page.getByRole("link", { name: /Zulu Rink/ }).focus();
       await deny(403, "Try again");
     }
-    await page.getByText("Harbor Hockey").first().click();
-    await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
-    await page.getByText("Problems", { exact: true }).waitFor();
+    await firstFix.getByRole("button", { name: "Details" }).click();
+    await page
+      .getByRole("heading", { name: "Harbor Hockey", level: 2 })
+      .waitFor();
+    await posts.waitFor();
     await checkGrants(
       page,
       origin,
       servers[0].id,
       `${output}/platform-credits-${name}`,
     );
-    await page.getByText("Metro league requests today").waitFor();
-    // Modules on is one row: the label and the names side by side, the names from the registry.
-    const modules = page.locator(".record--pair", { hasText: "Modules on" });
-    await modules
+    await pane.getByText("Metro league requests today").waitFor();
+    // Modules on is the label and the names, the names from the registry.
+    await pane
       .getByText(`${MODULE_NAMES.team}, ${MODULE_NAMES.sharpening}`)
       .waitFor();
-    const label = await modules.locator(".record-label").boundingBox();
-    const value = await modules.locator(".record-value").boundingBox();
-    assert.ok(label && value);
-    assert.ok(
-      value.y < label.y + label.height && label.y < value.y + value.height,
-      `${name}: Modules on is one row`,
-    );
-    assert.equal(
-      await page.getByRole("heading", { name: "Failed jobs" }).count(),
-      0,
-      "the panel is Problems",
-    );
-    await page.getByRole("heading", { name: "Problems" }).waitFor();
-    // Both recoveries are together below the counts. Destructive actions
-    // share one consistent server menu with a separate confirmation.
-    const actions = await page.locator(".platform-retry button").all();
-    assert.equal(actions.length, 2);
+    // Each problem carries its own recovery, the same size.
     const [first, second] = await Promise.all(
-      actions.map((button) => button.boundingBox()),
+      [posts, notices].map((control) => control.boundingBox()),
     );
     assert.ok(first && second);
-    assert.equal(first.y, second.y, `${name}: retry actions share a row`);
     assert.equal(first.height, second.height, `${name}: equal heights`);
     assert.ok(first.height >= (await targetSize(page)));
-    assert.ok(second.x >= first.x + first.width + 8);
-    const counts = await page
-      .locator(".platform-reports .record-list")
-      .first()
-      .boundingBox();
-    assert.ok(first.y >= counts.y + counts.height + 8);
-    assert.ok(
-      await posts.evaluate((node) =>
-        node.classList.contains("button--primary"),
-      ),
-    );
-    assert.ok(
-      await notices.evaluate(
-        (node) => !node.classList.contains("button--primary"),
-      ),
-    );
+    assert.ok(second.y >= first.y + first.height);
     assert.equal(
-      await page.getByRole("heading", { name: "League" }).count(),
-      0,
-      "league use sits in the summary, not a panel of one row",
-    );
-    assert.equal(
-      await page.locator(".platform-status .badge").count(),
+      await pane.locator(".badge").count(),
       0,
       "Details reserve badges for server state",
     );
-    if (width <= 390) {
-      const retry = await page
-        .getByRole("button", { name: "Send posts again" })
-        .boundingBox();
-      const bar = await nav.boundingBox();
-      assert.ok(
-        retry.y + retry.height <= bar.y,
-        "Try again appears above the phone bar",
-      );
-    }
+    if (width <= 390)
+      assert.ok(first.y + first.height <= height, "Retry posts is in view");
     await noOverflow("detail");
-    if (width >= 820) {
-      const heading = await page
-        .getByRole("heading", { name: "Harbor Hockey" })
-        .boundingBox();
-      const actions = await menu.boundingBox();
-      const middle = actions.y + actions.height / 2;
-      assert.ok(
-        middle > heading.y &&
-          middle < heading.y + heading.height &&
-          actions.x >= heading.x + heading.width,
-        "Menu shares the server heading's row",
-      );
-    }
     await page.screenshot({ path: `${output}/server-${name}.png` });
-    await menu.press("Enter");
-    const pauseItem = page.getByRole("menuitem", { name: "Pause" });
-    const removeItem = page.getByRole("menuitem", { name: "Remove Sharpen" });
-    await pauseItem.waitFor();
     const [pauseBox, removeBox] = await Promise.all([
-      pauseItem.boundingBox(),
-      removeItem.boundingBox(),
+      paneButton("Pause").boundingBox(),
+      remove.boundingBox(),
     ]);
     assert.equal(pauseBox.height, removeBox.height);
     assert.ok(pauseBox.height >= (await targetSize(page)));
-    await noOverflow("server menu");
-    await page.screenshot({ path: `${output}/server-menu-${name}.png` });
-    await page.keyboard.press("Escape");
-    await menu.and(page.locator(":focus")).waitFor();
 
     if (name === "tablet") {
       const retryPath = `${origin}/api/platform/servers/${servers[0].id}/retry/posts`;
@@ -684,35 +662,32 @@ try {
           }),
         { times: 1 },
       );
-      await page.getByRole("button", { name: "Send posts again" }).click();
+      await posts.click();
       await page
         .getByText("This page is out of date.", { exact: true })
+        .first()
         .waitFor();
-      await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
+      await page
+        .getByRole("heading", { name: "Harbor Hockey", level: 2 })
+        .waitFor();
     }
     if (name === "desktop" || name === "phone") {
       await openAction("Pause");
-      await page.getByRole("textbox").fill("Harbor Hockey");
+      await dialog.getByRole("textbox").fill("Harbor Hockey");
       // Either a foreground refresh or a denied write removes the entire open action.
       await deny(
         401,
         "Sign in",
         name === "phone"
-          ? () =>
-              page
-                .getByRole("dialog")
-                .getByRole("button", { name: "Pause" })
-                .click()
+          ? () => dialog.getByRole("button", { name: "Pause" }).click()
           : resume,
       );
-      await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
+      await page
+        .getByRole("heading", { name: "Harbor Hockey", level: 2 })
+        .waitFor();
+      await posts.waitFor();
     }
-    // Pausing moves nothing: the summary stays where it was.
-    const summaryTop = async () =>
-      (await page.getByRole("heading", { name: "Summary" }).boundingBox())?.y;
-    const topBefore = await summaryTop();
     await openAction("Pause");
-    const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     const confirm = (label) =>
       dialog.getByRole("button", { name: label, exact: true });
@@ -743,13 +718,9 @@ try {
     assert.ok(await dialog.isVisible());
     busy.resolve();
     busy = undefined;
-    await page.getByRole("button", { name: "Resume" }).waitFor();
-    await page
-      .locator(".platform-reports .pending")
-      .waitFor({ state: "hidden" });
-    if (name === "tablet")
-      await page.locator(".toast").waitFor({ state: "hidden" });
-    assert.equal(await summaryTop(), topBefore, `${name}: no layout jump`);
+    await paneButton("Resume").waitFor();
+    await pane.getByText(/^Paused/).waitFor();
+    await paneButton("Pause").waitFor({ state: "hidden" });
     await page.screenshot({ path: `${output}/server-paused-${name}.png` });
     assert.deepEqual(
       writes.map((write) => write.path),
@@ -762,7 +733,6 @@ try {
     );
 
     await openAction("Remove Sharpen");
-    await page.getByRole("dialog").waitFor();
     await page
       .getByText(
         "The server is paused and Sharpen leaves. Its data is kept. Add Sharpen again, then resume.",
@@ -770,20 +740,17 @@ try {
       .waitFor();
     await noOverflow("remove dialog");
     await page.screenshot({ path: `${output}/remove-${name}.png` });
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await menu.and(page.locator(":focus")).waitFor();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await remove.and(page.locator(":focus")).waitFor();
     assert.equal(writes.length, 1, "cancel writes nothing");
-    await page.locator(".platform-status").getByText("Paused").waitFor();
-    await page.getByRole("button", { name: "Resume" }).click();
+    await pane.getByText(/^Paused/).waitFor();
+    await paneButton("Resume").click();
     await dialog.getByRole("button", { name: "Resume" }).click();
     await dialog.waitFor({ state: "hidden" });
-    await button("Resume").waitFor({ state: "hidden" });
-    assert.equal(
-      await page.locator(".platform-status").getByText("Paused").count(),
-      0,
-    );
-    await page.getByRole("button", { name: "Send posts again" }).click();
-    await page.getByText("Trying again.", { exact: true }).waitFor();
+    await paneButton("Resume").waitFor({ state: "hidden" });
+    assert.equal(await pane.getByText(/^Paused/).count(), 0);
+    await posts.click();
+    await posts.waitFor({ state: "hidden" });
     assert.deepEqual(
       writes.slice(1).map((write) => write.path),
       [
@@ -791,20 +758,13 @@ try {
         "/api/platform/servers/100000000000000009/retry/posts",
       ],
     );
-
-    await posts.waitFor({ state: "hidden" });
-    assert.ok(
-      await notices.evaluate((node) =>
-        node.classList.contains("button--primary"),
-      ),
-    );
     if (name === "phone" || name === "desktop") {
       failed = "Couldn’t retry the notices.";
       busy = Promise.withResolvers();
       await notices.click();
       await page.getByText("Loading…").waitFor();
       assert.ok(await notices.isDisabled());
-      assert.ok(await menu.isDisabled());
+      assert.ok(await remove.isDisabled());
       await page.screenshot({ path: `${output}/retry-pending-${name}.png` });
       busy.resolve();
       busy = undefined;
@@ -816,7 +776,6 @@ try {
       await notices.click();
       await warning.waitFor({ state: "hidden" });
       await notices.waitFor({ state: "hidden" });
-      await page.getByText("Trying again.", { exact: true }).waitFor();
       assert.deepEqual(
         writes.slice(-2).map((write) => write.path),
         Array(2).fill(`/api/platform/servers/${servers[0].id}/retry/notices`),
@@ -827,6 +786,7 @@ try {
     assert.equal(await allowHone.isChecked(), true);
     await allowHone.focus();
     await allowHone.press("Space");
+    await dialog.getByRole("button", { name: "Turn off" }).click();
     await allowHone
       .and(page.locator(":not(:checked):not([aria-busy=true])"))
       .waitFor();
@@ -848,7 +808,9 @@ try {
     const charge = page.getByRole("button", { name: /Review reservation/ });
     await charge.waitFor();
     assert.doesNotMatch(
-      (await page.getByRole("dialog").textContent()) ?? "",
+      (await page
+        .getByRole("list", { name: "Reservations to review" })
+        .textContent()) ?? "",
       /\$|USD|cost|budget|credit/i,
     );
     await noOverflow("analysis review");
@@ -859,7 +821,7 @@ try {
     assert.ok(await countCharge.isDisabled());
     const cancelCharge = button("Cancel");
     // On a short viewport the shared dialog reads from the heading first.
-    const focused = page.locator('[role="dialog"] :focus');
+    const focused = page.locator('[role$="dialog"] :focus');
     await focused.waitFor();
     assert.ok(
       !(await countCharge.evaluate((el) => el === document.activeElement)),
@@ -878,16 +840,19 @@ try {
     await noOverflow("count full amount");
     await page.screenshot({ path: `${output}/film-count-${name}.png` });
     await countCharge.click();
-    await page
-      .getByText("Reservation counted in full.", { exact: true })
-      .waitFor();
+    await page.getByText("Counted in full", { exact: true }).waitFor();
     assert.deepEqual(writes.slice(beforeCounting), [
       { path: filmPath, body: { ...filmCharge, confirmed: true } },
     ]);
+    // The finished review closes; opened again, nothing is left in it.
+    const review = page
+      .getByRole("dialog", { name: "Analysis review" })
+      .or(page.getByRole("region", { name: "Analysis review" }));
+    await review.waitFor({ state: "hidden" });
     await openAction("Analysis review");
-    await page.getByText("No reservations to review.").waitFor();
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.getByText("Nothing to review").waitFor();
+    await review.getByRole("button", { name: "Close" }).click();
+    await review.waitFor({ state: "hidden" });
 
     for (const [id, title, shot] of [
       [
@@ -899,18 +864,18 @@ try {
       ["100000000000000006", "Calm Rink", "server-quiet-paused"],
     ]) {
       await page.goto(`${origin}/platform/servers/${id}`);
-      await page.getByRole("heading", { name: title }).waitFor();
-      await page.getByRole("heading", { name: "Summary" }).waitFor();
+      await page.getByRole("heading", { name: title, level: 2 }).waitFor();
+      await pane.getByRole("heading", { name: "Server" }).waitFor();
       const calmServer = id !== "100000000000000002";
       assert.equal(
-        await page.getByRole("heading", { name: "Problems" }).count(),
+        await posts.count(),
         calmServer ? 0 : 1,
-        `${name}: ${title} ${calmServer ? "has no Problems panel" : "shows its problems"}`,
+        `${name}: ${title} ${calmServer ? "has nothing to retry" : "shows its problems"}`,
       );
       await noOverflow(shot);
       await page.screenshot({ path: `${output}/${shot}-${name}.png` });
       if (!calmServer) {
-        await page.getByText("Broken modules").waitFor();
+        await pane.getByText("Broken modules").waitFor();
         assert.ok(
           await posts.isEnabled(),
           "Paused servers keep available recoveries",
@@ -925,8 +890,8 @@ try {
           await noOverflow("remove at 200%");
           await page.screenshot({ path: `${output}/remove-long-200.png` });
           await dialog.getByRole("textbox").fill(title);
-          await confirm("Remove").scrollIntoViewIfNeeded();
-          assert.ok(await confirm("Remove").isEnabled());
+          await confirm("Remove Sharpen").scrollIntoViewIfNeeded();
+          assert.ok(await confirm("Remove Sharpen").isEnabled());
           await page.keyboard.press("Escape");
           await dialog.waitFor({ state: "hidden" });
           await page.evaluate(() =>
@@ -935,7 +900,6 @@ try {
         }
         await posts.click();
         await posts.waitFor({ state: "hidden" });
-        await page.getByText("Trying again.", { exact: true }).waitFor();
         assert.equal(
           writes.at(-1).path,
           `/api/platform/servers/${id}/retry/posts`,
@@ -943,9 +907,10 @@ try {
       }
     }
 
-    await nav.getByRole("link", { name: "Audit" }).focus();
-    await page.keyboard.press("Enter");
-    await page.getByRole("list", { name: "Audit" }).waitFor();
+    await closeSide();
+    await goTo("Audit", "Enter");
+    const auditRows = page.locator(".platform-log li");
+    await auditRows.first().waitFor();
     await page.getByText("Paused").first().waitFor();
     assert.equal(
       await page.getByText(/suspend/i).count(),
@@ -953,16 +918,8 @@ try {
       "no one reads Suspend or Suspended",
     );
     await noOverflow("audit");
-    assert.equal(
-      await nav
-        .getByRole("link", { name: "Audit" })
-        .getAttribute("aria-current"),
-      "page",
-    );
+    await current("Audit");
     await page.screenshot({ path: `${output}/audit-${name}.png` });
-    const auditRows = page
-      .getByRole("list", { name: "Audit" })
-      .getByRole("listitem");
     await search.fill("REMOVE FAILED");
     assert.equal(await auditRows.count(), 1);
     await auditRows.getByText("Remove failed").waitFor();
@@ -987,6 +944,9 @@ try {
       );
       await noOverflow("audit at 200%");
       await page.screenshot({ path: `${output}/audit-200.png` });
+      await page.evaluate(() =>
+        document.documentElement.style.removeProperty("font-size"),
+      );
     }
 
     if (name === "desktop") {
@@ -994,14 +954,14 @@ try {
       await deny(404, "Servers");
     }
     await page.getByRole("link", { name: /Old Rink/ }).click();
-    await page.getByRole("heading", { name: "Old Rink" }).waitFor();
+    await page.getByRole("heading", { name: "Old Rink", level: 2 }).waitFor();
+    await pane.getByRole("heading", { name: "Server" }).waitFor();
     assert.equal(await allowHone.count(), 0);
     assert.equal(
-      await menu.count(),
+      await remove.count(),
       0,
       "A removed server cannot be removed again",
     );
-    assert.equal(await button("Remove").count(), 0);
     if (name === "desktop" || name === "small") {
       // A last report and an absent report are different. A failed
       // background read must retire the detail and open action entirely.
@@ -1009,11 +969,11 @@ try {
       await page.reload();
       await page.getByText("Nothing reported yet.").waitFor();
       unavailable = false;
-      await button("Refresh").click();
-      await page.getByRole("heading", { name: "Summary" }).waitFor();
+      await pane.getByRole("button", { name: "Refresh" }).click();
+      await pane.getByText("Last active").waitFor();
       unavailable = true;
       await page.goto(firstUrl);
-      await page.getByRole("heading", { name: "Last report" }).waitFor();
+      await pane.getByText("Last report").waitFor();
       assert.equal(await allowHone.count(), 0);
       await noOverflow("last report");
       await page.screenshot({ path: `${output}/last-report-${name}.png` });
@@ -1025,13 +985,17 @@ try {
       const failure = page
         .getByRole("alert")
         .filter({ hasText: "Access changed." });
-      await failure.waitFor();
+      await failure.first().waitFor();
       assert.equal(await dialog.count(), 0);
-      assert.equal(await page.getByText(servers[0].name).count(), 0);
-      assert.equal(await menu.count(), 0);
+      // The list beside the pane keeps the name; the retired detail does not.
+      assert.equal(
+        await page.locator(".platform-pane").getByText(servers[0].name).count(),
+        0,
+      );
+      assert.equal(await remove.count(), 0);
       refusal = undefined;
-      await failure.getByRole("button", { name: "Try again" }).click();
-      await page.getByRole("heading", { name: "Summary" }).waitFor();
+      await resume();
+      await pane.getByRole("heading", { name: "Server" }).waitFor();
 
       // A renamed server requires a new confirmation. Unknown names use
       // the server ID, including when a failed removal has already paused it.
@@ -1039,26 +1003,30 @@ try {
       await dialog.getByRole("textbox").fill(servers[0].name);
       directory[0].name = null;
       await resume();
-      await page.getByRole("heading", { name: servers[0].id }).waitFor();
-      assert.equal(await dialog.count(), 0);
-      await openAction("Remove Sharpen");
+      // The open dialog turns to the ID; what was typed no longer confirms.
       const typed = dialog.getByRole("textbox", { name: "Server ID" });
+      await typed.waitFor();
+      await dialog.getByText("Type the server ID.").waitFor();
+      assert.ok(await confirm("Remove Sharpen").isDisabled());
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await page.getByRole("heading", { name: servers[0].id }).waitFor();
+      await openAction("Remove Sharpen");
       assert.equal(await typed.inputValue(), "");
       await typed.fill(servers[0].name);
       await dialog.getByText("Type the server ID.").waitFor();
-      assert.ok(await confirm("Remove").isDisabled());
+      assert.ok(await confirm("Remove Sharpen").isDisabled());
       await typed.fill(servers[0].id);
       failed = "Couldn’t remove Sharpen from this server. It stays paused.";
-      await confirm("Remove").click();
+      await confirm("Remove Sharpen").click();
       await dialog.getByRole("alert").filter({ hasText: failed }).waitFor();
       assert.equal(await typed.inputValue(), servers[0].id);
       await page.screenshot({ path: `${output}/remove-failed-${name}.png` });
       failed = undefined;
-      await confirm("Remove").click();
+      await confirm("Remove Sharpen").click();
       await dialog.waitFor({ state: "hidden" });
-      await page.locator(".platform-status").getByText("Removed").waitFor();
-      assert.equal(await menu.count(), 0);
-      assert.ok(await button("Resume").isEnabled());
+      await page.getByText("Removed", { exact: true }).first().waitFor();
+      await remove.waitFor({ state: "detached" });
+      assert.ok(await paneButton("Resume").isEnabled());
       assert.deepEqual(
         writes.slice(-2),
         Array(2).fill({
@@ -1069,12 +1037,13 @@ try {
 
       // Empty lists expose no old records. Back restores the current grant.
       directory = [];
-      await page.getByRole("link", { name: "Back to servers" }).click();
+      await closeSide();
+      await resume();
       await page.getByText("No servers yet.").waitFor();
       assert.equal(await button("Load more").count(), 0);
       assert.equal(await rows.count(), 0);
       entries = [];
-      await nav.getByRole("link", { name: "Audit" }).click();
+      await goTo("Audit");
       await page.getByText("No actions yet.").waitFor();
       assert.equal(await auditRows.count(), 0);
       const international = {
@@ -1084,7 +1053,8 @@ try {
       };
       directory = [international];
       await page.goBack();
-      await page.getByText(international.name, { exact: true }).waitFor();
+      await resume();
+      await rows.getByText(international.name, { exact: true }).waitFor();
       await search.fill("  ŠIAURĖS ");
       assert.equal(await rows.count(), 1);
       if (name === "small") {
@@ -1095,12 +1065,14 @@ try {
         await page.screenshot({ path: `${output}/international-200.png` });
         await page.setViewportSize({ width: 568, height: 320 });
         await rows.getByRole("link").tap();
-        await page.getByRole("heading", { name: international.name }).waitFor();
+        await page
+          .getByRole("heading", { name: international.name, level: 2 })
+          .waitFor();
         await openAction("Remove Sharpen");
         await assertLayerFits(dialog, "Landscape confirmation");
         await dialog.getByRole("textbox").fill(international.name);
         await noOverflow("landscape confirmation");
-        await confirm("Remove").scrollIntoViewIfNeeded();
+        await confirm("Remove Sharpen").scrollIntoViewIfNeeded();
         await page.screenshot({ path: `${output}/remove-landscape.png` });
         await confirm("Cancel").click();
         await dialog.waitFor({ state: "hidden" });
@@ -1115,25 +1087,11 @@ try {
         page.screenshot({ path: `${output}/accounts-${label}-${name}.png` });
       await page.goto(`${origin}/platform/accounts`);
       const people = page
-        .getByRole("list", { name: "Accounts" })
-        .getByRole("listitem");
+        .getByRole("table", { name: "Accounts" })
+        .locator("tbody tr");
       await people.first().waitFor();
       assert.equal(await people.count(), accountsFixture.length);
-      assert.equal(await nav.getByRole("link").count(), 4);
-      for (const link of await nav.getByRole("link").all())
-        assert.equal(await link.locator("svg").count(), 1);
-      assert.equal(
-        await nav
-          .getByRole("link", { name: "Accounts" })
-          .getAttribute("aria-current"),
-        "page",
-      );
-      assert.equal(
-        await nav
-          .getByRole("link", { name: "Servers" })
-          .getAttribute("aria-current"),
-        null,
-      );
+      await current("Accounts");
       assert.equal(
         await page.getByRole("heading", { level: 1 }).textContent(),
         "Accounts",
@@ -1148,14 +1106,11 @@ try {
       assert.equal(accountQueries[0], "", "no query lists the newest");
       await noOverflow("accounts");
       await shot("list");
-      const field = page.getByRole("searchbox", { name: "Name or Discord ID" });
-      assert.equal(
-        (await field.boundingBox()).height,
-        (
-          await page
-            .getByRole("button", { name: "Sign out", exact: true })
-            .boundingBox()
-        ).height,
+      const field = page.getByRole("searchbox", {
+        name: "Search accounts by name or Discord ID",
+      });
+      assert.ok(
+        (await field.boundingBox()).height >= (await targetSize(page)),
         `${name}: the search keeps the control height`,
       );
       // Typing waits 250 ms, then searches once.
@@ -1163,7 +1118,7 @@ try {
       await field.pressSequentially("ska", { delay: 20 });
       await page.waitForFunction(
         () =>
-          document.querySelectorAll('[aria-label="Accounts"] li').length === 1,
+          document.querySelectorAll(".platform-narrow tbody tr").length === 1,
       );
       assert.deepEqual(accountQueries.slice(before), ["ska"]);
       await shot("search");
@@ -1181,18 +1136,10 @@ try {
 
       // An account that is signed in.
       await people.getByText(long.name).click();
-      await page
-        .getByRole("heading", { level: 1 })
-        .getByText(long.name)
-        .waitFor();
-      await page.getByText("Discord ID").waitFor();
-      await page.getByText(long.discordId, { exact: true }).waitFor();
-      assert.equal(
-        await nav
-          .getByRole("link", { name: "Accounts" })
-          .getAttribute("aria-current"),
-        "page",
-      );
+      await page.getByRole("heading", { level: 2, name: long.name }).waitFor();
+      await pane.getByText("Discord ID").first().waitFor();
+      await pane.getByText(long.discordId, { exact: true }).waitFor();
+      if (!narrow) await current("Accounts");
       const section = page.locator("section.staff-section", {
         has: page.getByRole("heading", {
           name: "Sign-in methods",
@@ -1209,17 +1156,12 @@ try {
         await signOut.evaluate((el) => getComputedStyle(el).cursor),
         "pointer",
       );
-      assert.equal(
-        (await signOut.boundingBox()).height,
-        (
-          await page
-            .getByRole("button", { name: "Sign out", exact: true })
-            .boundingBox()
-        ).height,
+      assert.ok(
+        (await signOut.boundingBox()).height >= (await targetSize(page)),
       );
       assert.equal(await section.locator(".badge, svg").count(), 0);
       assert.equal(
-        await page.getByText(/Remove|Link|Apple|Google|email|demo/i).count(),
+        await pane.getByText(/Remove|Link|Apple|Google|email|demo/i).count(),
         0,
       );
       // The button shares the heading's row where there is room, and the
@@ -1230,8 +1172,9 @@ try {
         section.locator(".preference-heading").boundingBox(),
         section.locator("dl").boundingBox(),
       ]);
-      assert.ok(title.height >= buttonBox.height - 1);
-      if (width >= 820)
+      assert.ok(rowBox.height >= buttonBox.height - 1);
+      // The side is narrow: the button may sit under the heading.
+      if (title.y + title.height > buttonBox.y)
         assert.ok(
           Math.abs(
             title.y + title.height / 2 - (buttonBox.y + buttonBox.height / 2),
@@ -1369,16 +1312,17 @@ try {
       await page.getByText("No account with this Discord ID.").waitFor();
       assert.equal(
         await page
-          .getByRole("main")
           .getByRole("link", { name: "Accounts", exact: true })
+          .last()
           .getAttribute("href"),
         "/platform/accounts",
       );
       await noOverflow("no account");
       await shot("missing");
     }
-    await nav.getByRole("link", { name: "Promotions" }).click();
-    const preview = page.locator("img.promotion-art");
+    await closeSide();
+    await goTo("Promotions");
+    const preview = page.locator("img.promotion-page__art");
     const choose = async (label, option) => {
       await page.getByRole("combobox", { name: label, exact: true }).click();
       await page.getByRole("option", { name: option, exact: true }).click();
@@ -1393,10 +1337,7 @@ try {
         },
       }),
     );
-    assert.equal(
-      (await nav.locator('[aria-current="page"]').textContent()).trim(),
-      "Promotions",
-    );
+    if (!narrow) await current("Promotions");
     assert.doesNotMatch(
       await preview.getAttribute("alt"),
       /TestFlight|Google Play/,
@@ -1522,12 +1463,14 @@ try {
       fullPage: true,
     });
     await choose("Material", "Widget video");
-    const film = page.locator(".promotion-video");
+    const film = page.locator(".promotion-page__video");
     const caption = page.getByLabel("Social caption");
     const checkFilm = async (phone, section) => {
       await film.waitFor();
       await page.waitForFunction(() =>
-        document.querySelector(".promotion-video")?.src.startsWith("blob:"),
+        document
+          .querySelector(".promotion-page__video")
+          ?.src.startsWith("blob:"),
       );
       assert.equal(await film.getAttribute("autoplay"), null);
       const label = phone === "iPhone" ? "iPhone preview" : "Android";
@@ -1555,7 +1498,8 @@ try {
           )
         ) {
           await page.waitForFunction(
-            () => document.querySelector(".promotion-video")?.readyState >= 1,
+            () =>
+              document.querySelector(".promotion-page__video")?.readyState >= 1,
           );
           const timing = await film.evaluate((video) => {
             video.currentTime = 9;
@@ -1563,7 +1507,7 @@ try {
           });
           assert.deepEqual(timing, [18, 9, true]);
           await page.waitForFunction(
-            () => !document.querySelector(".promotion-video")?.seeking,
+            () => !document.querySelector(".promotion-page__video")?.seeking,
           );
           assert.equal(await film.evaluate((video) => video.currentTime), 9);
         }
@@ -1655,7 +1599,8 @@ try {
     await page.route(`${origin}/api/logout`, (route) =>
       route.fulfill({ json: { ok: true } }),
     );
-    await page.getByRole("button", { name: "Sign out" }).focus();
+    await header.getByRole("button", { name: "My account" }).click();
+    await button("Sign out").focus();
     await page.keyboard.press("Enter");
     await page.waitForURL(`${origin}/`);
     await context.close();

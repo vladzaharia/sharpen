@@ -271,8 +271,10 @@ export async function checkGrants(page, origin, guild, path) {
     });
   });
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await button("Server actions").click();
-  await page.getByRole("menuitem", { name: "Credits", exact: true }).click();
+  await button("Credits").click();
+  await page.getByText("$14.22", { exact: true }).waitFor();
+  const precise = page.getByRole("switch", { name: "Exact amounts" });
+  await precise.click();
   await page.getByText("$14.224001", { exact: true }).waitFor();
   const total = page.getByText("Recorded total", { exact: true });
   await total.waitFor();
@@ -294,7 +296,7 @@ export async function checkGrants(page, origin, guild, path) {
   assert.ok(await total.isVisible());
   await page.screenshot({ path: `${path}.png` });
   const input = page.getByRole("spinbutton", { name: "Credits" });
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: /\?$/ });
   const confirm = dialog.getByRole("button", {
     name: "Grant credits",
     exact: true,
@@ -310,10 +312,7 @@ export async function checkGrants(page, origin, guild, path) {
   await confirm.click();
   await dialog.getByText("Try again.", { exact: false }).waitFor();
   await confirm.click();
-  await page
-    .locator(".credit-counts")
-    .getByText("116", { exact: true })
-    .waitFor();
+  await page.locator(".platform-total", { hasText: "116 left" }).waitFor();
   assert.deepEqual(grants[0], grants[1]);
   assert.equal(grants[0].userId, null);
   assert.equal(grants[0].amount, 42);
@@ -324,7 +323,10 @@ export async function checkGrants(page, origin, guild, path) {
   await button("Review grant").click();
   await dialog.getByText("Grant 20 credits to Kim Lee #19?").waitFor();
   await confirm.click();
-  await page.getByText(/29 credits left/).waitFor();
+  await page
+    .getByRole("table", { name: "Player credits" })
+    .getByRole("row", { name: /Kim Lee #19 (Left )?29 / })
+    .waitFor();
   assert.equal(grants.length, 3);
   assert.equal(grants[2].userId, account);
   assert.equal(grants[2].amount, 20);
@@ -356,5 +358,5 @@ export async function checkGrants(page, origin, guild, path) {
   await denied;
   await page.getByText("Costs in USD").waitFor({ state: "hidden" });
   assert.equal(await button("Grant team credits").count(), 0);
-  await page.getByRole("link", { name: "Server", exact: true }).click();
+  await button("Back to the server").click();
 }
