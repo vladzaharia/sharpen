@@ -127,8 +127,8 @@ export function lateForm(
         ...(late ? [{ value: "0", label: ON_TIME }] : []),
       ],
       captain
-        ? `The team sees it, and ${first(captain)} gets a message`
-        : "The team sees it on the ticket",
+        ? `Everyone who can read the team's channel sees it, and ${first(captain)} gets a message`
+        : "Everyone who can read the team's channel sees it",
     ),
   ]);
 }

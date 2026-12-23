@@ -743,8 +743,8 @@ describe("time away", () => {
     expect(await ids()).toEqual([]);
   });
 
-  it("says which nights stay as answered", async () => {
-    expect(await press("away")).toContain("keeps your answer");
+  it("says that nights added later are out too", async () => {
+    expect(await press("away")).toContain("also one added later");
   });
 
   it("goes back to Calendar from a night in a direct message", async () => {
