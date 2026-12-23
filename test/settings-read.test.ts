@@ -224,6 +224,18 @@ describe("GET /api/settings", () => {
     await switchModule(admin, "stick-puck", true);
   });
 
+  it("states the server's facts to a manager and not to a sharpener", async () => {
+    await configure();
+    await runInDurableObject(workshop(), async (instance) => {
+      expect(
+        await instance.settingsRead(as([managerRole]), guildId),
+      ).toHaveProperty("facts.league");
+      expect(
+        await instance.settingsRead(as([sharpenerRole]), guildId),
+      ).not.toHaveProperty("facts");
+    });
+  });
+
   it("refuses a sharpener once Sharpening is off, who then holds no rank", async () => {
     await configure();
     await switchModule(admin, "sharpening", false);

@@ -5,6 +5,7 @@ import { Fault } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
   counted,
+  HONE_PLUS,
   hourName,
   MODULE_NAMES,
   SETTINGS_SERVER,
@@ -15,7 +16,7 @@ import {
   type ModuleId,
   moduleOn,
 } from "../../../src/core/module-registry";
-import { assignments, type SectionId } from "../../../src/core/sections";
+import { assigned, type SectionId } from "../../../src/core/sections";
 import { PACKS } from "../../../src/stick-puck/packs/index";
 import { zoneLabel } from "../../../src/zones";
 import type { ManagerSettings } from "../../client";
@@ -34,6 +35,16 @@ import {
   useModuleSwitch,
 } from "./module-switch";
 import { signOf } from "./places";
+import {
+  bookWords,
+  channelNames,
+  defaultWords,
+  failedWords,
+  leagueWords,
+  messageWords,
+  offerWords,
+  roleNames,
+} from "./settings-facts";
 
 export type Entry = NavItem & { section: SectionId };
 export type EntryGroup = { heading: string; entries: Entry[] };
@@ -66,7 +77,7 @@ export const moduleOf = (heading: string) =>
 export function settingsDetail(data: ManagerSettings) {
   const { settings } = data;
   const ice = ownOf(data)["ice-times"];
-  const totals = assignments(settings, data.access, data, ice);
+  const set = assigned(settings, data.access, data, ice);
   const area =
     typeof ice?.area === "string" && Object.hasOwn(PACKS, ice.area)
       ? PACKS[ice.area as keyof typeof PACKS]
@@ -76,10 +87,21 @@ export function settingsDetail(data: ManagerSettings) {
       ? `${WEEKDAY_NAMES[ice.postDay]}, ${hourName(ice.postHour)}`
       : undefined;
   return ({ section, part }: Pick<Entry, "section" | "part">) => {
-    if (section === "roles" || section === "channels") return totals[section];
+    if (section === "roles") return roleNames(set.roles, data.roles ?? []);
+    if (section === "channels")
+      return channelNames(set.channels, data.channels);
     if (section === "time") return zoneLabel(settings.timeZone);
+    if (section === "teams") {
+      if (part === "defaults") return defaultWords(ownOf(data).teams);
+      if (part === "messages") return messageWords(data.messageDefaults);
+      if (!data.facts) return;
+      if (part === "league") return leagueWords(data.facts.league);
+      if (part === "rulebooks") return bookWords(data.facts.rulebooks);
+      return;
+    }
     if (section === "ice-times")
       return part === "posts" ? schedule : (area?.name ?? "Choose area");
+    if (section === "offers") return offerWords(settings.sharpening);
     if (section !== "sharpening") return;
     if (part === "booking") return `${settings.slotMinutes} min slots`;
     if (part === "equipment")
@@ -91,7 +113,15 @@ export function settingsDetail(data: ManagerSettings) {
   };
 }
 
-function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
+function Row({
+  entry,
+  detail,
+  bad,
+}: {
+  entry: NavItem;
+  detail?: ReactNode;
+  bad?: boolean;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const sign = signOf(entry);
@@ -101,7 +131,7 @@ function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
       {sign && <PlaceSign sign={sign} name={entry.label} />}
       <span className="office-settings__what">
         <strong>{entry.label}</strong>
-        {detail && <span>{detail}</span>}
+        {detail && <span data-bad={bad || undefined}>{detail}</span>}
       </span>
     </>
   );
@@ -168,6 +198,11 @@ export function SettingsIndex({
       enabledModules.includes(id),
     ),
   });
+  const failed = failedWords(
+    data.facts?.failedSync ?? null,
+    data.settings.timeZone,
+    Date.now(),
+  );
   const unfinished =
     data.access.administrator && !data.paused ? (data.setupModules ?? []) : [];
   /** "2 steps left" for a module, or nothing when none are. */
@@ -217,7 +252,12 @@ export function SettingsIndex({
               <Row
                 key={entry.label}
                 entry={entry}
-                detail={entry.section && detail(entry as Entry)}
+                detail={
+                  entry === syncHistory
+                    ? failed
+                    : entry.section && detail(entry as Entry)
+                }
+                bad={entry === syncHistory && !!failed}
               />
             ))}
           </ul>
@@ -233,6 +273,32 @@ export function SettingsIndex({
       </section>
     );
   };
+  const plus = data.facts?.plusTeams ?? [];
+  const plusBlock = plus.length > 0 && (
+    <section className="office-settings__group" aria-label={HONE_PLUS}>
+      <div className="office-settings__head">
+        <h2>{HONE_PLUS}</h2>
+      </div>
+      <ul>
+        {plus.map((team) => (
+          <li key={team.id}>
+            <Link
+              className="office-settings__row"
+              to="/teams/$teamId"
+              params={{ teamId: team.id }}
+              search={{ ...scopedSearch(search, guild), part: "film" }}
+            >
+              <i />
+              <span className="office-settings__what">
+                <strong>{team.name}</strong>
+                {!team.on && <span>Off</span>}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   return (
     <div className="office-settings">
       {notice}
@@ -255,7 +321,10 @@ export function SettingsIndex({
       )}
       <div className="office-settings__columns">
         {COLUMNS.map((ids) => (
-          <div key={ids[0]}>{ids.map(block)}</div>
+          <div key={ids[0]}>
+            {ids.map(block)}
+            {ids[0] === "sharpening" && plusBlock}
+          </div>
         ))}
       </div>
       {modules.dialog}
