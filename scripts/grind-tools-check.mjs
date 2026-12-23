@@ -522,14 +522,14 @@ export async function checkGrindTools(browser, origin, fixture) {
     };
     await Promise.all([page.waitForRequest("**/api/action**"), create.click()]);
     await by("button", "Everything").click();
-    await by("link", "Rings", by("navigation", "Everything")).click();
-    await by("heading", "Rings").waitFor();
+    await by("link", "Hollows", by("navigation", "Everything")).click();
+    await by("heading", "Hollows").waitFor();
     const destination = page.url();
     scheduled.resolve();
     await page.getByText("1 session scheduled.", { exact: true }).waitFor();
     onAction = undefined;
     assert.equal(page.url(), destination);
-    assert.ok(await by("heading", "Rings").isVisible());
+    assert.ok(await by("heading", "Hollows").isVisible());
 
     await checkGrindStock({
       page,

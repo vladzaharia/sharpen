@@ -45,7 +45,7 @@ import {
 } from "./stock-parts";
 
 const SIGN = <Disc3 aria-hidden />;
-const TITLE = "Rings";
+const TITLE = "Hollows";
 
 export const useGrind = () =>
   useLocation({ select: (location) => isGrindPath(location.pathname) });
@@ -117,7 +117,7 @@ export function Rings() {
     <StockGate
       title={TITLE}
       sign={SIGN}
-      unread="Couldn’t load the rings."
+      unread="Couldn’t load the hollows."
       action={
         <div className="grind-rings-page__acts">
           <Button variant="primary" disabled>

@@ -386,7 +386,7 @@ try {
       await scenario("cold-routes", "administrator", ALL, async ({ page }) => {
         for (const [path, heading] of [
           ["dashboard", "Server overview"],
-          ["hollows", "Rings"],
+          ["hollows", "Hollows"],
           ["sessions", "Sessions"],
         ]) {
           await page.goto(`${origin}/${path}?guild=${guild}`);
