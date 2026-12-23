@@ -166,9 +166,12 @@ function glyph(ch: string, width: number): Glyph {
   return out;
 }
 
+/** As much as a form takes; fitting a line costs the square of its length. */
+const WORDS_MAX = 120;
+
 /** What the outlines can write: accents we have not are dropped; another script gives "". */
 export function writable(text: string | undefined) {
-  const s = [...(text ?? "").normalize("NFC")]
+  const s = [...(text ?? "").slice(0, WORDS_MAX).normalize("NFC")]
     .map((c) =>
       glyphs[c] ? c : [...c.normalize("NFD")].filter((x) => glyphs[x]).join(""),
     )
@@ -188,7 +191,9 @@ type Line = {
   w: number;
 };
 /** One line at a size of 1000: every glyph with its place, and its ink. */
-function line(text: string, width: number): Line {
+function line(text: string, exact: number): Line {
+  // Whole widths only, so the glyphs that are kept have an end.
+  const width = Math.floor(exact);
   let x = 0;
   const run: [Glyph, number][] = [];
   let x0 = 1e9;

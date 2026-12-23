@@ -8,7 +8,14 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
-import { contrast, paint, STUB_X, sign, WIDTH } from "../src/pictures/draw";
+import {
+  contrast,
+  paint,
+  STUB_X,
+  sign,
+  WIDTH,
+  writable,
+} from "../src/pictures/draw";
 import { drawPicture, PICTURE_WIDTH, Pictures } from "../src/pictures/render";
 import { type PictureSpec, pictureKey } from "../src/pictures/spec";
 import { KEEP_BYTES, type Painter, picture } from "../src/pictures/store";
@@ -222,6 +229,9 @@ describe("colours and names the drawing is given", () => {
     expect(sign(club, 0, 0, 160)).toContain("<path");
   });
 
+  it("writes as much of a name as a form takes", () => {
+    expect(writable("M".repeat(500))).toBe("M".repeat(120));
+  });
   it("draws with control characters in a name", async () => {
     const { byteLength } = await drawPicture(
       spec(
