@@ -24,6 +24,8 @@ export interface SessionConfig {
   cancellationCloseAt?: number;
   publishAt?: number;
   cancelled?: boolean;
+  /** Who had a slot when the session was cancelled; the unsettled reservations are gone. */
+  had?: { user_id: string; player_name?: string; user_name?: string }[];
 }
 
 export type Reservation = {

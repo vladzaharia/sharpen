@@ -336,7 +336,9 @@ describe("the sharpener's queue", () => {
     expect(second?.completed_at).toBeNull();
     await press(list, { values: [`no:${players[1]}`] });
     expect(
-      await stored("SELECT user_id FROM reservations WHERE outcome = 'not-sharpened'"),
+      await stored(
+        "SELECT user_id FROM reservations WHERE outcome = 'not-sharpened'",
+      ),
     ).toEqual([{ user_id: players[1] }]);
   });
 });

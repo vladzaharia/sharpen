@@ -8414,6 +8414,11 @@ export class Workshop extends DurableObject<Env> {
       );
       this.tellCancelled(config, booking, by);
     }
+    config.had = this.bookings(config.id).map((booking) => ({
+      user_id: booking.user_id,
+      player_name: booking.player_name ?? undefined,
+      user_name: booking.user_name ?? undefined,
+    }));
     this.ctx.storage.sql.exec(
       "DELETE FROM reservations WHERE session_id = ? AND completed_at IS NULL",
       config.id,

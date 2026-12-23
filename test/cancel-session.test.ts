@@ -83,6 +83,15 @@ describe("cancelling a session", () => {
     expect(shown).toContain("were told");
   });
 
+  it("names on the post who had a slot", async () => {
+    const { session, players } = await club(3);
+    await press(`sharpen:done:${session}:${players[0]}`);
+    await press(`sharpen:confirm-close:${session}`);
+    const post = await press(`sharpen:view:${session}`);
+    for (const id of players) expect(post).toContain(`Skater ${id.slice(-3)}`);
+    expect(post).toContain("had slots");
+  });
+
   it("tells them when it is cancelled on the web", async () => {
     const { session, players } = await club(2);
     const payload = {
