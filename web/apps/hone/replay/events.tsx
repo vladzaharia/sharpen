@@ -105,7 +105,8 @@ export function EventsPanel({ desk }: { desk: EventsDesk }) {
   const list = useRef<HTMLOListElement>(null);
   const said = useRef<HTMLParagraphElement>(null);
   function change(next: { kind?: Kind; view?: View }) {
-    const to = { kind, view: asked, ...next };
+    // A saved view that is not on offer right now is kept.
+    const to = { kind, view: chosen, ...next };
     flip(list.current?.children ?? [], () =>
       flushSync(() => {
         if (next.view === "game" && shift !== undefined)
