@@ -1,152 +1,369 @@
-import { Button, Empty, ListRow, RowList } from "../../../../packages/ui/src";
-import { staffReads } from "../../../../src/team/coaching/reads";
+import { Megaphone, Swords, Users } from "lucide-react";
+import {
+  Action,
+  Button,
+  Climb,
+  ListRow,
+  RowList,
+  Strip,
+} from "../../../../packages/ui/src";
+import { paintProps } from "../../../../packages/ui/src/paint";
+import { recordingDates } from "../../../../src/team/coaching/practice-reads";
+import { count, staffReads } from "../../../../src/team/coaching/reads";
 import { scoring } from "../../../../src/team/coaching/scrimmage-review";
-import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
-import { topics } from "../../../../src/team/coaching/topics";
+import {
+  type Scrimmage,
+  scrimmageKey,
+} from "../../../../src/team/coaching/scrimmage-types";
+import { type Metric, topics } from "../../../../src/team/coaching/topics";
+import { filmClock } from "../../../../src/team/film-facts";
+import { useTop } from "../../../shell/stage";
 import { dayLabel } from "../../../team/format";
-import { CompareObservations } from "../observations";
+import { DrillRow } from "../film";
+import { learningVisit } from "../learning";
+import { CompareObservations, TeamObservations } from "../observations";
+import { Board, Seen, Ticks } from "../prep-board";
+import { Nothing } from "../prep-rink";
+import { Games } from "../prep-scout";
+import { chosen, type Read, result } from "../prep-words";
+import { TeamLesson } from "../team-lesson";
+import { drillFor } from "../training-choice";
 import { Control } from "./control";
-import { Findings } from "./findings";
 import { GameCues } from "./focus";
 import { directGames, forGame, gameDates, type Surface } from "./model";
-import { GamePicker, GameRink } from "./personal";
-import { ReviewedPlays, ScrimmageFilm } from "./scrimmage-film";
-import { DrillLink, ScoutStyles } from "./tactics";
+import { GameRink } from "./personal";
 
-export function Team({ surface, game }: { surface: Surface; game?: string }) {
-  const { data, staff, open, select } = surface;
+const NAME = "Team findings";
+
+/** What the team did in its games: one finding at a time on film, or the
+ * plays of a scrimmage that has no findings of its own. */
+export function Team({
+  surface,
+  game,
+  selected,
+}: {
+  surface: Surface;
+  game?: string;
+  selected?: Metric | null;
+}) {
+  const { data, staff, open, select, visit, busy } = surface;
   const all = data.evidence?.team ?? [];
-  const items = forGame(all, game);
-  const focus = staff && staffReads(data.evidence, game)[0];
+  const findings = forGame(all, game);
+  const gone = selected && !all.some((f) => f.key === selected);
+  useTop(gone ? "steel" : "snow");
+  if (gone)
+    return (
+      <Nothing name={NAME} lines={["Finding", "unavailable"]}>
+        <Button
+          variant="primary"
+          size="big"
+          onClick={() => select({ name: "team", game })}
+        >
+          All findings
+        </Button>
+      </Nothing>
+    );
   const notes = staff ? (data.notes ?? []) : [];
-  const dates = gameDates(all);
   const sessions = data.scrimmages?.sessions ?? [];
-  for (const s of sessions) {
-    const id = scrimmageKey(s.date);
-    if (!dates.some((d) => d.id === id))
-      dates.push({ id, title: "Scrimmage", at: s.startsAt });
-  }
+  const dates = gameDates(all);
+  for (const day of [
+    ...sessions.map((s) => ({
+      id: scrimmageKey(s.date),
+      title: "Scrimmage",
+      at: s.startsAt,
+    })),
+    ...notes.map((row) => ({ id: row.game, title: row.title, at: row.at })),
+  ])
+    if (!dates.some((d) => d.id === day.id)) dates.push(day);
+  dates.sort((a, b) => b.at - a.at);
+  const day = dates.find((d) => d.id === game);
   const session = game
     ? sessions.find((s) => scrimmageKey(s.date) === game)
-    : !items.length
+    : !findings.length
       ? sessions[0]
       : undefined;
-  for (const row of notes)
-    if (!dates.some((d) => d.id === row.game))
-      dates.push({ id: row.game, title: row.title, at: row.at });
-  dates.sort((a, b) => b.at - a.at);
-  const available = dates.some((g) => g.id === game);
-  const selected = notes.filter((n) => !game || n.game === game);
-  const direct = staff
-    ? data.evidence?.matchups.find(
-        (m) => game && directGames(m).some((g) => g.id === game),
-      )
-    : undefined;
+  const direct =
+    staff && game
+      ? data.evidence?.matchups.find((m) =>
+          directGames(m).some((g) => g.id === game),
+        )
+      : undefined;
   const players =
     staff &&
     (data.reviews?.some((r) => !game || r.gameId === game) ||
       data.evidence?.players.some((p) => forGame(p.findings, game).length > 0));
+  const games =
+    game && !day ? (
+      dates.length > 0 && (
+        <Button size="big" onClick={() => select({ name: "team" })}>
+          All games
+        </Button>
+      )
+    ) : (
+      <Games
+        games={dates}
+        game={game}
+        all="All games"
+        change={(id) => select({ name: "team", game: id })}
+      />
+    );
+  const actions = (
+    <>
+      {players && (
+        <Action
+          sign={<Users />}
+          onClick={() => open({ name: "players", game })}
+        >
+          Player coaching
+        </Action>
+      )}
+      {staff && !!data.evidence?.scouts.length && (
+        <Action sign={<Megaphone />} onClick={() => open({ name: "scouting" })}>
+          Scouting
+        </Action>
+      )}
+      {session && !findings.length && visit && (
+        <Action
+          sign={<Users />}
+          onClick={() =>
+            visit({ page: "scrimmages", game: session.date, detail: "" })
+          }
+        >
+          Skaters and goals
+        </Action>
+      )}
+    </>
+  );
+  const items = findings.map(
+    (finding): Read => ({ finding, game, subject: { kind: "team" } }),
+  );
+  const read = chosen(items, selected);
+  const own = all.find((f) => f.key === read?.finding.key);
   return (
-    <div className="hr-grid hs-team">
-      <ScoutStyles />
-      <div className="hr-stack hs-date">
-        {dates.length > 0 && (!game || available) && (
-          <GamePicker
-            games={dates}
-            game={game}
-            all="All games"
-            change={(id) => select({ name: "team", game: id })}
-          />
-        )}
-        {game && available && <GameRink data={data} game={game} />}
-        {game && <GameCues surface={surface} game={game} />}
-        <Control times={data.evidence?.times} game={game} />
-      </div>
-      {focus && (
-        <section className="hr-tight hs-group">
-          <div className="hr-spread">
-            <h2>Group drill</h2>
-            <span className="hr-meta">{topics[focus.key].name}</span>
-          </div>
-          <DrillLink surface={surface} metric={focus.key} target />
+    <>
+      {!read && session ? (
+        <TeamLesson
+          key={session.date}
+          session={session}
+          guide={data.learning}
+          name={NAME}
+          fact={dayLabel(session.startsAt)}
+          games={games}
+          busy={busy}
+          learn={surface.learn}
+          watch={
+            visit && (({ jump, card }) => visit(learningVisit(jump, card.id)))
+          }
+          replay={
+            visit &&
+            (() => visit({ page: "scrimmages", game: session.date, at: 0 }))
+          }
+          actions={actions}
+        />
+      ) : (
+        <Board
+          surface={surface}
+          paint="snow"
+          name={NAME}
+          fact={day ? dayLabel(day.at) : data.name}
+          games={games}
+          items={items}
+          selected={selected}
+          choose={(key) => select({ name: "team", game, key })}
+          label="Findings"
+          empty={["No team", "observations"]}
+          actions={actions}
+          seen={
+            read &&
+            own && (
+              <Seen read={read} own={data.name}>
+                <ByGame
+                  surface={surface}
+                  finding={own}
+                  game={game}
+                  open={(id) => open({ name: "team", game: id, key: own.key })}
+                />
+              </Seen>
+            )
+          }
+        />
+      )}
+      {game && session && (
+        <section {...paintProps("snow")} className="hone-prep__list">
+          <Reviewed session={session} surface={surface} />
         </section>
       )}
-      <div className="hr-stack hs-findings">
-        {items.length ? (
-          <Findings
-            title={data.name}
-            subject={{ kind: "team" }}
-            findings={items}
-            game={game}
-            open={open}
-          />
-        ) : session ? (
-          <ScrimmageFilm surface={surface} session={session} showDate={!game} />
-        ) : (
-          <Empty>No team observations {game ? "for this game." : "yet."}</Empty>
-        )}
-        {game && dates.length > 0 && !available && (
-          <Button onClick={() => select({ name: "team" })}>All games</Button>
-        )}
-      </div>
-      <div className="hr-stack hs-related">
-        {game && session && (
-          <ReviewedPlays session={session} surface={surface} />
-        )}
+      <section {...paintProps("snow")} className="hone-prep__list">
+        <GroupDrill surface={surface} game={game} />
+        <Notes rows={notes.filter((n) => !game || n.game === game)} />
+        {!game && <Scrimmages sessions={sessions} open={open} />}
+      </section>
+      <section {...paintProps("snow")} className="hone-prep__list">
+        {day && <GameRink data={data} game={day.id} />}
+        {game && <GameCues surface={surface} game={game} />}
+        <Control times={data.evidence?.times} game={game} />
         {!game && <CompareObservations sessions={sessions} actions={surface} />}
-        {!game && sessions.length > 0 && (
-          <section className="hr-tight">
-            <h2>Scrimmage reviews</h2>
-            <RowList
-              label="Scrimmage reviews"
-              cells={{ lead: true, last: true }}
-            >
-              {sessions.map((s) => (
-                <ListRow
-                  key={s.date}
-                  name={`${dayLabel(s.startsAt)} · vs ${s.opponent}`}
-                  lead={<strong>{scoring(s).score}</strong>}
-                  open={
-                    <button
-                      type="button"
-                      onClick={() =>
-                        open({ name: "team", game: scrimmageKey(s.date) })
-                      }
-                    />
+      </section>
+      {direct && (
+        <Strip
+          paint="steel"
+          sign={<Swords />}
+          name="Head to head"
+          fact={direct.name}
+          onPress={() => open({ name: "match", id: direct.id, game })}
+        />
+      )}
+    </>
+  );
+}
+
+function ByGame({
+  surface: { data },
+  finding,
+  game,
+  open,
+}: {
+  surface: Surface;
+  finding: Read["finding"];
+  game?: string;
+  open(game: string): void;
+}) {
+  const when = recordingDates(finding.games.map((g) => g.at));
+  return (
+    <RowList label="By game">
+      {finding.games.map((g) => (
+        <ListRow
+          key={g.id}
+          name={`${when(g.at)} · vs ${g.title}`}
+          meta={[
+            g.seen > 0 ? count(g) : "No observations",
+            g.unclear > 0 && `${g.unclear} unclear`,
+            g.id === data.last?.id &&
+              data.last.score &&
+              result(data.last.score),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          fact={g.seen > 0 && <Ticks hits={g.hits} seen={g.seen} />}
+          open={
+            <button
+              type="button"
+              aria-current={g.id === game || undefined}
+              onClick={() => open(g.id)}
+            />
+          }
+        />
+      ))}
+    </RowList>
+  );
+}
+
+/** What was counted in one scrimmage, and what the team did in it. */
+function Reviewed({
+  session,
+  surface,
+}: {
+  session: Scrimmage;
+  surface: Surface;
+}) {
+  return (
+    <>
+      <dl className="hone-prep__does">
+        <div>
+          <dt>Length</dt>
+          <dd>{filmClock(session.endsAt - session.startsAt)}</dd>
+        </div>
+        <div>
+          <dt>Skaters</dt>
+          <dd>{session.skaters.length}</dd>
+        </div>
+        <div>
+          <dt>In their zone</dt>
+          <dd>{session.offensive}%</dd>
+        </div>
+      </dl>
+      <TeamObservations session={session} surface={surface} />
+    </>
+  );
+}
+
+function GroupDrill({ surface, game }: { surface: Surface; game?: string }) {
+  const focus = surface.staff && staffReads(surface.data.evidence, game)[0];
+  const drill = focus && drillFor(focus.key);
+  return (
+    drill && (
+      <section className="hone-prep__clips">
+        <Climb as="h2">
+          Group drill <small>{topics[focus.key].name}</small>
+        </Climb>
+        <DrillRow
+          label="Group drill"
+          drills={[
+            {
+              id: focus.key,
+              drill: drill.x,
+              name: drill.x.title,
+              note: `${drill.x.players} · ${drill.x.minutes} min`,
+            },
+          ]}
+          onPick={() => surface.practice(drill.i, drill.detail)}
+        />
+        <p className="hone-prep__say">
+          <strong>Target</strong> · {drill.x.target}
+        </p>
+      </section>
+    )
+  );
+}
+
+function Notes({ rows }: { rows: NonNullable<Surface["data"]["notes"]> }) {
+  return (
+    rows.length > 0 && (
+      <section className="hone-prep__clips">
+        <Climb as="h2">Game notes</Climb>
+        <RowList label="Game notes">
+          {rows.map((row) => (
+            <ListRow
+              key={row.game}
+              name={`${dayLabel(row.at)} · ${row.title}`}
+              meta={row.note}
+            />
+          ))}
+        </RowList>
+      </section>
+    )
+  );
+}
+
+function Scrimmages({
+  sessions,
+  open,
+}: {
+  sessions: Scrimmage[];
+  open: Surface["open"];
+}) {
+  return (
+    sessions.length > 0 && (
+      <section className="hone-prep__clips">
+        <Climb as="h2">Scrimmage reviews</Climb>
+        <RowList label="Scrimmage reviews" cells={{ lead: true, last: true }}>
+          {sessions.map((s) => (
+            <ListRow
+              key={s.date}
+              name={`${dayLabel(s.startsAt)} · vs ${s.opponent}`}
+              lead={<strong>{scoring(s).score}</strong>}
+              open={
+                <button
+                  type="button"
+                  onClick={() =>
+                    open({ name: "team", game: scrimmageKey(s.date) })
                   }
                 />
-              ))}
-            </RowList>
-          </section>
-        )}
-        {selected.length > 0 && (
-          <section className="hr-tight">
-            <h2>Game notes</h2>
-            <RowList label="Game notes">
-              {selected.map((row) => (
-                <ListRow
-                  key={row.game}
-                  name={`${dayLabel(row.at)} · ${row.title}`}
-                  meta={<span className="hr-body">{row.note}</span>}
-                />
-              ))}
-            </RowList>
-          </section>
-        )}
-        {direct && (
-          <Button onClick={() => open({ name: "match", id: direct.id, game })}>
-            Head to head · {direct.name}
-          </Button>
-        )}
-        {players && (
-          <Button onClick={() => open({ name: "players", game })}>
-            Player coaching
-          </Button>
-        )}
-        {staff && data.evidence?.scouts.length ? (
-          <Button onClick={() => open({ name: "scouting" })}>Scouting</Button>
-        ) : null}
-      </div>
-    </div>
+              }
+            />
+          ))}
+        </RowList>
+      </section>
+    )
   );
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "../../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../../src/copy";
 import { sample } from "../../../../src/team/coaching/practice-reads";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { skills } from "../../../../src/training/skills";
 import { Development } from "../development";
 import { Heading } from "../practice/drill";
@@ -11,6 +12,7 @@ import type { ReviewProps } from "../review/model";
 import { SkillDetail } from "./ice";
 import style from "./learn.css?url";
 import { Reports, reportScope } from "./reports";
+import { TeamFilm } from "./team-film-page";
 import type { Props } from "./types";
 import { Video } from "./video";
 
@@ -55,17 +57,34 @@ export function Learn({
       },
     });
   }
+  const { game, topic } = props.filters;
+  if (
+    page === "findings" &&
+    report?.key === "recordings" &&
+    report.archive &&
+    !topic &&
+    (!game ||
+      data.scrimmages?.sessions.some((s) => scrimmageKey(s.date) === game))
+  )
+    return (
+      <TeamFilm
+        props={props}
+        title={staff ? "Reviews" : "Team film"}
+        head={
+          (reviewPositions || report.picker) && (
+            <>
+              {reviewPositions}
+              {report.picker}
+            </>
+          )
+        }
+      />
+    );
   const title = {
     goalies: "Goalie review",
     development: "Skill plan",
     path: skill?.title ?? "Skills",
-    findings:
-      !staff &&
-      report?.key === "recordings" &&
-      !props.filters.game &&
-      !props.filters.topic
-        ? "Team film"
-        : "Reviews",
+    findings: "Reviews",
     coaching: "What to practice",
     watch: "Reviewed clips",
   }[page];

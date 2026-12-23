@@ -328,7 +328,9 @@ function Workspace({ guild, team, staff, name, color }: Props) {
       prep={
         page === "prep"
           ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
-          : undefined
+          : page === "team"
+            ? { key: isMetric(detail) ? detail : undefined }
+            : undefined
       }
       busy={busy}
       clip={clip}

@@ -45,6 +45,8 @@ function first({
   switch (start) {
     case "prep":
       return { name: "prep", ...(staff && prep) };
+    case "team":
+      return { name: "team", game, key: prep?.key };
     case "review":
       if (staff && !player)
         return { name: "team", game: game ?? data.last?.id };
@@ -93,7 +95,7 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
         <Preparation surface={surface} />
       );
     case "team":
-      return <Team surface={surface} game={page.game} />;
+      return <Team surface={surface} game={page.game} selected={page.key} />;
     case "review":
       return (
         <PlayerReview surface={surface} game={page.game} player={page.player} />
@@ -306,7 +308,8 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     allowed &&
     (page.name === "prep"
       ? staff
-      : page.name === "scouting" ||
+      : page.name === "team" ||
+        page.name === "scouting" ||
         page.name === "opponent" ||
         page.name === "meeting" ||
         page.name === "matchups" ||
