@@ -1080,6 +1080,16 @@ async function back(browser, origin) {
       )
         .and(page.locator(":focus"))
         .waitFor();
+      // The focus can come back a frame before the router puts the place back.
+      await page.waitForFunction(
+        (top) =>
+          Math.abs(
+            (innerWidth < 1100
+              ? scrollY
+              : document.querySelector("main").scrollTop) - top,
+          ) < 2,
+        top,
+      );
       assert.ok(
         Math.abs((await scrollTop()) - top) < 2,
         `Calendar position on ${from}: ${await scrollTop()} was ${top}`,
