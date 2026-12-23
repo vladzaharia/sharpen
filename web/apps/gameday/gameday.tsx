@@ -248,12 +248,14 @@ function TeamView({ view }: { view: string }) {
           : "low"
       }
       back={
-        detail || (!team && !list.isLoading && !waiting)
+        !waits && (detail || (!team && !list.isLoading && !waiting))
           ? {
               to: "/apps/gameday",
               search: scopedSearch(search, guild, { team: team?.id }),
             }
-          : rulesBack
+          : waits
+            ? undefined
+            : rulesBack
       }
       {...(view === "blocked" && {
         sign: <Ban />,
