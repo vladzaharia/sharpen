@@ -413,6 +413,7 @@ import {
   replaceQuestion,
   type Statistics,
   sessionCancelled,
+  alreadySaid,
   bench as sharpenerBench,
   statistics,
   undone,
@@ -8096,7 +8097,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private sharpenerList(
     config: SessionConfig,
-    said: { done?: string; undo?: string } = {},
+    said: { done?: string; undo?: string; stale?: string } = {},
   ): Message {
     const queue = this.turnOf(config);
     const next = inTurn(queue)[0];
@@ -8185,6 +8186,9 @@ export class Workshop extends DurableObject<Env> {
     if (chosen === "rings") return show(this.ringList());
     if (chosen === "requests") return show(requestsMessage(this.requestRows()));
     if (chosen === "cancel") return show(askCancelSession(this.turnOf(config)));
+    // The option names its pair: whoever is next by now is left alone.
+    const [option, player = ""] = chosen.split(":");
+    if (option === "no") return show(this.notSharpened(config, actor, player));
     if (!next) return show();
     if (chosen === "other") return this.completionForm(config, next);
     if (chosen === "drop") {
@@ -8194,14 +8198,23 @@ export class Workshop extends DurableObject<Env> {
         askDrop(queue, next, "slot" in next ? String(next.slot) : "w", false),
       );
     }
-    return show(
-      this.finishPair(config, next.user_id, actor.id, {
-        hollow: next.hollow_id ?? "",
-        cycles: passesFor(next, this.settings().cyclesPerBlade),
-        pairs: 0,
-        confirmed: true,
-      }),
-    );
+    return show();
+  }
+  private notSharpened(
+    config: SessionConfig,
+    actor: Actor,
+    playerId: string,
+  ): Message {
+    const { bookings, walkIns } = this.pairs(config.id);
+    const pair = [...bookings, ...walkIns].find((p) => p.user_id === playerId);
+    if (!pair || pair.completed_at)
+      return this.sharpenerList(config, { stale: alreadySaid(pair) });
+    return this.finishPair(config, pair.user_id, actor.id, {
+      hollow: pair.hollow_id ?? "",
+      cycles: passesFor(pair, this.settings().cyclesPerBlade),
+      pairs: 0,
+      confirmed: true,
+    });
   }
   private completionForm(config: SessionConfig, pair: Reservation | WalkIn) {
     const epoch = this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0;

@@ -321,4 +321,22 @@ describe("the sharpener's queue", () => {
       "**Reserved:** 1",
     );
   });
+
+  it("marks only the pair that Not sharpened named", async () => {
+    const { session, players } = await club("radius-1_2", "radius-1_2");
+    const list = `sharpen:bench-more:${session}`;
+    const shown = await press(`sharpen:unskip:${session}:${players[0]}`);
+    expect(shown).toContain(`no:${players[0]}`);
+    await press(`sharpen:done:${session}:${players[0]}`);
+    const after = await press(list, { values: [`no:${players[0]}`] });
+    expect(after).toContain("is already done");
+    const [second] = await stored<{ completed_at: number | null }>(
+      `SELECT completed_at FROM reservations WHERE user_id = '${players[1]}'`,
+    );
+    expect(second?.completed_at).toBeNull();
+    await press(list, { values: [`no:${players[1]}`] });
+    expect(
+      await stored("SELECT user_id FROM reservations WHERE outcome = 'not-sharpened'"),
+    ).toEqual([{ user_id: players[1] }]);
+  });
 });

@@ -235,7 +235,12 @@ export default [
     press("sharpen:bench-more", ["cancel"]),
     press("sharpen:confirm-close"),
   ),
-  scene("Nobody left", open, ...times(8), press("sharpen:bench-more", ["no"])),
+  scene(
+    "Nobody left",
+    open,
+    ...times(8),
+    press("sharpen:bench-more", [`no:${PEOPLE.Sam.id}`]),
+  ),
   ...eight.map((title, at) => full(title, ...times(at))),
   scene("Create a session", (bench) => bench.command("sharpen", [], "Jo")),
   scene("Session created", make("Dec 31, 2026")),

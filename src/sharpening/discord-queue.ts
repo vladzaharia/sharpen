@@ -88,7 +88,10 @@ export function bench(
     done,
     undo,
     low,
+    stale,
   }: {
+    /** Why the list was drawn again instead of doing what was pressed. */
+    stale?: string;
     done?: string;
     /** The custom id that takes the last pair back. */
     undo?: string;
@@ -99,7 +102,7 @@ export function bench(
   const { config } = queue;
   const [next, ...rest] = inTurn(queue);
   const id = config.id;
-  if (!next) return ended(queue, undo);
+  if (!next) return ended(queue, undo, stale);
   const change = next.hollow_id !== queue.machine;
   const x = size(next);
   const togo = `${rest.length + 1} to go`;
@@ -122,6 +125,7 @@ export function bench(
           press("skip", `sharpen:skip:${id}:${next.user_id}`),
           press("walkin", `sharpen:walkin:${id}`),
         ]),
+        ...(stale ? [text(stale)] : []),
         ...(done
           ? [
               undo
@@ -156,7 +160,7 @@ export function bench(
         pick(`sharpen:bench-more:${id}`, "Something else", [
           {
             label: "Not sharpened",
-            value: "no",
+            value: `no:${next.user_id}`,
             note: `${called(next)}, ${x}`,
           },
           {
@@ -232,7 +236,11 @@ export const dropForm = (queue: Queue) =>
   ]);
 
 /** Nobody waits: what was done, or that nobody has come yet. */
-function ended({ config, bookings, walkIns }: Queue, undo?: string): Message {
+function ended(
+  { config, bookings, walkIns }: Queue,
+  undo?: string,
+  stale?: string,
+): Message {
   const all = [...bookings, ...walkIns];
   const sharpened = all.filter(
     (pair) => bookingOutcome(pair) === "sharpened",
@@ -253,10 +261,19 @@ function ended({ config, bookings, walkIns }: Queue, undo?: string): Message {
     sentence({
       mark: "complete",
       say: `That was the last pair. ${sharpened} sharpened${not ? `, ${not} not` : ""}`,
+      note: stale,
       buttons: undo ? [press("undo", undo), ...ways] : [...ways],
     }),
   );
 }
+
+/** What a press on a pair that no longer waits says; nothing else was touched. */
+export const alreadySaid = (pair: Pair | undefined) => {
+  if (!pair) return "That pair is no longer on the list";
+  return bookingOutcome(pair) === "not-sharpened"
+    ? `${said(pair)} is already marked not sharpened`
+    : `${said(pair)}'s pair is already done`;
+};
 
 export function confirmForm(
   queue: Queue,
