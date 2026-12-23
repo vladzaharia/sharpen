@@ -396,7 +396,8 @@ export async function checkGameRights({
     await page.getByText("No longer a manager.").waitFor();
     assert.equal(await edit.count(), 0);
     assert.equal(await page.locator(".game-hero").count(), 0);
-    assert.equal(await page.title(), "Front Office");
+    // The shell names the place; the matchup is gone with the game.
+    assert.equal(await page.title(), "Games · Front Office");
     assert.equal(payloads.length, 3);
 
     response = { json: { ...next, seasonDeleted: true } };

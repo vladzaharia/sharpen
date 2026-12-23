@@ -263,7 +263,10 @@ function OwnHeading({
     const look = () => {
       const own = page.querySelector<HTMLElement>("h1:not([data-spoken])");
       setUnnamed(!own);
-      setHeard(own?.textContent || undefined);
+      // A matchup is named by its label; its text runs the crests into the names.
+      setHeard(
+        own?.getAttribute("aria-label") || own?.textContent || undefined,
+      );
       const heading = own ?? page.querySelector("h1");
       if (heading) heading.tabIndex = -1;
       // The name of a person replaces the one that stood while it loaded, and takes over its focus.
