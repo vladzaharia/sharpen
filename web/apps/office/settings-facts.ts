@@ -98,3 +98,14 @@ export function messageWords(
   const posts = open_days ? `${counted(open_days, "day")} before` : "Same day";
   return `${posts}, ${REMINDERS[gameday]}`;
 }
+
+export function offerWords({
+  offerHoldDays,
+  offerSweepHours,
+}: {
+  offerHoldDays?: number;
+  offerSweepHours?: number;
+}) {
+  if (offerHoldDays === undefined || offerSweepHours === undefined) return;
+  return `${counted(offerHoldDays, "day")} apart, ${counted(offerSweepHours, "hour")} before`;
+}

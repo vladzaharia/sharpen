@@ -17,6 +17,7 @@ import {
   failedWords,
   leagueWords,
   messageWords,
+  offerWords,
   roleNames,
 } from "../web/apps/office/settings-facts";
 import { namespace } from "./helpers";
@@ -210,5 +211,17 @@ describe("when messages go out", () => {
 
   it("is silent while teams are off", () => {
     expect(messageWords(null)).toBeUndefined();
+  });
+});
+
+describe("the offers", () => {
+  it("says the days apart and the hours before", () => {
+    expect(offerWords({ offerHoldDays: 14, offerSweepHours: 24 })).toBe(
+      "14 days apart, 24 hours before",
+    );
+  });
+
+  it("is silent when the values are not given", () => {
+    expect(offerWords({})).toBeUndefined();
   });
 });

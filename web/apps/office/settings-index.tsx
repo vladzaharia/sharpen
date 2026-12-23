@@ -41,6 +41,7 @@ import {
   failedWords,
   leagueWords,
   messageWords,
+  offerWords,
   roleNames,
 } from "./settings-facts";
 
@@ -99,6 +100,7 @@ export function settingsDetail(data: ManagerSettings) {
     }
     if (section === "ice-times")
       return part === "posts" ? schedule : (area?.name ?? "Choose area");
+    if (section === "offers") return offerWords(settings.sharpening);
     if (section !== "sharpening") return;
     if (part === "booking") return `${settings.slotMinutes} min slots`;
     if (part === "equipment")
