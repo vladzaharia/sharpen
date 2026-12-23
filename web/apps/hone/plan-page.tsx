@@ -195,7 +195,7 @@ export function PlanPage({
               <div className="hone-plan__begin">
                 {!wide && (
                   <Button
-                    variant="primary"
+                    variant={dirty ? undefined : "primary"}
                     size="big"
                     disabled={busy}
                     onClick={() => ask("setup")}
@@ -203,11 +203,7 @@ export function PlanPage({
                     Build a plan
                   </Button>
                 )}
-                {dirty && (
-                  <Button size="big" disabled={busy} onClick={reset}>
-                    Discard changes
-                  </Button>
-                )}
+                {changed}
               </div>
             )}
           </>
