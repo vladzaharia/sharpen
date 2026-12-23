@@ -68,6 +68,7 @@
     "../test/stride-places.test.ts",
     "../test/office-league-words.test.ts",
     "../test/hone-answer.test.ts",
+    "../test/office-messages-undo.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []
