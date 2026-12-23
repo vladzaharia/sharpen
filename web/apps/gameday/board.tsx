@@ -547,6 +547,7 @@ export function Lineup(props: ScreenProps) {
             </>
           ) : (
             <>
+              {next === "publish" && !locked && <PostsTo game={game} />}
               {main}
               <IconButton
                 label="Lineup setup"

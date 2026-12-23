@@ -20,6 +20,9 @@ export async function run(h, size) {
     ];
   });
   const p = t.page;
+  await p.route("**/api/gameday/bench/lineup-channel?*", (route) =>
+    route.fulfill({ json: { channel: "lineups" } }),
+  );
   /** The pane of today: beside the page, or behind Details below the desktop width. */
   const today = async (page) => {
     if (size[0] !== "desktop")
@@ -135,6 +138,10 @@ export async function run(h, size) {
   await shutSetup();
   await p.getByRole("button", { name: "Publish lineup" }).waitFor();
   await ice.getByRole("button", { name: /, Alex, 88$/ }).waitFor();
+  // The first publish names its channel before it is pressed.
+  await p.getByText("Posts to #lineups").waitFor({ timeout: 5000 });
+  await noOverflow(t, "first publish");
+  await shot(t, "lineup-first-publish");
   await openSetup();
   assert.equal(await match.isChecked(), false);
   await choice(() => match.click(), "matchPositions", true);
