@@ -640,7 +640,9 @@ async function player(t, traffic) {
   await button(page, "Back").click();
   await heading(page, "My coaching");
   await home(page).click();
-  const prep = page.getByRole("link", { name: /^Game prep/ });
+  // Beside the game on a wide screen, behind Details on the others.
+  if (t.size[0] !== "desktop") await button(page, "Details").click();
+  const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
   const cue = await prep.textContent();
   assert.match(cue ?? "", /On-time entries · 3 of 5/);
@@ -1252,13 +1254,17 @@ async function checkTrainingFromHome() {
       scenario: "day",
     });
     await page.goto(playerUrl(origin));
-    const offer = page.getByText("Sharpen before puck drop?", { exact: true });
+    const offer = page.getByRole("button", {
+      name: /^Sharpen before the game\?/,
+    });
     for (const dismiss of [false, true]) {
       if (dismiss) await home(page).click();
       await offer.waitFor();
       if (dismiss) {
+        await offer.click();
         await button(page, "No thanks").click();
-        await offer.waitFor({ state: "detached" });
+        await button(page, "No thanks").waitFor({ state: "detached" });
+        assert.equal(await offer.count(), 0);
       }
       await visitHone(page, "TrainAway Training");
       await heading(page, "TrainAway Training");
