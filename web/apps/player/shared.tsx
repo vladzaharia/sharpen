@@ -270,6 +270,19 @@ export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
     ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
     : null;
 
+/** Waiting is no yes yet: every answer control marks itself with this, and In is not painted as In. */
+export const answerWaits = (row: Pick<PlayerGameRow, "waitlist">) =>
+  row.waitlist ? true : undefined;
+
+/** What has to happen for a player on the waitlist to play. */
+export const waitlistPromise = ({
+  place,
+  seat,
+}: NonNullable<PlayerGameRow["waitlist"]>) =>
+  place === 1
+    ? "In with the next spot"
+    : `In when ${plural(place, seat)} drop out`;
+
 /** The answer stays In while this player is waiting for a seat. */
 export function WaitlistLine({
   row,
@@ -705,7 +718,9 @@ export function GameAnswer({
   value,
   busy,
   answer,
+  waits,
 }: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
+  waits?: boolean;
   label?: string;
   guide?: "open" | "full";
 }) {
@@ -713,6 +728,7 @@ export function GameAnswer({
   return (
     <fieldset
       className="player-answer"
+      data-waiting={waits}
       data-tour-control={
         guide === "open"
           ? "label:has(input[value=maybe])"
@@ -758,11 +774,17 @@ export function AnswerBlock({
   row: PlayerGameRow;
   label?: string;
 }) {
-  const { value, busy, answer, dialog } = useAnswerer(row);
+  const { value, busy, answer, dialog, row: latest } = useAnswerer(row);
   if (useGameStarted(row)) return null;
   return (
     <>
-      <GameAnswer label={label} value={value} busy={busy} answer={answer} />
+      <GameAnswer
+        label={label}
+        value={value}
+        busy={busy}
+        answer={answer}
+        waits={answerWaits(latest)}
+      />
       {dialog}
     </>
   );

@@ -30,10 +30,10 @@ import {
   dutyWords,
   ordinal,
   ownTeam,
-  plural,
   previousTime,
   subSeat,
   useAnswerer,
+  waitlistPromise,
 } from "../shared";
 import { type Home, type Look, useHome } from "./context";
 import { MyCrease } from "./crease";
@@ -215,9 +215,7 @@ function Waiting({
   return (
     <div className="stride-next__say" data-tour="player-waiting">
       <Climb>
-        {waitlist.place === 1
-          ? "In with the next spot"
-          : `In when ${plural(waitlist.place, waitlist.seat)} drop out`}
+        {waitlistPromise(waitlist)}
         {ahead.length > 0 && (
           <small>Behind {ahead.map((row) => row.name).join(", ")}</small>
         )}
