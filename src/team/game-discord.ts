@@ -262,7 +262,15 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       ],
       guide:
         guide && "custom_id" in guide ? String(guide.custom_id) : undefined,
-      rows: [...rows, ...gameExtrasRows(core, game)],
+      // The rink guide beside the note is the same press as Rink & room, and an id may stand once.
+      rows: [...rows, ...gameExtrasRows(core, game)].flatMap((one) => {
+        const components = one.components.filter(
+          (item) =>
+            !(guide && "custom_id" in guide && "custom_id" in item) ||
+            item.custom_id !== guide.custom_id,
+        );
+        return components.length ? [{ ...one, components }] : [];
+      }),
       next: "tm:me:-:my-games",
     },
   );
