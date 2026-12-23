@@ -16,6 +16,7 @@
   [data-app="player"] .first-frame {
     --app-name: "Stride";
     --app-mark: url("/app-icons/player/snow.svg");
+    --app-mark-ink: url("/app-icons/player/ink.svg");
 
     display: block;
   }
@@ -23,6 +24,7 @@
   [data-app="launcher"] .first-frame {
     --app-name: "Sharpen";
     --app-mark: url("/app-icons/launcher/snow.svg");
+    --app-mark-ink: url("/app-icons/launcher/ink.svg");
 
     display: block;
   }
@@ -40,18 +42,21 @@
   [data-app="gameday"] .first-frame {
     --app-name: "Rally";
     --app-mark: url("/app-icons/gameday/snow.svg");
+    --app-mark-ink: url("/app-icons/gameday/ink.svg");
 
     display: block;
   }
   [data-app="sharpening"] .first-frame {
     --app-name: "Grind";
     --app-mark: url("/app-icons/sharpening/snow.svg");
+    --app-mark-ink: url("/app-icons/sharpening/ink.svg");
 
     display: block;
   }
   [data-app="dashboard"] .first-frame {
     --app-name: "Front Office";
     --app-mark: url("/app-icons/dashboard/snow.svg");
+    --app-mark-ink: url("/app-icons/dashboard/ink.svg");
 
     display: block;
   }
@@ -69,6 +74,14 @@
     inline-size: 26px;
     block-size: 26px;
     background: var(--app-mark) center / contain no-repeat;
+  }
+  [data-scheme="light"] .first-frame__mark {
+    background-image: var(--app-mark-ink);
+  }
+  @media (forced-colors: active) and (prefers-color-scheme: light) {
+    .first-frame__mark {
+      background-image: var(--app-mark-ink);
+    }
   }
   @media (min-width: 37.5em) and (max-width: 47.99em) {
     .first-frame {

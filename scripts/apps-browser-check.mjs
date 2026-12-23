@@ -1694,7 +1694,7 @@ async function checkThemeAccess() {
   await picker(page)
     .getByRole("button", { name: /Harbor Hockey/ })
     .click();
-  await themeFill(page, startingTeam.color);
+  await themeFill(page, startingTeam("team").color);
   await page.keyboard.press("Escape");
   await themeFill(page, "#123664");
   state.apps = [];
