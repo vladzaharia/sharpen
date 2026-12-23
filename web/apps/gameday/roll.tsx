@@ -34,7 +34,7 @@ import {
   ShutBlock,
   Unsent,
 } from "./bench";
-import { MARKED } from "./day/roll";
+import { MARKED, onBoard } from "./day/roll";
 import { firstName, markLetter, timeParts } from "./day/words";
 import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
@@ -170,7 +170,7 @@ export function useMarking(props: ScreenProps, roll: Roll) {
             name: firstName(person.name),
             number: person.number,
             letter: markLetter(person.mark),
-            state: MARKED[statusOf(id) ?? "none"],
+            ...onBoard(statusOf(id)),
           },
         ]
       : [];
