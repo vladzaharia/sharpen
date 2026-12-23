@@ -1,0 +1,588 @@
+@layer screens {
+  .grind-sessions__rack {
+    --plate: 40px;
+    --line: 4px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(72px, 3.2rem), 1fr));
+    gap: 12px 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-sessions__rack > li {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-inline-size: 0;
+  }
+  .grind-sessions__rack > li,
+  .grind-sessions__rack > li > a {
+    text-align: center;
+    color: inherit;
+  }
+  .grind-sessions__rack > li > a {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 44px;
+    border-radius: 6px 6px 0 0;
+    text-decoration: none;
+  }
+  .grind-sessions__rack b {
+    min-block-size: 18px;
+    margin-block-end: 3px;
+    font: 800 1rem / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  .grind-sessions__rack b small {
+    font-size: 0.75em;
+  }
+  .grind-sessions__plate,
+  .grind-sessions__rack i {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    block-size: calc(var(--plate) + 6px);
+    border-block-end: var(--line) solid currentColor;
+  }
+  .grind-sessions__rack i::before {
+    content: "";
+    inline-size: calc(var(--plate) * 0.62);
+    block-size: 12px;
+    border: 2px solid currentColor;
+    border-block-end: 0;
+    border-radius: 3px 3px 0 0;
+    opacity: 0.5;
+  }
+  .grind-sessions__plate > :first-child {
+    margin-block-end: -1px;
+  }
+  .grind-sessions__plate > em {
+    position: absolute;
+    inset-block-start: -4px;
+    inset-inline-start: calc(50% + var(--plate) * 0.5 - 11px);
+    display: grid;
+    place-items: center;
+    inline-size: 20px;
+    block-size: 20px;
+    border-radius: 4px;
+    background: var(--ink, var(--snow));
+    color: var(--block, var(--surface));
+  }
+  .grind-sessions__rack[data-part] > [data-done] .ui-plate {
+    opacity: 0.68;
+  }
+  .grind-sessions__rack time {
+    padding-block-start: 5px;
+    font: 650 var(--t-small) / 1.2 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .grind-sessions__rack > [data-open] time {
+    opacity: 0.8;
+  }
+  .grind-sessions__pane .grind-sessions__rack {
+    --plate: 36px;
+    --line: 3px;
+    grid-template-columns: repeat(auto-fill, minmax(max(62px, 3.4rem), 1fr));
+    margin-block-end: 18px;
+  }
+
+  /* The next session, on the paint of the app */
+  .grind-sessions__band .ui-band__line {
+    flex-wrap: nowrap;
+  }
+  .grind-sessions__band .ui-band__line > .ui-climb {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .grind-sessions__band .ui-climb__words {
+    flex-wrap: nowrap;
+  }
+  .grind-sessions__band .ui-band__fact {
+    margin-inline-start: auto;
+    white-space: nowrap;
+  }
+  .grind-sessions__next {
+    --rise: calc(100cqi * var(--tan, 0));
+  }
+  .grind-sessions__time {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: calc(var(--rise) * 0.72 + 6px) 0 0;
+  }
+  .grind-sessions__time > time {
+    display: block;
+    font: 900 min(calc(45cqi / var(--em)), 20svh) / 0.76 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .grind-sessions__time small {
+    margin-inline-start: 0.12em;
+    font-size: 0.24em;
+    font-weight: 800;
+    font-stretch: 78%;
+    letter-spacing: 0;
+  }
+  .grind-sessions__time > span {
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: end;
+    white-space: nowrap;
+  }
+  .grind-sessions__time b {
+    display: block;
+    font: 900 var(--t-title) / 1.05 var(--heading);
+    font-stretch: 74%;
+  }
+  .grind-sessions__work {
+    margin-block-start: 18px;
+  }
+  .grind-sessions__wants {
+    display: none;
+  }
+  .grind-sessions__do {
+    display: grid;
+    gap: 8px;
+    margin-block-start: 18px;
+  }
+  .grind-sessions__do > .button {
+    min-block-size: 68px;
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--on-ink);
+    font-size: var(--t-lead);
+  }
+  .grind-sessions__acts {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+  .grind-sessions__acts > :is(a, button) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-block-size: 68px;
+    min-inline-size: 0;
+    padding: 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: 700 var(--t-small) / 1.1 var(--heading);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .grind-sessions__acts svg {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .grind-sessions__next[data-empty] .grind-sessions__rack {
+    margin-block-start: 24px;
+  }
+
+  /* The calm list behind it */
+  .grind-sessions__head,
+  .grind-sessions__tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .grind-sessions__head {
+    gap: 14px;
+    margin-block-end: 14px;
+  }
+  .grind-sessions__head h1 {
+    margin: 0;
+    font: 800 var(--t-title) / 1.05 var(--heading);
+    font-stretch: 78%;
+    outline: 0;
+    white-space: nowrap;
+  }
+  .grind-sessions__head > span {
+    flex: 1;
+    color: var(--muted);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-sessions__list {
+    container-type: inline-size;
+  }
+  .grind-sessions__bar {
+    display: grid;
+    gap: 8px;
+    margin-block-end: 12px;
+  }
+  /* On the calm list the chosen part is plain: the paint belongs to the next one. */
+  .grind-sessions__bar .ui-slab {
+    --thumb-fill: var(--snow);
+    --thumb-ink: var(--surface);
+  }
+  .grind-sessions__columns section + section {
+    margin-block-start: 26px;
+  }
+  .grind-sessions__list h2,
+  .grind-sessions__pane h2 {
+    display: flex;
+    align-items: baseline;
+    margin: 0 0 10px;
+    font: 850 1.5rem / 1.2 var(--heading);
+    font-stretch: 78%;
+  }
+  .grind-sessions__list h2 small {
+    margin-inline-start: auto;
+    padding-inline-end: 52px;
+    color: var(--muted);
+    font: 600 var(--t-small) / 1 var(--heading);
+  }
+  .grind-sessions__columns ul,
+  .grind-sessions__faults {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-sessions__row {
+    display: flex;
+    align-items: center;
+    min-block-size: 68px;
+    font: 800 var(--t-body) / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+  .grind-sessions__row + .grind-sessions__row {
+    border-block-start: 1px solid var(--line);
+  }
+  .grind-sessions__row > time {
+    flex: none;
+    inline-size: 44px;
+    font: 500 var(--t-small) / 1.2 var(--heading);
+    text-align: center;
+  }
+  .grind-sessions__row > time b {
+    display: block;
+    margin-block-end: 3px;
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .grind-sessions__row > button {
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 68px;
+    padding: 9px 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 500 var(--t-small) / 1.3 var(--heading);
+    text-align: start;
+    cursor: pointer;
+  }
+  .grind-sessions__row > button strong {
+    display: block;
+    margin-block-end: 3px;
+    font: 700 1.0625rem / 1.2 var(--heading);
+    font-stretch: 96%;
+  }
+  .grind-sessions__row > button small {
+    color: var(--muted);
+    font-size: inherit;
+  }
+  .grind-sessions__row > button[aria-current] strong {
+    color: var(--accent-text, var(--accent));
+  }
+  .grind-sessions__row[data-off],
+  .grind-sessions__row [data-tone="off"] {
+    color: var(--muted);
+  }
+  .grind-sessions__row[data-off] strong {
+    text-decoration: line-through;
+  }
+  .grind-sessions__row [data-tone="bad"] {
+    color: var(--danger);
+  }
+  .grind-sessions__row [data-tone="warn"] {
+    color: var(--warning);
+  }
+  .grind-sessions__row > span[data-count] {
+    font-size: var(--t-lead);
+    font-stretch: 74%;
+  }
+  .grind-sessions__more {
+    flex: none;
+    inline-size: 44px;
+  }
+  .grind-sessions__ticks {
+    display: flex;
+    gap: 2px;
+    max-inline-size: 200px;
+    block-size: 8px;
+    margin-block-start: 7px;
+  }
+  .grind-sessions__ticks i {
+    flex: 1;
+    background: var(--line);
+  }
+  .grind-sessions__ticks i[data-on] {
+    background: var(--muted);
+  }
+  .grind-sessions__none {
+    display: grid;
+    justify-items: start;
+    gap: 14px;
+    padding-block: 26px;
+  }
+  .grind-sessions__bar {
+    margin-block-end: 24px;
+  }
+  .grind-sessions__faults {
+    margin-block-end: 16px;
+  }
+
+  /* Panes and the question */
+  .grind-sessions__when {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-block-end: 18px;
+  }
+  .grind-sessions__when p {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .grind-sessions__when p:last-child {
+    text-align: end;
+  }
+  .grind-sessions__when strong {
+    display: block;
+    margin-block-end: 6px;
+    color: var(--snow);
+    font: 750 var(--t-body) / 1.2 var(--heading);
+  }
+  .grind-sessions__when .ui-segment {
+    --reading: 3.5rem;
+    font-size: 3.5rem;
+  }
+  .grind-sessions__when b {
+    display: block;
+    color: var(--snow);
+    font: 900 var(--t-title) / 1.05 var(--heading);
+    font-stretch: 74%;
+  }
+  .grind-sessions__pane h2 {
+    margin-block: 20px 6px;
+    font-size: var(--t-title);
+  }
+  .grind-sessions__post {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 64px;
+  }
+  .grind-sessions__post > span {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .grind-sessions__post small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .grind-sessions__edit {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+  .grind-sessions__edit > :is([data-wide], .grind-sessions__wide) {
+    grid-column: 1 / -1;
+  }
+  .grind-sessions__reach {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 600;
+  }
+  .grind-sessions__cancel {
+    display: grid;
+    gap: 14px;
+  }
+  .grind-sessions__channel {
+    display: grid;
+    gap: 16px;
+  }
+  .grind-sessions__named {
+    margin: 0;
+  }
+  .grind-sessions__named strong {
+    display: block;
+    font: 800 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+
+  .grind-sessions__plate > :first-child {
+    inline-size: var(--plate);
+    block-size: var(--plate);
+  }
+
+  @container (width >= 520px) {
+    .grind-sessions__bar {
+      grid-template-columns: minmax(0, 1fr) 306px;
+    }
+  }
+  @container (width >= 760px) {
+    .grind-sessions__columns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 56px;
+      align-items: start;
+    }
+    .grind-sessions__columns > :only-child {
+      grid-column: 1 / -1;
+    }
+    .grind-sessions__columns[data-behind] > div {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 56px;
+      align-items: start;
+    }
+    .grind-sessions__columns[data-behind] section {
+      margin-block-start: 0;
+    }
+  }
+  @media (width >= 768px) {
+    .grind-sessions__next .grind-sessions__rack {
+      --plate: 52px;
+      grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    }
+    .grind-sessions__next .grind-sessions__rack b {
+      font-size: 1.25rem;
+    }
+    .grind-sessions__do > div > :is(a, button) {
+      min-inline-size: 84px;
+    }
+    .grind-sessions__time b {
+      font-size: 2.75rem;
+    }
+  }
+  @container (width >= 640px) {
+    .grind-sessions__do {
+      grid-template-columns: minmax(260px, 1fr) auto;
+      gap: 24px;
+    }
+    .grind-sessions__time > time {
+      font-size: min(calc(60cqi / var(--em)), 18svh);
+    }
+  }
+  @media (width < 768px) {
+    .grind-sessions__band .ui-band__name {
+      font-size: 1.5rem;
+      font-stretch: 74%;
+    }
+    .grind-sessions__count {
+      display: none;
+    }
+    .grind-sessions__head > span {
+      visibility: hidden;
+      overflow: hidden;
+      block-size: 1px;
+    }
+  }
+  @media (width >= 1100px) {
+    .grind-sessions__next[data-empty] .ui-poster {
+      inline-size: min(100%, 390px);
+    }
+    /* The tools of a page without a band stand before the corner of the shell. */
+    .grind-sessions__tools[data-corner] {
+      padding-inline-end: 64px;
+    }
+    .grind-sessions__band .ui-band__fact {
+      margin-inline-start: 14px;
+      font-size: var(--t-title);
+      font-stretch: 78%;
+      opacity: 0.72;
+    }
+    /* A task stands over the end of the page: what the page says moves out from under it. */
+    .grind-sessions__next[data-beside] {
+      padding-inline-end: calc(var(--wing, 360px) + var(--lean, 0px) + 24px);
+    }
+    .grind-sessions__under[data-beside] {
+      padding-inline-end: calc(var(--wing, 360px) + var(--lean, 0px) - 8px);
+    }
+    .grind-sessions__next:not([data-beside], [data-empty]) {
+      display: grid;
+      grid-template-columns: 372px minmax(0, 1fr);
+      align-items: end;
+      gap: 0 44px;
+    }
+    .grind-sessions__next:not([data-beside], [data-empty])
+      > .grind-sessions__time {
+      display: grid;
+      gap: 14px;
+      margin-block-start: 36px;
+    }
+    .grind-sessions__next:not([data-empty]) > .grind-sessions__time > time {
+      font-size: calc(285px / var(--em));
+    }
+    .grind-sessions__next:not([data-beside]) > .grind-sessions__time > span {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .grind-sessions__next .grind-sessions__rack {
+      grid-template-columns: repeat(var(--places), minmax(0, 1fr));
+    }
+    .grind-sessions__time b {
+      font-size: 2rem;
+    }
+    .grind-sessions__next:not([data-beside]) .grind-sessions__wants {
+      display: flex;
+      justify-content: flex-end;
+      gap: 28px;
+      margin: 0 0 16px;
+      padding: 0;
+      list-style: none;
+      font: 850 var(--t-lead) / 1 var(--heading);
+      font-stretch: 80%;
+    }
+    .grind-sessions__wants li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .grind-sessions__wants svg {
+      inline-size: 72px;
+      block-size: 72px;
+    }
+    .grind-sessions__wants svg text {
+      font: 900 17px / 1 var(--heading);
+      font-stretch: 80%;
+    }
+    .grind-sessions__next:not([data-beside]) > .grind-sessions__do {
+      grid-column: 1 / -1;
+    }
+    .grind-sessions__next[data-beside] > .grind-sessions__do {
+      grid-template-columns: 1fr;
+    }
+    .grind-sessions__next[data-beside] > .grind-sessions__do > .button {
+      border: 2px solid var(--ink);
+      background: none;
+      color: var(--ink);
+    }
+    .grind-sessions__next[data-beside] > .grind-sessions__do > div {
+      display: none;
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .grind-sessions__plate > :first-child {
+      transition: transform 140ms ease-out;
+    }
+    .grind-sessions__rack a:hover .grind-sessions__plate > :first-child {
+      transform: translateY(-4px);
+    }
+  }
+}

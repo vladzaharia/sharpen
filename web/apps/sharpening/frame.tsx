@@ -35,7 +35,7 @@ import { WorkStyles } from "../../sharpening";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { StaffAccount } from "../account-center";
-import { AppFrame, OldPage } from "../frame";
+import { AppFrame } from "../frame";
 import { SharpeningOff } from "./bench/off";
 import benchStyles from "./bench.css?url";
 import styles from "./grind.css?url";
@@ -278,34 +278,3 @@ export function GrindFrame() {
 }
 
 const NO_CRESTS = new Map<string, never>();
-
-/** A page of Grind from before the redesign. It keeps its own heading and the actions beside it. */
-export function GrindPage({
-  children,
-  wide,
-}: {
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  // The page is named as its place is, and keeps the name while the next one loads.
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const [title] = useState(
-    () =>
-      grindPlaces((path) => path).entries.find((entry) => entry.to === pathname)
-        ?.name ??
-      (pathname === grindPaths.schedule
-        ? "New session"
-        : pathname === grindPaths.import
-          ? "Import schedule"
-          : "Skate label"),
-  );
-  return (
-    <OldPage
-      title={title}
-      kind="own"
-      className={wide ? "app-content grind-tools" : "app-content grind-start"}
-    >
-      {children}
-    </OldPage>
-  );
-}

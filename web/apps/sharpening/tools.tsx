@@ -1,9 +1,7 @@
-import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { useLocation, useSearch } from "@tanstack/react-router";
+import { type ComponentType, lazy, Suspense } from "react";
 import { grindPaths } from "../../routes";
-import { Empty, Pending } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
-import { GrindPage } from "./frame";
+import { Pending } from "../../ui";
 
 const Rings = lazy(async () => ({
   default: (await import("./rings-page")).Rings,
@@ -14,70 +12,42 @@ const Requests = lazy(async () => ({
 const Labels = lazy(async () => ({
   default: (await import("./labels-page")).Labels,
 }));
-const Sessions = lazy(async () => ({
-  default: (await import("../../operations")).Sessions,
+const Plan = lazy(async () => ({
+  default: (await import("./plan")).Plan,
+}));
+const Directory = lazy(async () => ({
+  default: (await import("./sessions")).Sessions,
 }));
 const Reports = lazy(async () => ({
-  default: (await import("../../operations")).Reports,
+  default: (await import("./reports")).Reports,
 }));
 const Session = lazy(async () => ({
-  default: (await import("../../event-view")).Session,
+  default: (await import("./session-page")).SessionPage,
 }));
 
-function Destination() {
-  const { pathname } = useLocation();
-  const { guild, scheduler } = useWorkspace();
-  const search = useSearch({ strict: false });
-  switch (pathname) {
-    case grindPaths.reports:
-      return <Reports />;
-    case grindPaths.history:
-      return search.event ? <Session eventId={search.event} /> : <Sessions />;
-    case grindPaths.schedule:
-    case grindPaths.import:
-      if (!scheduler)
-        return (
-          <Empty
-            action={
-              <Link
-                className="button"
-                to={grindPaths.sessions}
-                search={scopedSearch(search, guild)}
-              >
-                Sessions
-              </Link>
-            }
-          >
-            Scheduling access required.
-          </Empty>
-        );
-  }
-  return <Sessions />;
-}
+const PAGES: Record<string, ComponentType> = {
+  [grindPaths.hollows]: Rings,
+  [grindPaths.requests]: Requests,
+  [grindPaths.labels]: Labels,
+  [grindPaths.sessions]: Directory,
+  [grindPaths.history]: Directory,
+  [grindPaths.schedule]: Plan,
+  [grindPaths.import]: Plan,
+  [grindPaths.reports]: Reports,
+};
 
 /** Each destination loads only its own data, after workspace and module checks. */
 export function GrindTools() {
   const { pathname } = useLocation();
-  // These three stand in the frame by themselves.
-  const Own =
-    pathname === grindPaths.hollows
-      ? Rings
-      : pathname === grindPaths.requests
-        ? Requests
-        : pathname === grindPaths.labels
-          ? Labels
-          : null;
-  if (Own)
-    return (
-      <Suspense fallback={<Pending page />}>
-        <Own />
-      </Suspense>
-    );
+  const { event } = useSearch({ strict: false });
+  const Page = PAGES[pathname];
   return (
-    <GrindPage wide>
-      <Suspense fallback={<Pending page />}>
-        <Destination />
-      </Suspense>
-    </GrindPage>
+    <Suspense fallback={<Pending page />}>
+      {pathname === grindPaths.history && event ? (
+        <Session eventId={event} />
+      ) : (
+        Page && <Page />
+      )}
+    </Suspense>
   );
 }
