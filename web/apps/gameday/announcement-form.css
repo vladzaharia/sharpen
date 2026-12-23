@@ -1,0 +1,81 @@
+/* Rally's announcement: the form with its black lines, and the list of a game's announcements. */
+@layer screens {
+  .rally-note__form {
+    display: grid;
+    gap: 14px;
+  }
+  .rally-note__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 10px;
+    min-block-size: 44px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding-inline: var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-note__line > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--warning);
+  }
+  .rally-note__line[data-failed] {
+    border-inline-start: 6px solid var(--danger);
+    padding-inline-start: calc(var(--pad) - 6px);
+  }
+  .rally-note__line[data-failed] > svg {
+    color: var(--danger);
+  }
+  .rally-note__line > span {
+    flex: 1 1 8em;
+    min-inline-size: 0;
+    padding-block: 8px;
+    overflow-wrap: anywhere;
+  }
+  .rally-note__line small {
+    display: block;
+    font-size: var(--t-small);
+    font-weight: 500;
+  }
+  .rally-note__line > .button {
+    flex: none;
+    min-block-size: 44px;
+    padding-inline: 12px;
+    color: inherit;
+    font-weight: 750;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .rally-note__foot {
+    display: grid;
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+  .rally-note__foot > .button,
+  .rally-told > .button {
+    inline-size: 100%;
+    min-block-size: 56px;
+    font-size: var(--t-lead, 1.125rem);
+    font-weight: 750;
+  }
+  .rally-told {
+    display: grid;
+    gap: 14px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rally-note__line {
+      animation: rally-note-in 0.24s ease-out both;
+    }
+    @keyframes rally-note-in {
+      from {
+        opacity: 0;
+        translate: -16px 0;
+      }
+    }
+  }
+}
