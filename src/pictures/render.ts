@@ -8,6 +8,7 @@ import type { Club, Logo } from "./draw";
 import { announced } from "./faces/announced";
 import { clash } from "./faces/clash";
 import { moved } from "./faces/moved";
+import { filled, hole, room, started, time } from "./faces/night";
 import { pair, rack, swap } from "./faces/sharpening";
 import { week } from "./faces/week";
 import { yours } from "./faces/yours";
@@ -18,13 +19,13 @@ export const PICTURE_WIDTH = 1020;
 /** A logo that was read, before anything is known of its colours. */
 export type LogoImage = Omit<Logo, "tones">;
 
-let started: Promise<void> | undefined;
+let ready: Promise<void> | undefined;
 const start = () => {
-  started ??= initWasm(wasm).catch((error: unknown) => {
-    started = undefined;
+  ready ??= initWasm(wasm).catch((error: unknown) => {
+    ready = undefined;
     throw error;
   });
-  return started;
+  return ready;
 };
 
 async function raster<T>(
@@ -133,6 +134,16 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       return moved(game, spec.alt);
     case "announced":
       return announced(game, spec.alt);
+    case "time":
+      return time(game, spec.alt);
+    case "hole":
+      return hole(game, spec.alt);
+    case "filled":
+      return filled(game, spec.alt);
+    case "room":
+      return room(game, spec.alt);
+    case "started":
+      return started(game, spec.alt);
   }
 }
 

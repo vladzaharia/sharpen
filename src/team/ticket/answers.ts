@@ -62,17 +62,31 @@ export const clashView = (
 
 /** Out or Maybe from a player others wait for, or whose place in the lines is out. */
 export const giveUp = (
-  waiting: readonly string[],
-  spot: string | undefined,
+  say: string,
+  /** What they leave behind, each part only if true. */
+  left: { mates: readonly string[]; beer: boolean; next: string | undefined },
   to: { leave: string; stay: string },
-) =>
-  only(
+) => {
+  const mates = left.mates.map((one) => name(one.split(" ")[0] || one));
+  const theirs = [
+    mates.length
+      ? `${mates.length < 2 ? mates[0] : `${mates.slice(0, -1).join(", ")} and ${mates.at(-1)}`} ${mates.length === 1 ? "is" : "are"} on it with you`
+      : "",
+    left.beer ? (mates.length ? "and beer is on you" : "Beer is on you") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const note = [theirs, left.next && `${name(left.next)} gets it at once`]
+    .filter(Boolean)
+    .join(". ");
+  return only(
     sentence({
-      say: `Give up your spot?${waiting.length ? ` ${waiting.length} ${waiting.length === 1 ? "is" : "are"} waiting` : ""}`,
-      note: waiting[0] ? `${name(waiting[0])} gets it at once` : spot,
+      say,
+      note: note || undefined,
       buttons: [press("leave", to.leave), press("stay", to.stay)],
     }),
   );
+};
 
 const SAID: Record<string, string> = {
   in: "You are in",
@@ -117,6 +131,7 @@ export const moreView = (
     guide,
     rows = [],
     next,
+    noted = true,
   }: {
     line?: Line;
     duties?: readonly (readonly [EmojiName, string])[];
@@ -125,6 +140,8 @@ export const moreView = (
     /** What the drawing has no place for on More: they stand as its last rows. */
     rows?: MessageRows;
     next: string;
+    /** A note is an answer: after the puck drop none is taken. */
+    noted?: boolean;
   },
 ) => {
   const facts: (Fact | false)[] = [
@@ -146,13 +163,18 @@ export const moreView = (
   const note = press("note", `tm:game:${game.id}:note`, {
     label: mine?.note ? "Change your note" : "Add a note",
   });
+  const link = guide ? press("guide", guide) : undefined;
   return view({
     body: [
       text(
         `### ${mine?.place ? `You are ${nth(mine.place)} on the waitlist` : mine ? SAID[mine.status] : "You have not answered"}: ${gameWords(game)}`,
       ),
       ...(words ? [text(words)] : []),
-      row(guide ? [note, press("guide", guide)] : [note]),
+      ...(noted
+        ? [row(link ? [note, link] : [note])]
+        : link
+          ? [row([link])]
+          : []),
       ...rows,
     ],
     // Piece 5's row (Next, Calendar, Training, Everything) goes here.

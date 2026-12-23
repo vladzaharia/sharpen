@@ -1,6 +1,7 @@
 import { lockerRoomName, ROOM_MAX } from "../../copy";
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
+import { refreshGameCard } from "../card-post";
 import { queueGameDayEdits } from "../nudges";
 import { teamAccount } from "../ranks";
 import { postedRoom } from "./assignment";
@@ -143,6 +144,7 @@ export function refreshRoom(sql: Sql, gameId: string) {
     gameId,
   );
   queueGameDayEdits(sql, gameId);
+  refreshGameCard(sql, gameId);
 }
 
 /** Called inside the Workshop transaction by the private Discord and web forms. */

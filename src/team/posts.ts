@@ -5,6 +5,7 @@ import { moduleOn, modulesOf } from "../core/module-registry";
 import { teamPostChannel } from "../core/slots";
 import { gamePicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
+import { runningLateOpen } from "../player/games";
 import type { AllowedMentions, Message } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
@@ -22,7 +23,12 @@ import { gameSettings } from "./settings";
 import { deletedTwice } from "./ticket/answers";
 import { calledOffTicket } from "./ticket/changed";
 import { finalTicket } from "./ticket/final";
-import { nightTicket } from "./ticket/night";
+import {
+  NIGHT_STATES,
+  nightTicket,
+  splitTicket,
+  weekLine,
+} from "./ticket/night";
 import {
   editedUntil,
   isFull,
@@ -31,6 +37,7 @@ import {
   ticketFacts,
   ticketState,
 } from "./ticket/state";
+import { gameDayFrom } from "./ticket/times";
 import { weekTicket } from "./ticket/week";
 import { quietAdjust } from "./timing";
 import { whoIsIn } from "./whos-in";
@@ -347,7 +354,8 @@ export function gameTicket(
   if (state === "cancelled" || state === "postponed")
     return calledOffTicket(core, game);
   if (state === "final" || state === "sheet") return finalTicket(core, game);
-  if (isNight(facts, now)) return nightTicket(core, game, now);
+  if (isNight(facts, now) && NIGHT_STATES.has(state))
+    return nightTicket(core, game, facts, state, now);
   const roster = readRoster(sql, game.id);
   return weekTicket({
     game,
@@ -375,6 +383,15 @@ export function gameTicket(
 /** The Who's in card (design 8.5): one message per game, edited in place by every answer. */
 export const gameCard: PostKind = {
   ring(core, post) {
+    if (
+      core.storage.sql
+        .exec(
+          "SELECT 1 FROM posts w JOIN posts c ON c.subject = w.subject WHERE w.kind = 'game-week' AND c.id = ?",
+          post.id,
+        )
+        .toArray().length
+    )
+      return "ticket.night";
     if (post.generation) return "ticket.again";
     return gameOf(core, post)?.kind === "practice"
       ? "ticket.practice"
@@ -395,7 +412,15 @@ export const gameCard: PostKind = {
     const now = Date.now() / 1000;
     if (now >= editedUntil({ endsAt: game.ends_at })) return "kept";
     const facts = ticketFacts(core.storage.sql, game);
-    return `${ticketState(facts, now)}${isNight(facts, now) ? ":night" : ""}`;
+    const night = isNight(facts, now);
+    // The night's ticket carries the day's word, which midnight changes.
+    const early =
+      night && now < gameDayFrom(facts.startsAt, facts.timeZone)
+        ? ":tomorrow"
+        : "";
+    // and Running late, which the game day opens.
+    const late = night && runningLateOpen(game, now) ? ":late" : "";
+    return `${ticketState(facts, now)}${early}${late}${night ? ":night" : ""}`;
   },
   edges(core, post) {
     const game = gameOf(core, post);
@@ -443,6 +468,25 @@ export const gameCard: PostKind = {
     }
   },
 };
+
+export const gameWeek = weekLine(
+  (core, post) => gameOf(core, post),
+  (core, game) => ticketFacts(core.storage.sql, game),
+  (game) => editedUntil({ endsAt: game.ends_at }),
+);
+
+/** Sends again, as tonight's, each ticket whose night has come; runs before the posts of a pass are chosen. */
+export function nightfall(core: Core, now: number) {
+  for (const post of core.storage.sql
+    .exec<Post>(
+      "SELECT * FROM posts WHERE module = 'team' AND kind = ? AND active = 1 AND message_id IS NOT NULL AND published_phase NOT LIKE '%:night'",
+      KIND,
+    )
+    .toArray()) {
+    const game = gameOf(core, post);
+    if (game) splitTicket(core, game, ticketFacts(core.storage.sql, game), now);
+  }
+}
 
 /** Puts a ticket that was deleted twice back in its channel. One that stands is left alone. */
 export const postAgain = (sql: Pick<SqlStorage, "exec">, gameId: string) =>

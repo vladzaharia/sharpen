@@ -89,9 +89,11 @@ import { type AppGrants, appGrants } from "./core/apps";
 import {
   activeBackoff,
   callKind,
+  dropSentNotice,
   enqueueNotice,
   type KindResult,
   moduleWake,
+  noticeSaid,
   postNonce,
   recordKindFailure,
   runModuleStep,
@@ -625,7 +627,12 @@ import {
   savePositions,
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
-import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
+import {
+  followChannels,
+  nightfall,
+  quietTimes,
+  turnOnCounts,
+} from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { companyNames } from "./team/rink/company-names";
@@ -6364,7 +6371,9 @@ export class Workshop extends DurableObject<Env> {
         const nonce = notice.team
           ? await postNonce(
               notice.id,
-              offer ? offerGeneration(this.ctx.storage, notice.id) : 0,
+              offer
+                ? offerGeneration(this.ctx.storage, notice.id)
+                : noticeSaid(this.ctx.storage, notice.id),
             )
           : notice.id.slice(-25);
         // During channel creation a sender can be blocked, a player can leave
@@ -6396,6 +6405,7 @@ export class Workshop extends DurableObject<Env> {
           if (!pending) continue;
           notice.message = pending.message;
         }
+        const queued = notice.message;
         const carried = notice.team
           ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
           : undefined;
@@ -6411,7 +6421,7 @@ export class Workshop extends DurableObject<Env> {
           nonce,
           enforce_nonce: true,
         });
-        drop();
+        dropSentNotice(this.ctx.storage, notice.id, queued);
         done();
         if (sent?.id && channelId)
           notice.module.noticeSent?.(
@@ -10819,6 +10829,13 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    // Before the posts are chosen, so a ticket whose night has come goes out as the second one.
+    if (enabled.has("team"))
+      await runModuleStep(this.ctx.storage, "team", "nightfall", async () =>
+        this.ctx.storage.transactionSync(() =>
+          nightfall(this.leagueCore(), Math.floor(Date.now() / 1000)),
+        ),
+      );
     await this.sweepStrays();
     // A channel the scrub has not verified yet waits for it; the scrub ran first in this pass.
     const waiting = heldChannels(this.ctx.storage);
@@ -11435,6 +11452,14 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
+    if (this.kind(post).waits?.({ storage: this.ctx.storage }, post)) {
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET next_attempt = ? WHERE id = ?",
+        Date.now() + 60_000,
+        post.id,
+      );
+      return;
+    }
     // Every post links into its own server, whatever its kind.
     const rendered = callKind(() =>
       forServer(this.ctx.storage, () =>

@@ -4,7 +4,7 @@ import type { Message } from "../protocol";
 import type { Pair, Rack, Swap } from "./faces/sharpening";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
-const ART_VERSION = 2;
+const ART_VERSION = 3;
 export const PICTURE_FILE = "ticket.png";
 
 export type PictureLogo = {
@@ -36,6 +36,13 @@ export type GamePicture = {
   number?: string;
   word?: string;
   kit?: "dark" | "light";
+  /** Who is missing or was found, and the place a missing skater plays. */
+  seat?: "goalie" | "skater";
+  place?: string;
+  /** The locker room as the rink writes it. */
+  room?: string;
+  /** When the players are to be dressed, beside the room. */
+  dressed?: string;
 };
 export type WeekPicture = {
   us: PictureClub;
@@ -64,7 +71,16 @@ export type WeekPicture = {
 };
 /** The faces of one game. */
 export type GameSpec = {
-  face: "announced" | "moved" | "clash" | "yours";
+  face:
+    | "announced"
+    | "moved"
+    | "clash"
+    | "yours"
+    | "time"
+    | "hole"
+    | "filled"
+    | "room"
+    | "started";
   alt: string;
   data: GamePicture;
 };

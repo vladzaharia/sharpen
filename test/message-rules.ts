@@ -27,6 +27,9 @@ const PROPER = new Set([
   "Alternate",
   "Alternates",
   "Sharpen",
+  // The rink of the seed that has a guide.
+  "Marta",
+  "Iceplex",
   "Discord",
   "Stick",
   "Puck",
@@ -99,7 +102,7 @@ const DATA = [
     ({ name }) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
   ),
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
-  /Ice Owls|Barn Owls|Fog Hawks|Puddle Ducks|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night/g,
+  /Ice Owls|Barn Owls|Fog Hawks|Puddle Ducks|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night|Room \d+/g,
   // Opponents on the isolated mobile practice team.
   /\b(?:Lake Lanterns|Copper Kites|Gullwing Lynx)\b/g,
   // The people of the drawn scenes (test/scenes/club.ts), and the kind of ice as every message names it.

@@ -675,7 +675,7 @@ describe("time away", () => {
           ),
         ),
     ]) {
-      expect(await gave()).toContain("Give up your spot?");
+      expect(await gave()).toContain("Drop out");
       expect((await statuses()).map((one) => one.status)).toEqual(["in"]);
     }
   });
