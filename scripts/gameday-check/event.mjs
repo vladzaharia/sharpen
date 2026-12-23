@@ -431,7 +431,9 @@ export async function run(h, size) {
     });
     let failed = 0;
     await p.route(`${origin}${PATH}?*`, (route) => {
-      const from = Number(new URL(route.request().url()).searchParams.get("from"));
+      const from = Number(
+        new URL(route.request().url()).searchParams.get("from"),
+      );
       if (from > now - 2 * 86400) return route.fallback();
       failed++;
       return route.fulfill({ status: 500, json: { error: "No." } });
