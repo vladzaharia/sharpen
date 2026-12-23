@@ -4,7 +4,7 @@ import type { Message } from "../protocol";
 import type { Pair, Rack, Swap } from "./faces/sharpening";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
-const ART_VERSION = 1;
+const ART_VERSION = 2;
 export const PICTURE_FILE = "ticket.png";
 
 export type PictureLogo = {

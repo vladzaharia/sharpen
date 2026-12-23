@@ -24,16 +24,26 @@ import type { WeekPicture } from "../spec";
 import { emptySweater, sweater } from "./sweater";
 
 const AMBER = "#ffbd60";
-/** The empty net cut out of the strip when nobody is in goal: a frame, its mesh and the bar on
- * the ice behind it. */
-const NET = [140, 104] as const;
-const EMPTY_NET = `<g fill="none" stroke="#000" stroke-linecap="round"><path stroke-width="10" d="M8 101V24Q8 8 24 8H116Q132 8 132 24V101"/><path stroke-width="6" d="M12 99Q30 80 70 80T128 99"/><path stroke-width="3" d="${[
-  28, 49, 70, 91, 112,
-]
-  .map((x) => `M${x} 10Q${70 + (x - 70) * 0.94} 50 ${70 + (x - 70) * 0.9} 84`)
-  .join("")}${[26, 44, 62]
-  .map((y) => `M10 ${y}Q70 ${y + 7} 130 ${y}`)
-  .join("")}"/></g>`;
+/** The empty net when nobody is in goal: a frame, its mesh and the bar on the ice behind it,
+ * drawn in a box of 140 by 104. */
+const NET_HIGH = 92;
+const NET_SCALE = NET_HIGH / 104;
+const NET_WIDE = 140 * NET_SCALE;
+/** Where its top stands on the strip. */
+const NET_TOP = 304;
+const MESH = `${[28, 49, 70, 91, 112]
+  .map(
+    (x) =>
+      `M${x} 10Q${f1(70 + (x - 70) * 0.94)} 50 ${f1(70 + (x - 70) * 0.9)} 84`,
+  )
+  .join(
+    "",
+  )}${[26, 44, 62].map((y) => `M10 ${y}Q70 ${y + 7} 130 ${y}`).join("")}`;
+/** `more` widens the lines, for the dark rim that holds the cut net on a light ground. */
+const net = (x: number, color: string, more = 0) => {
+  const wide = (v: number) => f1(v + (more * 2) / NET_SCALE);
+  return `<g transform="translate(${f1(x)} ${NET_TOP}) scale(${NET_SCALE.toFixed(4)})" fill="none" stroke="${color}" stroke-linecap="round"><path stroke-width="${wide(10)}" d="M8 101V24Q8 8 24 8H116Q132 8 132 24V101"/><path stroke-width="${wide(6)}" d="M12 99Q30 80 70 80T128 99"/><path stroke-width="${wide(3)}" d="${MESH}"/></g>`;
+};
 const WIDE = 68;
 const LEFT = 56;
 const TOP = 92;
@@ -180,12 +190,11 @@ export function week(
     const numbers = m.numbers.slice(0, 3);
     const step = SWEATER * 0.72;
     const w = (numbers.length - 1) * step + SWEATER;
-    const [gw] = NET;
     const under = Math.max(4, Math.min(STUB_X - 22 - w, middle(m.on) - w / 2));
     // The empty net stands left of them, or right of them where that ends before the stub.
     const at =
-      m.hole && under < gw + 22 && under + w + gw + 16 > STUB_X - 10
-        ? gw + 22
+      m.hole && under <= NET_WIDE + 30 && under + w + NET_WIDE + 16 > STUB_X
+        ? NET_WIDE + 31
         : under;
     body += numbers
       .map((v, i) => sweater(`s${n}${i}`, us, v, at + i * step, 288, SWEATER))
@@ -193,16 +202,17 @@ export function week(
       .join("");
     taken(at, at + w);
     if (!m.hole) return;
-    const gx = at >= gw + 22 ? at - gw - 18 : at + w + 6;
-    const [x0, x1] = [gx - 12, gx + gw + 10];
-    body += area(
-      AMBER,
-      [x0, 326 - x0 * TAN],
-      [x1, 326 - x1 * TAN],
-      [x1, HEIGHT],
-      [x0, HEIGHT],
-    );
-    cut += `<g transform="translate(${f1(gx)} ${HEIGHT - NET[1] - 4})">${EMPTY_NET}</g>`;
+    const gx = at > NET_WIDE + 30 ? at - NET_WIDE - 18 : at + w + 6;
+    const [x0, x1] = [gx - 12, gx + NET_WIDE + 10];
+    body +=
+      area(
+        AMBER,
+        [x0, NET_TOP - x0 * TAN],
+        [x1, NET_TOP - x1 * TAN],
+        [x1, HEIGHT],
+        [x0, HEIGHT],
+      ) + net(gx, INK, 2);
+    cut += net(gx, "#000");
     if (gx < at) hi = Math.min(hi, x0);
     else lo = Math.max(lo, x1 + 2);
   });

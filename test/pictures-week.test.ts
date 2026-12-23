@@ -24,10 +24,13 @@ it("keeps the empty net on the ticket, beside those who go, on every day", () =>
         },
         "Drop-in",
       );
-      const net = Number(
-        /translate\(([\d.-]+) 300\)"><g fill="none"/.exec(svg)?.[1],
-      );
-      expect(net).toBeGreaterThanOrEqual(0);
-      expect(net + 140).toBeLessThan(STUB_X);
+      // The rim in the body and the cut in the mask, at one place and 92 high.
+      const [rim, cut, ...rest] = [
+        ...svg.matchAll(/translate\(([\d.-]+) 304\) scale\(0\.8846\)/g),
+      ].map((found) => Number(found[1]));
+      expect(rest).toEqual([]);
+      expect(cut).toBe(rim);
+      expect(rim).toBeGreaterThanOrEqual(0);
+      expect((rim as number) + (140 * 92) / 104).toBeLessThan(STUB_X);
     }
 });
