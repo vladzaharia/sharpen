@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { addGame, gamesView, type Who } from "../src/team/games";
+import { personFacts } from "../src/team/list-people";
 import { overviewGames } from "../src/team/overview-games";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -120,5 +121,39 @@ describe("who is coming, on the lists of games", () => {
       const view = gamesView({ storage }, captainOf(blue), NOW, {});
       expect(view.games.map((game) => game.team_id)).toEqual([blue]);
       expect(JSON.stringify(view)).not.toContain("Hal");
+    }));
+});
+
+describe("what the lists of people show", () => {
+  const settings = { captainRoleId: "cap", alternateRoleId: "alt" };
+
+  it("gives the letter, the next game and the reply, and nothing while there is nothing", () =>
+    inServer(({ sql, blue, red, add }) => {
+      const game = add(blue);
+      person(sql, "g", "Hal", "46");
+      person(sql, "s", "Moe", "");
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, 'team', 'm', 1)",
+        blue,
+      );
+      sql.exec(
+        `INSERT INTO profiles (discord_id, person_id, roles) VALUES ('1', 'g', '["team","cap"]')`,
+      );
+      answer(sql, game, "g");
+      const [hal, moe, other] = personFacts(sql, settings, NOW, [
+        { personId: "g", teams: [blue] },
+        { personId: "s", teams: [blue] },
+        { personId: "s", teams: [red] },
+      ]);
+      expect(hal).toMatchObject({
+        letters: { [blue]: "C" },
+        next: { opponent: "Wolves", answer: "in", asked: true },
+        stats: null,
+      });
+      expect(moe).toMatchObject({
+        letters: {},
+        next: { answer: null, asked: true },
+      });
+      expect(other?.next).toBeNull();
     }));
 });

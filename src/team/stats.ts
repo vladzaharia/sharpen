@@ -305,6 +305,28 @@ export function currentSeason(sql: Sql, teamId: string): string {
   return row ? `${row.provider}:${row.league_ref}:${row.season_ref}` : "";
 }
 
+/** Games, goals and assists by team and linked person, in each team's season ('' is every season). */
+export function personLines(sql: Sql, seasons: [string, string][]) {
+  return sql
+    .exec<{
+      team_id: string;
+      person_id: string;
+      games: number;
+      goals: number;
+      assists: number;
+    }>(
+      `SELECT g.team_id, COALESCE(pl.person_id, gps.person_id) AS person_id, COUNT(*) AS games,
+         COALESCE(SUM(gps.goals), 0) AS goals, COALESCE(SUM(gps.assists), 0) AS assists
+       ${LINES}
+       JOIN (SELECT json_extract(value, '$[0]') AS team_id, json_extract(value, '$[1]') AS season FROM json_each(?)) s
+         ON s.team_id = g.team_id AND (s.season = '' OR g.provider || ':' || g.league_ref || ':' || g.season_ref = s.season)
+       WHERE COALESCE(pl.person_id, gps.person_id) IS NOT NULL
+       GROUP BY g.team_id, COALESCE(pl.person_id, gps.person_id)`,
+      JSON.stringify(seasons),
+    )
+    .toArray();
+}
+
 /** Team leaders in a season: points, then goalies. Linked people only, no penalty minutes. */
 export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
   const [season, seasonArgs] = seasonClause(seasonId);

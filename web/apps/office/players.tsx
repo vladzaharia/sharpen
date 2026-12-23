@@ -67,7 +67,32 @@ const COLUMNS = [
   { key: "team", label: "Team" },
   { key: "plays", label: "Plays" },
   { key: "discord", label: "Discord" },
+  { key: "next", label: "Next game" },
+  { key: "games", label: "Games", num: true },
+  { key: "goals", label: "Goals", num: true },
+  { key: "assists", label: "Assists", num: true },
 ];
+
+/** Captain or Alternate, as the letter worn and in words. */
+function Letters({ letters }: { letters: PlayerRow["letters"] }) {
+  return [...new Set(Object.values(letters ?? {}))].sort().map((letter) => (
+    <b key={letter} className="office-players__letter">
+      <span aria-hidden>{letter}</span>
+      <span className="sr-only">
+        {letter === "C" ? "Captain" : "Alternate"}
+      </span>
+    </b>
+  ));
+}
+
+const REPLIES = { in: "In", maybe: "Maybe", out: "Out" };
+
+/** What they said for their next game; nothing while nobody has been asked. */
+function Reply({ next }: { next: PlayerRow["next"] }) {
+  if (!next?.asked) return orNone();
+  if (next.answer) return REPLIES[next.answer];
+  return <b className="office-players__noreply">No reply</b>;
+}
 
 function Frame({
   fact,
@@ -445,12 +470,14 @@ function Players({
                 className: row.personId ? undefined : "office-players__league",
                 current: row === openRow,
                 cells: [
-                  <Plate
-                    key="number"
-                    number={row.number}
-                    size={36}
-                    label={row.number ? `${name}, ${row.number}` : name}
-                  />,
+                  <span key="number" className="office-players__plate">
+                    <Plate
+                      number={row.number}
+                      size={36}
+                      label={row.number ? `${name}, ${row.number}` : name}
+                    />
+                    <Letters letters={row.letters} />
+                  </span>,
                   <NameCell
                     key="name"
                     name={name}
@@ -472,6 +499,10 @@ function Players({
                     : []),
                   orNone(row.positions),
                   orNone(row.discord?.name),
+                  <Reply key="next" next={row.next} />,
+                  row.stats?.games ?? orNone(),
+                  row.stats?.goals ?? orNone(),
+                  row.stats?.assists ?? orNone(),
                 ],
               };
             })}

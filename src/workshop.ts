@@ -558,6 +558,7 @@ import {
 } from "./team/league/stop";
 import { readStoredLink } from "./team/league/stored-link";
 import { decideReview } from "./team/league/sync";
+import { personFacts } from "./team/list-people";
 import {
   applyMergeAction,
   isMergeAction,
@@ -3988,6 +3989,12 @@ export class Workshop extends DurableObject<Env> {
     return (
       view && {
         ...view,
+        players: personFacts(
+          this.ctx.storage.sql,
+          this.settings(),
+          Math.floor(Date.now() / 1000),
+          view.players,
+        ),
         timeZone,
         league: { roster: rosterTeams.size > 0 },
       }
