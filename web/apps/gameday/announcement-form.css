@@ -1,0 +1,98 @@
+/* Rally's announcement: the form with its black lines, and the list of a game's announcements. */
+@layer screens {
+  .rally-announcement-form__form {
+    display: grid;
+    gap: 14px;
+  }
+  .rally-announcement-form__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
+    min-block-size: 44px;
+    margin-inline: calc(var(--pad) * -1);
+    padding-inline: var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-announcement-form__line > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--warning);
+  }
+  .rally-announcement-form__line[data-failed] {
+    border-inline-start: 6px solid var(--danger);
+    padding-inline-start: calc(var(--pad) - 6px);
+  }
+  .rally-announcement-form__line[data-failed] > svg {
+    color: var(--danger);
+  }
+  .rally-announcement-form__line > span {
+    flex: 1 1 7em;
+    min-inline-size: 0;
+    margin-inline-start: 6px;
+    padding-block: 8px;
+    overflow-wrap: anywhere;
+  }
+  .rally-announcement-form__line small {
+    display: block;
+    font-size: var(--t-small);
+    font-weight: 500;
+  }
+  .rally-announcement-form__line > .button {
+    flex: none;
+    min-block-size: 44px;
+    padding-inline: 8px;
+    color: inherit;
+    font-weight: 750;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* Beside the page, the line keeps to the column of the form. */
+  .rally-announcement-form__line:is(.shell-side--task *) {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .rally-announcement-form__line[data-failed]:is(.shell-side--task *) {
+    padding-inline-start: 10px;
+  }
+  .rally-announcement-form__form textarea {
+    block-size: 96px;
+    min-block-size: 96px;
+    resize: none;
+  }
+  .rally-announcement-form__foot {
+    display: grid;
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+  .rally-announcement-form__foot > .button,
+  .rally-announcement-form__told > .button {
+    inline-size: 100%;
+    min-block-size: 56px;
+    font-size: var(--t-lead, 1.125rem);
+    font-weight: 750;
+  }
+  .rally-announcement-form__line > .button:last-child {
+    margin-inline-end: -8px;
+  }
+  .rally-announcement-form__told {
+    display: grid;
+    gap: 14px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rally-announcement-form__line {
+      animation: rally-announcement-form-in 0.24s ease-out both;
+    }
+    @keyframes rally-announcement-form-in {
+      from {
+        opacity: 0;
+        translate: -16px 0;
+      }
+    }
+  }
+}

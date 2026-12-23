@@ -1,0 +1,84 @@
+/* Rally's alerts, behind the bell, in "Who's in" and in a lineup group: one row for all three. */
+@layer screens {
+  .rally-alerts-sheet {
+    outline: none;
+  }
+  .rally-alerts-sheet > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-alerts-sheet__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-block-size: 56px;
+    padding-block: 8px;
+  }
+  .rally-alerts-sheet__row:is(li + li > *) {
+    border-block-start: 1px solid var(--rule);
+  }
+  /* The lineup's lists have a gap; here the line parts the rows. */
+  .rally-alerts-sheet__row:is(.alert-list > li + li > *) {
+    margin-block-start: calc(var(--space-sm) * -1);
+  }
+  .rally-alerts-sheet__row:is(.gd-need-rows > li:last-child > *) {
+    border-block-end: 1px solid var(--rule);
+  }
+  .rally-alerts-sheet__sign {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 36px;
+    --plate: 36px;
+  }
+  .rally-alerts-sheet__sign > svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .rally-alerts-sheet__words {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .rally-alerts-sheet__words b,
+  .rally-alerts-sheet__words small {
+    display: block;
+  }
+  .rally-alerts-sheet__words b {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .rally-alerts-sheet__words small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .rally-alerts-sheet__answers {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+  .rally-alerts-sheet__answers > .button {
+    flex: none;
+    min-block-size: 44px;
+    padding-inline: 14px;
+  }
+  .rally-alerts-sheet__row > .icon-button {
+    flex: none;
+    margin-inline: -4px -10px;
+    padding: 0;
+    color: var(--muted);
+  }
+  /* Two answers or more stand under the words, so the words keep the row. */
+  .rally-alerts-sheet__row:has(.button + .button) > .rally-alerts-sheet__words {
+    flex-basis: calc(100% - 110px);
+  }
+  .rally-alerts-sheet__row
+    > .rally-alerts-sheet__answers:has(.button + .button) {
+    flex: 1 1 calc(100% - 36px);
+    order: 1;
+    margin-inline-start: 36px;
+  }
+}
