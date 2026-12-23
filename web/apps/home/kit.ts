@@ -31,16 +31,6 @@ const LIME = {
   "--rim": "#000",
 };
 
-/** The stripes of the Pride sweater: one to each app, and two thin ones under them. */
-const PRIDE = {
-  "--pride-1": "#ff455b",
-  "--pride-2": "#ff9423",
-  "--pride-3": "#ffe033",
-  "--pride-4": "#31e278",
-  "--pride-5": "#46a0ff",
-  "--pride-6": "#bc81ff",
-};
-
 const sewn = (kit: SweaterKit) => ({
   "--cloth": kit.body,
   "--yoke": kit.yoke,
@@ -74,11 +64,10 @@ export function backKit(
 function dressed(choice: Choice, jersey: Jersey, home?: SweaterKit) {
   if (choice === "lime") return { look: "lime", style: LIME };
   if (choice in EDITIONS) {
-    const id = choice as keyof typeof EDITIONS;
-    const edition = EDITIONS[id];
+    const edition = EDITIONS[choice as keyof typeof EDITIONS];
     const yoke = mix(edition.background, "#000000", 0.52);
     return {
-      look: id === "pride" ? "pride" : "edition",
+      look: "edition",
       style: {
         "--cloth": `var(--th-cloth, ${edition.background})`,
         "--yoke": `var(--th-yoke, ${yoke})`,
@@ -92,7 +81,6 @@ function dressed(choice: Choice, jersey: Jersey, home?: SweaterKit) {
         "--team-ink": contrastingInk(edition.primary),
         "--two": edition.accent,
         "--two-ink": contrastingInk(edition.accent),
-        ...(id === "pride" ? PRIDE : {}),
       },
     };
   }
