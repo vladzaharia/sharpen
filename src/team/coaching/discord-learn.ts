@@ -279,7 +279,14 @@ function reports(c: Training, action: string) {
     if (path || card)
       rows.push(
         row(
-          ...(path ? [c.button("skill", path.title, path.id)] : []),
+          ...(path
+            ? [
+                press("opendrill", c.id("skill", path.id), {
+                  label: path.title,
+                  look: "plain",
+                }),
+              ]
+            : []),
           ...(card ? [recordingFocus(c, card, date?.id)] : []),
         ),
       );
