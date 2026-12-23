@@ -730,7 +730,7 @@ try {
         await layout("empty");
         await shot("empty");
         await add.click();
-        const dialog = page.getByRole("dialog", { name: "Add team" });
+        const dialog = task(page, "Add team");
         await pick(dialog, "Team", "Ice Owls · North · Winter");
         assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
         await shot("add");
@@ -804,10 +804,7 @@ try {
                   : "Change default league",
             })
             .click();
-          const modal =
-            type === "rulebook"
-              ? task(page, "Server default")
-              : page.getByRole("dialog");
+          const modal = task(page, "Server default");
           if (type === "rulebook") {
             await modal.getByRole("checkbox", { name: option }).check();
             await modal
@@ -1623,7 +1620,7 @@ try {
         await open("/sharpening?part=posts");
         const posts = page.locator("main");
         await posts.getByRole("button", { name: "Post service panel" }).click();
-        const modal = page.getByRole("dialog", { name: "Post service panel" });
+        const modal = task(page, "Post service panel");
         const submit = modal.getByRole("button", { name: "Post and pin" });
         await submit.waitFor();
         assert.equal(
