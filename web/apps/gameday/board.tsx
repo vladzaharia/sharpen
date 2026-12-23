@@ -26,7 +26,7 @@ import { useTourPlan } from "../../tour/context";
 import { Button, Empty, IconButton, Pending } from "../../ui";
 import { usePageChange } from "../../use-page-search";
 import { scopedSearch } from "../../workspace";
-import { BenchPage, paintOf, Queue } from "./bench";
+import { BenchPage, ChangeGame, paintOf, Queue } from "./bench";
 import { LineBench, RestBench } from "./board/bench";
 import { EmptyIce, LineIce } from "./board/ice";
 import { nextOf, statusOf, swapsOf } from "./board/model";
@@ -427,16 +427,19 @@ export function Lineup(props: ScreenProps) {
                   aside={
                     enabled && (
                       <span className="rally-board__when">
-                        <Crest
-                          size={34}
-                          decorative
-                          team={clubCrest({
-                            name: String(game.opponent ?? "Practice"),
-                            logo: game.opponentLogo as string | null,
-                            color:
-                              (game.opponentColor as string | null) ?? null,
-                          })}
-                        />
+                        <ChangeGame props={props} className="rally-board__game">
+                          <Crest
+                            size={34}
+                            decorative
+                            team={clubCrest({
+                              name: String(game.opponent ?? "Practice"),
+                              logo: game.opponentLogo as string | null,
+                              color:
+                                (game.opponentColor as string | null) ?? null,
+                            })}
+                          />
+                          <b>{String(game.opponent ?? "Practice")}</b>
+                        </ChangeGame>
                         <Clock {...timeParts(game.startsAt, game.timeZone)} />
                       </span>
                     )

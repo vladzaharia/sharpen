@@ -28,10 +28,13 @@ export function Face({
   game,
   home,
   stand,
+  open,
 }: {
   game: DayGame;
   home: Home;
   stand: Stand;
+  /** The other team's name as the way to another game. */
+  open: (name: string) => ReactNode;
 }) {
   return (
     <div className="rally-game__face">
@@ -39,8 +42,8 @@ export function Face({
         home={side(ownCrest(home))}
         away={
           isPractice(game)
-            ? { name: "Practice", team: NO_COLOR }
-            : side(theirCrest(game))
+            ? { name: "Practice", team: NO_COLOR, open }
+            : { ...side(theirCrest(game)), open }
         }
       >
         <Seam game={game} stand={stand} />

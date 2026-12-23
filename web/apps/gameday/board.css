@@ -44,9 +44,30 @@
     gap: 4px;
     font-size: min(1.75rem, 32px);
   }
-  .rally-board__when > :first-child {
+  /* The other team and its name: pressing them goes to the other games. */
+  .rally-board__game {
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    min-block-size: 44px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .rally-board__game > :first-child {
     inline-size: var(--crest);
     block-size: var(--crest);
+  }
+  .rally-board__game > b {
+    max-inline-size: 8em;
+    overflow: hidden;
+    font: 800 var(--t-small) / 1.2 var(--heading);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (hover: hover) {
+    .rally-board__game:hover > b {
+      text-decoration: underline 2px;
+    }
   }
   .rally-board__say .rally-board__when .ui-segment {
     font-size: inherit;
@@ -770,11 +791,8 @@
       --w: max(
         300px,
         min(
-          100% -
-          var(--lean) *
-          0.75,
-          (var(--screen, 100dvh) - var(--rest)) *
-          1.27
+          100% - var(--lean) * 0.75,
+          (var(--screen, 100dvh) - var(--rest)) * 1.27
         )
       );
       padding-block: calc(6px + var(--rise)) calc(var(--rise) * 0.5);

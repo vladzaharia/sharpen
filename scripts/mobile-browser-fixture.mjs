@@ -67,6 +67,7 @@ export async function accountControls(page, shot) {
       "Rulebook",
       "Credits",
       "Blocked people",
+      "Reminders and sub requests",
       "Report",
       "Sign-in and account",
     ],

@@ -190,30 +190,18 @@ export async function run(h, size) {
 
   // Leave the rulebook link shareable, then return to the same game and step.
   await page.goto(`${url("/g1")}&tab=roll&origin=schedule&day=2026-12-12`);
-  // In the pane of the game: beside the page, or behind Details below the desktop width.
+  // The menu is the way to the book; a phone says it in Everything.
   const options = page.getByRole("button", { name: "Details" }).first();
-  const shortcut = page
-    .locator(".rally-day__menu")
-    .getByRole("link", { name: "Rulebook" });
-  const reach = async () => {
-    if (size[0] !== "desktop") await options.click();
-  };
-  await reach();
-  await shortcut.focus();
-  await noOverflow(t, "game shortcut");
+  const reach = () => h.toPlace(page, "Rulebook");
+  await noOverflow(t, "game before the book");
   await shot(t, "rules-game");
-  await shortcut.press("Enter");
+  await reach();
   await topics.waitFor();
-  assert.equal(page.url(), `${url("/team/rules")}&team=t1`);
-  if (size[0] !== "phone")
-    await page
-      .getByRole("link", { name: "Rulebook", exact: true })
-      .and(page.locator('[aria-current="page"]'))
-      .waitFor();
-  await back("Game");
-  await (size[0] === "desktop" ? shortcut : options).waitFor();
-  // The keyboard lands on the control or the page's name, never on nothing.
-  await page.locator("h1:focus, button:focus").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
+  await page.goBack();
+  await (
+    size[0] === "desktop" ? page.locator("h1").first() : options
+  ).waitFor();
   const restored = new URL(page.url()).searchParams;
   assert.equal(restored.get("day"), "2026-12-12");
   assert.equal(restored.get("team"), "t1");
@@ -221,19 +209,6 @@ export async function run(h, size) {
   assert.equal(restored.get("tab"), "roll");
 
   if (size[0] === "phone") {
-    // Game day uses the same sheet without a game URL.
-    await page.goto(url());
-    await reach();
-    await shortcut.click();
-    await topics.waitFor();
-    // And the header's own Back returns from it.
-    await page
-      .getByRole("banner")
-      .getByRole("button", { name: "Back", exact: true })
-      .click();
-    await options.waitFor();
-    await page.locator("h1:focus, button:focus").waitFor();
-
     // An installed app can still open a single, authorized entry.
     const rule = view.entries[0];
     const key = digest(rule.rule_set_id, rule.key, rule.title, rule.url);

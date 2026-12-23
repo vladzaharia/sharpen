@@ -95,11 +95,12 @@ export async function run(h, size) {
       .first()
       .waitFor();
     // Beside the standing menu there is no Back: its way home is "Next".
-    await (size[0] === "phone"
-      ? backControl(page)
-      : page
-          .getByRole("navigation", { name: "Places" })
-          .getByRole("link", { name: "Next", exact: true })
+    await (
+      size[0] === "phone"
+        ? backControl(page)
+        : page
+            .getByRole("navigation", { name: "Places" })
+            .getByRole("link", { name: "Next", exact: true })
     ).click();
     await page.waitForURL(home("t2"));
     await page.getByText("vs Hawks").first().waitFor();

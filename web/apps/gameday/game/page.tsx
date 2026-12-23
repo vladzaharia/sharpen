@@ -19,7 +19,14 @@ import { Badge } from "../../../ui";
 import { PhoneButton } from "../../device/phone";
 import { untilLine } from "../../player/game/words";
 import { useRollRows } from "../attendance";
-import { BenchPage, homeOf, paintOf, playedOn, useTabLink } from "../bench";
+import {
+  BenchPage,
+  homeOf,
+  paintOf,
+  playedOn,
+  useTabLink,
+  ChangeGame,
+} from "../bench";
 import type { Home } from "../data";
 import { type Day, DayProvider, type Night } from "../day/context";
 import { DutyTask } from "../day/duty-task";
@@ -119,7 +126,18 @@ export function GameDetails(props: ScreenProps) {
     {
       id: "game",
       paint: off ? "steel" : paint,
-      cover: <Face game={game} home={home} stand={stand} />,
+      cover: (
+        <Face
+          game={game}
+          home={home}
+          stand={stand}
+          open={(name) => (
+            <ChangeGame props={props} className="rally-game__them">
+              {name}
+            </ChangeGame>
+          )}
+        />
+      ),
       shut: gameLine(
         game,
         home,

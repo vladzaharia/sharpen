@@ -1,7 +1,8 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Users } from "lucide-react";
+import { Ellipsis, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { Menu, MenuItem } from "../../../packages/ui/src";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
@@ -15,17 +16,16 @@ import {
   Button,
   ConfirmDialog,
   Failure,
+  IconButton,
   Pending,
   Sheet,
   toast,
 } from "../../ui";
-import { RulebookLink } from "../rulebook-link";
 import { useAddGame } from "./add-game";
 import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
-import type { GameStep } from "./steps";
 
 export { todayKey };
 
@@ -387,13 +387,11 @@ export function useGameActions({
   guild,
   sendInOrder,
   online,
-  step,
 }: {
   game: Game;
   guild: string;
   sendInOrder: (payload: GamePayload) => Promise<unknown>;
   online: boolean;
-  step?: GameStep;
 }) {
   const [layer, setLayer] = useState<"edit" | "cancel" | "restore" | "add">();
   const close = () => setLayer(undefined);
@@ -409,7 +407,6 @@ export function useGameActions({
     void op.run({ action, gameId: game.id }, close);
   const menu = (hide: () => void): ReactNode => (
     <>
-      <RulebookLink game team={game.teamId} tab={step} />
       {!closed && (
         <Button disabled={!online} onClick={open("edit", hide)}>
           Edit game
@@ -430,9 +427,18 @@ export function useGameActions({
           Cancel game
         </Button>
       )}
-      <Button disabled={!online} onClick={open("add", hide)}>
-        Add game
-      </Button>
+      <Menu
+        label="More"
+        trigger={
+          <IconButton label="More" variant="secondary">
+            <Ellipsis aria-hidden />
+          </IconButton>
+        }
+      >
+        <MenuItem disabled={!online} onClick={open("add", hide)}>
+          Add game
+        </MenuItem>
+      </Menu>
     </>
   );
   const restore = game.restorable ? (

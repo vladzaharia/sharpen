@@ -63,7 +63,9 @@ export async function run(h, size) {
       s.games = [lineupGame({ people: withOffRoster(people), approvals: [] })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await (await h.openList(t))
+    await (
+      await h.openList(t)
+    )
       .getByRole("button", { name: /Kim Lee/ })
       .click();
     const sheet = layer(t, "Kim Lee");
@@ -141,7 +143,9 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await (await h.openList(t))
+    await (
+      await h.openList(t)
+    )
       .getByRole("button", { name: /Riley Fox/ })
       .click();
     const short = layer(t, "Riley Fox");
@@ -152,7 +156,9 @@ export async function run(h, size) {
     await noOverflow(t, "playoff-short");
     await shot(t, "playoff-short");
     await t.page.keyboard.press("Escape");
-    await (await h.openList(t))
+    await (
+      await h.openList(t)
+    )
       .getByRole("button", { name: /Sam Ortiz/ })
       .click();
     const exempt = layer(t, "Sam Ortiz");
@@ -160,7 +166,9 @@ export async function run(h, size) {
     assert.equal(await exempt.getByText(/of \d+ games?/).count(), 0);
     await shot(t, "playoff-exempt");
     await t.page.keyboard.press("Escape");
-    await (await h.openList(t))
+    await (
+      await h.openList(t)
+    )
       .getByRole("button", { name: /Kim Lee/ })
       .click();
     const met = layer(t, "Kim Lee");

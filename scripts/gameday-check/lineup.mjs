@@ -501,4 +501,29 @@ export async function run(h, size) {
     await noOverflow(t, "lineup without method");
     await t.context.close();
   }
+  // What belongs to this game stands together; the game's name in the head is the way to another.
+  {
+    const t = await open(size, (s) => {
+      s.games = [lineupGame()];
+    });
+    const { page } = t;
+    await page.goto(`${url("/g1")}&tab=lineup`);
+    await sweater(t, "Sam Ortiz").waitFor();
+    await page.getByRole("link", { name: "Change game, Wolves" }).waitFor();
+    if (size[0] !== "desktop")
+      await page.getByRole("button", { name: "Details" }).click();
+    const own = page.locator(".rally-day__menu");
+    await own.getByRole("link", { name: "Game details" }).waitFor();
+    assert.deepEqual(await own.locator("a, button").allInnerTexts(), [
+      "Game details",
+      "Edit game",
+      "Cancel game",
+      "",
+    ]);
+    await own.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Add game" }).click();
+    await page.getByRole("dialog", { name: "Add game" }).waitFor();
+    await noOverflow(t, "game's own buttons");
+    await t.context.close();
+  }
 }

@@ -155,8 +155,6 @@ export async function run(h, size) {
         .getAttribute("href"),
       g.cardUrl,
     );
-    await side.getByRole("link", { name: "Change game" }).waitFor();
-    await side.getByRole("link", { name: "Rulebook" }).waitFor();
     await side.getByRole("button", { name: "Edit game" }).waitFor();
     await shut(p);
     await noOverflow(t, "Game page");
@@ -296,11 +294,12 @@ export async function run(h, size) {
     await shot(t, "game-recap");
     await p.reload();
     await page(p).waitFor();
-    // Back is in a phone's header; wider, "Change game" is the way to the same line.
+    // Back is in a phone's header; wider, the other team's name is the way to the same line.
     const back = async () => {
       if (size[0] === "phone") return backControl(p).click();
-      const side = await pane(p);
-      await side.getByRole("link", { name: "Change game" }).click();
+      await page(p)
+        .getByRole("link", { name: /^Change game, / })
+        .click();
     };
     await back();
     await row.waitFor();
@@ -323,8 +322,9 @@ export async function run(h, size) {
     await p.waitForURL((next) => next.searchParams.get("tab") === "after");
     await p.goBack();
     await page(p).waitFor();
-    const side = await pane(p);
-    await side.getByRole("link", { name: "Change game" }).click();
+    await page(p)
+      .getByRole("link", { name: /^Change game, / })
+      .click();
     await row.waitFor();
     await focused.waitFor();
     assert.deepEqual(params(p), opened);
@@ -357,11 +357,11 @@ export async function run(h, size) {
   }
   if (desktop) return;
   // This game is the bar's Lineup: opened from outside, a phone's header has no Back on it, and
-  // "Change game" leads to the same return address.
-  const leave = async (p) => {
-    const side = await pane(p);
-    await side.getByRole("link", { name: "Change game" }).click();
-  };
+  // the other team's name leads to the same return address.
+  const leave = (p) =>
+    page(p)
+      .getByRole("link", { name: /^Change game, / })
+      .click();
   {
     const t = await open(size, (s) => {
       s.games = [lineupGame({ roster: null, information })];

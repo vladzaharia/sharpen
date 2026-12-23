@@ -10,7 +10,6 @@ import { RULEBOOK } from "../../src/copy";
 import type { Search } from "../router";
 import { playerPaths } from "../routes";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { rallySelection } from "./gameday/calendar-search";
 import { gameDestination } from "./player/game-search";
 import type { GameBack } from "./shell";
 
@@ -42,7 +41,6 @@ function rulebookTarget(node: HTMLElement | null) {
 export function RulebookLink({
   team,
   game = false,
-  tab,
   className = "button button--secondary rulebook-link",
   children = (
     <>
@@ -54,7 +52,6 @@ export function RulebookLink({
 }: {
   team?: string;
   game?: boolean;
-  tab?: string;
   /** A row that opens gives the link its own look and name. */
   className?: string;
   children?: ReactNode;
@@ -63,19 +60,11 @@ export function RulebookLink({
   const current = useSearch({ strict: false });
   const { gameId } = useParams({ strict: false });
   const previous = gameDestination(current);
-  const origin: Search = team
-    ? {
-        ...(current.origin === "schedule" && {
-          origin: "schedule",
-          ...rallySelection(current),
-        }),
-        tab: current.tab === "game" ? "game" : tab,
-      }
-    : {
-        origin: current.origin,
-        ...previous.search,
-        person: previous.params?.personId,
-      };
+  const origin: Search = {
+    origin: current.origin,
+    ...previous.search,
+    person: previous.params?.personId,
+  };
   // The link stands among the game's Details, which the way back opens again.
   if (!team && current.detail === "details") origin.detail = current.detail;
   const from = {
@@ -126,17 +115,10 @@ export function useRulebookBack(
   const scope = scopedSearch(current, guild, team ? { team } : {});
   if (from?.game && from.gameId)
     return {
-      to: team ? "/apps/gameday/$gameId" : playerPaths.game,
+      to: playerPaths.game,
       params: { gameId: from.gameId },
       search: { ...from.search, ...scope },
-      label: team ? "game" : "Game details",
-      replace: true,
-    };
-  if (from?.game && team)
-    return {
-      to: "/apps/gameday",
-      label: "Game day",
-      search: scope,
+      label: "Game details",
       replace: true,
     };
   const back = { label: "Settings", search: scope, replace: true };

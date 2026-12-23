@@ -83,6 +83,27 @@ export function LineupAction(props: ScreenProps) {
   );
 }
 
+/** The game's own name in its head: the way to another game. */
+export function ChangeGame({
+  props,
+  className,
+  children,
+}: {
+  props: Pick<ScreenProps, "change" | "game">;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      {...props.change}
+      className={className}
+      aria-label={`Change game, ${props.game.opponent ?? "Practice"}`}
+    >
+      {children}
+    </Link>
+  );
+}
+
 const OpenDetails = createContext<(() => void) | null>(null);
 
 /** "Details" in the row of quiet actions, on a page that runs to the edge at every width. */
@@ -130,7 +151,7 @@ export function BenchPage({
   menu?: ReactNode;
   children: ReactNode;
 }) {
-  const { game, change } = props;
+  const { game } = props;
   const { guild: guildId } = useWorkspace();
   const to = useTabLink(props);
   const actions = useGameActions(props);
@@ -147,9 +168,6 @@ export function BenchPage({
             Game details
           </Link>
         )}
-        <Link className="button button--secondary" {...change}>
-          Change game
-        </Link>
         {actions.menu(hide)}
       </div>
     </div>
