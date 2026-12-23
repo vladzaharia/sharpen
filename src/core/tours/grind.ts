@@ -246,12 +246,6 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         },
       ]),
       ...pane(
-        "grind-identity",
-        "Recorded player",
-        "Match name and jersey first.",
-        receiptViews,
-      ),
-      ...pane(
         "grind-receipt",
         "Cycles used",
         "Only completed work uses cycles.",

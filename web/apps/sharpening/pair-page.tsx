@@ -160,7 +160,7 @@ export function PairPage({
         completed={booking?.completed_at}
         booked={!!booking}
         ready={ready}
-        changed={work.changed}
+        changed={work.least > 1}
         blocked={!!trouble}
         canSave={!locked}
       />
@@ -233,6 +233,7 @@ export function PairPage({
         {booking && (
           <Action
             sign={<X aria-hidden />}
+            data-tour="grind-outcome"
             disabled={locked || !!noSignal}
             onClick={() => setLayer("skip")}
           >

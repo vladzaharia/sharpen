@@ -60,7 +60,6 @@ type Review = "booking" | "walk" | "cancelled";
 
 export function receiptSteps(review: Review) {
   return [
-    "grind-identity",
     review === "walk" ? "grind-walk-receipt" : "grind-receipt",
     ...(review === "booking" ? ["grind-correct"] : []),
   ];

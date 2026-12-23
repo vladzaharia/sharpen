@@ -96,6 +96,9 @@ function Tiles({
           key={id}
           type="button"
           aria-pressed={id === work.hollow}
+          data-tour={
+            work.least > 1 && id === work.hollow ? "grind-change" : undefined
+          }
           onClick={() => {
             feel("tick");
             // The number of passes belongs to the hollow it was set for.

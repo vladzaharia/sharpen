@@ -171,6 +171,7 @@ export function TourProvider({
   const [requested, request] = useState<Running | null>(null);
   const [handled, setHandled] = useState("");
   const demo = !surface && demoOn();
+  const held = useRef(new Map<string, TourPlan[]>());
   const bindings = useMemo(
     () => ({
       identifyTeam: (id: string) => {
@@ -178,14 +179,22 @@ export function TourProvider({
         return () =>
           setTeam((current) => (current === id ? undefined : current));
       },
+      // The last to register speaks for a tour. When it leaves, the one it
+      // spoke over does again: a bench under a closed pair keeps its tours.
       register: (id: string, plan: TourPlan) => {
-        setPlans((old) => ({ ...old, [id]: plan }));
-        return () =>
-          setPlans((old) => {
-            if (old[id] !== plan) return old;
-            const { [id]: _removed, ...others } = old;
-            return others;
+        const stack = held.current.get(id) ?? [];
+        held.current.set(id, stack);
+        stack.push(plan);
+        const tell = () =>
+          setPlans(({ [id]: _old, ...others }) => {
+            const last = stack.at(-1);
+            return last ? { ...others, [id]: last } : others;
           });
+        tell();
+        return () => {
+          stack.splice(stack.indexOf(plan), 1);
+          tell();
+        };
       },
     }),
     [],

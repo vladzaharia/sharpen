@@ -131,7 +131,12 @@ export async function checkCue(page, name, progress, marker = name) {
         ?.getBoundingClientRect();
       const marker = Array.from(
         document.querySelectorAll(`[data-tour="${pointed}"]`),
-      ).find((node) => node.getClientRects().length);
+      ).find(
+        // As the coach does: a page behind an open task is not pointed at.
+        (node) =>
+          !node.closest("[hidden], [inert], [aria-hidden=true]") &&
+          node.getClientRects().length,
+      );
       const control = (
         marker?.dataset.tourControl
           ? marker.querySelector(marker.dataset.tourControl)
