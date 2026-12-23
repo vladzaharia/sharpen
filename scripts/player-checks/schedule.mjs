@@ -670,7 +670,20 @@ async function publicIce(browser, origin, output) {
     await sheet(page).waitFor({ state: "hidden" });
   };
 
-  let body = await open(/^Stick and Puck 11:30/);
+  await line(page, /^Stick and Puck In progress/).waitFor();
+  await settle(page);
+  // A state is read whole on the thinnest row.
+  assert.deepEqual(
+    await days(page)
+      .locator(".calendar-schedule__day-states")
+      .evaluateAll((all) =>
+        all
+          .filter((node) => node.scrollWidth > node.clientWidth)
+          .map((node) => node.textContent),
+      ),
+    [],
+  );
+  let body = await open(/^Stick and Puck In progress 11:30/);
   await rinkLink(body, venue, "Main Rink").waitFor();
   await exact(body, "In progress");
   assert.equal(await body.locator("fieldset").count(), 0);
