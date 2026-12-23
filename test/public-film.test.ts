@@ -53,8 +53,8 @@ describe("a film on a public page", () => {
   });
 
   it("serves the whole film without a range, or for another version", async () => {
-    for (const headers of [{}, { Range: "bytes=0-1", "If-Range": '"two"' }]) {
-      const whole = await ask(headers);
+    const other = { Range: "bytes=0-1", "If-Range": '"two"' };
+    for (const whole of [await ask(), await ask(other)]) {
       expect(whole.status).toBe(200);
       expect(await bytes(whole)).toEqual([...film]);
     }
