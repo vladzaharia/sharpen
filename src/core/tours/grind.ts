@@ -11,6 +11,7 @@ export const GRIND_PAGES = {
   [bench]: [
     ...rosterViews,
     "apps/sharpening/bench-view.tsx",
+    "apps/sharpening/bench/done.tsx",
     "apps/sharpening/bench/pair.tsx",
     "apps/sharpening/bench/sessions.tsx",
     "apps/sharpening/pair.tsx",

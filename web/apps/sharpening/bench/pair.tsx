@@ -190,6 +190,7 @@ export function PairBody({
   const hollow = draft.hollow ?? pair.hollow_id;
   const current = context?.profile.current_hollow;
   const {
+    changed,
     warns,
     least: minimum,
     start,
