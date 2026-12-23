@@ -404,8 +404,10 @@ function RoutePanel({
   const micros = Math.round(now * 1e6);
   const current = positionAt(rows, now);
   const puck = !line && only && held.length > 0;
-  const zones = [0, 1, 2].map((i) =>
-    (puck ? held : dots).filter((p) => zoneOf(p) === i),
+  const counted = puck ? held : dots;
+  const zones = useMemo(
+    () => [0, 1, 2].map((i) => counted.filter((p) => zoneOf(p) === i)),
+    [counted],
   );
   const times = puck ? route.heldZoneUs : route.zoneUs;
   const whole = puck ? heldUs : mappedUs;

@@ -1,5 +1,14 @@
 import { Play } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { Button, flip, useReducedMotion } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
@@ -109,6 +118,13 @@ export function EventsPanel({ desk }: { desk: EventsDesk }) {
       said.current.textContent = count === 1 ? "1 event" : `${count} events`;
   }
   const lit = useLit(items, desk);
+  // The film's clock draws this list again for every frame: a row is drawn
+  // only when it lights or goes out.
+  const latest = useRef(desk.pick);
+  useLayoutEffect(() => {
+    latest.current = desk.pick;
+  });
+  const [press] = useState(() => (jump: Jump) => latest.current(jump));
   useKeepInView(list, lit, desk.state.playing);
   if (!log.entries.length) return null;
 
@@ -139,7 +155,9 @@ export function EventsPanel({ desk }: { desk: EventsDesk }) {
     <EventRow
       key={jumpId(entry)}
       entry={entry}
-      desk={desk}
+      id={desk.id}
+      highlights={desk.highlights}
+      pick={press}
       lit={entry === lit}
       longest={longest}
     />
@@ -243,14 +261,18 @@ function ByShift({
   });
 }
 
-function EventRow({
+const EventRow = memo(function EventRow({
   entry,
-  desk: { id, highlights, pick },
+  id,
+  highlights,
+  pick,
   lit,
   longest,
 }: {
   entry: Jump;
-  desk: EventsDesk;
+  id: EventsDesk["id"];
+  highlights: EventsDesk["highlights"];
+  pick(jump: Jump): void;
   lit: boolean;
   longest: number;
 }) {
@@ -278,6 +300,7 @@ function EventRow({
       <button
         type="button"
         className={`hone-room__row hone-events__event${big ? " hone-events__event--big" : ""}`}
+        data-jump={jumpId(entry)}
         aria-current={lit || undefined}
         aria-labelledby={`${key}-name`}
         aria-describedby={`${key}-more`}
@@ -310,7 +333,7 @@ function EventRow({
       </button>
     </li>
   );
-}
+});
 
 /** The one the film is at: the last that began, or the one just pressed while
  * the film still runs up to it. */

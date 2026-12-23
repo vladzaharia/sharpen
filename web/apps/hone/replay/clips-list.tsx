@@ -30,6 +30,7 @@ export function ClipsList({
             <button
               type="button"
               className="hone-room__row"
+              data-jump={jumpId(entry)}
               aria-current={current === jumpId(entry) || undefined}
               onClick={() => pick(entry)}
             >

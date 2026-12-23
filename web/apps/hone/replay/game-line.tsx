@@ -1,11 +1,11 @@
 import { SkipBack, SkipForward } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { clockSlider } from "./clock-slider";
 import { atEvent, type Log } from "./game-log";
 import type { Segment } from "./paired";
 import { replayClock, type Window } from "./timeline";
 import { useDrag } from "./use-drag";
-import { gaps, neighbor } from "./way";
+import { gaps, isMoment, neighbor } from "./way";
 
 /** A goalie clip. */
 export const net = (
@@ -63,7 +63,24 @@ export function GameLine({
   const nothing =
     say !== undefined &&
     !spans.some(({ start, end }) => say >= part(start) && say <= part(end));
-  const stops = log.entries.filter((entry) => entry.shift === undefined);
+  const stops = useMemo(() => log.entries.filter(isMoment), [log]);
+  // One mark for each, kept while the playhead moves along.
+  const marks = useMemo(
+    () =>
+      stops.map((entry) => (
+        <i
+          key={`${atEvent(entry)} ${entry.name}`}
+          className={
+            entry.goal ? "hone-game-line__goal" : "hone-game-line__shot"
+          }
+          data-us={(!entry.goal && entry.forTeam) || undefined}
+          data-mine={(entry.goal && entry.forTeam) || undefined}
+          data-them={(entry.goal && !entry.forTeam) || undefined}
+          style={{ "--p": atEvent(entry) / total } as React.CSSProperties}
+        />
+      )),
+    [stops, total],
+  );
   const line = (
     <div
       ref={drag.ref}
@@ -117,18 +134,7 @@ export function GameLine({
           style={{ "--p": part(start) } as React.CSSProperties}
         />
       ))}
-      {stops.map((entry) => (
-        <i
-          key={`${atEvent(entry)} ${entry.name}`}
-          className={
-            entry.goal ? "hone-game-line__goal" : "hone-game-line__shot"
-          }
-          data-us={(!entry.goal && entry.forTeam) || undefined}
-          data-mine={(entry.goal && entry.forTeam) || undefined}
-          data-them={(entry.goal && !entry.forTeam) || undefined}
-          style={{ "--p": part(atEvent(entry)) } as React.CSSProperties}
-        />
-      ))}
+      {marks}
       {cuts.map((cut) => (
         <i
           key={cut.start}

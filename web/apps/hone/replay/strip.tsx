@@ -8,7 +8,7 @@ import { stillName } from "./still-name";
 import { replayClock, type Window } from "./timeline";
 import type { Desk } from "./use-desk";
 import { useDrag } from "./use-drag";
-import { gaps, stripWindow } from "./way";
+import { gaps, isMoment, stripWindow } from "./way";
 
 const slot = 3;
 
@@ -207,7 +207,7 @@ export function FilmStrip({
         {entries
           .filter(
             (entry) =>
-              entry.shift === undefined &&
+              isMoment(entry) &&
               atEvent(entry) >= start &&
               atEvent(entry) <= end,
           )

@@ -60,6 +60,7 @@ import {
   nearestStudy,
   neighbor,
   outcome,
+  stopKey,
   stripWindow,
   type Way,
 } from "./way";
@@ -312,12 +313,18 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const [open, set] = useState<"angle" | "settings">();
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
-  const [shown, show] = useState(stop);
-  if (shown !== stop) {
-    show(stop);
+  const key = stopKey(desk.moment, desk.study?.play, desk.highlight);
+  const [shown, show] = useState(key);
+  if (shown !== key) {
+    show(key);
     if (stop) setWay("question");
     else if (way === "question") setWay("film");
   }
+  /** A question picked again is shown again. */
+  const pick: Desk["pick"] = (jump, atMarker) => {
+    desk.pick(jump, atMarker);
+    if (jump.moment || jump.play || jump.highlight) setWay("question");
+  };
   const charts = own && !!index.lens;
   const study = nearestStudy(log.entries, now);
   function go(next: Way) {
@@ -362,7 +369,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const drawn = view === "answer" && asked.side === "do";
   const skip = (direction: 1 | -1) => {
     const entry = neighbor(log.entries, now, direction);
-    if (entry) desk.pick(entry);
+    if (entry) pick(entry);
   };
   const angles = [
     ...(index.lens && !desk.fixed ? ["Auto"] : []),
@@ -484,8 +491,10 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const lying = useEffectEvent((on: boolean) => {
     if (!document.fullscreenElement && wide !== on) expand(on);
   });
+  // Every read of the page brings a new heading: only having one counts.
+  const headed = !!heading;
   useEffect(() => {
-    if (!heading) return;
+    if (!headed) return;
     const side = matchMedia(
       "(orientation: landscape) and (max-height: 500px) and (pointer: coarse)",
     );
@@ -493,7 +502,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     turn();
     side.addEventListener("change", turn);
     return () => side.removeEventListener("change", turn);
-  }, [heading]);
+  }, [headed]);
 
   const range = desk.range ?? { start: 0, end: index.seconds };
   const strip = stripWindow(range, now);
@@ -559,7 +568,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       key="panel"
       className={`hone-room__panel hone-room__panel--${panels[way]}`}
     >
-      {way === "film" && <ClipsList desk={desk} />}
+      {way === "film" && <ClipsList desk={desk} pick={pick} />}
       {way === "film" && report && desk.report && (
         <section aria-label="Figures">
           <Overview
@@ -607,7 +616,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
                   }
                 : undefined
             }
-            pick={(jump) => desk.pick(jump, true)}
+            pick={(jump) => pick(jump, true)}
             iceTime={onIce}
             slots={{ stage: ice, rest: below, word: zone }}
             shifts={way === "line" && <ShiftBar desk={desk} />}
@@ -631,7 +640,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
               <ClipsList
                 desk={desk}
                 pick={(entry) => {
-                  desk.pick(entry);
+                  pick(entry);
                   if (!entry.moment && !entry.play && !entry.highlight)
                     go("film");
                 }}
@@ -653,7 +662,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       )}
       {way === "events" && (
         <section aria-label="Events">
-          <EventsPanel desk={desk} />
+          <EventsPanel desk={{ ...desk, pick }} />
         </section>
       )}
       {(desk.clip ||

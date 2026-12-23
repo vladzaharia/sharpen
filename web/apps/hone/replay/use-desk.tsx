@@ -97,7 +97,7 @@ export function useDesk({
   const [passed] = useState(() => new Passed());
   const picture = useRef<HTMLDivElement>(null);
   const detailPanel = useRef<HTMLDivElement>(null);
-  const returnTarget = useRef<HTMLElement | null>(null);
+  const returnTarget = useRef<{ from: HTMLElement; row: string } | null>(null);
   const [view, angle] = useState("auto");
   const startMap = !!(
     (bookmark?.chart === undefined ? playerView : bookmark.chart) &&
@@ -253,9 +253,15 @@ export function useDesk({
       first?.focus({ preventScroll: true });
       first?.scrollIntoView({ block: "nearest", behavior: "instant" });
     } else if (returnTarget.current) {
-      const original = returnTarget.current;
+      const { from, row } = returnTarget.current;
       returnTarget.current = null;
-      if (original.isConnected && original.getClientRects().length) {
+      // The list was drawn anew: the pressed row is found again by its id.
+      const original = from.isConnected
+        ? from
+        : document.querySelector<HTMLElement>(
+            `.hone-room__block-body [data-jump="${CSS.escape(row)}"]`,
+          );
+      if (original?.getClientRects().length) {
         original.focus({ preventScroll: true });
         original.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
@@ -829,7 +835,7 @@ export function useDesk({
       const el = document.activeElement;
       returnTarget.current =
         el instanceof HTMLElement && el.closest(".hone-room__block-body")
-          ? el
+          ? { from: el, row: String(jumpId(jump)) }
           : null;
     }
     inspect(undefined);

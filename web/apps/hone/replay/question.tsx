@@ -32,9 +32,16 @@ export function Question({
   /** It stands inside another page, without the ways to watch. */
   embedded: boolean;
 }) {
-  const { study, moment, highlight } = desk;
+  const { study, moment, highlight, detailPanel } = desk;
+  // The row that opened it is gone. With no back button to take the focus,
+  // the question does.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens.
+  useLayoutEffect(() => {
+    if (!embedded && document.activeElement === document.body)
+      detailPanel.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <section aria-label="Question" ref={desk.detailPanel}>
+    <section aria-label="Question" tabIndex={-1} ref={detailPanel}>
       {study ? (
         <Breakdown
           study={study}

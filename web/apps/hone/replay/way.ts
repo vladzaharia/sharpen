@@ -1,5 +1,5 @@
 import type { ReplayReturn } from "../data";
-import { atEvent } from "./game-log";
+import { atEvent, highlightId } from "./game-log";
 import type { Jump, Window } from "./timeline";
 
 /** The ways to watch one film. */
@@ -12,10 +12,26 @@ export function firstWay(chart: ReplayReturn["chart"], studying: boolean): Way {
   return chart?.mode ?? "film";
 }
 
+/** A shift and a stretch with the puck are spans of the film, not moments. */
+export const isMoment = (entry: Jump) =>
+  entry.shift === undefined && !entry.control;
+
+/** Which question stands open. The same answer read again brings new objects
+ * for the same one. */
+export function stopKey(
+  moment?: { id: string },
+  play?: { start: number },
+  highlight?: Parameters<typeof highlightId>[0],
+) {
+  if (moment) return moment.id;
+  if (play) return `play-${play.start}`;
+  return highlight && highlightId(highlight);
+}
+
 /** The last thing that happened, for as long as it is news. */
 export function happened(entries: readonly Jump[], now: number, news = 8) {
   const last = entries.findLast(
-    (entry) => entry.shift === undefined && atEvent(entry) <= now + 0.05,
+    (entry) => isMoment(entry) && atEvent(entry) <= now + 0.05,
   );
   return last && now - atEvent(last) <= news ? last : undefined;
 }
@@ -26,7 +42,7 @@ export function neighbor(
   now: number,
   direction: 1 | -1,
 ) {
-  const stops = entries.filter((entry) => entry.shift === undefined);
+  const stops = entries.filter(isMoment);
   return direction > 0
     ? stops.find((entry) => atEvent(entry) > now + 0.5)
     : stops.findLast((entry) => atEvent(entry) < now - 2);
