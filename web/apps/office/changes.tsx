@@ -26,6 +26,7 @@ import {
 } from "./league-changes";
 import { OfficePane, Refusal } from "./parts/office-pane";
 import { TeamMark } from "./parts/team-mark";
+import { tellsLine } from "./told";
 
 type Decision = "apply" | "keep";
 /** The same change with other values is another question. */
@@ -112,7 +113,20 @@ export function ChangeList({ data }: { data: LeagueData }) {
     (write.isPending && at === row.id && sent?.decision === decision) ||
     undefined;
 
-  if (!data.held.length) return <Empty>Nothing to decide</Empty>;
+  // The last row answered leaves nothing to focus but what stands in its place.
+  const emptied = useRef<HTMLDivElement>(null);
+  const had = useRef(false);
+  const none = !data.held.length;
+  useEffect(() => {
+    if (none && had.current) emptied.current?.focus();
+    had.current = !none;
+  }, [none]);
+  if (!data.held.length)
+    return (
+      <div ref={emptied} tabIndex={-1}>
+        <Empty>Nothing to decide</Empty>
+      </div>
+    );
   const questions = asked && changeOf(asked, zone);
   return (
     <>
@@ -156,6 +170,11 @@ export function ChangeList({ data }: { data: LeagueData }) {
                     {words.now && <WasNow was={words.was} now={words.now} />}
                     {words.rest && <span>{words.rest}</span>}
                   </small>
+                  {row.tells && (
+                    <small className="office-changes__tells">
+                      {words.apply}: {tellsLine(row.tells, true)}
+                    </small>
+                  )}
                 </div>
                 <div className="office-changes__do">
                   {words.merge ? (
@@ -269,6 +288,12 @@ function ChangePane({
       refusal={refusal}
       footer={
         <>
+          {row.tells && (
+            <p className="office-tells">
+              {words.apply}: {tellsLine(row.tells, true)}. {words.keep} tells
+              nobody
+            </p>
+          )}
           <Button
             aria-busy={busy("keep")}
             disabled={locked}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Form,
@@ -21,6 +21,7 @@ import { useWorkspace } from "../../workspace";
 import { sides } from "./game-face";
 import { crestOf, type GamesView, type OpenGame } from "./games-list";
 import { OfficePane } from "./parts/office-pane";
+import { tellsLine } from "./told";
 
 export function AddGame({
   data,
@@ -33,11 +34,13 @@ export function AddGame({
 }) {
   const { guild } = useWorkspace();
   const write = useScheduleWrite(guild, data.csrf, "team-games");
+  const [touched, setTouched] = useState(false);
   return (
     <OfficePane
       title="Add game"
       fact={data.teams.length === 1 ? data.teams[0]?.name : undefined}
       busy={write.isPending}
+      unsaved={touched}
       onClose={onClose}
       className="office-game office-games__form"
       footer={
@@ -51,31 +54,41 @@ export function AddGame({
         </Button>
       }
     >
-      <AddGameForm
-        id="add-game"
-        teams={data.teams.map((item) => ({
-          id: item.id,
-          name: item.name,
-          color: item.label_color,
-          logo: crestOf(item, item.name).logoUrl,
-        }))}
-        chooseTeam={data.teams.length > 1}
-        initialTeam={initialTeam}
-        timeZone={data.timeZone}
-        error={write.error as ScheduleError}
-        pending={write.isPending}
-        onSubmit={(fields) =>
-          write.mutate(
-            { action: "game-add", ...fields },
-            {
-              onSuccess: () => {
-                toast("Game added.");
-                onClose();
-              },
-            },
+      <div
+        onChange={() => setTouched(true)}
+        onClickCapture={(event) => {
+          if (
+            (event.target as Element).closest("[aria-pressed], [role=option]")
           )
-        }
-      />
+            setTouched(true);
+        }}
+      >
+        <AddGameForm
+          id="add-game"
+          teams={data.teams.map((item) => ({
+            id: item.id,
+            name: item.name,
+            color: item.label_color,
+            logo: crestOf(item, item.name).logoUrl,
+          }))}
+          chooseTeam={data.teams.length > 1}
+          initialTeam={initialTeam}
+          timeZone={data.timeZone}
+          error={write.error as ScheduleError}
+          pending={write.isPending}
+          onSubmit={(fields) =>
+            write.mutate(
+              { action: "game-add", ...fields },
+              {
+                onSuccess: () => {
+                  toast("Game added.");
+                  onClose();
+                },
+              },
+            )
+          }
+        />
+      </div>
     </OfficePane>
   );
 }
@@ -104,6 +117,8 @@ export function EditGame({
   onClose: () => void;
 }) {
   const [stale, setStale] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [moved, setMoved] = useState(false);
   const { guild } = useWorkspace();
   const write = useScheduleWrite(guild, data.csrf, "team-game");
   const practice = data.kind === "practice";
@@ -112,46 +127,63 @@ export function EditGame({
       title={practice ? "Edit practice" : `Edit ${sides(data).them.name}`}
       fact={dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0")}
       busy={write.isPending}
+      unsaved={touched}
       onClose={onClose}
       className="office-game office-games__form"
       footer={
-        <Button
-          type="submit"
-          form="edit-game"
-          variant="primary"
-          disabled={write.isPending || stale}
-        >
-          Save
-        </Button>
+        <>
+          {data.told && (
+            <p className="office-tells">{tellsLine(data.told, moved)}</p>
+          )}
+          <Button
+            type="submit"
+            form="edit-game"
+            variant="primary"
+            disabled={write.isPending || stale}
+          >
+            Save
+          </Button>
+        </>
       }
     >
-      <EditGameForm
-        id="edit-game"
-        game={editable(data)}
-        compare={{
-          name: practice ? "Practice" : sides(data).them.name,
-          reread: async () => {
-            const fresh = await reread();
-            return fresh && editable(fresh);
-          },
-          onStale: setStale,
+      <div
+        onChange={() => setTouched(true)}
+        onClickCapture={(event) => {
+          if (
+            (event.target as Element).closest("[aria-pressed], [role=option]")
+          )
+            setTouched(true);
         }}
-        timeZone={data.timeZone}
-        error={write.error as ScheduleError}
-        pending={write.isPending}
-        onSubmit={(fields) => {
-          if (!fields) return onClose();
-          write.mutate(
-            { action: "game-edit", id: data.id, ...fields },
-            {
-              onSuccess: () => {
-                toast(practice ? "Practice saved." : "Game saved.");
-                onClose();
-              },
+      >
+        <EditGameForm
+          id="edit-game"
+          onMoved={setMoved}
+          game={editable(data)}
+          compare={{
+            name: practice ? "Practice" : sides(data).them.name,
+            reread: async () => {
+              const fresh = await reread();
+              return fresh && editable(fresh);
             },
-          );
-        }}
-      />
+            onStale: setStale,
+          }}
+          timeZone={data.timeZone}
+          error={write.error as ScheduleError}
+          pending={write.isPending}
+          onSubmit={(fields) => {
+            if (!fields) return onClose();
+            write.mutate(
+              { action: "game-edit", id: data.id, ...fields },
+              {
+                onSuccess: () => {
+                  toast(practice ? "Practice saved." : "Game saved.");
+                  onClose();
+                },
+              },
+            );
+          }}
+        />
+      </div>
     </OfficePane>
   );
 }
@@ -183,6 +215,19 @@ export function ScorePane({
     if (write.error) write.reset();
   };
   const { us, them } = sides(data);
+  // The server names the number it refused: that field takes the focus.
+  const refused = (write.error as ScheduleError | null)?.field;
+  const wrong =
+    refused === "goalsFor"
+      ? "home"
+      : refused === "goalsAgainst"
+        ? "away"
+        : undefined;
+  const board = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (wrong)
+      board.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  }, [wrong]);
   const side = (team: typeof us | typeof them) => ({
     ...team,
     paint: { team: team.colour ?? NO_PAINT, second: "#ffffff" },
@@ -237,6 +282,8 @@ export function ScorePane({
           away={side(them)}
           value={score}
           readOnly={write.isPending}
+          invalid={wrong}
+          ref={board}
           onChange={(next) => {
             change();
             setScore(next);

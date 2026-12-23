@@ -1,0 +1,243 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useRouter } from "@tanstack/react-router";
+import { Inbox, Megaphone } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import {
+  Button,
+  Checkbox,
+  SelectField,
+  toast,
+} from "../../../../packages/ui/src";
+import { DELETION_REQUESTS, USER_REPORTS } from "../../../../src/core/app-head";
+import type {
+  PlatformDeletion,
+  PlatformReport,
+} from "../../../../src/core/platform";
+import { DEFAULT_TIMEZONE } from "../../../../src/zones";
+import { ApiError, get, request } from "../../../client";
+import { PrivateRead } from "../../../platform-read";
+import { CopyRow, Refreshable, Screen } from "./parts";
+
+const day = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+  timeZone: DEFAULT_TIMEZONE,
+});
+
+type Page<Name extends string, Row> = { csrf: string; more: boolean } & Record<
+  Name,
+  Row[]
+>;
+
+/** The inbox's write is the form it always took, sent from the page. */
+function useAnswer(
+  name: string,
+  to: string,
+  done: string,
+  closed: string,
+  csrf: string,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (fields: Record<string, string>) =>
+      request(to, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ csrf, ...fields }).toString(),
+      }),
+    onSuccess: () => toast(done),
+    onError: (error) => {
+      const status = error instanceof ApiError ? error.status : 0;
+      toast(
+        status === 409
+          ? closed
+          : status === 403
+            ? "Your sign-in changed. Try again."
+            : "Unable to save. Try again.",
+        "error",
+      );
+    },
+    // Whatever was answered, what is open may have changed.
+    onSettled: () => client.invalidateQueries({ queryKey: ["platform", name] }),
+  });
+}
+
+function Cases<
+  Name extends "reports" | "requests",
+  Row extends { id: unknown },
+>({
+  name,
+  path,
+  read,
+  empty,
+  children,
+}: {
+  name: Name;
+  path: string;
+  read: string;
+  empty: string;
+  children: (row: Row, csrf: string) => ReactNode;
+}) {
+  const router = useRouter();
+  const page = useLocation({
+    select: (location) =>
+      Number(new URLSearchParams(location.searchStr).get("page") ?? 1),
+  });
+  const query = useQuery({
+    refetchOnWindowFocus: "always",
+    queryKey: ["platform", name, page],
+    queryFn: ({ signal }) =>
+      get<Page<Name, Row>>(read, { values: { page }, signal }),
+  });
+  const turn = (to: number) =>
+    void router.navigate({ to: path, search: { page: to } } as never);
+  return (
+    <PrivateRead query={query}>
+      {(data) => {
+        const rows: Row[] = data[name];
+        return (
+          <div className="platform-section platform-narrow">
+            {rows.length ? (
+              <ul className="platform-cases">
+                {rows.map((row) => (
+                  <li className="platform-case" key={String(row.id)}>
+                    {children(row, data.csrf)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Refreshable>{empty}</Refreshable>
+            )}
+            {(page > 1 || data.more) && (
+              <nav className="platform-actions" aria-label="Pages">
+                {page > 1 && (
+                  <Button onClick={() => turn(page - 1)}>Previous</Button>
+                )}
+                {data.more && (
+                  <Button onClick={() => turn(page + 1)}>Next</Button>
+                )}
+              </nav>
+            )}
+          </div>
+        );
+      }}
+    </PrivateRead>
+  );
+}
+
+function Report({ report, csrf }: { report: PlatformReport; csrf: string }) {
+  const [outcome, setOutcome] = useState("");
+  const answer = useAnswer(
+    "reports",
+    USER_REPORTS,
+    "Report resolved",
+    "Report already closed.",
+    csrf,
+  );
+  return (
+    <>
+      <h2>
+        {report.kind === "user" ? "User" : "Team content"} ·{" "}
+        <bdi>{report.subject}</bdi>
+      </h2>
+      <p className="platform-id">
+        <bdi>{report.context}</bdi> · {day.format(report.submittedAt)}
+      </p>
+      <p className="platform-words" dir="auto">
+        {report.details}
+      </p>
+      <CopyRow label="Reporter’s Discord ID" value={report.discordId} />
+      <CopyRow label="Report ID" value={report.id} />
+      <form
+        className="platform-answer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          answer.mutate({ report: report.id, outcome });
+        }}
+      >
+        <SelectField
+          label="Review outcome"
+          hideLabel
+          empty="Choose an outcome"
+          value={outcome}
+          onValueChange={setOutcome}
+          options={[
+            { value: "action", label: "Action taken" },
+            { value: "no-violation", label: "No violation" },
+            { value: "duplicate", label: "Duplicate" },
+          ]}
+        />
+        <Button type="submit" disabled={!outcome || answer.isPending}>
+          Resolve report
+        </Button>
+      </form>
+    </>
+  );
+}
+
+function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
+  const [removed, setRemoved] = useState(false);
+  const answer = useAnswer(
+    "requests",
+    DELETION_REQUESTS,
+    "Marked fulfilled",
+    "Request changed or account still exists.",
+    csrf,
+  );
+  return (
+    <>
+      <h2>{day.format(asked.requestedAt)}</h2>
+      <CopyRow label="Account ID" value={asked.accountId} />
+      <CopyRow label="Discord ID" value={asked.discordId} />
+      {asked.removed ? (
+        <form
+          className="platform-answer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            answer.mutate({ request: String(asked.id), done: "yes" });
+          }}
+        >
+          <Checkbox
+            label="I removed the account"
+            checked={removed}
+            onCheckedChange={setRemoved}
+          />
+          <Button type="submit" disabled={!removed || answer.isPending}>
+            Mark fulfilled
+          </Button>
+        </form>
+      ) : (
+        <p className="platform-problem">Account still exists</p>
+      )}
+    </>
+  );
+}
+
+export function ReportsPage() {
+  return (
+    <Screen title="Reports" sign={<Megaphone size={22} aria-hidden />}>
+      <Cases<"reports", PlatformReport>
+        name="reports"
+        path={USER_REPORTS}
+        read="/api/platform/reports"
+        empty="No open reports."
+      >
+        {(report, csrf) => <Report report={report} csrf={csrf} />}
+      </Cases>
+    </Screen>
+  );
+}
+
+export function DeletionsPage() {
+  return (
+    <Screen title="Deletion requests" sign={<Inbox size={22} aria-hidden />}>
+      <Cases<"requests", PlatformDeletion>
+        name="requests"
+        path={DELETION_REQUESTS}
+        read="/api/platform/deletions"
+        empty="No pending requests."
+      >
+        {(asked, csrf) => <Deletion asked={asked} csrf={csrf} />}
+      </Cases>
+    </Screen>
+  );
+}

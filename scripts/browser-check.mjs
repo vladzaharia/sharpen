@@ -176,7 +176,7 @@ try {
           }),
     );
     await page.route(`${origin}/api/team/overview-games**`, (route) =>
-      route.fulfill({ json: { teams: [], games: [], last: [] } }),
+      route.fulfill({ json: { teams: [], games: [], likely: [] } }),
     );
     await page.route(`${origin}/api/team/league**`, (route) =>
       route.fulfill({
@@ -333,9 +333,12 @@ try {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    const totals = page.getByRole("list", { name: "Totals" });
-    const settings = page.getByRole("list", { name: "Settings" });
-    await totals.getByRole("link", { name: "Failed syncs" }).waitFor();
+    // A failed sync is a row to fix, with its way to the attempts.
+    const failedSync = page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Harbor Ice drop in failed" });
+    await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
     await page.getByRole("link", { name: "All games", exact: true }).waitFor();
@@ -372,25 +375,7 @@ try {
         "settings",
       ].sort(),
     );
-    const facts = (list) =>
-      list
-        .getByRole("listitem")
-        .evaluateAll((rows) =>
-          rows.map((row) => [
-            row.querySelector(".list-row__name").textContent,
-            row.querySelector(".list-row__fact")?.textContent ?? "",
-          ]),
-        );
-    const served = fixture.people.filter((person) => person.completed > 0);
-    assert.deepEqual(await facts(totals), [
-      ["Players registered", "9"],
-      ["Teams", "3"],
-      ["Sharpenings", String(fixture.stats.completed)],
-      ["Players sharpened for", String(served.length)],
-      ["Failed syncs", "1"],
-    ]);
-    assert.deepEqual((await facts(settings))[0], ["What’s on", "3 on"]);
-    await assertTapTargets(totals.getByRole("link"));
+    await assertTapTargets(failedSync.getByRole("link"));
     assert.equal(
       await page
         .locator("main .game-hero, main .team-control, main .sport-session")
@@ -399,14 +384,10 @@ try {
     );
     assert.equal(await page.getByRole("link", { name: /Scan/ }).count(), 0);
     for (const [name, section, param, value] of [
-      [/Players registered/, "/profiles", "registered", "1"],
-      [/Sharpenings/, "/sessions", "by", "hollow"],
-      [/Players sharpened for/, "/sessions", "by", "people"],
       [/^Review$/, "/league", "part", "review"],
       [/^Open posts$/, "/settings/sharpening", "part", "posts"],
       [/^Choose rinks$/, "/settings/ice-times", "part", "rinks"],
-      [/Ice times/, "/settings/ice-times", "part", "rinks"],
-      [/Failed sync/, "/sync-history", "status", "failed"],
+      [/^Details$/, "/sync-history", "source", "2"],
     ]) {
       const address = new URL(
         await page
@@ -607,7 +588,7 @@ try {
       (url) => url.searchParams.get("guild") === "100000000000000009",
     );
     await page.getByRole("heading", { name: "To fix", exact: true }).waitFor();
-    await totals.getByRole("link", { name: /Sharpenings/ }).click();
+    await navigation("Reports");
     await page.waitForURL(
       (url) =>
         url.pathname === "/sessions" &&
@@ -627,12 +608,46 @@ try {
         .count(),
       1,
     );
+    // The server's totals stand under what was sharpened.
+    const totals = reports.getByRole("list", { name: "Totals" });
+    await totals.getByRole("listitem").first().waitFor();
+    assert.deepEqual(
+      await totals
+        .getByRole("listitem")
+        .evaluateAll((rows) =>
+          rows.map((row) => [
+            row.querySelector(".list-row__name").textContent,
+            row.querySelector(".list-row__fact").textContent,
+          ]),
+        ),
+      [
+        ["Players registered", "9"],
+        ["Teams", "3"],
+      ],
+    );
+    await assertTapTargets(totals.getByRole("link"));
+    const registered = new URL(
+      await totals
+        .getByRole("link", { name: /Players registered/ })
+        .getAttribute("href"),
+      origin,
+    );
+    assert.equal(registered.pathname, "/profiles");
+    assert.equal(registered.searchParams.get("registered"), "1");
+    assert.equal(registered.searchParams.get("guild"), "100000000000000009");
+    const served = fixture.people.filter((person) => person.completed > 0);
     for (const [group, label, file] of [
       ["By hollow", "Usage by hollow", "sharpen-hollows.csv"],
       ["By person", "Reservations by person", "sharpen-people.csv"],
     ]) {
       await reports.getByRole("button", { name: group }).click();
       await reports.getByRole("region", { name: label }).waitFor();
+      assert.equal(
+        await reports.locator(".report-controls strong").textContent(),
+        group === "By hollow"
+          ? `${fixture.stats.completed} sharpenings`
+          : `${served.length} people served`,
+      );
       assert.equal(await reports.locator("table").count(), 1);
       const chart = reports.getByRole("figure", {
         name: "Sharpenings by hollow",
@@ -662,8 +677,21 @@ try {
       );
       await reports.screenshot({ path: `${output}/${name}-${file}.png` });
     }
+    await navigation("Settings");
+    const index = page.getByRole("main");
+    await index.getByRole("switch", { checked: true }).first().waitFor();
+    assert.equal(await index.getByRole("switch", { checked: true }).count(), 3);
+    const rinks = new URL(
+      await index
+        .getByRole("link", { name: /Area and rinks/ })
+        .getAttribute("href"),
+      origin,
+    );
+    assert.equal(rinks.pathname, "/settings/ice-times");
+    assert.equal(rinks.searchParams.get("part"), "rinks");
+
     await navigation("This week");
-    await totals.getByRole("link", { name: /Failed sync/ }).waitFor();
+    await failedSync.waitFor();
     await screenshot("overview");
 
     await navigation("Sync history");

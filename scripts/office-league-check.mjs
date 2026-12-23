@@ -12,7 +12,12 @@ export async function checkLeagueControls({
   const league = `${origin}/api/team/league?*`;
   const action = `${origin}/api/team/action*`;
   const upload = `${origin}/api/team/upload*`;
-  const button = (name) => page.getByRole("button", { name, exact: true });
+  const button = (name, root = page) =>
+    root.getByRole("button", { name, exact: true });
+  // A task stands at the side of a wide page and is a sheet on a narrower one.
+  const wide = page.viewportSize().width >= 1100;
+  const task = (name) =>
+    page.getByRole(wide ? "region" : "dialog", { name, exact: true });
   const updates = [];
   const uploads = [];
   const lock = Promise.withResolvers();
@@ -47,7 +52,13 @@ export async function checkLeagueControls({
         json: { error: "That file isn't a roster.", field: "file" },
       });
     return route.fulfill({
-      json: { summary: "1 player added", warnings: ["Row 2 needs a name."] },
+      json: {
+        summary: "1 player added",
+        rows: 2,
+        added: 1,
+        skipped: 1,
+        warnings: ["Row 2 needs a name."],
+      },
     });
   };
   await page.route(league, read);
@@ -56,6 +67,32 @@ export async function checkLeagueControls({
   try {
     await page.goto(url);
     const update = button("Update all");
+    // The source's name gives way to the head: one line, cut, whole at the control.
+    const source = page.locator(".office-league__name");
+    if (await source.isVisible()) {
+      assert.equal(
+        await source.getAttribute("title"),
+        await source.textContent(),
+      );
+      const head = await source.evaluate((node) => {
+        const band = node.closest(".ui-band__field");
+        const before = band.getBoundingClientRect().height;
+        const name = node.textContent;
+        node.textContent = `${name} of the Greater Northwest Recreational Skaters`;
+        const after = {
+          grew: band.getBoundingClientRect().height - before,
+          wrapped:
+            node.getBoundingClientRect().height >
+            1.5 * parseFloat(getComputedStyle(node).fontSize),
+          cut: node.scrollWidth > node.clientWidth,
+        };
+        node.textContent = name;
+        return after;
+      });
+      assert.equal(head.grew, 0, "a long source name grew the League head");
+      assert.equal(head.cut, true, "a long source name was not cut");
+      assert.equal(head.wrapped, false, "a long source name wrapped");
+    }
     await update.evaluate((node) => {
       node.click();
       node.click();
@@ -69,29 +106,28 @@ export async function checkLeagueControls({
       leagueBase.teams.map((team) => team.id),
     );
     const review = page
-      .getByRole("group", { name: "League" })
-      .getByRole("button", { name: "Review" });
-    assert.match(await review.textContent(), /201/);
+      .getByRole("radiogroup", { name: "League" })
+      .getByRole("radio", { name: "Changes, 201 to decide" });
     await review.click();
-    const row = page
-      .getByRole("list", { name: "Changes to review" })
-      .getByRole("link");
-    await row.click();
-    await button("Use rink schedule").waitFor();
-    const times = (
-      await page.locator(".league-comparison dd").allTextContents()
-    ).map((value) => value.replaceAll("\u00a0", " "));
+    const changes = page.getByRole("list", { name: "Changes to decide" });
+    await changes.locator(".office-changes__what > button").click();
+    const pane = task(rink.opponent);
+    await button("Use rink schedule", pane).waitFor();
+    const times = (await pane.locator("dd").allTextContents()).map((value) =>
+      value.replaceAll("\u00a0", " "),
+    );
     assert.deepEqual(times, ["1:30 AM PDT", "1:30 AM PST"]);
-    await button("Use rink schedule").click();
-    await page.getByText("That changed. Look again.").waitFor();
-    assert.ok(await button("Keep ours").isDisabled());
+    await button("Use rink schedule", pane).click();
+    await pane
+      .getByRole("alert")
+      .getByText("That changed. Look again.")
+      .waitFor();
+    assert.ok(await button("Keep ours", pane).isDisabled());
     await screenshot("league-stale");
-    await button("Refresh change").click();
+    await button("Refresh change", pane).click();
     // The save and the new empty list can arrive in the same render. Hold
     // history so a second dismissal cannot race the browser's first Back.
-    const sheet = page.locator(".league-decision-sheet");
-    const onPhone = await sheet.isVisible();
-    if (onPhone)
+    if (!wide)
       // The shell goes back through the Navigation API where the browser has it.
       await page.evaluate(() => {
         const back = history.back.bind(history);
@@ -110,9 +146,9 @@ export async function checkLeagueControls({
           return held.length;
         };
       });
-    await button("Keep ours").click();
-    await page.getByText("No changes to review.").waitFor();
-    if (onPhone)
+    await button("Keep ours", pane).click();
+    await page.getByText("Nothing to decide").waitFor();
+    if (!wide)
       assert.equal(await page.evaluate(() => window.finishReview()), 1);
     await page.waitForURL(
       (url) =>
@@ -131,22 +167,17 @@ export async function checkLeagueControls({
       features: { ...data.features, sync: false },
       uploadTeams: [{ ...data.uploadTeams[0], roster: true, schedule: false }],
     };
+    // The last change answered leaves the focus on what stands in its place.
+    await page.locator(":focus", { hasText: "Nothing to decide" }).waitFor();
     await page.goto(url);
-    await button("Upload").click();
-    const form = page.getByRole("dialog", { name: "Upload" });
-    assert.ok(
-      await form.getByRole("button", { name: "Schedule" }).isDisabled(),
-    );
-    assert.equal(
-      await form
-        .getByRole("button", { name: "Roster" })
-        .getAttribute("aria-pressed"),
-      "true",
-    );
+    await button("Add from a file").click();
+    const form = task("Add from a file");
+    assert.ok(await form.getByRole("radio", { name: "Schedule" }).isDisabled());
+    assert.ok(await form.getByRole("radio", { name: "Roster" }).isChecked());
     const file = form.locator('input[type="file"]');
     const submit = form.getByRole("button", { name: "Upload" });
-    await submit.click();
-    await file.and(page.locator(":focus")).waitFor();
+    // Nothing can be sent before a file is chosen.
+    assert.ok(await submit.isDisabled());
     assert.equal(uploads.length, 0);
     await file.setInputFiles({
       name: "roster.csv",
@@ -157,19 +188,26 @@ export async function checkLeagueControls({
     await form.getByText("That file isn't a roster.").waitFor();
     await screenshot("league-upload-error");
     await submit.click();
-    const players = form.getByRole("link", { name: "Open players" });
+    // The file is shown before anything is added.
+    await form.getByText("2 players in the file").waitFor();
+    assert.equal(uploads[1].check, true);
+    await form.getByRole("button", { name: "Add 1 player" }).click();
+    const done = task(`${data.uploadTeams[0].name} roster`);
+    await done.getByText("Row 2 needs a name.").waitFor();
+    const players = done.getByRole("link", { name: "Open players" });
     await players.waitFor();
     const target = new URL(await players.getAttribute("href"), origin);
     assert.equal(target.pathname, "/players");
     assert.equal(target.searchParams.get("team"), data.uploadTeams[0].id);
-    assert.equal(uploads[1].kind, "roster");
+    assert.equal(uploads[2].check, undefined);
+    assert.equal(uploads[2].kind, "roster");
     await screenshot("league-upload-roster");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
     await screenshot("league-upload-roster-large");
-    await form.getByRole("button", { name: "Done" }).click();
-    await form.waitFor({ state: "hidden" });
+    await button("Done", done).click();
+    await done.waitFor({ state: "hidden" });
   } finally {
     lock.resolve();
     await page.unroute(league, read);

@@ -775,10 +775,11 @@ try {
           );
         }
         await dialog.getByRole("button", { name: "Save" }).click();
-        const kraken = page
-          .getByRole("row")
-          .filter({ has: book("Kraken Hockey League") });
-        await kraken.getByText("Used by Blue Liners").waitFor();
+        await page
+          .getByRole("listitem")
+          .filter({ has: change })
+          .getByText("Plays by: Kraken Hockey League")
+          .waitFor();
         await assertTapTargets(change);
         assert.ok(await book("Kraken Hockey League").isChecked());
         assert.ok(await book("Kraken Hockey League").isDisabled());
@@ -810,7 +811,7 @@ try {
             await modal
               .getByRole("checkbox", { name: "Kraken Hockey League" })
               .check();
-            await modal.getByText("Governs").waitFor();
+            await modal.getByText("Comes first").waitFor();
             await shot("combined");
           } else await modal.getByRole("radio", { name: option }).check();
           await modal.getByRole("button", { name: "Save" }).click();

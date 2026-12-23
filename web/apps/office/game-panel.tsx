@@ -44,6 +44,7 @@ import { GamePosts } from "./game-posts";
 import { GameLine } from "./game-row";
 import { noun, type OpenGame, opponentOf, started } from "./games-list";
 import { OfficePane } from "./parts/office-pane";
+import { tellsLine } from "./told";
 
 /** One game, beside the list it was opened from. */
 export function GamePanel({ id }: { id: string }) {
@@ -163,6 +164,12 @@ function Game({
   const what = noun(data.kind);
   const canRestore = !data.seasonDeleted && restorable(data);
   const live = !data.seasonDeleted && !off && data.status !== "final";
+  // Called off or played while its form was open: say why the form went.
+  useEffect(() => {
+    if (dialog !== "edit" || live) return;
+    setDialog(undefined);
+    toast("This game can't be changed any more.");
+  }, [dialog, live]);
   const mayEnter =
     !data.seasonDeleted &&
     data.mayEnterResult &&
@@ -285,9 +292,6 @@ function Game({
   const scheduled = data.posts.filter(
     (post) => post.state === "planned" && post.key !== "result",
   ).length;
-  const cardPosted = data.posts.some(
-    (post) => post.key !== "result" && post.state === "posted",
-  );
   const facing = practice ? `${team} practice` : `${team} vs ${title}`;
   const start = stamp(data.starts_at, data.timeZone);
   const confirm = { busy: write.isPending, error: write.error };
@@ -401,7 +405,7 @@ function Game({
           <Link
             className="button"
             to="/league"
-            search={{ guild: search.guild }}
+            search={{ guild: search.guild, part: "seasons" }}
           >
             Seasons
           </Link>
@@ -506,11 +510,10 @@ function Game({
           }
         >
           <p>{start}</p>
-          {(cardPosted || scheduled > 0) && (
+          {data.told && <p>{tellsLine(data.told, true)}</p>}
+          {scheduled > 0 && (
             <p>
-              {cardPosted && "Who's in is marked Cancelled. "}
-              {scheduled > 0 &&
-                `${scheduled} scheduled ${scheduled === 1 ? "post stops" : "posts stop"}.`}
+              {`${scheduled} scheduled ${scheduled === 1 ? "post stops" : "posts stop"}.`}
             </p>
           )}
         </ConfirmDialog>

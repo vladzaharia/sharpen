@@ -105,11 +105,20 @@ export function leagueWords(
   return `${[league.name, number].filter(Boolean).join(" ")} in the league`;
 }
 
+/** What a conflict is with. */
+function conflictWord({ suggestions }: PlayerRow) {
+  const held = suggestions.find((s) => s.holder)?.holder;
+  if (held) return `Linked to ${held.name}`;
+  if (suggestions.length > 1) return `${suggestions.length} possible matches`;
+  const other = suggestions[0]?.others[0];
+  return other ? `Also matches ${other.name}` : "Conflict";
+}
+
 /** The word beside a name. `quiet` asks for nothing. An ordinary row has none. */
 export function statusWord(
   row: PlayerRow,
 ): { word: string; quiet?: boolean } | null {
-  if (row.status === "conflict") return { word: "Conflict" };
+  if (row.status === "conflict") return { word: conflictWord(row) };
   if (row.suspended) return { word: "Suspended" };
   if (row.likely) return { word: "Likely suspension" };
   if (row.status === "review")
@@ -246,3 +255,29 @@ export const matchVerb = (claimed: readonly boolean[]) =>
  * batch is being sent, and typed words are asked about before the form goes. */
 export const paneStep = (standing: unknown, next: unknown, sending: boolean) =>
   sending ? "stay" : standing === "add" && next !== "add" ? "ask" : "go";
+
+/** What a join takes along. Nothing to take has no row; a single thing just moves. */
+export const movedRows = (moved: {
+  teams: number;
+  stats: number;
+  answers: number;
+  lineupSpots: number;
+  penalties: number;
+  suspensions: number;
+  phone: boolean;
+  leagueLink: boolean;
+}) =>
+  (
+    [
+      ["Teams", moved.teams],
+      ["Game records", moved.stats],
+      ["Answers", moved.answers],
+      ["Lineup spots", moved.lineupSpots],
+      ["Penalties", moved.penalties],
+      ["Suspensions", moved.suspensions],
+      ["Phone number", moved.phone && "Moves"],
+      ["League link", moved.leagueLink && "Moves"],
+    ] as const
+  ).flatMap(([name, count]) =>
+    count ? [{ key: name, name, end: String(count) }] : [],
+  );

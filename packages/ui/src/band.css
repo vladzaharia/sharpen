@@ -120,6 +120,30 @@
     > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
     grid-column: 1 / -1;
   }
+  /* The calm look's low sign is no tab: it stands beside the name, on one line with the count and
+     the actions. */
+  .ui-band--low:is([data-volume="calm"] *) > .ui-band__field {
+    display: flex;
+  }
+  .ui-band--low:is([data-volume="calm"] *) > .ui-band__field > .ui-band__sign {
+    inline-size: auto;
+    min-block-size: 0;
+  }
+  .ui-band--low:is([data-volume="calm"] *) > .ui-band__field > .ui-climb {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+  }
+  .ui-band--low:is([data-volume="calm"] *)
+    > .ui-band__field
+    > .ui-band__action {
+    margin-inline-start: auto;
+    justify-content: flex-end;
+  }
+  .ui-band--low:is([data-volume="calm"] *)
+    > .ui-band__field
+    > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
+    flex-basis: 100%;
+  }
   @media (min-width: 48em) {
     .ui-band__field {
       padding-block-start: var(--band-top, 24px);

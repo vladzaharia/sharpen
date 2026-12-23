@@ -1,4 +1,5 @@
 import {
+  Ban,
   BookOpen,
   Building2,
   CalendarDays,
@@ -53,6 +54,7 @@ type Page =
   | "/profiles"
   | "/games"
   | "/players"
+  | "/suspensions"
   | "/teams"
   | "/league"
   | "/rules"
@@ -88,6 +90,11 @@ const people = { to: "/profiles", label: "People", icon: Users } as const;
 const games = { to: "/games", label: "Games", icon: CalendarDays } as const;
 const players = { to: "/players", label: "Players", icon: Users } as const;
 const teams = { to: "/teams", label: "Team list", icon: Shield } as const;
+const suspended = {
+  to: "/suspensions",
+  label: "Suspended",
+  icon: Ban,
+} as const;
 const league = { to: "/league", label: "League sync", icon: Trophy } as const;
 /** The parts of League sync that have their own place in the office menu. */
 const leagueParts = [
@@ -159,6 +166,7 @@ export function officeNavigation(
         teams,
         ...(capabilities?.players === false ? [] : [players]),
         games,
+        suspended,
         ...(capabilities?.league ? [league, ...leagueParts] : []),
         rules,
       ],
@@ -266,7 +274,7 @@ export const hasDashboardShell = (who: {
   scheduler?: boolean;
 }) => who.operator || who.manager || !!who.scheduler;
 
-const teamPages = [games, players, teams, league, rules];
+const teamPages = [games, players, teams, suspended, league, rules];
 
 /** Managers may set up teams while the module is off. Other disabled links
  * explain why they are unavailable without fetching the page's data. */

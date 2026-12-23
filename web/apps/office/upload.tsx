@@ -27,6 +27,11 @@ type UploadDone = {
   warnings?: string[];
   moves?: string[];
   pending?: { gameId: string; from: number; to: number }[];
+  held?: string[];
+  rows?: number;
+  added?: number;
+  updated?: number;
+  skipped?: number;
 };
 
 /** A group of rows the file left to decide. Two rows may read the same, so each is counted. */
@@ -87,6 +92,8 @@ export function UploadFile({
   const preview = useRef<{ text: string; kind: string; team: string } | null>(
     null,
   );
+  // What the file would do, shown before anything is added.
+  const [look, setLook] = useState<UploadDone | null>(null);
   const [done, setDone] = useState<UploadDone | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,6 +101,7 @@ export function UploadFile({
   const submit = async (
     chosen: File | null,
     confirmMoves?: UploadDone["pending"],
+    check = false,
   ) => {
     if (sending.current) return;
     setError(null);
@@ -109,20 +117,29 @@ export function UploadFile({
     setBusy(true);
     try {
       const pending = preview.current;
+      // Once the file has been shown, what is added is the text that was shown.
+      const again = !check && (!!look || !!confirmMoves);
       if (
-        confirmMoves &&
+        again &&
         (!pending || pending.kind !== kind || pending.team !== team)
       ) {
         setError(new Error("The team changed. Upload the file again."));
         return;
       }
-      const text = confirmMoves && pending ? pending.text : await chosen.text();
+      const text = again && pending ? pending.text : await chosen.text();
       const result = await upload<UploadDone>({
         teamId: team,
         kind,
         text,
         confirmMoves,
+        ...(check && { check: true }),
       });
+      if (check) {
+        preview.current = { team, kind, text };
+        setLook(result);
+        return;
+      }
+      setLook(null);
       preview.current = result.pending?.length ? { team, kind, text } : null;
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
       // Rows that were skipped or need a decision stay on screen; a clean upload is a toast.
@@ -142,15 +159,41 @@ export function UploadFile({
       setBusy(false);
     }
   };
-  const moves = done?.moves ?? [];
+  const shown = done ?? look;
+  const moves = shown?.moves ?? [];
+  const noun = kind === "schedule" ? "game" : "player";
+  const { rows = 0, added = 0, updated = 0, skipped = 0 } = shown ?? {};
+  const already = Math.max(0, rows - added - updated - skipped);
+  // The one thing the shown file can still do, if anything.
+  const act = added
+    ? `Add ${plural(added, noun)}`
+    : updated
+      ? `Update ${plural(updated, noun)}`
+      : moves.length
+        ? `Move ${plural(moves.length, "game")}`
+        : look?.held?.length
+          ? "Add file"
+          : null;
+  const sum = look
+    ? [
+        `${plural(rows, noun)} in the file`,
+        already && `${already} already there`,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : added && skipped
+      ? [`${added} added`, updated && `${updated} updated`, `${skipped} not`]
+          .filter(Boolean)
+          .join(", ")
+      : done?.summary;
   const spinner = busy && (
-    <InFlight>{done ? "Moving games" : "Uploading"}</InFlight>
+    <InFlight>{done ? "Moving games" : look ? "Adding" : "Uploading"}</InFlight>
   );
   return (
     <Task
       links
       title={done && selected ? `${selected.name} ${kind}` : "Add from a file"}
-      fact={done ? "Upload" : undefined}
+      fact={done ? "Upload" : look ? selected?.name : undefined}
       onClose={onClose}
       busy={busy}
       unsaved={!done && !!file}
@@ -180,6 +223,32 @@ export function UploadFile({
               </Button>
             )}
           </div>
+        ) : look ? (
+          <div className="office-upload__foot">
+            <Button
+              wide
+              disabled={busy}
+              onClick={() => {
+                setError(null);
+                setFile(null);
+                setLook(null);
+              }}
+            >
+              Back
+            </Button>
+            {act && (
+              <Button
+                variant="primary"
+                wide
+                disabled={busy}
+                onClick={() =>
+                  void submit(file, added || updated ? undefined : look.pending)
+                }
+              >
+                {act}
+              </Button>
+            )}
+          </div>
         ) : (
           <Button
             type="submit"
@@ -194,16 +263,16 @@ export function UploadFile({
       }
     >
       <Styles href={css} />
-      {done ? (
+      {shown ? (
         <div className="office-upload">
-          {done.summary && (
+          {sum && (
             <p className="office-upload__sum" role="status">
-              {done.summary}
+              {sum}
             </p>
           )}
           <Rows name="To move" lines={moves} />
-          {moves.length > 0 && <p>Everyone who answered is told</p>}
-          <Rows name="Not added" lines={done.warnings ?? []} />
+          {moves.length > 0 && <p>Players who are in or maybe are told</p>}
+          <Rows name="Not added" lines={shown.warnings ?? []} />
           {error && <Notice tone="error">{error.message}</Notice>}
           {spinner}
         </div>
@@ -213,7 +282,7 @@ export function UploadFile({
           className="office-upload"
           onSubmit={(event) => {
             event.preventDefault();
-            void submit(file);
+            void submit(file, undefined, true);
           }}
         >
           <div className="office-upload__pick">

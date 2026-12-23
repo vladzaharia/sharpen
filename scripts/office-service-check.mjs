@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertLayerFits, fixtureMedia } from "./browser-media.mjs";
+import { officeRead } from "./office-home-fixture.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const north = "100000000000000002";
@@ -45,7 +46,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
   let refusal;
   let unavailable = false;
   await page.route(`${origin}/api/**`, async (route) => {
-    const { pathname } = new URL(route.request().url());
+    const { pathname, searchParams } = new URL(route.request().url());
     const json = (value) => route.fulfill({ json: value });
     if (pathname === "/api/profile")
       return staffProfile(route, fixture.enabledModules);
@@ -65,6 +66,9 @@ export async function checkOfficeService(browser, origin, fixture, output) {
       return unavailable
         ? route.fulfill({ status: 400, json: { error: "Report unavailable." } })
         : json(dashboard);
+    // Reports reads the server's totals.
+    if (pathname === "/api/settings" && searchParams.get("home") === "1")
+      return json(officeRead(searchParams, dashboard));
     if (pathname === "/api/action") {
       const body = route.request().postDataJSON();
       writes.push(body);

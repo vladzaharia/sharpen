@@ -213,7 +213,11 @@ export async function checkPlayerDecisions({
       const waiting = rows_.filter({ has: button(page, name) });
       await waiting.first().waitFor();
       for (const row of await waiting.all())
-        await row.getByText(/^(Suggested link|Claimed|Conflict)$/).waitFor();
+        await row
+          .getByText(
+            /^(Suggested link|Claimed|Linked to .+|Also matches .+|\d+ possible matches)$/,
+          )
+          .waitFor();
     }
     const selected = (name) =>
       page

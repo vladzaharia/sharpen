@@ -6,7 +6,9 @@ import { assignments } from "./core/sections";
 import { Profiles } from "./profiles";
 import type { Settings } from "./settings";
 import { followedRinks, packOf } from "./stick-puck/packs";
+import { arenaWeekOf } from "./stick-puck/posts";
 import { spSettings } from "./stick-puck/settings";
+import { club, kindName, timesOf } from "./stick-puck/times";
 import { leagueFeatures } from "./team/league/offer";
 import { heldCount } from "./team/league/page";
 
@@ -67,6 +69,33 @@ function serverSummary(
   };
 }
 
+/** The coming ice times someone of the club has saved. */
+function savedIce(core: Core, now: number) {
+  const { sql } = core.storage;
+  const pack = packOf(spSettings(sql).area);
+  if (!pack) return [];
+  return sql
+    .exec<{ week_start: string; rink_id: string }>(
+      "SELECT DISTINCT week_start, rink_id FROM sp_going WHERE pack_id = ? AND week_start >= ?",
+      pack.id,
+      new Date(now - 7 * 86_400_000).toISOString().slice(0, 10),
+    )
+    .toArray()
+    .flatMap(({ week_start, rink_id }) =>
+      (["stick-puck", "drop-in"] as const).flatMap((kind) => {
+        const week = arenaWeekOf(core, pack.id, week_start, rink_id, now, kind);
+        return (week ? timesOf(week) : [])
+          .filter((time) => !time.started && club(time).length)
+          .map((time) => ({
+            id: time.key,
+            at: time.session.startsAt,
+            name: kindName(kind),
+          }));
+      }),
+    )
+    .sort((a, b) => a.at - b.at);
+}
+
 /** Match Reports: count work by event and people by member with completed
  * work. Neither a reservation nor a ring adjustment is a completion. */
 /** Sharpening work that is waiting on somebody. */
@@ -117,8 +146,17 @@ export function officeSummary(
   const { settings, allowed } = scope;
   if (!allowed.home) return null;
   const { sql } = core.storage;
+  let openIce: ReturnType<typeof savedIce> = [];
+  if (allowed.server && scope.available.enabledModules.includes("stick-puck")) {
+    try {
+      openIce = savedIce(core, Date.now());
+    } catch {
+      // A damaged Ice times module leaves the week without its lane.
+    }
+  }
   return {
     timeZone: settings.timeZone,
+    ...(openIce.length && { openIce }),
     ...(allowed.server && { server: serverSummary(core, scope) }),
     ...(allowed.people && { registered: new Profiles(sql).registeredCount() }),
     ...(allowed.sharpening && {

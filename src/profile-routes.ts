@@ -231,6 +231,7 @@ export async function profileRoute(
     "/api/team/game",
     "/api/team/team",
     "/api/team/discipline",
+    "/api/team/suspensions",
     "/api/team/league",
     "/api/team/league-source",
     "/api/team/league-link",
@@ -350,6 +351,11 @@ export async function profileRoute(
           guildId,
         });
       }
+      if (url.pathname === "/api/team/suspensions") {
+        const suspended = await workshop.teamSuspensions(auth.actor);
+        if (!suspended) return jsonError("Only a manager can see this.", 403);
+        return Response.json({ suspended, guildId });
+      }
       if (url.pathname === "/api/team/discipline") {
         const view = await workshop.teamDiscipline(auth.actor, team ?? "");
         if (!view) return jsonError("Team not found.", 404);
@@ -450,6 +456,7 @@ export async function profileRoute(
               ? {
                   page: Number(url.searchParams.get("page")),
                   q: url.searchParams.get("q") ?? "",
+                  goalie: url.searchParams.get("goalie") === "none",
                 }
               : undefined,
         })),

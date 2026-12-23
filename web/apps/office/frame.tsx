@@ -64,6 +64,7 @@ import { AppFrame, OldPage } from "../frame";
 import styles from "./frame.css?url";
 import { jobCount } from "./jobs";
 import { officeHere, officePlaces } from "./places";
+import { useSuspended } from "./suspended-data";
 import { useOfficeJobs } from "./use-jobs";
 
 const NO_CRESTS = new Map<string, never>();
@@ -217,6 +218,10 @@ export function OfficeFrame({
     ...syncHistoryQuery(scope),
     enabled: managesTeams && seen,
   });
+  const suspended = useSuspended(
+    guild,
+    managesTeams && seen && moduleOn(scope, "team"),
+  ).data?.length;
   const { jobs, counting } = useOfficeJobs(seen);
   const toFix = counting ? 0 : jobCount(jobs);
   const toDecide = home.data?.server?.teams?.held;
@@ -227,8 +232,10 @@ export function OfficeFrame({
     : 0;
   const facts = useMemo(
     () =>
-      overview.isSuccess ? { ...overview.data, toDecide, failed } : undefined,
-    [overview.isSuccess, overview.data, toDecide, failed],
+      overview.isSuccess
+        ? { ...overview.data, suspended, toDecide, failed }
+        : undefined,
+    [overview.isSuccess, overview.data, suspended, toDecide, failed],
   );
 
   // Discord's own parameters stay with every link inside its window.

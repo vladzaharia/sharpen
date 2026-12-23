@@ -79,6 +79,7 @@ const result = (outcome: Awaited<ReturnType<typeof upload>>) => {
     updated: number;
     already: number;
     skipped: number;
+    rows: number;
     moves: string[];
     pending: { gameId: string; from: number; to: number }[];
     warnings: string[];
@@ -945,5 +946,45 @@ describe("zone, links and people", () => {
     expect(
       await rows("SELECT number FROM people WHERE name = 'Bo Fern'"),
     ).toEqual([{ number: "21" }]);
+  });
+});
+
+describe("looking at a file before adding it", () => {
+  const text = `${SCHEDULE}2030-01-09,7:00 PM,North Rink,Wolves,yes\n2030-03-10,2:30 AM,North Rink,Owls,yes\n`;
+  const look = async () =>
+    result(
+      await workshop().teamUpload(admin, {
+        ...file("schedule", text),
+        check: true,
+      }),
+    );
+
+  it("says what the file holds and why a row is bad, and keeps nothing", async () => {
+    const out = await look();
+    expect(out).toMatchObject({ rows: 2, added: 1, updated: 0, skipped: 1 });
+    expect(out.warnings).toHaveLength(1);
+    expect(await rows("SELECT id FROM games")).toEqual([]);
+    expect(await rows("SELECT * FROM mutations")).toEqual([]);
+  });
+
+  it("counts a file already added as already there", async () => {
+    await upload("schedule", text);
+    expect(await look()).toMatchObject({ rows: 2, added: 0, already: 1 });
+    expect(await rows("SELECT id FROM games")).toHaveLength(1);
+  });
+
+  it("shows a file with only bad rows as rows, each with why, and nothing to add", async () => {
+    const out = result(
+      await workshop().teamUpload(admin, {
+        ...file(
+          "schedule",
+          `${SCHEDULE}2030-03-10,2:30 AM,North Rink,Wolves,yes\nsoon,7:00 PM,North Rink,Owls,yes\n`,
+        ),
+        check: true,
+      }),
+    );
+    expect(out).toMatchObject({ rows: 2, added: 0, updated: 0, skipped: 2 });
+    expect(out.warnings).toHaveLength(2);
+    expect(out.moves ?? []).toEqual([]);
   });
 });

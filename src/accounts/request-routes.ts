@@ -9,6 +9,12 @@ import { internalPath, publicUrl } from "../hosts";
 import { deleteAccount, deletionRequests } from "./deletion";
 import { reportAbuse, userReports } from "./reports";
 
+/** The reads behind the two inbox pages. */
+const READS = new Map<string, string>([
+  ["/api/platform/reports", USER_REPORTS],
+  ["/api/platform/deletions", DELETION_REQUESTS],
+]);
+
 /** Installed apps accept these forms on Auth. Only platform operators can open the inboxes. */
 export async function accountRequestRoute(
   request: Request,
@@ -17,7 +23,8 @@ export async function accountRequestRoute(
 ) {
   if (request.method !== "GET" && request.method !== "POST") return null;
   const path = internalPath(url);
-  const route = path === "/signin" ? path + url.search : path;
+  const read = request.method === "GET" ? READS.get(path) : undefined;
+  const route = read ?? (path === "/signin" ? path + url.search : path);
   if (
     route !== DELETE_ACCOUNT &&
     route !== REPORT_ABUSE &&
@@ -33,8 +40,8 @@ export async function accountRequestRoute(
     case REPORT_ABUSE:
       return reportAbuse(request, env, url.origin);
     case DELETION_REQUESTS:
-      return deletionRequests(request, env, url);
+      return deletionRequests(request, env, url, !!read);
     case USER_REPORTS:
-      return userReports(request, env, url);
+      return userReports(request, env, url, !!read);
   }
 }

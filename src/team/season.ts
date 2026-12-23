@@ -544,6 +544,42 @@ const status = (row: SeasonRow) =>
       : ("not-started" as const);
 
 /** The Season page (design 11.8): its teams against the previous season, its schedule per team, and what Start season sends. */
+type ClashGame = {
+  id: string;
+  team_id: string;
+  kind: string;
+  opponent: string;
+  starts_at: number;
+  ends_at: number;
+};
+
+/** Each hand-added game still to be played that runs into a game of this season, with those games. */
+function seasonClashes(
+  sql: Sql,
+  season: { provider: string; league_ref: string; season_ref: string },
+) {
+  const columns = "id, team_id, kind, opponent, starts_at, ends_at";
+  return sql
+    .exec<ClashGame>(
+      `SELECT ${columns} FROM games WHERE source = 'manual' AND status IN ('scheduled','postponed') ORDER BY starts_at, id`,
+    )
+    .toArray()
+    .flatMap((own) => {
+      const league = sql
+        .exec<ClashGame>(
+          `SELECT ${columns} FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND starts_at < ? AND ? < ends_at ORDER BY starts_at, id`,
+          own.team_id,
+          season.provider,
+          season.league_ref,
+          season.season_ref,
+          own.ends_at,
+          own.starts_at,
+        )
+        .toArray();
+      return league.length ? [{ teamId: own.team_id, own, league }] : [];
+    });
+}
+
 export function seasonView(
   sql: Sql,
   ref: string,
@@ -593,6 +629,7 @@ export function seasonView(
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  const clashes = seasonClashes(sql, row);
   const schedule = sql
     .exec<{
       team_id: string;
@@ -600,17 +637,11 @@ export function seasonView(
       games: number;
       first: number;
       last: number;
-      overlaps: number;
     }>(
-      `SELECT g.team_id, t.name, COUNT(*) AS games, MIN(g.starts_at) AS first, MAX(g.starts_at) AS last,
-         (SELECT COUNT(*) FROM games m WHERE m.team_id = g.team_id AND m.source = 'manual' AND m.status IN ('scheduled','postponed')
-            AND EXISTS (SELECT 1 FROM games o WHERE o.team_id = m.team_id AND o.provider = ? AND o.league_ref = ? AND o.season_ref = ? AND o.starts_at < m.ends_at AND m.starts_at < o.ends_at)) AS overlaps
+      `SELECT g.team_id, t.name, COUNT(*) AS games, MIN(g.starts_at) AS first, MAX(g.starts_at) AS last
        FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND t.archived_at IS NULL
        GROUP BY g.team_id ORDER BY t.name COLLATE NOCASE`,
-      row.provider,
-      row.league_ref,
-      row.season_ref,
       row.provider,
       row.league_ref,
       row.season_ref,
@@ -622,7 +653,7 @@ export function seasonView(
       games: team.games,
       first: team.first,
       last: team.last,
-      overlaps: team.overlaps,
+      overlaps: clashes.filter((pair) => pair.teamId === team.team_id).length,
     }));
   const left =
     previous &&
@@ -671,6 +702,7 @@ export function seasonView(
     autoRollover: startedByHand(sql, row) ? auto : null,
     teams,
     schedule,
+    clashes,
     start: {
       ...startCounts(sql, row, now, channelOf),
       previousLeft:

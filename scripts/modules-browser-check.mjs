@@ -440,7 +440,9 @@ try {
             .first()
             .waitFor();
           // The week lists the open sessions, so it reads the sharpening work.
-          await page.getByRole("list", { name: "Totals" }).waitFor();
+          await page
+            .getByRole("heading", { name: "This week", exact: true })
+            .waitFor();
           assert.equal(reads.includes("/api/dashboard"), true);
           await page.goto(`${origin}/events/${session.id}?guild=${guild}`);
           const sessionTime = page.locator(".sport-session");
@@ -486,9 +488,7 @@ try {
     const noPrivateWork = async (page) => {
       assert.equal(
         await page
-          .locator(
-            '.session-list,.session-row,ul[aria-label="Totals"] a[href*="view=reports"]',
-          )
+          .locator('.session-list,.session-row,main a[href*="view=reports"]')
           .count(),
         0,
       );
@@ -536,7 +536,9 @@ try {
             await page
               .getByRole("heading", { name: "To fix", exact: true })
               .waitFor();
-            await page.getByRole("list", { name: "Settings" }).waitFor();
+            await page
+              .getByRole("heading", { name: "This week", exact: true })
+              .waitFor();
             await page.getByText("2 league changes", { exact: true }).waitFor();
             // The list of places names the teams; the page itself reads none.
             assert.deepEqual(
@@ -544,7 +546,11 @@ try {
                 .filter((path) => path.startsWith("/api/team/"))
                 .filter((path) => path !== "/api/team/overview")
                 .sort(),
-              ["/api/team/league", "/api/team/overview-games"],
+              [
+                "/api/team/league",
+                "/api/team/overview-games",
+                "/api/team/players",
+              ],
             );
             assert.deepEqual(await tabs.allTextContents(), before);
             assert.equal(reads.includes("/api/dashboard"), false);
@@ -836,7 +842,9 @@ try {
         ["team", "stick-puck"],
         async ({ page, reads }) => {
           await page.goto(`${origin}/dashboard?guild=${guild}`);
-          await page.getByRole("list", { name: "Settings" }).waitFor();
+          await page
+            .getByRole("heading", { name: "This week", exact: true })
+            .waitFor();
           // The list of places names the teams; the page itself reads none.
           // The week then reads the coming games and the held changes.
           await page.getByText("2 league changes", { exact: true }).waitFor();
@@ -845,11 +853,17 @@ try {
               .filter((path) => path.startsWith("/api/team/"))
               .filter((path) => path !== "/api/team/overview")
               .sort(),
-            ["/api/team/league", "/api/team/overview-games"],
+            [
+              "/api/team/league",
+              "/api/team/overview-games",
+              "/api/team/players",
+            ],
           );
           await (await officeLink(page, "Settings")).click();
           await page
-            .getByRole("switch", { name: "Sharpening", checked: false })
+            .getByRole("region", { name: "Sharpening", exact: true })
+            .locator(".office-settings__locked")
+            .getByText("Off", { exact: true })
             .waitFor();
           await (await officeLink(page, "This week")).click();
           await page
@@ -946,7 +960,7 @@ try {
       await (await officeLink(page, "Settings")).click();
       await page.waitForURL((url) => url.pathname === "/settings");
       await page
-        .getByRole("switch", { name: "Sharpening", checked: true })
+        .locator('.office-settings__group[data-module="sharpening"] h2')
         .waitFor();
       assert.deepEqual(
         await page
@@ -954,12 +968,13 @@ try {
           .allTextContents(),
         ["Teams", "Sharpening", "Ice Times"],
       );
-      for (const button of await page.getByRole("switch").all())
-        assert.equal(
-          await button.isDisabled(),
-          true,
-          `${size}: manager can switch`,
-        );
+      // Only an administrator switches a module; a manager reads its state.
+      assert.equal(await page.getByRole("switch").count(), 0);
+      assert.deepEqual(
+        await page.locator(".office-settings__locked").allTextContents(),
+        ["On", "On", "On"],
+        `${size}: manager reads each module's state`,
+      );
       await shot("settings");
     });
 
@@ -1179,22 +1194,28 @@ try {
           // The overview remains available without sharpening.
           await page.goto(`${origin}/dashboard?guild=${guild}`);
           await openHome("/dashboard");
-          const names = (list) =>
-            page
-              .getByRole("list", { name: list })
-              .locator(".list-row__name")
-              .allTextContents();
-          await page.getByRole("list", { name: "Totals" }).waitFor();
-          const totals = await names("Totals");
-          assert.ok(totals.includes("Teams"), `${size} ${role}: ${totals}`);
-          for (const name of ["Sharpenings", "Players sharpened for"])
-            assert.ok(!totals.includes(name), `${size} ${role}: ${totals}`);
-          const settings = await names("Settings");
+          await page
+            .getByRole("heading", { name: "This week", exact: true })
+            .waitFor();
+          await noPrivateWork(page);
+          // Settings stand on their own page, without the ones Sharpening owns.
+          await page.goto(`${origin}/settings?guild=${guild}`);
+          const rows = page
+            .getByRole("main")
+            .locator(".office-settings__what strong");
+          await rows.first().waitFor();
+          const settings = await rows.allTextContents();
           assert.ok(!settings.includes("Booking"), `${size} ${role}`);
           assert.equal(
-            settings.includes("Ice Times"),
+            settings.includes("Area and rinks"),
             !!roles[role].administrator,
-            `${size} ${role}: Ice times`,
+            `${size} ${role}: Area and rinks`,
+          );
+          await page.goto(`${origin}/dashboard?guild=${guild}`);
+          await openHome("/dashboard");
+          assert.ok(
+            (await menuLinks()).includes("Teams"),
+            `${size} ${role}: Teams`,
           );
           await noPrivateWork(page);
           await shot("off");
@@ -1235,13 +1256,11 @@ try {
           );
         }
         await page.goto(`${origin}/dashboard?guild=${guild}`);
-        await page
-          .getByRole("list", { name: "Settings" })
-          .getByRole("listitem")
-          .filter({
-            has: page.getByRole("link", { name: "What’s on", exact: true }),
-          })
-          .getByText("0 on", { exact: true })
+        // With every module off, a manager's home says so, with the way to Settings.
+        const empty = page.getByRole("main");
+        await empty.getByText("Nothing is on", { exact: true }).waitFor();
+        await empty
+          .getByRole("link", { name: "Settings", exact: true })
           .waitFor();
         assert.equal(
           await page.getByRole("link", { name: "Choose what’s on" }).count(),
@@ -1287,13 +1306,16 @@ try {
           .getByRole("main")
           .getByRole("link", { name: "Settings", exact: true })
           .click();
-        const enable = page.getByRole("switch", {
-          checked: false,
-          name: "Sharpening",
-          exact: true,
-        });
-        await enable.waitFor();
-        assert.ok(await enable.isDisabled());
+        // A manager reads each module's state and cannot change it.
+        await page
+          .getByRole("region", { name: "Sharpening", exact: true })
+          .locator(".office-settings__locked")
+          .getByText("Off", { exact: true })
+          .waitFor();
+        assert.equal(
+          await page.getByRole("main").getByRole("switch").count(),
+          0,
+        );
         assert.equal(reads.includes("/api/dashboard"), false);
       },
       longClub,

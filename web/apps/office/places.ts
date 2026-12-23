@@ -41,6 +41,7 @@ const faces: Record<string, Face> = {
     sign: "icon:user-round",
     words: "members profiles",
   },
+  "/suspensions": { group: "team", sign: "icon:ban" },
   "/teams": { group: "team", sign: "icon:shield", name: "Teams" },
   "roles/": { group: "team", sign: "icon:key-round", words: "permissions" },
   "/sessions": {
@@ -102,6 +103,7 @@ export type OfficeFacts = {
   toDecide?: number;
   /** League syncs that failed. */
   failed?: number;
+  suspended?: number;
 };
 
 /** Every place of the office that this person may open. */
@@ -133,6 +135,8 @@ export function officePlaces(
         toFix && {
           fact: { text: `${toFix} to fix`, tone: "warn" as const },
         }),
+      ...(key === "/suspensions" &&
+        !!facts?.suspended && { fact: { text: `${facts.suspended}` } }),
       ...(key === "/teams" &&
         facts?.teams.length && { fact: { text: `${facts.teams.length}` } }),
       ...(key === "/league?review" &&

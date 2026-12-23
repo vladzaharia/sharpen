@@ -226,6 +226,7 @@ export const season = {
     last: 1803619800,
     overlaps: 0,
   })),
+  clashes: [],
   start: { games: 26, teams: 2, posts: 26, channels: 2, previousLeft: null },
   rules: {
     options: [{ id: "rs1", name: "League rules 2026–27" }],
@@ -1221,22 +1222,11 @@ const overview = {
         ? { in: 0, maybe: 0, out: 0, noReply: 13 }
         : { in: 12, maybe: 0, out: 0, noReply: 1 },
       lineup: i ? null : "published",
-      noGoalie: Boolean(i),
+      seats: i
+        ? { skaters: 0, goalies: [] }
+        : { skaters: 11, goalies: ["Hal 46"] },
       postFailed: false,
     })),
-  last: [
-    ["g-last", -1, "Lakers", 1, 3, "REG"],
-    ["g-old", -4, "Northshore", 4, 3, "OT"],
-    ["g-started", -6, "Fog Hawks", null, null, null],
-  ].map(([id, offset, opponent, goalsFor, goalsAgainst, decidedIn]) => ({
-    id,
-    teamId: team.id,
-    startsAt: gameDay(offset, "21:30").starts,
-    opponent,
-    goalsFor,
-    goalsAgainst,
-    decidedIn,
-  })),
 };
 
 /** Keep the page's grants, app list and API reads together. An unexpected read fails the capture. */

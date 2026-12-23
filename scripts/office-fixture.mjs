@@ -199,6 +199,7 @@ export const leagueStates = {
         yours: "2026-12-12 21:00",
         leagueAt: Date.parse("2026-12-13T01:30:00Z") / 1000,
         startsAt: Date.parse("2026-12-13T02:00:00Z") / 1000,
+        tells: { players: 3, channel: true },
       }),
       heldRow("r1-legacy", "edited", {
         field: "time",
@@ -211,6 +212,8 @@ export const leagueStates = {
         field: "status",
         league: "postponed",
         yours: "scheduled",
+        // Nobody has answered and no channel is set.
+        tells: { players: 0, channel: false },
       }),
       heldRow("r2", "result", {
         league: { for: 3, against: 2, decidedIn: null, result: "W" },
@@ -310,6 +313,21 @@ export const seasonBase = {
       overlaps: 0,
     },
   ],
+  clashes: [1898204400, 1898809200].map((starts_at, index) => {
+    const game = (id, kind, opponent) => ({
+      id,
+      team_id: "t-blue",
+      kind,
+      opponent,
+      starts_at,
+      ends_at: starts_at + 4500,
+    });
+    return {
+      teamId: "t-blue",
+      own: game(`hand-${index}`, "practice", ""),
+      league: [game(`league-${index}`, "game", "Narwhals")],
+    };
+  }),
   start: {
     games: 26,
     teams: 2,
@@ -519,6 +537,8 @@ export const disciplineFixture = {
       minimum: 1,
       openEnded: false,
       leagueDecides: false,
+      games: 1,
+      wouldMiss: ["g2"],
       penalties: [
         {
           period: "2",
@@ -532,6 +552,7 @@ export const disciplineFixture = {
       ],
     },
   ],
+  dismissed: [],
   games: {
     g1: {
       opponent: "Fog Hawks",
@@ -801,6 +822,11 @@ export const gameDetail = (id) => {
     ...row,
     now: Math.floor(Date.now() / 1000),
     roster,
+    told: {
+      players: roster.filter((p) => p.answer === "in" || p.answer === "maybe")
+        .length,
+      channel: id !== "g-channel",
+    },
     counts: countsOf(roster, { lineup: published ? "published" : null }),
     lineup: published ? lineupFixture : null,
     colours: { team: "#C3E8DE", opponent: null },
@@ -958,7 +984,7 @@ export async function officeReads(page) {
       teams: teams.map(({ id, name }) => ({ id, name })),
       likelySuspensions: 0,
     }),
-    "/api/team/overview-games": () => ({ teams: [], games: [], last: [] }),
+    "/api/team/overview-games": () => ({ teams: [], games: [] }),
     "/api/team/league": () => leagueStates.healthy,
     "/api/team/season": () => ({ ...seasonStates.open, guildId }),
     "/api/team/players": () => ({
@@ -966,6 +992,18 @@ export async function officeReads(page) {
       ...times,
       league: { roster: true },
       matchReview: { matches: reviewMatches, revision: "r1" },
+    }),
+    "/api/team/suspensions": () => ({
+      suspended: [
+        {
+          personId: "pa",
+          name: "Jane Doe",
+          teamId: "red",
+          team: "Red",
+          openEnded: false,
+          remaining: 2,
+        },
+      ],
     }),
     "/api/team/discipline": () => ({
       ...disciplineFixture,

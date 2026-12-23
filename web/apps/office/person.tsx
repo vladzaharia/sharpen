@@ -62,6 +62,7 @@ import {
   profileRows,
   usePersonProfile,
 } from "./parts/person-profile";
+import { letterOf, rankWrite, showsUseRoles } from "./person-rank";
 import { playerFacts } from "./player-facts";
 import {
   chipText,
@@ -513,7 +514,7 @@ export function PersonPane({
             { value: "captain", label: "C" },
           ]}
           onValueChange={(next) =>
-            run({ action: "rank-set", personId, rank: next })
+            run(rankWrite(team.id, personId as string, next))
           }
         />
       ) : lettered ? (
@@ -535,16 +536,14 @@ export function PersonPane({
           name: label,
           end,
         });
-      if (editable && member.override && !member.inactive)
+      if (editable && showsUseRoles(member) && !member.inactive)
         out.push({
           key: `roles:${team.id}`,
           name: "Use roles",
-          under: [
-            `Discord roles say ${RANK_NAME[(member.fromRoles ?? "player") as Rank]}`,
-          ],
+          under: [`Discord roles say ${RANK_NAME[member.fromRoles as Rank]}`],
           onPress: busy
             ? undefined
-            : () => run({ action: "rank-clear", personId }),
+            : () => run(rankWrite(team.id, personId as string)),
         });
       return out;
     },
@@ -897,7 +896,7 @@ export function PersonPane({
           confirm="Clear rank"
           cancel="Keep it"
           onConfirm={() =>
-            run({ action: "rank-clear", personId }, () =>
+            run(rankWrite(clearing.team, personId as string), () =>
               setClearing(undefined),
             )
           }
@@ -907,15 +906,6 @@ export function PersonPane({
       )}
     </>
   );
-}
-
-function letterOf(
-  ranks: ReturnType<typeof useRanks>["teams"],
-): "C" | "A" | undefined {
-  const held = ranks.find(
-    ({ member }) => !member.inactive && member.rank !== "player",
-  )?.member.rank;
-  return held === "captain" ? "C" : held === "alternate" ? "A" : undefined;
 }
 
 function SkatesPart({

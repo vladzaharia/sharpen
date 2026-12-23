@@ -44,6 +44,12 @@ describe("a held change in words", () => {
     });
   });
 
+  it("never offers to keep or use a value there is none of", () => {
+    const row = words({ yours: undefined, league: "7" });
+    expect(row.apply).toBe("Use 7");
+    expect(row.keep).not.toContain("None");
+  });
+
   it("names the choice when a value is too long for a button", () => {
     const row = words({
       field: "rink",

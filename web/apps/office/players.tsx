@@ -34,6 +34,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { AddPlayer } from "./add-player";
 import { ImportPositions } from "./import";
 import { JoinPane } from "./join";
+import { useSwap } from "./parts/office-pane";
 import {
   NameCell,
   orNone,
@@ -315,10 +316,15 @@ function Players({
     setPicked(new Set(rows.map(selectionKey)));
     setPane(rows.length ? { kind: pane.kind, rows } : undefined);
   };
-  const open = (row: PlayerRow) =>
-    show(undefined, () =>
-      detail.open(playerRef(row), { q: text || undefined }),
-    );
+  const { swap, Held } = useSwap();
+  const open = (row: PlayerRow) => {
+    const next = () =>
+      show(undefined, () =>
+        detail.open(playerRef(row), { q: text || undefined }),
+      );
+    if (playerRef(row) === detail.value) next();
+    else swap(next);
+  };
   const openRow =
     !filtering && detail.value
       ? data.players.find((row) => playerRef(row) === detail.value)
@@ -577,21 +583,23 @@ function Players({
         />
       )}
       {openRow && !joinRow && (
-        <PersonPane
-          key={selectionKey(openRow)}
-          row={openRow}
-          data={data}
-          error={write.error}
-          reset={write.reset}
-          teams={teams}
-          busy={write.isPending}
-          run={run}
-          onJoin={() => {
-            write.reset();
-            setJoining(openRow.key);
-          }}
-          onClose={detail.close}
-        />
+        <Held>
+          <PersonPane
+            key={selectionKey(openRow)}
+            row={openRow}
+            data={data}
+            error={write.error}
+            reset={write.reset}
+            teams={teams}
+            busy={write.isPending}
+            run={run}
+            onJoin={() => {
+              write.reset();
+              setJoining(openRow.key);
+            }}
+            onClose={detail.close}
+          />
+        </Held>
       )}
     </Frame>
   );

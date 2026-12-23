@@ -7,10 +7,11 @@ import {
 } from "@tanstack/react-router";
 import { Download, Plus, Upload } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
-import { Breakdown } from "../packages/ui/src";
+import { Breakdown, Group } from "../packages/ui/src";
 import { CYCLES_LEFT, counted, HOLLOW_CHANGE_PASSES } from "../src/copy";
 import { gameDateTime } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
+import { officeAccess } from "../src/core/office";
 import { hollowLabel } from "../src/hollows";
 import {
   matchesSessionEdit,
@@ -32,9 +33,14 @@ import { EditSession } from "./apps/sharpening/session-editor";
 import { SessionList } from "./apps/sharpening/session-list";
 import type { Session, SessionChange } from "./apps/sharpening/session-status";
 import { remaining } from "./apps/sharpening/stock";
-import { ApiError, type Dashboard, dashboardQuery } from "./client";
+import {
+  ApiError,
+  type Dashboard,
+  dashboardQuery,
+  officeHomeQuery,
+} from "./client";
 import { download, QueryContent, QueryFailure } from "./dashboard";
-import { FilterBar } from "./list";
+import { FilterBar, ListRow, RowList } from "./list";
 import { sessionStamp, useSessionClock } from "./session-clock";
 import {
   HollowConfirmation,
@@ -268,6 +274,7 @@ function SharpeningReports({ data }: { data: Dashboard }) {
           }))}
         />
       )}
+      <Totals />
     </div>
   );
   return (
@@ -275,6 +282,39 @@ function SharpeningReports({ data }: { data: Dashboard }) {
       <PageHeading title="Reports">{downloadButton}</PageHeading>
       {content}
     </>
+  );
+}
+
+/** Who the server holds, beside what was sharpened. */
+function Totals() {
+  const scope = useWorkspace();
+  const access = officeAccess(scope);
+  const search = useSearch({ strict: false });
+  const link = scopedSearch(search, scope.guild);
+  const home = useQuery(officeHomeQuery(scope));
+  const registered = access.people ? home.data?.registered : undefined;
+  const teams =
+    access.server && access.teams ? home.data?.server?.teams?.count : undefined;
+  if (registered == null && !teams) return null;
+  return (
+    <Group name="Totals">
+      <RowList label="Totals" cells={{ fact: true, last: true }}>
+        {registered != null && (
+          <ListRow
+            name="Players registered"
+            fact={registered}
+            open={<Link to="/profiles" search={{ ...link, registered: "1" }} />}
+          />
+        )}
+        {!!teams && (
+          <ListRow
+            name="Teams"
+            fact={teams}
+            open={<Link to="/teams" search={link} />}
+          />
+        )}
+      </RowList>
+    </Group>
   );
 }
 

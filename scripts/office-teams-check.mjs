@@ -121,7 +121,7 @@ export async function checkTeamEditors({
     await page.route(path, handlers[index]);
   const previous = page.viewportSize();
   const address = `${origin}/teams?guild=${guildId}`;
-  const list = page.getByRole("list", { name: "Teams", exact: true });
+  const list = page.getByRole("table", { name: "Teams", exact: true });
   const button = (root, name) =>
     root.getByRole("button", { name, exact: true });
   const dialog = (name) => page.getByRole("dialog", { name, exact: true });
@@ -131,7 +131,8 @@ export async function checkTeamEditors({
   };
   const role = dialog("Ice Owls roles"),
     channel = dialog("Ice Owls channel");
-  const edit = dialog("Edit team"),
+  // The pane is titled by the team's saved name, which the stale read changes.
+  const edit = page.getByRole("dialog", { name: /^Edit (Ice|Harbor) Owls$/ }),
     add = dialog("Add team");
   const close = async (layer) => {
     await page.keyboard.press("Escape");
@@ -152,26 +153,26 @@ export async function checkTeamEditors({
     await page.goto(`${address}&action=add-team`);
     await add.waitFor();
     await assertStyleOrder(page, "office-roster");
-    const choose = add.getByRole("combobox", { name: "Name", exact: true });
-    assert.ok(await button(add, "Save team").isDisabled());
+    const choose = add.getByRole("combobox", { name: "Team", exact: true });
+    assert.ok(await button(add, "Add team").isDisabled());
     await choose.click();
     await page
       .getByRole("option", { name: "Ice Owls · North · Winter" })
       .click();
-    assert.ok(await button(add, "Save team").isEnabled());
+    assert.ok(await button(add, "Add team").isEnabled());
     await close(add);
     await page.waitForURL((url) => !url.searchParams.has("action"));
     assert.equal(writes.length, 0);
     await button(page, "Add team").click();
     await choose.click();
     await page.getByRole("option", { name: "Other team" }).click();
-    const name = add.getByRole("textbox", { name: "Team name" });
+    const name = add.getByRole("textbox", { name: "Name", exact: true });
     await name.fill("SønderjyskE");
     const url = add.getByRole("textbox", {
       name: "Community league team link",
     });
     await url.fill("invalid");
-    await button(add, "Save team").click();
+    await button(add, "Add team").click();
     assert.equal(writes.length, 0);
     await url.fill("https://league.example/team/32");
     await screenshot("team-manual");
@@ -183,13 +184,13 @@ export async function checkTeamEditors({
     );
     const field = (name) => add.getByRole("textbox", { name, exact: true });
     await field("Home primary").fill("#xyz");
-    await button(add, "Save team").click();
+    await button(add, "Add team").click();
     assert.equal(writes.length, 0);
     const jerseys = {
       home: { primary: "#102c58", secondary: "#ff941a" },
       away: { primary: "#fff8e9", secondary: "#1281de" },
     };
-    const previews = add.locator(".jersey-icons img");
+    const previews = add.locator(".office-team-form__jerseys-themes img");
     const before = await previews.first().getAttribute("src");
     for (const [side, pair] of Object.entries(jerseys)) {
       for (const [role, hex] of Object.entries(pair)) {
@@ -210,7 +211,7 @@ export async function checkTeamEditors({
     await add.getByRole("radio", { name: "Random", exact: true }).check();
     await add.getByRole("radio", { name: "Next game", exact: true }).check();
     await screenshot("team-jerseys");
-    const created = await clickSave(add, "Save team");
+    const created = await clickSave(add, "Add team");
     assert.deepEqual(created.jerseyColors, jerseys);
     assert.equal(created.loginJersey, "next");
     assert.equal(created.name, "SønderjyskE");
@@ -223,25 +224,25 @@ export async function checkTeamEditors({
     await edit.getByRole("combobox", { name: "Emoji" }).click();
     await page.getByRole("option", { name: "ice_owls" }).click();
     refusal = stale;
-    await button(edit, "Save team").click();
+    await button(edit, "Save").click();
     await edit.getByText("Unable to refresh this team.").waitFor();
     assert.equal(writes.at(-1).expectedTeam.name, "Ice Owls");
     assert.equal(writes.at(-1).logoEmojiId, team.logo_emoji_id);
     assert.equal(await draft.inputValue(), "New Owls");
-    assert.ok(await button(edit, "Save team").isDisabled());
+    assert.ok(await button(edit, "Save").isDisabled());
     readError = undefined;
     await button(edit, "Try again").click();
-    await edit.getByText("Harbor Owls").waitFor();
+    await edit.getByRole("cell", { name: "Harbor Owls" }).waitFor();
     await screenshot("team-stale");
-    await button(edit, "Keep my edits").click();
+    await button(edit, "Keep mine").click();
     assert.equal(await draft.inputValue(), "New Owls");
     assert.equal(
       await edit.locator("input[type=color]").inputValue(),
       "#123456",
     );
     delay = Promise.withResolvers();
-    await button(edit, "Save team").click();
-    await button(edit, "Save team").and(page.locator(":disabled")).waitFor();
+    await button(edit, "Save").click();
+    await button(edit, "Save").and(page.locator(":disabled")).waitFor();
     await page.keyboard.press("Escape");
     assert.ok(await edit.isVisible());
     delay.resolve();
@@ -265,11 +266,11 @@ export async function checkTeamEditors({
     await menu(first.name, "Edit team");
     await draft.fill("Another name");
     refusal = stale;
-    await button(edit, "Save team").click();
+    await button(edit, "Save").click();
     await edit.getByText("Unable to refresh this team.").waitFor();
     readError = undefined;
     await button(edit, "Try again").click();
-    await button(edit, "Use current").click();
+    await button(edit, "Use saved").click();
     assert.equal(await draft.inputValue(), first.name);
     const deleteTeam = button(edit, "Delete team");
     await deleteTeam.click();
@@ -280,18 +281,23 @@ export async function checkTeamEditors({
     await deleteTeam.click();
     refusal = "Finish or cancel this team's games first.";
     await button(deletion, "Delete team").click();
-    await deletion.getByText(/Finish or cancel/).waitFor();
-    const games = deletion.getByRole("link", { name: "View games" });
-    assert.equal(
-      new URL(await games.getAttribute("href"), origin).searchParams.get(
-        "team",
-      ),
-      first.id,
-    );
-    assert.ok(await button(deletion, "Delete team").isDisabled());
+    // A team that is held says why, offers no delete, and leads to its games.
+    const blocked = dialog("Harbor Owls cannot be deleted yet");
+    await blocked.getByText(/Finish or cancel/).waitFor();
+    assert.equal(await button(blocked, "Delete team").count(), 0);
     await screenshot("team-delete-blocked");
-    await close(deletion);
+    await close(blocked);
     assert.equal(await draft.inputValue(), first.name);
+    await deleteTeam.click();
+    refusal = "Finish or cancel this team's games first.";
+    await button(deletion, "Delete team").click();
+    await button(blocked, "View games").click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/games" && url.searchParams.get("team") === first.id,
+    );
+    await go();
+    await menu(first.name, "Edit team");
     await deleteTeam.click();
     const deleted = await clickSave(deletion, "Delete team");
     assert.equal(deleted.action, "team-delete");
@@ -308,44 +314,47 @@ export async function checkTeamEditors({
     await subs.check();
     refusal = "Changed by Jordan just now.";
     await button(role, "Save").click();
-    await button(role, "Keep my changes").waitFor();
+    await button(role, "Keep mine").waitFor();
     assert.ok(await subs.isChecked());
     assert.ok(await button(role, "Save").isDisabled());
     await screenshot("team-roles-stale");
-    await button(role, "Keep my changes").click();
+    await button(role, "Keep mine").click();
     const current = await clickSave(role);
     assert.equal(current.expected, "new");
     assert.deepEqual(current.roleIds, [roles[0].id, roles[2].id]);
     await menu(first.name, "Edit roles");
     await role.getByRole("checkbox", { name: "@Fog Hawks" }).check();
-    await button(role, "Move link").click();
-    const move = dialog("Move roles to Ice Owls?");
-    await move.getByText("Fog Hawks keeps no role.").waitFor();
+    await button(role, "Move role").click();
+    const move = dialog("Move @Fog Hawks to Ice Owls?");
+    await move
+      .getByText("Fog Hawks loses @Fog Hawks and keeps no role.")
+      .waitFor();
     await screenshot("team-role-move");
-    await close(move);
-    await button(role, "Move link").click();
-    const moved = await clickSave(move, "Move link");
+    await button(move, "Back").click();
+    await move.waitFor({ state: "hidden" });
+    await button(role, "Move role").click();
+    const moved = await clickSave(move, "Move role");
     assert.equal(moved.move, true);
     assert.deepEqual(moved.roleIds, [roles[0].id, roles[1].id]);
     await menu(first.name, "Edit roles");
     await button(role, "Clear").click();
     const cleared = await clickSave(
       dialog("Clear roles for Ice Owls?"),
-      "Clear",
+      "Clear roles",
     );
     assert.deepEqual(cleared.roleIds, []);
 
     await menu(first.name, "Edit channel");
     const held = channel.getByRole("radio", { name: "#fog-hawks" });
     await held.check();
-    await button(channel, "Move link").click();
+    await button(channel, "Move channel").click();
     const posts = dialog("Move posts to #fog-hawks?");
     await posts.getByText("4 scheduled posts").waitFor();
     await posts.getByText("3 scheduled posts").waitFor();
     await screenshot("team-posts-move");
     await close(posts);
     assert.ok(await held.isChecked());
-    await button(channel, "Move link").click();
+    await button(channel, "Move channel").click();
     const linked = await clickSave(posts, "Move posts");
     assert.equal(linked.move, true);
     assert.equal(linked.channelId, channels[1].id);
@@ -354,15 +363,14 @@ export async function checkTeamEditors({
     const clear = dialog("Clear channel?");
     await clear.getByText("4 scheduled posts").waitFor();
     await screenshot("team-posts-clear");
-    const removed = await clickSave(clear, "Clear");
+    const removed = await clickSave(clear, "Clear channel");
     assert.equal(removed.channelId, null);
 
     first.role_ids = [];
     links[0].roles = [];
     links[0].channelId = null;
     await go();
-    await button(page, "More actions").click();
-    await page.getByRole("menuitem", { name: "Accept all (2)" }).click();
+    await button(page, "2 suggested links").click();
     const all = dialog("Accept 2 suggestions?");
     await assertLayerFits(all, "Accept strong links");
     await screenshot("team-accept-all");
@@ -420,13 +428,13 @@ export async function checkTeamEditors({
     await draft.fill("Orphaned draft");
     data.teams = [];
     refusal = "This team was deleted.";
-    await button(edit, "Save team").click();
+    await button(edit, "Save").click();
     await edit.getByText("This team was deleted.").waitFor();
-    assert.ok(await button(edit, "Save team").isDisabled());
+    assert.ok(await button(edit, "Save").isDisabled());
     assert.equal(await draft.inputValue(), "Orphaned draft");
     await close(edit);
     await page.goto(address);
-    await page.getByText("No teams.").waitFor();
+    await page.getByText("No teams").waitFor();
     await screenshot("teams-empty");
   } finally {
     delay?.resolve();

@@ -16,6 +16,7 @@ import {
 import {
   goTogether,
   governing,
+  playsBy,
   settles,
 } from "../web/apps/office/rulebook-choice";
 
@@ -35,6 +36,11 @@ const books = [
 ];
 
 describe("the books a team plays by", () => {
+  it("says them in the order they decide", () => {
+    expect(playsBy(books, ["usah", "khl"])).toBe("Plays by: khl, usah");
+    expect(playsBy(books, [])).toBe("Plays by: no rulebook");
+  });
+
   it("lets the most local book govern, in any order of choosing", () => {
     expect(governing(books, ["usah", "khl"])).toBe("khl");
     expect(governing(books, ["khl", "usah"])).toBe("khl");

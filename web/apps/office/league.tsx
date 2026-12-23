@@ -20,6 +20,7 @@ import {
   LEAGUE_UPDATE_NOW,
   LINK_A_TEAM,
 } from "../../../src/copy";
+import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
@@ -64,7 +65,11 @@ export function LeaguePage() {
     : query.isError
       ? query
       : undefined;
-  if (query.data?.guildId === guild && !failed)
+  // A failed reread keeps the page already read; a refusal does not.
+  const refused =
+    failed?.error instanceof ApiError &&
+    [401, 403, 404].includes(failed.error.status);
+  if (query.data?.guildId === guild && !refused)
     return <League key={guild} data={query.data} />;
   return (
     <LeaguePlace
@@ -119,7 +124,7 @@ function League({ data }: { data: LeagueRead }) {
       at={at}
       data={data}
       traced={at === "teams" && traced}
-      upload={upload.able && !only ? upload : undefined}
+      upload={upload.able && at !== "teams" ? upload : undefined}
       action={
         only ? (
           <Button variant="primary" onClick={() => upload.open("")}>
@@ -254,6 +259,12 @@ function Teams({
         >
           {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
         </Empty>
+      )}
+      {/* Under the teams and over the seasons, which come later: the page's head has no room on a phone. */}
+      {upload.able && sync.able && (
+        <div className="office-league__add">
+          <Button onClick={() => upload.open("")}>Add from a file</Button>
+        </div>
       )}
       {data.seasons
         ?.filter((season) => season.status === "running")

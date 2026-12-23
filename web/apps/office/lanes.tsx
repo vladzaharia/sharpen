@@ -12,12 +12,11 @@ export type LaneItem = {
   name: string;
   /** The opponent's crest. */
   mark?: ReactElement;
-  under?: string;
-  /** The line under says what the game lacks. */
-  short?: boolean;
+  under?: ReactNode;
   /** The time that waits for an answer. */
   moved?: number;
-  open: ReactElement<{ className?: string }>;
+  /** The page about it; a saved ice time has none here. */
+  open?: ReactElement<{ className?: string }>;
 };
 export type Lane = {
   id: string;
@@ -99,31 +98,30 @@ export function Lanes({
                 <div className="office-week__lane-day" key={day}>
                   {lane.items
                     .filter((item) => calendarDay(item.at, zone) === day)
-                    .map((item) => (
-                      <item.open.type
-                        {...(item.open.props as object)}
-                        key={item.id}
-                        className="office-week__lane-item"
-                        data-moved={item.moved != null || undefined}
-                        style={{ "--through": throughDay(item.at, zone) }}
-                      >
-                        <span className="sr-only">
-                          {weekday(day)} {dayNumber(day)}
-                        </span>
-                        <b className="office-week__lane-at">
-                          <Time item={item} zone={zone} />
-                        </b>
-                        <span className="office-week__lane-who">
-                          {item.mark}
-                          <span>{item.name}</span>
-                        </span>
-                        {item.under && (
-                          <small data-short={item.short || undefined}>
-                            {item.under}
-                          </small>
-                        )}
-                      </item.open.type>
-                    ))}
+                    .map((item) => {
+                      const Item = item.open?.type ?? "span";
+                      return (
+                        <Item
+                          {...(item.open?.props as object)}
+                          key={item.id}
+                          className="office-week__lane-item"
+                          data-moved={item.moved != null || undefined}
+                          style={{ "--through": throughDay(item.at, zone) }}
+                        >
+                          <span className="sr-only">
+                            {weekday(day)} {dayNumber(day)}
+                          </span>
+                          <b className="office-week__lane-at">
+                            <Time item={item} zone={zone} />
+                          </b>
+                          <span className="office-week__lane-who">
+                            {item.mark}
+                            <span>{item.name}</span>
+                          </span>
+                          {item.under && <small>{item.under}</small>}
+                        </Item>
+                      );
+                    })}
                 </div>
               ))}
             </li>
@@ -162,10 +160,8 @@ export function Lanes({
                   item.name === lane.name && !item.under ? undefined : (
                     <>
                       {item.name !== lane.name &&
-                        `${lane.name}${item.under ? ", " : ""}`}
-                      <span data-short={item.short || undefined}>
-                        {item.under}
-                      </span>
+                        `${lane.name}${item.under ? " · " : ""}`}
+                      {item.under}
                     </>
                   )
                 }

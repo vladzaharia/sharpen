@@ -58,20 +58,13 @@
   .shell-floor [data-part="wheel"] {
     --ink: var(--ice);
   }
-  .shell-floor [data-part="arms"] {
-    --ink: var(--success);
-    stroke-width: 8;
+  .shell-floor [data-part="seat"] {
+    --fill: var(--trim);
+  }
+  .shell-floor [data-part="back"] {
+    --ink: var(--ice);
+    stroke-width: 6;
     stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .shell-floor [data-part="driver"] {
-    --fill: var(--success);
-  }
-  .shell-floor [data-part="skin"] {
-    --fill: var(--skin);
-  }
-  .shell-floor [data-part="band"] {
-    --ink: var(--mark);
   }
   .shell-floor [data-part="light"] {
     --fill: var(--kick);

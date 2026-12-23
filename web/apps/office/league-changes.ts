@@ -103,7 +103,8 @@ const plain = (value: unknown) =>
   typeof value === "string" && value ? value : "None";
 
 /** A value short enough for a button: "Use 9:20 PM", "Keep 1–4". */
-const short = (value: string) => value.length < 9 && !/^N(o|ot) /.test(value);
+const short = (value: string) =>
+  value.length < 9 && value !== "None" && !/^N(o|ot) /.test(value);
 
 export type Change = {
   /** The row's name: what happened, and to which game or player. */

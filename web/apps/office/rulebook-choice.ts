@@ -34,3 +34,13 @@ export const settles = (
   chosen: readonly BookId[],
   inherit: boolean,
 ) => !sameBooks(editing.selected, chosen) || inherit !== editing.inherited;
+
+/** What a team plays by: each chosen book before the one it builds on. */
+export function playsBy(books: readonly Book[], chosen: readonly BookId[]) {
+  const depth = (id: string | null | undefined): number =>
+    id ? 1 + depth(books.find((book) => book.id === id)?.parent) : 0;
+  const names = [...chosen]
+    .sort((a, b) => depth(b) - depth(a))
+    .map((id) => books.find((book) => book.id === id)?.name ?? id);
+  return `Plays by: ${names.join(", ") || "no rulebook"}`;
+}

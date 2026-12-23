@@ -142,7 +142,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       if (pathname === "/api/setup") return json({ offered: false });
       // What This week reads before the walk leaves it.
       if (pathname === "/api/team/overview-games")
-        return json({ teams: [], games: [], last: [] });
+        return json({ teams: [], games: [], likely: [] });
       if (pathname === "/api/team/league")
         return json({ csrf: "", teams: [], held: [], features: {} });
       if (pathname === "/api/dashboard") return json(fixture);
@@ -189,7 +189,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
     }
     // The list of places asks for the teams; this check has none to name.
-    if (pathname === "/api/team/overview")
+    if (["/api/team/overview", "/api/team/suspensions"].includes(pathname))
       return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected ${req.method()} ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });
@@ -223,7 +223,8 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await action.waitFor({ state: "hidden" });
   };
   try {
-    await page.goto(`${origin}/dashboard?guild=${guildId}`);
+    // The server's totals stand on Reports.
+    await page.goto(`${origin}/sessions?guild=${guildId}&view=reports`);
     const registered = main.getByRole("link", {
       name: "Players registered",
       exact: true,

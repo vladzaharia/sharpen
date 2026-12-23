@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { Ellipsis, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -32,6 +37,7 @@ import { useDraftPage } from "../../use-current-page";
 import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { useSwap } from "./parts/office-pane";
 import {
   type CellTeam,
   orNone,
@@ -69,8 +75,10 @@ export function PeoplePage({
   const { sharpening, people } = officeAccess(scope);
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const router = useRouter();
   const detail = usePageDetail("player");
   const open = person ?? detail.value;
+  const { swap, Held } = useSwap();
   const registered = search.registered === "1";
   const q = (search.q ?? "").slice(0, 100).trim();
   const start = Number(search.offset);
@@ -179,40 +187,47 @@ export function PeoplePage({
           {data && counted(data.total, "member")}
         </span>
         {open && people && (
-          <ProfilePane
-            key={open}
-            discordId={open}
-            onClose={
-              person
-                ? () =>
-                    void navigate({
-                      to: "/profiles",
-                      search: scopedSearch(search, guild, {
-                        ...filters(q, registered, offset),
-                        id: undefined,
-                      }),
-                    })
-                : detail.close
-            }
-          />
+          <Held>
+            <ProfilePane
+              key={open}
+              discordId={open}
+              onClose={
+                person
+                  ? () =>
+                      // Back returns to the page whose link led to this person.
+                      router.history.canGoBack()
+                        ? router.history.back()
+                        : void navigate({
+                            to: "/profiles",
+                            search: scopedSearch(search, guild, {
+                              ...filters(q, registered, offset),
+                              id: undefined,
+                            }),
+                          })
+                  : detail.close
+              }
+            />
+          </Held>
         )}
         {data ? (
           <PeopleList
             data={data}
             open={open}
-            pick={
-              person
-                ? (id) =>
-                    void navigate({
-                      to: "/profiles",
-                      search: scopedSearch(search, guild, {
-                        ...filters(q, registered, offset),
-                        id: undefined,
-                        player: id,
-                      }),
-                    })
-                : detail.open
-            }
+            pick={(id: string) => {
+              const next = () => {
+                if (!person) return detail.open(id);
+                void navigate({
+                  to: "/profiles",
+                  search: scopedSearch(search, guild, {
+                    ...filters(q, registered, offset),
+                    id: undefined,
+                    player: id,
+                  }),
+                });
+              };
+              if (id === open) next();
+              else swap(next);
+            }}
             q={q}
             offset={offset}
             registered={registered}
@@ -323,6 +338,8 @@ function PeopleList({
   const scope = useWorkspace();
   const { guild } = scope;
   const { teams, sharpening } = officeAccess(scope);
+  // The hollow is the sharpener's; a manager of teams reads it on the person.
+  const hollows = sharpening && !teams;
   const search = useSearch({ strict: false });
   const page = (start: number) =>
     scopedSearch(search, guild, filters(q, registered, start));
@@ -376,7 +393,7 @@ function PeopleList({
         columns={[
           { key: "name", label: "Name" },
           ...(withTeam ? [{ key: "team", label: "Team" }] : []),
-          sharpening
+          hollows
             ? { key: "hollow", label: "Hollow" }
             : { key: "registered", label: "Registered" },
         ]}
@@ -397,7 +414,7 @@ function PeopleList({
             ...(withTeam ? [team(profile)] : []),
             !profile.registered_at ? (
               <StatusBadge key="state" status="unregistered" />
-            ) : sharpening ? (
+            ) : hollows ? (
               <HollowValue
                 key="state"
                 id={playerHollow(profile)}

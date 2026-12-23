@@ -12,10 +12,12 @@ export const officePaths = [
   ["suspensions", `${team}?part=discipline`],
   ["games", "/games"],
   ["a game", "/games/g-next"],
+  ["suspended", "/suspensions"],
   ["league", "/league"],
   ["a season", "/league/seasons/77"],
   ["rules", "/rules"],
   ["sync history", "/sync-history"],
+  ["reports", "/sessions?view=reports&by=hollow"],
   ["settings", "/settings"],
   ...[
     "roles",

@@ -64,6 +64,7 @@ export function useOfficeJobs(enabled = true) {
           failedPanels: due.failedPanels,
           held: due.held,
           changes: league.data?.held,
+          likely: games.data?.likely,
           review: review.data?.players.map((row) =>
             [row.name, row.number].filter(Boolean).join(" "),
           ),

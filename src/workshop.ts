@@ -471,6 +471,7 @@ import {
   applyDisciplineAction,
   disciplineView,
   isDisciplineAction,
+  sittingOut,
   todayIn,
 } from "./team/discipline";
 import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
@@ -2013,6 +2014,24 @@ export class Workshop extends DurableObject<Env> {
         : undefined,
     );
   }
+  /** What an upload would do: the upload itself, undone before anything can see it. */
+  private uploadCheck(actor: Actor, payload: Record<string, unknown>): object {
+    const undo = new Error("Only looking");
+    let found: object = {};
+    try {
+      this.ctx.storage.transactionSync(() => {
+        found = uploadFile(
+          this.leagueCore(),
+          this.teamGamesWho(actor),
+          payload,
+        );
+        throw undo;
+      });
+    } catch (error) {
+      if (error !== undo) throw error;
+    }
+    return found;
+  }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
   async teamUpload(
     actor: Actor,
@@ -2022,6 +2041,8 @@ export class Workshop extends DurableObject<Env> {
       this.pauseRefusal();
       const off = this.teamOff();
       if (off) throw new InputError(off);
+      if (payload.check === true)
+        return { result: this.uploadCheck(actor, payload) };
       if (!isMutationId(payload.requestId))
         throw new InputError(REQUEST_OUT_OF_DATE);
       const result = runMutation(
@@ -3977,6 +3998,15 @@ export class Workshop extends DurableObject<Env> {
     const who = this.teamGamesWho(actor);
     seedRules(this.ctx.storage);
     return disciplineView(this.ctx.storage.sql, who, teamId, {
+      now: Math.floor(Date.now() / 1000),
+      zone: this.settings().timeZone,
+    });
+  }
+  /** Who sits out, across the teams; null for anyone but a manager. */
+  async teamSuspensions(actor: Actor) {
+    const who = this.teamGamesWho(actor);
+    seedRules(this.ctx.storage);
+    return sittingOut(this.ctx.storage.sql, who, {
       now: Math.floor(Date.now() / 1000),
       zone: this.settings().timeZone,
     });

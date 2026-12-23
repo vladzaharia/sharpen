@@ -12,6 +12,18 @@
   .shell-place__details {
     display: contents;
   }
+  /* A fact that gives way to the head: it stays beside the title on the
+     header's line and is cut where that line ends. */
+  .shell-place .ui-band__fact:has(> [data-gives-way]) {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .shell-place [data-gives-way] {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   /* One long word stays whole on a narrow screen with large text. */
   @media (max-width: 47.99em) {
     .shell-place .ui-band__name {
@@ -28,6 +40,28 @@
     .shell-place[data-low] {
       --band-top: 12px;
       --band-min: calc(68px + 20px * var(--lip));
+    }
+  }
+  /* Front Office has its name, count and actions on the header's own line, and they end before the
+     header's buttons where those stand over the page. */
+  @media (min-width: 48em) {
+    .shell-place[data-low]:is(.shell-shell__page[data-volume="calm"] *) {
+      --band-top: calc(var(--safe-top) + 10px);
+      --band-min: calc(var(--safe-top) + 64px);
+    }
+    .shell-place[data-low]:is(.shell-shell__page[data-volume="calm"] *)
+      .ui-band--low
+      > .ui-band__field {
+      padding-block-end: 10px;
+    }
+    .shell-place[data-low]:is(
+        .shell-shell__page[data-volume="calm"]
+          .shell-shell:is(:not([data-wing]), [data-wing="none"])
+          *
+      )
+      .ui-band--low
+      > .ui-band__field {
+      padding-inline-end: calc(var(--pad-r, 28px) + 92px);
     }
   }
 }

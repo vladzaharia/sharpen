@@ -94,7 +94,7 @@ describe("overview games", () => {
       today: "2030-01-01",
       teams: [{ id: "t1", name: "Blue Team", logo: null, color: "#C3E8DE" }],
       games: [],
-      last: [],
+      likely: [],
     });
   });
 

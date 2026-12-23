@@ -9,6 +9,7 @@ import {
 } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
 import { checkGrants } from "./credit-checks.mjs";
+import { checkInboxes } from "./inbox-checks.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -181,6 +182,10 @@ for (const [platform, unknown] of [
   ["/api/platform/servers/100000000000000009/credits", "/api/nothing-here"],
   ["/api/platform/accounts", "/api/nothing-here"],
   ["/api/platform/accounts/100000000000000061", "/api/nothing-here"],
+  ["/platform/reports", "/nothing-here"],
+  ["/platform/deletions", "/nothing-here"],
+  ["/api/platform/reports", "/api/nothing-here"],
+  ["/api/platform/deletions", "/api/nothing-here"],
 ]) {
   const [a, b] = await Promise.all([
     fetch(`${origin}${platform}`, { redirect: "manual" }),
@@ -195,11 +200,13 @@ for (const [platform, unknown] of [
   );
 }
 
-// `node scripts/platform-browser-check.mjs [servers|accounts|promotions] [width name]`
+// `node scripts/platform-browser-check.mjs [servers|accounts|inboxes|promotions] [width name]`
 // runs one page's part alone; with nothing named, all of them at every width.
 const [only, atWidth] = process.argv.slice(2);
 assert.ok(
-  [undefined, "all", "servers", "accounts", "promotions"].includes(only),
+  [undefined, "all", "servers", "accounts", "inboxes", "promotions"].includes(
+    only,
+  ),
   `No part is named ${only}`,
 );
 const runs = (part) => !only || only === "all" || only === part;
@@ -252,6 +259,8 @@ try {
     const accountQueries = [];
     const accountSignOuts = [];
     let accountGate = Promise.resolve();
+    // The list as it fails to load, and with nobody in it.
+    let accountList;
     const signedOutAccounts = new Set();
     const removedMethods = [];
     const emailRemoved = new Set();
@@ -328,6 +337,12 @@ try {
         if (!id) {
           const q = new URL(request.url()).searchParams.get("q") ?? "";
           accountQueries.push(q);
+          if (accountList === "down")
+            return route.fulfill({ status: 500, json: { error: "Down." } });
+          if (accountList === "none")
+            return route.fulfill({
+              json: { csrf: "csrf-token", accounts: [] },
+            });
           const hits = accountsFixture.filter(
             (item) =>
               !q ||
@@ -569,6 +584,31 @@ try {
       assert.equal(await rows.getByText("Paused", { exact: true }).count(), 2);
       await rows.getByText("2 failed posts +3", { exact: true }).waitFor();
       await noOverflow("servers");
+      // A badge keeps its line and a name is not broken word from word.
+      for (const badge of await rows.locator(".badge").all())
+        assert.ok(
+          (await badge.boundingBox()).height < 30,
+          `${name} servers: a badge is broken into lines`,
+        );
+      const long = rows.getByRole("link", { name: servers[1].name });
+      assert.ok(
+        (await long.locator(":scope > span").first().boundingBox()).width >=
+          100,
+        `${name} servers: a long name has no room`,
+      );
+      // Nothing of the head lies under the corner of the shell.
+      assert.ok(
+        await button("Refresh").evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return node.contains(
+            document.elementFromPoint(
+              box.x + box.width / 2,
+              box.y + box.height / 2,
+            ),
+          );
+        }),
+        `${name} servers: Refresh is covered`,
+      );
       for (const row of await rows.all()) {
         assert.ok((await row.locator(".badge").count()) <= 1);
         assert.equal(await row.getByRole("link").count(), 1);
@@ -1130,6 +1170,18 @@ try {
       const [skater, long] = accountsFixture;
       const shot = (label) =>
         page.screenshot({ path: `${output}/accounts-${label}-${name}.png` });
+      for (const [state, says] of [
+        ["none", "No accounts yet."],
+        ["down", "Try again"],
+      ]) {
+        accountList = state;
+        await page.goto(`${origin}/platform/accounts`);
+        await page.getByText(says).waitFor();
+        await noOverflow(`accounts, ${state}`);
+        await shot(state);
+      }
+      accountList = undefined;
+      accountQueries.length = 0;
       await page.goto(`${origin}/platform/accounts`);
       const people = page
         .getByRole("table", { name: "Accounts" })
@@ -1141,7 +1193,17 @@ try {
         await page.getByRole("heading", { level: 1 }).textContent(),
         "Accounts",
       );
-      await people.getByText(skater.discordId).waitFor();
+      // A narrow table gives the row to the name. The ID is in the account.
+      assert.equal(
+        await people.getByText(skater.discordId).isVisible(),
+        name === "desktop",
+        `${name}: the Discord ID column`,
+      );
+      if (name !== "desktop")
+        assert.ok(
+          (await people.getByText(long.name).boundingBox()).width > width / 2,
+          `${name}: a long name keeps the width of the row`,
+        );
       assert.ok(
         (await people.first().locator("img").getAttribute("src")).includes(
           `/avatars/${skater.discordId}/${avatarHash}.png`,
@@ -1192,6 +1254,16 @@ try {
         }),
       });
       await section.getByText("Discord", { exact: true }).waitFor();
+      if (name === "desktop") {
+        const table = await page
+          .getByRole("table", { name: "Accounts" })
+          .boundingBox();
+        const side = await page.locator(".shell-shell__side").boundingBox();
+        assert.ok(
+          table.x + table.width <= side.x,
+          `${name}: the open account covers no Discord ID`,
+        );
+      }
       const signOut = section.getByRole("button", {
         name: "Sign out everywhere",
         exact: true,
@@ -1261,7 +1333,8 @@ try {
       accountGate = new Promise((resolve) => {
         release = resolve;
       });
-      await confirmButton.click();
+      // By key: Safari gives a clicked button no focus to keep.
+      await confirmButton.press("Enter");
       // While the request is in flight both buttons are disabled, the pressed one keeps the
       // focus, and neither a click nor Enter sends a second request.
       await confirmButton
@@ -1364,6 +1437,47 @@ try {
       );
       await noOverflow("no account");
       await shot("missing");
+    }
+    if (runs("inboxes")) {
+      await checkInboxes(page, { origin, output, name, noOverflow });
+      // Every page of the operator's is one of six places: one icon each, one marked.
+      if (name === "desktop" || name === "tablet")
+        for (const [path, here] of [
+          ["/platform", "Servers"],
+          [`/platform/accounts/${accountsFixture[0].discordId}`, "Accounts"],
+          ["/platform/accounts", "Accounts"],
+          ["/platform/reports", "Reports"],
+          ["/platform/deletions", "Deletion requests"],
+          ["/platform/audit", "Audit"],
+          ["/platform/promotion", "Promotions"],
+        ]) {
+          await page.goto(`${origin}${path}`);
+          // A sheet over the page hides the menu from the tree without removing it.
+          const places = page
+            .getByRole("navigation", { name: "Places", includeHidden: true })
+            .first();
+          await places.locator("[aria-current]").first().waitFor();
+          assert.deepEqual(
+            await places
+              .getByRole("link", { includeHidden: true })
+              .evaluateAll((links) =>
+                links.map((link) => [
+                  link.textContent.trim(),
+                  link.querySelectorAll("svg").length,
+                  link.getAttribute("aria-current"),
+                ]),
+              ),
+            [
+              "Servers",
+              "Accounts",
+              "Reports",
+              "Deletion requests",
+              "Audit",
+              "Promotions",
+            ].map((label) => [label, 1, label === here ? "page" : null]),
+            path,
+          );
+        }
     }
     if (runs("promotions")) {
       if (await pane.isVisible()) await closeSide();
