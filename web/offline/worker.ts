@@ -66,6 +66,7 @@ const SLOW_MS = 1500;
 const FILE_MS = 20_000;
 /** How long the pages ask for nothing before a waiting version is told to go on. */
 const QUIET_MS = 1000;
+const INSTALL_AT_ONCE = 6;
 const ANY_VARIANT = { ignoreVary: true };
 
 const hex = (bytes: ArrayBuffer) =>
@@ -170,9 +171,16 @@ async function install() {
     throw new Error(worker.registration.scope);
   const cache = await caches.open(VERSION);
   // Every file that can be had is kept, so the next attempt goes on from there.
-  const failed = (
-    await Promise.allSettled(config.files.map((path) => save(cache, path)))
-  ).find((result) => result.status === "rejected");
+  // A few at a time: the page that is loading shares the line with this.
+  let failed: { reason: unknown } | undefined;
+  const waiting = [...config.files];
+  const take = async () => {
+    for (let path = waiting.shift(); path; path = waiting.shift())
+      await save(cache, path).catch((reason) => {
+        failed ??= { reason };
+      });
+  };
+  await Promise.all(Array.from({ length: INSTALL_AT_ONCE }, take));
   if (failed) throw failed.reason;
   await saveShell(cache);
   await worker.skipWaiting();

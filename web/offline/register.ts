@@ -9,14 +9,21 @@ import { isMetered } from "./fill.ts";
 const CHECK_EVERY = 60 * 60_000;
 type Line = Navigator & Parameters<typeof isMetered>[0];
 
-export function registerWorker() {
+export function registerWorker(fetching: () => number) {
   const app = pageApp(new URL(location.href));
   if (!app || window.top !== window || !("serviceWorker" in navigator)) return;
+  let asked = false;
   const register = async () => {
+    if (asked || removed) return;
+    asked = true;
     const registration = await navigator.serviceWorker.register(
       workerPath(app),
       { scope: scopeOf(app) },
     );
+    if (removed) {
+      await registration.unregister();
+      return;
+    }
     const worker =
       registration.installing ?? registration.waiting ?? registration.active;
     const rest = () => {
@@ -36,13 +43,61 @@ export function registerWorker() {
       void registration.update().catch(() => {});
     });
   };
+  // One that could not be had is asked for again.
+  const run = () =>
+    void register().catch(() => {
+      asked = false;
+    });
+  // A signal that comes back may not stay, and a page put away has nothing more to load.
+  addEventListener("online", run);
+  // A page that unloads turns hidden too: after signing out, that would bring the worker back.
+  let leaving = false;
+  addEventListener("pagehide", () => {
+    leaving = true;
+  });
+  addEventListener("pageshow", () => {
+    leaving = false;
+  });
   const idle = () => {
-    const run = () => void register().catch(() => {});
     if ("requestIdleCallback" in window) requestIdleCallback(run);
     else setTimeout(run, 1000);
   };
-  if (document.readyState === "complete") idle();
-  else addEventListener("load", idle, { once: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && !leaving) run();
+  });
+  // `load` comes before the app has its data, and saving every file would take the line from it.
+  const settled = () => whenQuiet(fetching, idle);
+  if (document.readyState === "complete") settled();
+  else addEventListener("load", settled, { once: true });
+}
+
+/** How long nothing has to arrive, with no question open, for the first page to count as loaded. */
+const QUIET_MS = 2000;
+/** A page that never stops asking still gets its worker. */
+const MOST_MS = 15_000;
+
+function whenQuiet(fetching: () => number, then: () => void) {
+  let done = false;
+  let quiet: ReturnType<typeof setTimeout>;
+  let arrivals: PerformanceObserver | undefined;
+  const go = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(quiet);
+    clearTimeout(most);
+    arrivals?.disconnect();
+    then();
+  };
+  const wait = () => {
+    clearTimeout(quiet);
+    quiet = setTimeout(() => (fetching() ? wait() : go()), QUIET_MS);
+  };
+  const most = setTimeout(go, MOST_MS);
+  if (typeof PerformanceObserver === "function") {
+    arrivals = new PerformanceObserver(wait);
+    arrivals.observe({ type: "resource" });
+  }
+  wait();
 }
 
 let replacing = false;
@@ -96,8 +151,12 @@ async function replace(minimum: string) {
   return true;
 }
 
+/** Set by the removal: a page that is on its way out does not bring the worker back. */
+let removed = false;
+
 /** Unregisters this origin's workers and deletes every cache of the origin. */
 export async function removeWorker() {
+  removed = true;
   try {
     for (const registration of (await navigator.serviceWorker?.getRegistrations()) ??
       [])

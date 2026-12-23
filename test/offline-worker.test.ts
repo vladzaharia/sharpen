@@ -213,6 +213,46 @@ describe("a new version that waits", () => {
   });
 });
 
+describe("an install", () => {
+  it("never has more than six files in flight", async () => {
+    const paths = Array.from({ length: 20 }, (_, at) => `/assets/f-${at}.js`);
+    const body = (path: string) => (path === "/" ? SHELL : path);
+    let open = 0;
+    let most = 0;
+    vi.stubGlobal("fetch", async (input: string | Request) => {
+      const { pathname } = new URL(
+        typeof input === "string" ? input : input.url,
+        ORIGIN,
+      );
+      most = Math.max(most, ++open);
+      console.log("IN", pathname, open);
+      // Long enough for every other download that may start to have started.
+      for (let turn = 0; turn < 100; turn++) await null;
+      open--;
+      console.log("OUT", pathname);
+      return new Response(body(pathname), {
+        headers: {
+          "Content-Type": pathname === "/" ? "text/html" : "text/javascript",
+          "Content-Security-Policy": CONTENT_POLICY,
+        },
+      });
+    });
+    const worker = await start("1", 0, {
+      files: paths,
+      hashes: Object.fromEntries(
+        [...paths, "/assets/app-1.js"].map((path) => [
+          path,
+          sha256Hex(new TextEncoder().encode(path)),
+        ]),
+      ),
+      types: Object.fromEntries(paths.map((path) => [path, "text/javascript"])),
+      mark: paths[0],
+    });
+    await worker.run("install").catch(() => {});
+    expect(most).toBe(6);
+  });
+});
+
 describe("an install that fails", () => {
   it("keeps what was compared and goes on from there", async () => {
     failing.add("/assets/page-2.js");
