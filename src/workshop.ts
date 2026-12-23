@@ -3686,7 +3686,13 @@ export class Workshop extends DurableObject<Env> {
   /** A duty per row: its holder, and whether the actor may set it. */
   async gamedayDuties(actor: Actor, input: { team: unknown; game: unknown }) {
     return this.benchRead(actor, (caller, now) =>
-      bench.duties(this.ctx.storage.sql, caller, input, now),
+      bench.duties(
+        this.ctx.storage.sql,
+        caller,
+        input,
+        now,
+        this.gamedayLinks(),
+      ),
     );
   }
   /** The team's sub list, the candidates for a spot and the game's asks. */

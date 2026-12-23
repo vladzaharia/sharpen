@@ -369,47 +369,113 @@ const rotating = (row: Held) =>
   row.set_by === ROTATION || row.set_by.startsWith(PASS);
 
 /**
- * The next holder: an opted-in member who is seated, has not passed, and has the fewest counted turns on this team,
- * then the oldest last turn (never held first), then the name. A turn is any other game of the team that was not
- * cancelled or postponed, nor archived without being played, and whose holder it counted for, played or not, earlier or later. Someone who left (Out)
- * and is In again is chosen only when nobody else qualifies; one who pressed Can't do it never is.
+ * Each person's turns on a team, by the one rule for what a turn is: a game that was not cancelled or postponed, nor
+ * archived without being played, and whose holder it counted for, played or not, earlier or later. `last` is their
+ * newest turn, `begun` the newest one whose game has started by `now`. One duty or all of them, and every game or
+ * those of a season (`seasonOf`).
+ */
+export function dutyTurns(
+  sql: Sql,
+  teamId: string,
+  {
+    duty,
+    except = "",
+    season,
+    now = 0,
+  }: { duty?: Duty; except?: string; season?: SeasonDates; now?: number },
+) {
+  return new Map(
+    sql
+      .exec<{
+        person_id: string;
+        turns: number;
+        last: number;
+        begun: number | null;
+      }>(
+        `SELECT d.person_id, COUNT(*) AS turns, MAX(g.starts_at) AS last,
+             MAX(CASE WHEN g.starts_at <= ? THEN g.starts_at END) AS begun
+           FROM game_duties d JOIN games g ON g.id = d.game_id
+           WHERE g.team_id = ? AND (? = '' OR d.duty = ?) AND d.counted = 1 AND d.person_id IS NOT NULL
+             AND g.status NOT IN ('cancelled', 'postponed')
+             AND (g.archived_at IS NULL OR g.status IN ('final', 'forfeit'))
+             AND d.game_id <> ? AND g.starts_at >= ? AND g.starts_at < ?
+           GROUP BY d.person_id`,
+        now,
+        teamId,
+        duty ?? "",
+        duty ?? "",
+        except,
+        season?.from ?? 0,
+        season?.until ?? Number.MAX_SAFE_INTEGER,
+      )
+      .toArray()
+      .map(({ person_id, ...row }) => [person_id, row]),
+  );
+}
+
+/** From a season's first game of the team until the first game of the season after it. */
+export type SeasonDates = { from: number; until: number };
+
+/**
+ * The dates of the season a game is played in: its own league season, else the one that had begun by then. Games
+ * added by hand between them belong to it too. Null for a team without a league season; all its games are then one.
+ */
+export function seasonOf(sql: Sql, gameId: string): SeasonDates | null {
+  const game = findGame(sql, gameId);
+  const seasons = sql
+    .exec<{ first: number; key: string }>(
+      `SELECT MIN(starts_at) AS first, provider || ':' || league_ref || ':' || season_ref AS key FROM games
+         WHERE team_id = ? AND provider IS NOT NULL AND league_ref IS NOT NULL AND season_ref IS NOT NULL
+         GROUP BY key ORDER BY first`,
+      game.team_id,
+    )
+    .toArray();
+  if (!seasons.length) return null;
+  const at = seasons.findLastIndex(({ first }) => first <= game.starts_at);
+  return {
+    from: seasons[at]?.first ?? 0,
+    until: seasons[at + 1]?.first ?? Number.MAX_SAFE_INTEGER,
+  };
+}
+
+/**
+ * The next holder: an opted-in member who is seated, has not passed, and has the fewest turns of this duty on this team
+ * (`dutyTurns`), then the oldest last turn (never held first), then the name. Someone who left (Out) and is In again is
+ * chosen only when nobody else qualifies; one who pressed Can't do it never is.
  */
 function nextHolder(
   sql: Sql,
   game: Game,
   duty: Duty,
   skip: string[],
+  among?: readonly string[],
 ): string | null {
   const seats = seated(sql, game.id);
   const hard = skip.filter((id) => !id.startsWith(LEFT));
   const left = skip
     .filter((id) => id.startsWith(LEFT))
     .map((id) => id.slice(1));
-  const turns = new Map(
-    sql
-      .exec<{ person_id: string; turns: number; last: number }>(
-        `SELECT d.person_id, COUNT(*) AS turns, MAX(g.starts_at) AS last
-           FROM game_duties d JOIN games g ON g.id = d.game_id
-           WHERE g.team_id = ? AND d.duty = ? AND d.counted = 1 AND d.person_id IS NOT NULL
-             AND g.status NOT IN ('cancelled', 'postponed')
-             AND (g.archived_at IS NULL OR g.status IN ('final', 'forfeit'))
-             AND d.game_id <> ?
-           GROUP BY d.person_id`,
-        game.team_id,
-        duty,
-        game.id,
-      )
-      .toArray()
-      .map((row) => [row.person_id, row]),
-  );
-  const candidates = sql
-    .exec<{ person_id: string; name: string }>(
-      "SELECT o.person_id, p.name FROM duty_optins o JOIN people p ON p.id = o.person_id WHERE o.team_id = ? AND o.duty = ?",
-      game.team_id,
-      duty,
-    )
-    .toArray()
-    .filter((c) => seats.has(c.person_id) && !hard.includes(c.person_id));
+  const turns = dutyTurns(sql, game.team_id, { duty, except: game.id });
+  const candidates = (
+    among
+      ? among.map((person_id) => ({
+          person_id,
+          name:
+            sql
+              .exec<{ name: string }>(
+                "SELECT name FROM people WHERE id = ?",
+                person_id,
+              )
+              .toArray()[0]?.name ?? "",
+        }))
+      : sql
+          .exec<{ person_id: string; name: string }>(
+            "SELECT o.person_id, p.name FROM duty_optins o JOIN people p ON p.id = o.person_id WHERE o.team_id = ? AND o.duty = ?",
+            game.team_id,
+            duty,
+          )
+          .toArray()
+  ).filter((c) => seats.has(c.person_id) && !hard.includes(c.person_id));
   const fresh = candidates.filter((c) => !left.includes(c.person_id));
   const pool = fresh.length ? fresh : candidates;
   pool.sort(
@@ -422,6 +488,30 @@ function nextHolder(
       a.person_id.localeCompare(b.person_id),
   );
   return pool[0]?.person_id ?? null;
+}
+
+/**
+ * Whose turn an open duty is, for the Captain who gives it: the one the rotation would choose. A duty is open because
+ * nobody who offered can have it, so it is then anybody who is in, in the same order, first those with no other duty.
+ */
+export function nextUp(sql: Sql, gameId: string, duty: Duty): string | null {
+  const game = findGame(sql, gameId);
+  const rows = heldRows(sql, gameId);
+  const row = rows.find((one) => one.duty === duty);
+  const skip = passers(row?.set_by ?? "");
+  const busy = new Set(rows.map((one) => one.person_id));
+  const seats = [...seated(sql, gameId)];
+  const next = nextHolder(sql, game, duty, skip);
+  if (next) return next;
+  return (
+    nextHolder(
+      sql,
+      game,
+      duty,
+      skip,
+      seats.filter((id) => !busy.has(id)),
+    ) ?? nextHolder(sql, game, duty, skip, seats)
+  );
 }
 
 /** Held until the team tick sets a send time, like the other change DMs. */

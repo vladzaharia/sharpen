@@ -509,6 +509,7 @@ describe("reads", () => {
         skipped: false,
         version: 1,
         mayEdit: true,
+        next: null,
       },
       {
         duty: "pucks",
@@ -516,6 +517,8 @@ describe("reads", () => {
         holder: null,
         version: null,
         mayEdit: true,
+        // p1 has the beer, and is still the only one who is in.
+        next: "p1",
       },
     ]);
   });
