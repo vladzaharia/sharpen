@@ -24,6 +24,7 @@ const suites = [
   "install-browser-check",
   "player-browser-check",
   "scan-browser-check",
+  "grind-pair-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
   "shell-history-check",
@@ -63,11 +64,11 @@ const groups = {
     playerShard: "1/2",
   },
   "players-2": {
-    suites: ["player-browser-check", "scan-browser-check"],
+    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
     playerShard: "2/2",
   },
   players: {
-    suites: ["player-browser-check", "scan-browser-check"],
+    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
   },
   components: {
     suites: [
