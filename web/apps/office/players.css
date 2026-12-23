@@ -81,11 +81,6 @@
       flex: none;
     }
     .office-players__filters > fieldset {
-      flex-wrap: wrap;
-    }
-  }
-  @container office-players (inline-size <= 460px) {
-    .office-players__filters > fieldset {
       flex-wrap: nowrap;
       overflow-x: auto;
       scrollbar-width: none;
