@@ -6,7 +6,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { installUrl } from "../src/channel-permissions";
-import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
+import { APP_NAMES } from "../src/core/app-names";
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import worker from "../src/index";

@@ -17,11 +17,7 @@ export const OAUTH_PLACEHOLDER_SUFFIX = ".placeholder.invalid";
 
 /** How a session started. */
 export type SignInMethodUsed =
-  | "discord"
-  | "apple"
-  | "google"
-  | "email"
-  | "password";
+  "discord" | "apple" | "google" | "email" | "password";
 
 /** How long a session of this audience lasts, in seconds. A person has no audience. */
 export function lifetimeOf(audience: Audience | null | undefined): number {

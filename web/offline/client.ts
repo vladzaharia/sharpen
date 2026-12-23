@@ -61,12 +61,7 @@ export type Dependencies = {
  * "silent": no answer of ours came.
  */
 export type Verdict =
-  | "over"
-  | "refused"
-  | "missing"
-  | "paused"
-  | "answered"
-  | "silent";
+  "over" | "refused" | "missing" | "paused" | "answered" | "silent";
 
 export type Asking<Data, Fields> = {
   keep: Kept<Data, Fields>;
