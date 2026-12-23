@@ -86,6 +86,19 @@ describe("My season in Discord", () => {
     );
   });
 
+  it("dates a night in the server's time zone", async () => {
+    await run(club(FRIDAY, played("m1", "2026-11-05T21:30")), async (b) => {
+      await b.inServer(({ storage }) => {
+        storage.kv.put("settings", {
+          ...storage.kv.get<object>("settings"),
+          timeZone: "America/New_York",
+        });
+      });
+      await open(b);
+      expect(JSON.stringify(b.out.at(-1)?.message)).toContain("Nov 6");
+    });
+  });
+
   it("wears the club of the last game of the season shown", async () => {
     await run(
       club(

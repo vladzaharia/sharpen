@@ -31,6 +31,7 @@ import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { teamClub } from "../pictures/club";
 import type { Message, MessageRows } from "../protocol";
+import { DEFAULT_TIMEZONE } from "../zones";
 import {
   type CardGame,
   GAME_SQL,
@@ -47,6 +48,7 @@ import { playerFilm } from "./film";
 import { filmPlan } from "./film-plan";
 import { gameWho } from "./games";
 import { personOf } from "./positions";
+import { settingsOf } from "./posts";
 import { effectiveRank } from "./ranks";
 import { reliability } from "./reliability";
 import { lineupSettings } from "./smartmatch/method";
@@ -124,12 +126,14 @@ const onATeam = (context: TeamContext, personId: string) => {
     );
 };
 
-const ZONE = "America/Los_Angeles";
-const read = (at: number, shape: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", { timeZone: ZONE, ...shape }).format(
-    at * 1000,
-  );
-const shortDate = (at: number) => read(at, { month: "short", day: "numeric" });
+const zoneOf = ({ core }: TeamContext) =>
+  settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
+const shortDate = (timeZone: string, at: number) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+  }).format(at * 1000);
 const ORDINALS = ["first", "second", "third", "fourth", "fifth"];
 const place = (at: number) => ORDINALS[at] ?? `number ${at + 1}`;
 const show = (context: TeamContext, message: Message) =>
@@ -310,7 +314,7 @@ function mySeason(
         fact(
           "stat_save",
           "Best night",
-          `${best.saves} of ${best.shotsAgainst} vs ${escapeMarkdown(best.opponent)}, ${shortDate(best.startsAt)}`,
+          `${best.saves} of ${best.shotsAgainst} vs ${escapeMarkdown(best.opponent)}, ${shortDate(zoneOf(context), best.startsAt)}`,
         ),
       );
     const last = shutouts.at(-1);
@@ -319,7 +323,7 @@ function mySeason(
         fact(
           "stat_shutout",
           "Shutout",
-          `vs ${escapeMarkdown(last.opponent)}, ${shortDate(last.startsAt)}`,
+          `vs ${escapeMarkdown(last.opponent)}, ${shortDate(zoneOf(context), last.startsAt)}`,
         ),
       );
   } else {
@@ -336,7 +340,7 @@ function mySeason(
         fact(
           "stats",
           "Best night",
-          `${counted(best.points, "point")} vs ${escapeMarkdown(best.opponent)}, ${shortDate(best.startsAt)}`,
+          `${counted(best.points, "point")} vs ${escapeMarkdown(best.opponent)}, ${shortDate(zoneOf(context), best.startsAt)}`,
         ),
       );
     const run = games.length - 1 - games.findLastIndex((g) => !g.points);
