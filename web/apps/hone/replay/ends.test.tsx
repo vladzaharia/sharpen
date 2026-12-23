@@ -8,7 +8,7 @@ const noop = () => {};
 describe("which way we shoot", () => {
   it("asks about the first period while the film has no answer", () => {
     const html = renderToStaticMarkup(<Ends ask={noop} />);
-    expect(html).toContain("In the first period, we shoot this way");
+    expect(html).toContain("First period, we shoot");
     expect(html).toContain(">Left<");
     expect(html).toContain(">Right<");
   });
@@ -21,7 +21,7 @@ describe("which way we shoot", () => {
   it("offers the answer back as the way to change it, for the first period only", () => {
     const html = renderToStaticMarkup(<Ends side="left" ask={noop} />);
     expect(html).toMatch(/<button[^>]*>We shoot right in the first period</);
-    expect(html).not.toContain("this way");
+    expect(html).not.toContain("First period, we shoot");
   });
 
   it("says up or down on the upright rink", () => {

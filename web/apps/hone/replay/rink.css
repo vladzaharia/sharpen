@@ -192,23 +192,24 @@
     stroke: var(--film-ink);
     stroke-width: 0.6;
   }
-  .hone-rink__ends {
+  /* Asked and answered are one row of one height: an answer moves nothing. */
+  .hone-rink__ends,
+  .hone-rink__ask {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    min-width: 0;
+    min-height: var(--control-height);
     margin: 8px 0 0;
     font-weight: 700;
   }
   .hone-rink__ask {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
     border: 0;
-    margin: 8px 0 0;
     padding: 0;
   }
-  .hone-rink__ask legend {
-    float: left;
-    margin-right: auto;
-    font-weight: 700;
+  .hone-rink__ask > span {
+    margin-right: 4px;
   }
   .hone-rink__dim {
     fill: var(--film);

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useRef, useState } from "react";
+import { useCallback, useContext, useId, useRef, useState } from "react";
 import { type FilmSide, FilmSides } from "./sides";
 
 /** The end kept is the one we defend: the one we shoot away from. */
@@ -21,6 +21,7 @@ export function Ends({
 }) {
   const { busy } = useContext(FilmSides);
   const [again, setAgain] = useState(false);
+  const asked = useId();
   // A press replaces the control under the finger: focus goes to what replaced it.
   const pressed = useRef(false);
   const follow = useCallback((at: HTMLButtonElement | null) => {
@@ -51,8 +52,8 @@ export function Ends({
   }
   if (!ask) return null;
   return (
-    <fieldset className="hone-rink__ask">
-      <legend>In the first period, we shoot this way</legend>
+    <fieldset className="hone-rink__ask" aria-labelledby={asked}>
+      <span id={asked}>First period, we shoot</span>
       {(["left", "right"] as const).map((shoot) => (
         <button
           key={shoot}
