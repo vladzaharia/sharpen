@@ -69,12 +69,12 @@
     font-weight: 600;
   }
   .discipline-who > small,
-  .discipline-press:hover:not(:disabled) .discipline-who > b {
-    text-decoration: underline;
-  }
   .discipline-end {
     color: var(--muted);
     font-size: var(--t-small);
+  }
+  .discipline-press:hover:not(:disabled) .discipline-who > b {
+    text-decoration: underline;
   }
   .discipline-end {
     display: flex;
@@ -114,6 +114,10 @@
   }
   .discipline-change:not([data-choice]) > .discipline-decide {
     flex-basis: 100%;
+  }
+
+  .discipline-change[data-only] > .discipline-decide > * {
+    flex: 1;
   }
 
   .discipline-ticks {
@@ -175,6 +179,11 @@
     display: grid;
     gap: 16px;
     padding-block: 8px;
+  }
+  .discipline-form input[min]:not([type="date"]) {
+    flex: 0 0 5rem;
+    inline-size: 5rem;
+    text-align: center;
   }
   .discipline-stale table {
     inline-size: 100%;

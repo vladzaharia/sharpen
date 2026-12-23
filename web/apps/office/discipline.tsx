@@ -1,4 +1,4 @@
-import { ShieldAlert, User } from "lucide-react";
+import { User } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -67,7 +67,11 @@ function peopleOf(data: View, today: string) {
         record,
         owed,
         likely: !!record?.likely,
-        lifted: !owed && !record && own.some((row) => row.state === "lifted"),
+        lifted:
+          !owed &&
+          !record?.likely &&
+          !active.length &&
+          own.some((row) => row.state === "lifted"),
         deadline: dates.find((date) => date >= today) ?? dates.at(-1),
         sent: active
           .flatMap((row) => row.appealSentOn ?? [])
@@ -233,7 +237,6 @@ export function TeamDiscipline({
                       </span>
                     ) : row.likely ? (
                       <span className="discipline-end discipline-warn">
-                        <ShieldAlert aria-hidden size={14} />
                         Likely suspension
                       </span>
                     ) : (

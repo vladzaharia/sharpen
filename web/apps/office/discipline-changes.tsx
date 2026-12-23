@@ -132,6 +132,7 @@ export function LeagueChanges({
               key={row.id}
               className="discipline-change"
               data-choice={choice || undefined}
+              data-only={only ? true : undefined}
             >
               {!only &&
                 (row.field !== "person" && number ? (

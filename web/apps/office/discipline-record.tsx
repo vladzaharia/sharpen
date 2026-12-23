@@ -21,9 +21,11 @@ import {
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
 import { AppealDeadline } from "../../appeal-deadline";
+import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { Form } from "./discipline";
+import css from "./discipline.css?url";
 import { LeagueChanges } from "./discipline-changes";
 import { type Ask, Asked } from "./discipline-confirms";
 import {
@@ -204,6 +206,7 @@ export function RecordPane({
         ))
       }
     >
+      <Styles href={css} />
       {ticks && (
         <div
           className="discipline-ticks"
