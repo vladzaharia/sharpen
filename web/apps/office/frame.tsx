@@ -181,14 +181,16 @@ export function OfficeFrame({
     ?.servers.find((item) => item.guildId === guild)?.identity;
   const seen = useListSeen();
   const refresh = useRefresh(viewer);
-  // What is shown while the next page loads is still the last one.
+  // What is shown while the next page loads is still the last one. Read from the matches the
+  // outlet draws: a later read would put the page in or out of its frame after it has mounted,
+  // and start it again.
   const shownPath = useRouterState({
-    select: ({ location, resolvedLocation }) =>
-      (resolvedLocation ?? location).pathname,
+    select: ({ location, matches }) =>
+      matches.at(-1)?.pathname ?? location.pathname,
   });
   const shownSearch = useRouterState({
-    select: ({ location, resolvedLocation }) =>
-      (resolvedLocation ?? location).search as Search,
+    select: ({ location, matches }) =>
+      (matches.at(-1) ?? location).search as Search,
   });
   const managesTeams = officeAccess(scope).teams;
   const overview = useTeamOverview(

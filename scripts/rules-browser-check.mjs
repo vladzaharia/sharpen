@@ -260,125 +260,119 @@ try {
           !(await page.getByRole("dialog").count()) && !name.endsWith("large"),
       });
     };
-    await page.goto(`${origin}/rules?guild=${guild}`);
-    await page
-      .getByRole("heading", { name: "USA Hockey", level: 2, exact: true })
-      .waitFor();
-    assert.equal(await page.locator(".rule-library h2").count(), 1);
-    await assertTapTargets(page.getByRole("link", { name: "Open file" }));
-    assert.deepEqual(await page.locator(".rule-library h3").allTextContents(), [
-      "League guidelines",
-      "USA Hockey rules",
-    ]);
-    await page
-      .locator(".rule-book")
-      .first()
-      .locator("summary")
-      .filter({ hasText: "Penalties" })
-      .click();
-    await page.getByText("Penalty lengths").first().waitFor();
-    assert.equal(
-      (await page.getByText("Edited", { exact: true }).count()) > 0,
-      true,
-    );
-    assert.equal(
-      (await page.getByText("League decides", { exact: true }).count()) > 0,
-      true,
-    );
-    await page.getByText("Draft", { exact: true }).waitFor();
-    const local = page.getByRole("link", { name: "Local penalties" });
-    assert.equal(
-      await local.getAttribute("href"),
-      view.entries[1].related[0].url,
-    );
-    assert.equal(await local.getAttribute("target"), "_blank");
-    assert.equal(await local.getAttribute("rel"), "noreferrer");
-    await shot("list");
-    const topic = page.getByRole("combobox", { name: "Topic", exact: true });
-    await topic.click();
-    await page.getByRole("option", { name: "Penalties", exact: true }).click();
-    await page.getByText("Misconduct", { exact: true }).waitFor();
-    assert.equal(
-      await page
-        .locator(".rule-library")
-        .getByText("Captains", { exact: true })
-        .count(),
-      0,
-    );
-    await shot("topic");
-    await topic.click();
-    await page.getByRole("option", { name: "All", exact: true }).click();
-    await page
-      .getByRole("searchbox", { name: "Search rules", exact: true })
-      .fill("captain");
-    await page
-      .getByText("Penalty lengths")
-      .first()
-      .waitFor({ state: "hidden" });
-    assert.equal((await page.getByText("Captains").count()) > 0, true);
-    await shot("search");
-    await page
-      .getByRole("searchbox", { name: "Search rules", exact: true })
-      .fill("zzzz");
-    await page.getByText("No rules found.").waitFor();
-    await shot("empty");
-    await page.getByRole("button", { name: "Clear" }).first().click();
-    await page
-      .locator(".rule-book")
-      .first()
-      .locator("summary")
-      .filter({ hasText: "Penalties" })
-      .click();
-    await page.getByText("Penalty lengths").first().waitFor();
-
+    const table = page.locator(".office-rules-page__table");
+    const row = (title) =>
+      table.locator("tbody tr").filter({ hasText: new RegExp(`^${title}`) });
+    const books = page.locator(".office-rules-page__books");
+    const search = page.getByRole("searchbox", {
+      name: "Search rules",
+      exact: true,
+    });
     const button = (name, root = page) =>
       root.getByRole("button", { name, exact: true });
-    const dialog = (name) => page.getByRole("dialog", { name, exact: true });
-    const edit = button("Edit Penalty lengths");
-    await edit.press("Enter");
-    const editor = dialog("Penalty lengths");
-    await editor.waitFor();
-    await assertLayerFits(editor, "Edit rule");
+    const dialog = (name) =>
+      page.getByRole("dialog", { name, exact: true }).last();
+    // A rule opens beside the table, or over it where there is no room.
+    const pane = page.locator(".office-rule-editor");
+    // Below 68.75em it is a sheet; from there it stands against the right edge, under the header.
+    const assertPane = async (label) => {
+      if (
+        await page.evaluate(() => !matchMedia("(min-width: 68.75em)").matches)
+      )
+        return assertLayerFits(pane, label);
+      const box = await pane.boundingBox();
+      const header = await page.getByRole("banner").boundingBox();
+      const view = page.viewportSize();
+      assert.ok(
+        box.x > 0 &&
+          Math.abs(box.x + box.width - view.width) <= 1 &&
+          box.y >= header.y + header.height - 1 &&
+          box.y + box.height <= view.height + 1 &&
+          (await pane.evaluate(
+            (node) => node.scrollWidth <= node.clientWidth + 1,
+          )),
+        `${size}: ${label} ${JSON.stringify({ box, header, view })}`,
+      );
+    };
+    const version = page.locator(".office-rules-page__version");
+    const versions = page.locator(".office-rules-page__versions button");
+
+    await page.goto(`${origin}/rules?guild=${guild}`);
+    await row("Penalty lengths").waitFor();
+    await assertTapTargets(page.getByRole("link", { name: "Open file" }));
+    for (const name of ["League", "USA Hockey rules"])
+      await books.getByText(name, { exact: true }).waitFor();
+    await page.getByText("Draft of 2026", { exact: true }).waitFor();
+    await shot("list");
+
+    await button("All topics").click();
+    await page.getByRole("menuitem", { name: "Penalties" }).click();
+    await row("Captains").waitFor({ state: "hidden" });
+    await row("Penalty lengths").waitFor();
+    await books.getByRole("radio", { name: "USA Hockey rules" }).check();
+    await row("Misconduct").waitFor();
+    await books.getByRole("radio", { name: "League" }).check();
+    await shot("topic");
+    await button("Penalties").click();
+    await page.getByRole("menuitem", { name: "All topics" }).click();
+    await search.fill("captain");
+    await row("Penalty lengths").waitFor({ state: "hidden" });
+    await row("Captains").waitFor();
+    await shot("search");
+    await search.fill("zzzz");
+    await page.getByText(/^No rules found/).waitFor();
+    await shot("empty");
+    await button("Clear").first().click();
+
+    await row("Penalty lengths").press("Enter");
+    await pane.waitFor();
+    await assertPane("Edit rule");
+    await pane.getByRole("checkbox").waitFor();
     await shot("edit");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
-    await editor.getByRole("checkbox").focus();
-    await assertLayerFits(editor, "Edit rule, enlarged");
+    await pane.getByRole("checkbox").focus();
+    await assertPane("Edit rule, enlarged");
     await shot("rule-large");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "";
     });
     await page.keyboard.press("Escape");
-    await editor.waitFor({ state: "hidden" });
-    await edit.click();
-    const text = editor.getByRole("textbox", { name: "Text" });
+    await pane.waitFor({ state: "hidden" });
+    await row("Penalty lengths").click();
+    const text = pane.getByRole("textbox", { name: "Text" });
     const changed = "A minor penalty lasts two minutes.";
     await text.fill(changed);
-    await button("Restore", editor).click();
+    // The original is offered for a rule that was edited.
+    await button("Restore", pane).click();
     const restore = dialog("Restore Penalty lengths?");
     await restore.getByText(view.entries[1].seed_body).waitFor();
     await shot("restore");
     await page.keyboard.press("Escape");
     await restore.waitFor({ state: "hidden" });
-    await button("Restore", editor).and(page.locator(":focus")).waitFor();
-    await button("Restore", editor).click();
-    await button("Cancel", restore).click();
-    await editor.waitFor();
+    await button("Restore", pane).and(page.locator(":focus")).waitFor();
+    await button("Restore", pane).click();
+    await button("Keep the change", restore).click();
+    await restore.waitFor({ state: "hidden" });
     assert.equal(writes.length, 0);
     assert.equal(await text.inputValue(), changed);
-    await button("Save", editor).click();
-    await editor.getByText("Text is 1 to 300 characters.").waitFor();
+    await button("Save", pane).click();
+    await pane.getByText("Text is 1 to 300 characters.").waitFor();
     assert.equal(await text.inputValue(), changed);
     await shot("invalid");
-    await button("Save", editor).click();
-    await page.getByText(changed).waitFor();
+    await button("Save", pane).click();
+    await table.getByText(changed).first().waitFor({ state: "attached" });
+    await pane.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).expectedVersion, 1);
-    await edit.click();
-    await button("Restore", editor).click();
+    await row("Penalty lengths").click();
+    await button("Restore", pane).click();
     await button("Restore", restore).click();
-    await editor.waitFor({ state: "hidden" });
-    await page.getByText(view.entries[1].seed_body).waitFor();
+    await pane.waitFor({ state: "hidden" });
+    await table
+      .getByText(view.entries[1].seed_body)
+      .first()
+      .waitFor({ state: "attached" });
     assert.equal(writes.at(-1).action, "rule-entry-restore");
     assert.equal(writes.at(-1).expectedVersion, 2);
     assert.equal(await button("New version").count(), 0);
@@ -390,44 +384,43 @@ try {
     await button("New version").waitFor();
     assert.equal(writes.at(-1).action, "rule-set-publish");
     assert.equal(writes.at(-1).expectedVersion, 0);
-    // Editing a published rule opens the same rule on a copy, with the lookup intact.
-    const search = page.getByRole("searchbox", { name: "Search rules" });
-    await search.fill("captain");
-    await button("Edit Captains").click();
-    const copy = dialog("Captains");
-    await copy.waitFor();
+    // Editing a published rule opens the same rule on a copy.
+    await row("Captains").click();
+    await button("Edit", pane).click();
+    await pane.getByRole("textbox", { name: "Text" }).waitFor();
+    await pane.getByRole("heading", { name: "Captains" }).waitFor();
     assert.equal(writes.at(-1).action, "rule-set-copy");
     assert.equal(writes.at(-1).setId, "set1");
     await shot("copy");
-    await copy
+    await pane
       .getByRole("textbox", { name: "Text" })
       .fill("Teams name one Captain.");
-    await button("Save", copy).click();
-    await page.getByText("Teams name one Captain.").waitFor();
+    await button("Save", pane).click();
+    const copied = table.getByText("Teams name one Captain.").first();
+    await copied.waitFor({ state: "attached" });
+    await pane.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).setId, "draft-2");
     assert.equal(writes.at(-1).key, "captains");
     assert.equal(writes.at(-1).expectedVersion, 0);
-    assert.equal(await search.inputValue(), "captain");
     assert.equal(await button("New version").count(), 0);
     await shot("draft");
-    const version = page.getByRole("combobox", {
-      name: "Version",
-      exact: true,
-    });
     await version.click();
-    await page
-      .getByRole("option", { name: "League guidelines 2026", exact: true })
-      .click();
-    await page.getByText(view.entries[0].body).waitFor();
-    assert.equal(await search.inputValue(), "captain");
+    await versions.filter({ hasText: "In use" }).click();
+    await table
+      .getByText(view.entries[0].body)
+      .first()
+      .waitFor({ state: "attached" });
     assert.equal(await button("Publish").count(), 0);
-    await button("New version").waitFor();
+    await button("Open the draft").waitFor();
     await version.click();
-    await page.getByRole("option", { name: /2026 .*draft/ }).click();
-    await page.getByText("Teams name one Captain.").waitFor();
+    await button("New version").waitFor();
+    await versions.filter({ hasText: "Draft" }).click();
+    await copied.waitFor({ state: "attached" });
     assert.equal(new URL(page.url()).searchParams.get("set"), "draft-2");
+    await search.fill("captain");
+    await page.waitForURL(/captain/);
     await page.reload();
-    await page.getByText("Teams name one Captain.").waitFor();
+    await copied.waitFor({ state: "attached" });
     assert.equal(await search.inputValue(), "captain");
     assert.equal(await page.getByRole("dialog").count(), 0);
     // Non-editors may read and search the bound version.
@@ -439,27 +432,36 @@ try {
     state.league.state = state.sets[0].state = "published";
     await page.reload();
     await page.getByText("Rules unavailable.").waitFor();
-    assert.equal(await page.locator(".rule-library").count(), 0);
+    assert.equal(await table.count(), 0);
     await page.goto(`${origin}/rules?guild=${guild}`);
-    await page
-      .getByRole("heading", { name: "USA Hockey", level: 2, exact: true })
-      .waitFor();
     await search.fill("captain");
-    await page.getByText(view.entries[0].body).waitFor();
+    await row("Captains").click();
+    await pane.getByText(view.entries[0].body).waitFor();
     assert.equal(
       await page
-        .getByRole("button", { name: /^(Edit |New version|Publish)/ })
+        .getByRole("button", { name: /^(Edit|New version|Publish)/ })
         .count(),
       0,
     );
     await shot("read-only");
+    await page.keyboard.press("Escape");
+    await pane.waitFor({ state: "hidden" });
+    await search.fill("");
+    await row("Penalty lengths").click();
+    const local = pane.getByRole("link", { name: /Local penalties/ });
+    assert.equal(
+      await local.getAttribute("href"),
+      view.entries[1].related[0].url,
+    );
+    assert.equal(await local.getAttribute("target"), "_blank");
+    assert.equal(await local.getAttribute("rel"), "noreferrer");
     grants.administrator = false;
     listed.servers[0].administrator = false;
     state.canEdit = true;
     state.league.state = state.sets[0].state = "draft";
-    await page.reload();
+    await page.goto(`${origin}/rules?guild=${guild}`);
     await page.getByText("Rules unavailable.").waitFor();
-    assert.equal(await page.locator(".rule-library").count(), 0);
+    assert.equal(await table.count(), 0);
     assert.equal(await button("Publish").count(), 0);
     Object.assign(state, {
       canEdit: false,
@@ -469,26 +471,28 @@ try {
       league: null,
     });
     await page.reload();
-    await page.getByText("No rules yet.").waitFor();
-    const books = page.getByRole("link", { name: "Rulebooks", exact: true });
-    assert.equal(await books.count(), 0);
+    await page.getByText(/^No rules yet/).waitFor();
+    const rulebooks = page
+      .getByRole("main")
+      .getByRole("link", { name: "Rulebooks", exact: true });
+    assert.equal(await rulebooks.count(), 0);
     grants.administrator = true;
     listed.servers[0].administrator = true;
     state.canEdit = true;
     await page.reload();
-    await books.waitFor();
-    const settings = new URL(await books.getAttribute("href"), origin);
+    await rulebooks.waitFor();
+    const settings = new URL(await rulebooks.getAttribute("href"), origin);
     assert.equal(settings.pathname, "/settings/teams");
     assert.equal(settings.searchParams.get("part"), "rulebooks");
     await shot("no-books");
     // A single draft is still selectable without a published league edition.
     state.sets = [{ ...view.sets[0], id: "removed" }];
     await page.reload();
-    await version.click();
-    await page.getByRole("option", { name: /2026 .*draft/ }).click();
-    await page.getByText("Rule set not found.").waitFor();
+    await button("Version Choose a version").click();
+    await versions.filter({ hasText: "Draft" }).click();
+    await page.getByText("This version is gone").waitFor();
     await button("Current rules").click();
-    await version.waitFor();
+    await button("Version Choose a version").waitFor();
 
     assert.deepEqual(failures, [], `${size}: page errors`);
     await context.close();
