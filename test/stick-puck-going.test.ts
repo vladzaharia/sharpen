@@ -36,6 +36,7 @@ import {
 import { messageViolations } from "./message-rules";
 import { outbound } from "./setup";
 import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
+import { fakeDrawing } from "./support/drawing";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -96,6 +97,7 @@ const inCore = <T>(run: (core: Core) => T) =>
   );
 
 beforeEach(async () => {
+  fakeDrawing();
   feed.sessions = sessionsOf(...RINKS);
   feed.version = 1;
   feed.stale = [];
