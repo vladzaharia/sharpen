@@ -183,49 +183,51 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
         </ul>
       )}
       <section aria-label="Usage by hollow">
-<table className="grind-reports__table">
-        <thead>
-          <tr>
-            <th scope="col">Hollow</th>
-            <th scope="col">Reserved</th>
-            <th scope="col">Sharpened</th>
-            <th scope="col">{CYCLES_LEFT}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {hollows.map((item) => {
-            const left = cyclesLeft(item);
-            const full = item.cycle_capacity ?? 0;
-            return (
-              <tr key={item.id}>
-                <th scope="row">
-                  <span>
-                    <Ring id={item.id} />
-                    {cutWords(item.id)}
-                  </span>
-                </th>
-                <td data-none={!item.reserved || undefined}>{item.reserved}</td>
-                <td data-none={!item.completed || undefined}>
-                  {item.completed}
-                </td>
-                <td>
-                  <span>
-                    <i
-                      aria-hidden="true"
-                      style={{
-                        ["--part" as string]: full ? left / full : 0,
-                      }}
-                    />
-                    {left}
-                    <small> of {full}</small>
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-</section>
+        <table className="grind-reports__table">
+          <thead>
+            <tr>
+              <th scope="col">Hollow</th>
+              <th scope="col">Reserved</th>
+              <th scope="col">Sharpened</th>
+              <th scope="col">{CYCLES_LEFT}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hollows.map((item) => {
+              const left = cyclesLeft(item);
+              const full = item.cycle_capacity ?? 0;
+              return (
+                <tr key={item.id}>
+                  <th scope="row">
+                    <span>
+                      <Ring id={item.id} />
+                      {cutWords(item.id)}
+                    </span>
+                  </th>
+                  <td data-none={!item.reserved || undefined}>
+                    {item.reserved}
+                  </td>
+                  <td data-none={!item.completed || undefined}>
+                    {item.completed}
+                  </td>
+                  <td>
+                    <span>
+                      <i
+                        aria-hidden="true"
+                        style={{
+                          ["--part" as string]: full ? left / full : 0,
+                        }}
+                      />
+                      {left}
+                      <small> of {full}</small>
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
     </>
   );
 }
@@ -241,46 +243,46 @@ function People({
   const search = useSearch({ strict: false });
   return (
     <section aria-label="Sharpenings by person">
-<table className="grind-reports__table">
-      <thead>
-        <tr>
-          <th scope="col">Person</th>
-          <th scope="col">Reserved</th>
-          <th scope="col">Cancelled</th>
-          <th scope="col">Sharpened</th>
-        </tr>
-      </thead>
-      <tbody>
-        {persons.map((person) => (
-          <tr key={person.id}>
-            <th scope="row">
-              <Link
-                to="/profile"
-                search={{ ...scopedSearch(search, guild), id: person.id }}
-              >
-                {person.name}
-              </Link>
-            </th>
-            <td data-none={!person.reservations || undefined}>
-              {person.reservations}
-            </td>
-            <td data-none={!person.cancellations || undefined}>
-              {person.cancellations}
-            </td>
-            <td data-none={!person.completed || undefined}>
-              <span>
-                <i
-                  aria-hidden="true"
-                  data-tape
-                  style={{ ["--part" as string]: person.completed / most }}
-                />
-                {person.completed}
-              </span>
-            </td>
+      <table className="grind-reports__table">
+        <thead>
+          <tr>
+            <th scope="col">Person</th>
+            <th scope="col">Reserved</th>
+            <th scope="col">Cancelled</th>
+            <th scope="col">Sharpened</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
-</section>
+        </thead>
+        <tbody>
+          {persons.map((person) => (
+            <tr key={person.id}>
+              <th scope="row">
+                <Link
+                  to="/profile"
+                  search={{ ...scopedSearch(search, guild), id: person.id }}
+                >
+                  {person.name}
+                </Link>
+              </th>
+              <td data-none={!person.reservations || undefined}>
+                {person.reservations}
+              </td>
+              <td data-none={!person.cancellations || undefined}>
+                {person.cancellations}
+              </td>
+              <td data-none={!person.completed || undefined}>
+                <span>
+                  <i
+                    aria-hidden="true"
+                    data-tape
+                    style={{ ["--part" as string]: person.completed / most }}
+                  />
+                  {person.completed}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

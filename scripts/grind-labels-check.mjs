@@ -336,7 +336,10 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     const lost = by("dialog", "Label");
     await lost.getByText("You can’t change labels here any more.").waitFor();
     assert.equal(await image.count(), 0);
-    assert.equal(await page.getByRole("dialog").getByText(person.person.name).count(), 0);
+    assert.equal(
+      await page.getByRole("dialog").getByText(person.person.name).count(),
+      0,
+    );
     assert.equal(await print.count(), 0);
     await by("button", "Close", lost).click();
     await player.waitFor();
