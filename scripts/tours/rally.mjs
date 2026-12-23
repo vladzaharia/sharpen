@@ -296,17 +296,19 @@ export async function rally({
     await next();
     await cue("gd-line-preview", "3 of 3");
     await done();
+    // The method stands behind "Lineup setup": the tour points there and opens nothing.
+    assert.equal(await page.getByRole("dialog").count(), 0);
     assert.equal(
-      await target(page, "gd-line-method").getAttribute("aria-checked"),
-      "true",
-    );
-    assert.equal(
-      await target(page, "gd-line-short").getAttribute("aria-pressed"),
+      await target(page, "gd-line-short")
+        .getByRole("button", { name: /^Open/ })
+        .getAttribute("aria-pressed"),
       "false",
     );
 
     server.current = draft("G1");
     await show("lineup");
+    // The goalie finder opens from the board: its tour is offered there.
+    await button(page, "Goal, open").click();
     await start("Find a goalie");
     await cue("gd-goalie-gap", "1 of 3");
     await next();
@@ -404,6 +406,7 @@ export async function rally({
     if (width === 390) {
       server.current = draft("G1");
       await show("lineup");
+      await button(page, "Goal, open").click();
       await button(page, "Ask in order").click();
       await chooseTour(page, "Find a goalie");
       await checkCue(page, "gd-goalie-gap", "1 of 3");
@@ -428,6 +431,7 @@ export async function rally({
         },
       ];
       await show("lineup");
+      await button(page, "Goal, open").click();
       await target(page, "gd-goalie-filled").waitFor();
       await chooseTour(page, "Find a goalie");
       await cue("gd-goalie-filled");
