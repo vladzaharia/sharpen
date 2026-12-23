@@ -255,10 +255,35 @@ for (const theme of ["dark", "light"])
           );
       }
     }
+// PROFILE_ONLY=<part> runs one part from its own clean start; without it every part runs in turn.
+const PAGE_PARTS = {
+  profiles: "people",
+  profile: "profile",
+  teams: "team",
+  labels: "labels",
+};
+const PARTS = [
+  "office",
+  "people",
+  "profile",
+  "team",
+  "players",
+  "league",
+  "season",
+  "rights",
+  "games",
+  "labels",
+  "account",
+  "manager",
+  "midnight",
+];
+const only = process.env.PROFILE_ONLY;
+assert(!only || PARTS.includes(only), `no part has the name ${only}`);
+const part = (name) => !only || only === name;
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 try {
-  await checkOfficePeople(browser, origin, fixture, output);
+  if (part("office")) await checkOfficePeople(browser, origin, fixture, output);
   // One device by its name, or all of them.
   const devices = [
     ["phone", 390, 844],
@@ -1084,16 +1109,39 @@ try {
           },
         });
       if (u.pathname === "/api/team/discipline") {
-        assert.equal(u.searchParams.get("team"), team.id);
+        // A player's pane reads the player's own team; the fixture has rulings for one.
+        const asked = u.searchParams.get("team");
+        assert.ok(
+          [team.id, ...playersFixture.teams.map((row) => row.id)].includes(
+            asked,
+          ),
+          `discipline read for an unknown team: ${asked}`,
+        );
         return route.fulfill({
           json: {
             ...disciplineFixture,
+            ...(asked !== team.id && { teamId: asked, suspensions: [] }),
             ...clubClock,
             guildId,
           },
         });
       }
       if (u.pathname === "/api/team/team") {
+        // A player's pane reads each of the player's own teams for the rank.
+        const other = playersFixture.teams.find(
+          (row) => row.id === u.searchParams.get("id") && row.id !== team.id,
+        );
+        if (other)
+          return route.fulfill({
+            json: {
+              ...common,
+              team: other,
+              administrator: operator,
+              manager: operator,
+              members: [],
+              history: [],
+            },
+          });
         assert.equal(u.searchParams.get("id"), team.id);
         if (typeof teamState === "number")
           return route.fulfill({
@@ -1484,7 +1532,7 @@ try {
       ["profile", profile.person.name],
       ["teams", "Teams"],
       ["labels", "Labels"],
-    ]) {
+    ].filter(([path]) => part(PAGE_PARTS[path]))) {
       await page.goto(`${origin}/${path}?guild=${guildId}`);
       await page
         .getByRole("heading", { name: heading, exact: true })
@@ -1985,12 +2033,7 @@ try {
         if (width >= 1100)
           assert.equal(await currentDestination(page), "Teams");
         // The team's crest heads its page, on its sweater.
-        assert.ok(
-          await teamPane
-            .locator(".office-team__sweaters svg")
-            .first()
-            .isVisible(),
-        );
+        await teamPane.locator(".office-team__sweaters svg").first().waitFor();
         // The list stays beside the team on a wide screen.
         if (width >= 1100) {
           const [list, side] = await Promise.all([
@@ -2433,2852 +2476,3034 @@ try {
       }
       await screenshot(path);
     }
-    // Players: matched, suggested, conflict, unlinked and empty.
-    teamsOn = true;
-    await page.goto(`${origin}/players?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    const players = page.getByRole("table", { name: "Players", exact: true });
-    const playerRows = players.locator("tbody > tr");
-    await players.waitFor();
-    const teamChips = page.getByRole("group", { name: "Show" });
-    for (const [to, id] of [
-      [/^Blue Team/, "blue"],
-      [/^All/, null],
-    ]) {
-      await teamChips.getByRole("button", { name: to }).click();
-      await page.waitForURL((url) => url.searchParams.get("team") === id);
-      await players.waitFor();
-    }
-    // A number plate doubles with the text and must stay inside its own cell.
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = "200%";
-    });
-    assert.ok(
-      await players.locator("tbody .ui-plate").evaluateAll(
-        (plates) =>
-          plates.length > 0 &&
-          plates.every((plate) => {
-            const cell = plate.parentElement.getBoundingClientRect();
-            const disc = plate.getBoundingClientRect();
-            return disc.left >= cell.left - 1 && disc.right <= cell.right + 1;
-          }),
-      ),
-      `${device}: a jersey overlaps another column at double text size`,
-    );
-    await page.evaluate(() => {
-      document.documentElement.style.removeProperty("font-size");
-    });
-    assert.equal(await playerRows.count(), playersFixture.players.length);
-    assert.equal(
-      await players.getByText("Conflict", { exact: true }).count(),
-      3,
-    );
-    const reviewRows = playersFixture.players.filter(
-      (row) => row.status === "review",
-    );
-    assert.equal(
-      await players.getByText(/^(Suggested link|Claimed)$/).count(),
-      reviewRows.length,
-    );
-    assert.equal(await players.getByText("Review", { exact: true }).count(), 0);
-    assert.ok(reviewRows.length > 0);
-    const reviewChip = teamChips.getByRole("button", { name: /^Review/ });
-    await reviewChip.click();
-    await page.waitForFunction(
-      (count) =>
-        document.querySelectorAll('table[aria-label="Players"] tbody > tr')
-          .length === count,
-      reviewRows.length,
-    );
-    assert.equal(await playerRows.count(), reviewRows.length);
-    await reviewChip.click();
-    await playerRows.nth(playersFixture.players.length - 1).waitFor();
-    assert.equal(
-      await players.getByText("Suspended", { exact: true }).count(),
-      1,
-    );
-    await screenshot("players");
-    const selectPlayers = page.getByRole("checkbox", {
-      name: "Select all",
-    });
-    await selectPlayers.focus();
-    await page.keyboard.press("Space");
-    for (const action of ["Confirm", "Dismiss", "Hide"])
-      await page.getByRole("button", { name: action, exact: true }).waitFor();
-    await page.getByRole("button", { name: "Clear selection" }).click();
-    const playerSearch = page.getByRole("searchbox", {
-      name: "Find a player",
-    });
-    // Beside the list, the add form is not left without asking about what was typed.
-    if (device === "desktop") {
-      await page.getByRole("button", { name: "Add player" }).first().click();
-      const typed = page.getByRole("textbox", { name: "Name" });
-      await typed.fill("Kept Name");
-      await page.getByRole("button", { name: "Review 2 matches" }).click();
-      const asked = page.getByRole("dialog", { name: "Discard changes?" });
-      await asked.waitFor();
-      await asked.getByRole("button", { name: "Cancel" }).click();
-      await asked.waitFor({ state: "detached" });
-      assert.equal(await typed.inputValue(), "Kept Name");
-      await players
-        .getByRole("button", { name: "Jane Doe", exact: true })
-        .click();
-      await asked.getByRole("button", { name: "Discard", exact: true }).click();
-      await typed.waitFor({ state: "detached" });
-      await page.getByRole("button", { name: "Close" }).click();
-    }
-    await playerSearch.fill("#17");
-    assert.equal(await playerRows.count(), 1);
-    assert.equal(await selectPlayers.isChecked(), false);
-    await players
-      .getByRole("button", { name: "Jane Doe", exact: true })
-      .waitFor();
-    await playerSearch.fill("No matching player");
-    await page.getByRole("button", { name: "Clear filters" }).click();
-    assert.equal(await playerRows.count(), playersFixture.players.length);
-    await page.getByRole("button", { name: "Review 2 matches" }).click();
-    // A task is a sheet where the list takes the width, and stands at the side of a desktop.
-    const task = (name) =>
-      page.getByRole(device === "desktop" ? "region" : "dialog", { name });
-    const acceptDialog = task("Confirm 2 matches?");
-    await acceptDialog.getByText("All teams", { exact: true }).waitFor();
-    const matches = acceptDialog.getByRole("list", { name: "Matches" });
-    // Team and evidence stand on one line under each name.
-    assert.equal(
-      await matches.getByText(/^Blue Team · Kraken Blue\. Same /).count(),
-      2,
-    );
-    for (const row of reviewMatches) {
-      await matches.getByText(row.name, { exact: true }).waitFor();
-    }
-    await matches.getByText("Claimed", { exact: true }).first().waitFor();
-    await screenshot("players-confirm");
-    const confirmed = await written(() =>
-      acceptDialog
-        .getByRole("button", { name: "Confirm 2", exact: true })
-        .click(),
-    );
-    assert.equal(confirmed.action, "player-confirm-strong");
-    assert.equal(confirmed.expectedMatches, "r1");
-    await acceptDialog.waitFor({ state: "detached" });
-    assert.equal(await page.getByRole("dialog").count(), 0);
-    // Join two records: the menu, the other record, which one stays, then the confirm with real numbers.
-    const joinable = playersFixture.players.filter((row) => row.personId);
-    const first = joinable.find((row) => !row.discord);
-    const second =
-      joinable.find((row) => row !== first && !row.discord) ??
-      joinable.find((row) => row !== first);
-    const label = (row) => `${row.name} #${row.number}`;
-    await players
-      .getByRole("checkbox", { name: `Select ${first.name}`, exact: true })
-      .check();
-    await page
-      .getByRole("button", { name: "Join with another record", exact: true })
-      .click();
-    const joinSheet = page.getByRole("dialog", {
-      name: "Join with another record",
-    });
-    await joinSheet.waitFor();
-    await joinSheet.getByRole("combobox").click();
-    await page
-      .getByRole("option", { name: new RegExp(`^${second.name}`) })
-      .click();
-    await joinSheet.getByRole("radio").nth(1).check();
-    // A failed preview must never permit an unreviewed join.
-    await page.route(
-      "**/api/team/players/join?*",
-      (route) =>
-        route.fulfill({
-          status: 503,
-          json: { error: "Couldn’t check records." },
-        }),
-      { times: 1 },
-    );
-    await joinSheet
-      .getByRole("button", { name: "Review join", exact: true })
-      .click();
-    const joinDialog = page.getByRole("dialog", {
-      name: `Join ${label(first)} into ${label(second)}?`,
-    });
-    await joinDialog.getByText("Couldn’t check records.").waitFor();
-    assert.equal(
-      await joinDialog
-        .getByRole("button", { name: "Join", exact: true })
-        .isDisabled(),
-      true,
-    );
-    await joinDialog
-      .getByRole("button", { name: "Try again", exact: true })
-      .click();
-    await joinDialog
-      .getByText("This cannot be undone.", { exact: true })
-      .waitFor();
-    assert.deepEqual(
-      await joinDialog
-        .locator("dl > div")
-        .evaluateAll((pairs) =>
-          pairs.map((pair) => [
-            pair.querySelector("dt").textContent,
-            pair.querySelector("dd").textContent,
-          ]),
-        ),
-      [
-        ...(second.discord ? [["Discord account", label(second)]] : []),
-        ["Teams", "1"],
-        ["Answers", "5"],
-        ["Game records", "3"],
-        ["Suspensions", "1"],
-        ["Lineup spots", "2"],
-        ["League link", "Moves"],
-        ["Phone number", "Moves"],
-      ],
-    );
-    await joinDialog
-      .getByText(
-        `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
-      )
-      .waitFor();
-    await screenshot("players-join");
-    if (device === "desktop") {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await screenshot("players-join-1440");
-      await page.setViewportSize({ width, height });
-    }
-    const joined = await written(() =>
-      joinDialog.getByRole("button", { name: "Join", exact: true }).click(),
-    );
-    assert.equal(joined.action, "player-join");
-    assert.equal(joined.keepId, second.personId);
-    assert.equal(joined.dropId, first.personId);
-    assert.equal(joined.expectedJoin.keep.personId, second.personId);
-    assert.equal(joined.expectedJoin.drop.personId, first.personId);
-    assert.deepEqual(joined.expectedJoin.moved, {
-      teams: 1,
-      answers: 5,
-      replaced: 1,
-      stats: 3,
-      penalties: 0,
-      suspensions: 1,
-      phone: true,
-      leagueLink: true,
-      lineupSpots: 2,
-    });
-    await page.getByRole("dialog").first().waitFor({ state: "detached" });
-    // Import positions: choose the file, read the preview, import.
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    await page
-      .getByRole("menuitem", { name: "Import positions", exact: true })
-      .click();
-    const importDialog = task("Import positions");
-    await importDialog.waitFor();
-    assert.equal(
-      await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
-      true,
-    );
-    await screenshot("players-import");
-    const signups = {
-      name: "signups.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "Name,Center,Wing,Defense,Goalie\nJane Doe,1,2,3,4\n",
-      ),
-    };
-    const positionFile = importDialog.locator('input[type="file"]');
-    await positionFile.setInputFiles(signups);
-    await importDialog
-      .getByRole("button", { name: "Import 3", exact: true })
-      .waitFor();
-    await positionFile.setInputFiles({
-      ...signups,
-      buffer: Buffer.alloc(150001),
-    });
-    await importDialog.getByText(/file is too large/).waitFor();
-    assert.equal(
-      await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
-      true,
-    );
-    assert.equal(
-      await importDialog.getByRole("button", { name: "Import 3" }).count(),
-      0,
-    );
-    await positionFile.setInputFiles(signups);
-    await importDialog
-      .getByRole("button", { name: "Import 3", exact: true })
-      .waitFor();
-    await importDialog.getByText("Jordan Pike").waitFor();
-    await screenshot("players-import-preview");
-    const imported = await written(() =>
-      importDialog.getByRole("button", { name: "Import" }).click(),
-    );
-    await importDialog.waitFor({ state: "detached" });
-    assert.equal(imported.action, "positions-import");
-    assert.equal(imported.dryRun, false);
-    for (const [name, shot] of [
-      ["Theodore Brandt", "players-suggested"],
-      ["Mika Rowan", "players-conflict"],
-      ["Jane Doe", "players-matched"],
-      ["Sam Ilves", "players-unlinked"],
-    ]) {
-      await players.getByRole("button", { name }).first().click();
-      await page.getByRole("dialog").waitFor();
-      if (name === "Jane Doe") {
-        // Either side of midnight on the server, still the same Pacific date.
-        const player = page.getByRole("dialog");
-        await player.getByText(/Jan 1(?:,| at) 11:30\sPM EST/).waitFor();
-        await player.getByText(/Jan 2(?:,| at) 12:30\sAM EST/).waitFor();
-      }
-      await screenshot(shot);
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "detached" });
-    }
-    // Link account on a league-only player: the Merge profiles choice, then Unlink.
-    await players.getByRole("button", { name: "Jamie Holt" }).first().click();
-    const sheet = page.getByRole("dialog", { name: "Jamie Holt" });
-    await sheet.waitFor();
-    await sheet.getByRole("combobox", { name: "Link account" }).click();
-    await page.getByRole("option", { name: "Jamie H", exact: true }).click();
-    const mergeDialog = page.getByRole("dialog", { name: "Merge profiles" });
-    await mergeDialog.waitFor();
-    assert.equal(await mergeDialog.locator("fieldset").count(), 2);
-    assert.equal(
-      await mergeDialog
-        .getByRole("radio", { name: "Jamie H", exact: true })
-        .isChecked(),
-      true,
-    );
-    assert.equal(
-      await mergeDialog
-        .getByRole("radio", { name: "Red Team", exact: true })
-        .isChecked(),
-      true,
-    );
-    await mergeDialog
-      .getByRole("radio", { name: "Jamie Holt", exact: true })
-      .check();
-    await screenshot("players-merge");
-    const merged = await written(() =>
-      mergeDialog.getByRole("button", { name: "Merge", exact: true }).click(),
-    );
-    assert.deepEqual(merged, {
-      ...merged,
-      action: "player-merge",
-      personId: "px",
-      discordId: "100000000000000407",
-      fields: { name: "player", team: "account" },
-    });
-    await mergeDialog.waitFor({ state: "detached" });
-    await sheet.waitFor({ state: "detached" });
-    await page.locator(".toast").waitFor();
-    await assertToastClear(page, `${device} players toast`);
-    await screenshot("players-toast");
-    await players.getByRole("button", { name: "Jamie Holt" }).first().click();
-    await sheet.waitFor();
-    await sheet.getByText("Merged", { exact: true }).waitFor();
-    assert.equal(
-      await sheet.getByRole("combobox", { name: "Link account" }).count(),
-      0,
-    );
-    await screenshot("players-merged");
-    await sheet
-      .getByRole("button", { name: "Undo merge", exact: true })
-      .click();
-    const unlinkDialog = page.getByRole("dialog", {
-      name: "Undo merge with Jamie H?",
-    });
-    await unlinkDialog
-      .getByText("Jamie H gets back their own answers and lineup spots.")
-      .waitFor();
-    await screenshot("players-account-unlink");
-    const unlinked = await written(() =>
-      unlinkDialog
-        .getByRole("button", { name: "Undo merge", exact: true })
-        .click(),
-    );
-    assert.deepEqual(unlinked, {
-      ...unlinked,
-      action: "player-account-unlink",
-      discordId: "100000000000000407",
-    });
-    await unlinkDialog.waitFor({ state: "detached" });
-    await sheet.waitFor({ state: "detached" });
-    await players.getByRole("button", { name: "Jamie Holt" }).first().click();
-    await sheet.getByRole("combobox", { name: "Link account" }).waitFor();
-    await page.keyboard.press("Escape");
-    await sheet.waitFor({ state: "detached" });
-    // Add player: the field errors, Add anyway, the saved row, then Remove from team with its confirmation.
-    handAdded = [];
-    const janes = await players
-      .getByRole("button", { name: "Jane Doe" })
-      .count();
-    await page.getByRole("button", { name: "Add player", exact: true }).click();
-    const addDialog = task("Add player");
-    await addDialog.waitFor();
-    await screenshot("players-add");
-    assert.equal(
-      await addDialog
-        .getByRole("button", { name: "Add player", exact: true })
-        .isDisabled(),
-      true,
-    );
-    await addDialog
-      .getByRole("group", { name: "Team" })
-      .getByRole("radio", { name: "Blue Team", exact: true })
-      .click();
-    await written(() =>
-      addDialog
-        .getByRole("button", { name: "Add player", exact: true })
-        .click(),
-    );
-    await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
-    await addDialog
-      .getByLabel("Name", { exact: true })
-      .and(page.locator(":focus"))
-      .waitFor();
-    await screenshot("players-add-name-error");
-    await addDialog.getByLabel("Name", { exact: true }).fill("Bea Marsh");
-    await addDialog.getByLabel("Number", { exact: true }).fill("12");
-    await written(() =>
-      addDialog
-        .getByRole("button", { name: "Add player", exact: true })
-        .click(),
-    );
-    await addDialog.getByText("Cara Lind has number 12.").waitFor();
-    await addDialog
-      .getByLabel("Number", { exact: true })
-      .and(page.locator(":focus"))
-      .waitFor();
-    await screenshot("players-add-jersey-error");
-    await addDialog.getByLabel("Number", { exact: true }).fill("");
-    await addDialog.getByLabel("Name", { exact: true }).fill("Jane Doe");
-    await written(() =>
-      addDialog
-        .getByRole("button", { name: "Add player", exact: true })
-        .click(),
-    );
-    await addDialog.getByText("Jane Doe is already on the team.").waitFor();
-    await screenshot("players-add-anyway");
-    const overridePlayer = addDialog.getByRole("button", {
-      name: "Add anyway",
-      exact: true,
-    });
-    await addDialog.getByLabel("Number", { exact: true }).fill("19");
-    assert.equal(await overridePlayer.count(), 0);
-    const checkedPlayer = await written(() =>
-      addDialog.getByLabel("Number", { exact: true }).press("Enter"),
-    );
-    assert.equal(checkedPlayer.confirm, false);
-    assert.equal(checkedPlayer.jersey, "19");
-    await overridePlayer.waitFor();
-    const anyway = await written(() =>
-      addDialog
-        .getByRole("button", { name: "Add anyway", exact: true })
-        .click(),
-    );
-    assert.equal(anyway.confirm, true);
-    await addDialog.waitFor({ state: "detached" });
-    await players
-      .getByRole("button", { name: "Jane Doe", exact: true })
-      .last()
-      .waitFor();
-    await screenshot("players-added");
-    await players
-      .getByRole("button", { name: "Jane Doe", exact: true })
-      .last()
-      .click();
-    const handSheet = page.getByRole("dialog", { name: "Jane Doe" });
-    await handSheet.waitFor();
-    await handSheet
-      .getByRole("button", { name: "Remove from team", exact: true })
-      .click();
-    const removeDialog = page.getByRole("dialog", {
-      name: "Remove Jane Doe from the team?",
-    });
-    await removeDialog.waitFor();
-    await screenshot("players-remove-confirm");
-    const removed = await written(() =>
-      removeDialog
-        .getByRole("button", { name: "Remove from team", exact: true })
-        .click(),
-    );
-    assert.equal(removed.action, "player-remove");
-    await removeDialog.waitFor({ state: "detached" });
-    await players
-      .getByRole("button", { name: "Jane Doe" })
-      .nth(janes)
-      .waitFor({ state: "detached" });
-    await screenshot("players-removed");
-    // Link account on a league-only row asks first, naming the link it replaces.
-    await players.getByRole("button", { name: "Sam Ilves" }).first().click();
-    const leagueSheet = page.getByRole("dialog", { name: "Sam Ilves" });
-    await leagueSheet.waitFor();
-    const writesBefore = writes.length;
-    await leagueSheet.getByRole("combobox", { name: "Link account" }).click();
-    await page.getByRole("option", { name: "Rae Holm", exact: true }).click();
-    const linkDialog = page.getByRole("dialog", {
-      name: "Link Rae Holm to Sam Ilves?",
-    });
-    await linkDialog.getByText("Replaces Rae Holm.").waitFor();
-    assert.equal(writes.length, writesBefore);
-    await screenshot("players-link-confirm");
-    await linkDialog.getByRole("button", { name: "Cancel" }).click();
-    await linkDialog.waitFor({ state: "detached" });
-    assert.equal(writes.length, writesBefore);
-    await leagueSheet.getByRole("combobox", { name: "Link account" }).click();
-    await page.getByRole("option", { name: "Rae Holm", exact: true }).click();
-    const relink = await written(() =>
-      linkDialog.getByRole("button", { name: "Link", exact: true }).click(),
-    );
-    assert.equal(relink.action, "player-link");
-    assert.equal(relink.move, true);
-    assert.deepEqual(relink.expectedCandidates, ["pq"]);
-    assert.equal(relink.items[0].personId, "pm");
-    assert.equal(relink.expectedLink.holderId, null);
-    assert.ok(relink.expectedLink.previous.endsWith(":990009"));
-    await leagueSheet.waitFor({ state: "detached" });
-    if (device === "phone")
-      await checkPlayerDecisions({
-        page,
-        origin,
-        guildId,
-        playersFixture,
-        reviewMatches,
-        screenshot,
-      });
-    playersEmpty = true;
-    await page.reload();
-    await page.getByText("No players", { exact: true }).waitFor();
-    assert.equal(
-      await page.getByRole("button", { name: /^Review \d/ }).count(),
-      0,
-    );
-    await screenshot("players-empty");
-    // League page: healthy, failed, fetching stopped, changes to review, refusals.
-    await checkLeagueControls({
-      page,
-      origin,
-      guildId,
-      leagueBase,
-      heldRow,
-      screenshot,
-    });
-    leagueState = leagueStates.healthy;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("heading", { name: "League", exact: true }).waitFor();
-    await page.getByRole("table", { name: "Teams" }).waitFor();
-    assert.equal(await currentDestination(page), "League sync");
-    assert.equal(await page.locator(".badge").count(), 0);
-    // Columns with nothing in them are left out; the budget shows only near its limit.
-    assert.equal(
-      await page.getByRole("columnheader", { name: "Problem" }).count(),
-      0,
-    );
-    assert.equal(await page.getByText("41 of 150").count(), 0);
-    // One Update all for the page; each row keeps its own Update now in a menu.
-    assert.equal(
-      await page.getByRole("button", { name: "Update all" }).count(),
-      1,
-    );
-    assert.equal(
-      await page.getByRole("button", { name: "Update now" }).count(),
-      0,
-    );
-    const updateItem = async (which) => {
-      await page
-        .getByRole("button", { name: /^Actions for / })
-        [which]()
-        .click();
-      return page.getByRole("menuitem", { name: "Update now" });
-    };
-    assert.equal(await (await updateItem("first")).isEnabled(), true);
-    await page.keyboard.press("Escape");
-    // The nav shows League only to a manager.
-    assert.equal(
-      (await officeDestinations(page)).includes("League sync"),
-      true,
-    );
-    await screenshot("league");
-    await page
-      .getByRole("button", { name: /^Actions for / })
-      .first()
-      .click();
-    await page.getByRole("menuitem", { name: "Update now" }).waitFor();
-    await screenshot("league-menu");
-    await page.keyboard.press("Escape");
-    // A source without schedules has no update action even beside one with schedules.
-    leagueState = {
-      ...leagueBase,
-      teams: [leagueBase.teams[0], { ...leagueBase.teams[1], canSync: false }],
-    };
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page
-      .getByRole("button", { name: "Actions for Blue Team", exact: true })
-      .click();
-    await page.getByRole("menuitem", { name: "Upload file" }).waitFor();
-    assert.equal(
-      await page.getByRole("menuitem", { name: "Update now" }).count(),
-      0,
-    );
-    await page.keyboard.press("Escape");
-    leagueState = leagueStates.healthy;
-    // Loading, no league connected, and a failed read.
-    let release = () => {};
-    leagueHold = new Promise((resolve) => {
-      release = resolve;
-    });
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
-    await screenshot("league-loading");
-    release();
-    leagueHold = null;
-    leagueState = leagueStates.unlinked;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("No team is linked to Kraken Hockey League").waitFor();
-    await screenshot("league-empty");
-    leagueState = "error";
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("button", { name: "Try again" }).waitFor();
-    await screenshot("league-error");
-    leagueState = leagueStates.healthy;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("table", { name: "Teams" }).waitFor();
-    // The page speaks in tasks: no fetcher words, no run log, no quota.
-    const leagueText = await page.locator("main").textContent();
-    assert.doesNotMatch(
-      leagueText,
-      /Fetch|Runs|Last sync|Sync now|requests today/,
-    );
-    assert.equal((await page.getByText(/(^|· )Updated /).count()) > 0, true);
-    // Sync Now shows the cooldown refusal as it is.
-    writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
-    await (await updateItem("first")).click();
-    await page.getByText("Try again after 7:25 AM.").first().waitFor();
-    await screenshot("league-cooldown");
-    // A team on cooldown keeps its label and looks disabled.
-    leagueState = leagueStates.cooling;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("table", { name: "Teams" }).waitFor();
-    assert.equal(await (await updateItem("first")).isDisabled(), true);
-    await page.keyboard.press("Escape");
-    assert.equal(await (await updateItem("last")).isEnabled(), true);
-    await page.keyboard.press("Escape");
-    // The device is an hour ahead. Resuming after the server's wait reopens the same action.
-    await page.evaluate(() => {
-      const advanced = Date.now() + 901000;
-      Date.now = () => advanced;
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    assert.equal(await (await updateItem("first")).isEnabled(), true);
-    await page.keyboard.press("Escape");
-    leagueState = leagueStates.paused;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page
-      .getByText(
-        "League updates are paused until tomorrow. Upload the schedule to add games now.",
-        {
-          exact: true,
-        },
-      )
-      .waitFor();
-    assert.equal(await page.getByText(/requests today/).count(), 0);
-    assert.equal(
-      await page.getByRole("button", { name: "Update all" }).isDisabled(),
-      true,
-    );
-    assert.equal(await (await updateItem("first")).isDisabled(), true);
-    await page.keyboard.press("Escape");
-    await screenshot("league-budget");
-    leagueState = leagueStates.failed;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("Update failed", { exact: true }).first().waitFor();
-    assert.equal((await page.getByText(/^Retrying \d/).count()) > 0, true);
-    await screenshot("league-failed");
-    leagueState = leagueStates.stopped;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page
-      .getByText(
-        "Couldn’t read the league site. Upload the schedule instead.",
-        { exact: true },
-      )
-      .waitFor();
-    await page
-      .getByText(
-        "The league site doesn’t allow reading game pages. Upload the schedule instead.",
-        { exact: true },
-      )
-      .waitFor();
-    await screenshot("league-stopped");
-    leagueState = leagueStates.review;
-    await page.goto(`${origin}/league?guild=${guildId}`);
     const leagueTab = (name) =>
       page
         .getByRole("group", { name: "League", exact: true })
         .getByRole("button", { name, exact: true });
-    await leagueTab("Review").focus();
-    assert.match(await leagueTab("Review").textContent(), /Review7/);
-    await page.keyboard.press("Enter");
-    const reviews = page.getByRole("list", {
-      name: "Changes to review",
-      exact: true,
-    });
-    await reviews.waitFor();
-    assert.equal(
-      await reviews.getByRole("listitem").count(),
-      leagueState.held.length,
-    );
-    assert.equal(new URL(page.url()).searchParams.get("part"), "review");
-    await screenshot("league-review");
-    const decision = page.locator(".league-decision, .league-decision-sheet");
-    const chooseChange = async (index) => {
-      const row = reviews.getByRole("listitem").nth(index);
-      await row.getByRole("link").click();
-      await page.waitForURL(
-        (url) => url.searchParams.get("change") === leagueState.held[index].id,
-      );
-      await decision.waitFor();
-    };
-    // The write reaches the mock before its response, the new list and the
-    // sheet's Back navigation. Exercise all three before leaving the page.
-    const waitForReviewList = async (id) => {
-      await page.waitForURL(
-        (url) =>
-          url.pathname === "/league" &&
-          url.searchParams.get("part") === "review" &&
-          !url.searchParams.has("change"),
-      );
-      await reviews.waitFor();
-      await reviews
-        .locator(`a[href$="change=${id}"], a[href*="change=${id}&"]`)
-        .waitFor({ state: "detached" });
-    };
-    const leaveChange = async () => {
-      if (await page.locator(".league-decision-sheet").isVisible()) {
-        await page.keyboard.press("Escape");
-        await decision.waitFor({ state: "hidden" });
-      }
-    };
-    const decideButton = (name) =>
-      decision.getByRole("button", { name, exact: true });
-    const beforeReview = writes.length;
-    for (const [index, ours, league] of [
-      [0, "6:00 PM", "5:30 PM"],
-      [1, "9:00 PM", "8:30 PM"],
-      [2, "Scheduled", "Postponed"],
-      [3, "Lost 2–3", "Won 3–2"],
-    ]) {
-      await chooseChange(index);
-      assert.deepEqual(
-        (await decision.locator("dd").allTextContents()).map((value) =>
-          value.replaceAll("\u00a0", " "),
-        ),
-        [ours, league],
-      );
-      assert.match(
-        await decideButton("Use league").getAttribute("class"),
-        /button--primary/,
-      );
-      if (index === 0) {
-        assert.match(
-          await decision.locator("dd").first().textContent(),
-          /\u00a0/,
-        );
-        await screenshot("league-time");
-      }
-      await leaveChange();
-    }
-    for (const [index, action, title] of [
-      [4, "Cancel game", "Cancel Ice Owls vs Wolves?"],
-      [6, "Remove from team", "Remove Marco Ruiz from Ice Owls?"],
-    ]) {
-      await chooseChange(index);
-      assert.match(
-        await decideButton(action).getAttribute("class"),
-        /button--danger/,
-      );
-      await decideButton(action).click();
-      const confirm = page.getByRole("dialog", { name: title, exact: true });
-      await confirm.waitFor();
-      await screenshot(index === 4 ? "league-cancel" : "league-remove");
-      await confirm
-        .getByRole("button", { name: "Cancel", exact: true })
-        .click();
-      await confirm.waitFor({ state: "hidden" });
-      await decision.waitFor();
-      await leaveChange();
-    }
-    assert.equal(writes.length, beforeReview);
-    await chooseChange(5);
-    await decideButton("Merge").click();
-    const mergeGame = page.getByRole("dialog", {
-      name: "Merge Ice Owls vs Wolves?",
-    });
-    await mergeGame.waitFor();
-    const mergeButton = mergeGame.getByRole("button", {
-      name: "Merge",
-      exact: true,
-    });
-    assert.equal(await mergeButton.isDisabled(), true);
-    await mergeGame.getByRole("combobox", { name: "Game to merge" }).click();
-    const mergeOptions = page.getByRole("option", { name: /Wolves/ });
-    await mergeOptions.last().waitFor();
-    assert.equal(await mergeOptions.count(), 2);
-    await mergeOptions.last().click();
-    await screenshot("league-merge");
-    const mergedGame = await written(() => mergeButton.click());
-    assert.deepEqual(
-      [
-        mergedGame.action,
-        mergedGame.id,
-        mergedGame.decision,
-        mergedGame.target,
-      ],
-      ["league-decide", "r4", "apply", "g2"],
-    );
-    await mergeGame.waitFor({ state: "hidden" });
-    await waitForReviewList("r4");
-    // Upload: the segmented control is the Type, the file is the File.
-    await page
-      .getByRole("button", { name: "More actions", exact: true })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Sync history", exact: true })
-      .waitFor();
-    await page.getByRole("menuitem", { name: "Upload", exact: true }).click();
-    const uploadDialog = page.getByRole("dialog", { name: "Upload" });
-    await uploadDialog.getByRole("group", { name: "Type" }).waitFor();
-    await screenshot("league-upload");
-    // A team with no league link can be chosen.
-    await uploadDialog.getByRole("combobox", { name: "Team" }).click();
-    await page.getByRole("option", { name: "New Team" }).click();
-    // Rows that were skipped stay on screen, each with its reason.
-    uploadResult = {
-      summary: "1 game added, 2 games not added",
-      warnings: [
-        "Sun, Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
-        "Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
-      ],
-      moves: [
-        "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
-      ],
-      pending: [{ gameId: "g1", from: 1, to: 2 }],
-    };
-    await uploadDialog.locator('input[type="file"]').setInputFiles({
-      name: "schedule.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from("date,time,rink,opponent,home\n"),
-    });
-    await uploadDialog.getByRole("button", { name: "Upload" }).click();
-    await uploadDialog.getByText("1 game added, 2 games not added").waitFor();
-    assert.equal(
-      await uploadDialog
-        .getByRole("list", { name: "Rows to check" })
-        .locator("li")
-        .count(),
-      3,
-    );
-    await uploadDialog
-      .getByText("Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist")
-      .waitFor();
-    await uploadDialog.getByRole("button", { name: "Move 1 game" }).waitFor();
-    await uploadDialog.getByRole("link", { name: "Open games" }).waitFor();
-    await screenshot("league-upload-rows");
-    const firstUpload = uploads.at(-1);
-    assert.equal(firstUpload.teamId, "t-new");
-    assert.equal(firstUpload.confirmMoves, undefined);
-    const previewed = uploadResult.pending;
-    uploadResult = { summary: "1 game moved." };
-    await uploadDialog
-      .getByRole("button", { name: "Move 1 game", exact: true })
-      .click();
-    await uploadDialog.waitFor({ state: "hidden" });
-    const moveUpload = uploads.at(-1);
-    assert.deepEqual(moveUpload.confirmMoves, previewed);
-    assert.equal(moveUpload.text, firstUpload.text);
-    assert.notEqual(moveUpload.requestId, firstUpload.requestId);
-    uploadResult = {};
-    await chooseChange(0);
-    const decided = await written(() => decideButton("Use league").click());
-    assert.deepEqual(
-      [decided.action, decided.id, decided.decision],
-      ["league-decide", "r1", "apply"],
-    );
-    await waitForReviewList("r1");
     const setupRowOf = (name) =>
       page
         .getByRole("list", { name: "Teams" })
         .locator("li")
         .filter({ hasText: name });
-    // A found season: the League page links to its Season page.
-    leagueState = {
-      ...leagueStates.healthy,
-      newSeason: { id: "78", name: "Spring 2030", key: seasonState.key },
-    };
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("link", { name: "Set up season" }).waitFor();
-    await screenshot("league-setup-season");
-    await leagueTab("Seasons").click();
-    const seasonsList = page.getByRole("list", { name: "Seasons" });
-    await seasonsList.waitFor();
-    await seasonsList
-      .getByRole("listitem")
-      .filter({ hasText: "Spring 2030" })
-      .getByRole("link", { name: "Set up season" })
-      .waitFor();
-    assert.equal(
-      await page.getByText("Spring 2030", { exact: true }).count(),
-      1,
-    );
-    await screenshot("league-new-season");
-    await page.getByRole("link", { name: "Set up season" }).click();
-    await page
-      .getByRole("heading", { name: "Spring 2030", exact: true })
-      .waitFor();
-    assert.equal(await currentDestination(page), "League sync");
-    assert.equal(
-      await page
-        .getByRole("checkbox", { name: "Start next season automatically" })
-        .count(),
-      0,
-    );
-    assert.equal(
-      await page.getByText("Not linked", { exact: true }).count(),
-      1,
-    );
-    await page.getByRole("list", { name: "Schedule" }).waitFor();
-    // A missing team shows one badge and Link; a linked team shows neither.
-    const missingRow = setupRowOf("Purple Team");
-    await missingRow.getByText("Not in season", { exact: true }).waitFor();
-    await missingRow.getByRole("link", { name: "Link", exact: true }).waitFor();
-    assert.equal(await missingRow.getByText("None").count(), 0);
-    assert.equal(
-      await setupRowOf("Red Team").getByText("Not linked").count(),
-      0,
-    );
-    // Setup and schedule are separate lists: link state in the first, overlaps in the second.
-    const setupRows = page.getByRole("list", { name: "Teams" }).locator("li");
-    assert.equal(await setupRows.count(), 3);
-    assert.equal(
-      await page
-        .getByRole("list", { name: "Teams" })
-        .getByText("overlap")
-        .count(),
-      0,
-    );
-    await page
-      .getByRole("list", { name: "Schedule" })
-      .getByText("2 overlaps", { exact: true })
-      .waitFor();
-    await screenshot("season-not-started");
-    await page
-      .getByRole("button", { name: "More actions", exact: true })
-      .click();
-    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-    await page.getByRole("dialog", { name: "Rename season" }).waitFor();
-    await page.keyboard.press("Escape");
-    await page
-      .getByRole("dialog", { name: "Rename season" })
-      .waitFor({ state: "hidden" });
-    const seasonRules = page.getByRole("combobox", {
-      name: "Rules",
-      exact: true,
-    });
-    await seasonRules.click();
-    await page.getByRole("option", { name: "No rules", exact: true }).waitFor();
-    assert.equal(
-      await page.getByRole("option", { name: "No rules", exact: true }).count(),
-      1,
-    );
-    const chosenRules = await written(() =>
-      page
-        .getByRole("option", {
-          name: seasonState.rules.options[0].name,
-          exact: true,
-        })
-        .click(),
-    );
-    assert.deepEqual(
-      [chosenRules.action, chosenRules.season, chosenRules.setId],
-      ["season-rules", seasonState.key, seasonState.rules.options[0].id],
-    );
-    const seasonLinked = await written(() =>
-      page.getByRole("button", { name: "Accept 1 match" }).click(),
-    );
-    assert.deepEqual(
-      [seasonLinked.action, seasonLinked.season],
-      ["season-link", seasonState.key],
-    );
-    await page
-      .getByRole("button", { name: "Start season", exact: true })
-      .click();
-    const startDialog = page.getByRole("dialog", {
-      name: "Start Spring 2030?",
-    });
-    await startDialog.getByText("26 games · 2 teams").waitFor();
-    await startDialog.getByText("26 posts in 2 channels").waitFor();
-    await startDialog.getByText("Winter 2030", { exact: true }).waitFor();
-    await startDialog.getByText("7 games left", { exact: true }).waitFor();
-    await screenshot("season-start");
-    const seasonStarted = await written(() =>
-      startDialog.getByRole("button", { name: "Start season" }).click(),
-    );
-    await startDialog.waitFor({ state: "hidden" });
-    assert.deepEqual(
-      [seasonStarted.action, seasonStarted.season],
-      ["season-start", seasonState.key],
-    );
-    seasonState = seasonStates.running;
-    await page.reload();
-    await page.getByRole("table", { name: "Teams" }).waitFor();
-    await page.mouse.move(0, 0);
-    await page
-      .locator(".toast")
-      .first()
-      .waitFor({ state: "hidden", timeout: 15000 });
-    await page
-      .getByRole("button", { name: "More actions", exact: true })
-      .click();
-    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-    const rename = page.getByRole("dialog", { name: "Rename season" });
-    await screenshot("season-rename");
-    await rename.getByLabel("Name").fill("Spring league");
-    const seasonRenamed = await written(() =>
-      rename.getByRole("button", { name: "Save" }).click(),
-    );
-    await rename.waitFor({ state: "hidden" });
-    assert.deepEqual(
-      [seasonRenamed.action, seasonRenamed.season, seasonRenamed.name],
-      ["season-name", seasonState.key, "Spring league"],
-    );
-    assert.equal(
-      await page.getByRole("button", { name: "Start season" }).count(),
-      0,
-    );
-    assert.equal(
-      await page.getByRole("columnheader", { name: "Problem" }).count(),
-      0,
-    );
-    assert.equal(await page.locator("main .badge").count(), 1);
-    await screenshot("season-running");
-    seasonState = seasonStates.archived;
-    await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-    await page.getByText("Ended", { exact: true }).waitFor();
-    assert.equal(
-      await page.getByRole("button", { name: "Start season" }).count(),
-      0,
-    );
-    await screenshot("season-archived");
-    // Loading, no teams, and a failed read.
-    let seasonRelease = () => {};
-    seasonHold = new Promise((resolve) => {
-      seasonRelease = resolve;
-    });
-    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
-    await screenshot("season-loading");
-    seasonRelease();
-    seasonHold = null;
-    seasonState = {
-      ...seasonStates.open,
-      teams: [],
-      schedule: [],
-      firstGameAt: null,
-      lastGameAt: null,
-      start: { ...seasonStates.open.start, games: 0 },
-    };
-    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    await page.getByText("No teams linked to this season.").waitFor();
-    assert.ok(
-      await page
-        .getByRole("button", { name: "Start season", exact: true })
-        .isDisabled(),
-    );
-    await screenshot("season-empty");
-    seasonState = "error";
-    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    await page.getByRole("button", { name: "Try again" }).waitFor();
-    await screenshot("season-error");
-    seasonState = seasonStates.open;
-    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    await page.getByRole("table", { name: "Teams" }).waitFor();
-    await page.getByRole("link", { name: "Link", exact: true }).focus();
-    await screenshot("season-focus");
-    // A playoff season with two players short: marking one exempt takes the row away.
-    const mia = playoffPlayer("p-mia", "Mia Stone", "7", 5, true);
-    const noor = playoffPlayer("p-noor", "Noor Vale", "12", 3, true);
-    const ready = playoffPlayer("p-ada", "Ada Fox", "4", 9, false);
-    seasonState = playoffSeason([mia, noor, ready]);
-    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    const shortList = page.getByRole("list", {
-      name: "Playoff minimum",
-    });
-    await shortList.waitFor();
-    assert.equal(await shortList.locator("li").count(), 2);
-    await shortList.getByText("5 of 8 games", { exact: true }).waitFor();
-    await screenshot("season-playoff");
-    seasonState = playoffSeason([
-      { ...mia, exempt: "", short: null },
-      noor,
-      ready,
-    ]);
-    await shortList
-      .locator("li", { hasText: "Mia Stone" })
-      .getByRole("button", { name: "Mark exempt" })
-      .click();
-    const exemptDialog = page.getByRole("dialog", {
-      name: "Mark Mia Stone exempt?",
-    });
-    await screenshot("season-playoff-exempt");
-    const exempted = await written(() =>
-      exemptDialog.getByRole("button", { name: "Mark exempt" }).click(),
-    );
-    assert.deepEqual(
-      [exempted.action, exempted.teamId, exempted.personId],
-      ["season-exempt", "t-blue", "p-mia"],
-    );
-    await exemptDialog.waitFor({ state: "hidden" });
-    // The exempt player moves to the end of the same list, with a badge and the way back.
-    const miaRow = shortList.locator("li", { hasText: "Mia Stone" });
-    await miaRow.getByText("Exempt", { exact: true }).waitFor();
-    assert.equal(await shortList.locator("li").count(), 2);
-    assert.equal(
-      await shortList
-        .locator("li")
-        .last()
-        .textContent()
-        .then((t) => t.includes("Mia Stone")),
-      true,
-    );
-    await screenshot("season-playoff-exempted");
-    seasonState = playoffSeason([mia, noor, ready]);
-    const unexempted = await written(() =>
-      miaRow.getByRole("button", { name: "Remove exemption" }).click(),
-    );
-    assert.deepEqual(
-      [unexempted.action, unexempted.teamId, unexempted.personId],
-      ["season-unexempt", "t-blue", "p-mia"],
-    );
-    await shortList
-      .locator("li", { hasText: "Mia Stone" })
-      .getByRole("button", { name: "Mark exempt" })
-      .waitFor();
-    assert.equal(
-      await shortList.getByText("Exempt", { exact: true }).count(),
-      0,
-    );
-    // Changing the season type of a season with games asks first.
-    await page.getByRole("combobox", { name: "Season type" }).click();
-    await page.getByRole("option", { name: "Summer" }).click();
-    const typeDialog = page.getByRole("dialog", { name: "Change to Summer?" });
-    await typeDialog.getByText("Who counts as short will change.").waitFor();
-    await screenshot("season-playoff-type");
-    await typeDialog.getByRole("button", { name: "Cancel" }).click();
-    await typeDialog.waitFor({ state: "hidden" });
-    seasonState = playoffSeason([
-      { ...mia, exempt: "", short: null },
-      { ...noor, exempt: "", short: null },
-      ready,
-    ]);
-    await page.reload();
-    await shortList.waitFor();
-    // Both exempt players are listed with the badge and the way back; the player who has the games is not.
-    assert.equal(await shortList.locator("li").count(), 2);
-    assert.equal(
-      await shortList.getByText("Exempt", { exact: true }).count(),
-      2,
-    );
-    assert.equal(
-      await shortList.locator("li", { hasText: "Ada Fox" }).count(),
-      0,
-    );
-    await screenshot("season-playoff-clear");
-    seasonState = seasonStates.open;
-    leagueState = leagueStates.healthy;
-    await checkSeasonChanges({
-      page,
-      origin,
-      guildId,
-      screenshot,
-      league: leagueBase,
-      season: seasonStates.running,
-      asAdmin: (allowed) => {
-        operator = allowed;
-        managerSettings = !allowed;
-      },
-    });
-    // An operator who is not a manager has no Team pages in the navigation.
-    teamsManager = false;
-    await page.goto(`${origin}/profile?guild=${guildId}`);
-    await page
-      .getByRole("region", { name: "My profile", exact: true })
-      .waitFor();
-    for (const name of ["Games", "League sync"])
-      assert.equal((await officeDestinations(page)).includes(name), false);
-    // Someone who cannot open Players does not see it in navigation.
-    teamsManager = true;
-    playersNav = false;
-    await page.goto(`${origin}/games?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Games", exact: true, level: 1 })
-      .waitFor();
-    assert.equal((await officeDestinations(page)).includes("Players"), false);
-    playersNav = true;
-    // No team has a league source: League is out of the menu, its path opens Teams, and the roster statuses are gone.
-    leagueOffered = false;
-    await page.goto(`${origin}/games?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Games", exact: true, level: 1 })
-      .waitFor();
-    assert.equal(
-      (await officeDestinations(page)).includes("League sync"),
-      false,
-    );
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.waitForURL((url) => url.pathname === "/teams", {
-      timeout: 10000,
-    });
-    await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
-    await screenshot("no-source-teams");
-    await page.goto(`${origin}/players?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Status", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Suspended/ }).waitFor();
-    assert.equal(
-      await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
-      0,
-    );
-    await page.keyboard.press("Escape");
-    leagueOffered = true;
-    leagueState = leagueStates.unlinked;
-    await page.goto(`${origin}/league?guild=${guildId}`);
-    await page
-      .getByText("No team is linked to Kraken Hockey League", { exact: true })
-      .waitFor();
-    await page
-      .getByRole("link", { name: "Link a team", exact: true })
-      .waitFor();
-    assert.equal(
-      await page.getByRole("button", { name: "Update all" }).count(),
-      0,
-    );
-    await screenshot("league-source-unlinked");
-    teamsManager = true;
-    leagueState = leagueStates.healthy;
-    // Every place of the office is listed in its group, at every width.
-    {
-      const listed = async () => {
-        const places = await openOffice(page);
-        const groups = [];
-        for (const section of await places
-          .locator("section[data-group]")
-          .all()) {
-          const fold = section.locator("button[aria-expanded=false]");
-          if (await fold.count()) await fold.click();
-          const links = section.getByRole("link");
-          for (const link of await links.all()) {
-            assert.equal(await link.isVisible(), true);
-            assert.ok(await link.getAttribute("href"));
-          }
-          await assertTapTargets(links);
-          groups.push([
-            (
-              await section.locator(".shell-everything__title").textContent()
-            ).trim(),
-            await links.locator(".shell-everything__name").allTextContents(),
-          ]);
-        }
-        await screenshot(`navigation-places${teamsOn ? "" : "-teams-off"}`);
-        await closeOfficeMenu(places);
-        return groups;
-      };
-      await page.goto(`${origin}/games?guild=${guildId}`);
-      await page
-        .getByRole("heading", { name: "Games", exact: true, level: 1 })
-        .waitFor();
-      // The phone's bar has its own places; wider, the side list is the whole of it.
-      const bar = page.locator(".shell-bar");
-      if (await bar.isVisible())
-        assert.deepEqual(
-          await bar
-            .locator(".shell-bar__place > span:not(.shell-bar__sign, .sr-only)")
-            .allTextContents(),
-          ["Next", "Players", "Everything"],
-        );
-      assert.equal(await currentDestination(page), "Games");
-      assert.deepEqual(await listed(), [
-        [
-          "Games",
-          ["This week", "Games", "League sync", "Sync history", "Rules"],
-        ],
-        ["Team", ["Players", "People", "Teams", "Roles"]],
-        [
-          "Sharpening",
-          [
-            "Sessions",
-            "Hollows",
-            "Requests",
-            "Labels",
-            "Reports",
-            "Bookings",
-            "Equipment",
-            "Offers",
-          ],
-        ],
-        ["Ice Times", ["Area and rinks", "Weekly posts"]],
-        [
-          "Settings",
-          [
-            "Messages",
-            "Channels",
-            "Session posts",
-            "Team defaults",
-            "League and rinks",
-            "Rulebooks",
-            "Settings",
-            "Time zone",
-          ],
-        ],
-      ]);
-      // Each team is a place under Teams, once the office has the team list.
+    const task = (name) =>
+      page.getByRole(device === "desktop" ? "region" : "dialog", { name });
+    if (part("players")) {
+      // Players: matched, suggested, conflict, unlinked and empty.
+      teamsOn = true;
       await page.goto(`${origin}/players?guild=${guildId}`);
       await page
         .getByRole("heading", { name: "Players", exact: true })
         .waitFor();
-      assert.equal(await currentDestination(page), "Players");
-      assert.deepEqual((await listed())[1], [
-        "Team",
-        [
-          "Players",
-          "People",
-          "Teams",
-          ...playersFixture.teams.map(({ name }) => name),
-          "Roles",
-        ],
-      ]);
-      // The settings links also stand inside their own page, under its headings.
-      await page.goto(`${origin}/settings?guild=${guildId}`);
-      for (const [heading, links] of [
-        ["Server", ["Roles", "Channels", "Time zone"]],
-        [
-          "Teams",
-          ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
-        ],
-        ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
-        ["Ice Times", ["Area and rinks", "Weekly posts"]],
+      const players = page.getByRole("table", { name: "Players", exact: true });
+      const playerRows = players.locator("tbody > tr");
+      await players.waitFor();
+      const teamChips = page.getByRole("group", { name: "Show" });
+      for (const [to, id] of [
+        [/^Blue Team/, "blue"],
+        [/^All/, null],
       ]) {
-        const list = page.getByRole("list", { name: heading, exact: true });
-        await list.waitFor();
-        assert.deepEqual(
-          await list
-            .getByRole("link")
-            .evaluateAll((nodes) =>
-              nodes.map((node) => node.getAttribute("aria-label")),
-            ),
-          links,
-        );
+        await teamChips.getByRole("button", { name: to }).click();
+        await page.waitForURL((url) => url.searchParams.get("team") === id);
+        await players.waitFor();
       }
-      teamsOn = false;
-      await page.goto(`${origin}/dashboard?guild=${guildId}`);
-      await page
-        .getByRole("heading", { name: "This week", exact: true })
-        .waitFor();
-      assert.equal(await currentDestination(page), "This week");
-      const other = await officeDestinations(page);
-      assert.ok(!other.includes("Games"));
-      assert.ok(!other.includes("Teams"));
+      // A number plate doubles with the text and must stay inside its own cell.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
       assert.ok(
-        playersFixture.teams.every(({ name }) => !other.includes(name)),
-      );
-      assert.ok(!other.includes("Offers"));
-      assert.ok(other.includes("People"));
-      await listed();
-      teamsOn = true;
-    }
-    // Games, the game page, Add game, team Messages and the settings panels.
-    await checkGameRights({ page, origin, guildId, gameDetail, screenshot });
-    await checkGameDates({
-      page,
-      origin,
-      guildId,
-      team,
-      team2,
-      gameRow,
-      screenshot,
-    });
-    await page.goto(`${origin}/games?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Games", exact: true, level: 1 })
-      .waitFor();
-    await page
-      .getByRole("list", { name: /^[A-Z][a-z]+ \d{4}$/ })
-      .first()
-      .waitFor();
-    assert.equal(await currentDestination(page), "Games");
-    // A missing logo shows the Crest's initial plate.
-    assert.equal((await page.locator(".list-row .crest").count()) > 0, true);
-    assert.equal(await page.locator(".list-row--next").count(), 1);
-    assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
-    assert.equal(
-      await page.getByText("Post failed", { exact: true }).count(),
-      1,
-    );
-    assert.equal(await page.getByText("Held", { exact: true }).count(), 1);
-    assert.equal(
-      await page.getByText("No channel", { exact: true }).count(),
-      1,
-    );
-    assert.equal(
-      (await page.locator(".list-row__meta", { hasText: team.name }).count()) >
-        0,
-      true,
-    );
-    assert.equal(await page.locator(".games-schedule").count(), 1);
-    assert.equal(
-      await page.locator(".games-schedule .nr-day").count(),
-      await page.locator(".games-schedule .list-row").count(),
-    );
-    assert.equal(await page.evaluate(() => window.scrollY), 0);
-    await screenshot("games");
-    await page.getByRole("combobox", { name: "Team", exact: true }).click();
-    await page.getByRole("option", { name: team.name }).click();
-    assert.equal(
-      await page.locator(".list-row__meta", { hasText: team.name }).count(),
-      0,
-    );
-    assert.equal(await page.locator(".list-row--next").count(), 1);
-    const upcomingButton = page.getByRole("button", {
-      name: "Upcoming",
-      exact: true,
-    });
-    const pastButton = page.getByRole("button", { name: "Past", exact: true });
-    assert.equal(await upcomingButton.getAttribute("aria-pressed"), "true");
-    await pastButton.click();
-    assert.equal(await pastButton.getAttribute("aria-pressed"), "true");
-    assert.equal(await upcomingButton.getAttribute("aria-pressed"), "false");
-    assert.equal(await page.locator(".list-row--next").count(), 0);
-    // A scrimmage says so once; it is not also "Unofficial".
-    assert.equal(
-      await page.getByText("Unofficial", { exact: true }).count(),
-      0,
-    );
-    assert.equal((await page.getByText("Scrimmage").count()) > 0, true);
-    assert.equal((await page.getByText("Wolves").count()) > 0, true);
-    await upcomingButton.click();
-    assert.equal(await page.locator(".list-row--next").count(), 1);
-    await page
-      .getByRole("searchbox", { name: "Opponent or rink" })
-      .fill("orcas");
-    assert.equal(await page.locator(".list-row").count(), 1);
-    await screenshot("games-filtered");
-    await page.getByRole("searchbox", { name: "Opponent or rink" }).fill("zzz");
-    await page.getByText("No games.").waitFor();
-    assert.equal(
-      await page.getByRole("button", { name: "Add game", exact: true }).count(),
-      1,
-    );
-    await screenshot("games-empty");
-    await page.getByRole("button", { name: "Clear filters" }).click();
-    assert.equal(
-      await page
-        .getByRole("searchbox", { name: "Opponent or rink" })
-        .inputValue(),
-      "",
-    );
-    await page.getByRole("combobox", { name: "Team", exact: true }).click();
-    await page.getByRole("option", { name: team.name }).click();
-    await page
-      .getByRole("button", { name: "Add game", exact: true })
-      .first()
-      .click();
-    const adding = page.getByRole("dialog", { name: "Add game" });
-    await adding.waitFor();
-    await adding.getByRole("button", { name: "Game", exact: true }).click();
-    await adding.getByLabel("Team name").fill("Wolves");
-    await adding.getByRole("button", { name: "Practice", exact: true }).click();
-    assert.equal(await adding.getByLabel("Team name").count(), 0);
-    await adding.getByRole("button", { name: "Game", exact: true }).click();
-    assert.equal(await adding.getByLabel("Team name").inputValue(), "Wolves");
-    await adding.getByLabel("Date").fill("2031-03-09");
-    await adding.getByLabel("Time").fill("02:30");
-    writeError = {
-      error: "2:30 AM does not exist on that day.",
-      field: "time",
-    };
-    await adding.getByRole("button", { name: "Add game", exact: true }).click();
-    await adding.getByText("2:30 AM does not exist on that day.").waitFor();
-    await adding.getByLabel("Date").fill("2031-11-02");
-    await adding.getByLabel("Time", { exact: true }).fill("01:30");
-    assert.equal(
-      await adding.getByText("2:30 AM does not exist on that day.").count(),
-      0,
-    );
-    writeError = {
-      error: "That time happens twice on Nov 2. Pick PDT or PST.",
-      field: "pick",
-    };
-    await adding.getByRole("button", { name: "Add game", exact: true }).click();
-    // The fold error moves focus to the new field so it can be resolved immediately.
-    await adding
-      .getByRole("combobox", { name: "Time zone" })
-      .and(page.locator(":focus"))
-      .waitFor();
-    await screenshot("game-add");
-    await page.keyboard.press("Enter");
-    await page.getByRole("option", { name: /PST \(second\)/ }).click();
-    writeError = { error: "A league game is within 3 hours.", field: "force" };
-    const nearby = await written(() =>
-      adding.getByRole("button", { name: "Add game", exact: true }).click(),
-    );
-    assert.equal(nearby.pick, "PST");
-    assert.equal("force" in nearby, false);
-    await adding
-      .getByRole("button", { name: "Add anyway", exact: true })
-      .waitFor();
-    writeError = { error: "A league game is within 3 hours.", field: "force" };
-    const implicit = await written(() =>
-      adding.getByLabel("Rink").press("Enter"),
-    );
-    assert.equal("force" in implicit, false);
-    const gameAdded = await written(() =>
-      adding.getByRole("button", { name: "Add anyway", exact: true }).click(),
-    );
-    assert.equal(gameAdded.force, true);
-    await adding.waitFor({ state: "hidden" });
-    assert.equal(gameAdded.action, "game-add");
-    assert.equal(gameAdded.pick, "PST");
-    assert.equal(gameAdded.opponent, "Wolves");
-    assert.equal(gameAdded.kind, "game");
-    assert.equal(gameAdded.teamId, team.id);
-    await page
-      .getByRole("link", { name: /Fog Hawks|\d{1,2}:\d{2}/ })
-      .first()
-      .waitFor();
-    // A league opponent's stored logo sits beside the title; a game without one shows none.
-    await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-    await page.locator("img.crest[src*='/league-logos/']").waitFor();
-    await screenshot("game-opponent-logo");
-    // A scrimmage with a score and no league result: Edit result sends the score as the app does.
-    // Under the digits: the outcome the digits do not say, and Unofficial only because the shared isUnofficial says so.
-    await page
-      .locator(".game-hero .sport-detail", { hasText: /^Lost$/ })
-      .waitFor();
-    await page
-      .locator(".game-hero .facts-row")
-      .getByText("Unofficial", { exact: true })
-      .waitFor();
-    assert.equal(await page.getByText("Lost 1–3").count(), 0);
-    assert.equal(
-      await page.getByRole("heading", { name: "Result" }).count(),
-      0,
-    );
-    await page.getByText("Unofficial", { exact: true }).waitFor();
-    assert.equal(await page.getByText(/^(W|L|OT|SO)$/).count(), 0);
-    const resulted = await written(async () => {
-      await page.getByRole("button", { name: "Edit result" }).click();
-      const entering = page.getByRole("dialog");
-      await entering.getByLabel("Ice Owls").fill("2");
-      await entering.getByLabel("Wolves").fill("1");
-      await screenshot("game-result-modal");
-      await entering.getByRole("button", { name: "Save", exact: true }).click();
-    });
-    assert.equal(resulted.action, "result-enter");
-    assert.equal(resulted.goalsFor, "2");
-    assert.equal(resulted.goalsAgainst, "1");
-    // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
-    // Closing the dialog is a step back through history, which would cancel a goto begun before it lands.
-    await page.waitForFunction(() => !history.state?.layers);
-    await page.goto(`${origin}/games/g-old?guild=${guildId}`);
-    await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
-    await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
-    await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
-    await page
-      .locator(".game-hero")
-      .getByText("Won", { exact: true })
-      .waitFor();
-    await page.getByRole("img", { name: "2 to 4", exact: true }).waitFor();
-    assert.equal(await page.title(), "Fog Hawks vs Ice Owls · Front Office");
-    assert.equal(await page.getByText("Won 4–2 in overtime").count(), 0);
-    assert.equal(
-      await page.getByText("Unofficial", { exact: true }).count(),
-      0,
-    );
-    assert.equal(
-      await page.getByRole("button", { name: /result$/i }).count(),
-      0,
-    );
-    await screenshot("game-result");
-    await page.goto(`${origin}/games/g-next?guild=${guildId}`);
-    await page
-      .getByRole("heading", {
-        name: "Ice Owls vs Fog Hawks",
-        exact: true,
-        level: 1,
-      })
-      .waitFor();
-    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
-    assert.equal(
-      await page
-        .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
-        .count(),
-      1,
-    );
-    const matchup = page.locator("main .game-hero");
-    await matchup
-      .getByRole("heading", {
-        name: "Ice Owls vs Fog Hawks",
-        level: 1,
-        exact: true,
-      })
-      .waitFor();
-    const heroBox = await matchup.boundingBox();
-    // The matchup stands under the header and fills the rest of the width: all of it
-    // on a phone, what is beside the places on a wider screen.
-    {
-      const barBox = await page.getByRole("banner").boundingBox();
-      const sideBox = await page
-        .getByRole("navigation", { name: "Places" })
-        .boundingBox();
-      const left = sideBox.width < width ? sideBox.x + sideBox.width : 0;
-      assert.ok(Math.abs(heroBox.y - (barBox.y + barBox.height)) < 1);
-      assert.ok(Math.abs(heroBox.x - left) < 1);
-      assert.ok(
-        Math.abs(
-          heroBox.x +
-            heroBox.width -
-            (await page.evaluate(() => document.documentElement.clientWidth)),
-        ) < 1,
-      );
-    }
-    await page.locator('[data-tour="office-game-facts"]').waitFor();
-    const gameDetails = page.getByRole("group", { name: "Game details" });
-    const selectGamePanel = async (name) => {
-      if (!(await gameDetails.isVisible())) return;
-      const button = gameDetails.getByRole("button", { name, exact: true });
-      await button.focus();
-      await page.keyboard.press("Enter");
-      await button.and(page.locator('[aria-pressed="true"]')).waitFor();
-    };
-    if (width >= 1024) {
-      await page
-        .getByRole("link", { name: "1 failed post", exact: true })
-        .click();
-      await page.waitForURL((url) => url.hash === "#game-posts");
-    } else await selectGamePanel("Posts");
-    await page.getByRole("link", { name: "Open in Discord" }).waitFor();
-    assert.equal(
-      await page.locator("img.crest[src*='/league-logos/']").count(),
-      0,
-    );
-    await page.getByText("The channel is missing.").waitFor();
-    await page.getByText("Post failed", { exact: true }).waitFor();
-    await screenshot("game-posts");
-    await selectGamePanel("Who's in");
-    // Who's in: counts from the rows, answers in order, an empty group left out, exception badges only.
-    const whosIn = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Who's in", exact: true }),
-    });
-    await whosIn.waitFor();
-    assert.equal(await whosIn.locator(".nr-headcount > li").count(), 5);
-    assert.match(
-      (await whosIn.locator(".nr-headcount").textContent()) ?? "",
-      /In\s*9.*Waitlist\s*2.*Maybe\s*1.*Out\s*1.*No reply\s*2/,
-    );
-    assert.deepEqual(
-      (await whosIn.locator(".game-group > h3").allTextContents()).map((text) =>
-        text.replace(/\s*\d+$/, ""),
-      ),
-      ["In", "Waitlist", "Goalie waitlist", "Maybe", "Out", "No reply"],
-    );
-    assert.equal(await whosIn.locator(".game-person").count(), 15);
-    await whosIn.getByText("Skaters", { exact: false }).first().waitFor();
-    assert.equal(await whosIn.locator(".jersey-disc").count(), 15);
-    assert.deepEqual(await whosIn.locator(".badge").allTextContents(), [
-      "1st",
-      "1st",
-      "Suspended",
-    ]);
-    // The lineup by line and pair, with the open place shown.
-    await selectGamePanel("Lineup");
-    const ice = page.locator(".game-lineup");
-    await ice.waitFor();
-    const rink = ice.locator(".tactical-rink");
-    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
-    assert.equal(await rink.getByRole("button").count(), 0);
-    await ice.getByRole("button", { name: "Line 2", exact: true }).click();
-    await rink
-      .locator('[data-place="RW"][data-open]')
-      .getByText("Open", { exact: true })
-      .waitFor();
-    assert.equal(await rink.locator('[data-place="RD"]').count(), 0);
-    await rink.locator('[data-place="G"]').getByText("Vic Hart").waitFor();
-    await screenshot("game-line-two");
-    await ice.getByRole("button", { name: "Full lineup", exact: true }).click();
-    await ice.locator(".game-seat--open").waitFor();
-    assert.deepEqual(
-      await ice.locator(".game-line:visible > h3").allTextContents(),
-      ["Line 1", "Line 2", "Pair 1", "Goalies"],
-    );
-    assert.equal(await ice.locator(".game-seat--open").count(), 1);
-    assert.equal(await ice.locator(".jersey-disc--gap").count(), 1);
-    await screenshot("game-lineup-full");
-    // Phone and tablet keep every area a single tap away. Wide screens
-    // place the lineup and posts in a second column alongside attendance.
-    if (width >= 1024) {
-      assert.equal(await gameDetails.isVisible(), false);
-      const boxes = await Promise.all(
-        ["Who's in", "Lineup", "Posts"].map((name) =>
-          page.getByRole("heading", { name, exact: true }).boundingBox(),
+        await players.locator("tbody .ui-plate").evaluateAll(
+          (plates) =>
+            plates.length > 0 &&
+            plates.every((plate) => {
+              const cell = plate.parentElement.getBoundingClientRect();
+              const disc = plate.getBoundingClientRect();
+              return disc.left >= cell.left - 1 && disc.right <= cell.right + 1;
+            }),
         ),
+        `${device}: a jersey overlaps another column at double text size`,
       );
-      assert.ok(
-        Math.abs(boxes[0].y - boxes[1].y) < 4 &&
-          boxes[0].x < boxes[1].x &&
-          boxes[1].y < boxes[2].y,
+      await page.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
+      assert.equal(await playerRows.count(), playersFixture.players.length);
+      assert.equal(
+        await players
+          .getByText(
+            /^(Linked to .+|Also matches .+|\d+ possible matches|Conflict)$/,
+          )
+          .count(),
+        3,
       );
-    } else {
-      assert.deepEqual(
-        await gameDetails
-          .getByRole("button")
-          .evaluateAll((buttons) =>
-            buttons.map((button) => button.getAttribute("aria-label")),
-          ),
-        ["Who's in", "Lineup", "Posts"],
+      const reviewRows = playersFixture.players.filter(
+        (row) => row.status === "review",
       );
       assert.equal(
-        await page.locator(".game-panels .panel:visible").count(),
+        await players.getByText(/^(Suggested link|Claimed)$/).count(),
+        reviewRows.length,
+      );
+      assert.equal(
+        await players.getByText("Review", { exact: true }).count(),
+        0,
+      );
+      assert.ok(reviewRows.length > 0);
+      const reviewChip = teamChips.getByRole("button", { name: /^Review/ });
+      await reviewChip.click();
+      await page.waitForFunction(
+        (count) =>
+          document.querySelectorAll('table[aria-label="Players"] tbody > tr')
+            .length === count,
+        reviewRows.length,
+      );
+      assert.equal(await playerRows.count(), reviewRows.length);
+      await reviewChip.click();
+      await playerRows.nth(playersFixture.players.length - 1).waitFor();
+      assert.equal(
+        await players.getByText("Suspended", { exact: true }).count(),
         1,
       );
-      assert.equal(new URL(page.url()).searchParams.get("part"), "lineup");
-      assert.equal(new URL(page.url()).searchParams.get("line"), "all");
-      await page.goBack();
-      await rink.locator('[data-place="RW"][data-open]').waitFor();
-      assert.equal(new URL(page.url()).searchParams.get("line"), "2");
-      await page.goBack();
-      await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
-      await page.goBack();
-      await whosIn.waitFor();
-      await page.goForward();
-      await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
-      await page.goForward();
-      await rink.locator('[data-place="RW"][data-open]').waitFor();
-      await page.goForward();
-      await ice.locator(".game-seat--open").waitFor();
-    }
-    if (device === "phone") {
-      // A private matchup leaves the browser tab on navigation or lost access.
-      await (await officeLink(page, "Games")).click();
-      // The list of places has its own "Games" heading; the page's is level 1.
-      await page
-        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      await screenshot("players");
+      const selectPlayers = page.getByRole("checkbox", {
+        name: "Select all",
+      });
+      await selectPlayers.focus();
+      await page.keyboard.press("Space");
+      for (const action of ["Confirm", "Dismiss", "Hide"])
+        await page.getByRole("button", { name: action, exact: true }).waitFor();
+      await page.getByRole("button", { name: "Clear selection" }).click();
+      const playerSearch = page.getByRole("searchbox", {
+        name: "Find a player",
+      });
+      // Beside the list, the add form is not left without asking about what was typed.
+      if (device === "desktop") {
+        await page.getByRole("button", { name: "Add player" }).first().click();
+        const typed = page.getByRole("textbox", { name: "Name" });
+        await typed.fill("Kept Name");
+        await page.getByRole("button", { name: "Review 2 matches" }).click();
+        const asked = page.getByRole("dialog", { name: "Discard changes?" });
+        await asked.waitFor();
+        await asked.getByRole("button", { name: "Cancel" }).click();
+        await asked.waitFor({ state: "detached" });
+        assert.equal(await typed.inputValue(), "Kept Name");
+        await players
+          .getByRole("button", { name: "Jane Doe", exact: true })
+          .click();
+        await asked
+          .getByRole("button", { name: "Discard", exact: true })
+          .click();
+        await typed.waitFor({ state: "detached" });
+        await page.getByRole("button", { name: "Close" }).click();
+      }
+      await playerSearch.fill("#17");
+      assert.equal(await playerRows.count(), 1);
+      assert.equal(await selectPlayers.isChecked(), false);
+      await players
+        .getByRole("button", { name: "Jane Doe", exact: true })
         .waitFor();
-      assert.equal(await page.title(), "Games · Front Office");
-      await page.goBack();
-      await matchup.waitFor();
-      assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+      await playerSearch.fill("No matching player");
+      await page.getByRole("button", { name: "Clear filters" }).click();
+      assert.equal(await playerRows.count(), playersFixture.players.length);
+      await page.getByRole("button", { name: "Review 2 matches" }).click();
+      // A task is a sheet where the list takes the width, and stands at the side of a desktop.
+      const acceptDialog = task("Confirm 2 matches?");
+      await acceptDialog.getByText("All teams", { exact: true }).waitFor();
+      const matches = acceptDialog.getByRole("list", { name: "Matches" });
+      // Team and evidence stand on one line under each name.
+      assert.equal(
+        await matches.getByText(/^Blue Team · Kraken Blue\. Same /).count(),
+        2,
+      );
+      for (const row of reviewMatches) {
+        await matches.getByText(row.name, { exact: true }).waitFor();
+      }
+      await matches.getByText("Claimed", { exact: true }).first().waitFor();
+      await screenshot("players-confirm");
+      const confirmed = await written(() =>
+        acceptDialog
+          .getByRole("button", { name: "Confirm 2", exact: true })
+          .click(),
+      );
+      assert.equal(confirmed.action, "player-confirm-strong");
+      assert.equal(confirmed.expectedMatches, "r1");
+      await acceptDialog.waitFor({ state: "detached" });
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      // Join two records: the menu, the other record, which one stays, then the confirm with real numbers.
+      const joinable = playersFixture.players.filter((row) => row.personId);
+      const first = joinable.find((row) => !row.discord);
+      const second =
+        joinable.find((row) => row !== first && !row.discord) ??
+        joinable.find((row) => row !== first);
+      const label = (row) => `${row.name} ${row.number}`;
+      await players
+        .getByRole("checkbox", { name: `Select ${first.name}`, exact: true })
+        .check();
+      await page
+        .getByRole("button", { name: "Join with another record", exact: true })
+        .click();
+      const joinSheet = task(`Join ${label(first)} with`);
+      await joinSheet.waitFor();
+      // A failed preview must never permit an unreviewed join.
       await page.route(
-        "**/api/profile?*",
+        "**/api/team/players/join?*",
         (route) =>
           route.fulfill({
-            status: 403,
-            json: { error: "This server is unavailable." },
+            status: 503,
+            json: { error: "Couldn’t check records." },
           }),
         { times: 1 },
       );
-      await page.evaluate(() =>
-        window.dispatchEvent(new Event("visibilitychange")),
-      );
-      await page.getByRole("heading", { name: "Access required" }).waitFor();
-      assert.equal(await matchup.count(), 0);
-      assert.equal(await page.title(), "Access required · Sharpen");
-      await page
-        .getByRole("button", { name: "Try again" })
-        .and(page.locator(":focus"))
-        .waitFor();
-      await page.keyboard.press("Enter");
-      await matchup.waitFor();
-      assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
-    }
-    // A tab reopened at puck drop refreshes its result permission before showing the action.
-    const drop = {
-      ...gameDetail("g-next"),
-      now: nowSeconds - 3600,
-      starts_at: nowSeconds - 2700,
-      timeZone: "America/Los_Angeles",
-      csrf: "fixture-csrf",
-      guildId,
-    };
-    assert.equal(drop.mayEnterResult, false);
-    // The device is already past puck drop but the server still has 15 minutes to go.
-    await page.route(
-      "**/api/team/game?*",
-      (route) => route.fulfill({ json: drop }),
-      { times: 1 },
-    );
-    await page.reload();
-    await page.locator(".game-hero__top").waitFor();
-    assert.notEqual(
-      await page.locator(".game-hero__top").textContent(),
-      "In progress",
-    );
-    assert.equal(
-      await page
-        .getByRole("button", { name: "Enter result", exact: true })
-        .count(),
-      0,
-    );
-    const grantAtDrop = (route) =>
-      route.fulfill({
-        json: {
-          ...drop,
-          now: drop.starts_at,
-          mayEnterResult: true,
-          timeZone: "America/Los_Angeles",
-          csrf: "fixture-csrf",
-          guildId,
-        },
-      });
-    await page.route("**/api/team/game?*", grantAtDrop);
-    await page.evaluate((elapsed) => {
-      const advanced = Date.now() + elapsed * 1000;
-      Date.now = () => advanced;
-      document.dispatchEvent(new Event("visibilitychange"));
-    }, drop.starts_at - drop.now);
-    await page
-      .locator(".game-hero__top", { hasText: /^In progress$/ })
-      .waitFor();
-    await page
-      .getByRole("button", { name: "Enter result", exact: true })
-      .waitFor();
-    await page.unroute("**/api/team/game?*", grantAtDrop);
-    // Nobody has answered. Only the No reply group has players.
-    await page.goto(`${origin}/games/g-held?guild=${guildId}`);
-    await page.getByRole("heading", { name: /^No reply 15$/ }).waitFor();
-    assert.equal(await page.locator(".game-group").count(), 1);
-    assert.equal(await page.locator(".game-lineup").count(), 0);
-    await selectGamePanel("Lineup");
-    await page.getByText("No lineup yet.").waitFor();
-    await page.goto(`${origin}/games/g-next?guild=${guildId}`);
-    // The rink and the locker room are separate facts under the crests.
-    const rinkFact = page.locator(".facts-row__item", {
-      hasText: /^Home · Kraken Iceplex, Rink 2$/,
-    });
-    const rinkGuide = rinkFact.getByRole("link", {
-      name: "Rink guide, Kraken Iceplex, Rink 2",
-    });
-    await rinkGuide.waitFor();
-    const rinkUrl = new URL(await rinkGuide.getAttribute("href"), origin);
-    assert.equal(rinkUrl.pathname, "/rinks/iceplex");
-    assert.equal(rinkUrl.search, "?sheet=2");
-    assert.equal(rinkUrl.hash, "");
-    await page
-      .locator(".facts-row__item", { hasText: /^Locker room 5$/ })
-      .waitFor();
-    await screenshot("game");
-    await selectGamePanel("Posts");
-    const postRetried = await written(() =>
-      page.getByRole("button", { name: "Try again", exact: true }).click(),
-    );
-    await page.getByText("Retrying.").waitFor();
-    await assertToastClear(page, `${device} game toast`);
-    await screenshot("game-toast");
-    assert.equal(postRetried.action, "post-retry");
-    assert.equal(postRetried.key, "game-day");
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    const editing = page.getByRole("dialog");
-    await editing.getByLabel("Rink").fill("Rink 4");
-    await screenshot("game-edit");
-    const gameEdited = await written(() =>
-      editing.getByRole("button", { name: "Save", exact: true }).click(),
-    );
-    await editing.waitFor({ state: "hidden" });
-    assert.equal(gameEdited.action, "game-edit");
-    assert.equal(gameEdited.id, "g-next");
-    assert.equal(gameEdited.rink, "Rink 4");
-    assert.equal("date" in gameEdited, false);
-    await page
-      .getByRole("button", { name: "Game actions", exact: true })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Cancel game", exact: true })
-      .click();
-    const cancelling = page.getByRole("dialog", {
-      name: "Cancel Ice Owls vs Fog Hawks?",
-    });
-    await cancelling.waitFor();
-    await screenshot("game-cancel");
-    const gameCancelled = await written(() =>
-      cancelling.getByRole("button", { name: "Cancel game" }).click(),
-    );
-    await cancelling.waitFor({ state: "hidden" });
-    assert.equal(gameCancelled.action, "game-cancel");
-    await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
-    // The header names a cancelled game once. Its old time is struck, the stale sheet hidden.
-    await page.locator(".game-hero__top", { hasText: /^Cancelled$/ }).waitFor();
-    assert.equal(await page.getByText("Cancelled", { exact: true }).count(), 1);
-    await page.locator(".game-hero s time").waitFor();
-    assert.equal(await page.getByText("MVP Jane Doe").count(), 0);
-    assert.equal(
-      await page.getByRole("heading", { name: "Goals", exact: true }).count(),
-      0,
-    );
-    await page.goto(`${origin}/games?guild=${guildId}`);
-    // One label and one tone per state: Cancelled is neutral, Post failed is an error.
-    assert.match(
-      (await page
-        .locator(".badge", { hasText: /^Cancelled$/ })
-        .getAttribute("class")) ?? "",
-      /badge--neutral/,
-    );
-    assert.match(
-      (await page
-        .locator(".badge", { hasText: /^Post failed$/ })
-        .getAttribute("class")) ?? "",
-      /badge--error/,
-    );
-    await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
-    await page
-      .getByRole("button", { name: "Restore game", exact: true })
-      .click();
-    const restoring = page.getByRole("dialog", {
-      name: "Restore Ice Owls vs Wolves?",
-    });
-    await restoring.waitFor();
-    await screenshot("game-restore");
-    const gameRestored = await written(() =>
-      restoring.getByRole("button", { name: "Restore game" }).click(),
-    );
-    await restoring.waitFor({ state: "hidden" });
-    assert.equal(gameRestored.action, "game-restore");
-    // A postponed game is restored, never cancelled or edited.
-    await page.goto(`${origin}/games/g-postponed?guild=${guildId}`);
-    await page.getByText("Postponed", { exact: true }).waitFor();
-    for (const name of ["Cancel game", "Edit"])
-      assert.equal(
-        await page.getByRole("button", { name, exact: true }).count(),
-        0,
-      );
-    await screenshot("game-postponed");
-    await page
-      .getByRole("button", { name: "Restore game", exact: true })
-      .click();
-    const unpostponing = page.getByRole("dialog", {
-      name: "Restore Ice Owls vs Wolves?",
-    });
-    await unpostponing.waitFor();
-    await unpostponing.getByRole("button", { name: "Keep postponed" }).click();
-    await unpostponing.waitFor({ state: "hidden" });
-    // A moved game says where it was.
-    await page.goto(`${origin}/games/g-moved?guild=${guildId}`);
-    await page.getByText(/^Moved from \w{3} \w{3} \d+, 7:00\sPM$/).waitFor();
-    assert.equal(await page.getByText("Postponed").count(), 0);
-    await screenshot("game-moved");
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    const editMoved = page.getByRole("dialog");
-    await editMoved.getByLabel("Opponent", { exact: true }).fill("Ravens");
-    await screenshot("game-edit-moved");
-    const renamed = await written(() =>
-      editMoved.getByRole("button", { name: "Save", exact: true }).click(),
-    );
-    await editMoved.waitFor({ state: "hidden" });
-    assert.equal(renamed.action, "game-edit");
-    assert.equal(renamed.opponent, "Ravens");
-    await page.goto(`${origin}/games/g-channel?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Ice Owls practice", exact: true })
-      .waitFor();
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByRole("button", { name: "Delete game" }).click();
-    await page.getByRole("dialog", { name: "Delete this game?" }).waitFor();
-    await screenshot("game-delete");
-    await page.keyboard.press("Escape");
-    const deleteOpener = page.getByRole("button", {
-      name: "Delete game",
-      exact: true,
-    });
-    await deleteOpener.and(page.locator(":focus")).waitFor();
-    await page.keyboard.press("Enter");
-    const gameDeleted = await written(() =>
-      page
-        .getByRole("dialog", { name: "Delete this game?" })
-        .getByRole("button", { name: "Delete game" })
-        .click(),
-    );
-    await page
-      .getByRole("heading", { name: "Games", exact: true, level: 1 })
-      .waitFor();
-    assert.equal(gameDeleted.action, "game-delete");
-    await page.goto(
-      `${origin}/teams/${team.id}?guild=${guildId}&part=messages`,
-    );
-    const messagesPanel = page.locator(".office-messages");
-    await messagesPanel.waitFor();
-    const nextGameLink = messagesPanel.getByRole("link", {
-      name: /vs Fog Hawks/,
-    });
-    await nextGameLink.scrollIntoViewIfNeeded();
-    await assertTouchLink(nextGameLink);
-    await screenshot("team-messages");
-    // A choice saves as it is made, and the server's own stays named beside it.
-    const cardDays = messagesPanel.getByRole("radiogroup", {
-      name: "Players get the Who's in card",
-    });
-    const teamSettings = await written(() =>
-      cardDays.getByText("3 days", { exact: true }).click(),
-    );
-    assert.equal(teamSettings.action, "settings-team");
-    assert.deepEqual(teamSettings.patch, { open_days: 3 });
-    await screenshot("team-messages-edit");
-    await messagesPanel.getByRole("button", { name: "Use defaults" }).click();
-    const resetMessages = page.getByRole("dialog", {
-      name: "Use defaults for Ice Owls?",
-    });
-    await resetMessages.waitFor();
-    await screenshot("team-messages-reset");
-    const usedDefaults = await written(() =>
-      resetMessages.getByRole("button", { name: "Use defaults" }).click(),
-    );
-    assert.equal(usedDefaults.useDefaults, true);
-    await page.waitForFunction(() => !history.state?.layers);
-    await page.goto(`${origin}/settings/offers?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
-    await screenshot("settings-offers");
-    // Friday and Sunday are relative to this run, independent of the appeal date.
-    clubClock.now = nowSeconds;
-    await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
-    await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();
-    await screenshot("event-offers");
-    teamsOn = false;
-    inventory.push(previousBatch, extraLabel);
-    await page.goto(`${origin}/labels?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Labels", exact: true }).waitFor();
-    await page.evaluate(() => {
-      window.printedJobs = [];
-      window.print = () => {
-        window.printedJobs.push(
-          Array.from(
-            document.querySelectorAll(".print-sheet img"),
-            (image) => image.alt,
-          ),
-        );
-      };
-    });
-    await page.getByRole("button", { name: "New batch", exact: true }).click();
-    // Above 1100 px a task stands in the side pane, below it in a sheet.
-    const beside = width >= 1100;
-    const taskWith = (text) =>
-      (beside
-        ? page.locator(".shell-side--task")
-        : page.getByRole("dialog")
-      ).filter({ hasText: text });
-    const taskFits = async (layer, label) => {
-      if (!beside) return assertLayerFits(layer, label);
-      const box = await layer.boundingBox();
-      assert.ok(
-        box.x >= 0 &&
-          box.x + box.width <= width &&
-          box.y + box.height <= height,
-        `${label} stays in the window`,
-      );
-      assert.ok(
-        await layer.evaluate((node) => node.scrollWidth <= node.clientWidth),
-        `${label} scrolls sideways`,
-      );
-    };
-    const create = task("New batch");
-    await create
-      .getByRole("textbox", { name: "Labels", exact: true })
-      .fill("3");
-    await taskFits(create, "Create batch");
-    await create
-      .getByRole("button", { name: "Create batch", exact: true })
-      .click()
-      .catch(async (error) => {
-        console.error(await page.locator("body").textContent());
-        throw error;
-      });
-    await page.waitForURL((url) => url.searchParams.get("batch") === "batch");
-    const codeLink = (code) =>
-      page.getByRole("link", { name: new RegExp(`${code}$`) });
-    const status = (name) =>
-      page
-        .getByLabel("Status", { exact: true })
-        .getByText(new RegExp(`^${name}( \\d+)?$`))
+      await joinSheet
+        .getByRole("button", { name: new RegExp(second.name) })
         .click();
-    await codeLink(extraLabel.code).click();
-    const extraEditor = taskWith(extraLabel.code);
-    await extraEditor.getByRole("button", { name: "Label actions" }).click();
-    await page.getByRole("menuitem", { name: "Revoke code" }).click();
-    const revokeLabel = page.getByRole("dialog", {
-      name: "Revoke label code?",
-    });
-    const reviewedRevoke = labelRevision(extraLabel);
-    const revocation = await written(() =>
-      revokeLabel.getByRole("button", { name: "Revoke code" }).click(),
-    );
-    assert.equal(revocation.code, extraLabel.code);
-    assert.equal(revocation.expectedLabelRevision, reviewedRevoke);
-    await page.getByText("Revoked", { exact: true }).waitFor();
-    await screenshot("labels");
-    await extraEditor.waitFor({ state: "hidden" });
-    await status("Assigned");
-    const labelSearch = page.getByRole("searchbox", { name: "Search labels" });
-    await labelSearch.fill("Alex");
-    await page.waitForURL(
-      (url) =>
-        url.searchParams.get("q") === "Alex" &&
-        url.searchParams.get("state") === "assigned",
-    );
-    await codeLink(labels[0].code).waitFor();
-    assert.equal(await codeLink(labels[1].code).count(), 0);
-    // The chosen batch also has an unassigned label and a revoked one.
-    await page
-      .getByRole("button", { name: "Print batch", exact: true })
-      .click();
-    await task("Print batch")
-      .getByRole("button", { name: "Print", exact: true })
-      .click();
-    await page.waitForFunction(() => window.printedJobs.length === 1);
-    assert.deepEqual(
-      await page.evaluate(() => window.printedJobs[0]),
-      labels.map((l) => `Skate label ${l.code}`),
-    );
-    assert.equal(await page.locator(".print-sheet img").count(), 2);
-    const source = await page
-      .locator(".print-sheet img")
-      .first()
-      .getAttribute("src");
-    const svg = decodeURIComponent(source.slice(source.indexOf(",") + 1));
-    const rendered = new Resvg(svg, {
-      fitTo: { mode: "height", value: 188 },
-    }).render();
-    assert.equal(
-      jsQR(
-        new Uint8ClampedArray(rendered.pixels),
-        rendered.width,
-        rendered.height,
-      )?.data,
-      `HTTPS://SHARPEN.HERE/S/${labels[0].code}`,
-    );
-    await page.emulateMedia({ media: "print" });
-    const bounds = await page.locator(".print-sheet img").first().boundingBox();
-    assert.equal(Math.round(bounds.width), 120);
-    assert.equal(Math.round(bounds.height), 120);
-    await page.emulateMedia({ media: "screen" });
-    await status("All");
-    await labelSearch.clear();
-    await codeLink(labels[1].code).click();
-    const editor = taskWith(labels[1].code);
-    await editor
-      .getByRole("searchbox", { name: "Player", exact: true })
-      .fill("87");
-    await editor.getByRole("button", { name: /Alex Skater/ }).click();
-    await editor
-      .getByRole("textbox", { name: "Label name", exact: true })
-      .fill("Right skate");
-    const printOneButton = editor.getByRole("button", {
-      name: "Print label",
-      exact: true,
-    });
-    assert.equal(await printOneButton.count(), 0);
-    assert.equal(
-      await editor.getByRole("button", { name: "Download SVG" }).count(),
-      0,
-    );
-    // The mat draws the draft; printing and downloading wait for the save.
-    await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
-    const assigned = await written(() =>
-      editor.getByRole("button", { name: "Save label", exact: true }).click(),
-    );
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Label assigned." })
-      .waitFor();
-    assert.equal(assigned.action, "label-assign");
-    assert.equal(assigned.expectedProfileId, null);
-    assert.equal(assigned.expectedLabelRevision, labelRevision(labels[1]));
-    await editor.getByRole("radio", { name: "Team logo", exact: true }).check();
-    await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
-    await taskFits(editor, "Label editor");
-    await editor.getByRole("button", { name: "Download SVG" }).waitFor();
-    await screenshot("label-design");
-    const [labelDownload] = await Promise.all([
-      page.waitForEvent("download"),
-      editor.getByRole("button", { name: "Download SVG" }).click(),
-    ]);
-    assert.equal(
-      labelDownload.suggestedFilename(),
-      `sharpen-${labels[1].code}.svg`,
-    );
-    assert.equal(await labelDownload.failure(), null);
-    const labelCopyInput = editor.getByLabel("Copies", { exact: true });
-    await labelCopyInput.fill("21");
-    await editor.getByText("Choose 1 to 20.", { exact: true }).waitFor();
-    assert.equal(await printOneButton.isDisabled(), true);
-    await labelCopyInput.fill("2");
-    await printOneButton.click();
-    await page.waitForFunction(() => window.printedJobs.length === 2);
-    const printed = `Skate label ${labels[1].code}`;
-    assert.deepEqual(await page.evaluate(() => window.printedJobs[1]), [
-      printed,
-      printed,
-    ]);
-    await labelCopyInput.fill("1");
-    await printOneButton.click();
-    await page.waitForFunction(() => window.printedJobs.length === 3);
-    assert.deepEqual(await page.evaluate(() => window.printedJobs[2]), [
-      printed,
-    ]);
-    await editor.getByRole("button", { name: "Close", exact: true }).click();
-    await editor.waitFor({ state: "hidden" });
-    assert.equal(await page.locator(".print-sheet img").count(), 0);
-    await page
-      .getByRole("region", { name: "Batches", exact: true })
-      .locator('button[aria-pressed="false"]')
-      .click();
-    await page.waitForURL(
-      (url) => url.searchParams.get("batch") === "previous",
-    );
-    await codeLink(labels[0].code).waitFor({ state: "hidden" });
-    assert.equal(await page.locator(".print-sheet img").count(), 0);
-    heldBatch.resolve();
-    await codeLink(previousBatch.code).waitFor();
-
-    profileFixture = structuredClone(profile);
-    profileFixture = {
-      ...profileFixture,
-      registered_at: null,
-      person: { ...profileFixture.person, name: "", number: "" },
-      preferred_hollow: null,
-      current_hollow: null,
-    };
-    await page.goto(`${origin}/profile?guild=${guildId}`);
-    await page
-      .getByRole("button", { name: "Set up profile", exact: true })
-      .click();
-    await page
-      .getByRole("dialog", { name: "Set up profile", exact: true })
-      .waitFor();
-    if (device === "phone") {
-      signedIn = false;
-      await page.route(`${origin}/auth/discord?*`, (route) =>
-        route.fulfill({ body: "Discord authorization" }),
-      );
-      await page.goto(`${origin}/profile?guild=${guildId}`);
-      await page.waitForURL((url) => url.pathname === "/signin");
-      assert.equal(
-        new URL(page.url()).searchParams.get("next"),
-        `/profile?guild=${guildId}`,
-      );
-      await page.getByRole("link", { name: "Continue with Discord" }).click();
-      await page.waitForURL((url) => url.pathname === "/auth/discord");
-      assert.equal(
-        new URL(page.url()).searchParams.get("next"),
-        `/profile?guild=${guildId}`,
-      );
-    }
-    signedIn = true;
-    operator = false;
-    for (const entry of [
-      "/dashboard",
-      "/settings",
-      "/apps/sharpening",
-      `/events/${sunday}`,
-      "/profile?id=100000000000000099",
-      `/s/${labels[0].code}`,
-    ]) {
-      await page.goto(origin + entry);
-      // The Front Office's own address refuses in place; every other page of it leads home.
-      const refused = entry === "/dashboard";
-      await (refused
-        ? page.getByText("Staff access required", { exact: true })
-        : page.getByRole("region", { name: "My profile", exact: true })
-      )
-        .waitFor()
-        .catch(async (error) => {
-          throw new Error(
-            `Member entry ${entry} opened ${page.url()}: ${await page.title()}`,
-            { cause: error },
-          );
-        });
-      if (refused) {
-        assert.equal(new URL(page.url()).pathname, "/dashboard");
-        await page
-          .getByRole("main")
-          .getByRole("link", { name: "My apps", exact: true })
-          .waitFor();
-        assert.equal(
-          await page
-            .getByRole("region", { name: "My profile", exact: true })
-            .count(),
-          0,
-        );
-      }
-      assert.equal(
-        await page.getByRole("button", { name: "Menu", exact: true }).count(),
-        0,
-      );
-      assert.equal(
-        await page
-          .locator(
-            ["players", "people", "roles", "settings"]
-              .map((path) => `nav a[href*="/${path}"]`)
-              .join(),
-          )
-          .count(),
-        0,
-      );
-    }
-    await screenshot("member-only");
-    // Holding the Player app, my own profile is its Profile; a manager's view of someone else stays here.
-    playerApp = true;
-    await page.goto(`${origin}/profile?guild=${guildId}`);
-    await page.waitForURL(
-      (url) =>
-        url.pathname === "/apps/player/profile" &&
-        url.searchParams.get("guild") === guildId,
-    );
-    playerApp = false;
-    // A Captain or Alternate with no dashboard standing has no Team pages in the header: Game Day is one link away.
-    teamsOn = true;
-    teamsManager = false;
-    captainOnly = true;
-    await page.goto(`${origin}/profile?guild=${guildId}`);
-    const header = page.locator(".office-member .shell-header");
-    await page
-      .getByRole("region", { name: "My profile", exact: true })
-      .waitFor();
-    // Captains switch apps from the wordmark, with no administration menu.
-    const switcher = header.getByRole("button", {
-      name: "Stride, switch app",
-      exact: true,
-    });
-    await switcher.click();
-    const chooser = page.getByRole("dialog", { name: "Switch apps" });
-    await chooser.waitFor();
-    await screenshot("captain-chooser");
-    await page.keyboard.press("Escape");
-    await chooser.waitFor({ state: "hidden" });
-    assert.equal(await header.getByRole("button", { name: "Menu" }).count(), 0);
-    for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
-      assert.equal(
-        await header.getByRole("link", { name, exact: true }).count(),
-        0,
-        `${device} Captain header has ${name}`,
-      );
-    await screenshot("captain-navigation");
-    // A dashboard address opens Rally: the same game when it names one, else Next, with the
-    // team's next game and the way into its lineup.
-    const onNext = async () => {
-      const main = page.getByRole("main");
-      await main
-        .getByRole("heading", { name: "Next", level: 1, exact: true })
-        .waitFor();
-      await page
-        .getByRole("banner")
-        .getByText(captainTeam.name, { exact: true })
-        .waitFor();
-      const next = main.getByRole("region", { name: "Next", exact: true });
-      await next
-        .getByRole("heading", { name: /^vs Fog Hawks /, level: 2 })
-        .waitFor();
-      const lineup = new URL(
-        await next
-          .getByRole("link", { name: "Open lineup", exact: true })
-          .getAttribute("href"),
-        origin,
-      );
-      assert.equal(lineup.pathname, "/apps/gameday/g-next");
-      assert.equal(lineup.searchParams.get("team"), captainTeam.id);
-      assert.equal(lineup.searchParams.get("tab"), "lineup");
-    };
-    for (const [path, landed] of [
-      ["/games/g-next", "/apps/gameday/g-next"],
-      ["/games/g-cancelled", "/apps/gameday"],
-      ["/games", "/apps/gameday"],
-      ["/players", "/apps/gameday"],
-      [`/teams/${team.id}`, "/apps/gameday"],
-    ]) {
-      await page.goto(`${origin}${path}?guild=${guildId}`);
-      await page
-        .waitForURL((url) => url.pathname === landed, { timeout: 10000 })
-        .catch(() => {
-          throw new Error(`${device} ${path} opened ${page.url()}`);
-        });
-      if (path === "/games/g-next")
-        await page
-          .getByRole("heading", {
-            name: "Ice Owls vs Fog Hawks",
-            level: 2,
-            exact: true,
-          })
-          .waitFor();
-      else await onNext();
-    }
-    const officeGame = new URL(
-      publicUrl(`/games/g-next?guild=${guildId}&part=lineup`, origin),
-      origin,
-    );
-    await page.goto(officeGame.href);
-    await page.waitForURL(
-      (url) =>
-        url.pathname === "/apps/gameday/g-next" &&
-        url.searchParams.get("team") === captainTeam.id &&
-        url.searchParams.get("tab") === "lineup",
-    );
-    await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
-      .waitFor();
-    await page.goBack();
-    await onNext();
-    await screenshot("captain-gameday");
-    captainOnly = false;
-    // A manager with no Sharpener role keeps Games and Players.
-    managerSettings = true;
-    teamsManager = true;
-    await page.goto(`${origin}/profile?guild=${guildId}`);
-    await page
-      .getByRole("region", { name: "My profile", exact: true })
-      .waitFor();
-    const links = officeBar(page);
-    assert.equal(
-      await links.locator("a[aria-current],button[data-active]").count(),
-      0,
-      "My profile is outside the staff directory",
-    );
-    const gamesMenu = await openOfficeGroup(page, "Games");
-    await gamesMenu.getByRole("link", { name: "Games", exact: true }).waitFor();
-    const teamMenu = await openOfficeGroup(page, "Teams");
-    await teamMenu
-      .getByRole("link", { name: "Players", exact: true })
-      .waitFor();
-    await screenshot("manager-navigation");
-    await closeOfficeMenu(teamMenu);
-    // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
-    await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-    await page
-      .getByRole("button", { name: "Game actions", exact: true })
-      .click();
-    const again = page.getByRole("menuitem", {
-      name: "Check again",
-      exact: true,
-    });
-    await again.waitFor();
-    const checked = await written(() => again.click());
-    assert.equal(checked.action, "game-check-again");
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Checking again" })
-      .waitFor();
-    await screenshot("manager-check-again");
-    await page.goto(`${origin}/profile?guild=${guildId}`);
-    await page
-      .getByRole("region", { name: "My profile", exact: true })
-      .waitFor();
-    await (await officeLink(page, "Players")).click();
-    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    // A manager who is not an operator lists people and fills in a phone number, and nothing else.
-    managerPhone = true;
-    managerPhoneSaved = "";
-    await (await officeLink(page, "People")).click();
-    await page
-      .getByRole("heading", { name: "People", exact: true })
-      .waitFor({ timeout: 8000 });
-    await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
-    for (const name of ["Sync members"])
-      assert.equal(
-        await page.getByRole("button", { name }).count(),
-        0,
-        `${device} manager sees ${name}`,
-      );
-    await screenshot("manager-people");
-    await page.getByRole("link", { name: /Jordan Reed/ }).click();
-    await page
-      .getByRole("region", { name: "Player profile", exact: true })
-      .getByRole("heading", { name: "Jordan Reed", exact: true })
-      .waitFor();
-    assert.equal(
-      await page.getByRole("button", { name: "Edit profile" }).count(),
-      0,
-    );
-    assert.equal(
-      await page.getByRole("button", { name: "Sharpen", exact: true }).count(),
-      0,
-    );
-    assert.equal(phoneRequests.length, 0);
-    for (const name of ["Reservations", "Sharpening history"])
-      assert.equal(
-        await page.getByRole("heading", { name, exact: true }).count(),
-        0,
-        `${device} manager sees ${name}`,
-      );
-    const editPhone = page.getByRole("button", { name: "Edit phone" });
-    const phoneModal = page.getByRole("dialog", { name: "Edit phone" });
-    if (device === "phone") {
-      const phoneSave = phoneModal.getByRole("button", {
-        name: "Save",
+      const joinDialog = task("Review join");
+      await joinDialog.getByText("Couldn’t check records.").waitFor();
+      const joinNow = joinDialog.getByRole("button", {
+        name: "Join",
         exact: true,
       });
-      const endpoint = `${origin}/api/person-phone**`;
-      const beforePhone = writes.length;
-      await page.route(
-        endpoint,
-        (route) => route.fulfill({ json: { edit: false, phone: null } }),
-        { times: 1 },
-      );
-      await editPhone.click();
-      await phoneModal.getByText("Phone editing unavailable.").waitFor();
-      assert.equal(await phoneSave.count(), 0);
-      assert.equal(await phoneModal.getByRole("textbox").count(), 0);
-      await screenshot("manager-phone-unavailable");
-      await page.keyboard.press("Escape");
-      await phoneModal.waitFor({ state: "hidden" });
-      await page.route(
-        endpoint,
-        (route) =>
-          route.fulfill({ json: { edit: false, phone: null, refused: true } }),
-        { times: 1 },
-      );
-      await editPhone.click();
-      await phoneModal
-        .getByText("They asked us not to keep a number.")
-        .waitFor();
-      assert.equal(await phoneSave.count(), 0);
-      assert.equal(await phoneModal.getByRole("textbox").count(), 0);
-      await screenshot("manager-phone-refused");
-      await phoneModal.getByRole("button", { name: "Back to player" }).click();
-      await phoneModal.waitFor({ state: "hidden" });
-      const hold = Promise.withResolvers();
-      await page.route(
-        endpoint,
-        async (route) => {
-          await hold.promise;
-          return route.fulfill({
-            status: 400,
-            json: { error: "Could not read the phone number." },
-          });
-        },
-        { times: 1 },
-      );
-      await editPhone.click();
-      await phoneModal.getByRole("status").waitFor();
-      assert.equal(await phoneSave.count(), 0);
-      hold.resolve();
-      await phoneModal.getByRole("alert").waitFor();
-      assert.equal(await phoneSave.count(), 0);
-      await screenshot("manager-phone-error");
-      assert.equal(writes.length, beforePhone);
-      await phoneModal
+      assert.equal(await joinNow.isDisabled(), true);
+      // The record with the Discord account stays; only two without one are a choice.
+      if (second.discord)
+        assert.equal(await joinDialog.getByRole("radio").count(), 0);
+      else await joinDialog.getByRole("radio", { name: label(second) }).check();
+      assert.equal(await joinNow.isDisabled(), true);
+      await joinDialog
         .getByRole("button", { name: "Try again", exact: true })
         .click();
-    } else await editPhone.click();
-    await phoneModal.getByLabel("Phone", { exact: true }).waitFor();
-    assert.equal(
-      await phoneModal
-        .getByRole("button", { name: "Save", exact: true })
-        .isDisabled(),
-      true,
-      "The manager must change the phone before saving",
-    );
-    await phoneModal
-      .getByText("Their Captains, Alternates and managers see it.")
-      .waitFor();
-    for (const name of ["Name", "Number", "Jersey number", "Team", "Hollow"])
-      assert.equal(
-        await phoneModal.getByLabel(name, { exact: true }).count(),
-        0,
-        `${device} manager modal has ${name}`,
+      await joinDialog
+        .getByText("This cannot be undone.", { exact: true })
+        .waitFor();
+      const records = joinDialog.getByRole("list", { name: "Records" });
+      assert.match(
+        await records.locator("li", { hasText: "Stays" }).textContent(),
+        new RegExp(second.name),
       );
-    await screenshot("manager-phone-modal");
-    if (device === "desktop") {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await screenshot("manager-phone-modal-1440");
-      await page.setViewportSize({ width, height });
-    }
-    await phoneModal.getByLabel("Phone", { exact: true }).fill("415 555 0132");
-    const phoneSaved = await written(() =>
-      phoneModal.getByRole("button", { name: "Save", exact: true }).click(),
-    );
-    assert.equal(phoneSaved.action, "phone-save");
-    assert.equal(
-      phoneRequests.at(-1)?.searchParams.get("person"),
-      jordan.person.id,
-    );
-    assert.equal(phoneSaved.personId, jordan.person.id);
-    assert.equal(phoneSaved.phone, "(415) 555-0132");
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Phone saved." })
-      .waitFor();
-    assert.equal(
-      writes.some((w) => w.action === "profile-save"),
-      false,
-      `${device} manager saved the profile`,
-    );
-    managerPhone = false;
-    managerSettings = false;
-    teamsManager = true;
-    teamsOn = true;
-    await page.goto(`${origin}/profile?guild=${guildId}`);
-    const editRanks = page.getByRole("button", { name: "Edit positions" });
-    await editRanks.click();
-    const panel = page.getByRole("dialog", { name: "Positions", exact: true });
-    const pick = async (position, rank) => {
-      await panel
-        .getByRole("combobox", { name: position, exact: true })
+      assert.match(
+        await records.locator("li", { hasText: "Joins it" }).textContent(),
+        new RegExp(first.name),
+      );
+      assert.equal(
+        await records.getByText("Has the Discord account").count(),
+        second.discord ? 1 : 0,
+      );
+      assert.deepEqual(
+        await joinDialog
+          .getByRole("list", { name: "Moves" })
+          .locator("li")
+          .evaluateAll((rows) =>
+            rows.map((row) => [
+              row.querySelector(".office-pane__who b").textContent,
+              row.querySelector(".office-pane__end").textContent,
+            ]),
+          ),
+        [
+          ["Teams", "1"],
+          ["Game records", "3"],
+          ["Answers", "5"],
+          ["Lineup spots", "2"],
+          ["Suspensions", "1"],
+          ["Phone number", "Moves"],
+          ["League link", "Moves"],
+        ],
+      );
+      await joinDialog
+        .getByText(
+          `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
+        )
+        .waitFor();
+      await screenshot("players-join");
+      if (device === "desktop") {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await screenshot("players-join-1440");
+        await page.setViewportSize({ width, height });
+      }
+      const joined = await written(() => joinNow.click());
+      assert.equal(joined.action, "player-join");
+      assert.equal(joined.keepId, second.personId);
+      assert.equal(joined.dropId, first.personId);
+      assert.equal(joined.expectedJoin.keep.personId, second.personId);
+      assert.equal(joined.expectedJoin.drop.personId, first.personId);
+      assert.deepEqual(joined.expectedJoin.moved, {
+        teams: 1,
+        answers: 5,
+        replaced: 1,
+        stats: 3,
+        penalties: 0,
+        suspensions: 1,
+        phone: true,
+        leagueLink: true,
+        lineupSpots: 2,
+      });
+      await joinDialog.waitFor({ state: "detached" });
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      // Import positions: choose the file, read the preview, import.
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Import positions", exact: true })
         .click();
-      await page.getByRole("option", { name: rank, exact: true }).click();
-    };
-    const save = panel.getByRole("button", { name: "Save", exact: true });
-    assert.equal(await save.isDisabled(), true);
-    await screenshot("positions");
-    // A first and second swap is one save of the whole ranking.
-    await pick("Center", "2nd");
-    await pick("Wing", "1st");
-    assert.equal(await save.isDisabled(), false);
-    await screenshot("positions-swapped");
-    const positionsSaved = await written(() => save.click());
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Positions saved." })
-      .waitFor();
-    assert.deepEqual(positionsSaved.positions, {
-      kind: "skater",
-      C: 2,
-      W: 1,
-      D: 3,
-    });
-    await panel.waitFor({ state: "hidden" });
-    await editRanks.click();
-    await pick("Wing", "2nd");
-    await panel.getByText("Use each rank once", { exact: true }).waitFor();
-    assert.equal(await save.isDisabled(), true);
-    await screenshot("positions-error");
-    // Goalie removes the ranking only on Save.
-    const beforeGoalie = writes.length;
-    await panel.getByRole("button", { name: "Goalie", exact: true }).click();
-    assert.equal(writes.length, beforeGoalie);
-    assert.equal(
-      await panel
-        .getByRole("combobox", { name: "Center", exact: true })
-        .count(),
-      0,
-    );
-    assert.equal(await save.isDisabled(), false);
-    const goalieSaved = await written(() => save.click());
-    assert.deepEqual(goalieSaved.positions, { kind: "goalie" });
-    await panel.waitFor({ state: "hidden" });
-    await page.locator(".member-positions").getByText("Goalie").waitFor();
-    await screenshot("positions-goalie");
-    if (device === "phone")
-      await checkProfileEditors({
+      const importDialog = task("Import positions");
+      await importDialog.waitFor();
+      assert.equal(
+        await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
+        true,
+      );
+      await screenshot("players-import");
+      const signups = {
+        name: "signups.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(
+          "Name,Center,Wing,Defense,Goalie\nJane Doe,1,2,3,4\n",
+        ),
+      };
+      const positionFile = importDialog.locator('input[type="file"]');
+      await positionFile.setInputFiles(signups);
+      await importDialog
+        .getByRole("button", { name: "Import 3", exact: true })
+        .waitFor();
+      await positionFile.setInputFiles({
+        ...signups,
+        buffer: Buffer.alloc(150001),
+      });
+      await importDialog.getByText(/file is too large/).waitFor();
+      assert.equal(
+        await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
+        true,
+      );
+      assert.equal(
+        await importDialog.getByRole("button", { name: "Import 3" }).count(),
+        0,
+      );
+      await positionFile.setInputFiles(signups);
+      await importDialog
+        .getByRole("button", { name: "Import 3", exact: true })
+        .waitFor();
+      await importDialog.getByText("Jordan Pike").waitFor();
+      await screenshot("players-import-preview");
+      const imported = await written(() =>
+        importDialog.getByRole("button", { name: "Import" }).click(),
+      );
+      await importDialog.waitFor({ state: "detached" });
+      assert.equal(imported.action, "positions-import");
+      assert.equal(imported.dryRun, false);
+      for (const [name, shot] of [
+        ["Theodore Brandt", "players-suggested"],
+        ["Mika Rowan", "players-conflict"],
+        ["Jane Doe", "players-matched"],
+        ["Sam Ilves", "players-unlinked"],
+      ]) {
+        await players.getByRole("button", { name }).first().click();
+        await page.getByRole("dialog").waitFor();
+        if (name === "Jane Doe") {
+          // Either side of midnight on the server, two days there and one for the device.
+          const player = page.getByRole("dialog");
+          await player
+            .getByRole("radio", { name: "Account", exact: true })
+            .check();
+          await player
+            .getByRole("button", { name: "Record history", exact: true })
+            .click();
+          await player.getByText(/^Jan 1(, 2026)?$/).waitFor();
+          await player.getByText(/^Jan 2(, 2026)?$/).waitFor();
+        }
+        await screenshot(shot);
+        // Escape steps out of the record first, then closes the player.
+        if (name === "Jane Doe") {
+          await page.keyboard.press("Escape");
+          await page
+            .getByRole("dialog")
+            .getByRole("radio", { name: "Account", exact: true })
+            .waitFor();
+        }
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "detached" });
+      }
+      // Link account on a league-only player: the Merge profiles choice, then Unlink.
+      const openJamie = () =>
+        players.getByRole("button", { name: "Jamie Holt" }).first().click();
+      const sheet = task("Jamie Holt");
+      const accountPart = async (of) => {
+        await of.waitFor();
+        await of.getByRole("radio", { name: "Account", exact: true }).check();
+      };
+      const linkPane = task("Link account");
+      const pickAccount = async (name) => {
+        await linkPane.getByRole("combobox", { name: "Account" }).click();
+        await page.getByRole("option", { name, exact: true }).click();
+        await linkPane
+          .getByRole("button", { name: "Link account", exact: true })
+          .click();
+      };
+      await openJamie();
+      await accountPart(sheet);
+      await sheet.getByRole("button", { name: "Link account" }).click();
+      await pickAccount("Jamie H");
+      const mergeDialog = task("Merge profiles");
+      await mergeDialog.waitFor();
+      assert.equal(await mergeDialog.locator("fieldset").count(), 2);
+      assert.equal(
+        await mergeDialog
+          .getByRole("radio", { name: "Jamie H", exact: true })
+          .isChecked(),
+        true,
+      );
+      assert.equal(
+        await mergeDialog
+          .getByRole("radio", { name: "Red Team", exact: true })
+          .isChecked(),
+        true,
+      );
+      await mergeDialog
+        .getByRole("radio", { name: "Jamie Holt", exact: true })
+        .check();
+      await screenshot("players-merge");
+      const merged = await written(() =>
+        mergeDialog.getByRole("button", { name: "Merge", exact: true }).click(),
+      );
+      assert.deepEqual(merged, {
+        ...merged,
+        action: "player-merge",
+        personId: "px",
+        discordId: "100000000000000407",
+        fields: { name: "player", team: "account" },
+      });
+      await mergeDialog.waitFor({ state: "detached" });
+      await sheet.waitFor({ state: "detached" });
+      await page.locator(".toast").waitFor();
+      await assertToastClear(page, `${device} players toast`);
+      await screenshot("players-toast");
+      await openJamie();
+      await accountPart(sheet);
+      assert.equal(
+        await sheet.getByRole("button", { name: "Link account" }).count(),
+        0,
+      );
+      await sheet.getByRole("button", { name: "Record history" }).click();
+      const record = task("Jamie Holt's record");
+      await record.getByText("Merged with Jamie H", { exact: true }).waitFor();
+      await screenshot("players-merged");
+      await record
+        .getByRole("button", { name: "Undo merge", exact: true })
+        .click();
+      const unlinkDialog = page.getByRole("dialog", {
+        name: "Undo merge with Jamie H?",
+      });
+      await unlinkDialog
+        .getByText("Jamie H gets back their own answers and lineup spots.")
+        .waitFor();
+      await screenshot("players-account-unlink");
+      const unlinked = await written(() =>
+        unlinkDialog
+          .getByRole("button", { name: "Undo merge", exact: true })
+          .click(),
+      );
+      assert.deepEqual(unlinked, {
+        ...unlinked,
+        action: "player-account-unlink",
+        discordId: "100000000000000407",
+      });
+      await unlinkDialog.waitFor({ state: "detached" });
+      await record.waitFor({ state: "detached" });
+      await openJamie();
+      await accountPart(sheet);
+      await sheet.getByRole("button", { name: "Link account" }).waitFor();
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      // Add player: the field errors, Add anyway, the saved row, then Remove from team with its confirmation.
+      handAdded = [];
+      const janes = await players
+        .getByRole("button", { name: "Jane Doe" })
+        .count();
+      await page
+        .getByRole("button", { name: "Add player", exact: true })
+        .click();
+      const addDialog = task("Add player");
+      await addDialog.waitFor();
+      await screenshot("players-add");
+      assert.equal(
+        await addDialog
+          .getByRole("button", { name: "Add player", exact: true })
+          .isDisabled(),
+        true,
+      );
+      await addDialog
+        .getByRole("group", { name: "Team" })
+        .getByRole("radio", { name: "Blue Team", exact: true })
+        .click();
+      await written(() =>
+        addDialog
+          .getByRole("button", { name: "Add player", exact: true })
+          .click(),
+      );
+      await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
+      await addDialog
+        .getByLabel("Name", { exact: true })
+        .and(page.locator(":focus"))
+        .waitFor();
+      await screenshot("players-add-name-error");
+      await addDialog.getByLabel("Name", { exact: true }).fill("Bea Marsh");
+      await addDialog.getByLabel("Number", { exact: true }).fill("12");
+      await written(() =>
+        addDialog
+          .getByRole("button", { name: "Add player", exact: true })
+          .click(),
+      );
+      await addDialog.getByText("Cara Lind has number 12.").waitFor();
+      await addDialog
+        .getByLabel("Number", { exact: true })
+        .and(page.locator(":focus"))
+        .waitFor();
+      await screenshot("players-add-jersey-error");
+      await addDialog.getByLabel("Number", { exact: true }).fill("");
+      await addDialog.getByLabel("Name", { exact: true }).fill("Jane Doe");
+      await written(() =>
+        addDialog
+          .getByRole("button", { name: "Add player", exact: true })
+          .click(),
+      );
+      await addDialog.getByText("Jane Doe is already on the team.").waitFor();
+      await screenshot("players-add-anyway");
+      const overridePlayer = addDialog.getByRole("button", {
+        name: "Add anyway",
+        exact: true,
+      });
+      await addDialog.getByLabel("Number", { exact: true }).fill("19");
+      assert.equal(await overridePlayer.count(), 0);
+      const checkedPlayer = await written(() =>
+        addDialog.getByLabel("Number", { exact: true }).press("Enter"),
+      );
+      assert.equal(checkedPlayer.confirm, false);
+      assert.equal(checkedPlayer.jersey, "19");
+      await overridePlayer.waitFor();
+      const anyway = await written(() =>
+        addDialog
+          .getByRole("button", { name: "Add anyway", exact: true })
+          .click(),
+      );
+      assert.equal(anyway.confirm, true);
+      await addDialog.waitFor({ state: "detached" });
+      await players
+        .getByRole("button", { name: "Jane Doe", exact: true })
+        .last()
+        .waitFor();
+      await screenshot("players-added");
+      await players
+        .getByRole("button", { name: "Jane Doe", exact: true })
+        .last()
+        .click();
+      const handSheet = task("Jane Doe");
+      await handSheet.waitFor();
+      await handSheet
+        .getByRole("button", { name: "Remove from team", exact: true })
+        .click();
+      const removeDialog = page.getByRole("dialog", {
+        name: "Remove Jane Doe from the team?",
+      });
+      await removeDialog.waitFor();
+      await screenshot("players-remove-confirm");
+      const removed = await written(() =>
+        removeDialog
+          .getByRole("button", { name: "Remove from team", exact: true })
+          .click(),
+      );
+      assert.equal(removed.action, "player-remove");
+      await removeDialog.waitFor({ state: "detached" });
+      await players
+        .getByRole("button", { name: "Jane Doe" })
+        .nth(janes)
+        .waitFor({ state: "detached" });
+      await screenshot("players-removed");
+      // Link account on a league-only row asks first, naming the link it replaces.
+      await players.getByRole("button", { name: "Sam Ilves" }).first().click();
+      const leagueSheet = task("Sam Ilves");
+      await accountPart(leagueSheet);
+      const writesBefore = writes.length;
+      await leagueSheet.getByRole("button", { name: "Link account" }).click();
+      await pickAccount("Rae Holm");
+      const linkDialog = page.getByRole("dialog", {
+        name: "Link Rae Holm to Sam Ilves?",
+      });
+      await linkDialog.getByText("Replaces Rae Holm.").waitFor();
+      assert.equal(writes.length, writesBefore);
+      await screenshot("players-link-confirm");
+      await linkDialog.getByRole("button", { name: "Back" }).click();
+      await linkDialog.waitFor({ state: "detached" });
+      assert.equal(writes.length, writesBefore);
+      await pickAccount("Rae Holm");
+      const relink = await written(() =>
+        linkDialog.getByRole("button", { name: "Link", exact: true }).click(),
+      );
+      assert.equal(relink.action, "player-link");
+      assert.equal(relink.move, true);
+      assert.deepEqual(relink.expectedCandidates, ["pq"]);
+      assert.equal(relink.items[0].personId, "pm");
+      assert.equal(relink.expectedLink.holderId, null);
+      assert.ok(relink.expectedLink.previous.endsWith(":990009"));
+      await leagueSheet.waitFor({ state: "detached" });
+      if (device === "phone")
+        await checkPlayerDecisions({
+          page,
+          origin,
+          guildId,
+          playersFixture,
+          reviewMatches,
+          screenshot,
+        });
+      playersEmpty = true;
+      await page.reload();
+      await page.getByText("No players", { exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: /^Review \d/ }).count(),
+        0,
+      );
+      await screenshot("players-empty");
+    }
+    if (part("league")) {
+      if (only) {
+        teamsOn = true;
+      }
+      // League page: healthy, failed, fetching stopped, changes to review, refusals.
+      await checkLeagueControls({
         page,
         origin,
         guildId,
-        profile,
-        jordan,
-        loadedRing,
-        hollows: fixture.hollows,
-        team,
+        leagueBase,
+        heldRow,
         screenshot,
       });
-    // A manager with no Sharpener role opens team pages in the dashboard shell.
-    managerSettings = true;
-    teamsOn = true;
-    teamsManager = true;
-    await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: team.name, exact: true })
-      .waitFor()
-      .catch(async (error) => {
-        throw new Error(
-          `Manager team page opened ${page.url()}: ${await page.locator("main").textContent()}`,
-          { cause: error },
-        );
-      });
-    assert.equal(new URL(page.url()).pathname, `/teams/${team.id}`);
-    assert.ok((await officeDestinations(page)).includes("Games"));
-    await screenshot("team-manager");
-    for (const [path, heading] of [
-      ["/games", "Games"],
-      ["/games/g-next", "Ice Owls vs Fog Hawks"],
-      ["/players", "Players"],
-      [`/teams/${team.id}`, team.name],
-    ]) {
-      await page.goto(`${origin}${path}?guild=${guildId}`);
+      leagueState = leagueStates.healthy;
+      await page.goto(`${origin}/league?guild=${guildId}`);
       await page
-        .locator("main")
-        .getByRole("heading", { name: heading, exact: true, level: 1 })
-        .waitFor()
-        .catch((error) => {
-          throw new Error(`${device} ${path} did not show ${heading}`, {
-            cause: error,
-          });
-        });
-      assert.ok(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-        `${device} ${path} is wider than the viewport`,
+        .getByRole("heading", { name: "League", exact: true })
+        .waitFor();
+      await page.getByRole("table", { name: "Teams" }).waitFor();
+      assert.equal(await currentDestination(page), "League sync");
+      assert.equal(await page.locator(".badge").count(), 0);
+      // Columns with nothing in them are left out; the budget shows only near its limit.
+      assert.equal(
+        await page.getByRole("columnheader", { name: "Problem" }).count(),
+        0,
       );
-      await screenshot(
-        `member-${path.split("/")[1]}${path.split("/").length > 2 ? "-detail" : ""}`,
+      assert.equal(await page.getByText("41 of 150").count(), 0);
+      // One Update all for the page; each row keeps its own Update now in a menu.
+      assert.equal(
+        await page.getByRole("button", { name: "Update all" }).count(),
+        1,
       );
-    }
-    // A schedule left open over rink midnight keeps the active search and the draft.
-    if (device === "phone") {
-      const rinkNow = Date.parse("2031-02-05T07:59:00Z") / 1000;
-      await page.clock.setFixedTime(new Date("2031-02-05T14:05:00Z"));
-      await page.route(
-        `${origin}/api/team/games**`,
-        (route) =>
-          route.fulfill({
-            json: {
-              manager: true,
-              now: rinkNow,
-              teams: [{ id: team.id, name: team.name }],
-              games: [
-                gameRow("tonight", 0, {
-                  starts_at: rinkNow - 3600,
-                  ends_at: rinkNow + 60,
-                }),
-              ],
-              seasons: [],
-              timeZone: "America/Los_Angeles",
-              csrf: "fixture-csrf",
-              guildId,
-            },
-          }),
-        { times: 1 },
+      assert.equal(
+        await page.getByRole("button", { name: "Update now" }).count(),
+        0,
       );
-      await page.goto(`${origin}/games?guild=${guildId}`);
-      const scheduled = page.locator(".games-schedule .list-row");
-      await scheduled.locator('[aria-current="date"]').waitFor();
-      const search = page.getByRole("searchbox", { name: "Opponent or rink" });
-      await search.fill("Fog");
-      await page.getByRole("button", { name: "Add game", exact: true }).click();
-      const draft = page
-        .getByRole("dialog", { name: "Add game" })
-        .getByLabel("Team name");
-      await draft.fill("Orcas");
-      await page.clock.setFixedTime(new Date("2031-02-05T14:06:00Z"));
-      await page.evaluate(() =>
-        document.dispatchEvent(new Event("visibilitychange")),
-      );
-      await scheduled
-        .locator('[aria-current="date"]')
-        .waitFor({ state: "hidden" });
-      assert.equal(await scheduled.count(), 1);
-      await page.clock.setFixedTime(new Date("2031-02-05T14:06:01Z"));
-      await page.evaluate(() =>
-        document.dispatchEvent(new Event("visibilitychange")),
-      );
-      await scheduled.waitFor({ state: "hidden" });
-      assert.equal(await draft.inputValue(), "Orcas");
+      const updateItem = async (which) => {
+        await page
+          .getByRole("button", { name: /^Actions for / })
+          [which]()
+          .click();
+        return page.getByRole("menuitem", { name: "Update now" });
+      };
+      assert.equal(await (await updateItem("first")).isEnabled(), true);
       await page.keyboard.press("Escape");
-      await draft.waitFor({ state: "hidden" });
-      assert.equal(await search.inputValue(), "Fog");
-      await page.getByRole("button", { name: "Past", exact: true }).click();
-      await scheduled.getByText(/Fog Hawks/).waitFor();
+      // The nav shows League only to a manager.
+      assert.equal(
+        (await officeDestinations(page)).includes("League sync"),
+        true,
+      );
+      await screenshot("league");
+      await page
+        .getByRole("button", { name: /^Actions for / })
+        .first()
+        .click();
+      await page.getByRole("menuitem", { name: "Update now" }).waitFor();
+      await screenshot("league-menu");
+      await page.keyboard.press("Escape");
+      // A source without schedules has no update action even beside one with schedules.
+      leagueState = {
+        ...leagueBase,
+        teams: [
+          leagueBase.teams[0],
+          { ...leagueBase.teams[1], canSync: false },
+        ],
+      };
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page
+        .getByRole("button", { name: "Actions for Blue Team", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Upload file" }).waitFor();
+      assert.equal(
+        await page.getByRole("menuitem", { name: "Update now" }).count(),
+        0,
+      );
+      await page.keyboard.press("Escape");
+      leagueState = leagueStates.healthy;
+      // Loading, no league connected, and a failed read.
+      let release = () => {};
+      leagueHold = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+      await screenshot("league-loading");
+      release();
+      leagueHold = null;
+      leagueState = leagueStates.unlinked;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page
+        .getByText("No team is linked to Kraken Hockey League")
+        .waitFor();
+      await screenshot("league-empty");
+      leagueState = "error";
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page.getByRole("button", { name: "Try again" }).waitFor();
+      await screenshot("league-error");
+      leagueState = leagueStates.healthy;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page.getByRole("table", { name: "Teams" }).waitFor();
+      // The page speaks in tasks: no fetcher words, no run log, no quota.
+      const leagueText = await page.locator("main").textContent();
+      assert.doesNotMatch(
+        leagueText,
+        /Fetch|Runs|Last sync|Sync now|requests today/,
+      );
+      assert.equal((await page.getByText(/(^|· )Updated /).count()) > 0, true);
+      // Sync Now shows the cooldown refusal as it is.
+      writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
+      await (await updateItem("first")).click();
+      await page.getByText("Try again after 7:25 AM.").first().waitFor();
+      await screenshot("league-cooldown");
+      // A team on cooldown keeps its label and looks disabled.
+      leagueState = leagueStates.cooling;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page.getByRole("table", { name: "Teams" }).waitFor();
+      assert.equal(await (await updateItem("first")).isDisabled(), true);
+      await page.keyboard.press("Escape");
+      assert.equal(await (await updateItem("last")).isEnabled(), true);
+      await page.keyboard.press("Escape");
+      // The device is an hour ahead. Resuming after the server's wait reopens the same action.
+      await page.evaluate(() => {
+        const advanced = Date.now() + 901000;
+        Date.now = () => advanced;
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      assert.equal(await (await updateItem("first")).isEnabled(), true);
+      await page.keyboard.press("Escape");
+      leagueState = leagueStates.paused;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page
+        .getByText(
+          "League updates are paused until tomorrow. Upload the schedule to add games now.",
+          {
+            exact: true,
+          },
+        )
+        .waitFor();
+      assert.equal(await page.getByText(/requests today/).count(), 0);
+      assert.equal(
+        await page.getByRole("button", { name: "Update all" }).isDisabled(),
+        true,
+      );
+      assert.equal(await (await updateItem("first")).isDisabled(), true);
+      await page.keyboard.press("Escape");
+      await screenshot("league-budget");
+      leagueState = leagueStates.failed;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page.getByText("Update failed", { exact: true }).first().waitFor();
+      assert.equal((await page.getByText(/^Retrying \d/).count()) > 0, true);
+      await screenshot("league-failed");
+      leagueState = leagueStates.stopped;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page
+        .getByText(
+          "Couldn’t read the league site. Upload the schedule instead.",
+          { exact: true },
+        )
+        .waitFor();
+      await page
+        .getByText(
+          "The league site doesn’t allow reading game pages. Upload the schedule instead.",
+          { exact: true },
+        )
+        .waitFor();
+      await screenshot("league-stopped");
+      leagueState = leagueStates.review;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await leagueTab("Review").focus();
+      assert.match(await leagueTab("Review").textContent(), /Review7/);
+      await page.keyboard.press("Enter");
+      const reviews = page.getByRole("list", {
+        name: "Changes to review",
+        exact: true,
+      });
+      await reviews.waitFor();
+      assert.equal(
+        await reviews.getByRole("listitem").count(),
+        leagueState.held.length,
+      );
+      assert.equal(new URL(page.url()).searchParams.get("part"), "review");
+      await screenshot("league-review");
+      const decision = page.locator(".league-decision, .league-decision-sheet");
+      const chooseChange = async (index) => {
+        const row = reviews.getByRole("listitem").nth(index);
+        await row.getByRole("link").click();
+        await page.waitForURL(
+          (url) =>
+            url.searchParams.get("change") === leagueState.held[index].id,
+        );
+        await decision.waitFor();
+      };
+      // The write reaches the mock before its response, the new list and the
+      // sheet's Back navigation. Exercise all three before leaving the page.
+      const waitForReviewList = async (id) => {
+        await page.waitForURL(
+          (url) =>
+            url.pathname === "/league" &&
+            url.searchParams.get("part") === "review" &&
+            !url.searchParams.has("change"),
+        );
+        await reviews.waitFor();
+        await reviews
+          .locator(`a[href$="change=${id}"], a[href*="change=${id}&"]`)
+          .waitFor({ state: "detached" });
+      };
+      const leaveChange = async () => {
+        if (await page.locator(".league-decision-sheet").isVisible()) {
+          await page.keyboard.press("Escape");
+          await decision.waitFor({ state: "hidden" });
+        }
+      };
+      const decideButton = (name) =>
+        decision.getByRole("button", { name, exact: true });
+      const beforeReview = writes.length;
+      for (const [index, ours, league] of [
+        [0, "6:00 PM", "5:30 PM"],
+        [1, "9:00 PM", "8:30 PM"],
+        [2, "Scheduled", "Postponed"],
+        [3, "Lost 2–3", "Won 3–2"],
+      ]) {
+        await chooseChange(index);
+        assert.deepEqual(
+          (await decision.locator("dd").allTextContents()).map((value) =>
+            value.replaceAll("\u00a0", " "),
+          ),
+          [ours, league],
+        );
+        assert.match(
+          await decideButton("Use league").getAttribute("class"),
+          /button--primary/,
+        );
+        if (index === 0) {
+          assert.match(
+            await decision.locator("dd").first().textContent(),
+            /\u00a0/,
+          );
+          await screenshot("league-time");
+        }
+        await leaveChange();
+      }
+      for (const [index, action, title] of [
+        [4, "Cancel game", "Cancel Ice Owls vs Wolves?"],
+        [6, "Remove from team", "Remove Marco Ruiz from Ice Owls?"],
+      ]) {
+        await chooseChange(index);
+        assert.match(
+          await decideButton(action).getAttribute("class"),
+          /button--danger/,
+        );
+        await decideButton(action).click();
+        const confirm = page.getByRole("dialog", { name: title, exact: true });
+        await confirm.waitFor();
+        await screenshot(index === 4 ? "league-cancel" : "league-remove");
+        await confirm
+          .getByRole("button", { name: "Cancel", exact: true })
+          .click();
+        await confirm.waitFor({ state: "hidden" });
+        await decision.waitFor();
+        await leaveChange();
+      }
+      assert.equal(writes.length, beforeReview);
+      await chooseChange(5);
+      await decideButton("Merge").click();
+      const mergeGame = page.getByRole("dialog", {
+        name: "Merge Ice Owls vs Wolves?",
+      });
+      await mergeGame.waitFor();
+      const mergeButton = mergeGame.getByRole("button", {
+        name: "Merge",
+        exact: true,
+      });
+      assert.equal(await mergeButton.isDisabled(), true);
+      await mergeGame.getByRole("combobox", { name: "Game to merge" }).click();
+      const mergeOptions = page.getByRole("option", { name: /Wolves/ });
+      await mergeOptions.last().waitFor();
+      assert.equal(await mergeOptions.count(), 2);
+      await mergeOptions.last().click();
+      await screenshot("league-merge");
+      const mergedGame = await written(() => mergeButton.click());
+      assert.deepEqual(
+        [
+          mergedGame.action,
+          mergedGame.id,
+          mergedGame.decision,
+          mergedGame.target,
+        ],
+        ["league-decide", "r4", "apply", "g2"],
+      );
+      await mergeGame.waitFor({ state: "hidden" });
+      await waitForReviewList("r4");
+      // Upload: the segmented control is the Type, the file is the File.
+      await page
+        .getByRole("button", { name: "More actions", exact: true })
+        .click();
+      await page
+        .getByRole("menuitem", { name: "Sync history", exact: true })
+        .waitFor();
+      await page.getByRole("menuitem", { name: "Upload", exact: true }).click();
+      const uploadDialog = page.getByRole("dialog", { name: "Upload" });
+      await uploadDialog.getByRole("group", { name: "Type" }).waitFor();
+      await screenshot("league-upload");
+      // A team with no league link can be chosen.
+      await uploadDialog.getByRole("combobox", { name: "Team" }).click();
+      await page.getByRole("option", { name: "New Team" }).click();
+      // Rows that were skipped stay on screen, each with its reason.
+      uploadResult = {
+        summary: "1 game added, 2 games not added",
+        warnings: [
+          "Sun, Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
+          "Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
+        ],
+        moves: [
+          "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
+        ],
+        pending: [{ gameId: "g1", from: 1, to: 2 }],
+      };
+      await uploadDialog.locator('input[type="file"]').setInputFiles({
+        name: "schedule.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("date,time,rink,opponent,home\n"),
+      });
+      await uploadDialog.getByRole("button", { name: "Upload" }).click();
+      await uploadDialog.getByText("1 game added, 2 games not added").waitFor();
+      assert.equal(
+        await uploadDialog
+          .getByRole("list", { name: "Rows to check" })
+          .locator("li")
+          .count(),
+        3,
+      );
+      await uploadDialog
+        .getByText("Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist")
+        .waitFor();
+      await uploadDialog.getByRole("button", { name: "Move 1 game" }).waitFor();
+      await uploadDialog.getByRole("link", { name: "Open games" }).waitFor();
+      await screenshot("league-upload-rows");
+      const firstUpload = uploads.at(-1);
+      assert.equal(firstUpload.teamId, "t-new");
+      assert.equal(firstUpload.confirmMoves, undefined);
+      const previewed = uploadResult.pending;
+      uploadResult = { summary: "1 game moved." };
+      await uploadDialog
+        .getByRole("button", { name: "Move 1 game", exact: true })
+        .click();
+      await uploadDialog.waitFor({ state: "hidden" });
+      const moveUpload = uploads.at(-1);
+      assert.deepEqual(moveUpload.confirmMoves, previewed);
+      assert.equal(moveUpload.text, firstUpload.text);
+      assert.notEqual(moveUpload.requestId, firstUpload.requestId);
+      uploadResult = {};
+      await chooseChange(0);
+      const decided = await written(() => decideButton("Use league").click());
+      assert.deepEqual(
+        [decided.action, decided.id, decided.decision],
+        ["league-decide", "r1", "apply"],
+      );
+      await waitForReviewList("r1");
     }
-    teamsManager = true;
-    teamsOn = false;
-    await page.goto(`${origin}/games?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Games", exact: true, level: 1 })
-      .waitFor();
-    await page.getByText("Teams are off", { exact: true }).waitFor();
-    await links.waitFor();
-    assert.ok(!(await officeDestinations(page)).includes("Games"));
-    await page.goto(`${origin}/games/g-next?guild=${guildId}`);
-    await page
-      .locator(".app-content")
-      .getByText("Teams are off", { exact: true })
-      .waitFor();
-    assert.equal(await page.locator(".game-hero").count(), 0);
-    managerSettings = false;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setTimezoneOverride", {
-      timezoneId: "America/New_York",
-    });
-    teamsOn = true;
-    operator = true;
-    // Seven minutes into the shift, a fast device would already have closed it.
-    if (device === "phone") {
-      const shift = fixture.sessions[0];
-      clubClock.now = shift.startsAt + 7 * 60;
-      const active = page.getByText(shift.description, { exact: true });
-      for (const skew of [-7200, 7200]) {
-        await page.clock.setFixedTime((clubClock.now + skew) * 1000);
+    if (part("season")) {
+      if (only) {
+        teamsOn = true;
+      }
+      // A found season: the League page links to its Season page.
+      leagueState = {
+        ...leagueStates.healthy,
+        newSeason: { id: "78", name: "Spring 2030", key: seasonState.key },
+      };
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page.getByRole("link", { name: "Set up season" }).waitFor();
+      await screenshot("league-setup-season");
+      await leagueTab("Seasons").click();
+      const seasonsList = page.getByRole("list", { name: "Seasons" });
+      await seasonsList.waitFor();
+      await seasonsList
+        .getByRole("listitem")
+        .filter({ hasText: "Spring 2030" })
+        .getByRole("link", { name: "Set up season" })
+        .waitFor();
+      assert.equal(
+        await page.getByText("Spring 2030", { exact: true }).count(),
+        1,
+      );
+      await screenshot("league-new-season");
+      await page.getByRole("link", { name: "Set up season" }).click();
+      await page
+        .getByRole("heading", { name: "Spring 2030", exact: true })
+        .waitFor();
+      assert.equal(await currentDestination(page), "League sync");
+      assert.equal(
+        await page
+          .getByRole("checkbox", { name: "Start next season automatically" })
+          .count(),
+        0,
+      );
+      assert.equal(
+        await page.getByText("Not linked", { exact: true }).count(),
+        1,
+      );
+      await page.getByRole("list", { name: "Schedule" }).waitFor();
+      // A missing team shows one badge and Link; a linked team shows neither.
+      const missingRow = setupRowOf("Purple Team");
+      await missingRow.getByText("Not in season", { exact: true }).waitFor();
+      await missingRow
+        .getByRole("link", { name: "Link", exact: true })
+        .waitFor();
+      assert.equal(await missingRow.getByText("None").count(), 0);
+      assert.equal(
+        await setupRowOf("Red Team").getByText("Not linked").count(),
+        0,
+      );
+      // Setup and schedule are separate lists: link state in the first, overlaps in the second.
+      const setupRows = page.getByRole("list", { name: "Teams" }).locator("li");
+      assert.equal(await setupRows.count(), 3);
+      assert.equal(
+        await page
+          .getByRole("list", { name: "Teams" })
+          .getByText("overlap")
+          .count(),
+        0,
+      );
+      await page
+        .getByRole("list", { name: "Schedule" })
+        .getByText("2 overlaps", { exact: true })
+        .waitFor();
+      await screenshot("season-not-started");
+      await page
+        .getByRole("button", { name: "More actions", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+      await page.getByRole("dialog", { name: "Rename season" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("dialog", { name: "Rename season" })
+        .waitFor({ state: "hidden" });
+      const seasonRules = page.getByRole("combobox", {
+        name: "Rules",
+        exact: true,
+      });
+      await seasonRules.click();
+      await page
+        .getByRole("option", { name: "No rules", exact: true })
+        .waitFor();
+      assert.equal(
+        await page
+          .getByRole("option", { name: "No rules", exact: true })
+          .count(),
+        1,
+      );
+      const chosenRules = await written(() =>
+        page
+          .getByRole("option", {
+            name: seasonState.rules.options[0].name,
+            exact: true,
+          })
+          .click(),
+      );
+      assert.deepEqual(
+        [chosenRules.action, chosenRules.season, chosenRules.setId],
+        ["season-rules", seasonState.key, seasonState.rules.options[0].id],
+      );
+      const seasonLinked = await written(() =>
+        page.getByRole("button", { name: "Accept 1 match" }).click(),
+      );
+      assert.deepEqual(
+        [seasonLinked.action, seasonLinked.season],
+        ["season-link", seasonState.key],
+      );
+      await page
+        .getByRole("button", { name: "Start season", exact: true })
+        .click();
+      const startDialog = page.getByRole("dialog", {
+        name: "Start Spring 2030?",
+      });
+      await startDialog.getByText("26 games · 2 teams").waitFor();
+      await startDialog.getByText("26 posts in 2 channels").waitFor();
+      await startDialog.getByText("Winter 2030", { exact: true }).waitFor();
+      await startDialog.getByText("7 games left", { exact: true }).waitFor();
+      await screenshot("season-start");
+      const seasonStarted = await written(() =>
+        startDialog.getByRole("button", { name: "Start season" }).click(),
+      );
+      await startDialog.waitFor({ state: "hidden" });
+      assert.deepEqual(
+        [seasonStarted.action, seasonStarted.season],
+        ["season-start", seasonState.key],
+      );
+      seasonState = seasonStates.running;
+      await page.reload();
+      await page.getByRole("table", { name: "Teams" }).waitFor();
+      await page.mouse.move(0, 0);
+      await page
+        .locator(".toast")
+        .first()
+        .waitFor({ state: "hidden", timeout: 15000 });
+      await page
+        .getByRole("button", { name: "More actions", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+      const rename = page.getByRole("dialog", { name: "Rename season" });
+      await screenshot("season-rename");
+      await rename.getByLabel("Name").fill("Spring league");
+      const seasonRenamed = await written(() =>
+        rename.getByRole("button", { name: "Save" }).click(),
+      );
+      await rename.waitFor({ state: "hidden" });
+      assert.deepEqual(
+        [seasonRenamed.action, seasonRenamed.season, seasonRenamed.name],
+        ["season-name", seasonState.key, "Spring league"],
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "Start season" }).count(),
+        0,
+      );
+      assert.equal(
+        await page.getByRole("columnheader", { name: "Problem" }).count(),
+        0,
+      );
+      assert.equal(await page.locator("main .badge").count(), 1);
+      await screenshot("season-running");
+      seasonState = seasonStates.archived;
+      await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
+      await page.getByText("Ended", { exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: "Start season" }).count(),
+        0,
+      );
+      await screenshot("season-archived");
+      // Loading, no teams, and a failed read.
+      let seasonRelease = () => {};
+      seasonHold = new Promise((resolve) => {
+        seasonRelease = resolve;
+      });
+      await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+      await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+      await screenshot("season-loading");
+      seasonRelease();
+      seasonHold = null;
+      seasonState = {
+        ...seasonStates.open,
+        teams: [],
+        schedule: [],
+        firstGameAt: null,
+        lastGameAt: null,
+        start: { ...seasonStates.open.start, games: 0 },
+      };
+      await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+      await page.getByText("No teams linked to this season.").waitFor();
+      assert.ok(
+        await page
+          .getByRole("button", { name: "Start season", exact: true })
+          .isDisabled(),
+      );
+      await screenshot("season-empty");
+      seasonState = "error";
+      await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+      await page.getByRole("button", { name: "Try again" }).waitFor();
+      await screenshot("season-error");
+      seasonState = seasonStates.open;
+      await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+      await page.getByRole("table", { name: "Teams" }).waitFor();
+      await page.getByRole("link", { name: "Link", exact: true }).focus();
+      await screenshot("season-focus");
+      // A playoff season with two players short: marking one exempt takes the row away.
+      const mia = playoffPlayer("p-mia", "Mia Stone", "7", 5, true);
+      const noor = playoffPlayer("p-noor", "Noor Vale", "12", 3, true);
+      const ready = playoffPlayer("p-ada", "Ada Fox", "4", 9, false);
+      seasonState = playoffSeason([mia, noor, ready]);
+      await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+      const shortList = page.getByRole("list", {
+        name: "Playoff minimum",
+      });
+      await shortList.waitFor();
+      assert.equal(await shortList.locator("li").count(), 2);
+      await shortList.getByText("5 of 8 games", { exact: true }).waitFor();
+      await screenshot("season-playoff");
+      seasonState = playoffSeason([
+        { ...mia, exempt: "", short: null },
+        noor,
+        ready,
+      ]);
+      await shortList
+        .locator("li", { hasText: "Mia Stone" })
+        .getByRole("button", { name: "Mark exempt" })
+        .click();
+      const exemptDialog = page.getByRole("dialog", {
+        name: "Mark Mia Stone exempt?",
+      });
+      await screenshot("season-playoff-exempt");
+      const exempted = await written(() =>
+        exemptDialog.getByRole("button", { name: "Mark exempt" }).click(),
+      );
+      assert.deepEqual(
+        [exempted.action, exempted.teamId, exempted.personId],
+        ["season-exempt", "t-blue", "p-mia"],
+      );
+      await exemptDialog.waitFor({ state: "hidden" });
+      // The exempt player moves to the end of the same list, with a badge and the way back.
+      const miaRow = shortList.locator("li", { hasText: "Mia Stone" });
+      await miaRow.getByText("Exempt", { exact: true }).waitFor();
+      assert.equal(await shortList.locator("li").count(), 2);
+      assert.equal(
+        await shortList
+          .locator("li")
+          .last()
+          .textContent()
+          .then((t) => t.includes("Mia Stone")),
+        true,
+      );
+      await screenshot("season-playoff-exempted");
+      seasonState = playoffSeason([mia, noor, ready]);
+      const unexempted = await written(() =>
+        miaRow.getByRole("button", { name: "Remove exemption" }).click(),
+      );
+      assert.deepEqual(
+        [unexempted.action, unexempted.teamId, unexempted.personId],
+        ["season-unexempt", "t-blue", "p-mia"],
+      );
+      await shortList
+        .locator("li", { hasText: "Mia Stone" })
+        .getByRole("button", { name: "Mark exempt" })
+        .waitFor();
+      assert.equal(
+        await shortList.getByText("Exempt", { exact: true }).count(),
+        0,
+      );
+      // Changing the season type of a season with games asks first.
+      await page.getByRole("combobox", { name: "Season type" }).click();
+      await page.getByRole("option", { name: "Summer" }).click();
+      const typeDialog = page.getByRole("dialog", {
+        name: "Change to Summer?",
+      });
+      await typeDialog.getByText("Who counts as short will change.").waitFor();
+      await screenshot("season-playoff-type");
+      await typeDialog.getByRole("button", { name: "Cancel" }).click();
+      await typeDialog.waitFor({ state: "hidden" });
+      seasonState = playoffSeason([
+        { ...mia, exempt: "", short: null },
+        { ...noor, exempt: "", short: null },
+        ready,
+      ]);
+      await page.reload();
+      await shortList.waitFor();
+      // Both exempt players are listed with the badge and the way back; the player who has the games is not.
+      assert.equal(await shortList.locator("li").count(), 2);
+      assert.equal(
+        await shortList.getByText("Exempt", { exact: true }).count(),
+        2,
+      );
+      assert.equal(
+        await shortList.locator("li", { hasText: "Ada Fox" }).count(),
+        0,
+      );
+      await screenshot("season-playoff-clear");
+      seasonState = seasonStates.open;
+      leagueState = leagueStates.healthy;
+      await checkSeasonChanges({
+        page,
+        origin,
+        guildId,
+        screenshot,
+        league: leagueBase,
+        season: seasonStates.running,
+        asAdmin: (allowed) => {
+          operator = allowed;
+          managerSettings = !allowed;
+        },
+      });
+    }
+    if (part("rights")) {
+      if (only) {
+        teamsOn = true;
+      }
+      // An operator who is not a manager has no Team pages in the navigation.
+      teamsManager = false;
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page
+        .getByRole("region", { name: "My profile", exact: true })
+        .waitFor();
+      for (const name of ["Games", "League sync"])
+        assert.equal((await officeDestinations(page)).includes(name), false);
+      // Someone who cannot open Players does not see it in navigation.
+      teamsManager = true;
+      playersNav = false;
+      await page.goto(`${origin}/games?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
+      assert.equal((await officeDestinations(page)).includes("Players"), false);
+      playersNav = true;
+      // No team has a league source: League is out of the menu, its path opens Teams, and the roster statuses are gone.
+      leagueOffered = false;
+      await page.goto(`${origin}/games?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
+      assert.equal(
+        (await officeDestinations(page)).includes("League sync"),
+        false,
+      );
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page.waitForURL((url) => url.pathname === "/teams", {
+        timeout: 10000,
+      });
+      await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
+      await screenshot("no-source-teams");
+      await page.goto(`${origin}/players?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Players", exact: true })
+        .waitFor();
+      await page.getByRole("button", { name: "Status", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^Suspended/ }).waitFor();
+      assert.equal(
+        await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
+        0,
+      );
+      await page.keyboard.press("Escape");
+      leagueOffered = true;
+      leagueState = leagueStates.unlinked;
+      await page.goto(`${origin}/league?guild=${guildId}`);
+      await page
+        .getByText("No team is linked to Kraken Hockey League", { exact: true })
+        .waitFor();
+      await page
+        .getByRole("link", { name: "Link a team", exact: true })
+        .waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: "Update all" }).count(),
+        0,
+      );
+      await screenshot("league-source-unlinked");
+      teamsManager = true;
+      leagueState = leagueStates.healthy;
+      // Every place of the office is listed in its group, at every width.
+      {
+        const listed = async () => {
+          const places = await openOffice(page);
+          const groups = [];
+          for (const section of await places
+            .locator("section[data-group]")
+            .all()) {
+            const fold = section.locator("button[aria-expanded=false]");
+            if (await fold.count()) await fold.click();
+            const links = section.getByRole("link");
+            for (const link of await links.all()) {
+              assert.equal(await link.isVisible(), true);
+              assert.ok(await link.getAttribute("href"));
+            }
+            await assertTapTargets(links);
+            groups.push([
+              (
+                await section.locator(".shell-everything__title").textContent()
+              ).trim(),
+              await links.locator(".shell-everything__name").allTextContents(),
+            ]);
+          }
+          await screenshot(`navigation-places${teamsOn ? "" : "-teams-off"}`);
+          await closeOfficeMenu(places);
+          return groups;
+        };
+        await page.goto(`${origin}/games?guild=${guildId}`);
+        await page
+          .getByRole("heading", { name: "Games", exact: true, level: 1 })
+          .waitFor();
+        // The phone's bar has its own places; wider, the side list is the whole of it.
+        const bar = page.locator(".shell-bar");
+        if (await bar.isVisible())
+          assert.deepEqual(
+            await bar
+              .locator(
+                ".shell-bar__place > span:not(.shell-bar__sign, .sr-only)",
+              )
+              .allTextContents(),
+            ["Next", "Players", "Everything"],
+          );
+        assert.equal(await currentDestination(page), "Games");
+        assert.deepEqual(await listed(), [
+          [
+            "Games",
+            ["This week", "Games", "League sync", "Sync history", "Rules"],
+          ],
+          ["Team", ["Players", "People", "Teams", "Roles"]],
+          [
+            "Sharpening",
+            [
+              "Sessions",
+              "Hollows",
+              "Requests",
+              "Labels",
+              "Reports",
+              "Bookings",
+              "Equipment",
+              "Offers",
+            ],
+          ],
+          ["Ice Times", ["Area and rinks", "Weekly posts"]],
+          [
+            "Settings",
+            [
+              "Messages",
+              "Channels",
+              "Session posts",
+              "Team defaults",
+              "League and rinks",
+              "Rulebooks",
+              "Settings",
+              "Time zone",
+            ],
+          ],
+        ]);
+        // Each team is a place under Teams, once the office has the team list.
+        await page.goto(`${origin}/players?guild=${guildId}`);
+        await page
+          .getByRole("heading", { name: "Players", exact: true })
+          .waitFor();
+        assert.equal(await currentDestination(page), "Players");
+        assert.deepEqual((await listed())[1], [
+          "Team",
+          [
+            "Players",
+            "People",
+            "Teams",
+            ...playersFixture.teams.map(({ name }) => name),
+            "Roles",
+          ],
+        ]);
+        // The settings links also stand inside their own page, under its headings.
+        await page.goto(`${origin}/settings?guild=${guildId}`);
+        for (const [heading, links] of [
+          ["Server", ["Roles", "Channels", "Time zone"]],
+          [
+            "Teams",
+            ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
+          ],
+          ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
+          ["Ice Times", ["Area and rinks", "Weekly posts"]],
+        ]) {
+          const list = page.getByRole("list", { name: heading, exact: true });
+          await list.waitFor();
+          assert.deepEqual(
+            await list
+              .getByRole("link")
+              .evaluateAll((nodes) =>
+                nodes.map((node) => node.getAttribute("aria-label")),
+              ),
+            links,
+          );
+        }
+        teamsOn = false;
         await page.goto(`${origin}/dashboard?guild=${guildId}`);
         await page
           .getByRole("heading", { name: "This week", exact: true })
           .waitFor();
-        assert.equal(await active.count(), 0, "Home is server-wide");
-        assert.equal(await page.locator(".game-hero").count(), 0);
-        if (skew < 0) {
-          await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
-          await page.locator(".session-row button").first().waitFor();
-          assert.ok(
-            await active.isVisible(),
-            "Slow device hid the active shift",
+        assert.equal(await currentDestination(page), "This week");
+        const other = await officeDestinations(page);
+        assert.ok(!other.includes("Games"));
+        assert.ok(!other.includes("Teams"));
+        assert.ok(
+          playersFixture.teams.every(({ name }) => !other.includes(name)),
+        );
+        assert.ok(!other.includes("Offers"));
+        assert.ok(other.includes("People"));
+        await listed();
+        teamsOn = true;
+      }
+    }
+    if (part("games")) {
+      if (only) {
+        teamsOn = true;
+      }
+      // Games, the game page, Add game, team Messages and the settings panels.
+      await checkGameRights({ page, origin, guildId, gameDetail, screenshot });
+      await checkGameDates({
+        page,
+        origin,
+        guildId,
+        team,
+        team2,
+        gameRow,
+        screenshot,
+      });
+      await page.goto(`${origin}/games?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
+      await page
+        .getByRole("list", { name: /^[A-Z][a-z]+ \d{4}$/ })
+        .first()
+        .waitFor();
+      assert.equal(await currentDestination(page), "Games");
+      // A missing logo shows the Crest's initial plate.
+      assert.equal((await page.locator(".list-row .crest").count()) > 0, true);
+      assert.equal(await page.locator(".list-row--next").count(), 1);
+      assert.equal(
+        await page.getByText("Postponed", { exact: true }).count(),
+        1,
+      );
+      assert.equal(
+        await page.getByText("Post failed", { exact: true }).count(),
+        1,
+      );
+      assert.equal(await page.getByText("Held", { exact: true }).count(), 1);
+      assert.equal(
+        await page.getByText("No channel", { exact: true }).count(),
+        1,
+      );
+      assert.equal(
+        (await page
+          .locator(".list-row__meta", { hasText: team.name })
+          .count()) > 0,
+        true,
+      );
+      assert.equal(await page.locator(".games-schedule").count(), 1);
+      assert.equal(
+        await page.locator(".games-schedule .nr-day").count(),
+        await page.locator(".games-schedule .list-row").count(),
+      );
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      await screenshot("games");
+      await page.getByRole("combobox", { name: "Team", exact: true }).click();
+      await page.getByRole("option", { name: team.name }).click();
+      assert.equal(
+        await page.locator(".list-row__meta", { hasText: team.name }).count(),
+        0,
+      );
+      assert.equal(await page.locator(".list-row--next").count(), 1);
+      const upcomingButton = page.getByRole("button", {
+        name: "Upcoming",
+        exact: true,
+      });
+      const pastButton = page.getByRole("button", {
+        name: "Past",
+        exact: true,
+      });
+      assert.equal(await upcomingButton.getAttribute("aria-pressed"), "true");
+      await pastButton.click();
+      assert.equal(await pastButton.getAttribute("aria-pressed"), "true");
+      assert.equal(await upcomingButton.getAttribute("aria-pressed"), "false");
+      assert.equal(await page.locator(".list-row--next").count(), 0);
+      // A scrimmage says so once; it is not also "Unofficial".
+      assert.equal(
+        await page.getByText("Unofficial", { exact: true }).count(),
+        0,
+      );
+      assert.equal((await page.getByText("Scrimmage").count()) > 0, true);
+      assert.equal((await page.getByText("Wolves").count()) > 0, true);
+      await upcomingButton.click();
+      assert.equal(await page.locator(".list-row--next").count(), 1);
+      await page
+        .getByRole("searchbox", { name: "Opponent or rink" })
+        .fill("orcas");
+      assert.equal(await page.locator(".list-row").count(), 1);
+      await screenshot("games-filtered");
+      await page
+        .getByRole("searchbox", { name: "Opponent or rink" })
+        .fill("zzz");
+      await page.getByText("No games.").waitFor();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Add game", exact: true })
+          .count(),
+        1,
+      );
+      await screenshot("games-empty");
+      await page.getByRole("button", { name: "Clear filters" }).click();
+      assert.equal(
+        await page
+          .getByRole("searchbox", { name: "Opponent or rink" })
+          .inputValue(),
+        "",
+      );
+      await page.getByRole("combobox", { name: "Team", exact: true }).click();
+      await page.getByRole("option", { name: team.name }).click();
+      await page
+        .getByRole("button", { name: "Add game", exact: true })
+        .first()
+        .click();
+      const adding = page.getByRole("dialog", { name: "Add game" });
+      await adding.waitFor();
+      await adding.getByRole("button", { name: "Game", exact: true }).click();
+      await adding.getByLabel("Team name").fill("Wolves");
+      await adding
+        .getByRole("button", { name: "Practice", exact: true })
+        .click();
+      assert.equal(await adding.getByLabel("Team name").count(), 0);
+      await adding.getByRole("button", { name: "Game", exact: true }).click();
+      assert.equal(await adding.getByLabel("Team name").inputValue(), "Wolves");
+      await adding.getByLabel("Date").fill("2031-03-09");
+      await adding.getByLabel("Time").fill("02:30");
+      writeError = {
+        error: "2:30 AM does not exist on that day.",
+        field: "time",
+      };
+      await adding
+        .getByRole("button", { name: "Add game", exact: true })
+        .click();
+      await adding.getByText("2:30 AM does not exist on that day.").waitFor();
+      await adding.getByLabel("Date").fill("2031-11-02");
+      await adding.getByLabel("Time", { exact: true }).fill("01:30");
+      assert.equal(
+        await adding.getByText("2:30 AM does not exist on that day.").count(),
+        0,
+      );
+      writeError = {
+        error: "That time happens twice on Nov 2. Pick PDT or PST.",
+        field: "pick",
+      };
+      await adding
+        .getByRole("button", { name: "Add game", exact: true })
+        .click();
+      // The fold error moves focus to the new field so it can be resolved immediately.
+      await adding
+        .getByRole("combobox", { name: "Time zone" })
+        .and(page.locator(":focus"))
+        .waitFor();
+      await screenshot("game-add");
+      await page.keyboard.press("Enter");
+      await page.getByRole("option", { name: /PST \(second\)/ }).click();
+      writeError = {
+        error: "A league game is within 3 hours.",
+        field: "force",
+      };
+      const nearby = await written(() =>
+        adding.getByRole("button", { name: "Add game", exact: true }).click(),
+      );
+      assert.equal(nearby.pick, "PST");
+      assert.equal("force" in nearby, false);
+      await adding
+        .getByRole("button", { name: "Add anyway", exact: true })
+        .waitFor();
+      writeError = {
+        error: "A league game is within 3 hours.",
+        field: "force",
+      };
+      const implicit = await written(() =>
+        adding.getByLabel("Rink").press("Enter"),
+      );
+      assert.equal("force" in implicit, false);
+      const gameAdded = await written(() =>
+        adding.getByRole("button", { name: "Add anyway", exact: true }).click(),
+      );
+      assert.equal(gameAdded.force, true);
+      await adding.waitFor({ state: "hidden" });
+      assert.equal(gameAdded.action, "game-add");
+      assert.equal(gameAdded.pick, "PST");
+      assert.equal(gameAdded.opponent, "Wolves");
+      assert.equal(gameAdded.kind, "game");
+      assert.equal(gameAdded.teamId, team.id);
+      await page
+        .getByRole("link", { name: /Fog Hawks|\d{1,2}:\d{2}/ })
+        .first()
+        .waitFor();
+      // A league opponent's stored logo sits beside the title; a game without one shows none.
+      await page.goto(`${origin}/games/g-last?guild=${guildId}`);
+      await page.locator("img.crest[src*='/league-logos/']").waitFor();
+      await screenshot("game-opponent-logo");
+      // A scrimmage with a score and no league result: Edit result sends the score as the app does.
+      // Under the digits: the outcome the digits do not say, and Unofficial only because the shared isUnofficial says so.
+      await page
+        .locator(".game-hero .sport-detail", { hasText: /^Lost$/ })
+        .waitFor();
+      await page
+        .locator(".game-hero .facts-row")
+        .getByText("Unofficial", { exact: true })
+        .waitFor();
+      assert.equal(await page.getByText("Lost 1–3").count(), 0);
+      assert.equal(
+        await page.getByRole("heading", { name: "Result" }).count(),
+        0,
+      );
+      await page.getByText("Unofficial", { exact: true }).waitFor();
+      assert.equal(await page.getByText(/^(W|L|OT|SO)$/).count(), 0);
+      const resulted = await written(async () => {
+        await page.getByRole("button", { name: "Edit result" }).click();
+        const entering = page.getByRole("dialog");
+        await entering.getByLabel("Ice Owls").fill("2");
+        await entering.getByLabel("Wolves").fill("1");
+        await screenshot("game-result-modal");
+        await entering
+          .getByRole("button", { name: "Save", exact: true })
+          .click();
+      });
+      assert.equal(resulted.action, "result-enter");
+      assert.equal(resulted.goalsFor, "2");
+      assert.equal(resulted.goalsAgainst, "1");
+      // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
+      // Closing the dialog is a step back through history, which would cancel a goto begun before it lands.
+      await page.waitForFunction(() => !history.state?.layers);
+      await page.goto(`${origin}/games/g-old?guild=${guildId}`);
+      await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
+      await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
+      await page
+        .locator(".game-hero")
+        .getByText("Won", { exact: true })
+        .waitFor();
+      await page.getByRole("img", { name: "2 to 4", exact: true }).waitFor();
+      assert.equal(await page.title(), "Fog Hawks vs Ice Owls · Front Office");
+      assert.equal(await page.getByText("Won 4–2 in overtime").count(), 0);
+      assert.equal(
+        await page.getByText("Unofficial", { exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await page.getByRole("button", { name: /result$/i }).count(),
+        0,
+      );
+      await screenshot("game-result");
+      await page.goto(`${origin}/games/g-next?guild=${guildId}`);
+      await page
+        .getByRole("heading", {
+          name: "Ice Owls vs Fog Hawks",
+          exact: true,
+          level: 1,
+        })
+        .waitFor();
+      assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+      assert.equal(
+        await page
+          .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
+          .count(),
+        1,
+      );
+      const matchup = page.locator("main .game-hero");
+      await matchup
+        .getByRole("heading", {
+          name: "Ice Owls vs Fog Hawks",
+          level: 1,
+          exact: true,
+        })
+        .waitFor();
+      const heroBox = await matchup.boundingBox();
+      // The matchup stands under the header and fills the rest of the width: all of it
+      // on a phone, what is beside the places on a wider screen.
+      {
+        const barBox = await page.getByRole("banner").boundingBox();
+        const sideBox = await page
+          .getByRole("navigation", { name: "Places" })
+          .boundingBox();
+        const left = sideBox.width < width ? sideBox.x + sideBox.width : 0;
+        assert.ok(Math.abs(heroBox.y - (barBox.y + barBox.height)) < 1);
+        assert.ok(Math.abs(heroBox.x - left) < 1);
+        assert.ok(
+          Math.abs(
+            heroBox.x +
+              heroBox.width -
+              (await page.evaluate(() => document.documentElement.clientWidth)),
+          ) < 1,
+        );
+      }
+      await page.locator('[data-tour="office-game-facts"]').waitFor();
+      const gameDetails = page.getByRole("group", { name: "Game details" });
+      const selectGamePanel = async (name) => {
+        if (!(await gameDetails.isVisible())) return;
+        const button = gameDetails.getByRole("button", { name, exact: true });
+        await button.focus();
+        await page.keyboard.press("Enter");
+        await button.and(page.locator('[aria-pressed="true"]')).waitFor();
+      };
+      if (width >= 1024) {
+        await page
+          .getByRole("link", { name: "1 failed post", exact: true })
+          .click();
+        await page.waitForURL((url) => url.hash === "#game-posts");
+      } else await selectGamePanel("Posts");
+      await page.getByRole("link", { name: "Open in Discord" }).waitFor();
+      assert.equal(
+        await page.locator("img.crest[src*='/league-logos/']").count(),
+        0,
+      );
+      await page.getByText("The channel is missing.").waitFor();
+      await page.getByText("Post failed", { exact: true }).waitFor();
+      await screenshot("game-posts");
+      await selectGamePanel("Who's in");
+      // Who's in: counts from the rows, answers in order, an empty group left out, exception badges only.
+      const whosIn = page.locator("section.panel", {
+        has: page.getByRole("heading", { name: "Who's in", exact: true }),
+      });
+      await whosIn.waitFor();
+      assert.equal(await whosIn.locator(".nr-headcount > li").count(), 5);
+      assert.match(
+        (await whosIn.locator(".nr-headcount").textContent()) ?? "",
+        /In\s*9.*Waitlist\s*2.*Maybe\s*1.*Out\s*1.*No reply\s*2/,
+      );
+      assert.deepEqual(
+        (await whosIn.locator(".game-group > h3").allTextContents()).map(
+          (text) => text.replace(/\s*\d+$/, ""),
+        ),
+        ["In", "Waitlist", "Goalie waitlist", "Maybe", "Out", "No reply"],
+      );
+      assert.equal(await whosIn.locator(".game-person").count(), 15);
+      await whosIn.getByText("Skaters", { exact: false }).first().waitFor();
+      assert.equal(await whosIn.locator(".jersey-disc").count(), 15);
+      assert.deepEqual(await whosIn.locator(".badge").allTextContents(), [
+        "1st",
+        "1st",
+        "Suspended",
+      ]);
+      // The lineup by line and pair, with the open place shown.
+      await selectGamePanel("Lineup");
+      const ice = page.locator(".game-lineup");
+      await ice.waitFor();
+      const rink = ice.locator(".tactical-rink");
+      await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+      assert.equal(await rink.getByRole("button").count(), 0);
+      await ice.getByRole("button", { name: "Line 2", exact: true }).click();
+      await rink
+        .locator('[data-place="RW"][data-open]')
+        .getByText("Open", { exact: true })
+        .waitFor();
+      assert.equal(await rink.locator('[data-place="RD"]').count(), 0);
+      await rink.locator('[data-place="G"]').getByText("Vic Hart").waitFor();
+      await screenshot("game-line-two");
+      await ice
+        .getByRole("button", { name: "Full lineup", exact: true })
+        .click();
+      await ice.locator(".game-seat--open").waitFor();
+      assert.deepEqual(
+        await ice.locator(".game-line:visible > h3").allTextContents(),
+        ["Line 1", "Line 2", "Pair 1", "Goalies"],
+      );
+      assert.equal(await ice.locator(".game-seat--open").count(), 1);
+      assert.equal(await ice.locator(".jersey-disc--gap").count(), 1);
+      await screenshot("game-lineup-full");
+      // Phone and tablet keep every area a single tap away. Wide screens
+      // place the lineup and posts in a second column alongside attendance.
+      if (width >= 1024) {
+        assert.equal(await gameDetails.isVisible(), false);
+        const boxes = await Promise.all(
+          ["Who's in", "Lineup", "Posts"].map((name) =>
+            page.getByRole("heading", { name, exact: true }).boundingBox(),
+          ),
+        );
+        assert.ok(
+          Math.abs(boxes[0].y - boxes[1].y) < 4 &&
+            boxes[0].x < boxes[1].x &&
+            boxes[1].y < boxes[2].y,
+        );
+      } else {
+        assert.deepEqual(
+          await gameDetails
+            .getByRole("button")
+            .evaluateAll((buttons) =>
+              buttons.map((button) => button.getAttribute("aria-label")),
+            ),
+          ["Who's in", "Lineup", "Posts"],
+        );
+        assert.equal(
+          await page.locator(".game-panels .panel:visible").count(),
+          1,
+        );
+        assert.equal(new URL(page.url()).searchParams.get("part"), "lineup");
+        assert.equal(new URL(page.url()).searchParams.get("line"), "all");
+        await page.goBack();
+        await rink.locator('[data-place="RW"][data-open]').waitFor();
+        assert.equal(new URL(page.url()).searchParams.get("line"), "2");
+        await page.goBack();
+        await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+        await page.goBack();
+        await whosIn.waitFor();
+        await page.goForward();
+        await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+        await page.goForward();
+        await rink.locator('[data-place="RW"][data-open]').waitFor();
+        await page.goForward();
+        await ice.locator(".game-seat--open").waitFor();
+      }
+      if (device === "phone") {
+        // A private matchup leaves the browser tab on navigation or lost access.
+        await (await officeLink(page, "Games")).click();
+        // The list of places has its own "Games" heading; the page's is level 1.
+        await page
+          .getByRole("heading", { name: "Games", exact: true, level: 1 })
+          .waitFor();
+        assert.equal(await page.title(), "Games · Front Office");
+        await page.goBack();
+        await matchup.waitFor();
+        assert.equal(
+          await page.title(),
+          "Ice Owls vs Fog Hawks · Front Office",
+        );
+        await page.route(
+          "**/api/profile?*",
+          (route) =>
+            route.fulfill({
+              status: 403,
+              json: { error: "This server is unavailable." },
+            }),
+          { times: 1 },
+        );
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event("visibilitychange")),
+        );
+        await page.getByRole("heading", { name: "Access required" }).waitFor();
+        assert.equal(await matchup.count(), 0);
+        assert.equal(await page.title(), "Access required · Sharpen");
+        await page
+          .getByRole("button", { name: "Try again" })
+          .and(page.locator(":focus"))
+          .waitFor();
+        await page.keyboard.press("Enter");
+        await matchup.waitFor();
+        assert.equal(
+          await page.title(),
+          "Ice Owls vs Fog Hawks · Front Office",
+        );
+      }
+      // A tab reopened at puck drop refreshes its result permission before showing the action.
+      const drop = {
+        ...gameDetail("g-next"),
+        now: nowSeconds - 3600,
+        starts_at: nowSeconds - 2700,
+        timeZone: "America/Los_Angeles",
+        csrf: "fixture-csrf",
+        guildId,
+      };
+      assert.equal(drop.mayEnterResult, false);
+      // The device is already past puck drop but the server still has 15 minutes to go.
+      await page.route(
+        "**/api/team/game?*",
+        (route) => route.fulfill({ json: drop }),
+        { times: 1 },
+      );
+      await page.reload();
+      await page.locator(".game-hero__top").waitFor();
+      assert.notEqual(
+        await page.locator(".game-hero__top").textContent(),
+        "In progress",
+      );
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Enter result", exact: true })
+          .count(),
+        0,
+      );
+      const grantAtDrop = (route) =>
+        route.fulfill({
+          json: {
+            ...drop,
+            now: drop.starts_at,
+            mayEnterResult: true,
+            timeZone: "America/Los_Angeles",
+            csrf: "fixture-csrf",
+            guildId,
+          },
+        });
+      await page.route("**/api/team/game?*", grantAtDrop);
+      await page.evaluate((elapsed) => {
+        const advanced = Date.now() + elapsed * 1000;
+        Date.now = () => advanced;
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, drop.starts_at - drop.now);
+      await page
+        .locator(".game-hero__top", { hasText: /^In progress$/ })
+        .waitFor();
+      await page
+        .getByRole("button", { name: "Enter result", exact: true })
+        .waitFor();
+      await page.unroute("**/api/team/game?*", grantAtDrop);
+      // Nobody has answered. Only the No reply group has players.
+      await page.goto(`${origin}/games/g-held?guild=${guildId}`);
+      await page.getByRole("heading", { name: /^No reply 15$/ }).waitFor();
+      assert.equal(await page.locator(".game-group").count(), 1);
+      assert.equal(await page.locator(".game-lineup").count(), 0);
+      await selectGamePanel("Lineup");
+      await page.getByText("No lineup yet.").waitFor();
+      await page.goto(`${origin}/games/g-next?guild=${guildId}`);
+      // The rink and the locker room are separate facts under the crests.
+      const rinkFact = page.locator(".facts-row__item", {
+        hasText: /^Home · Kraken Iceplex, Rink 2$/,
+      });
+      const rinkGuide = rinkFact.getByRole("link", {
+        name: "Rink guide, Kraken Iceplex, Rink 2",
+      });
+      await rinkGuide.waitFor();
+      const rinkUrl = new URL(await rinkGuide.getAttribute("href"), origin);
+      assert.equal(rinkUrl.pathname, "/rinks/iceplex");
+      assert.equal(rinkUrl.search, "?sheet=2");
+      assert.equal(rinkUrl.hash, "");
+      await page
+        .locator(".facts-row__item", { hasText: /^Locker room 5$/ })
+        .waitFor();
+      await screenshot("game");
+      await selectGamePanel("Posts");
+      const postRetried = await written(() =>
+        page.getByRole("button", { name: "Try again", exact: true }).click(),
+      );
+      await page.getByText("Retrying.").waitFor();
+      await assertToastClear(page, `${device} game toast`);
+      await screenshot("game-toast");
+      assert.equal(postRetried.action, "post-retry");
+      assert.equal(postRetried.key, "game-day");
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const editing = page.getByRole("dialog");
+      await editing.getByLabel("Rink").fill("Rink 4");
+      await screenshot("game-edit");
+      const gameEdited = await written(() =>
+        editing.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      await editing.waitFor({ state: "hidden" });
+      assert.equal(gameEdited.action, "game-edit");
+      assert.equal(gameEdited.id, "g-next");
+      assert.equal(gameEdited.rink, "Rink 4");
+      assert.equal("date" in gameEdited, false);
+      await page
+        .getByRole("button", { name: "Game actions", exact: true })
+        .click();
+      await page
+        .getByRole("menuitem", { name: "Cancel game", exact: true })
+        .click();
+      const cancelling = page.getByRole("dialog", {
+        name: "Cancel Ice Owls vs Fog Hawks?",
+      });
+      await cancelling.waitFor();
+      await screenshot("game-cancel");
+      const gameCancelled = await written(() =>
+        cancelling.getByRole("button", { name: "Cancel game" }).click(),
+      );
+      await cancelling.waitFor({ state: "hidden" });
+      assert.equal(gameCancelled.action, "game-cancel");
+      await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
+      // The header names a cancelled game once. Its old time is struck, the stale sheet hidden.
+      await page
+        .locator(".game-hero__top", { hasText: /^Cancelled$/ })
+        .waitFor();
+      assert.equal(
+        await page.getByText("Cancelled", { exact: true }).count(),
+        1,
+      );
+      await page.locator(".game-hero s time").waitFor();
+      assert.equal(await page.getByText("MVP Jane Doe").count(), 0);
+      assert.equal(
+        await page.getByRole("heading", { name: "Goals", exact: true }).count(),
+        0,
+      );
+      await page.goto(`${origin}/games?guild=${guildId}`);
+      // One label and one tone per state: Cancelled is neutral, Post failed is an error.
+      assert.match(
+        (await page
+          .locator(".badge", { hasText: /^Cancelled$/ })
+          .getAttribute("class")) ?? "",
+        /badge--neutral/,
+      );
+      assert.match(
+        (await page
+          .locator(".badge", { hasText: /^Post failed$/ })
+          .getAttribute("class")) ?? "",
+        /badge--error/,
+      );
+      await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
+      await page
+        .getByRole("button", { name: "Restore game", exact: true })
+        .click();
+      const restoring = page.getByRole("dialog", {
+        name: "Restore Ice Owls vs Wolves?",
+      });
+      await restoring.waitFor();
+      await screenshot("game-restore");
+      const gameRestored = await written(() =>
+        restoring.getByRole("button", { name: "Restore game" }).click(),
+      );
+      await restoring.waitFor({ state: "hidden" });
+      assert.equal(gameRestored.action, "game-restore");
+      // A postponed game is restored, never cancelled or edited.
+      await page.goto(`${origin}/games/g-postponed?guild=${guildId}`);
+      await page.getByText("Postponed", { exact: true }).waitFor();
+      for (const name of ["Cancel game", "Edit"])
+        assert.equal(
+          await page.getByRole("button", { name, exact: true }).count(),
+          0,
+        );
+      await screenshot("game-postponed");
+      await page
+        .getByRole("button", { name: "Restore game", exact: true })
+        .click();
+      const unpostponing = page.getByRole("dialog", {
+        name: "Restore Ice Owls vs Wolves?",
+      });
+      await unpostponing.waitFor();
+      await unpostponing
+        .getByRole("button", { name: "Keep postponed" })
+        .click();
+      await unpostponing.waitFor({ state: "hidden" });
+      // A moved game says where it was.
+      await page.goto(`${origin}/games/g-moved?guild=${guildId}`);
+      await page.getByText(/^Moved from \w{3} \w{3} \d+, 7:00\sPM$/).waitFor();
+      assert.equal(await page.getByText("Postponed").count(), 0);
+      await screenshot("game-moved");
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const editMoved = page.getByRole("dialog");
+      await editMoved.getByLabel("Opponent", { exact: true }).fill("Ravens");
+      await screenshot("game-edit-moved");
+      const renamed = await written(() =>
+        editMoved.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      await editMoved.waitFor({ state: "hidden" });
+      assert.equal(renamed.action, "game-edit");
+      assert.equal(renamed.opponent, "Ravens");
+      await page.goto(`${origin}/games/g-channel?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Ice Owls practice", exact: true })
+        .waitFor();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await page.getByRole("button", { name: "Delete game" }).click();
+      await page.getByRole("dialog", { name: "Delete this game?" }).waitFor();
+      await screenshot("game-delete");
+      await page.keyboard.press("Escape");
+      const deleteOpener = page.getByRole("button", {
+        name: "Delete game",
+        exact: true,
+      });
+      await deleteOpener.and(page.locator(":focus")).waitFor();
+      await page.keyboard.press("Enter");
+      const gameDeleted = await written(() =>
+        page
+          .getByRole("dialog", { name: "Delete this game?" })
+          .getByRole("button", { name: "Delete game" })
+          .click(),
+      );
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
+      assert.equal(gameDeleted.action, "game-delete");
+      await page.goto(
+        `${origin}/teams/${team.id}?guild=${guildId}&part=messages`,
+      );
+      const messagesPanel = page.locator(".office-messages");
+      await messagesPanel.waitFor();
+      const nextGameLink = messagesPanel.getByRole("link", {
+        name: /vs Fog Hawks/,
+      });
+      await nextGameLink.scrollIntoViewIfNeeded();
+      await assertTouchLink(nextGameLink);
+      await screenshot("team-messages");
+      // A choice saves as it is made, and the server's own stays named beside it.
+      const cardDays = messagesPanel.getByRole("radiogroup", {
+        name: "Players get the Who's in card",
+      });
+      const teamSettings = await written(() =>
+        cardDays.getByText("3 days", { exact: true }).click(),
+      );
+      assert.equal(teamSettings.action, "settings-team");
+      assert.deepEqual(teamSettings.patch, { open_days: 3 });
+      await screenshot("team-messages-edit");
+      await messagesPanel.getByRole("button", { name: "Use defaults" }).click();
+      const resetMessages = page.getByRole("dialog", {
+        name: "Use defaults for Ice Owls?",
+      });
+      await resetMessages.waitFor();
+      await screenshot("team-messages-reset");
+      const usedDefaults = await written(() =>
+        resetMessages.getByRole("button", { name: "Use defaults" }).click(),
+      );
+      assert.equal(usedDefaults.useDefaults, true);
+      await page.waitForFunction(() => !history.state?.layers);
+      await page.goto(`${origin}/settings/offers?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Offers", exact: true })
+        .waitFor();
+      await screenshot("settings-offers");
+      // Friday and Sunday are relative to this run, independent of the appeal date.
+      clubClock.now = nowSeconds;
+      await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+      await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();
+      await screenshot("event-offers");
+    }
+    if (part("labels")) {
+      teamsOn = false;
+      inventory.push(previousBatch, extraLabel);
+      await page.goto(`${origin}/labels?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Labels", exact: true })
+        .waitFor();
+      await page.evaluate(() => {
+        window.printedJobs = [];
+        window.print = () => {
+          window.printedJobs.push(
+            Array.from(
+              document.querySelectorAll(".print-sheet img"),
+              (image) => image.alt,
+            ),
+          );
+        };
+      });
+      await page
+        .getByRole("button", { name: "New batch", exact: true })
+        .click();
+      // Above 1100 px a task stands in the side pane, below it in a sheet.
+      const beside = width >= 1100;
+      const taskWith = (text) =>
+        (beside
+          ? page.locator(".shell-side--task")
+          : page.getByRole("dialog")
+        ).filter({ hasText: text });
+      const taskFits = async (layer, label) => {
+        if (!beside) return assertLayerFits(layer, label);
+        const box = await layer.boundingBox();
+        assert.ok(
+          box.x >= 0 &&
+            box.x + box.width <= width &&
+            box.y + box.height <= height,
+          `${label} stays in the window`,
+        );
+        assert.ok(
+          await layer.evaluate((node) => node.scrollWidth <= node.clientWidth),
+          `${label} scrolls sideways`,
+        );
+      };
+      const create = task("New batch");
+      await create
+        .getByRole("textbox", { name: "Labels", exact: true })
+        .fill("3");
+      await taskFits(create, "Create batch");
+      await create
+        .getByRole("button", { name: "Create batch", exact: true })
+        .click()
+        .catch(async (error) => {
+          console.error(await page.locator("body").textContent());
+          throw error;
+        });
+      await page.waitForURL((url) => url.searchParams.get("batch") === "batch");
+      const codeLink = (code) =>
+        page.getByRole("link", { name: new RegExp(`${code}$`) });
+      const status = (name) =>
+        page
+          .getByLabel("Status", { exact: true })
+          .getByText(new RegExp(`^${name}( \\d+)?$`))
+          .click();
+      await codeLink(extraLabel.code).click();
+      const extraEditor = taskWith(extraLabel.code);
+      await extraEditor.getByRole("button", { name: "Label actions" }).click();
+      await page.getByRole("menuitem", { name: "Revoke code" }).click();
+      const revokeLabel = page.getByRole("dialog", {
+        name: "Revoke label code?",
+      });
+      const reviewedRevoke = labelRevision(extraLabel);
+      const revocation = await written(() =>
+        revokeLabel.getByRole("button", { name: "Revoke code" }).click(),
+      );
+      assert.equal(revocation.code, extraLabel.code);
+      assert.equal(revocation.expectedLabelRevision, reviewedRevoke);
+      await page.getByText("Revoked", { exact: true }).waitFor();
+      await screenshot("labels");
+      await extraEditor.waitFor({ state: "hidden" });
+      await status("Assigned");
+      const labelSearch = page.getByRole("searchbox", {
+        name: "Search labels",
+      });
+      await labelSearch.fill("Alex");
+      await page.waitForURL(
+        (url) =>
+          url.searchParams.get("q") === "Alex" &&
+          url.searchParams.get("state") === "assigned",
+      );
+      await codeLink(labels[0].code).waitFor();
+      assert.equal(await codeLink(labels[1].code).count(), 0);
+      // The chosen batch also has an unassigned label and a revoked one.
+      await page
+        .getByRole("button", { name: "Print batch", exact: true })
+        .click();
+      await task("Print batch")
+        .getByRole("button", { name: "Print", exact: true })
+        .click();
+      await page.waitForFunction(() => window.printedJobs.length === 1);
+      assert.deepEqual(
+        await page.evaluate(() => window.printedJobs[0]),
+        labels.map((l) => `Skate label ${l.code}`),
+      );
+      assert.equal(await page.locator(".print-sheet img").count(), 2);
+      const source = await page
+        .locator(".print-sheet img")
+        .first()
+        .getAttribute("src");
+      const svg = decodeURIComponent(source.slice(source.indexOf(",") + 1));
+      const rendered = new Resvg(svg, {
+        fitTo: { mode: "height", value: 188 },
+      }).render();
+      assert.equal(
+        jsQR(
+          new Uint8ClampedArray(rendered.pixels),
+          rendered.width,
+          rendered.height,
+        )?.data,
+        `HTTPS://SHARPEN.HERE/S/${labels[0].code}`,
+      );
+      await page.emulateMedia({ media: "print" });
+      const bounds = await page
+        .locator(".print-sheet img")
+        .first()
+        .boundingBox();
+      assert.equal(Math.round(bounds.width), 120);
+      assert.equal(Math.round(bounds.height), 120);
+      await page.emulateMedia({ media: "screen" });
+      await status("All");
+      await labelSearch.clear();
+      await codeLink(labels[1].code).click();
+      const editor = taskWith(labels[1].code);
+      await editor
+        .getByRole("searchbox", { name: "Player", exact: true })
+        .fill("87");
+      await editor.getByRole("button", { name: /Alex Skater/ }).click();
+      await editor
+        .getByRole("textbox", { name: "Label name", exact: true })
+        .fill("Right skate");
+      const printOneButton = editor.getByRole("button", {
+        name: "Print label",
+        exact: true,
+      });
+      assert.equal(await printOneButton.count(), 0);
+      assert.equal(
+        await editor.getByRole("button", { name: "Download SVG" }).count(),
+        0,
+      );
+      // The mat draws the draft; printing and downloading wait for the save.
+      await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
+      const assigned = await written(() =>
+        editor.getByRole("button", { name: "Save label", exact: true }).click(),
+      );
+      await page
+        .getByRole("status")
+        .filter({ hasText: "Label assigned." })
+        .waitFor();
+      assert.equal(assigned.action, "label-assign");
+      assert.equal(assigned.expectedProfileId, null);
+      assert.equal(assigned.expectedLabelRevision, labelRevision(labels[1]));
+      await editor
+        .getByRole("radio", { name: "Team logo", exact: true })
+        .check();
+      await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
+      await taskFits(editor, "Label editor");
+      await editor.getByRole("button", { name: "Download SVG" }).waitFor();
+      await screenshot("label-design");
+      const [labelDownload] = await Promise.all([
+        page.waitForEvent("download"),
+        editor.getByRole("button", { name: "Download SVG" }).click(),
+      ]);
+      assert.equal(
+        labelDownload.suggestedFilename(),
+        `sharpen-${labels[1].code}.svg`,
+      );
+      assert.equal(await labelDownload.failure(), null);
+      const labelCopyInput = editor.getByLabel("Copies", { exact: true });
+      await labelCopyInput.fill("21");
+      await editor.getByText("Choose 1 to 20.", { exact: true }).waitFor();
+      assert.equal(await printOneButton.isDisabled(), true);
+      await labelCopyInput.fill("2");
+      await printOneButton.click();
+      await page.waitForFunction(() => window.printedJobs.length === 2);
+      const printed = `Skate label ${labels[1].code}`;
+      assert.deepEqual(await page.evaluate(() => window.printedJobs[1]), [
+        printed,
+        printed,
+      ]);
+      await labelCopyInput.fill("1");
+      await printOneButton.click();
+      await page.waitForFunction(() => window.printedJobs.length === 3);
+      assert.deepEqual(await page.evaluate(() => window.printedJobs[2]), [
+        printed,
+      ]);
+      await editor.getByRole("button", { name: "Close", exact: true }).click();
+      await editor.waitFor({ state: "hidden" });
+      assert.equal(await page.locator(".print-sheet img").count(), 0);
+      await page
+        .getByRole("region", { name: "Batches", exact: true })
+        .locator('button[aria-pressed="false"]')
+        .click();
+      await page.waitForURL(
+        (url) => url.searchParams.get("batch") === "previous",
+      );
+      await codeLink(labels[0].code).waitFor({ state: "hidden" });
+      assert.equal(await page.locator(".print-sheet img").count(), 0);
+      heldBatch.resolve();
+      await codeLink(previousBatch.code).waitFor();
+    }
+    if (part("account")) {
+      if (only) {
+        inventory.push(previousBatch, extraLabel);
+      }
+      profileFixture = structuredClone(profile);
+      profileFixture = {
+        ...profileFixture,
+        registered_at: null,
+        person: { ...profileFixture.person, name: "", number: "" },
+        preferred_hollow: null,
+        current_hollow: null,
+      };
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page
+        .getByRole("button", { name: "Set up profile", exact: true })
+        .click();
+      await page
+        .getByRole("dialog", { name: "Set up profile", exact: true })
+        .waitFor();
+      if (device === "phone") {
+        signedIn = false;
+        await page.route(`${origin}/auth/discord?*`, (route) =>
+          route.fulfill({ body: "Discord authorization" }),
+        );
+        await page.goto(`${origin}/profile?guild=${guildId}`);
+        await page.waitForURL((url) => url.pathname === "/signin");
+        assert.equal(
+          new URL(page.url()).searchParams.get("next"),
+          `/profile?guild=${guildId}`,
+        );
+        await page.getByRole("link", { name: "Continue with Discord" }).click();
+        await page.waitForURL((url) => url.pathname === "/auth/discord");
+        assert.equal(
+          new URL(page.url()).searchParams.get("next"),
+          `/profile?guild=${guildId}`,
+        );
+      }
+      signedIn = true;
+      operator = false;
+      for (const entry of [
+        "/dashboard",
+        "/settings",
+        "/apps/sharpening",
+        `/events/${sunday}`,
+        "/profile?id=100000000000000099",
+        `/s/${labels[0].code}`,
+      ]) {
+        await page.goto(origin + entry);
+        // The Front Office's own address refuses in place; every other page of it leads home.
+        const refused = entry === "/dashboard";
+        await (refused
+          ? page.getByText("Staff access required", { exact: true })
+          : page.getByRole("region", { name: "My profile", exact: true })
+        )
+          .waitFor()
+          .catch(async (error) => {
+            throw new Error(
+              `Member entry ${entry} opened ${page.url()}: ${await page.title()}`,
+              { cause: error },
+            );
+          });
+        if (refused) {
+          assert.equal(new URL(page.url()).pathname, "/dashboard");
+          await page
+            .getByRole("main")
+            .getByRole("link", { name: "My apps", exact: true })
+            .waitFor();
+          assert.equal(
+            await page
+              .getByRole("region", { name: "My profile", exact: true })
+              .count(),
+            0,
           );
         }
+        assert.equal(
+          await page.getByRole("button", { name: "Menu", exact: true }).count(),
+          0,
+        );
+        assert.equal(
+          await page
+            .locator(
+              ["players", "people", "roles", "settings"]
+                .map((path) => `nav a[href*="/${path}"]`)
+                .join(),
+            )
+            .count(),
+          0,
+        );
       }
-      await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
-      await page.locator(".session-row button").first().waitFor();
-      assert.ok(await active.isVisible(), "The active shift left Upcoming");
-      await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
-      await page.getByRole("heading", { name: shift.description }).waitFor();
-      assert.ok(
-        await page.getByRole("link", { name: "Open in Grind" }).isVisible(),
-        "The active shift lost Open in Grind",
+      await screenshot("member-only");
+      // Holding the Player app, my own profile is its Profile; a manager's view of someone else stays here.
+      playerApp = true;
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page.waitForURL(
+        (url) =>
+          url.pathname === "/apps/player/profile" &&
+          url.searchParams.get("guild") === guildId,
       );
+      playerApp = false;
+      // A Captain or Alternate with no dashboard standing has no Team pages in the header: Game Day is one link away.
+      teamsOn = true;
+      teamsManager = false;
+      captainOnly = true;
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      const header = page.locator(".office-member .shell-header");
+      await page
+        .getByRole("region", { name: "My profile", exact: true })
+        .waitFor();
+      // Captains switch apps from the wordmark, with no administration menu.
+      const switcher = header.getByRole("button", {
+        name: "Stride, switch app",
+        exact: true,
+      });
+      await switcher.click();
+      const chooser = page.getByRole("dialog", { name: "Switch apps" });
+      await chooser.waitFor();
+      await screenshot("captain-chooser");
+      await page.keyboard.press("Escape");
+      await chooser.waitFor({ state: "hidden" });
+      assert.equal(
+        await header.getByRole("button", { name: "Menu" }).count(),
+        0,
+      );
+      for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
+        assert.equal(
+          await header.getByRole("link", { name, exact: true }).count(),
+          0,
+          `${device} Captain header has ${name}`,
+        );
+      await screenshot("captain-navigation");
+      // A dashboard address opens Rally: the same game when it names one, else Next, with the
+      // team's next game and the way into its lineup.
+      const onNext = async () => {
+        const main = page.getByRole("main");
+        await main
+          .getByRole("heading", { name: "Next", level: 1, exact: true })
+          .waitFor();
+        await page
+          .getByRole("banner")
+          .getByText(captainTeam.name, { exact: true })
+          .waitFor();
+        const next = main.getByRole("region", { name: "Next", exact: true });
+        await next
+          .getByRole("heading", { name: /^vs Fog Hawks /, level: 2 })
+          .waitFor();
+        const lineup = new URL(
+          await next
+            .getByRole("link", { name: "Open lineup", exact: true })
+            .getAttribute("href"),
+          origin,
+        );
+        assert.equal(lineup.pathname, "/apps/gameday/g-next");
+        assert.equal(lineup.searchParams.get("team"), captainTeam.id);
+        assert.equal(lineup.searchParams.get("tab"), "lineup");
+      };
+      for (const [path, landed] of [
+        ["/games/g-next", "/apps/gameday/g-next"],
+        ["/games/g-cancelled", "/apps/gameday"],
+        ["/games", "/apps/gameday"],
+        ["/players", "/apps/gameday"],
+        [`/teams/${team.id}`, "/apps/gameday"],
+      ]) {
+        await page.goto(`${origin}${path}?guild=${guildId}`);
+        await page
+          .waitForURL((url) => url.pathname === landed, { timeout: 10000 })
+          .catch(() => {
+            throw new Error(`${device} ${path} opened ${page.url()}`);
+          });
+        if (path === "/games/g-next")
+          await page
+            .getByRole("heading", {
+              name: "Ice Owls vs Fog Hawks",
+              level: 2,
+              exact: true,
+            })
+            .waitFor();
+        else await onNext();
+      }
+      const officeGame = new URL(
+        publicUrl(`/games/g-next?guild=${guildId}&part=lineup`, origin),
+        origin,
+      );
+      await page.goto(officeGame.href);
+      await page.waitForURL(
+        (url) =>
+          url.pathname === "/apps/gameday/g-next" &&
+          url.searchParams.get("team") === captainTeam.id &&
+          url.searchParams.get("tab") === "lineup",
+      );
+      await page
+        .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
+        .waitFor();
+      await page.goBack();
+      await onNext();
+      await screenshot("captain-gameday");
+      captainOnly = false;
+      // A manager with no Sharpener role keeps Games and Players.
+      managerSettings = true;
+      teamsManager = true;
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page
+        .getByRole("region", { name: "My profile", exact: true })
+        .waitFor();
+      const links = officeBar(page);
+      assert.equal(
+        await links.locator("a[aria-current],button[data-active]").count(),
+        0,
+        "My profile is outside the staff directory",
+      );
+      const gamesMenu = await openOfficeGroup(page, "Games");
+      await gamesMenu
+        .getByRole("link", { name: "Games", exact: true })
+        .waitFor();
+      const teamMenu = await openOfficeGroup(page, "Teams");
+      await teamMenu
+        .getByRole("link", { name: "Players", exact: true })
+        .waitFor();
+      await screenshot("manager-navigation");
+      await closeOfficeMenu(teamMenu);
+      // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
+      await page.goto(`${origin}/games/g-last?guild=${guildId}`);
+      await page
+        .getByRole("button", { name: "Game actions", exact: true })
+        .click();
+      const again = page.getByRole("menuitem", {
+        name: "Check again",
+        exact: true,
+      });
+      await again.waitFor();
+      const checked = await written(() => again.click());
+      assert.equal(checked.action, "game-check-again");
+      await page
+        .getByRole("status")
+        .filter({ hasText: "Checking again" })
+        .waitFor();
+      await screenshot("manager-check-again");
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page
+        .getByRole("region", { name: "My profile", exact: true })
+        .waitFor();
+      await (await officeLink(page, "Players")).click();
+      await page
+        .getByRole("heading", { name: "Players", exact: true })
+        .waitFor();
+      // A manager who is not an operator lists people and fills in a phone number, and nothing else.
+      managerPhone = true;
+      managerPhoneSaved = "";
+      await (await officeLink(page, "People")).click();
+      await page
+        .getByRole("heading", { name: "People", exact: true })
+        .waitFor({ timeout: 8000 });
+      await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
+      for (const name of ["Sync members"])
+        assert.equal(
+          await page.getByRole("button", { name }).count(),
+          0,
+          `${device} manager sees ${name}`,
+        );
+      await screenshot("manager-people");
+      await page.getByRole("link", { name: /Jordan Reed/ }).click();
+      await page
+        .getByRole("region", { name: "Player profile", exact: true })
+        .getByRole("heading", { name: "Jordan Reed", exact: true })
+        .waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: "Edit profile" }).count(),
+        0,
+      );
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Sharpen", exact: true })
+          .count(),
+        0,
+      );
+      assert.equal(phoneRequests.length, 0);
+      for (const name of ["Reservations", "Sharpening history"])
+        assert.equal(
+          await page.getByRole("heading", { name, exact: true }).count(),
+          0,
+          `${device} manager sees ${name}`,
+        );
+      const editPhone = page.getByRole("button", { name: "Edit phone" });
+      const phoneModal = page.getByRole("dialog", { name: "Edit phone" });
+      if (device === "phone") {
+        const phoneSave = phoneModal.getByRole("button", {
+          name: "Save",
+          exact: true,
+        });
+        const endpoint = `${origin}/api/person-phone**`;
+        const beforePhone = writes.length;
+        await page.route(
+          endpoint,
+          (route) => route.fulfill({ json: { edit: false, phone: null } }),
+          { times: 1 },
+        );
+        await editPhone.click();
+        await phoneModal.getByText("Phone editing unavailable.").waitFor();
+        assert.equal(await phoneSave.count(), 0);
+        assert.equal(await phoneModal.getByRole("textbox").count(), 0);
+        await screenshot("manager-phone-unavailable");
+        await page.keyboard.press("Escape");
+        await phoneModal.waitFor({ state: "hidden" });
+        await page.route(
+          endpoint,
+          (route) =>
+            route.fulfill({
+              json: { edit: false, phone: null, refused: true },
+            }),
+          { times: 1 },
+        );
+        await editPhone.click();
+        await phoneModal
+          .getByText("They asked us not to keep a number.")
+          .waitFor();
+        assert.equal(await phoneSave.count(), 0);
+        assert.equal(await phoneModal.getByRole("textbox").count(), 0);
+        await screenshot("manager-phone-refused");
+        await phoneModal
+          .getByRole("button", { name: "Back to player" })
+          .click();
+        await phoneModal.waitFor({ state: "hidden" });
+        const hold = Promise.withResolvers();
+        await page.route(
+          endpoint,
+          async (route) => {
+            await hold.promise;
+            return route.fulfill({
+              status: 400,
+              json: { error: "Could not read the phone number." },
+            });
+          },
+          { times: 1 },
+        );
+        await editPhone.click();
+        await phoneModal.getByRole("status").waitFor();
+        assert.equal(await phoneSave.count(), 0);
+        hold.resolve();
+        await phoneModal.getByRole("alert").waitFor();
+        assert.equal(await phoneSave.count(), 0);
+        await screenshot("manager-phone-error");
+        assert.equal(writes.length, beforePhone);
+        await phoneModal
+          .getByRole("button", { name: "Try again", exact: true })
+          .click();
+      } else await editPhone.click();
+      await phoneModal.getByLabel("Phone", { exact: true }).waitFor();
+      assert.equal(
+        await phoneModal
+          .getByRole("button", { name: "Save", exact: true })
+          .isDisabled(),
+        true,
+        "The manager must change the phone before saving",
+      );
+      await phoneModal
+        .getByText("Their Captains, Alternates and managers see it.")
+        .waitFor();
+      for (const name of ["Name", "Number", "Jersey number", "Team", "Hollow"])
+        assert.equal(
+          await phoneModal.getByLabel(name, { exact: true }).count(),
+          0,
+          `${device} manager modal has ${name}`,
+        );
+      await screenshot("manager-phone-modal");
+      if (device === "desktop") {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await screenshot("manager-phone-modal-1440");
+        await page.setViewportSize({ width, height });
+      }
+      await phoneModal
+        .getByLabel("Phone", { exact: true })
+        .fill("415 555 0132");
+      const phoneSaved = await written(() =>
+        phoneModal.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(phoneSaved.action, "phone-save");
+      assert.equal(
+        phoneRequests.at(-1)?.searchParams.get("person"),
+        jordan.person.id,
+      );
+      assert.equal(phoneSaved.personId, jordan.person.id);
+      assert.equal(phoneSaved.phone, "(415) 555-0132");
+      await page
+        .getByRole("status")
+        .filter({ hasText: "Phone saved." })
+        .waitFor();
+      assert.equal(
+        writes.some((w) => w.action === "profile-save"),
+        false,
+        `${device} manager saved the profile`,
+      );
+      managerPhone = false;
+      managerSettings = false;
+      teamsManager = true;
+      teamsOn = true;
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      const editRanks = page.getByRole("button", { name: "Edit positions" });
+      await editRanks.click();
+      const panel = page.getByRole("dialog", {
+        name: "Positions",
+        exact: true,
+      });
+      const pick = async (position, rank) => {
+        await panel
+          .getByRole("combobox", { name: position, exact: true })
+          .click();
+        await page.getByRole("option", { name: rank, exact: true }).click();
+      };
+      const save = panel.getByRole("button", { name: "Save", exact: true });
+      assert.equal(await save.isDisabled(), true);
+      await screenshot("positions");
+      // A first and second swap is one save of the whole ranking.
+      await pick("Center", "2nd");
+      await pick("Wing", "1st");
+      assert.equal(await save.isDisabled(), false);
+      await screenshot("positions-swapped");
+      const positionsSaved = await written(() => save.click());
+      await page
+        .getByRole("status")
+        .filter({ hasText: "Positions saved." })
+        .waitFor();
+      assert.deepEqual(positionsSaved.positions, {
+        kind: "skater",
+        C: 2,
+        W: 1,
+        D: 3,
+      });
+      await panel.waitFor({ state: "hidden" });
+      await editRanks.click();
+      await pick("Wing", "2nd");
+      await panel.getByText("Use each rank once", { exact: true }).waitFor();
+      assert.equal(await save.isDisabled(), true);
+      await screenshot("positions-error");
+      // Goalie removes the ranking only on Save.
+      const beforeGoalie = writes.length;
+      await panel.getByRole("button", { name: "Goalie", exact: true }).click();
+      assert.equal(writes.length, beforeGoalie);
+      assert.equal(
+        await panel
+          .getByRole("combobox", { name: "Center", exact: true })
+          .count(),
+        0,
+      );
+      assert.equal(await save.isDisabled(), false);
+      const goalieSaved = await written(() => save.click());
+      assert.deepEqual(goalieSaved.positions, { kind: "goalie" });
+      await panel.waitFor({ state: "hidden" });
+      await page.locator(".member-positions").getByText("Goalie").waitFor();
+      await screenshot("positions-goalie");
+      if (device === "phone")
+        await checkProfileEditors({
+          page,
+          origin,
+          guildId,
+          profile,
+          jordan,
+          loadedRing,
+          hollows: fixture.hollows,
+          team,
+          screenshot,
+        });
     }
-    // The device is already on Dec 15. The club has one minute left on Dec 14.
-    const midnight = appealDay.add({ days: 1 }).epochMilliseconds;
-    for (const self of [true, false]) {
-      teamsManager = !self;
-      clubClock.now = midnight / 1000 - 60;
-      await page.clock.setFixedTime(midnight);
-      const path = self ? "/profiles" : `/teams/${team.id}`;
-      await page.goto(
-        `${origin}${path}?guild=${guildId}${self ? "" : "&part=discipline"}`,
-      );
-      if (self) await (await officeLink(page, "My profile")).click();
-      const list = self
-        ? page.locator(".profile-discipline")
-        : page.getByRole("list", { name: "Discipline" });
-      await list.getByText("Appeal by Dec 14").waitFor();
-      await list.scrollIntoViewIfNeeded();
-      const view = self
-        ? list
-        : page
-            .getByRole("dialog", { name: /^Grace Liu/ })
-            .or(page.getByRole("region", { name: /^Grace Liu/ }));
-      if (!self) {
-        await list.getByRole("button", { name: "Grace Liu" }).click();
-        await view.getByText("Appeal by Dec 14").waitFor();
+    if (part("manager")) {
+      // A manager with no Sharpener role opens team pages in the dashboard shell.
+      managerSettings = true;
+      teamsOn = true;
+      teamsManager = true;
+      await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: team.name, exact: true })
+        .waitFor()
+        .catch(async (error) => {
+          throw new Error(
+            `Manager team page opened ${page.url()}: ${await page.locator("main").textContent()}`,
+            { cause: error },
+          );
+        });
+      assert.equal(new URL(page.url()).pathname, `/teams/${team.id}`);
+      assert.ok((await officeDestinations(page)).includes("Games"));
+      await screenshot("team-manager");
+      for (const [path, heading] of [
+        ["/games", "Games"],
+        ["/games/g-next", "Ice Owls vs Fog Hawks"],
+        ["/players", "Players"],
+        [`/teams/${team.id}`, team.name],
+      ]) {
+        await page.goto(`${origin}${path}?guild=${guildId}`);
+        await page
+          .locator("main")
+          .getByRole("heading", { name: heading, exact: true, level: 1 })
+          .waitFor()
+          .catch((error) => {
+            throw new Error(`${device} ${path} did not show ${heading}`, {
+              cause: error,
+            });
+          });
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+          `${device} ${path} is wider than the viewport`,
+        );
+        await screenshot(
+          `member-${path.split("/")[1]}${path.split("/").length > 2 ? "-detail" : ""}`,
+        );
       }
-      clubClock.now += 60;
-      await page.clock.setFixedTime(midnight + 60_000);
-      await page.clock.fastForward(60_000);
-      await page.evaluate(() =>
-        document.dispatchEvent(new Event("visibilitychange")),
-      );
-      const passed = "Appeal deadline passed Dec 14";
-      await view.getByText(passed).waitFor();
-      assert.ok(
-        await view
-          .getByRole("button", {
-            name: self ? "Record appeal" : /^Record an appeal/,
-          })
-          .isEnabled(),
-      );
-      await screenshot(
-        self ? "profile-appeal-passed" : "team-appeal-sheet-passed",
-      );
-      if (!self) {
-        await view.getByRole("button", { name: "Close" }).click();
-        await list.getByText(passed).waitFor();
-        await screenshot("team-appeal-passed");
+    }
+    if (part("midnight")) {
+      if (only) {
+        managerSettings = true;
+      }
+      // A schedule left open over rink midnight keeps the active search and the draft.
+      if (device === "phone") {
+        const rinkNow = Date.parse("2031-02-05T07:59:00Z") / 1000;
+        await page.clock.setFixedTime(new Date("2031-02-05T14:05:00Z"));
+        await page.route(
+          `${origin}/api/team/games**`,
+          (route) =>
+            route.fulfill({
+              json: {
+                manager: true,
+                now: rinkNow,
+                teams: [{ id: team.id, name: team.name }],
+                games: [
+                  gameRow("tonight", 0, {
+                    starts_at: rinkNow - 3600,
+                    ends_at: rinkNow + 60,
+                  }),
+                ],
+                seasons: [],
+                timeZone: "America/Los_Angeles",
+                csrf: "fixture-csrf",
+                guildId,
+              },
+            }),
+          { times: 1 },
+        );
+        await page.goto(`${origin}/games?guild=${guildId}`);
+        const scheduled = page.locator(".games-schedule .list-row");
+        await scheduled.locator('[aria-current="date"]').waitFor();
+        const search = page.getByRole("searchbox", {
+          name: "Opponent or rink",
+        });
+        await search.fill("Fog");
+        await page
+          .getByRole("button", { name: "Add game", exact: true })
+          .click();
+        const draft = page
+          .getByRole("dialog", { name: "Add game" })
+          .getByLabel("Team name");
+        await draft.fill("Orcas");
+        await page.clock.setFixedTime(new Date("2031-02-05T14:06:00Z"));
+        await page.evaluate(() =>
+          document.dispatchEvent(new Event("visibilitychange")),
+        );
+        await scheduled
+          .locator('[aria-current="date"]')
+          .waitFor({ state: "hidden" });
+        assert.equal(await scheduled.count(), 1);
+        await page.clock.setFixedTime(new Date("2031-02-05T14:06:01Z"));
+        await page.evaluate(() =>
+          document.dispatchEvent(new Event("visibilitychange")),
+        );
+        await scheduled.waitFor({ state: "hidden" });
+        assert.equal(await draft.inputValue(), "Orcas");
+        await page.keyboard.press("Escape");
+        await draft.waitFor({ state: "hidden" });
+        assert.equal(await search.inputValue(), "Fog");
+        await page.getByRole("button", { name: "Past", exact: true }).click();
+        await scheduled.getByText(/Fog Hawks/).waitFor();
+      }
+      teamsManager = true;
+      teamsOn = false;
+      await page.goto(`${origin}/games?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
+      await page.getByText("Teams are off", { exact: true }).waitFor();
+      await officeBar(page).waitFor();
+      assert.ok(!(await officeDestinations(page)).includes("Games"));
+      await page.goto(`${origin}/games/g-next?guild=${guildId}`);
+      await page
+        .locator(".app-content")
+        .getByText("Teams are off", { exact: true })
+        .waitFor();
+      assert.equal(await page.locator(".game-hero").count(), 0);
+      managerSettings = false;
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setTimezoneOverride", {
+        timezoneId: "America/New_York",
+      });
+      teamsOn = true;
+      operator = true;
+      // Seven minutes into the shift, a fast device would already have closed it.
+      if (device === "phone") {
+        const shift = fixture.sessions[0];
+        clubClock.now = shift.startsAt + 7 * 60;
+        const active = page.getByText(shift.description, { exact: true });
+        for (const skew of [-7200, 7200]) {
+          await page.clock.setFixedTime((clubClock.now + skew) * 1000);
+          await page.goto(`${origin}/dashboard?guild=${guildId}`);
+          await page
+            .getByRole("heading", { name: "This week", exact: true })
+            .waitFor();
+          assert.equal(await active.count(), 0, "Home is server-wide");
+          assert.equal(await page.locator(".game-hero").count(), 0);
+          if (skew < 0) {
+            await page.goto(
+              `${origin}/sessions?guild=${guildId}&range=upcoming`,
+            );
+            await page.locator(".session-row button").first().waitFor();
+            assert.ok(
+              await active.isVisible(),
+              "Slow device hid the active shift",
+            );
+          }
+        }
+        await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
+        await page.locator(".session-row button").first().waitFor();
+        assert.ok(await active.isVisible(), "The active shift left Upcoming");
+        await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
+        await page.getByRole("heading", { name: shift.description }).waitFor();
+        assert.ok(
+          await page.getByRole("link", { name: "Open in Grind" }).isVisible(),
+          "The active shift lost Open in Grind",
+        );
+      }
+      // The device is already on Dec 15. The club has one minute left on Dec 14.
+      const midnight = appealDay.add({ days: 1 }).epochMilliseconds;
+      for (const self of [true, false]) {
+        teamsManager = !self;
+        clubClock.now = midnight / 1000 - 60;
+        await page.clock.setFixedTime(midnight);
+        const path = self ? "/profiles" : `/teams/${team.id}`;
+        await page.goto(
+          `${origin}${path}?guild=${guildId}${self ? "" : "&part=discipline"}`,
+        );
+        if (self) await (await officeLink(page, "My profile")).click();
+        const list = self
+          ? page.locator(".profile-discipline")
+          : page.getByRole("list", { name: "Discipline" });
+        await list.getByText("Appeal by Dec 14").waitFor();
+        await list.scrollIntoViewIfNeeded();
+        const view = self
+          ? list
+          : page
+              .getByRole("dialog", { name: /^Grace Liu/ })
+              .or(page.getByRole("region", { name: /^Grace Liu/ }));
+        if (!self) {
+          await list.getByRole("button", { name: "Grace Liu" }).click();
+          await view.getByText("Appeal by Dec 14").waitFor();
+        }
+        clubClock.now += 60;
+        await page.clock.setFixedTime(midnight + 60_000);
+        await page.clock.fastForward(60_000);
+        await page.evaluate(() =>
+          document.dispatchEvent(new Event("visibilitychange")),
+        );
+        const passed = "Appeal deadline passed Dec 14";
+        await view.getByText(passed).waitFor();
+        assert.ok(
+          await view
+            .getByRole("button", {
+              name: self ? "Record appeal" : /^Record an appeal/,
+            })
+            .isEnabled(),
+        );
+        await screenshot(
+          self ? "profile-appeal-passed" : "team-appeal-sheet-passed",
+        );
+        if (!self) {
+          await view.getByRole("button", { name: "Close" }).click();
+          await list.getByText(passed).waitFor();
+          await screenshot("team-appeal-passed");
+        }
       }
     }
     teamsOn = false;

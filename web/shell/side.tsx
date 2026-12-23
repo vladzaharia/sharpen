@@ -550,7 +550,11 @@ function TaskFrame({
       shown.disconnect();
       // A tour's card that came with the pane keeps the focus.
       if (!document.activeElement?.closest(".coach"))
-        title.focus({ preventScroll: true });
+        (
+          title
+            .closest(".shell-side")
+            ?.querySelector<HTMLElement>("[data-landing]") ?? title
+        ).focus({ preventScroll: true });
     });
     shown.observe(title);
     return () => shown.disconnect();

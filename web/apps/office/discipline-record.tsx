@@ -111,6 +111,7 @@ export function RecordPane({
   today,
   action,
   edit,
+  returned,
   onClose,
 }: {
   data: View;
@@ -121,6 +122,8 @@ export function RecordPane({
   today: string;
   action: Action;
   edit: (form: Form) => void;
+  /** The form its Suspend button opened has closed: the sheet opens on that button. */
+  returned: boolean;
   onClose: () => void;
 }) {
   const { busy, run, reset } = action;
@@ -167,6 +170,7 @@ export function RecordPane({
       : undefined;
   const suspend = member && (
     <Button
+      data-landing={returned || undefined}
       className="office-discipline__wide"
       variant={warning ? "primary" : "secondary"}
       disabled={busy}

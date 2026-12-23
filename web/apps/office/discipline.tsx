@@ -112,8 +112,11 @@ export function TeamDiscipline({
   const action = useDisciplineAction(teamId, data);
   const detail = usePageDetail("player");
   const [form, setForm] = useState<Form>();
+  // Closing a new suspension puts the focus back on the record's button.
+  const [fromRecord, setFromRecord] = useState(false);
   const edit = (next?: Form) => {
     action.reset();
+    if (next) setFromRecord(!next.id && !!next.personId);
     setForm(next);
   };
   const styles = <Styles href={css} />;
@@ -159,6 +162,7 @@ export function TeamDiscipline({
         today={today}
         action={action}
         edit={edit}
+        returned={fromRecord}
         onClose={detail.close}
       />
     );

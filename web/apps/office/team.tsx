@@ -78,7 +78,12 @@ export function TeamPane({
   const known = teams.data?.teams.find((team) => team.id === teamId);
   // What waits for a ruling is part of its row, so the pane waits for it too.
   const ruling = useDiscipline(teamId, manager);
-  const waiting = manager && (ruling.isLoading || teams.isLoading);
+  // Only the first answer is waited for: a refused read asks again when the pane
+  // mounts, and waiting on that would unmount it and ask for ever.
+  const waiting =
+    manager &&
+    ((ruling.isLoading && !ruling.isFetched) ||
+      (teams.isLoading && !teams.isFetched));
   if (query.data && !query.isError && !waiting)
     return (
       <Team
