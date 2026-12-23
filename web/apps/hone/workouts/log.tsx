@@ -195,7 +195,7 @@ export function LoggedPage({
   }) {
   const { state, busy, open, back, browse, send, editRoutine } = room;
   const [asked, ask] = useState(false);
-  const unit = item.unit ?? state.unit ?? "kg";
+  const unit = state.unit ?? item.unit ?? "kg";
   const bests = archived ? [] : newBests(state, item);
   const best = bests[0];
   const at = state.log.indexOf(item);
@@ -318,8 +318,15 @@ export function LoggedPage({
       <Beside of="Logged workout" title="What you did">
         <Group name="What you did">
           <RowList label="What you did" cells={ROW}>
-            {sheet.lines.map((l) => (
-              <LineRow key={l.id} line={l} unit={unit} open={open} />
+            {sheet.lines.map((l, i) => (
+              <LineRow
+                key={l.id}
+                line={l}
+                unit={unit}
+                paired={!!(l.pair || sheet.lines[i - 1]?.pair)}
+                logged
+                open={open}
+              />
             ))}
           </RowList>
         </Group>

@@ -919,7 +919,7 @@ export function checkWorkout(capture) {
   /** @param {Harness} t @param {Traffic} traffic */
   return async function workoutLog(t, traffic) {
     const { page } = t;
-    const { button, heading, select, back } = controls(t);
+    const { button, heading, back } = controls(t);
     await visitHone(page, "TrainAway Training");
     await button("Start empty").click();
     await button("Add exercise").click();
@@ -949,10 +949,11 @@ export function checkWorkout(capture) {
     await page.reload();
     await button("Resume").waitFor();
     assert.equal(await field(`${row}kg`).inputValue(), "14.5");
-    await back("TrainAway Training");
+    await button("Back").click();
+    await workoutsPlace(page);
     await button("Workout guide").click();
     await heading("Workout guide");
-    await button("Resume workout").click();
+    await button("Resume My workout").click();
     await button("Resume").click();
     await button("Pause").waitFor();
     assert.equal(await field(`${row}kg`).inputValue(), "14.5");
@@ -974,13 +975,13 @@ export function checkWorkout(capture) {
       .getByRole("button", { name: "Finish workout" })
       .click();
     await page
-      .getByRole("list", { name: "Workout log" })
+      .getByRole("list", { name: "Workouts", exact: true })
       .getByRole("button", { name: "My workout", exact: true })
       .click();
-    await heading("Exercises");
+    await heading("My workout");
     assert.equal(
       await page
-        .getByRole("list", { name: "Exercise details" })
+        .getByRole("list", { name: "What you did", exact: true })
         .getByRole("listitem")
         .count(),
       1,
@@ -993,14 +994,16 @@ export function checkWorkout(capture) {
     assert.equal(await button("Complete set 2 · Bodyweight squat").count(), 0);
     await button("Discard").click();
     await button("Discard workout").click();
-    await button("Build workout").click();
-    await select("Position").click();
-    await page.getByRole("option", { name: "Goalie", exact: true }).click();
-    await button("Another workout").click();
-    const list = page.getByRole("list", { name: "Exercise details" });
+    await button("Build one").click();
+    await page
+      .getByRole("radiogroup", { name: "Position", exact: true })
+      .getByRole("radio", { name: "Goalie", exact: true })
+      .check();
+    await button("Another").click();
+    const list = page.getByRole("list", { name: "In it", exact: true });
     const original = await list.textContent();
     await list.getByRole("button").first().click();
-    await back("Build workout");
+    await back("Build one");
     assert.equal(await list.textContent(), original);
     await capture(t, "workout-on-demand");
     await button("Customize").click();
