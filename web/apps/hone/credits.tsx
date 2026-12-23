@@ -235,6 +235,17 @@ export function useCreditTeams(
   });
 }
 
+/** Whether every balance has answered, so that the ways to them can be drawn at once. */
+export function useCreditsKnown(
+  scope: Omit<Scope, "team">,
+  teams: CreditTeam[],
+) {
+  return useBalances(scope, teams).every(
+    ({ statement, failed }, i) =>
+      nobody(scope.guild, teams[i]?.id ?? "") || !!statement || failed,
+  );
+}
+
 /** Whether there is anything of this team's to see: `undefined` until its balance has answered. */
 export function useCreditsShown(scope: Omit<Scope, "team">, team?: CreditTeam) {
   const teams = team ? [team] : [];
