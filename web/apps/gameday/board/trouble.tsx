@@ -5,7 +5,12 @@ import { Task } from "../../../shell/side";
 import { inPlace, LineupAlert } from "../alerts";
 import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
-import { BANNER_KINDS, bannerAlerts, type GameAlert } from "../lineup-model";
+import {
+  BANNER_KINDS,
+  bannerAlerts,
+  type GameAlert,
+  stripAlerts,
+} from "../lineup-model";
 import type { Payload } from "../ops";
 import { readDismissed, writeDismissed } from "./dismissed";
 
@@ -20,9 +25,7 @@ export function useTrouble(props: ScreenProps, goalOpen: boolean) {
     .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   return {
     goalie: shown.filter(({ kind }) => kind === "goalie-out"),
-    // An open goal and the bar under it already say it. A goalie who dropped out can
-    // still stand in net: then the strip is the only way to it.
-    shown: shown.filter(({ kind }) => kind !== "goalie-out" || !goalOpen),
+    shown: stripAlerts(shown, goalOpen),
     canAct: online && time.lineupOpen,
     dismiss: (alert: GameAlert) => {
       const next = new Set(dismissed).add(alert.id);

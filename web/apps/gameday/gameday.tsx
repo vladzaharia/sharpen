@@ -497,6 +497,34 @@ export function OpenGame({
     },
     [client, guild, offline.store, queue, settle, wiring.blocked],
   );
+  // Every answer to an alert goes through here, wherever on the page it was given.
+  const [answered, setAnswered] = useState(
+    () => new Map<string, { gameId: string; alert: Game["alerts"][number] }>(),
+  );
+  const answer = useCallback<typeof send>(
+    (payload, options) => {
+      const alert =
+        "alertId" in payload &&
+        game.alerts.find(({ id }) => id === payload.alertId);
+      if (alert)
+        setAnswered((before) =>
+          new Map(before).set(alert.id, { gameId: game.id, alert }),
+        );
+      return send(payload, options);
+    },
+    [send, game.id, game.alerts],
+  );
+  const settled = {
+    alerts: [...answered.values()]
+      .filter((item) => item.gameId === game.id)
+      .map((item) => item.alert),
+    forget: (alertId: string) =>
+      setAnswered((before) => {
+        const next = new Map(before);
+        next.delete(alertId);
+        return next;
+      }),
+  };
   // A page that is leaving sends what waits to settle.
   useEffect(() => {
     const flush = () => {
@@ -602,7 +630,8 @@ export function OpenGame({
     live,
     held: heldHere ? held : null,
     conflicts: shownConflicts,
-    send,
+    send: answer,
+    settled,
     sendInOrder,
     resolve,
     discard,

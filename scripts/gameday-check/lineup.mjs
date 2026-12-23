@@ -19,6 +19,30 @@ export async function run(h, size) {
     row,
     layer,
   } = h;
+  // A player's sweater on the ice, by name.
+  const sweater = (t, name) =>
+    t.page
+      .getByRole("region", { name: "Lineup", exact: true })
+      .getByRole("button", {
+        name: new RegExp(`, ${name.split(" ")[0]}, \\d`),
+      });
+  // A goalie who dropped out can still stand in net: the strip is the way to another.
+  {
+    const t = await open(size, (s) => {
+      s.games = [
+        lineupGame({ alerts: [alert("a3", "goalie-out", { personId: "p6" })] }),
+      ];
+    });
+    await t.page.goto(`${url("/g1")}&team=t1&tab=lineup`);
+    const strip = t.page.getByRole("status").filter({ hasText: "Dana out" });
+    await strip.getByRole("button", { name: "Find goalie" }).waitFor();
+    await noOverflow(t, "lone goalie");
+    await shot(t, "lineup-lone-goalie");
+    await strip.getByRole("button", { name: "Find goalie" }).click();
+    const finding = layer(t, "Find goalie");
+    await finding.getByText("Dana Cruz is out").waitFor();
+    await shot(t, "lineup-find-goalie");
+  }
   // Lineup and After tabs.
   {
     const t = await open(size, (s) => {
@@ -103,9 +127,21 @@ export async function run(h, size) {
     await t.page.keyboard.press("Escape");
     await settle.waitFor({ state: "detached" });
     await shot(t, "lineup");
+    // What was answered stays in the bell until it is put away.
+    await t.page.getByRole("button", { name: /^Notices/ }).click();
+    const notices = layer(t, "Notices");
+    const receipt = notices
+      .getByRole("listitem")
+      .filter({ hasText: "Sam Ortiz dropped out late" });
+    await receipt.getByText("Dealt with").waitFor();
+    await shot(t, "lineup-dealt");
+    await receipt.getByRole("button", { name: /^Put away/ }).click();
+    await receipt.waitFor({ state: "detached" });
+    await t.page.keyboard.press("Escape");
+    await notices.waitFor({ state: "detached" });
     // A move from the player sheet goes out on the revision the apply saved.
     const lineupUrl = t.page.url();
-    await row(t, "Alex Wu").click();
+    await sweater(t, "Alex Wu").click();
     const alex = t.page.getByRole("dialog", { name: "Alex Wu" });
     await alex.waitFor();
     const alexUrl = t.page.url();
@@ -126,8 +162,8 @@ export async function run(h, size) {
       () =>
         t.page
           .getByRole("dialog", { name: "Alex Wu" })
-          .getByLabel("Slot")
-          .selectOption("P1R"),
+          .getByRole("button", { name: /swap with Riley$/ })
+          .click(),
       (p) => p.action === "roster-move",
     );
     assert.deepEqual(
@@ -139,16 +175,16 @@ export async function run(h, size) {
       .getByRole("dialog", { name: "Alex Wu" })
       .waitFor({ state: "detached" });
     // Two answers in a row: the second waits for the first's version.
-    await row(t, "Riley Fox").click();
+    await sweater(t, "Riley Fox").click();
     const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
     await sheet.waitFor();
     const out = await t.written(
-      () => sheet.getByRole("button", { name: "Out", exact: true }).click(),
+      () => sheet.getByRole("radio", { name: "Out", exact: true }).check(),
       (p) => p.action === "availability-for",
     );
     assert.deepEqual([out.status, out.expectedVersion], ["out", null]);
     const back = await t.written(
-      () => sheet.getByRole("button", { name: "In", exact: true }).click(),
+      () => sheet.getByRole("radio", { name: "In", exact: true }).check(),
       (p) => p.action === "availability-for" && p.status === "in",
     );
     assert.equal(back.expectedVersion, 0);

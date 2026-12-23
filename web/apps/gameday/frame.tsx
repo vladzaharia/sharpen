@@ -39,6 +39,8 @@ export type ScreenProps = {
   signIn: string;
   step: GameStep;
   onStep: (step: GameStep) => void;
+  /** Alerts answered on this page, for the bell to keep as "Dealt with". */
+  settled: { alerts: Game["alerts"]; forget: (id: string) => void };
 };
 
 const GameControls = createContext<{
