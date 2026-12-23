@@ -196,6 +196,7 @@ export default async function ({ browser, origin, output }) {
   await answers(browser, origin);
   await lateReads(browser, origin);
   await heldAnswer(browser, origin);
+  await teamless(browser, origin);
   await movedUnseen(browser, origin);
   await nobody(browser, origin);
   await rinkPressable(browser, origin);
@@ -305,6 +306,18 @@ async function heldAnswer(browser, origin) {
   await done;
   await page.getByText("Not on this team.").waitFor({ state: "detached" });
   assert.equal(state.actions.at(-1).minutes, 10);
+  await context.close();
+}
+
+/** With no team there are still the ice times and the last game. */
+async function teamless(browser, origin) {
+  const { page, context } = await open(browser, origin, 1440, {
+    mock: { meFields: { teams: [] } },
+    edit: (home) => {
+      Object.assign(home, { hero: null, stream: [], sharpening: [] });
+    },
+  });
+  await page.getByText("Last game", { exact: true }).waitFor();
   await context.close();
 }
 
