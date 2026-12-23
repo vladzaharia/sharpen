@@ -122,10 +122,18 @@ const profile = createRoute({
     "PlayerProfile",
   ),
 });
-const teams = createRoute({
+// The list stays in place while one team stands beside it.
+const teamsFrame = createRoute({
   getParentRoute: () => root,
+  id: "teams",
+  component: lazyRouteComponent(
+    () => import("./apps/office/teams"),
+    "TeamsPage",
+  ),
+});
+const teams = createRoute({
+  getParentRoute: () => teamsFrame,
   path: "/teams",
-  component: lazyRouteComponent(() => import("./teams"), "TeamsPage"),
 });
 const games = createRoute({
   getParentRoute: () => root,
@@ -165,9 +173,8 @@ const game = createRoute({
   component: lazyRouteComponent(() => import("./team/game"), "GamePage"),
 });
 const team = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => teamsFrame,
   path: "/teams/$teamId",
-  component: lazyRouteComponent(() => import("./team/team"), "TeamPage"),
 });
 const labels = createRoute({
   getParentRoute: () => root,
@@ -379,8 +386,7 @@ export const router = createRouter({
     setup,
     people,
     profile,
-    teams,
-    team,
+    teamsFrame.addChildren([teams, team]),
     games,
     players,
     game,

@@ -336,6 +336,8 @@ export function OfficeFrame({
             shownPath === "/rules" ||
             shownPath === "/players" ||
             shownPath === "/profiles" ||
+            shownPath === "/teams" ||
+            shownPath.startsWith("/teams/") ||
             (shownPath === "/settings/teams" &&
               shownSearch.part === "rulebooks")
           }

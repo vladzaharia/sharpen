@@ -235,7 +235,11 @@ export function DataTable({
                 onOpen
                   ? (event) => {
                       const target = event.target as Element;
-                      if (!target.closest("a, button, input, label, select"))
+                      // A row's menu stands outside it and still sends its presses here.
+                      if (
+                        event.currentTarget.contains(target) &&
+                        !target.closest("a, button, input, label, select")
+                      )
                         onOpen(row.id);
                     }
                   : undefined
