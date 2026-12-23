@@ -1,8 +1,10 @@
 import { Ellipsis, X } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -329,6 +331,9 @@ export function Touches({
   );
 }
 
+/** The address holds what is drawn inside, so Back needs nothing from it. */
+export const Addressed = createContext(false);
+
 export type TaskProps = {
   title: string;
   onClose: () => void;
@@ -382,7 +387,8 @@ function TaskFrame({
     return false;
   };
   // While busy it stays, and Back keeps its place.
-  useBackCloses(inPane, () => (busy ? false : leave()));
+  const addressed = useContext(Addressed);
+  useBackCloses(inPane && !addressed, () => (busy ? false : leave()));
 
   const latest = useRef({ busy, leave });
   useLayoutEffect(() => {
@@ -501,6 +507,7 @@ function TaskFrame({
           fact={fact}
           footer={footer}
           busy={busy}
+          addressed={addressed}
           className={`shell-side--sheet ${className ?? ""}`}
           onClose={leave}
         >

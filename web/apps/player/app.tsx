@@ -69,6 +69,7 @@ import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
 import { figureOf, inGoal, lineOf } from "./season-log";
 import { opponentTeam, relativeDay } from "./shared";
+import { strideSides } from "./sides";
 
 const TripPage = lazy(() => import("../device/trip"));
 
@@ -182,7 +183,7 @@ export function StrideFrame() {
       : me?.personId && me.prefs
         ? {
             subject: me.personId,
-            ...(page === playerPaths.settings && {
+            ...(current.side?.split("/")[0] === "settings" && {
               offer: false,
               steps: [
                 "player-messages",
@@ -373,6 +374,7 @@ export function StrideFrame() {
           ? (selected?.id ?? preferred?.id)
           : themeTeamId
       }
+      sides={strideSides(teamOn)}
       account={
         <PlayerAccount
           me={known}

@@ -2,20 +2,28 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Link,
   useNavigate,
-  useRouter,
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Car, Coins, Flag, KeyRound } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { BLOCKED_PEOPLE } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
+import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
+import { SideLink, type SideProps, useSide } from "../../shell/area";
 import { Task } from "../../shell/side";
 import { Button, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -25,10 +33,10 @@ import device from "../device/device.css?url";
 import { ExtraUsage } from "../extra-usage";
 import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
-import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
 import { clubSearch } from "./shared";
+import { fromSettings } from "./sides";
 
 const MySignInMethods = lazy(() =>
   import("../home/sign-in").then((module) => ({
@@ -47,13 +55,6 @@ type Inner = keyof typeof TITLES;
 function More({ me }: { me?: Read<PlayerMe> }) {
   const { guild } = useWorkspace();
   const phone = usePhone();
-  const to = (tab: Inner) => (
-    <Link
-      to={playerPaths.settings}
-      search={clubSearch(guild, { tab })}
-      replace
-    />
-  );
   return (
     <RowList label="More" cells={{ lead: true, last: true }}>
       {phone && me && (
@@ -72,7 +73,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
         <ListRow
           name={TITLES["extra-usage"]}
           lead={<Coins size={21} aria-hidden />}
-          open={to("extra-usage")}
+          open={<SideLink side="credits" replace />}
         />
       )}
       {me && (
@@ -96,7 +97,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
           open={
             // An installed app links a sign-in only from this address.
             appWindow() ? (
-              to("account")
+              <SideLink side="account" replace />
             ) : (
               // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
               <a
@@ -111,10 +112,9 @@ function More({ me }: { me?: Read<PlayerMe> }) {
   );
 }
 
-function Credits({ me }: { me: Read<PlayerMe> }) {
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const team = me.teams.find((club) => club.id === search.team) ?? me.teams[0];
+function Credits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
+  const side = useSide();
+  const team = me.teams.find((club) => club.id === rest) ?? me.teams[0];
   if (!me.personId || !team) return null;
   return (
     <ExtraUsage
@@ -123,24 +123,34 @@ function Credits({ me }: { me: Read<PlayerMe> }) {
       guild={me.guildId}
       team={team.id}
       teams={me.teams}
-      select={(id) =>
-        void navigate({
-          to: ".",
-          search: { ...search, tab: "extra-usage", team: id },
-          replace: true,
-          resetScroll: false,
-        })
-      }
+      select={(id) => side.replace(`credits/${id}`)}
     />
   );
 }
 
-/** Settings stand over Next, as every task does. */
+/** The old address: the same settings, beside the first page. */
 export function SettingsPage() {
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const linking = useRouterState({ select: (s) => s.location.state.linking });
+  // Read once: on the way there the address already changes.
+  const [there] = useState(() => fromSettings(search as Search, linking));
+  useLayoutEffect(() => {
+    void navigate({
+      to: playerPaths.home,
+      search: there,
+      state: true,
+      replace: true,
+    });
+  }, [navigate, there]);
+  return null;
+}
+
+/** Settings open beside the page the person is on. */
+export function SettingsSide({ name, rest, onClose }: SideProps) {
   const scope = useWorkspace();
   const { guild } = scope;
   const navigate = useNavigate();
-  const router = useRouter();
   const search = useSearch({ strict: false });
   const phone = usePhone();
   const teamOn = moduleOn(scope, "team");
@@ -156,12 +166,12 @@ export function SettingsPage() {
   // Linking a sign-in in an installed app takes the view out of the address.
   const linking = useRouterState({ select: (s) => s.location.state.linking });
   const inner: Inner | undefined =
-    search.preference || search.tab === "trips"
-      ? "trips"
-      : search.tab === "extra-usage" || search.tab === "account"
-        ? search.tab
-        : linking
-          ? "account"
+    name === "credits"
+      ? "extra-usage"
+      : name === "account" || linking
+        ? "account"
+        : rest.split("/")[0] === "trips"
+          ? "trips"
           : undefined;
   let body: ReactNode;
   if (inner === "trips" && phone)
@@ -183,7 +193,8 @@ export function SettingsPage() {
         )}
       </div>
     );
-  else if (inner === "extra-usage" && me) body = <Credits me={me} />;
+  else if (inner === "extra-usage" && me)
+    body = <Credits me={me} rest={rest} />;
   const shown = body ? inner : undefined;
   if (!body)
     body = !teamOn ? (
@@ -223,49 +234,39 @@ export function SettingsPage() {
       </>
     );
   return (
-    <>
-      <HomePage />
-      <Task
-        title={shown ? TITLES[shown] : "Settings"}
-        paint="steel"
-        className="stride-settings__sheet"
-        unsaved={unsaved && !shown}
-        // Back, Escape and Close lead where the person came from.
-        onClose={() =>
-          router.history.canGoBack()
-            ? router.history.back()
-            : void navigate({
-                to: playerPaths.home,
-                search: clubSearch(guild),
+    <Task
+      title={shown ? TITLES[shown] : "Settings"}
+      paint="steel"
+      className="stride-settings__sheet"
+      unsaved={unsaved && !shown}
+      onClose={onClose}
+    >
+      <link rel="stylesheet" href={styles} precedence="player" />
+      <div className="stride-settings" data-volume="calm">
+        {shown && (
+          <Button
+            className="stride-settings__back"
+            onClick={() =>
+              void navigate({
+                to: ".",
+                search: {
+                  ...search,
+                  side: "settings",
+                  preference: undefined,
+                  trip: undefined,
+                },
+                state: true,
                 replace: true,
+                resetScroll: false,
               })
-        }
-      >
-        <link rel="stylesheet" href={styles} precedence="player" />
-        <div className="stride-settings" data-volume="calm">
-          {shown && (
-            <Button
-              className="stride-settings__back"
-              onClick={() =>
-                void navigate({
-                  to: ".",
-                  search: {
-                    ...search,
-                    tab: undefined,
-                    preference: undefined,
-                    trip: undefined,
-                  },
-                  replace: true,
-                })
-              }
-            >
-              <ArrowLeft aria-hidden />
-              Settings
-            </Button>
-          )}
-          {body}
-        </div>
-      </Task>
-    </>
+            }
+          >
+            <ArrowLeft aria-hidden />
+            Settings
+          </Button>
+        )}
+        {body}
+      </div>
+    </Task>
   );
 }

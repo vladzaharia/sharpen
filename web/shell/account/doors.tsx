@@ -7,6 +7,7 @@ import { accountHref, appWindow } from "../../hosts";
 import { useOwnProfilePath } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useSignOut } from "../../workspace";
+import { SideLink } from "../area";
 import { useRoom } from "./context";
 import { needsSignal, usePhoneRows } from "./phone";
 import { deviceName } from "./words";
@@ -67,14 +68,9 @@ export function AccountPageDoor({
   if (embedded) return null;
   if (stride && appWindow())
     return (
-      <Link
-        className={door}
-        to={playerPaths.settings}
-        search={scopedSearch(search, guild, { tab: "account" })}
-        replace
-      >
+      <SideLink className={door} side="account" replace>
         {face}
-      </Link>
+      </SideLink>
     );
   if (rally && appWindow())
     return rally.team ? (
