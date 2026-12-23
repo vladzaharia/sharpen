@@ -11,8 +11,8 @@ const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const first = Date.parse("2027-06-01T19:00:00Z");
 const middle = Date.parse("2027-06-15T19:00:00Z");
 
-const browser = await chromium.launch();
-const safari = await webkit.launch();
+// One browser at a time, Safari's engine first.
+let browser;
 const parts = tally();
 
 /** Notes every move a theme plays as it begins, and how fast it runs once
@@ -39,11 +39,8 @@ function watch() {
 }
 
 /** Stride's Next on a day, in a browser that has said nothing about a holiday. */
-async function open(
-  time,
-  { told = false, width = 390, engine = browser, ...settings } = {},
-) {
-  const context = await engine.newContext({
+async function open(time, { told = false, width = 390, ...settings } = {}) {
+  const context = await browser.newContext({
     viewport: { width, height: 844 },
     timezoneId: "America/Los_Angeles",
     ...settings,
@@ -129,113 +126,162 @@ const dress = (page) =>
     return { worn, day: thDay };
   });
 
-try {
-  await parts.run("a holiday turned off stays off", async () => {
+/** Moves the clock and brings the app back to the front. */
+async function comeBack(context, page, time) {
+  await context.clock.setSystemTime(time);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+}
+
+async function checks(name) {
+  await parts.run(`${name}: a holiday turned off stays off`, async () => {
     const { context, page } = await open(first, { told: true });
     assert.deepEqual(await dress(page), { worn: undefined, day: undefined });
     assert.equal(await page.getByText("Pride, all June").count(), 0);
     await context.close();
   });
 
-  await parts.run("a holiday comes on, says so once and goes", async () => {
-    const { context, page, errors } = await open(first);
-    assert.deepEqual(await dress(page), { worn: "pride", day: "first" });
-    await page.getByText("Pride, all June").waitFor();
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("main").getByRole("heading").first().waitFor();
-    assert.deepEqual(await dress(page), { worn: "pride", day: "first" });
-    assert.equal(await page.getByText("Pride, all June").count(), 0);
-    await context.clearCookies({ name: "sharpen_holiday" });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Undo" }).click();
-    await page.waitForFunction(() => !document.documentElement.dataset.worn);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("main").getByRole("heading").first().waitFor();
-    assert.deepEqual(await dress(page), { worn: undefined, day: undefined });
-    assert.deepEqual(errors, []);
-    await context.close();
-  });
+  await parts.run(
+    `${name}: a holiday comes on, says so once and goes`,
+    async () => {
+      const { context, page, errors } = await open(first);
+      assert.deepEqual(await dress(page), { worn: "pride", day: "first" });
+      await page.getByText("Pride, all June").waitFor();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("main").getByRole("heading").first().waitFor();
+      assert.deepEqual(await dress(page), { worn: "pride", day: "first" });
+      assert.equal(await page.getByText("Pride, all June").count(), 0);
+      await context.clearCookies({ name: "sharpen_holiday" });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "Undo" }).click();
+      await page.waitForFunction(() => !document.documentElement.dataset.worn);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("main").getByRole("heading").first().waitFor();
+      assert.deepEqual(await dress(page), { worn: undefined, day: undefined });
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
 
-  await parts.run("only its edges are days of their own", async () => {
+  await parts.run(`${name}: only its edges are days of their own`, async () => {
     const { context, page } = await open(middle);
     assert.deepEqual(await dress(page), { worn: "pride", day: undefined });
     await context.close();
   });
 
-  for (const [name, engine] of [
-    ["Chromium", browser],
-    ["WebKit", safari],
-  ]) {
-    await parts.run(
-      `${name}: the number is filled, also mid-roll`,
-      async () => {
-        const { context, page } = await open(middle, { engine });
-        const still = await inked(page);
-        // A roll held in its middle, with the letters `Roll` writes.
-        await page
-          .locator(".ui-poster__line")
-          .first()
-          .evaluate((line) => {
-            const place = (name, inside) => {
-              const node = document.createElement("span");
-              node.className = name;
-              inside.append(node);
-              return node;
-            };
-            line.textContent = "";
-            const roll = place("ui-roll", line);
-            roll.dataset.rolling = "";
-            const cells = place("ui-roll__cells", roll);
-            for (const digit of ["8", ":", "8", "8"]) {
-              const cell = place("ui-roll__cell", cells);
-              place("ui-roll__digit", cell).textContent = digit;
-            }
-          });
-        const rolling = await inked(page);
-        assert.ok(still > 0.2, `at rest: ${still}`);
-        assert.ok(rolling > 0.2, `in a roll: ${rolling}`);
-        await context.close();
-      },
+  await parts.run(`${name}: an app that comes back says so`, async () => {
+    const { context, page, errors } = await open(first - 13 * 3600_000);
+    assert.equal((await dress(page)).worn, undefined);
+    await comeBack(context, page, first);
+    await page.getByText("Pride, all June").waitFor();
+    assert.deepEqual(await dress(page), { worn: "pride", day: "first" });
+    await comeBack(context, page, Date.parse("2027-06-29T19:00:00Z"));
+    await comeBack(context, page, Date.parse("2027-06-30T19:00:00Z"));
+    await page.waitForFunction(
+      () => document.documentElement.dataset.thDay === "last",
     );
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
 
-    await parts.run(`${name}: a press hurries a move out`, async () => {
-      const { context, page, errors } = await open(middle, { engine });
-      await sayIn(page);
-      const { rates } = await played(page);
-      assert.ok(
-        rates.every((rate) => rate === 4),
-        `${rates}`,
-      );
-      assert.deepEqual(errors, []);
-      await context.close();
-    });
-
-    await parts.run(`${name}: a chosen theme answers once`, async () => {
-      const { context, page } = await open(middle, { told: true, engine });
-      await choose(page, "Pride");
-      await played(page);
+  await parts.run(`${name}: the sign-in page wears what is tried`, async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(new URL("/signin", origin).href);
+    const before = await dress(page);
+    const sheet = page.locator("link[data-theme-sheet]");
+    const tried = async () => {
+      await page.getByRole("button", { name: "Theme picker" }).click();
+      await page.locator("#theme-picker label", { hasText: "Pride" }).click();
       assert.equal((await dress(page)).worn, "pride");
-      await context.close();
-    });
+      assert.equal(await sheet.count(), 1);
+    };
+    await tried();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.documentElement.dataset.worn);
+    assert.deepEqual(await dress(page), before);
+    assert.equal(await sheet.count(), 0);
+    await tried();
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByText("Theme saved").waitFor();
+    assert.equal((await dress(page)).worn, "pride");
+    assert.equal(await sheet.count(), 1);
+    await context.close();
+  });
+  await parts.run(`${name}: the number is filled, also mid-roll`, async () => {
+    const { context, page } = await open(middle);
+    const still = await inked(page);
+    // A roll held in its middle, with the letters `Roll` writes.
+    await page
+      .locator(".ui-poster__line")
+      .first()
+      .evaluate((line) => {
+        const place = (name, inside) => {
+          const node = document.createElement("span");
+          node.className = name;
+          inside.append(node);
+          return node;
+        };
+        line.textContent = "";
+        const roll = place("ui-roll", line);
+        roll.dataset.rolling = "";
+        const cells = place("ui-roll__cells", roll);
+        for (const digit of ["8", ":", "8", "8"]) {
+          const cell = place("ui-roll__cell", cells);
+          place("ui-roll__digit", cell).textContent = digit;
+        }
+      });
+    const rolling = await inked(page);
+    assert.ok(still > 0.2, `at rest: ${still}`);
+    assert.ok(rolling > 0.2, `in a roll: ${rolling}`);
+    await context.close();
+  });
 
-    await parts.run(`${name}: without motion it only poses`, async () => {
-      const settings = { engine, reducedMotion: "reduce" };
-      const chosen = await open(middle, { ...settings, told: true });
-      await choose(chosen.page, "Pride");
-      const { states } = await played(chosen.page);
-      assert.ok(
-        states.every((state) => state === "paused"),
-        `${states}`,
-      );
-      await chosen.context.close();
-      const { context, page } = await open(middle, settings);
-      await sayIn(page);
-      assert.deepEqual(await page.evaluate(() => window.moved), []);
-      await context.close();
-    });
+  await parts.run(`${name}: a press hurries a move out`, async () => {
+    const { context, page, errors } = await open(middle);
+    await sayIn(page);
+    const { rates } = await played(page);
+    assert.ok(
+      rates.every((rate) => rate === 4),
+      `${rates}`,
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  await parts.run(`${name}: a chosen theme answers once`, async () => {
+    const { context, page } = await open(middle, { told: true });
+    await choose(page, "Pride");
+    await played(page);
+    assert.equal((await dress(page)).worn, "pride");
+    await context.close();
+  });
+
+  await parts.run(`${name}: without motion it only poses`, async () => {
+    const settings = { reducedMotion: "reduce" };
+    const chosen = await open(middle, { ...settings, told: true });
+    await choose(chosen.page, "Pride");
+    const { states } = await played(chosen.page);
+    assert.ok(
+      states.every((state) => state === "paused"),
+      `${states}`,
+    );
+    await chosen.context.close();
+    const { context, page } = await open(middle, settings);
+    await sayIn(page);
+    assert.deepEqual(await page.evaluate(() => window.moved), []);
+    await context.close();
+  });
+}
+
+for (const [name, engine] of [
+  ["WebKit", webkit],
+  ["Chromium", chromium],
+]) {
+  browser = await engine.launch();
+  try {
+    await checks(name);
+  } finally {
+    await browser.close();
   }
-} finally {
-  await browser.close();
-  await safari.close();
 }
 parts.end();

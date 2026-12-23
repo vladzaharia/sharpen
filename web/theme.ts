@@ -97,19 +97,24 @@ function saveMark(mark: string) {
 // signal, and moves only when the app comes back on another day.
 let day: ReturnType<typeof today> | undefined;
 let lastSeen: typeof day;
+/** Room for a slow load and a clock that is a little off. */
+const JUST_DRAWN = 10 * 60_000;
 const deviceDay = () =>
   today(Intl.DateTimeFormat().resolvedOptions().timeZone, Date.now());
 const visitDay = () => {
   if (day) return day;
   lastSeen = deviceDay();
   const drawn = document.documentElement.dataset;
-  day = drawnDay({
-    device: lastSeen,
-    choice: currentTheme(),
-    mark: currentMark(),
-    theme: drawn.theme,
-    day: drawn.thDay,
-  });
+  day =
+    Math.abs(Date.now() - Number(drawn.drawn)) < JUST_DRAWN
+      ? drawnDay({
+          device: lastSeen,
+          choice: currentTheme(),
+          mark: currentMark(),
+          theme: drawn.theme,
+          day: drawn.thDay,
+        })
+      : lastSeen;
   return day;
 };
 /** Whether coming back found another holiday. */
