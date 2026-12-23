@@ -566,10 +566,23 @@ export function useDesk({
     land(key);
   }, [points, shirt]);
   const failed = useEffectEvent(unavailable);
+  // Film lost to the signal leaves the page standing, and returns with it.
+  const [lost, setLost] = useState(false);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (!lost) return;
+    const back = () => {
+      setLost(false);
+      setAgain((times) => times + 1);
+    };
+    addEventListener("online", back, { once: true });
+    return () => removeEventListener("online", back);
+  }, [lost]);
   // A new replay starts at its requested time. A saved frame from a drill
   // or a teaching stop must still be there when the skater comes back.
   const autoplay =
     !netId && !bookmark?.paused && (fromStart || bookmark?.step === undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `again` makes a new deck
   useLayoutEffect(() => {
     const d = new Deck({
       index,
@@ -600,7 +613,9 @@ export function useDesk({
             : next,
         ),
       error: (reason) => {
-        if (reason !== "blocked") failed();
+        if (reason === "blocked") return;
+        if (navigator.onLine) failed();
+        else setLost(true);
       },
     });
     deck.current = d;
@@ -621,7 +636,19 @@ export function useDesk({
       d.dispose();
       deck.current = null;
     };
-  }, [load, id, index, at, clip, resume, flat, autoplay, fromStart, passed]);
+  }, [
+    load,
+    id,
+    index,
+    at,
+    clip,
+    resume,
+    flat,
+    autoplay,
+    fromStart,
+    passed,
+    again,
+  ]);
   useLayoutEffect(() => {
     if (active && !moment) {
       deck.current?.pause();
@@ -992,6 +1019,7 @@ export function useDesk({
     image.current?.reset();
   }
   return {
+    lost,
     showJersey,
     id,
     index,

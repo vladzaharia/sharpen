@@ -2,6 +2,7 @@ import { LocateFixed, Search, X } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { InFlight } from "../../../../packages/ui/src";
 import { printLabel } from "../../../../src/team/coaching/replay-print";
+import { useSignal } from "../../../offline/signal";
 import { ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
 
@@ -20,6 +21,9 @@ export function Stage({
   const { state, net, image, index, view, fixed, own, following, searching } =
     desk;
   const [awake, wake] = useState(false);
+  const online = useSignal().on;
+  const off =
+    desk.lost || (!online && (state.loading || Boolean(net?.unavailable)));
   const picked = useRef(false);
   useEffect(() => {
     if (!awake || !state.playing) return;
@@ -96,7 +100,12 @@ export function Stage({
         />
       </div>
       {net?.movie}
-      {net?.unavailable && (
+      {off && (
+        <div className="hone-glass__wait">
+          <p role="status">Film needs a signal</p>
+        </div>
+      )}
+      {!off && net?.unavailable && (
         <div className="hone-glass__wait" role="alert">
           <p>Goalie clip unavailable</p>
           <button type="button" className="button" onClick={net.retry}>
@@ -104,7 +113,8 @@ export function Stage({
           </button>
         </div>
       )}
-      {state.loading &&
+      {!off &&
+        state.loading &&
         !net?.unavailable &&
         (!net?.netOnly || state.playing) && (
           <div className="hone-glass__wait">

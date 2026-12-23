@@ -20,6 +20,7 @@ import {
 } from "../../../../src/team/coaching/replay-puck";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Film } from "../../../../src/team/film-types";
+import { useSignal } from "../../../offline/signal";
 import type { ReplayReturn } from "../data";
 import { ReadContext } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
@@ -78,6 +79,7 @@ export function Viewer(props: ViewProps) {
   const [missing, legacy] = useState<string>();
   const history = !!session;
   const resumeHighlight = isHighlightId(props.bookmark?.read);
+  const online = useSignal().on;
   useEffect(() => {
     if (error) return;
     const controller = new AbortController();
@@ -166,7 +168,9 @@ export function Viewer(props: ViewProps) {
   if (error)
     return (
       <NoFilm view="failed" heading={heading}>
-        <p role="alert">Replay unavailable</p>
+        <p role="alert">
+          {online ? "Replay unavailable" : "Film needs a signal"}
+        </p>
         <button
           type="button"
           className="button"
