@@ -279,6 +279,11 @@
   .rally-day__word[data-busy] {
     opacity: 0.6;
   }
+  /* A task lies over the page here, which keeps its width: the word takes what is left. */
+  .rally-day:is(.shell-shell[data-wing="over"] *)
+    :is(.rally-day__word, .rally-day__word + .facts-row) {
+    max-inline-size: calc(100cqi - var(--wing) - var(--lean) - 2 * var(--pad));
+  }
   .rally-day .rally-day__word + .facts-row {
     margin-block-start: 16px;
   }
