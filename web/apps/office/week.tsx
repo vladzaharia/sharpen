@@ -308,7 +308,9 @@ export function OfficeWeek() {
     failedPanels: due.failedPanels,
     held: due.held,
     changes: league.data?.held,
-    review: review.data?.players.map((row) => row.name),
+    review: review.data?.players.map((row) =>
+      [row.name, row.number].filter(Boolean).join(" "),
+    ),
     requests: due.requests,
     asked: work.data?.requests,
     lowRings: due.lowRings ?? 0,

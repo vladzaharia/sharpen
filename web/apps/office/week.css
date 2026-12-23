@@ -92,6 +92,11 @@
     inline-size: 24px;
     block-size: 24px;
   }
+  .office-week__lanes-rows [data-short] {
+    color: var(--danger);
+    font-weight: 700;
+  }
+
   .office-week__row-time {
     display: inline-block;
     color: var(--snow);

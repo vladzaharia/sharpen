@@ -158,9 +158,17 @@ export function Lanes({
                   </span>
                 }
                 name={item.name}
-                meta={[item.name === lane.name ? "" : lane.name, item.under]
-                  .filter(Boolean)
-                  .join(", ")}
+                meta={
+                  item.name === lane.name && !item.under ? undefined : (
+                    <>
+                      {item.name !== lane.name &&
+                        `${lane.name}${item.under ? ", " : ""}`}
+                      <span data-short={item.short || undefined}>
+                        {item.under}
+                      </span>
+                    </>
+                  )
+                }
                 fact={
                   <b className="office-week__row-time">
                     <Time item={item} zone={zone} />
