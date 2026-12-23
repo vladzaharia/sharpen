@@ -8,6 +8,7 @@ import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
 import { game, people, slots } from "./gameday-fixture.mjs";
 import { drawn } from "./hone-drawn-fixture.mjs";
+import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { filmPractice, focusChange } from "./hone-learning-fixture.mjs";
 import {
   gameId,
@@ -1305,6 +1306,8 @@ export async function mockHone(
           traffic.clips.push(id);
           return route.fulfill({ path: rink, contentType: "video/webm" });
         }
+        if (pathname === `${base}/ice`)
+          return route.fulfill({ json: iceCatalog().catalog });
         assert.equal(pathname, base);
         traffic.reads++;
         if (traffic.usual) data.practice.usual = traffic.usual;
