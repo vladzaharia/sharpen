@@ -110,7 +110,9 @@
       align-items: center;
       column-gap: 12px;
     }
-    :root[data-native="iOS"] :is(.modal, .sheet) > .layer-body:has(.pgame-note) {
+    :root[data-native="iOS"]
+      :is(.modal, .sheet)
+      > .layer-body:has(.pgame-note) {
       padding-block-start: 4px;
       & .pgame-note {
         gap: 4px;
@@ -253,5 +255,63 @@
   :root[data-sharpen-rail] :is(.modal, .sheet) {
     --layer-start: var(--layer-pad);
     --layer-end: var(--layer-pad);
+  }
+}
+
+/* A wide tablet writes in the side pane, whose frame keeps a floor taller
+     than the room above a docked keyboard. While it is that short the pane
+     stands over the frame, from the top edge to the keyboard. It is only
+     restyled: moving the field would take its focus and drop the keyboard. */
+@media (width >= 68.75em) and (height < 40rem) {
+  :root[data-native="iOS"][data-sharpen-keyboard-frame]
+    .shell-shell:has(.shell-side--task textarea) {
+    min-block-size: 0;
+    /* The receipt's column: nothing under it is left to press. */
+    & > .shell-shell__places {
+      visibility: hidden;
+    }
+    & > .shell-shell__side {
+      z-index: 6;
+      overflow: visible;
+      clip-path: none;
+    }
+    & .shell-side--task {
+      --lean: 0px;
+      --tan: 0;
+      --cut: 0deg;
+      position: fixed;
+      inset: env(safe-area-inset-top) 0 0 auto;
+      inline-size: var(--wing);
+      & > .layer-heading {
+        min-block-size: 0;
+        padding-block: 2px;
+      }
+      & > .layer-body {
+        min-block-size: 0;
+        overflow-y: auto;
+        gap: 4px;
+        padding-block: 4px;
+        scroll-padding-block: 4px;
+      }
+      & > .layer-footer {
+        padding-block: 4px max(4px, env(safe-area-inset-bottom));
+      }
+      & .pgame-note {
+        gap: 4px;
+      }
+      /* The shortest: Timing beside its label, and two lines of draft. */
+      @media (height < 22rem) {
+        & .pgame-note > .field:has([role="combobox"]) {
+          grid-template-columns: auto minmax(0, 1fr);
+          align-items: center;
+          column-gap: 12px;
+        }
+        & textarea {
+          min-block-size: 0;
+          max-block-size: calc(2lh + 12px);
+          padding-block: 6px;
+        }
+      }
+    }
   }
 }
