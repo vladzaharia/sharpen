@@ -841,7 +841,7 @@ export function joiningSeason(ctx: PlayerCtx, teamIds: string[]) {
     }>(
       `SELECT ls.provider, ls.name, ls.season_ref, ls.source_name, ls.first_game_at, ls.last_game_at
        FROM team_league_links l JOIN league_seasons ls ON ls.provider = l.provider AND ls.league_ref = l.league_ref AND ls.season_ref = l.season_ref
-       WHERE l.team_id IN (${teamIds.map(() => "?").join(",")})
+       WHERE l.team_id IN (${teamIds.map(() => "?").join(",")}) AND ls.removed_at IS NULL AND ls.state != 'archived'
        ORDER BY COALESCE(ls.first_game_at, ls.started_at, ls.discovered_at) DESC, ls.season_ref DESC LIMIT 1`,
       ...teamIds,
     )

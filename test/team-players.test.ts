@@ -2,6 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
+import { joiningSeason, type PlayerCtx } from "../src/player/games";
 import type { Actor } from "../src/settings";
 import { detectAlerts, dispatchAlerts, resolveAlert } from "../src/team/alerts";
 import { disciplineView } from "../src/team/discipline";
@@ -180,6 +181,31 @@ function inServer<T>(run: (sql: Sql) => T): Promise<T> {
     },
   );
 }
+
+describe("the season a newcomer joins", () => {
+  const joining = (sql: Sql) =>
+    joiningSeason({ sql, now: 1_800_000_000 } as PlayerCtx, ["blue"]);
+  const winter = (sql: Sql) =>
+    sql.exec("UPDATE league_seasons SET name = 'Winter'");
+
+  it("is the linked league season", () =>
+    inServer((sql) => {
+      winter(sql);
+      expect(joining(sql)).toBe("Winter");
+    }));
+  it("is none once the league has removed it", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec("UPDATE league_seasons SET removed_at = 1");
+      expect(joining(sql)).toBeUndefined();
+    }));
+  it("is none once it is archived", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec("UPDATE league_seasons SET state = 'archived'");
+      expect(joining(sql)).toBeUndefined();
+    }));
+});
 
 describe("the strong-match rule", () => {
   it("needs the name and one of number or role, or last season alone", () => {
