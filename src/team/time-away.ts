@@ -4,7 +4,7 @@
  * the person answered themselves keeps their answer. An answer time away gave carries `away_id`,
  * which any answer after it clears.
  */
-import type { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@js-temporal/polyfill";
 import { InputError } from "../errors";
 import { afterAnswer } from "./answer-effects";
 import { type Answerer, answer, answerOf } from "./availability";
@@ -64,14 +64,29 @@ export function timeAwaySchema(sql: Sql) {
   `);
 }
 
-const clearOver = (sql: Sql, now: number) =>
+/** The most trips one person keeps. */
+const MOST_TRIPS = 20;
+const DAY = 86_400;
+
+/** Drops the trips that are over; run by the alarm and before a save. */
+export const forgetOldTrips = (sql: Sql, now: number) =>
   sql.exec("DELETE FROM time_away WHERE ends_at <= ?", now);
+
+/** When the alarm next drops a trip: the day boundary after the first one ends, epoch seconds. */
+export function oldTripsWake(sql: Sql) {
+  const { next } = sql
+    .exec<{ next: number | null }>(
+      "SELECT MIN(ends_at) AS next FROM time_away",
+    )
+    .one();
+  return next === null ? null : Math.ceil(next / DAY) * DAY;
+}
 
 /** The person's trips still on or to come, soonest first. */
 export const tripsOf = (sql: Sql, personId: string, now: number) =>
   sql
     .exec<{ id: string; first_day: string; last_day: string }>(
-      "SELECT id, first_day, last_day FROM time_away WHERE person_id = ? AND ends_at > ? ORDER BY starts_at LIMIT 3",
+      "SELECT id, first_day, last_day FROM time_away WHERE person_id = ? AND ends_at > ? ORDER BY starts_at",
       personId,
       now,
     )
@@ -105,7 +120,7 @@ export function saveTimeAway(
     games: readonly { id: string; starts_at: number }[];
   },
 ) {
-  clearOver(sql, now);
+  forgetOldTrips(sql, now);
   const midnight = (day: Temporal.PlainDate) =>
     day.toZonedDateTime(away.zone).epochMilliseconds / 1000;
   const from = midnight(away.first);
@@ -121,6 +136,17 @@ export function saveTimeAway(
       until,
     )
     .toArray()[0];
+  const yearOn = Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(away.zone)
+    .toPlainDate()
+    .add({ years: 1 });
+  if (Temporal.PlainDate.compare(away.last, yearOn) > 0)
+    throw new InputError("Time away is a year ahead at most", "to");
+  if (!kept && tripsOf(sql, who.personId, now).length >= MOST_TRIPS)
+    throw new InputError(
+      `${MOST_TRIPS} trips is the most. Remove one first`,
+      "from",
+    );
   const id = kept?.id ?? crypto.randomUUID();
   if (!kept)
     sql.exec(

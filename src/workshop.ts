@@ -664,6 +664,7 @@ import {
 } from "./team/settings";
 import { forget as forgetLineupRows } from "./team/smartmatch/store";
 import { runTeamSweeps, teamWake } from "./team/sweeps";
+import { forgetOldTrips, oldTripsWake } from "./team/time-away";
 import { rebalanceTeam } from "./team/waitlist";
 import {
   acceptSuggestions,
@@ -10482,6 +10483,8 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM held_forms WHERE until<=?",
       Date.now(),
     );
+    if (!teamBroken({ storage: this.ctx.storage }))
+      forgetOldTrips(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -11845,6 +11848,11 @@ export class Workshop extends DurableObject<Env> {
       .one();
     return next === null ? [] : [Math.max(now + 100, next)];
   }
+  private oldTripsDue(now: number): number[] {
+    if (teamBroken({ storage: this.ctx.storage })) return [];
+    const next = oldTripsWake(this.ctx.storage.sql);
+    return next === null ? [] : [Math.max(now + 100, next * 1000)];
+  }
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -11855,7 +11863,11 @@ export class Workshop extends DurableObject<Env> {
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
-      wake.push(...this.absenceWake(Date.now()), ...this.heldWake(Date.now()));
+      wake.push(
+        ...this.absenceWake(Date.now()),
+        ...this.heldWake(Date.now()),
+        ...this.oldTripsDue(Date.now()),
+      );
       if (wake.length)
         return this.ctx.storage.setAlarm(
           Math.max(Date.now() + 100, Math.min(...wake)),
@@ -11863,7 +11875,11 @@ export class Workshop extends DurableObject<Env> {
       return this.ctx.storage.deleteAlarm();
     }
     const now = Date.now();
-    const times = [...this.absenceWake(now), ...this.heldWake(now)];
+    const times = [
+      ...this.absenceWake(now),
+      ...this.heldWake(now),
+      ...this.oldTripsDue(now),
+    ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {
       const study = studyAlarm(this.ctx.storage.sql);

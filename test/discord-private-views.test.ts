@@ -1,4 +1,8 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
 import {
   afterAll,
@@ -674,6 +678,69 @@ describe("time away", () => {
       expect(await gave()).toContain("Give up your spot?");
       expect((await statuses()).map((one) => one.status)).toEqual(["in"]);
     }
+  });
+
+  it("keeps Time away and the trips with no games ahead", async () => {
+    await away(date(1), date(3));
+    const shown = await press("calendar");
+    expect(shown).toContain("No games yet");
+    expect(shown).toContain("tm:me:-:away");
+    expect(shown).toContain(`tm:me:${(await ids())[0]}:away-undo`);
+  });
+
+  it("shows every trip, a page at a time, to be taken back", async () => {
+    await game(1);
+    for (const day of [2, 4, 6, 8]) await away(date(day), date(day));
+    const all = await ids();
+    const first = await press("calendar");
+    expect(first).toContain("tm:me:1:trips");
+    expect(first).not.toContain(`${all[3]}:away-undo`);
+    const second = await press("trips", "1");
+    expect(second).toContain(`tm:me:${all[3]}:away-undo`);
+    expect(second).toContain("tm:me:0:trips");
+    await press("away-undo", all[3]);
+    expect(await ids()).toEqual(all.slice(0, 3));
+  });
+
+  it("keeps at most 20 trips", async () => {
+    for (let day = 1; day <= 20; day++) await away(date(day), date(day));
+    expect(JSON.stringify(await away(date(25), date(25)))).toContain(
+      "20 trips is the most. Remove one first",
+    );
+    expect(JSON.stringify(await away(date(20), date(20)))).not.toContain(
+      "is the most",
+    );
+    expect(await ids()).toHaveLength(20);
+  });
+
+  it("takes no trip more than a year ahead", async () => {
+    expect(JSON.stringify(await away(date(400), date(401)))).toContain(
+      "Time away is a year ahead at most",
+    );
+    expect(await ids()).toEqual([]);
+  });
+
+  it("wakes for a trip that ends and drops it", async () => {
+    await away(date(1), date(1));
+    const [ends, wake] = await runInDurableObject(
+      workshop(),
+      async (_, state) => [
+        state.storage.sql
+          .exec<{ ends_at: number }>("SELECT ends_at FROM time_away")
+          .one().ends_at,
+        await state.storage.getAlarm(),
+      ],
+    );
+    expect(wake).not.toBeNull();
+    expect(Number(wake)).toBeLessThanOrEqual(
+      Math.ceil(Number(ends) / DAY) * DAY * 1000,
+    );
+    await inServer((sql) => sql.exec("UPDATE time_away SET ends_at = 1"));
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    await runDurableObjectAlarm(workshop());
+    expect(await ids()).toEqual([]);
   });
 
   it("says which nights stay as answered", async () => {
