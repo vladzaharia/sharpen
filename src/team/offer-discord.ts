@@ -5,6 +5,7 @@ import { DiscordError, discordRequest } from "../discord";
 import { line } from "../discord/parts";
 import { COMPONENTS_V2 } from "../discord-layout";
 import { privateMessage } from "../discord-ui";
+import type { SessionConfig } from "../model";
 import type { Message } from "../protocol";
 import {
   cancelledTail,
@@ -15,6 +16,7 @@ import {
 import type { TeamContext } from "./discord";
 import {
   declineOffer,
+  lastSlotEnd,
   offerFor,
   offerShownInDm,
   offerZone,
@@ -24,6 +26,7 @@ import {
   recordOfferToken,
   type ShownOffer,
   sessionConfig,
+  targetSession,
 } from "./offer-store";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -396,6 +399,74 @@ export function withOffer(
     );
   const offer = sessionId ? offerFor(sql, guildId, sessionId, actor.id) : null;
   return appendOffer(message, offer);
+}
+
+type Night = { id: string; starts_at: number; time_zone: string };
+/** What a game's sharpening still has to say to him: his slot, the open offer, or its cancellation. */
+function standingParts(
+  context: TeamContext,
+  game: Night,
+  now: number,
+): Component[] | undefined {
+  const { core, actor, dm } = context;
+  const sql = core.storage.sql;
+  const booked = sql
+    .exec<{
+      slot: number;
+      hollow_id: string;
+      hollow_change: number;
+      config: string;
+    }>(
+      "SELECT r.slot, r.hollow_id, r.hollow_change, s.config FROM reservations r JOIN sessions s ON s.id = r.session_id WHERE r.user_id = ? AND r.completed_at IS NULL",
+      actor.id,
+    )
+    .toArray()
+    .map((row) => ({ row, config: JSON.parse(row.config) as SessionConfig }))
+    .filter((one) => !one.config.cancelled && lastSlotEnd(one.config) > now);
+  const before = targetSession(
+    booked.map((one) => one.config),
+    game,
+  );
+  const mine = booked.find((one) => one.config === before);
+  if (mine) return reservedTail(mine.config, mine.row, game.time_zone, dm);
+  const offer = sql
+    .exec<{ session_id: string; outcome: string | null; expires_at: number }>(
+      "SELECT session_id, outcome, expires_at FROM sharpen_offers WHERE user_id = ? AND game_id = ? ORDER BY outcome IS 'withdrawn', shown_at DESC",
+      actor.id,
+      game.id,
+    )
+    .toArray()[0];
+  const config = offer && sessionConfig(sql, offer.session_id);
+  if (!config || lastSlotEnd(config) <= now) return undefined;
+  if (config.cancelled)
+    return offer.outcome === "declined" || offer.outcome === "expired"
+      ? undefined
+      : overTail(config, "cancelled", game.time_zone, dm);
+  if (offer.outcome || offer.expires_at <= now) return undefined;
+  if (!freeSlots(sql, config))
+    return overTail(config, "full", game.time_zone, dm);
+  const guildId = dm ? core.storage.kv.get<string>("guild-id") : undefined;
+  return offerFor(sql, guildId, offer.session_id, actor.id)?.components;
+}
+
+/**
+ * A message about these games with their sharpening under it: the offer this
+ * press made, or else what stands for the first of them that has any.
+ */
+export function withSharpening(
+  message: Message,
+  context: TeamContext,
+  games: readonly (Night | undefined)[],
+  fresh: ShownOffer | null,
+  now: number,
+): Message {
+  if (!offersOn(context.core.storage)) return message;
+  if (fresh) return withOffer(message, context, fresh, now);
+  for (const game of games) {
+    const parts = game && standingParts(context, game, now);
+    if (parts) return appendOffer(message, whole(parts));
+  }
+  return message;
 }
 
 const whole = (components: Component[]) =>

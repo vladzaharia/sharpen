@@ -901,11 +901,6 @@ const needProfile = (context: TeamContext) => {
   return seat ?? undefined;
 };
 
-/** My Games, from a button in a server or in a DM: a new private message, never an edit of the one pressed. */
-function openMyGames(context: TeamContext) {
-  return myGamesView(context);
-}
-
 /** Skip Games: the modal of the next 25 games. */
 function openSkip(context: TeamContext) {
   const seat = needProfile(context);
@@ -985,8 +980,6 @@ function testDm(context: TeamContext) {
 
 /** The member's own controls, `tm:me:<subject>:<action>`: My Games and what it offers. */
 export const ME_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
-  "my-games": openMyGames,
-  next: openMyGames,
   games: openSkip,
   "away-submit": submitSkip,
   testdm: testDm,
@@ -1110,7 +1103,6 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
     record(context, gameOf(context), { status: "maybe", confirmed: true }),
   note: openNote,
   "note-submit": submitNote,
-  "my-games": openMyGames,
   games: openSkip,
   "away-submit": submitSkip,
   testdm: testDm,

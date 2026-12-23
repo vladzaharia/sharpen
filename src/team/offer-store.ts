@@ -97,7 +97,7 @@ const tableExists = (sql: Sql, name: string) =>
 
 export const cutoffOf = (config: SessionConfig) =>
   config.bookingCloseAt ?? config.startsAt;
-const lastSlotEnd = (config: SessionConfig) =>
+export const lastSlotEnd = (config: SessionConfig) =>
   config.startsAt + config.capacity * (config.slotMinutes ?? 5) * 60;
 
 export function sessionConfig(sql: Sql, id: string): SessionConfig | undefined {

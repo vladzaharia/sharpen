@@ -34,7 +34,7 @@ import {
   lineOf,
 } from "../../team/game-discord";
 import { clashWith } from "../../team/my-games";
-import { withOffer } from "../../team/offer-discord";
+import { withSharpening } from "../../team/offer-discord";
 import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
 import { resultGame, scoreWords } from "../../team/result";
 import { teamRooms } from "../../team/rink/room";
@@ -77,7 +77,13 @@ const unanswered = (mine: Seat) =>
   mine.games.filter((game) => !mine.answers.has(game.id));
 
 /** `mark`: the answer a press saved, said by its own emoji. */
-type Shown = { done?: string; about?: string; mark?: EmojiName };
+type Shown = {
+  done?: string;
+  about?: string;
+  mark?: EmojiName;
+  /** The sharpening offer this press made. */
+  offer?: ShownOffer | null;
+};
 const MARK: Record<Answer, EmojiName> = {
   in: "answer_in",
   maybe: "answer_maybe",
@@ -524,7 +530,18 @@ function together(
   });
 }
 
-/** `about`: the game an older message was about. */
+/** The sharpening of the game a view is about stands under it, however Next was opened. */
+function underIt(
+  context: TeamContext,
+  message: ReturnType<typeof view>,
+  shown: Shown,
+  ...games: (CardGame | undefined)[]
+) {
+  const now = Math.floor(Date.now() / 1000);
+  return withSharpening(message, context, games, shown.offer ?? null, now);
+}
+
+/** Next, for the button, the command and after an answer. `about`: the game an older message was about. */
 export function nextView(context: TeamContext, shown: Shown = {}) {
   const { done, about } = shown;
   const mine = seat(context);
@@ -543,26 +560,33 @@ export function nextView(context: TeamContext, shown: Shown = {}) {
   const asked = about
     ? mine.games.find((game) => game.id === about)
     : undefined;
+  const under = (message: ReturnType<typeof view>, ...games: CardGame[]) =>
+    underIt(context, message, shown, ...games);
   if (asked)
-    return mine.answers.has(asked.id)
-      ? settled(context, mine, asked, shown)
-      : ask(context, mine, asked, shown);
+    return under(
+      mine.answers.has(asked.id)
+        ? settled(context, mine, asked, shown)
+        : ask(context, mine, asked, shown),
+      asked,
+    );
   if (!done && mine.live && mine.answers.get(mine.live.id)?.status !== "out")
     return started(context, mine, mine.live);
   const changed = movedSince(mine);
-  if (changed) return moved(context, mine, changed);
+  if (changed) return under(moved(context, mine, changed), changed);
   if (!done && mine.played && !tonight(mine))
-    return played(context, mine, mine.played);
+    return under(played(context, mine, mine.played), ...mine.games.slice(0, 1));
   const open = unanswered(mine);
   const night = sameNight(open);
-  if (night.length > 1) return oneOfThem(context, night, shown);
-  if (open.length >= TOGETHER) return together(context, open, shown);
-  if (open[0]) return ask(context, mine, open[0], shown);
+  if (night.length > 1)
+    return under(oneOfThem(context, night, shown), ...night);
+  if (open.length >= TOGETHER)
+    return under(together(context, open, shown), ...open.slice(0, 5));
+  if (open[0]) return under(ask(context, mine, open[0], shown), open[0]);
   const playing = mine.games.find(
     (game) => mine.answers.get(game.id)?.status !== "out",
   );
   const last = playing ?? mine.games[0];
-  if (last) return settled(context, mine, last, shown);
+  if (last) return under(settled(context, mine, last, shown), last);
   return view({
     done,
     body: [
@@ -614,19 +638,8 @@ function save(
 const gameIn = (context: TeamContext) =>
   context.target.subject.replace(/^mg:/, "");
 
-function respond(
-  context: TeamContext,
-  shown: Shown = {},
-  offer: ShownOffer | null = null,
-) {
-  const message = nextView(context, shown);
-  return answerTo(
-    context,
-    offer
-      ? withOffer(message, context, offer, Math.floor(Date.now() / 1000))
-      : message,
-  );
-}
+const respond = (context: TeamContext, shown: Shown = {}) =>
+  answerTo(context, nextView(context, shown));
 
 /** Out or Maybe would give up a published spot: the game card's own question instead. */
 export function askFirst(
@@ -660,18 +673,15 @@ const answerNext =
     const game = context.core.storage.sql
       .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, id)
       .toArray()[0];
-    return respond(
-      context,
-      {
-        done:
-          refused ||
-          (game
-            ? `${WORD[status]} on ${weekday(game)} ${clock(game)}`
-            : undefined),
-        mark: refused ? undefined : MARK[status],
-      },
+    return respond(context, {
+      done:
+        refused ||
+        (game
+          ? `${WORD[status]} on ${weekday(game)} ${clock(game)}`
+          : undefined),
+      mark: refused ? undefined : MARK[status],
       offer,
-    );
+    });
   };
 
 const lastAll = (context: TeamContext) => `all-in:${context.actor.id}`;
@@ -685,7 +695,7 @@ const allIn: TeamHandler = (context) => {
   const picked = unanswered(mine)
     .filter((game) => mine.games.indexOf(game) <= end)
     .slice(0, 5);
-  const { saved, refused } = save(
+  const { saved, refused, offer } = save(
     context,
     mine,
     picked.map((game) => [game.id, "in"] as const),
@@ -693,13 +703,11 @@ const allIn: TeamHandler = (context) => {
   // Pressed again, nothing is left open: the next thing is shown.
   if (!saved.length) return respond(context, { done: refused || undefined });
   context.core.storage.kv.put(lastAll(context), { ids: saved, at: mine.now });
-  if (refused) return respond(context, { done: refused });
+  if (refused) return respond(context, { done: refused, offer });
+  const answered = picked.filter((game) => saved.includes(game.id));
   return answerTo(
     context,
-    allAnswered(
-      context,
-      picked.filter((game) => saved.includes(game.id)),
-    ),
+    underIt(context, allAnswered(context, answered), { offer }, ...answered),
   );
 };
 
@@ -741,18 +749,15 @@ const oneOf =
         (one) => [one.id, one.id === game.id ? chosen : "out"] as const,
       ),
     );
-    return respond(
-      context,
-      {
-        done:
-          refused ||
-          (chosen === "in"
-            ? `In on ${weekday(game)} ${clock(game)}`
-            : `Out on ${weekday(game)}`),
-        mark: refused ? undefined : MARK[chosen],
-      },
+    return respond(context, {
+      done:
+        refused ||
+        (chosen === "in"
+          ? `In on ${weekday(game)} ${clock(game)}`
+          : `Out on ${weekday(game)}`),
+      mark: refused ? undefined : MARK[chosen],
       offer,
-    );
+    });
   };
 
 /** Pick the games: one list to be in, one to be out. */
