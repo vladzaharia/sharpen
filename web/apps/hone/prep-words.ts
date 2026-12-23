@@ -1,5 +1,5 @@
 import { decisionExample } from "../../../src/team/coaching/practice-reads";
-import { goalieCounters } from "../../../src/team/coaching/reads";
+import { benchCall, goalieCounters } from "../../../src/team/coaching/reads";
 import {
   type ClipMarker,
   type Finding,
@@ -7,7 +7,7 @@ import {
   type Metric,
   topics,
 } from "../../../src/team/coaching/topics";
-import type { HoneData } from "../../../src/team/coaching/view";
+import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
 import { slotKind, slotLine, slotTitle } from "../../../src/team/lineup-slots";
 import { hubNames } from "../../../src/team/smartmatch/reasons";
 import { motion } from "../../../src/training/motion";
@@ -309,4 +309,49 @@ export function plates(data: HoneData, key: Metric): Plate[] {
     })),
     ...(goal.length ? [{ name: "Goalie", rows: [goal] }] : []),
   ];
+}
+
+export type Job = {
+  place: string;
+  say: string;
+  who: { number: string; name: string }[];
+};
+const stands: Record<string, RegExp> = {
+  Wing: /wing$/,
+  Center: /^Center$/,
+  Defense: / D$/,
+  Forecheck: /wing$|^Center$/,
+  Goalie: /goal/i,
+};
+
+/** Who does what: one sentence for each place the game has a call for, with the
+ * skaters of the reader's published line, else of the first line the reader may
+ * see in the lineup. */
+export function jobs(
+  data: HoneData,
+  unit: HoneGame["unit"],
+  items: readonly Read[],
+): Job[] {
+  const calls = new Map<string, { key: Metric; say: string }>();
+  for (const { finding } of items) {
+    const word = place(finding.key);
+    if (!calls.has(word))
+      calls.set(word, { key: finding.key, say: benchCall(finding.key) });
+  }
+  for (const read of items) {
+    const keeper = keeperOf(read);
+    if (keeper && !calls.has("Goalie"))
+      calls.set("Goalie", { key: read.finding.key, say: keeper.action });
+  }
+  return [...calls].map(([word, { key, say }]) => {
+    const own = unit.filter((p) => stands[word]?.test(p.position));
+    const all = own.length ? [] : plates(data, key);
+    const line = word === "Goalie" ? all.at(-1) : all[0];
+    const who = own.length
+      ? own
+      : (line?.rows.flat() ?? [])
+          .filter((p) => (word === "Goalie" ? line?.name === "Goalie" : p.on))
+          .map((p) => ({ name: p.who, number: p.number }));
+    return { place: word, say, who };
+  });
 }

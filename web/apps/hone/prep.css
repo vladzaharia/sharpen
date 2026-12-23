@@ -802,6 +802,37 @@
     }
   }
 
+  .hone-prep__shifts {
+    display: grid;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-prep__shifts > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding-block: 10px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .hone-prep__shifts > li:has(.hone-prep__numbers) {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .hone-prep__shifts .hone-prep__numbers {
+    grid-row: span 2;
+    align-content: start;
+    max-inline-size: 6.5rem;
+  }
+  .hone-prep__shifts .hone-prep__numbers > b {
+    background: var(--ink);
+    color: var(--block);
+  }
+  .hone-prep__shifts span:last-child {
+    font-weight: 600;
+    text-wrap: pretty;
+  }
+
   /* Read from the far end of the bench: the whole screen is the call. */
   .hone-prep__bench {
     position: fixed;

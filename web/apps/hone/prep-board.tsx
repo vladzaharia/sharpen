@@ -31,7 +31,9 @@ import { PlusMark } from "./mark";
 import { BareIce, HabitMap, HabitSign } from "./prep-rink";
 import {
   chosen,
+  type Job,
   keeperOf,
+  place,
   type Read,
   role,
   type Shown,
@@ -72,6 +74,8 @@ type Props = {
   actions?: ReactNode;
   /** What stands under the picture on a wide screen. */
   seen?: ReactNode;
+  /** Who does what, one line for each place. */
+  jobs?: Job[];
   children?: ReactNode;
 };
 
@@ -127,6 +131,7 @@ export function Board(props: Props) {
               head={wide && head}
               games={props.games}
               start={props.start ?? "film"}
+              jobs={props.jobs}
               main={props.main}
               actions={props.actions}
               seen={
@@ -170,6 +175,7 @@ function Habit({
   sums,
   actions,
   seen,
+  jobs,
 }: {
   surface: Surface;
   read: Read;
@@ -184,6 +190,7 @@ function Habit({
   games?: ReactNode;
   actions?: ReactNode;
   seen?: ReactNode;
+  jobs?: Job[];
 }) {
   const shown = useMemo(() => shownOf(read), [read]);
   const [side, setSide] = useState<Side>(
@@ -239,6 +246,20 @@ function Habit({
         )}
         {actions}
       </Links>
+      {jobs && (
+        <Jobs
+          jobs={
+            // The words above already say the open habit's own places.
+            filmed
+              ? jobs
+              : jobs.filter(
+                  ({ place: at }) =>
+                    at !== place(finding.key) &&
+                    !(at === "Goalie" && keeperOf(read)),
+                )
+          }
+        />
+      )}
     </>
   );
   if (filmed)
@@ -284,6 +305,32 @@ function Rink({ scene }: { scene: Scene }) {
     <div className="hone-prep__rink">
       <DrillReel scene={scene} playback={playback} path bleed plays />
     </div>
+  );
+}
+
+function Jobs({ jobs }: { jobs: Job[] }) {
+  return (
+    jobs.length > 0 && (
+      <ul className="hone-prep__shifts">
+        {jobs.map(({ place: at, say, who }) => (
+          <li key={at}>
+            {who.length > 0 && (
+              <span className="hone-prep__numbers">
+                {who.map((p) => (
+                  <b key={p.number + p.name} aria-hidden="true">
+                    {p.number}
+                  </b>
+                ))}
+              </span>
+            )}
+            <strong>
+              {who.length ? who.map((p) => p.name).join(" · ") : at}
+            </strong>
+            <span>{say}</span>
+          </li>
+        ))}
+      </ul>
+    )
   );
 }
 

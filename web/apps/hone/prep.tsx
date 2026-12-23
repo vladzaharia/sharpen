@@ -29,7 +29,7 @@ import { Bench } from "./prep-bench";
 import { Board } from "./prep-board";
 import { paintOf } from "./prep-paint";
 import { Nothing } from "./prep-rink";
-import { type Read, result } from "./prep-words";
+import { jobs, type Read, result } from "./prep-words";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
 import { matchup, type Surface, scout } from "./review/model";
@@ -150,6 +150,7 @@ function Sheet({
       items={items}
       selected={selected}
       choose={choose}
+      jobs={after ? undefined : jobs(data, game.unit, items)}
       label={after ? "In this game" : "Their other habits"}
       pictures
       actions={
