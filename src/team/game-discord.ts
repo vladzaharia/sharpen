@@ -1213,7 +1213,9 @@ const openLate =
         ? `tm:dm:${guildOf(context)}:${target.subject}:${submit}`
         : `tm:game:${target.subject}:${submit}`,
       RUNNING_LATE,
-      mine && isLate(mine.timing) ? mine.running_late_minutes : null,
+      mine && isLate(mine.timing)
+        ? { minutes: mine.running_late_minutes }
+        : null,
       others(core, game, seat.personId),
     );
   };

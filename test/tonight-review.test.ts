@@ -262,3 +262,17 @@ describe.skipIf(brokenMode)(
     });
   },
 );
+
+describe.skipIf(brokenMode)("late without a number of minutes", () => {
+  it("can be taken back", async () => {
+    await stored(tonight, async (bench) => {
+      await bench.inServer((_, sql) =>
+        sql.exec(
+          "UPDATE availability SET timing = 'late' WHERE person_id = 'Bo'",
+        ),
+      );
+      await bench.press("tm:game:northshore:late");
+      expect(JSON.stringify(bench.out.at(-1)?.form)).toContain('"value":"0"');
+    }).build();
+  });
+});

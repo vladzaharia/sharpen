@@ -108,7 +108,8 @@ const lateWords = (minutes: number) =>
 export function lateForm(
   id: string,
   title: string,
-  minutes: number | null,
+  /** How they are late already, with or without a number. */
+  late: { minutes: number | null } | null,
   cas: Ca[],
 ) {
   const [captain] = inOrder(cas);
@@ -120,10 +121,10 @@ export function lateForm(
         ...LATE_CHOICES.map((one) => ({
           value: String(one),
           label: lateWords(one),
-          on: one === (minutes || 20),
+          on: one === (late?.minutes || 20),
         })),
         // Whoever is late already can take it back here, from a direct message too.
-        ...(minutes ? [{ value: "0", label: ON_TIME }] : []),
+        ...(late ? [{ value: "0", label: ON_TIME }] : []),
       ],
       captain
         ? `The team sees it, and ${first(captain)} gets a message`
