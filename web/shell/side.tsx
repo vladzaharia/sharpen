@@ -25,6 +25,7 @@ import { useFrame } from "./frame";
 import { useBackCloses, useLayer, useSideQuestion } from "./layers";
 import side from "./side.css?url";
 import { Styles } from "./styles";
+import { focusWhenShown } from "./title-focus";
 import { useTyped } from "./typed";
 
 type Spot = "pane" | "sheet";
@@ -526,16 +527,7 @@ function TaskFrame({
   useLayoutEffect(() => {
     const title = heading.current;
     if (!startedWide || !title) return;
-    // A wing that is only now opening is not shown yet, and takes no focus.
-    const shown = new ResizeObserver(() => {
-      if (!title.checkVisibility()) return;
-      shown.disconnect();
-      // A tour's card that came with the pane keeps the focus.
-      if (!document.activeElement?.closest(".coach"))
-        title.focus({ preventScroll: true });
-    });
-    shown.observe(title);
-    return () => shown.disconnect();
+    return focusWhenShown(title);
   }, [startedWide]);
   // Another part of what is open took the pressed row with it: the new title has the focus.
   const titled = useRef(title);
