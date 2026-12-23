@@ -646,7 +646,14 @@ export function WrapUp(props: ScreenProps) {
       ) : (
         <>
           <LeagueSays props={props} />
-          <Climb as="p">No score yet</Climb>
+          {/* The league may report while somebody types here. */}
+          {score ? (
+            <div className="rally-wrap-up__score">
+              <ScoreEntry {...teamsOf(props)} value={score} readOnly />
+            </div>
+          ) : (
+            <Climb as="p">No score yet</Climb>
+          )}
           <Actions>
             <BenchDetails />
           </Actions>
