@@ -121,3 +121,14 @@ describe("a number the league decides", () => {
       }
     }));
 });
+
+describe("a teammate's league number", () => {
+  it("is taken, and is not offered as free", () =>
+    run(async (b) => {
+      await rostered(b, "Rae", "30");
+      const answer = await register(b, "30");
+      expect(answer).toContain("Number 30 is Rae's");
+      expect(answer).not.toContain('"value":"30"');
+      expect(await numberOf(b)).toBe("8");
+    }));
+});

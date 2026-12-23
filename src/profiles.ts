@@ -12,6 +12,7 @@ import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { removeTeamGames } from "./team/games";
 import { pruneDivisionRows } from "./team/league/division-rows";
+import { currentRoster } from "./team/league/matching";
 import {
   sameTeam,
   TEAM_EDIT_CHANGED,
@@ -606,6 +607,13 @@ export class Profiles {
         )
         .toArray())
         taken.set(row.number, row.name);
+    // The league's current roster number is the one registration prefers.
+    const mine = new Set(
+      currentRoster(this.sql, personId).map((r) => r.player_ref),
+    );
+    for (const row of currentRoster(this.sql))
+      if (teamIds.includes(row.team_id) && !mine.has(row.player_ref))
+        taken.set(row.roster_number, row.name);
     return taken;
   }
   register(
