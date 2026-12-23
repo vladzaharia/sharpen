@@ -393,7 +393,6 @@ describe("a reservation cancelled for a player", () => {
   });
   it("frees the place and tells the player once, for two sharpeners and a repeated request", async () => {
     const id = await session();
-    const { startsAt } = await roster(id);
     const input = { requestId: request(), ...cancel(id) };
     const results = await Promise.all([
       save(input),

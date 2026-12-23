@@ -17,6 +17,7 @@ import {
   built,
   escapeMarkdown,
   linkEmoji,
+  withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
 import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
@@ -110,6 +111,7 @@ export const ACTIONS = {
   older: ["Next page", "plain"],
   newer: ["Previous page", "plain"],
   past: ["Sharpening history", "plain"],
+  pairs: ["My pairs", "plain"],
   create: ["Create session", "main"],
   nothanks: ["No thanks", "plain"],
   channel: ["Open the channel", "plain"],
@@ -121,6 +123,20 @@ export const ACTIONS = {
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
+/** Drawn with words alone, whatever the same id carries elsewhere. */
+const PLAIN: ReadonlySet<Action> = new Set([
+  "open",
+  "reserve",
+  "sure",
+  "sessions",
+  "slots",
+  "past",
+  "pairs",
+  "requests",
+  "withdraw",
+  "older",
+  "newer",
+]);
 /** `to`: a custom id, or an https address. `label` only where the button names a person or a day. */
 export function press(
   action: Action,
@@ -138,16 +154,16 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  // "Open the game" says neither word of the manage emoji, so it carries none.
-  const icon = action === "open" ? undefined : actionEmoji(to);
+  const icon = PLAIN.has(action) ? undefined : actionEmoji(to);
   const emoji = icon && componentEmoji(icon);
-  return {
+  const button: Button = {
     type: 2,
     style: LOOK[look ?? ACTIONS[action][1]],
     label: words,
     custom_id: to,
     ...(emoji && { emoji }),
   };
+  return PLAIN.has(action) ? withoutEmoji(button) : button;
 }
 /** Four buttons do not fit on a phone with their emoji. */
 export const row = (buttons: Buttons): Row => ({
@@ -487,23 +503,30 @@ export const F = {
       max = 100,
       value = "",
       hint = "",
+      about,
     }: {
       long?: boolean;
       must?: boolean;
       max?: number;
       value?: string;
       hint?: string;
+      /** A line above the field, which stays while it is filled in. */
+      about?: string;
     } = {},
   ) =>
-    field(label, {
-      type: 4,
-      custom_id: id,
-      style: long ? 2 : 1,
-      required: must,
-      max_length: max,
-      ...(value && { value }),
-      ...(hint && { placeholder: hint }),
-    }),
+    field(
+      label,
+      {
+        type: 4,
+        custom_id: id,
+        style: long ? 2 : 1,
+        required: must,
+        max_length: max,
+        ...(value && { value }),
+        ...(hint && { placeholder: hint }),
+      },
+      about,
+    ),
   select: (
     id: string,
     label: string,

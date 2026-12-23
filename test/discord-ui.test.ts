@@ -97,7 +97,7 @@ describe("rich Discord interactions", () => {
       "In the middle",
       "More glide",
       "FIRE",
-      "hollows:catalog:common",
+      "hollows:browse",
       "sharpen:upcoming",
     ])
       expect(said).toContain(words);

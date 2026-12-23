@@ -117,9 +117,7 @@ beforeEach(() => {
 const sentAs = (method: string) =>
   calls.filter((call) => call.method === method);
 const aboutSkates = () =>
-  calls.filter((call) =>
-    /skates are done|ot yet, your skates/.test(call.text),
-  );
+  calls.filter((call) => /skates are done|ot yet, your skates/.test(call.text));
 
 describe("undo of a settled pair", () => {
   it("puts the pair back as it stood and takes the waiting message with it", async () => {

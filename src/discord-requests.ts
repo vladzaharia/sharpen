@@ -28,7 +28,7 @@ export function myRequests(
   requests: readonly RequestEntry[],
   zone: string,
 ): Message {
-  const browse = press("browse", "hollows:catalog:common");
+  const browse = press("browse", "hollows:browse");
   const ask = press("askhollow", "hollows:request");
   if (!requests.length)
     return only(sentence({ say: "No requests yet", buttons: [ask, browse] }));
@@ -66,7 +66,7 @@ export function requestForm(
       sentence({
         say: "Every hollow is here to pick from",
         buttons: [
-          press("browse", "hollows:catalog:common"),
+          press("browse", "hollows:browse"),
           press("sessions", "sharpen:upcoming"),
         ],
       }),
@@ -76,7 +76,7 @@ export function requestForm(
     "Hollow",
     hollows.map((one) => ({ label: hollowSize(one.id), value: one.id })),
   );
-  const note = F.write("note", "Note", { long: true, max: 170, hint: SEEN });
+  const note = F.write("note", "Note", { long: true, max: 170, about: SEEN });
   return form(
     "hollows:request-submit",
     "Request a hollow",

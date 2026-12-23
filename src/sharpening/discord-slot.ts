@@ -337,7 +337,7 @@ export function renderPanel(stock: readonly HollowStock[]): Message {
         ],
       })),
     buttons: [
-      press("browse", "hollows:catalog:common"),
+      press("browse", "hollows:browse"),
       press("askhollow", "hollows:request"),
       press("sessions", "sharpen:upcoming"),
     ],

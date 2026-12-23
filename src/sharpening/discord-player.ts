@@ -4,7 +4,7 @@ import { runMutation } from "../core/ledger";
 import type { Post } from "../core/module";
 import { closeOfferOnReservation, endOffers } from "../core/offers";
 import { only } from "../discord/parts";
-import { says } from "../discord/refusals";
+import { drawn } from "../discord/refusals";
 import { COMPONENTS_V2 } from "../discord-layout";
 import { profileMessage, registrationModal } from "../discord-profiles";
 import {
@@ -146,7 +146,7 @@ function askSlot(
     h.profiles.read(userId),
   );
 }
-/** The question before a hollow that is not on the skates, with the slot it would take. */
+/** The question before a hollow that is not on the skates: such a pair is wanted when the session starts. */
 function askChange(
   h: PlayerHost,
   config: SessionConfig,
@@ -156,12 +156,8 @@ function askChange(
   yes: string,
   back: string,
 ) {
-  const taken = h.bookings(config.id).filter((one) => one.user_id !== userId);
-  const slot = Array.from({ length: config.capacity }, (_, at) => at)
-    .filter((at) => !taken.some((one) => one.slot === at))
-    .at(-1);
   return changeCheck(from, to, yes, back, {
-    at: slotAt(config, slot ?? 0),
+    at: config.startsAt,
     zone: h.settings().timeZone,
     never: !h.profiles.read(userId).history.some((one) => one.hollow_id === to),
   });
@@ -190,7 +186,7 @@ export function playerRoute(
 ): object | undefined {
   const custom = i.data?.custom_id ?? "";
   const show = (message: Message) =>
-    privateMessage(only(message), i, (drawn) => h.respond(i, drawn));
+    privateMessage(only(message), i, (message) => h.respond(i, message));
   const pendingAction =
     /^sharpen:(confirm-hollow|revise-hollow):(\d{17,20})$/.exec(custom);
   if (i.type === 3 && pendingAction) {
@@ -729,20 +725,22 @@ export function canBook(
     config.bookingRoleId !== everyone &&
     !actor.roles.includes(config.bookingRoleId)
   )
-    throw new InputError(
+    throw drawn(
       `Booking is restricted to <@&${config.bookingRoleId}>.`,
-      undefined,
-      says("role_only", { role: config.bookingRoleId }),
+      "role_only",
+      { role: config.bookingRoleId },
+      ["sessions", "sharpen:upcoming"],
     );
   const now = Math.floor(Date.now() / 1000);
   if (phase(config, now) === "closed")
-    throw new InputError(
+    throw drawn(
       "Bookings are closed for this session.",
-      undefined,
-      says("reserve_late", {
+      "reserve_late",
+      {
         since: since(h, config.bookingCloseAt ?? config.startsAt),
         by: config.creatorId,
-      }),
+      },
+      ["sessions", "sharpen:upcoming"],
     );
   if (
     h.storage.sql
@@ -770,26 +768,28 @@ export function canBook(
     config.priorityRoleId !== everyone &&
     !actor.roles.includes(config.priorityRoleId)
   )
-    throw new InputError(
+    throw drawn(
       `Booking is open to <@&${config.priorityRoleId}> first. Everyone can book <t:${config.publicAt}:R>.`,
-      undefined,
-      says("book_first", {
+      "book_first",
+      {
         role: config.priorityRoleId,
         from: dayAndTime(
           config.publicAt ?? config.startsAt,
           now,
           h.settings().timeZone,
         ),
-      }),
+      },
+      ["sessions", "sharpen:upcoming"],
     );
   if (
     h.bookings(config.id).filter((r) => r.user_id !== actor.id).length >=
     config.capacity
   )
-    throw new InputError(
+    throw drawn(
       "This session is full.",
-      undefined,
-      says("session_full", { slots: config.capacity }),
+      "session_full",
+      { slots: config.capacity },
+      ["sessions", "sharpen:upcoming"],
     );
 }
 export function reserve(
@@ -847,10 +847,11 @@ export function reserve(
   ).filter((index) => !bookings.some((r) => r.slot === index));
   const slot = change ? freeSlots.at(-1) : freeSlots[0];
   if (slot === undefined)
-    throw new InputError(
+    throw drawn(
       "This session is full.",
-      undefined,
-      says("session_full", { slots: config.capacity }),
+      "session_full",
+      { slots: config.capacity },
+      ["sessions", "sharpen:upcoming"],
     );
   h.storage.sql.exec(
     "INSERT INTO reservations (session_id, slot, user_id, hollow_id, hollow_change) VALUES (?, ?, ?, ?, ?)",
@@ -905,10 +906,10 @@ export function cancel(
     Math.floor(Date.now() / 1000) >=
       (config.cancellationCloseAt ?? config.startsAt)
   )
-    throw new InputError(
+    throw drawn(
       "Cancellations are closed for this session.",
-      undefined,
-      says("cancel_late", {
+      "cancel_late",
+      {
         since: since(h, config.cancellationCloseAt ?? config.startsAt),
         slot: clock(
           slotAt(
@@ -917,7 +918,8 @@ export function cancel(
           ),
           h.settings().timeZone,
         ),
-      }),
+      },
+      ["session", `sharpen:view:${config.id}`],
     );
   const booking = h.bookings(config.id).find((r) => r.user_id === userId);
   if (!booking)

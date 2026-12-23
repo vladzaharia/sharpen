@@ -503,9 +503,7 @@
   "thread": {
     "accent": 7634829,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Alerts moved"
-    ],
+    "lines": ["## Alerts moved"],
     "rows": [
       [
         {
@@ -555,10 +553,7 @@
   "started": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Winter 2026",
-      "{{e:league}} Season started"
-    ],
+    "lines": ["## Winter 2026", "{{e:league}} Season started"],
     "rows": [
       [
         {
@@ -571,10 +566,7 @@
   "testDm": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Test DM",
-      "DMs from your teams reach you here"
-    ],
+    "lines": ["## Test DM", "DMs from your teams reach you here"],
     "rows": [
       [
         {
@@ -593,9 +585,7 @@
   "sub": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Wing for Ice Owls, Thu 9:30 PM?"
-    ],
+    "lines": ["## Wing for Ice Owls, Thu 9:30 PM?"],
     "rows": [
       [
         {
@@ -616,9 +606,7 @@
   "goalie": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Goalie for Ice Owls, Thu 9:30 PM?"
-    ],
+    "lines": ["## Goalie for Ice Owls, Thu 9:30 PM?"],
     "rows": [
       [
         {
@@ -900,10 +888,7 @@
   "phoneCleared": {
     "accent": 2662524,
     "sent": "Dec 17, 6:31 PM",
-    "lines": [
-      "## Number cleared",
-      "Nobody can add one for you."
-    ],
+    "lines": ["## Number cleared", "Nobody can add one for you."],
     "rows": [
       [
         {
@@ -1165,9 +1150,7 @@
   },
   "hollowAvailable": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "### 3/8″ is here. Next sharpening Thu at 8:00 PM"
-    ],
+    "lines": ["### 3/8″ is here. Next sharpening Thu at 8:00 PM"],
     "rows": [
       [
         {
@@ -1181,7 +1164,7 @@
     "sent": "Dec 17, 8:10 PM",
     "lines": [
       "### Your skates are done. Come and get them",
-      "{{e:hollow_1_2}} 1/2″"
+      "{{e:hollow_1_2}} 1/2″, 4 passes per blade"
     ],
     "rows": [
       [
@@ -1194,9 +1177,7 @@
   },
   "notSharpened": {
     "sent": "Dec 17, 8:10 PM",
-    "lines": [
-      "### Your skates were not sharpened. Ask @Kim why"
-    ],
+    "lines": ["### Your skates were not sharpened. Ask @Kim why"],
     "rows": [
       [
         {
@@ -1208,9 +1189,7 @@
   },
   "requestDone": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "{{e:complete}} **Your request for 7/16″ is done**"
-    ],
+    "lines": ["{{e:complete}} **Your request for 7/16″ is done**"],
     "rows": [
       [
         {
@@ -1222,9 +1201,7 @@
   },
   "requestDismissed": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "**Your request for 5/8″ FIRE was dismissed**"
-    ],
+    "lines": ["**Your request for 5/8″ FIRE was dismissed**"],
     "rows": [
       [
         {
@@ -1251,11 +1228,11 @@
     "rows": [
       [
         {
-          "label": "{{e:reserved}} Reserve a slot",
+          "label": "Reserve a slot",
           "style": 3
         },
         {
-          "label": "{{e:calendar}} See the slots",
+          "label": "See the slots",
           "style": 2
         },
         {
@@ -1276,7 +1253,7 @@
     "rows": [
       [
         {
-          "label": "{{e:calendar}} See the slots",
+          "label": "See the slots",
           "style": 2
         }
       ]
@@ -1293,7 +1270,7 @@
     "rows": [
       [
         {
-          "label": "{{e:calendar}} Other sessions",
+          "label": "Other sessions",
           "style": 2
         }
       ]
@@ -1301,14 +1278,11 @@
   },
   "cancelledSession": {
     "sent": "Dec 16, 9:30 PM",
-    "lines": [
-      "### Thu's sharpening is cancelled",
-      "@Jo and @Sam had slots"
-    ],
+    "lines": ["### Thu's sharpening is cancelled", "@Jo and @Sam had slots"],
     "rows": [
       [
         {
-          "label": "{{e:calendar}} Other sessions",
+          "label": "Other sessions",
           "style": 2
         }
       ]
@@ -1328,7 +1302,7 @@
     "rows": [
       [
         {
-          "label": "Browse hollows",
+          "label": "{{e:radius_ring}} Browse hollows",
           "style": 2
         },
         {
@@ -1336,7 +1310,7 @@
           "style": 2
         },
         {
-          "label": "{{e:calendar}} Other sessions",
+          "label": "Other sessions",
           "style": 2
         }
       ]
@@ -1353,11 +1327,11 @@
     "rows": [
       [
         {
-          "label": "{{e:reserved}} Reserve a slot",
+          "label": "Reserve a slot",
           "style": 3
         },
         {
-          "label": "{{e:calendar}} See the slots",
+          "label": "See the slots",
           "style": 2
         },
         {
@@ -1376,7 +1350,7 @@
     "rows": [
       [
         {
-          "label": "{{e:reserved}} Reserve a slot",
+          "label": "Reserve a slot",
           "style": 3
         },
         {

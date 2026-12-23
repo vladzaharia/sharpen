@@ -234,6 +234,7 @@ import {
   reopen,
 } from "./discord/held";
 import { todaysInteraction } from "./discord/old-ids";
+import { type Buttons, press, row } from "./discord/parts";
 import { outsideServer, refuse, refused, says } from "./discord/refusals";
 import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
 import {
@@ -281,7 +282,7 @@ import {
   freshEquipment,
   type RingHistory,
 } from "./equipment";
-import { SkippedHour, UNREAD } from "./errors";
+import { DrawnRefusal, SkippedHour, UNREAD } from "./errors";
 import {
   bookable,
   commonHollowIds,
@@ -775,7 +776,7 @@ export function errorControls(
       customId,
     )?.[1];
   const components = session
-    ? [button("View session", `sharpen:view:${session}`)]
+    ? [button("Open the session", `sharpen:view:${session}`)]
     : /^tm:alert:/.test(customId) && manager !== undefined
       ? [
           {
@@ -5391,6 +5392,24 @@ export class Workshop extends DurableObject<Env> {
     if (!off) return undefined;
     if (i.type === 4) return { type: 8, data: { choices: [] } };
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
+    const club = off === "sharpening" ? this.serverBrand()?.name : undefined;
+    const pairs = club ? this.profiles.read(actor.id).history.length : 0;
+    if (club)
+      return privateMessage(
+        refused(
+          `The ${escapeMarkdown(club)} closed their sharpening. No slot was taken`,
+          [
+            row([
+              press("pairs", "profile:history:0"),
+              ...(admin ? [press("dashboard", webUrl("/settings"))] : []),
+            ] as unknown as Buttons),
+          ],
+          pairs
+            ? `Your ${counted(pairs, "pair")} ${pairs === 1 ? "is" : "are"} still in your history`
+            : undefined,
+        ),
+        i.data?.values ? i : undefined,
+      );
     const reply = refused(says("module_off", { what: MODULE_OFF[off] }), [
       {
         type: 1,
@@ -6579,7 +6598,11 @@ export class Workshop extends DurableObject<Env> {
     const target = SESSION_ACTION.exec(custom);
     if (
       (interaction.type === 3 &&
-        ["sharpen:upcoming", "sharpen:choose-session"].includes(custom)) ||
+        [
+          "sharpen:upcoming",
+          "sharpen:choose-session",
+          "hollows:request",
+        ].includes(custom)) ||
       (target &&
         this.config(target[2] ?? "")?.channelId !== interaction.channel_id)
     )
@@ -8005,6 +8028,7 @@ export class Workshop extends DurableObject<Env> {
           done: !!pairs,
           at: Math.floor(completedAt / 1000),
           hollow,
+          passes: cyclesPerBlade,
           by: actorId,
         },
         this.sessionUrl(config),
@@ -10700,8 +10724,13 @@ export class Workshop extends DurableObject<Env> {
     interaction: Interaction,
     actor: Actor,
     error: InputError,
-    rows = this.errorControlsFor(interaction.data?.custom_id, actor),
+    given?: MessageRows,
   ): Message {
+    const own = error instanceof DrawnRefusal ? error : undefined;
+    const rows =
+      given ??
+      own?.rows ??
+      this.errorControlsFor(interaction.data?.custom_id, actor);
     const wrong = modalValue(interaction, error.field ?? "");
     const reopen =
       interaction.type === 5 && wrong
@@ -10714,6 +10743,7 @@ export class Workshop extends DurableObject<Env> {
           ? says("skipped_hour", skipped)
           : (error.discord ?? error.message),
         rows,
+        own?.note,
       );
     if (skipped) return refuse("skipped_hour", skipped, { reopen });
     const typed = wrong?.value;
