@@ -2187,13 +2187,28 @@ async function skatingReview(t, traffic) {
  * moves nothing. @param {Harness} t */
 async function whichWay(t) {
   const { page } = t;
-  const address = new URL(page.url());
-  address.searchParams.set("section", "scrimmages");
-  address.searchParams.set("game", "2025-01-05");
-  address.searchParams.set("detail", "0");
-  await page.goto(address.href);
-  await button(page, "Watch shift 2").click();
-  await button(page, "Heat map").click();
+  await openJob(page, "scrimmages");
+  await page
+    .getByRole("button", { name: /^View all/ })
+    .first()
+    .click();
+  await button(page, "Watch replay").first().click();
+  await page
+    .getByRole("navigation", { name: "Ways to watch" })
+    .getByRole("button", { name: "Heat map", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^Choose jersey/ })
+    .first()
+    .click();
+  await page
+    .getByRole("radiogroup", { name: "Jersey color" })
+    .getByRole("radio", { name: "Purple", exact: true })
+    .check({ force: true });
+  await page
+    .getByRole("group", { name: "Jerseys", exact: true })
+    .getByRole("button", { name: /^#85/ })
+    .click();
   const wide = t.size[0] === "desktop";
   const ask = page.getByRole("group", { name: "First period, we shoot" });
   const [first, second] = wide ? ["Left", "Right"] : ["Up", "Down"];
