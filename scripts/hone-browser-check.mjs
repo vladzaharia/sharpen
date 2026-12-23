@@ -552,8 +552,11 @@ async function practice(t, traffic) {
   await button(page, "Pause timer").click();
   await button(page, "Complete drill").click();
   await heading(page, "OnIce Training");
-  await page.locator(".hp-history summary").click();
-  await button(page, "Staggered entry").waitFor();
+  await page.locator(".hone-library__log summary").click();
+  await page
+    .locator(".hone-library__log-in")
+    .getByRole("button", { name: /^Staggered entry/ })
+    .waitFor();
   const completion = traffic.writes[2];
   assert.ok(completion?.action === "practice");
   assert.ok(
@@ -1505,7 +1508,7 @@ async function checkHealth(platform, staff) {
     await button(page, "Start timer").waitFor();
     await context.clock.fastForward("03:00");
     await button(page, "Complete drill").click();
-    await page.locator(".hp-history summary").first().click();
+    await page.locator(".hone-library__log summary").first().click();
     await save.waitFor();
     await capture(t, `health-${platform}-ice`);
     const saveBox = await save.boundingBox();
@@ -1867,15 +1870,18 @@ async function savedInRally(t, traffic) {
   await visitHone(page, "OnIce Training");
   await radio(page, "Log").click();
   await heading(page, "Saved in Rally");
-  await page.locator(".hp-history summary").click();
-  await button(page, "Staggered entry").waitFor();
+  await page.locator(".hone-library__log summary").click();
+  await page
+    .locator(".hone-library__log-in")
+    .getByRole("button", { name: /^Staggered entry/ })
+    .waitFor();
   await capture(t, "rally-history-ice");
   await button(page, "Remove from log").click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Remove", exact: true })
     .click();
-  await page.getByText("No sessions logged.").waitFor();
+  await page.getByText(/Nothing\s*logged/i).waitFor();
   await visitHone(page, "TrainAway Training");
   await radio(page, "Log").click();
   await heading(page, "Saved in Rally");
@@ -1892,7 +1898,7 @@ async function savedInRally(t, traffic) {
     .getByRole("dialog")
     .getByRole("button", { name: "Remove", exact: true })
     .click();
-  await page.getByText("No workouts logged.").waitFor();
+  await page.getByText(/Nothing\s*logged\s*yet/i).waitFor();
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change),
     [
