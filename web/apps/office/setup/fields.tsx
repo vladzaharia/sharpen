@@ -199,6 +199,7 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
     const unit = field.id === "cyclesPerBlade" ? "per blade" : undefined;
     return {
       ...base,
+      problem: (held) => problemOf(field, held),
       body: (held, change) => (
         <Stepper
           label={label}

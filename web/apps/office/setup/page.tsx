@@ -509,7 +509,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
   });
 
   const Sign = SIGNS[page.key];
-  const count = `${index + 1} of ${pages.length}`;
+  const count = `${keys.indexOf(page.key) + 1} of ${keys.length}`;
   const way = <Way zones={zones} at={page.key} onGo={(key) => go(key, true)} />;
 
   if (page.key === "finish")

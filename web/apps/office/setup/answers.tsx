@@ -14,6 +14,8 @@ export type Ask = {
   /** What someone receives or may do, where it is chosen. */
   tells?: string;
   draft: unknown;
+  /** Why this answer cannot be taken, so a sheet holds it. */
+  problem?: (draft: unknown) => string | null;
   commit: (draft: unknown) => void;
   body: (draft: unknown, change: (draft: unknown) => void) => ReactNode;
 };
@@ -209,7 +211,11 @@ export function AnswerPane({
         beside ? undefined : (
           <>
             <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" onClick={done}>
+            <Button
+              variant="primary"
+              disabled={!!ask.problem?.(held)}
+              onClick={done}
+            >
               Done
             </Button>
           </>

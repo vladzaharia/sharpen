@@ -641,7 +641,7 @@ try {
       });
       await assertTapTargets(postPanel);
       assert.equal(await postPanel.isChecked(), false);
-      if (!lone) await postPanel.check();
+      if (!lone) await press(postPanel, true);
       if (landscape) {
         await rotate(true);
         await next("Set up").click();
@@ -782,6 +782,16 @@ try {
   await browser.close();
 }
 
+/** Presses a box and waits for it to hold. React restores a controlled box for a
+ * frame while the page's arrival is still committing, which `check()` reads as refused. */
+async function press(box, on) {
+  await box.click();
+  const element = await box.elementHandle();
+  await box
+    .page()
+    .waitForFunction(([node, wanted]) => node.checked === wanted, [element, on]);
+}
+
 async function setupRecovery({
   page,
   kept,
@@ -837,7 +847,7 @@ async function setupRecovery({
     await page.keyboard.press("Space");
     assert.equal(await control.isChecked(), false);
   }
-  await page.getByText("Step 1 of 3").waitFor();
+  await page.getByText("1 of 3", { exact: true }).waitFor();
   await point("all-off");
   assert.equal(kept.writes.length, 0);
   await next("Continue").click();
@@ -867,9 +877,9 @@ async function setupRecovery({
   // A second editor saved a change. The draft must survive the refusal.
   kept.conflict = true;
   await next("Continue").click();
-  await next("Keep mine").waitFor();
+  await next("Keep #team-games").waitFor();
   await point("conflict");
-  await next("Keep mine").click();
+  await next("Keep #team-games").click();
   await next("Continue").click();
   await heading("Final checks");
   assert.deepEqual(kept.values.managerRoleIds, [ROLES[0].id]);
@@ -880,8 +890,8 @@ async function setupRecovery({
   await next("Set up").click();
   await next("Finish").waitFor();
   await page
-    .locator(".office-setup__checks")
-    .getByRole("button", { name: /Managers/ })
+    .locator(".office-setup__faults")
+    .getByRole("button", { name: /^Change role: .*Manager/ })
     .click();
   await check("@Captains").check();
   await point("repair");
@@ -908,7 +918,7 @@ async function setupRecovery({
   kept.pooled = true;
   await open();
   await heading("Sharpening");
-  await page.getByText("Step 1 of 2").waitFor();
+  await page.getByText("1 of 2", { exact: true }).waitFor();
   await next("Refresh roles").waitFor();
   await next("Refresh channels").waitFor();
   await point("late-empty");
@@ -918,13 +928,19 @@ async function setupRecovery({
   await edit("Passes");
   const passes = dialog.getByRole("spinbutton");
   await passes.fill("-1");
-  await choose("Done");
   await dialog.locator(".field-error").waitFor();
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: "Done", exact: true })
+      .isDisabled(),
+    true,
+  );
   await point("invalid");
   await passes.fill("9");
   await choose("Done");
-  await page.getByRole("combobox", { name: "Source" }).click();
-  await page.getByRole("option", { name: "Own equipment" }).click();
+  await edit("Source");
+  await dialog.getByRole("radio", { name: "Own equipment" }).check();
+  await choose("Done");
   await next("Continue").click();
   await page.getByText("Leaving cannot be undone.").waitFor();
   await point("pool-leave");
@@ -944,7 +960,7 @@ async function setupRecovery({
     name: /Post the service panel/,
   });
   // Kept the fallback from the server basics. Reopening an editor does not opt out.
-  await consent.check();
+  await press(consent, true);
   await next("Back").click();
   await heading("Sharpening");
   await next("Continue").click();
@@ -958,10 +974,10 @@ async function setupRecovery({
   assert.equal(await consent.isChecked(), false);
   await point("channel-changed");
   kept.failPanel = true;
-  await consent.check();
+  await press(consent, true);
   await next("Recheck").click();
   await heading("Setup interrupted");
-  await consent.uncheck();
+  await press(consent, false);
   kept.clearFindings = true;
   await next("Try again").click();
   await next("Finish").click();
