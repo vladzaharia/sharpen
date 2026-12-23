@@ -476,8 +476,7 @@ function Directory({
             size={10000}
             columns={[
               { key: "server", label: "Server" },
-              { key: "problems", label: "Problems" },
-              { key: "on", label: "Modules", extra: true, long: true },
+              { key: "problems", label: "Problems", long: true },
               { key: "teams", label: "Teams", num: true },
               { key: "sessions", label: "Sessions", num: true, extra: true },
               { key: "active", label: "Last active", extra: true },
@@ -504,17 +503,22 @@ function Directory({
                   >
                     {face(server)}
                     <span>
-                      {nameOf(server)}
+                      <bdi>{nameOf(server)}</bdi>
+                      {server.removedAt !== null && <Badge>Removed</Badge>}
+                      {server.suspendedAt !== null && (
+                        <Badge tone={STATUS.paused.tone}>
+                          {STATUS.paused.label}
+                        </Badge>
+                      )}
+                      {!!summary?.modulesOn.length && (
+                        <small>
+                          {summary.modulesOn.map(moduleName).join(", ")}
+                        </small>
+                      )}
                       {search && /^\d+$/.test(search.trim()) && (
                         <small>{server.id}</small>
                       )}
                     </span>
-                    {server.removedAt !== null && <Badge>Removed</Badge>}
-                    {server.suspendedAt !== null && (
-                      <Badge tone={STATUS.paused.tone}>
-                        {STATUS.paused.label}
-                      </Badge>
-                    )}
                   </a>,
                   first ? (
                     <span key="problems" className="platform-problem">
@@ -524,7 +528,6 @@ function Directory({
                   ) : (
                     ""
                   ),
-                  summary?.modulesOn.map(moduleName).join(", ") ?? "",
                   summary?.teams ?? "",
                   summary?.sessions ?? "",
                   summary?.lastInteractionAt
@@ -803,15 +806,17 @@ export function ServersPage({ open }: { open?: string }) {
       title="Servers"
       fact={unread > 0 ? `${unread} to fix` : undefined}
       action={
-        <IconButton
-          label="Refresh"
-          disabled={query.isFetching}
-          onClick={() =>
-            void client.invalidateQueries({ queryKey: ["platform"] })
-          }
-        >
-          <RefreshCw size={18} aria-hidden />
-        </IconButton>
+        <span className="platform-do">
+          <IconButton
+            label="Refresh"
+            disabled={query.isFetching}
+            onClick={() =>
+              void client.invalidateQueries({ queryKey: ["platform"] })
+            }
+          >
+            <RefreshCw size={18} aria-hidden />
+          </IconButton>
+        </span>
       }
     >
       <PrivateRead query={query}>

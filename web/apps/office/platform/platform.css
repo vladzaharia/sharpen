@@ -19,6 +19,20 @@
       );
     }
   }
+  /* Clear of the bell and the number. */
+  @media (min-width: 68.75em) {
+    .platform-do:is([data-wing="none"] *) {
+      margin-inline-end: 112px;
+    }
+  }
+  .office-platform .platform-who .badge {
+    margin-inline-start: 8px;
+  }
+  @container data-table (min-width: 40rem) {
+    .office-platform .platform-who > span {
+      min-inline-size: 8rem;
+    }
+  }
   .office-platform .platform-section,
   .office-platform .platform-column,
   .office-platform.platform-pane {
