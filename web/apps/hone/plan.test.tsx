@@ -6,7 +6,7 @@ import { StageContext } from "../../shell/stage";
 import { LogPage } from "./library-log";
 import { fitting, PlanPage } from "./plan-page";
 import { SetupSide } from "./plan-setup";
-import { ShareTask, sharedWith } from "./plan-share";
+import { ownShare, ShareTask, sharedWith } from "./plan-share";
 import { SharedPage } from "./plan-shared";
 import { draftOf, type Editor } from "./practice/session";
 
@@ -206,6 +206,18 @@ describe("Sharing the plan", () => {
     // What is shared is what is saved.
     expect(control(share(staff, true), "Share session")).toBeUndefined();
     expect(control(share(staff, true), "Save changes")).toBeDefined();
+  });
+  it("keeps a share its own when a name in the plan changes", () => {
+    const e = editor(group);
+    e.state.shared = [
+      { ...group, at, id: "mine", mine: true, owner: self.name },
+    ];
+    const renamed = draftOf({ ...group, participants: [] }, true);
+    expect(ownShare(renamed, e)?.id).toBe("mine");
+    // Once the new name is saved too, only its id still tells.
+    e.state.plan = { ...group, participants: [] };
+    expect(ownShare(renamed, e)).toBeUndefined();
+    expect(ownShare(renamed, e, "mine")?.id).toBe("mine");
   });
   it("offers to stop a session that is shared", () => {
     const staff = editor(group);

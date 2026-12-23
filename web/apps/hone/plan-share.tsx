@@ -25,6 +25,22 @@ export function sharedWith(people: PracticePerson[], shared: boolean) {
   return `${list} ${shared ? (names.length > 1 ? "see" : "sees") : "will see"} it`;
 }
 
+/** The person's own share of this plan: the one already known by its id, or
+ * the one that matches what is on the page or saved. A new name keeps it. */
+export function ownShare(
+  plan: Draft,
+  { state, staff }: Editor,
+  known?: string,
+) {
+  const mine = state.shared.filter((s) => s.mine);
+  const saved = state.plan && draftOf(state.plan, staff);
+  return (
+    mine.find((s) => s.id === known) ??
+    mine.find((s) => samePlan(plan, draftOf(s))) ??
+    mine.find((s) => saved && samePlan(saved, draftOf(s)))
+  );
+}
+
 /** Why the plan cannot be shared yet. */
 export function shareMissing(plan: Draft, { state, staff }: Editor) {
   if (audience(plan, state, staff).length) return undefined;
@@ -39,6 +55,7 @@ export function ShareTask({
   title,
   plan,
   editor,
+  known,
   dirty,
   change,
   save,
@@ -47,17 +64,21 @@ export function ShareTask({
   title: string;
   plan: Draft;
   editor: Editor;
+  /** The share this plan was seen to have. */
+  known?: string;
   dirty: boolean;
   change: (next: Draft) => void;
   save: () => void;
   onClose: () => void;
 }) {
   const { state, staff, busy, send } = editor;
-  const people = audience(plan, state, staff);
-  const missing = shareMissing(plan, editor);
-  const existing = state.shared.find(
-    (s) => s.mine && samePlan(plan, draftOf(s)),
+  const existing = ownShare(plan, editor, known);
+  const people = audience(
+    existing ? draftOf(existing) : plan,
+    state,
+    staff,
   );
+  const missing = existing ? undefined : shareMissing(plan, editor);
   const words = missing ? "Who is skating?" : sharedWith(people, !!existing);
   return (
     <Task
