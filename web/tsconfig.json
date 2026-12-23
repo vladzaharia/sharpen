@@ -60,6 +60,7 @@
     "../test/parts-places.test.tsx",
     "../test/stride-rink-repairs.test.tsx",
     "../test/shell-frame.test.tsx",
+    "../test/shell-pane.test.tsx",
     "../test/shell-moves.test.ts",
     "../test/rally-unsent-changes.test.tsx",
     "../test/offline-worker.test.ts",

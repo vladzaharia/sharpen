@@ -13,7 +13,7 @@ import { passes, WALK_IN } from "../../../../src/copy";
 import { hollowLabel } from "../../../../src/hollows";
 import { dashboardQuery, type EventRoster } from "../../../client";
 import { grindPaths } from "../../../routes";
-import { useMedia } from "../../../shell/shell";
+import { useMedia } from "../../../shell/standing";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { finishedWork, sessionPeople, slotWord } from "../jobs";
 import { byCut, life } from "../stock";

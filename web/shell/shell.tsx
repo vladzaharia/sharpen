@@ -9,7 +9,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { Button, type CrestTeam, useMotion } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
@@ -27,7 +26,7 @@ import {
 import { PageBacks, usePageBacks } from "./back";
 import { Bar } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
-import { FrameContext } from "./frame";
+import { FrameContext, PaneContext } from "./frame";
 import {
   Header,
   type Opener,
@@ -40,7 +39,7 @@ import { useRemembered } from "./memory";
 import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
 import { type Field, type Stage, StageContext, tally } from "./stage";
-import { useArrivals, useStrip, useStripRoom } from "./standing";
+import { useArrivals, useMedia, useStrip, useStripRoom } from "./standing";
 
 export type ShellProps = {
   app: AppId;
@@ -66,19 +65,6 @@ export type ShellProps = {
   signal: Signal;
   children: ReactNode;
 };
-
-export const useMedia = (query: string) =>
-  useSyncExternalStore(
-    useCallback(
-      (turned) => {
-        const list = matchMedia(query);
-        list.addEventListener("change", turned);
-        return () => list.removeEventListener("change", turned);
-      },
-      [query],
-    ),
-    () => matchMedia(query).matches,
-  );
 
 const plain = (event: MouseEvent) =>
   !(
@@ -252,130 +238,135 @@ export function Shell({
 
   return (
     <FrameContext value={frame}>
-      <StageContext value={stage}>
-        <SignTeams value={teams}>
-          <div
-            ref={root}
-            className="shell-shell"
-            data-app={app}
-            data-wing={three ? wing : undefined}
-            data-strip={(strip.shown && !side) || undefined}
-            onClickCapture={(event) => {
-              arrivals.press(event.target);
-            }}
-          >
-            <Button
-              variant="primary"
-              className="shell-shell__skip"
-              onClick={() =>
-                main.current
-                  ?.querySelector<HTMLElement>("h1")
-                  ?.focus({ preventScroll: true })
-              }
-            >
-              Skip to {at === "next" ? "next" : "page"}
-            </Button>
-            <Header
-              app={app}
-              where={where}
-              viewer={viewer}
-              tools={tools}
-              switcher={switcher}
-              notices={notices}
-              account={account}
-              top={calm || (open && !side) ? null : top}
-              back={
-                noBack
-                  ? undefined
-                  : (own.step?.press ??
-                    (() =>
-                      router.history.canGoBack()
-                        ? router.history.back()
-                        : void router.navigate(placeAt(router, bar.next))))
-              }
-              backDisabled={own.step?.disabled}
-              own={!!own.step}
-              home={bar.next}
-              hrefOf={hrefOf}
-              onGo={go}
-              calm={calm}
-              aside={side}
-              view={
-                open && side
-                  ? calm
-                    ? "ground"
-                    : "search"
-                  : !three || calm
-                    ? undefined
-                    : wing === "none"
-                      ? scrolled
-                        ? "corner"
-                        : undefined
-                      : (picture ?? "ground")
-              }
-            />
-            {!side && stripAt("head")}
+      <PaneContext value={frame}>
+        <StageContext value={stage}>
+          <SignTeams value={teams}>
             <div
-              className="shell-shell__places"
-              data-night={side ? "" : undefined}
+              ref={root}
+              className="shell-shell"
+              data-app={app}
+              data-wing={three ? wing : undefined}
+              data-strip={(strip.shown && !side) || undefined}
               onClickCapture={(event) => {
-                const link =
-                  event.target instanceof Element &&
-                  event.target.closest('a[aria-current="page"]');
-                if (link && plain(event)) toTop();
+                arrivals.press(event.target);
               }}
             >
-              <Everything waiting={count.left} head={side && stripAt("side")} />
-            </div>
-            <main
-              ref={main}
-              className="shell-shell__main"
-              // The page scrolls by itself from 1100 px, and the arrow keys have to reach it.
-              tabIndex={three ? 0 : -1}
-              data-scroll-restoration-id="main"
-              inert={open}
-              // What a page shows beside itself is part of it: its presses come through here too.
-              onClickCapture={(event) => {
-                if (
-                  plain(event) &&
-                  event.target instanceof Element &&
-                  event.target.closest("a[href]")
-                )
-                  (router.history as ShellHistory).follow();
-              }}
-            >
-              <PageBacks.Provider value={own.register}>
-                {children}
-              </PageBacks.Provider>
-            </main>
-            {lit && three && wing === "beside" && !calm && (
-              <span
-                {...paintProps(lit.paint, lit.quiet)}
-                className="shell-shell__lit"
-                aria-hidden="true"
+              <Button
+                variant="primary"
+                className="shell-shell__skip"
+                onClick={() =>
+                  main.current
+                    ?.querySelector<HTMLElement>("h1")
+                    ?.focus({ preventScroll: true })
+                }
+              >
+                Skip to {at === "next" ? "next" : "page"}
+              </Button>
+              <Header
+                app={app}
+                where={where}
+                viewer={viewer}
+                tools={tools}
+                switcher={switcher}
+                notices={notices}
+                account={account}
+                top={calm || (open && !side) ? null : top}
+                back={
+                  noBack
+                    ? undefined
+                    : (own.step?.press ??
+                      (() =>
+                        router.history.canGoBack()
+                          ? router.history.back()
+                          : void router.navigate(placeAt(router, bar.next))))
+                }
+                backDisabled={own.step?.disabled}
+                own={!!own.step}
+                home={bar.next}
+                hrefOf={hrefOf}
+                onGo={go}
+                calm={calm}
+                aside={side}
+                view={
+                  open && side
+                    ? calm
+                      ? "ground"
+                      : "search"
+                    : !three || calm
+                      ? undefined
+                      : wing === "none"
+                        ? scrolled
+                          ? "corner"
+                          : undefined
+                        : (picture ?? "ground")
+                }
               />
-            )}
-            <aside
-              ref={setAside}
-              className="shell-shell__side"
-              aria-label="Details"
-              inert={open}
-            />
-            <Bar
-              places={bar}
-              level={level}
-              at={open ? "everything" : at}
-              count={count}
-              hrefOf={hrefOf}
-              onGo={go}
-              onEverything={open ? close : show}
-            />
-            <p role="status" className="sr-only">
-              {said}
-            </p>
-          </div>
-        </SignTeams>
-      </StageContext>
+              {!side && stripAt("head")}
+              <div
+                className="shell-shell__places"
+                data-night={side ? "" : undefined}
+                onClickCapture={(event) => {
+                  const link =
+                    event.target instanceof Element &&
+                    event.target.closest('a[aria-current="page"]');
+                  if (link && plain(event)) toTop();
+                }}
+              >
+                <Everything
+                  waiting={count.left}
+                  head={side && stripAt("side")}
+                />
+              </div>
+              <main
+                ref={main}
+                className="shell-shell__main"
+                // The page scrolls by itself from 1100 px, and the arrow keys have to reach it.
+                tabIndex={three ? 0 : -1}
+                data-scroll-restoration-id="main"
+                inert={open}
+                // What a page shows beside itself is part of it: its presses come through here too.
+                onClickCapture={(event) => {
+                  if (
+                    plain(event) &&
+                    event.target instanceof Element &&
+                    event.target.closest("a[href]")
+                  )
+                    (router.history as ShellHistory).follow();
+                }}
+              >
+                <PageBacks.Provider value={own.register}>
+                  {children}
+                </PageBacks.Provider>
+              </main>
+              {lit && three && wing === "beside" && !calm && (
+                <span
+                  {...paintProps(lit.paint, lit.quiet)}
+                  className="shell-shell__lit"
+                  aria-hidden="true"
+                />
+              )}
+              <aside
+                ref={setAside}
+                className="shell-shell__side"
+                aria-label="Details"
+                inert={open}
+              />
+              <Bar
+                places={bar}
+                level={level}
+                at={open ? "everything" : at}
+                count={count}
+                hrefOf={hrefOf}
+                onGo={go}
+                onEverything={open ? close : show}
+              />
+              <p role="status" className="sr-only">
+                {said}
+              </p>
+            </div>
+          </SignTeams>
+        </StageContext>
+      </PaneContext>
     </FrameContext>
   );
 }
