@@ -12,8 +12,9 @@ import {
   rinkSource,
   VANCOUVER,
 } from "../src/stick-puck/packs/index";
-import { arenaMessage, dayBlocks } from "../src/stick-puck/render";
+import { arenaMessage, namesSheet } from "../src/stick-puck/render";
 import { zonedEpoch } from "../src/stick-puck/time";
+import { timesOf } from "../src/stick-puck/times";
 import { SESSION_KINDS, type SessionKind } from "../src/stick-puck/types";
 import activenetBurnaby from "./fixtures/stick-puck/activenet/burnaby.json";
 import activenetPoco from "./fixtures/stick-puck/activenet/cityofportcoquitlam.json";
@@ -1020,7 +1021,6 @@ describe("the listing horizon of a PerfectMind site", () => {
       pack: VANCOUVER,
       rink,
       kind: "stick-puck",
-      titled: false,
       monday,
       today: "2026-12-07",
       now,
@@ -1040,14 +1040,9 @@ describe("the listing horizon of a PerfectMind site", () => {
       for (const child of (part.components as unknown[]) ?? []) visit(child);
       visit(part.accessory);
     };
-    arenaMessage(
-      week,
-      1,
-      1,
-      dayBlocks(week).map((b) => b.date),
-    )?.components?.forEach(visit);
-    expect(shown).toContain("Not listed yet");
-    expect(shown.some((l) => l.startsWith("No Stick and Puck"))).toBe(false);
+    arenaMessage(week).components?.forEach(visit);
+    expect(shown.join("\n")).toContain("Stick and Puck is not listed yet");
+    expect(shown.join("\n")).not.toContain("No Stick and Puck");
   });
 });
 
@@ -1083,7 +1078,6 @@ describe("a rink with one sheet", () => {
             pack: VANCOUVER,
             rink,
             kind,
-            titled: false,
             monday,
             today: "2026-11-30",
             now: START,
@@ -1092,10 +1086,9 @@ describe("a rink with one sheet", () => {
             going: new Map(),
             goalies: new Map(),
           };
-          for (const block of dayBlocks(week)) {
-            days += 1;
-            expect(block.text).not.toMatch(/Rink|Arena Ice/);
-          }
+          const times = timesOf(week);
+          days += times.length;
+          if (times.length) expect(namesSheet(week, times)).toBe(false);
         }
     }
     expect(days).toBeGreaterThan(0);
