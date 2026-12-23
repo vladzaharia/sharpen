@@ -403,6 +403,9 @@ const bundle = await build({
   jsx: "automatic",
   target: "es2022",
   loader: { ".svg": "dataurl", ".woff2": "dataurl" },
+  // The kit wears no holiday: Vite's way of finding their files finds none.
+  define: { "import.meta.glob": "noFiles" },
+  banner: { js: "const noFiles = () => ({});" },
   logLevel: "error",
 });
 const files = new Map(

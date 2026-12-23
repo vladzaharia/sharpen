@@ -41,7 +41,7 @@ const validMovieSize = (n: number) =>
 
 // Convert one inclusive HTTP byte range into a bounded R2 read. Large
 // suffixes and end positions clamp to the file, never to a neighboring part.
-function byteRange(value: string, size: number) {
+export function byteRange(value: string, size: number) {
   const match = /^bytes=(\d*)-(\d*)$/i.exec(value);
   if (!match || !(match[1] || match[2])) return;
   const [, first, last] = match;

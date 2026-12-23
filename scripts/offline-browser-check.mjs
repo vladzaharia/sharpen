@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { json } from "node:stream/consumers";
+import { Temporal } from "@js-temporal/polyfill";
 import { holidayOn, marked } from "../src/core/holidays.ts";
 import { chromium, webkit } from "./browsers.mjs";
 import { userAgent } from "./mobile-browser-fixture.mjs";
