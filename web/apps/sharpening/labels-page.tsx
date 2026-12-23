@@ -184,16 +184,14 @@ function Inventory({ guild }: { guild: string }) {
       active.current = false;
     };
   }, [opened]);
+  /** The reader has gone on since this was asked. */
+  const left = () => router.history.location.state.key !== location.state.key;
   async function createBatch(count: number) {
     if (submitting.current || !data) return;
     submitting.current = true;
     try {
       const result = await write.mutateAsync({ action: "label-create", count });
-      if (
-        !active.current ||
-        router.history.location.state.key !== location.state.key
-      )
-        return;
+      if (!active.current || left()) return;
       await navigate({
         to: path,
         search: scopedSearch(search, guild, { batch: result.batchId, id }),
@@ -299,6 +297,7 @@ function Inventory({ guild }: { guild: string }) {
       const free = await client.fetchQuery(
         labelsQuery(guild, { state: "unassigned" }),
       );
+      if (left()) return;
       const next = free.labels[0];
       if (next)
         void navigate({
@@ -309,7 +308,7 @@ function Inventory({ guild }: { guild: string }) {
         });
       else create();
     } catch {
-      toast("Couldn’t load labels.", "error");
+      if (!left()) toast("Couldn’t load labels.", "error");
     } finally {
       setLooking(false);
     }

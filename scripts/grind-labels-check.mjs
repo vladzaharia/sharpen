@@ -23,6 +23,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
   const queries = [];
   let rows = [];
   let holdDetails;
+  let holdFree;
   let holdImage;
   let imageFailure;
   const labels =
@@ -41,6 +42,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       return ok({ profiles: [person], total: 1 });
     if (target.pathname === "/api/labels") {
       queries.push(Object.fromEntries(q));
+      if (holdFree && q.get("state") === "unassigned") await holdFree.promise;
       const list = rows.filter(
         (row) =>
           (!q.has("q") || row.player_name?.includes(q.get("q"))) &&
@@ -259,6 +261,10 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(writes.at(-1).expectedLabelRevision, reviewed);
     assert.equal(writes.at(-1).expectedProfileId, person.discord_id);
     assert.equal(rows[0].label, "Home skates");
+    // Undo drops what was typed, not the news that the label has changed.
+    await by("button", "Undo", dialog).click();
+    assert.equal(await name.inputValue(), "Other skates");
+    assert.ok(await stale.isVisible());
     await by("button", "Refresh", dialog).click();
     await stale.waitFor({ state: "hidden" });
     await image.waitFor();
@@ -358,6 +364,33 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await by("button", "Close", unassigned).click();
     await unassigned.waitFor({ state: "hidden" });
     // Closing leaves that person's own labels, with the way to everyone's.
+    await by("link", "Show everyone").waitFor();
+    // Leaving while the next free label is looked for stays left.
+    // With a search, this page holds no read of its own of the free ones.
+    await page.goto(url("labels", { id: person.discord_id, q: "Alex" }));
+    await by("link", "Show everyone").waitFor();
+    holdFree = Promise.withResolvers();
+    const answered = page.waitForResponse((response) =>
+      response.url().includes("state=unassigned"),
+    );
+    const sought = page.waitForRequest((request) =>
+      request.url().includes("state=unassigned"),
+    );
+    await by("button", "New label").click();
+    await sought;
+    await by("link", "Show everyone").click();
+    await spare.waitFor();
+    holdFree.resolve();
+    holdFree = undefined;
+    await (await answered).finished();
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    assert.equal(new URL(page.url()).searchParams.has("code"), false);
+    await page.goBack();
     await by("link", "Show everyone").waitFor();
     assert.equal(writes.length, before);
     assert.equal(new URL(page.url()).searchParams.has("code"), false);
