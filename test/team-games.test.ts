@@ -1028,6 +1028,16 @@ describe("games page data", () => {
       insert("listed", "league", NOW + 7200);
       insert("over", "manual", NOW + 9000);
       insert("clear", "manual", NOW + 90000);
+      insert("listed-past", "league", NOW - 7200);
+      insert("played", "manual", NOW - 7200);
+      insert("listed-archived", "league", NOW + 180000);
+      insert("put-away", "manual", NOW + 180000);
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = 'put-away'");
+      insert("listed-gone", "league", NOW + 270000);
+      insert("against-archived", "manual", NOW + 270000);
+      sql.exec(
+        "UPDATE games SET archived_at = 1 WHERE id = 'listed-gone'",
+      );
       const view = seasonView(sql, "league:north:7", NOW, false);
       expect(view?.schedule[0]?.overlaps).toBe(1);
       expect(view?.clashes).toMatchObject([
