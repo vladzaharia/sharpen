@@ -85,6 +85,13 @@
     display: none;
   }
 
+  /* The month beside it is gone, so the turns stay by the name, clear of the header. */
+  @media (min-width: 68.75em) {
+    .calendar-schedule[data-open] .calendar-schedule__head-name {
+      margin-inline-end: 16px;
+    }
+  }
+
   /* A rink's name in the facts takes a finger, without moving the line. */
   .calendar-schedule .cal-place.rink-place-link {
     display: inline-block;
