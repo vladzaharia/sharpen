@@ -388,6 +388,10 @@ function Label({
 }
 
 /** The play's time: play and pause, a ruler to drag, and what happens when. */
+/** A mark's word stands before it, unless the mark before is too near for that. */
+const crowded = (at: number, before: number | undefined, seconds: number) =>
+  before !== undefined && (at - before) / seconds < 0.25 && at / seconds < 0.75;
+
 export function PlayRuler({ drill }: { drill: Playing }) {
   const { play, one, second, playing } = drill;
   if (!play.seconds) return null;
@@ -411,10 +415,14 @@ export function PlayRuler({ drill }: { drill: Playing }) {
         onSeek={drill.seek}
       />
       <ol>
-        {marks.map(([at, name]) => (
+        {marks.map(([at, name], index) => (
           <li
             key={name}
-            data-left={at / play.seconds > 0.25 || undefined}
+            data-left={
+              (at / play.seconds > 0.25 &&
+                !crowded(at, marks[index - 1]?.[0], play.seconds)) ||
+              undefined
+            }
             style={{ insetInlineStart: `${(at / play.seconds) * 100}%` }}
           >
             {name}
