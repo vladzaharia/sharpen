@@ -742,7 +742,12 @@ describe("profile and label HTTP boundaries", () => {
     });
     expect(work.equipment).toMatchObject({
       rings: expect.arrayContaining([
-        { id: "radius-1_2", generation: 1, remaining: 320 },
+        {
+          id: "radius-1_2",
+          generation: 1,
+          remaining: 320,
+          enabled: expect.any(Boolean),
+        },
       ]),
     });
     expect(work.equipment).not.toHaveProperty("members");
