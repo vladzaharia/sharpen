@@ -298,7 +298,7 @@ export type NudgeResult = {
  * players with no reply or Maybe, or for `personIds` among them. It goes now, or at the end
  * of quiet hours when that is no later than an hour before the game; when it is, nothing is
  * queued and `quiet` is true. A player gets one nudge per start time, whoever sends it; a
- * player on Game day only or Essentials only, or whose DMs are blocked, gets none. `now` is
+ * player on Your night or Changes only, or whose DMs are blocked, gets none. `now` is
  * epoch seconds.
  */
 export function queueNudge(

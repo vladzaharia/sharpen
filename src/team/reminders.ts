@@ -32,7 +32,7 @@ export function saveReminderLevel(
   return level;
 }
 
-/** A player's level; everyone starts on All. */
+/** A player's level; everyone starts on Everything. */
 export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
   const row = sql
     .exec<{ reminders: string | null }>(
@@ -55,7 +55,7 @@ const KIND_LEVELS: Record<ReminderKind, readonly ReminderLevel[]> = {
   lineup: ["all", "gameday", "essentials"],
 };
 
-/** The one place that decides whether a level receives a kind; an unknown level counts as All, as everyone starts there. */
+/** The one place that decides whether a level receives a kind; an unknown level counts as Everything, as everyone starts there. */
 export function levelSends(
   level: string | null | undefined,
   kind: ReminderKind,

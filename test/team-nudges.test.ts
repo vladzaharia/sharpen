@@ -514,7 +514,7 @@ describe("Answered for you", () => {
     expect(results).toEqual([true, true, false, false]);
   });
 
-  it("goes to a player on level All or Game day, never to a blocked one or one on Essentials", async () => {
+  it("goes to a player on level Everything or Your night, never to a blocked one or one on Changes only", async () => {
     await seed();
     const g = await game(GAME);
     expect(await send(g, pa)).toBe(true);

@@ -570,7 +570,7 @@ describe("the sweep", () => {
     },
   );
 
-  it("an offer queued for someone who then chooses Essentials is dropped once, and the next in line is offered", async () => {
+  it("an offer queued for someone who then chooses Changes only is dropped once, and the next in line is offered", async () => {
     const s = await setup({ players: 2, slots: 1 });
     for (const player of s.players) await rawIn(s, player);
     await startSweeps();
@@ -636,7 +636,7 @@ describe("the sweep", () => {
     );
   });
 
-  it("someone on Essentials still gets the offer when they answer In", async () => {
+  it("someone on Changes only still gets the offer when they answer In", async () => {
     const s = await setup({ players: 1, slots: 1 });
     const player = s.players[0] ?? "";
     await inside((storage) =>
