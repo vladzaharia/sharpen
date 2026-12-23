@@ -31,7 +31,7 @@ import {
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -280,6 +280,11 @@ function save(data, body, staff) {
   assert.ok(body.requestId);
   if (body.action === "focus" || body.action === "study-colors")
     return focusChange(data, body, staff);
+  if (body.action === "film-side") {
+    assert.ok(data.filmSides && ["left", "right"].includes(body.side));
+    data.filmSides = { ...data.filmSides, [body.game]: body.side };
+    return;
+  }
   if (body.action === "scrimmage-link") {
     const archive = data.scrimmages;
     assert.ok(
@@ -455,6 +460,7 @@ export async function mockHone(
     drawn: draw,
     saves,
     alone,
+    ends,
     theme = "app",
     scenario = "day",
   },
@@ -1149,6 +1155,8 @@ export async function mockHone(
     );
   // Other API paths fall back to the app harness, which also mocks unknown calls.
   film?.dress(data, saves, alone);
+  // Which way the viewer's team shoots: asked until it is answered.
+  if (ends) data.filmSides = {};
   await page.route("**/*", async (route) => {
     const req = route.request();
     const { origin: host, pathname, searchParams } = new URL(req.url());
