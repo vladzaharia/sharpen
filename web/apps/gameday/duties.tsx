@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CircleAlert, MessageSquare } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Foot, Group, ListRow, Plate, RowList } from "../../../packages/ui/src";
 import {
@@ -380,7 +381,11 @@ export function GiveDuty({
           {small && <small>{small}</small>}
         </span>
       </button>
-      {refused && refused.to === to && <p role="alert">{refused.words}</p>}
+      {refused && refused.to === to && (
+        <p role="alert">
+          <CircleAlert aria-hidden /> {refused.words}
+        </p>
+      )}
     </li>
   );
   return (
@@ -408,7 +413,9 @@ export function GiveDuty({
     >
       {list.length ? (
         <>
-          <p className="gd-give__told">{DUTY_TOLD.replace(/\.$/, "")}</p>
+          <p className="gd-give__told">
+            <MessageSquare aria-hidden /> {DUTY_TOLD.replace(/\.$/, "")}
+          </p>
           <ul className="gd-give">
             {list.map((seat) => {
               const person = people.find((one) => one.id === seat.personId);

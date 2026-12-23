@@ -119,7 +119,7 @@ export function AskTask(props: Props) {
               />
             </div>
           )}
-          {pool.length === 0 && <Empty>{ASK_NOBODY}</Empty>}
+          {askable.length === 0 && <Empty>{ASK_NOBODY}</Empty>}
           {askable.length > 0 && (
             <Pool {...props} people={askable} label={props.title} />
           )}

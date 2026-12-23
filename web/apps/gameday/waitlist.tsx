@@ -135,10 +135,7 @@ export function WaitlistPanel({
     read.whoIsIn.groups
       .flatMap((g) => g.rows)
       .find((r) => r.personId === anyway.personId);
-  const detail = (row: Row) =>
-    [row.position === "S" ? null : row.position, stamp(row.personId)]
-      .filter(Boolean)
-      .join(" · ");
+  const detail = (row: Row) => stamp(row.personId);
 
   const waiting = SEATS.map((seat) => ({
     ...seat,
@@ -210,11 +207,7 @@ export function WaitlistPanel({
             fact={max === null ? `${there}` : `${there} of ${max}`}
             heading="h3"
           >
-            <RowList
-              label={seat.title}
-              cells={{ lead: true, action: true }}
-              ordered
-            >
+            <RowList label={seat.title} cells={{ lead: true, action: true }}>
               {seat.rows.map((row) => {
                 const may = read.may[row.personId];
                 return (
@@ -232,6 +225,7 @@ export function WaitlistPanel({
                     action={
                       <span className="gd-moves">
                         <IconButton
+                          variant="quiet"
                           label={`Move up: ${row.name}`}
                           disabled={busy || !may?.moveUp}
                           onClick={() => move("move-up", row)}
@@ -239,6 +233,7 @@ export function WaitlistPanel({
                           <ChevronUp aria-hidden />
                         </IconButton>
                         <IconButton
+                          variant="quiet"
                           label={`Move down: ${row.name}`}
                           disabled={busy || !may?.moveDown}
                           onClick={() => move("move-down", row)}

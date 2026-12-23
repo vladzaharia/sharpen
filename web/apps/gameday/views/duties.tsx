@@ -8,12 +8,14 @@ import {
   Facts,
   Foot,
   Group,
+  ListRow,
   Plate,
   Poster,
+  RowList,
   Sweater,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import type { Paint } from "../../../../packages/ui/src/paint";
+import { type Paint, paintProps } from "../../../../packages/ui/src/paint";
 import {
   DUTIES_HEADING,
   DUTY_OPEN,
@@ -24,6 +26,7 @@ import {
 import { ApiError } from "../../../client";
 import { useSessionClock } from "../../../session-clock";
 import { Place } from "../../../shell/place";
+import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import { Button, InFlight } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
@@ -32,7 +35,15 @@ import { Meanwhile, OneBlock } from "../bench";
 import { type Home, useGameRead, useHome } from "../data";
 import { dutySign } from "../day/glyphs";
 import { gameLine, TheirCrest, theirCrest } from "../day/parts";
-import { against, dayWord, isPractice, lastName, titleOf } from "../day/words";
+import {
+  against,
+  dayWord,
+  isPractice,
+  lastName,
+  markLetter,
+  teamPaint,
+  titleOf,
+} from "../day/words";
 import {
   dutyName,
   dutyWord,
@@ -41,7 +52,7 @@ import {
   useDuties,
   useGiving,
 } from "../duties";
-import { useOnline, type ViewProps } from "../gameday";
+import type { ViewProps } from "../gameday";
 import type { DayGame } from "../jobs";
 import roll from "../roll.css?url";
 import styles from "./duties.css?url";
@@ -50,7 +61,7 @@ export const title = DUTIES_HEADING;
 
 type Match = DayGame | Home["upcoming"][number];
 const NOBODY: never[] = [];
-const PLAIN = { sign: <Users aria-hidden />, name: DUTIES_HEADING };
+const PLAIN = { sign: <></>, name: DUTIES_HEADING };
 
 /** The day as a button says it: "Tonight", "Wed 23". */
 const shortDay = (at: number, now: number, zone: string) => {
@@ -61,6 +72,20 @@ const shortDay = (at: number, now: number, zone: string) => {
     timeZone: zone,
   }).format(at * 1000);
   return `${word.split(" ")[0]} ${day}`;
+};
+
+/** The day on the line above: "Tonight", "Wed Dec 23". */
+const longDay = (at: number, now: number, zone: string) => {
+  const word = dayWord(at, now, zone);
+  if (/^To/.test(word)) return word;
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: zone,
+  })
+    .format(at * 1000)
+    .replace(",", "");
 };
 
 /** A game's duties with the numbers of the people who may have them: today's come with Home. */
@@ -147,7 +172,7 @@ function Page({
     <div className="rally-duties" data-full={full || undefined}>
       <Styles href={roll} />
       <Styles href={styles} />
-      <Place id="duties" title={DUTIES_HEADING} paint={paint} bare>
+      <Place id="duties" title={DUTIES_HEADING} paint="black" bare>
         <div className="shell-next__jobs">
           <OneBlock
             id="duties"
@@ -239,7 +264,6 @@ function Band({
   close: () => void;
   show: (game: string) => void;
 }) {
-  const online = useOnline();
   const search = useSearch({ strict: false });
   const { all, people } = useGameDuties(guild, home, game);
   const [first, setFirst] = useState<string>();
@@ -253,7 +277,7 @@ function Band({
   const line = gameLine(game, home, {
     sign: <TheirCrest game={game} />,
     name: isPractice(game) ? titleOf(game) : `vs ${against(game)}`,
-    fact: dayWord(game.startsAt, now, zone),
+    fact: longDay(game.startsAt, now, zone),
   });
   const other = games.find(({ id }) => id !== game.id);
   const turn = other && {
@@ -307,6 +331,11 @@ function Band({
           ]
         : ["All set"];
   const chosen = may && duties.find((row) => row.duty === duty && row.mayEdit);
+  // Beside the page: who can have one, or the team while nobody has answered.
+  const side = none ? "Players" : "Who’s in";
+  const listed = none
+    ? people.map(({ id, name }) => ({ personId: id, name }))
+    : eligible;
   const sent: typeof choose = async (row, to) => {
     const words = await choose(row, to);
     if (!words) setFresh(to ? row.duty : undefined);
@@ -394,6 +423,9 @@ function Band({
                         : "open"
                 }
                 data-fresh={fresh === row.duty || undefined}
+                {...(!none && !open.length && row.holder && !row.pending
+                  ? paintProps(teamPaint(home.team.color))
+                  : {})}
                 aria-label={`${dutyName(row.duty)}, ${says.toLowerCase() === says ? says : row.holder && !row.pending ? holder : says.toLowerCase()}`}
                 disabled={none || !before || !row.mayEdit}
                 onClick={() => give(game.id, row.duty)}
@@ -430,7 +462,7 @@ function Band({
                 tab: "lineup",
               })}
             >
-              <Users aria-hidden /> Who’s in, {day}
+              <Users aria-hidden /> Who’s in, {day.replace(/^To/, "to")}
             </Link>
           ) : may && next ? (
             <Button
@@ -473,8 +505,33 @@ function Band({
             ]}
           />
         )}
-        {!online && <span className="sr-only">Offline</span>}
       </Page>
+      <Touches of={`duties ${game.id}`} title={side} paint="black">
+        <Group name={side} fact={`${listed.length}`}>
+          <RowList label={side} cells={{ lead: true, fact: true }}>
+            {listed.map((seat) => {
+              const person = people.find(({ id }) => id === seat.personId);
+              return (
+                <ListRow
+                  key={seat.personId}
+                  lead={
+                    <Plate
+                      number={person?.number}
+                      letter={markLetter(person?.mark)}
+                      size={38}
+                    />
+                  }
+                  name={seat.name}
+                  fact={duties
+                    .filter((row) => row.holder === seat.personId)
+                    .map((row) => dutyName(row.duty))
+                    .join(", ")}
+                />
+              );
+            })}
+          </RowList>
+        </Group>
+      </Touches>
       {chosen && (
         <GiveDuty
           key={chosen.duty}

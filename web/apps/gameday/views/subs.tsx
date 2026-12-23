@@ -190,7 +190,7 @@ export default function Subs({ team, guild }: ViewProps) {
               onMove={(...args) => void move(...args)}
             />
           ))}
-          <Foot>
+          <Foot className="rally-subs__foot">
             <Button
               variant="primary"
               size="big"
@@ -259,7 +259,7 @@ function Person({
       title={sub.name}
       onClose={onClose}
       footer={
-        <Foot>
+        <Foot className="rally-subs__do">
           {contact?.phone && (
             <a
               className={buttonClass({
@@ -287,7 +287,11 @@ function Person({
         <Plate number={sub.numeral} size={56} />
         <Facts
           items={[
-            { text: groupName(sub.position) },
+            {
+              text:
+                POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ??
+                sub.position,
+            },
             { text: `Asked ${ordinal(sub.place)}` },
           ]}
         />
@@ -340,7 +344,7 @@ function AddSub({
       unsaved={false}
       footer={
         picked && (
-          <Foot>
+          <Foot className="rally-subs__do">
             <Button
               variant="primary"
               size="big"
@@ -475,12 +479,11 @@ function Order({
     : subs;
 
   return (
-    <div ref={rows}>
+    <div ref={rows} className="rally-subs__group">
       <Group name={groupName(position)}>
         <RowList
           label={groupName(position)}
           cells={{ check: true, lead: true, action: true }}
-          ordered
         >
           {shown.map((sub, at) => (
             <ListRow
@@ -517,6 +520,7 @@ function Order({
               action={
                 <span className="gd-moves">
                   <IconButton
+                    variant="quiet"
                     label={subMove(sub.name, "up")}
                     disabled={at === 0}
                     onClick={() => onMove(sub, at - 1, subs.length)}
@@ -524,6 +528,7 @@ function Order({
                     <ChevronUp aria-hidden />
                   </IconButton>
                   <IconButton
+                    variant="quiet"
                     label={subMove(sub.name, "down")}
                     disabled={at === shown.length - 1}
                     onClick={() => onMove(sub, at + 1, subs.length)}

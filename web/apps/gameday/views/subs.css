@@ -1,12 +1,5 @@
 /* The sub list: who is asked first, one group for each position. */
 @layer screens {
-  .old-page:has(> .gd-home > .rally-subs) {
-    gap: 0;
-    padding-block-start: 0;
-  }
-  .gd-home:has(> .rally-subs) {
-    display: contents;
-  }
   .rally-subs {
     min-inline-size: 0;
   }
@@ -31,10 +24,24 @@
   .rally-subs [data-dragging] .rally-subs__grip {
     cursor: grabbing;
   }
+  .rally-subs__foot {
+    margin-block-start: 24px;
+  }
+  /* The order can still be changed while somebody is added or looked at. */
+  @media (min-width: 68.75em) {
+    .rally-subs:is([data-wing="over"] *) {
+      padding-inline-end: calc(var(--wing) + var(--lean));
+    }
+  }
   .rally-subs__who {
     display: flex;
     align-items: center;
     gap: 16px;
+  }
+  .rally-subs__who > :last-child,
+  .rally-subs__do {
+    flex: 1;
+    min-inline-size: 0;
   }
   .rally-subs__add {
     display: grid;

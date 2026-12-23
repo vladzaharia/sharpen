@@ -1,5 +1,13 @@
 /* Asking for a sub: beside the page or as a page of its own. */
 @layer features {
+  /* The old frame around the sub list steps back. */
+  .old-page:has(> .gd-home > .rally-subs) {
+    gap: 0;
+    padding-block-start: 0;
+  }
+  .gd-home:has(> .rally-subs) {
+    display: contents;
+  }
   .gd-subs-held {
     display: flex;
     align-items: center;

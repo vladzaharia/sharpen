@@ -1,15 +1,21 @@
 /* The duties of a game: four slats on one field, black where nobody has it yet. */
 @layer screens {
-  .old-page:has(> .gd-home > .rally-duties) {
-    gap: 0;
-    padding-block-start: 0;
-  }
-  .gd-home:has(> .rally-duties) {
-    display: contents;
-  }
   .rally-duties {
     min-inline-size: 0;
     container-type: inline-size;
+  }
+  /* With the games under it the field is as tall as what it holds. */
+  .rally-duties:has(.rally-duties__below) .ui-stack {
+    min-block-size: 0;
+  }
+  .rally-duties:has(.rally-duties__below) .ui-stack__block[data-last] {
+    --edge-foot: var(--rise);
+  }
+  .rally-duties:has(.rally-duties__below)
+    .ui-stack__block[data-last]
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-end: calc(var(--rise) + 14px);
   }
   .rally-duties__crates {
     position: relative;
@@ -33,7 +39,7 @@
     padding: 11px 0 13px;
     border: 0;
     background: none;
-    color: #000;
+    color: var(--black);
     font: 800 1.0625rem / 1 var(--heading);
     font-stretch: 80%;
     outline-offset: 3px;
@@ -43,8 +49,8 @@
     position: absolute;
     z-index: -1;
     inset: 0;
-    background: #f3f7f8;
-    transform: skewX(var(--slant, -9deg));
+    background: var(--snow);
+    transform: skewX(var(--slant));
     transition: background-color 160ms;
   }
   .rally-duties__crate > svg:not([class*="sweater"]) {
@@ -65,10 +71,10 @@
     font-size: min(1em, 4.6cqi);
   }
   .rally-duties__crate[data-state="open"] {
-    color: #f3f7f8;
+    color: var(--snow);
   }
   .rally-duties__crate[data-state="open"] > i {
-    background: #000;
+    background: var(--black);
   }
   .rally-duties__crate[data-state="asked"] {
     color: var(--ink);
@@ -78,10 +84,11 @@
     background: none;
   }
   .rally-duties__crate[data-state="none"] {
-    color: color-mix(in srgb, var(--ink) 62%, var(--block));
+    color: var(--ink);
+    opacity: 0.62;
   }
   .rally-duties__crate[data-state="none"] > i {
-    border: 3px dashed color-mix(in srgb, var(--ink) 55%, var(--block));
+    border: 3px dashed currentColor;
     background: none;
   }
   .rally-duties__crate[data-state="none"] strong {
@@ -90,17 +97,20 @@
   .rally-duties__crate[data-state="blank"] > i {
     opacity: 0.5;
   }
-  [data-paint="snow"] .rally-duties__crate[data-state="held"] {
-    color: #04182e;
+  /* All given: each in the color of the team. */
+  .rally-duties__crate[data-paint] {
+    color: var(--paint-ink);
   }
-  [data-paint="snow"] .rally-duties__crate[data-state="held"] > i {
-    background: #7fd6f7;
+  .rally-duties__crate[data-paint] > i {
+    background: var(--paint);
   }
   .rally-duties__crate:active:not(:disabled) {
     scale: 0.97;
   }
-  :is(button:disabled, span).rally-duties__crate {
+  .rally-duties__crate:is(:disabled, span) {
     cursor: default;
+  }
+  .rally-duties__crate:disabled:not([data-state="none"]) {
     opacity: 1;
   }
   @media (hover: hover) {
@@ -110,14 +120,15 @@
     }
   }
   .rally-duties__bar {
-    inline-size: 62%;
-    block-size: clamp(38px, 15cqi, 84px);
-    border-radius: 2px;
+    inline-size: 100%;
+    block-size: 64px;
+    margin-block-end: 10px;
+    transform: skewX(var(--slant));
     background: currentColor;
     opacity: 0.18;
   }
   .rally-duties__bar + .rally-duties__bar {
-    inline-size: 38%;
+    inline-size: 64%;
   }
   /* A team without duties: the empty slats fill the page. */
   .rally-duties[data-full] .rally-duties__crates {
@@ -134,13 +145,16 @@
     stroke-width: 2;
   }
   .rally-duties__below {
-    padding: 28px var(--pad-r, 16px)
-      calc(var(--nav) + var(--safe-bottom) + 20px) var(--pad, 16px);
+    padding: 8px var(--pad-r, 16px) calc(var(--nav) + var(--safe-bottom) + 20px)
+      var(--pad, 16px);
   }
   .rally-duties__table {
     inline-size: 100%;
     border-collapse: collapse;
     table-layout: fixed;
+  }
+  .rally-duties__table th {
+    background: none;
   }
   .rally-duties__table thead th {
     block-size: 34px;
@@ -191,7 +205,7 @@
     inline-size: 34px;
     block-size: 34px;
     border-radius: 6px;
-    box-shadow: inset 0 0 0 2px #8795a0;
+    box-shadow: inset 0 0 0 2px var(--muted);
   }
   .rally-duties__table td i svg {
     inline-size: 18px;
@@ -211,6 +225,11 @@
     .rally-duties__table th > button:hover b {
       text-decoration: underline;
       text-underline-offset: 3px;
+    }
+  }
+  @media (max-width: 47.99em) {
+    .rally-duties__below {
+      margin-block-start: -56px;
     }
   }
   @media (max-width: 379px) {
