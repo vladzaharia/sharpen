@@ -505,7 +505,7 @@ describe("Private training in Discord", () => {
     );
     const removed = await click(added.id("Remove from plan"));
     expect((await state()).plan?.drills).toEqual([]);
-    const logged = await click(removed.id("Log it"));
+    const logged = await choose(removed, "More on this drill", me, "log");
     const replay = press(logged.id("Confirm completion"));
     await Promise.all([handle(replay), handle(replay)]);
     expect((await state()).log).toHaveLength(1);

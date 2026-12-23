@@ -40,6 +40,7 @@ import {
   validSetup,
 } from "../../training/summary";
 import { check, select, type Training } from "./discord-controls";
+import { logDrill } from "./discord-sessions";
 
 export const groups = [1, 2, 3].flatMap((people) =>
   [false, true].map((goalie) => ({
@@ -388,7 +389,9 @@ export function partWords(
     ],
     harder: [x.progression ?? ""],
   }[part];
-  return `**${PARTS[part]}**\n${lines.filter(Boolean).join("\n")}`;
+  // The drill's own page needs no heading for what it opens on.
+  const heading = part === "how" && !lesson ? "" : `**${PARTS[part]}**\n`;
+  return `${heading}${lines.filter(Boolean).join("\n")}`;
 }
 
 /** The team as a picture draws it. */
@@ -447,6 +450,7 @@ export function lesson(
     ...(variants.length > 1
       ? variants.map((g) => ({ label: g.label, value: g.value }))
       : []),
+    ...(c.staff ? [] : [{ label: "Log it", value: "log" }]),
   ];
   return answerTo(
     c.context,
@@ -469,9 +473,6 @@ export function lesson(
           saved
             ? press("unsave", c.id("unsave", arg))
             : press("saveit", c.id("save", arg)),
-          ...((c.staff ? [] : [press("logit", c.id("single", arg))]) as []),
-        ]),
-        row([
           press(
             "howto",
             (
@@ -494,6 +495,8 @@ export function libraryAction(c: Training, action: string) {
     return library(c, action);
   if (!["drill", "part", "save", "unsave", "add", "remove"].includes(action))
     return;
+  if (action === "part" && c.value === "log")
+    return logDrill(c, `0.${c.arg}`);
   // A part of the shown drill, or the same drill for another group.
   const other = action === "part" && !isPart(c.value) ? c.value : undefined;
   const raw =

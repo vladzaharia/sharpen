@@ -427,8 +427,11 @@ function runDrill(c: Training, swapped: boolean) {
   });
 }
 
-function finish(c: Training, action: string) {
-  const [, raw, size] = c.arg.split(".");
+/** Ask before one drill goes into the log, from the drill's own select. */
+export const logDrill = (c: Training, arg: string) => finish(c, "single", arg);
+
+function finish(c: Training, action: string, arg = c.arg) {
+  const [, raw, size] = arg.split(".");
   const group = groups.find((g) => g.value === size);
   const part = Number(raw);
   const plan = c.practice.plan;
@@ -450,7 +453,7 @@ function finish(c: Training, action: string) {
       groupLabel(people, goalie),
       ...drills.map((i) => activity(i, people, goalie).title),
     ],
-    body: [some(press("confirmlog", c.id("complete", c.arg)))],
+    body: [some(press("confirmlog", c.id("complete", arg)))],
     back: c.id("plan"),
   });
 }
