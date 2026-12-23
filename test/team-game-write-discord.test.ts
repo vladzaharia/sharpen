@@ -231,13 +231,15 @@ describe("Add game from Discord", () => {
       const reason = await web(manager, { ...WEB, ...body });
       expect(reason).not.toBe("");
       const reply = text(await added(form));
-      // A time that is not written as asked has one refusal; the rest keep the web's words.
+      // A time or a day that is not written as asked, or that the clocks skip, has one refusal; the rest keep the web's words.
       expect(reply).toContain(
         form.time === "7pm"
           ? "is not a time. Nothing was saved"
           : form.date === "15/1/2030"
             ? "is not a day. Nothing was saved"
-            : said(reason),
+            : form.date === "2030-03-10"
+              ? "2:30 AM does not exist on Mar 10. Nothing was saved"
+              : said(reason),
       );
       expect(reply).toContain("tm:v:-:form:");
     }
