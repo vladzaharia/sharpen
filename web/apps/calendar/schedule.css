@@ -32,7 +32,6 @@
   }
   .calendar-schedule__head-days {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
   }
