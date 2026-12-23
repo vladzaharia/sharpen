@@ -340,7 +340,10 @@ export function ScanHost({
         )
       )
         return;
-      if (event.key === "Escape" && cam.kind === "idle") {
+      if (
+        event.key === "Escape" &&
+        (cam.kind === "idle" || cam.kind === "fault")
+      ) {
         event.preventDefault();
         returnToWork();
         return;

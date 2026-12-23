@@ -2099,12 +2099,6 @@
   .field > .field-label {
     color: var(--ink);
   }
-  .label-code {
-    font:
-      var(--weight-strong) var(--text-md) ui-monospace,
-      monospace;
-    letter-spacing: 0.035em;
-  }
   .form-grid--top {
     align-items: start;
   }

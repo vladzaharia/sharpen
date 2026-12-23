@@ -28,14 +28,6 @@
   .grind-walk__entries > section {
     gap: 10px;
   }
-  .grind-label-actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-    gap: 8px;
-  }
-  .grind-label-actions .button {
-    padding-inline: var(--space-sm);
-  }
   @container walk (width >= 42rem) {
     .grind-walk__entries {
       grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr);
@@ -356,44 +348,5 @@
   }
   .grind-session__actions .button--quiet {
     background: var(--surface);
-  }
-}
-
-@layer features {
-  .grind-labels {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    align-items: start;
-    gap: 12px;
-    min-inline-size: 0;
-  }
-  .grind-labels .grind-batches {
-    display: none;
-  }
-  .grind-labels .grind-batches [aria-pressed="true"] {
-    color: var(--accent-ink);
-    text-decoration: underline;
-  }
-  .grind-label-meta {
-    display: flex;
-    gap: 4px 12px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .grind-label-meta .label-code {
-    font-size: var(--text-sm);
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-  @container grind-labels (width >= 60rem) {
-    .grind-labels {
-      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-      gap: clamp(24px, 4cqi, 48px);
-    }
-    .grind-labels .grind-batches {
-      display: grid;
-      gap: 12px;
-    }
   }
 }
