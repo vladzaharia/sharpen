@@ -1,4 +1,6 @@
 // The pages `no-flash-check.mjs` loads, each with a signed-in fixture whose reads it can hold.
+import { readFileSync } from "node:fs";
+import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData } from "./hone-browser-fixture.mjs";
@@ -13,8 +15,12 @@ import {
   teams,
 } from "./player-checks/fixture.mjs";
 import { payload as gamePayload } from "./player-checks/game.mjs";
+import { staffProfile } from "./staff-fixture.mjs";
 
 const DESKTOP = { width: 1440, height: 900 };
+const dashboard = JSON.parse(
+  readFileSync(new URL("../test/fixtures/dashboard.json", import.meta.url)),
+);
 
 /** The hub of one team, as Hone's own fixture builds it. */
 const hub = (hone, staff) =>
@@ -174,4 +180,151 @@ const rallyPages = [
   ].map((view) => rally(view, `/team/${view}`)),
 ];
 
-export const pages = [...stridePages, ...rallyPages];
+/** A page with a browser context of its own. `routes` says what its reads answer. */
+function own(name, url, now, routes) {
+  return {
+    name,
+    width: DESKTOP.width,
+    url,
+    async open({ browser }) {
+      const context = await browser.newContext({
+        viewport: DESKTOP,
+        serviceWorkers: "block",
+      });
+      await context.clock.install({ time: now * 1000 });
+      await context.clock.pauseAt(now * 1000 + 1000);
+      const page = await context.newPage();
+      await fixtureMedia(page);
+      await routes(page);
+      return page;
+    },
+  };
+}
+
+const server = (app, context) => ({
+  id: app,
+  name: APP_NAMES[app],
+  route: `/apps/${app}`,
+  embedded: "browser",
+  servers: [
+    { guildId, name: "North Shore", icon: null, context, today: false },
+  ],
+});
+const home = own(
+  "home",
+  `${origin}/apps?from=app`,
+  PINNED_NOW,
+  async (page) => {
+    // As Home's own check answers: the list of apps, and nothing else.
+    await page.route(`${origin}/api/**`, (route) =>
+      new URL(route.request().url()).pathname === "/api/apps"
+        ? route.fulfill({
+            json: {
+              apps: [
+                server("player", "Blue Team"),
+                server("gameday", "Ice Owls"),
+                server("sharpening", "Walk-in"),
+              ],
+            },
+          })
+        : route.fulfill({ status: 503, json: { error: "Offline." } }),
+    );
+  },
+);
+
+const rinks = [
+  ["rinks", "/rinks"],
+  ["a rink", "/rinks/everett"],
+].map(([name, path]) =>
+  own(name, `${origin}${path}`, PINNED_NOW, (page) =>
+    mockPlayer(page, origin, { scenario: "day" }),
+  ),
+);
+
+const desk = dashboard.sessions[0].guildId;
+const staff = {
+  administrator: false,
+  manager: false,
+  operator: true,
+  scheduler: true,
+};
+const servers = [{ id: desk, name: "North Shore", ...staff }];
+const grindNow = Date.parse("2030-01-02T00:00:00Z") / 1000;
+
+/** The reads a sharpener's pages ask for, as Grind's own check answers them. */
+async function grindReads(page) {
+  const answers = {
+    "/api/servers": { servers },
+    "/api/profile-servers": { servers },
+    "/api/apps": {
+      apps: [
+        {
+          id: "sharpening",
+          servers: [{ guildId: desk, name: "North Shore" }],
+        },
+      ],
+    },
+    "/api/tours": { progress: {}, available: [], csrf: dashboard.csrf },
+    "/api/settings": {
+      scope: "posts",
+      access: {
+        tier: "sharpener",
+        sharpener: true,
+        organizer: true,
+        manager: false,
+        administrator: false,
+      },
+      enabledModules: ["sharpening"],
+      settings: { timeZone: dashboard.settings.timeZone },
+      actor: dashboard.actor,
+      channels: [],
+      panels: [],
+      csrf: dashboard.csrf,
+    },
+    "/api/dashboard": dashboard,
+    "/api/labels": {
+      csrf: dashboard.csrf,
+      timeZone: dashboard.settings.timeZone,
+      labels: [],
+      total: 0,
+      batches: [],
+    },
+  };
+  await page.route(`${origin}/api/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/profile")
+      return staffProfile(route, ["sharpening"], {
+        ...staff,
+        now: grindNow,
+        timeZone: dashboard.settings.timeZone,
+      });
+    return answers[pathname]
+      ? route.fulfill({ json: answers[pathname] })
+      : route.fulfill({ status: 503, json: { error: "Offline." } });
+  });
+}
+
+const grindPages = [
+  "sessions",
+  "history",
+  "reports",
+  "hollows",
+  "requests",
+  "labels",
+  "schedule",
+].map((view) =>
+  own(
+    `grind ${view}`,
+    `${origin}/apps/sharpening/${view}?guild=${desk}`,
+    grindNow,
+    grindReads,
+  ),
+);
+
+export const pages = [
+  ...stridePages,
+  ...rallyPages,
+  home,
+  ...rinks,
+  ...grindPages,
+];
