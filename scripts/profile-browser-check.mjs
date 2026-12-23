@@ -3821,9 +3821,18 @@ try {
         assert.deepEqual(await listed(), [
           [
             "Games",
-            ["This week", "Games", "League sync", "Sync history", "Rules"],
+            [
+              "This week",
+              "Games",
+              "League sync",
+              "League changes",
+              "Seasons",
+              "Add from a file",
+              "Sync history",
+              "Rules",
+            ],
           ],
-          ["Team", ["Players", "People", "Suspended", "Teams", "Roles"]],
+          ["Team", ["Players", "People", "Teams", "Roles", "Suspended"]],
           [
             "Sharpening",
             [
@@ -3863,10 +3872,10 @@ try {
           [
             "Players",
             "People",
-            "Suspended",
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
             "Roles",
+            "Suspended",
           ],
         ]);
         // The settings links also stand inside their own page, under its headings.
@@ -3901,10 +3910,12 @@ try {
         await page
           .getByRole("heading", { name: "This week", exact: true })
           .waitFor();
-        assert.equal(await currentDestination(page), "This week");
+        // What waits to be fixed is counted behind the name.
+        assert.match(await currentDestination(page), /^This week\b/);
         const other = await officeDestinations(page);
         assert.ok(!other.includes("Games"));
-        assert.ok(!other.includes("Teams"));
+        // Its page stays, with the switch on it.
+        assert.ok(other.includes("Teams"));
         assert.ok(
           playersFixture.teams.every(({ name }) => !other.includes(name)),
         );
@@ -4651,6 +4662,8 @@ try {
     if (part("midnight")) {
       if (only) {
         managerSettings = true;
+        teamsOn = true;
+        teamsManager = true;
       }
       // A schedule left open over rink midnight keeps the active search and the draft.
       if (device === "phone") {
@@ -4679,11 +4692,9 @@ try {
           { times: 1 },
         );
         await page.goto(`${origin}/games?guild=${guildId}`);
-        const scheduled = page.locator(".games-schedule .list-row");
-        await scheduled.locator('[aria-current="date"]').waitFor();
-        const search = page.getByRole("searchbox", {
-          name: "Opponent or rink",
-        });
+        const scheduled = page.locator(".office-games__list tbody tr");
+        await scheduled.waitFor();
+        const search = page.getByRole("searchbox", { name: "Find a game" });
         await search.fill("Fog");
         await page
           .getByRole("button", { name: "Add game", exact: true })
@@ -4696,9 +4707,7 @@ try {
         await page.evaluate(() =>
           document.dispatchEvent(new Event("visibilitychange")),
         );
-        await scheduled
-          .locator('[aria-current="date"]')
-          .waitFor({ state: "hidden" });
+        // Its last second is still ahead of it.
         assert.equal(await scheduled.count(), 1);
         await page.clock.setFixedTime(new Date("2031-02-05T14:06:01Z"));
         await page.evaluate(() =>
@@ -4707,9 +4716,13 @@ try {
         await scheduled.waitFor({ state: "hidden" });
         assert.equal(await draft.inputValue(), "Orcas");
         await page.keyboard.press("Escape");
+        await page
+          .getByRole("dialog", { name: "Discard changes?" })
+          .getByRole("button", { name: "Discard", exact: true })
+          .click();
         await draft.waitFor({ state: "hidden" });
         assert.equal(await search.inputValue(), "Fog");
-        await page.getByRole("button", { name: "Past", exact: true }).click();
+        await page.getByRole("radio", { name: "Played", exact: true }).check();
         await scheduled.getByText(/Fog Hawks/).waitFor();
       }
       teamsManager = true;
@@ -4742,6 +4755,8 @@ try {
       if (device === "phone") {
         const shift = fixture.sessions[0];
         clubClock.now = shift.startsAt + 7 * 60;
+        const read = leagueState;
+        leagueState = { ...read, now: clubClock.now };
         const active = page.getByText(shift.description, { exact: true });
         for (const skew of [-7200, 7200]) {
           await page.clock.setFixedTime((clubClock.now + skew) * 1000);
@@ -4749,7 +4764,8 @@ try {
           await page
             .getByRole("heading", { name: "This week", exact: true })
             .waitFor();
-          assert.equal(await active.count(), 0, "Home is server-wide");
+          // This week goes by the server's clock too, and lists the shift.
+          await active.filter({ visible: true }).first().waitFor();
           assert.equal(await page.locator(".game-hero").count(), 0);
           if (skew < 0) {
             await page.goto(
@@ -4762,6 +4778,7 @@ try {
             );
           }
         }
+        leagueState = read;
         await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
         await page.locator(".session-row button").first().waitFor();
         assert.ok(await active.isVisible(), "The active shift left Upcoming");
