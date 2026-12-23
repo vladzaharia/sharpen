@@ -492,6 +492,27 @@ describe("the sharpener's queue", () => {
     expect(reply?.response).not.toContain("sharpen:manage:");
   });
 
+  it("shows no live list for a cancelled session", async () => {
+    const { session } = await club("radius-1_2");
+    await press(`sharpen:confirm-close:${session}`);
+    const shown = JSON.stringify(
+      await registeredHandle(
+        interaction({
+          type: 3,
+          member: {
+            user: { id: operator.id, username: "Sharpener" },
+            roles: operator.roles,
+            permissions: "0",
+          },
+          data: { custom_id: `sharpen:manage:${session}` },
+        }),
+      ),
+    );
+    expect(shown).toContain("sharpening is cancelled");
+    expect(shown).not.toContain("sharpen:walkin:");
+    expect(shown).not.toContain("sharpen:done:");
+  });
+
   it("says that a skipped pair is already done", async () => {
     const { session, players } = await club("radius-1_2", "radius-1_2");
     await press(`sharpen:done:${session}:${players[0]}`);

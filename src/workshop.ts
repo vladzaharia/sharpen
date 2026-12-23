@@ -8209,6 +8209,7 @@ export class Workshop extends DurableObject<Env> {
     } = {},
   ): Message {
     const queue = this.turnOf(config);
+    if (config.cancelled) return sessionCancelled(queue);
     const next = inTurn(queue)[0];
     let low: string | undefined;
     if (next && next.hollow_id !== queue.machine) {
