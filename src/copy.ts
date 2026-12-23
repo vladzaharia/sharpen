@@ -108,7 +108,7 @@ export const SECTION_NAMES = {
   teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
-  "ice-times": "Ice times",
+  "ice-times": "Ice Times",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
 export const SETTING_GROUP_NAMES = {
@@ -222,7 +222,7 @@ export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 export const MODULE_NAMES = {
   team: "Teams",
   sharpening: "Sharpening",
-  "stick-puck": "Ice times",
+  "stick-puck": "Ice Times",
 } as const;
 /** The groups of places in every app, in the menu and in Everything. */
 export const PLACE_GROUP_NAMES = {
@@ -782,7 +782,7 @@ export const LEAGUE_UPDATE_NOW = "Update now";
 export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
-export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
+export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */

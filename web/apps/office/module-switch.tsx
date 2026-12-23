@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ParsedLocation, useLocation } from "@tanstack/react-router";
 import { CircleAlert, CircleMinus, Lock, Send } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -15,7 +15,12 @@ import {
   type ModuleId,
   moduleOn,
 } from "../../../src/core/module-registry";
-import { ApiError, type ManagerSettings, workspaceKey } from "../../client";
+import {
+  ApiError,
+  type ManagerSettings,
+  settingsQuery,
+  workspaceKey,
+} from "../../client";
 import { Styles } from "../../shell/styles";
 import { focusAfterDialog } from "../../ui";
 import { useWrite } from "../../use-write";
@@ -226,6 +231,33 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
             <ModuleSwitch data={data} id={id} modules={modules} named />
           </li>
         ))}
+      </ul>
+      {modules.dialog}
+    </>
+  );
+}
+
+/** The one switch a page of a module that is off stands under. */
+export function ModuleOffSwitch({ id }: { id: ModuleId }) {
+  const { guild, enabledModules } = useWorkspace();
+  const { data } = useQuery({
+    ...settingsQuery(guild),
+    enabled: !enabledModules.includes(id),
+  });
+  return data?.scope === "manager" && !moduleOn(data, id) ? (
+    <OneSwitch data={data as ManagerSettings} id={id} />
+  ) : null;
+}
+
+function OneSwitch({ data, id }: { data: ManagerSettings; id: ModuleId }) {
+  const modules = useModuleSwitch(data);
+  return (
+    <>
+      <Styles href={css} />
+      <ul className="office-settings__switches" data-tour="settings-modules">
+        <li>
+          <ModuleSwitch data={data} id={id} modules={modules} named />
+        </li>
       </ul>
       {modules.dialog}
     </>

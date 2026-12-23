@@ -56,7 +56,7 @@ const ROLES = [
 const MODULES = [
   { id: "team", name: "Teams" },
   { id: "sharpening", name: "Sharpening" },
-  { id: "stick-puck", name: "Ice times" },
+  { id: "stick-puck", name: "Ice Times" },
 ];
 
 // What the server keeps for fields the form requires.

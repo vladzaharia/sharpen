@@ -652,7 +652,7 @@ describe("the private Going message", () => {
         // An in-place update keeps the message it replaces private.
         if (type === 4) expect((reply.data.flags as number) & 64).toBe(64);
         expect(messageViolations(reply.data as never)).toEqual([]);
-        expect(words(reply)).toContain("Ice times are off");
+        expect(words(reply)).toContain("Ice Times are off");
         expect(JSON.stringify(reply)).toContain("profile:view");
         expect(JSON.stringify(reply).includes("/settings")).toBe(manager);
         expect(JSON.stringify(reply)).not.toContain("sharpen:settings:modules");
@@ -691,7 +691,7 @@ describe("the private Going message", () => {
     );
     const reply = await handled(press(BUTTON("kraken"), MAYA));
     expect(messageViolations(reply.data as never)).toEqual([]);
-    expect(words(reply)).toContain("Ice times are unavailable");
+    expect(words(reply)).toContain("Ice Times are unavailable");
     expect(JSON.stringify(reply)).toContain("tm:me:-:my-games");
   });
 });
@@ -789,7 +789,7 @@ describe("going end to end", () => {
           action: "not-a-listed-action",
         }),
       ),
-    ).toContain("Ice times are off");
+    ).toContain("Ice Times are off");
   });
 
   it("prunes stored replies while no area or channel is set", async () => {

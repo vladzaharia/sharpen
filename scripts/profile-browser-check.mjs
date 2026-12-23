@@ -3703,7 +3703,7 @@ try {
           ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
         ],
         ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
-        ["Ice times", ["Area and rinks", "Weekly posts"]],
+        ["Ice Times", ["Area and rinks", "Weekly posts"]],
       ]) {
         const list = page.getByRole("list", { name: heading, exact: true });
         await list.waitFor();

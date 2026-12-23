@@ -1,26 +1,16 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarClock } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Group } from "../../../packages/ui/src";
 import { MODULE_NAMES, NO_GOALIE, SERVER_PAUSED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
-import { officeAccess, officeAttention } from "../../../src/core/office";
-import type { overviewGames } from "../../../src/team/overview-games";
+import { officeAccess } from "../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest } from "../../brand";
-import {
-  dashboardQuery,
-  get,
-  type ManagerSettings,
-  officeHomeQuery,
-  settingsQuery,
-  syncHistoryQuery,
-  workspaceKey,
-} from "../../client";
+import { type ManagerSettings, settingsQuery } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { ListRow, RowList } from "../../list";
-import { syncOverview } from "../../office-home";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
@@ -31,25 +21,16 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import { booked } from "../sharpening/session-status";
 import { Fixes } from "./fix";
-import { jobCount, officeJobs, readsOf, weekGroup, weekTitle } from "./jobs";
+import { jobCount, weekGroup, weekTitle } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
-import { fetchLeague } from "./league-changes";
 import { ModulesSection } from "./module-switch";
-import { playersQuery } from "./players-query";
 import { Quiet } from "./quiet";
+import { useOfficeJobs } from "./use-jobs";
 import css from "./week.css?url";
+import type { Week } from "./week-games";
 
-type Week = ReturnType<typeof overviewGames>;
 export type WeekGame = Week["games"][number];
 export type WeekTeam = Week["teams"][number];
-
-/** The coming games of every team, with who is in and whose post failed. */
-export const weekGamesQuery = (guild: string) =>
-  queryOptions({
-    queryKey: [...workspaceKey(guild), "team-overview-games"],
-    queryFn: ({ signal }) =>
-      get<Week>("/api/team/overview-games", { guild, signal }),
-  });
 
 function Frame({
   title,
@@ -151,42 +132,25 @@ export function OfficeWeek() {
   const search = useSearch({ strict: false });
   const link = scopedSearch(search, guild);
   const access = officeAccess(scope);
-  const home = useQuery(officeHomeQuery(scope));
-  const history = useQuery(syncHistoryQuery(scope));
   const reads = !!guild && access.home;
-  const games = useQuery({
-    ...weekGamesQuery(guild),
-    enabled: reads && access.teams,
-  });
-  const work = useQuery({
-    ...dashboardQuery(guild),
-    enabled: reads && access.sharpening,
-  });
+  const {
+    home,
+    history,
+    games,
+    work,
+    league,
+    review,
+    server,
+    teams,
+    sharpening,
+    syncs,
+    jobs,
+    answered,
+    counting,
+  } = useOfficeJobs();
   const settings = useQuery({
     ...settingsQuery(guild),
     enabled: reads && access.server,
-  });
-  const server = access.server ? home.data?.server : undefined;
-  const teams = access.teams ? server?.teams : undefined;
-  const sharpening = access.sharpening ? home.data?.sharpening : undefined;
-  const ice = access.ice ? server?.ice : undefined;
-  const due = officeAttention({
-    server: server && { ...server, teams },
-    sharpening,
-  });
-  const syncs = useMemo(
-    () =>
-      history.isError ? undefined : history.data && syncOverview(history.data),
-    [history.data, history.isError],
-  );
-  const failed = syncs?.sources.some((row) => row.status === "Failed") ?? false;
-  const league = useQuery({
-    ...fetchLeague(guild),
-    enabled: reads && access.teams && (!!due.held || failed),
-  });
-  const review = useQuery({
-    ...playersQuery(guild, "", "review"),
-    enabled: reads && access.teams,
   });
   const zone = home.data?.timeZone;
   const now = useSessionClock([], zone, league.data?.serverClock, true);
@@ -298,26 +262,6 @@ export function OfficeWeek() {
   const sessions = (work.data?.sessions ?? []).filter(
     (session) => !session.cancelled,
   );
-  const jobs = officeJobs({
-    ringsUnknown: sharpening?.lowRings === null,
-    unavailable: server?.unavailable ?? [],
-    syncs: syncs?.sources ?? [],
-    games: games.data?.games.filter((game) => game.postFailed) ?? [],
-    failedPanels: due.failedPanels,
-    held: due.held,
-    changes: league.data?.held,
-    review: review.data?.players.map((row) =>
-      [row.name, row.number].filter(Boolean).join(" "),
-    ),
-    requests: due.requests,
-    asked: work.data?.requests,
-    lowRings: due.lowRings ?? 0,
-    noTeams: teams?.count === 0,
-    noSessions:
-      !!work.data && !work.data.sessions.length && sharpening?.completed === 0,
-    noRinks: ice?.rinks === null,
-  });
-
   const days = weekDays(today);
   const soon = (at: number) => days.includes(calendarDay(at, zone));
   const lanes: Lane[] = (games.data?.teams ?? []).map((team) => ({
@@ -391,18 +335,8 @@ export function OfficeWeek() {
       : access.sharpening && work.isError
         ? work
         : undefined;
-  const answered = readsOf([
-    access.server && history,
-    access.teams && games,
-    access.sharpening && work,
-  ]);
   // A read that can add a job, or the pause notice, would push the week down: all are waited for.
-  if (
-    answered === "reading" ||
-    (reads && access.teams && review.isLoading) ||
-    (reads && access.server && settings.isLoading) ||
-    league.isLoading
-  )
+  if (counting || (reads && access.server && settings.isLoading))
     return (
       <Frame title={weekTitle(jobs, answered)}>
         {strip}

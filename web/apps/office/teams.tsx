@@ -40,6 +40,7 @@ import { Button, Empty, Failure, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { fetchLeague } from "./league-changes";
+import { ModuleOffSwitch } from "./module-switch";
 import { NameCell, orNone, PersonCellStyles } from "./parts/person-cells";
 import { playersQuery } from "./players-query";
 import { leagueState } from "./sync-words";
@@ -534,6 +535,7 @@ function TeamList({
       }
     >
       <RosterStyles />
+      {data.manager && <ModuleOffSwitch id="team" />}
       {data.teams.length === 0 && <Empty>No teams</Empty>}
       {!data.channels && data.teams.length > 0 && (
         <Failure error={new Error("Unable to load channels.")} retry={retry} />

@@ -247,7 +247,7 @@ function Ice() {
   // Somebody who only fills in has no team here and still played last night.
   if (!ice && !data.lastGame) return null;
   return (
-    <Touches of="join" title={ice ? "Ice times" : "Results"} paint="snow">
+    <Touches of="join" title={ice ? "Ice Times" : "Results"} paint="snow">
       {ice && <IceNear />}
       <LastGame />
     </Touches>

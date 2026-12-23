@@ -109,6 +109,8 @@ export function officePlaces(
   who: Parameters<typeof officeNavigation>[0],
   link: (path: string, values?: Record<string, string | undefined>) => string,
   facts?: OfficeFacts,
+  /** How many things This week lists under To fix. */
+  toFix?: number,
 ): { entries: Entry[]; bar: Bar } {
   const { direct, groups } = officeNavigation(who, facts);
   const items = [...(direct ? [direct] : []), ...groups.flatMap(groupItems)];
@@ -127,6 +129,10 @@ export function officePlaces(
         ? link(`/settings/${item.section}`, { part: item.part })
         : link(item.to, { view: item.view, part: item.part }),
       words: face.words,
+      ...(key === "/dashboard" &&
+        toFix && {
+          fact: { text: `${toFix} to fix`, tone: "warn" as const },
+        }),
       ...(key === "/teams" &&
         facts?.teams.length && { fact: { text: `${facts.teams.length}` } }),
       ...(key === "/league?review" &&

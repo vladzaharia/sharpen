@@ -1,0 +1,107 @@
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { officeAccess, officeAttention } from "../../../src/core/office";
+import {
+  dashboardQuery,
+  officeHomeQuery,
+  syncHistoryQuery,
+} from "../../client";
+import { syncOverview } from "../../office-home";
+import { useWorkspace } from "../../workspace";
+import { officeJobs, readsOf } from "./jobs";
+import { fetchLeague } from "./league-changes";
+import { playersQuery } from "./players-query";
+import { weekGamesQuery } from "./week-games";
+
+/** What waits for a person: the home's list and the menu's count read it from here. */
+export function useOfficeJobs(enabled = true) {
+  const scope = useWorkspace();
+  const { guild } = scope;
+  const access = officeAccess(scope);
+  const reads = enabled && !!guild && access.home;
+  const home = useQuery({ ...officeHomeQuery(scope), enabled: reads });
+  const history = useQuery({
+    ...syncHistoryQuery(scope),
+    enabled: reads && access.server,
+  });
+  const games = useQuery({
+    ...weekGamesQuery(guild),
+    enabled: reads && access.teams,
+  });
+  const work = useQuery({
+    ...dashboardQuery(guild),
+    enabled: reads && access.sharpening,
+  });
+  const server = access.server ? home.data?.server : undefined;
+  const teams = access.teams ? server?.teams : undefined;
+  const sharpening = access.sharpening ? home.data?.sharpening : undefined;
+  const ice = access.ice ? server?.ice : undefined;
+  const due = officeAttention({
+    server: server && { ...server, teams },
+    sharpening,
+  });
+  const syncs = useMemo(
+    () =>
+      history.isError ? undefined : history.data && syncOverview(history.data),
+    [history.data, history.isError],
+  );
+  const failed = syncs?.sources.some((row) => row.status === "Failed") ?? false;
+  const league = useQuery({
+    ...fetchLeague(guild),
+    enabled: reads && access.teams && (!!due.held || failed),
+  });
+  const review = useQuery({
+    ...playersQuery(guild, "", "review"),
+    enabled: reads && access.teams,
+  });
+  const jobs =
+    home.data && server?.modulesOn !== 0
+      ? officeJobs({
+          ringsUnknown: sharpening?.lowRings === null,
+          unavailable: server?.unavailable ?? [],
+          syncs: syncs?.sources ?? [],
+          games: games.data?.games.filter((game) => game.postFailed) ?? [],
+          failedPanels: due.failedPanels,
+          held: due.held,
+          changes: league.data?.held,
+          review: review.data?.players.map((row) =>
+            [row.name, row.number].filter(Boolean).join(" "),
+          ),
+          requests: due.requests,
+          asked: work.data?.requests,
+          lowRings: due.lowRings ?? 0,
+          noTeams: teams?.count === 0,
+          noSessions:
+            !!work.data &&
+            !work.data.sessions.length &&
+            sharpening?.completed === 0,
+          noRinks: ice?.rinks === null,
+        })
+      : [];
+  const answered = readsOf([
+    access.server && history,
+    access.teams && games,
+    access.sharpening && work,
+  ]);
+  // A read that can still add a job: nothing is counted before it answers.
+  const counting =
+    !home.data ||
+    answered === "reading" ||
+    (reads && access.teams && review.isLoading) ||
+    league.isLoading;
+  return {
+    home,
+    history,
+    games,
+    work,
+    league,
+    review,
+    server,
+    teams,
+    sharpening,
+    syncs,
+    jobs,
+    answered,
+    counting,
+  };
+}

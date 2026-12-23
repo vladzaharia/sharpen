@@ -952,7 +952,7 @@ try {
         await page
           .locator(".office-settings__group[data-module] h2")
           .allTextContents(),
-        ["Teams", "Sharpening", "Ice times"],
+        ["Teams", "Sharpening", "Ice Times"],
       );
       for (const button of await page.getByRole("switch").all())
         assert.equal(
@@ -1192,7 +1192,7 @@ try {
           const settings = await names("Settings");
           assert.ok(!settings.includes("Booking"), `${size} ${role}`);
           assert.equal(
-            settings.includes("Ice times"),
+            settings.includes("Ice Times"),
             !!roles[role].administrator,
             `${size} ${role}: Ice times`,
           );
@@ -1304,7 +1304,7 @@ try {
       [],
       async ({ page, shot, openHome }) => {
         await page.goto(`${origin}/dashboard?guild=${guild}`);
-        for (const name of ["Teams", "Sharpening", "Ice times"])
+        for (const name of ["Teams", "Sharpening", "Ice Times"])
           await page
             .getByRole("main")
             .getByRole("switch", { name, checked: false })

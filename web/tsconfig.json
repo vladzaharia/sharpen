@@ -69,6 +69,7 @@
     "../test/office-league-words.test.ts",
     "../test/hone-answer.test.ts",
     "../test/office-messages-undo.test.ts",
+    "../test/layer-stack-focus.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

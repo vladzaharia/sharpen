@@ -133,3 +133,24 @@ describe("the places of Front Office", () => {
     expect(officeHere(administrator, facts, [], "/profiles").named).toBe(false);
   });
 });
+
+describe("the menu's To fix count and a module that is off", () => {
+  const entries = (who: Who, toFix?: number) =>
+    officePlaces(who, link, facts, toFix).entries;
+  const home = (toFix?: number) =>
+    entries(administrator, toFix).find((entry) => entry.name === "This week")
+      ?.fact;
+
+  it("says how many things This week lists", () => {
+    expect(home(3)).toEqual({ text: "3 to fix", tone: "warn" });
+    expect(home(0)).toBeFalsy();
+    expect(home()).toBeFalsy();
+  });
+
+  it("keeps Teams in the menu while Teams is off", () => {
+    const off = entries(
+      person({ administrator: true, manager: true, enabledModules: [] }),
+    );
+    expect(off.find((entry) => entry.name === "Teams")?.to).toContain("/teams");
+  });
+});

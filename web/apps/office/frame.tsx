@@ -62,7 +62,9 @@ import {
 } from "../../workspace";
 import { AppFrame, OldPage } from "../frame";
 import styles from "./frame.css?url";
+import { jobCount } from "./jobs";
 import { officeHere, officePlaces } from "./places";
+import { useOfficeJobs } from "./use-jobs";
 
 const NO_CRESTS = new Map<string, never>();
 const beside = () => matchMedia(media.side);
@@ -215,6 +217,8 @@ export function OfficeFrame({
     ...syncHistoryQuery(scope),
     enabled: managesTeams && seen,
   });
+  const { jobs, counting } = useOfficeJobs(seen);
+  const toFix = counting ? 0 : jobCount(jobs);
   const toDecide = home.data?.server?.teams?.held;
   const failed = history.data
     ? syncOverview(history.data).sources.filter(
@@ -245,8 +249,9 @@ export function OfficeFrame({
             ...values,
           }),
         facts,
+        toFix,
       ),
-    [scope, router, kept, labelsFor, pathname, facts],
+    [scope, router, kept, labelsFor, pathname, facts, toFix],
   );
   const crests = useMemo(
     () =>

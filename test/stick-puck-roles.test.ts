@@ -470,7 +470,7 @@ describe("skater or goalie on a drop-in", () => {
       setModule(state.storage, "stick-puck", false, "test", 0);
     });
     expect(await pick(MAYA, drop(), true, { as: undefined })).toEqual({
-      error: "Ice times are off",
+      error: "Ice Times are off",
     });
     expect(await rows()).toEqual([]);
   });

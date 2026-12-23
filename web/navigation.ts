@@ -148,6 +148,9 @@ export function officeNavigation(
         ],
       },
     });
+  // Off, the team list stays: its switch stands on it.
+  if (access.server && !access.teams)
+    groups.push({ label: MODULE_NAMES.team, icon: Shield, items: [teams] });
   if (access.teams)
     groups.push({
       label: MODULE_NAMES.team,

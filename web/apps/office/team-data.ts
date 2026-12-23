@@ -6,7 +6,8 @@ import { ApiError, get, workspaceKey } from "../../client";
 import type { MessagesData } from "../../team/messages";
 import { useWorkspace } from "../../workspace";
 import { weekday } from "../calendar/dates";
-import { type WeekGame, weekGamesQuery } from "./week";
+import type { WeekGame } from "./week";
+import { weekGamesQuery } from "./week-games";
 
 export type TeamData = TeamPage & {
   csrf: string;

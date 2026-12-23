@@ -1137,7 +1137,7 @@ try {
     assert.deepEqual(await moduleRows.allTextContents(), [
       "Teams",
       "Sharpening",
-      "Ice times",
+      "Ice Times",
     ]);
     const switchButton = (state, module) =>
       page.getByRole("switch", {

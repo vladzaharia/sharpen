@@ -20,6 +20,7 @@
   "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
   "exclude": [
     "test/office-messages-undo.test.ts",
+    "test/layer-stack-focus.test.ts",
     "test/office-league-words.test.ts",
     "test/brand-kit.test.tsx",
     "test/grind-places.test.ts",
