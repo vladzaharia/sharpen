@@ -208,7 +208,8 @@ async function startsOffline(page, label) {
     await rendered(page);
     assert.deepEqual(failed, [], `${label}: built files`);
     // A guide reads without any.
-    if (label !== "docs") assert.ok(built > 0, `${label}: no built file seen`);
+    if (label !== "guides")
+      assert.ok(built > 0, `${label}: no built file seen`);
   } finally {
     net.down = false;
     page.off("request", ask);
@@ -242,14 +243,14 @@ async function planWorks(page) {
 }
 
 async function apps(browser) {
-  for (const host of ["stride", "rally", "grind", "frontoffice", "docs"]) {
+  for (const host of ["stride", "rally", "grind", "frontoffice", "guides"]) {
     const context = await browser.newContext();
     await startsOffline(await visit(context, at(host)), host);
     await context.close();
   }
 
   const context = await browser.newContext();
-  const page = await visit(context, at("", "/rinks"));
+  const page = await visit(context, at("rinks"));
   const pictures = JSON.parse(
     /"?media"?:(\[[^\]]*\])/.exec(built("rinks"))[1],
   ).length;
@@ -262,16 +263,11 @@ async function apps(browser) {
     pictures,
   );
   await startsOffline(page, "rink list");
-  // The scope is a prefix: neighbours of /rinks must still come from the network.
-  for (const path of ["/rinks-something", "/"]) {
-    const response = await page.goto(at("", path));
-    assert.equal(response.fromServiceWorker(), false, path);
-  }
-  await page.goto(at("", "/rinks/everett"));
+  await page.goto(at("rinks", "/everett"));
   await startsOffline(page, "rink guide");
   net.down = true;
   // Wide enough for the pane beside the guide, and never opened before.
-  await page.goto(at("", "/rinks/kent-valley"));
+  await page.goto(at("rinks", "/kent-valley"));
   await planWorks(page);
   net.down = false;
   await context.close();
@@ -1346,16 +1342,16 @@ async function staleBrowserCache(browser) {
 /** Saved guides end with the version that saved them, and one without a date is never shown. */
 async function oldPages(browser) {
   const context = await browser.newContext();
-  const page = await visit(context, at("docs"));
+  const page = await visit(context, at("guides"));
   await settled(page);
   const pages = "sharpen-offline:docs:pages";
   const planted = "<body data-sharpen-ui>planted";
-  await page.goto(at("docs", "/captain"));
+  await page.goto(at("guides", "/captain"));
   await until(page, async (name) => caches.has(name), pages);
   await save(page, pages, "/captain", planted, { "Content-Type": "text/html" });
   net.down = true;
   const offline = await context.newPage();
-  const shown = await offline.goto(at("docs", "/captain")).then(
+  const shown = await offline.goto(at("guides", "/captain")).then(
     () => offline.content(),
     () => "",
   );
@@ -1401,7 +1397,7 @@ async function refilled(browser) {
 async function foreignPages(browser) {
   for (const [host, path] of [
     ["stride", "/"],
-    ["docs", "/"],
+    ["guides", "/"],
   ]) {
     const context = await browser.newContext();
     const page = await visit(context, at(host, path));
@@ -1451,15 +1447,15 @@ async function savedAddress(browser) {
 
 async function fullStorage(browser) {
   const context = await browser.newContext();
-  const page = await visit(context, at("docs"));
+  const page = await visit(context, at("guides"));
   await settled(page);
-  await page.goto(at("docs", "/captain"));
+  await page.goto(at("guides", "/captain"));
   const guide = () =>
     page.evaluate(async () => Boolean(await caches.match("/captain")));
   await until(page, async () => Boolean(await caches.match("/captain")));
   const session = await context.newCDPSession(page);
   await session.send("Storage.overrideQuotaForOrigin", {
-    origin: new URL(at("docs")).origin,
+    origin: new URL(at("guides")).origin,
     quotaSize: 1,
   });
   net.overrides.set("/docs/img/unsaved.png", {
@@ -1526,31 +1522,29 @@ async function hangingPage(browser) {
   await context.close();
 }
 
-/** Any script on the apex can ask for more than the worker's scope; the worker refuses. */
-async function widerScope(browser) {
-  const context = await browser.newContext();
-  net.overrides.set("/blank", html(BLANK));
-  const page = await context.newPage();
-  await page.goto(at("", "/blank"));
-  const state = await page.evaluate(async () => {
-    const registration = await navigator.serviceWorker.register(
-      "/sw-rinks.js",
-      { scope: "/" },
+/** What an address registered before its pages moved is replaced by a worker that removes itself. */
+async function retired(browser) {
+  for (const [host, app, scope] of [
+    ["", "rinks", "/rinks"],
+    ["docs", "docs", "/"],
+  ]) {
+    const context = await browser.newContext();
+    net.overrides.set("/blank", html(BLANK));
+    const page = await context.newPage();
+    await page.goto(at(host, "/blank"));
+    await page.evaluate(
+      ([script, scope]) => navigator.serviceWorker.register(script, { scope }),
+      [`/sw-${app}.js`, scope],
     );
-    const worker =
-      registration.installing ?? registration.waiting ?? registration.active;
-    return new Promise((resolve) => {
-      const settle = () =>
-        ["redundant", "activated"].includes(worker.state) &&
-        resolve(worker.state);
-      worker.addEventListener("statechange", settle);
-      settle();
-    });
-  });
-  assert.equal(state, "redundant");
-  assert.deepEqual(await cacheNames(page), []);
-  net.overrides.clear();
-  await context.close();
+    await until(
+      page,
+      async () =>
+        !(await navigator.serviceWorker.getRegistrations()).length &&
+        !(await caches.keys()).length,
+    );
+    net.overrides.clear();
+    await context.close();
+  }
 }
 
 /** Playwright's WebKit does not have workers on every platform. */
@@ -1586,7 +1580,7 @@ try {
       fullStorage,
       unreachablePage,
       hangingPage,
-      widerScope,
+      retired,
       apps,
       network,
       updates,
