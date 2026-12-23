@@ -5414,7 +5414,11 @@ export class Workshop extends DurableObject<Env> {
     if (club)
       return privateMessage(
         refused(
-          `The ${escapeMarkdown(club)} closed their sharpening. No slot was taken`,
+          `The ${escapeMarkdown(club)} closed their sharpening. ${
+            i.data?.custom_id?.startsWith("sharpen:cancel:")
+              ? "Nothing was cancelled"
+              : "No slot was taken"
+          }`,
           [
             row([
               press("pairs", "profile:history:0"),

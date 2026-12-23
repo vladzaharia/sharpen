@@ -153,3 +153,22 @@ it("a request's note has a limit, also in its first line", async () => {
   );
   expect(stored).toEqual([]);
 });
+
+it("with Sharpening off, Cancel does not speak of taking a slot", async () => {
+  const event = creation();
+  await registeredHandle(event);
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.put("server-brand", { name: "Ice Owls", icon: null });
+    state.storage.kv.put("modules", {
+      sharpening: { on: false, at: 0, by: "test" },
+    });
+  });
+  const press = async (custom_id: string) =>
+    JSON.stringify(await workshop().handle(inServer(custom_id, userId)));
+  expect(await press(`sharpen:cancel:${event.id}`)).toContain(
+    "The Ice Owls closed their sharpening. Nothing was cancelled",
+  );
+  expect(await press(`sharpen:reserve:${event.id}`)).toContain(
+    "No slot was taken",
+  );
+});
