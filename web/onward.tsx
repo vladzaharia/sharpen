@@ -1,14 +1,13 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { buttonClass } from "../packages/ui/src/buttons";
-import { APP_NAMES } from "../src/core/app-names";
 import type { Search } from "./router";
 import { scopedSearch } from "./scoped-search";
 
-/** Where each app's dead ends lead: its own first page. */
+/** Where each app's dead ends lead: its own first page, named as its menu does. */
 const HOMES = [
   ["/apps/player", "Next"],
-  ["/apps/gameday", APP_NAMES.gameday],
-  ["/apps/sharpening", APP_NAMES.sharpening],
+  ["/apps/gameday", "Next"],
+  ["/apps/sharpening", "Next"],
   ["/dashboard", "This week"],
 ] as const;
 

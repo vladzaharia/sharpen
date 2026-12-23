@@ -6,7 +6,6 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { buttonClass } from "../../packages/ui/src/buttons";
 import {
   SERVER_PAUSED,
   SETTING_GROUP_NAMES,
@@ -186,25 +185,7 @@ function SettingsPage({ read, id }: { read: PageData; id?: string }) {
     .filter((item) => item.section === id);
   const active =
     entries.find((entry) => entry.part === search.part) ?? entries[0];
-  if (!active)
-    return (
-      <Missing
-        calm
-        action={
-          manager ? (
-            <Link
-              to="/settings"
-              search={scopedSearch(search, who.guild)}
-              className={buttonClass({ variant: "primary" })}
-            >
-              Settings
-            </Link>
-          ) : (
-            <Onward staff />
-          )
-        }
-      />
-    );
+  if (!active) return <Missing calm action={<Onward staff />} />;
   if (active.section === "teams" && active.part === "rulebooks")
     return (
       <RulebooksPage

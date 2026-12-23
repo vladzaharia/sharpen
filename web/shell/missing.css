@@ -17,6 +17,10 @@
     background: var(--block);
     color: var(--ink);
   }
+  /* The tail of a "g" stays clear of the line under it. */
+  .shell-missing .ui-poster__text {
+    --line: 0.98;
+  }
   .shell-missing .ui-net {
     margin-block-start: auto;
     padding-inline: var(--side) calc(var(--side) + var(--wide));
