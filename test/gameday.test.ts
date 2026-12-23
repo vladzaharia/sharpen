@@ -410,6 +410,23 @@ describe("mvp-set", () => {
       "That player is not on this team.",
     );
   });
+
+  it("takes the MVP back once that player is marked as not there", async () => {
+    await seed();
+    const g = await game(nowSeconds() - HOUR);
+    const set = {
+      action: "mvp-set",
+      gameId: g,
+      personId: "me",
+      expectedVersion: null,
+    };
+    await result(op(captain, set));
+    await result(op(captain, mark(g, "me", "no_show", null)));
+    // Version 1: a device still holding the award is told it changed.
+    expect(
+      (await result(op(alternate, { ...set, personId: "alt" }))).conflict,
+    ).toMatchObject({ current: { personId: null, version: 1 }, by: "Cap" });
+  });
 });
 
 describe("who may act", () => {

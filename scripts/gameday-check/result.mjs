@@ -163,7 +163,7 @@ export async function run(h, size) {
     const row = block(t, /Final score.*1–0/);
     await row.waitFor();
     // The page moves on after the win; measure the row once it lies still.
-    await wrap(t).getByRole("button", { name: "No MVP" }).waitFor();
+    await wrap(t).getByRole("button", { name: "Done" }).waitFor();
     await settled(t);
     const before = await row.boundingBox();
     await shot(t, "result-offline");

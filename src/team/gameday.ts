@@ -636,6 +636,14 @@ const awardView = (sql: Sql, row: AwardRow) => ({
   version: row.version,
 });
 
+/** The result post and the finished card name the MVP: both edit in place. */
+const redrawMvpPosts = (sql: Sql, gameId: string) =>
+  void sql.exec(
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
+    `game:${gameId}:result`,
+    `game:${gameId}:card`,
+  );
+
 /** Writes one attendance mark (a clear keeps the row and moves its version). Returns whether anything changed. */
 export function writeMark(
   sql: Sql,
@@ -664,6 +672,20 @@ export function writeMark(
     deviceAt,
   );
   markGameDirty(sql, game.id, now);
+  // Somebody who turned out not to be there is not the MVP.
+  if (
+    (status === "no_show" || status === "excused") &&
+    sql
+      .exec(
+        "UPDATE game_awards SET person_id = NULL, set_by = ?, set_at = ?, version = version + 1 WHERE game_id = ? AND award = 'mvp' AND person_id = ? RETURNING game_id",
+        by,
+        now,
+        game.id,
+        personId,
+      )
+      .toArray().length
+  )
+    redrawMvpPosts(sql, game.id);
   // After Confirm Attendance a mark still applies, and is logged on the game.
   if (game.roll_call_confirmed_at !== null)
     sql.exec(
@@ -927,13 +949,7 @@ function setMvp(
       caller.discordId,
       now,
     );
-  // The result post and the finished card name the MVP: both edit in place.
-  if (!same)
-    sql.exec(
-      "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
-      `game:${game.id}:result`,
-      `game:${game.id}:card`,
-    );
+  if (!same) redrawMvpPosts(sql, game.id);
   const after = awardOf(sql, game.id);
   return {
     saved: true,

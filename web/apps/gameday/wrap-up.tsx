@@ -546,7 +546,7 @@ export function WrapUp(props: ScreenProps) {
   };
   const jobs: Job[] = practice
     ? ["roll", "final"]
-    : ["result", "mvp", "roll", "penalties", "final"];
+    : ["result", "roll", "mvp", "penalties", "final"];
   const first = (after: Set<Job>, just?: Job) =>
     jobs.find((job) => job !== just && !done[job] && !after.has(job)) ??
     "final";
