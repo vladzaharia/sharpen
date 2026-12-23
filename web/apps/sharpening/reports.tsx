@@ -45,13 +45,13 @@ export function Reports() {
         sign={<ChartColumn aria-hidden />}
         unread="Couldn’t load reports."
       >
-        {(data) => <Report data={data} />}
+        {(data, failed) => <Report data={data} failed={failed} />}
       </StockGate>
     </>
   );
 }
 
-function Report({ data }: { data: Dashboard }) {
+function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
@@ -101,7 +101,7 @@ function Report({ data }: { data: Dashboard }) {
       sign={<ChartColumn aria-hidden />}
       action={
         <div className="grind-reports__export">
-          <Button onClick={exportCsv} disabled={empty}>
+          <Button onClick={exportCsv} disabled={empty || failed}>
             <Download size={18} aria-hidden />
             Export CSV
           </Button>

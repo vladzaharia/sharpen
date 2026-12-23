@@ -63,14 +63,18 @@ export function StockGate({
   unread: string;
   /** The page's own button, which waits with it. */
   action?: ReactNode;
-  children: (data: Dashboard) => ReactNode;
+  /** `failed`: the last read did not arrive, so what is shown is older. */
+  children: (data: Dashboard, failed: boolean) => ReactNode;
 }) {
   const { guild } = useWorkspace();
-  const query = useQuery(dashboardQuery(guild));
+  const query = useQuery({
+    ...dashboardQuery(guild),
+    refetchOnWindowFocus: "always",
+  });
   const { data } = query;
   const refused = accessRefused(query.error);
   if (data && !refused && !data.schedulingOnly && moduleOn(data, "sharpening"))
-    return children(data);
+    return children(data, query.isError);
   return (
     <StockPlace
       id={title}
