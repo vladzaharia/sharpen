@@ -143,39 +143,43 @@ function Body({
       {side === "film" && (
         <FilmRuler film={film} label="Time of the clip" bleed />
       )}
-      <div className="hone-home__say">
-        <Answer
-          moment={moment}
-          film={film}
-          goalie={moment.goalie}
-          side={side}
-          onSide={(next) => show({ index, side: next })}
-          stage={stage}
-          strip={strip}
-          under
-          self={staff ? undefined : (data.practice?.self?.number ?? "You")}
-        />
-      </div>
-      <div className="hone-home__duo">
-        {own ? (
-          <Button
-            variant="primary"
-            size="big"
-            onClick={() => go(own.i, own.detail)}
-          >
-            <Timer aria-hidden /> Start drill
-          </Button>
-        ) : null}
-        {list.length > 1 && (
-          <Button
-            size="big"
-            onClick={() =>
-              show({ index: (index + 1) % list.length, side: "film" })
-            }
-          >
-            Next clip
-          </Button>
-        )}
+      <div className="hone-home__act">
+        <div className="hone-home__say">
+          <Answer
+            moment={moment}
+            film={film}
+            goalie={moment.goalie}
+            side={side}
+            onSide={(next) => show({ index, side: next })}
+            stage={stage}
+            strip={strip}
+            under
+            self={staff ? undefined : (data.practice?.self?.number ?? "You")}
+          />
+        </div>
+        <div className="hone-home__duo">
+          {own ? (
+            <Button
+              variant="primary"
+              size="big"
+              className="hone-home__start"
+              onClick={() => go(own.i, own.detail)}
+            >
+              <Timer aria-hidden /> Start drill
+            </Button>
+          ) : null}
+          {list.length > 1 && (
+            <Button
+              size="big"
+              className="hone-home__next"
+              onClick={() =>
+                show({ index: (index + 1) % list.length, side: "film" })
+              }
+            >
+              Next clip
+            </Button>
+          )}
+        </div>
       </div>
       <Fixes data={data} game={game} list={list} go={go} narrow />
       <Foot>

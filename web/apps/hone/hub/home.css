@@ -104,6 +104,9 @@
   .hone-home .list-row.hone-home__from {
     padding-inline: 0;
   }
+  .hone-home__act {
+    display: contents;
+  }
   .hone-home__duo {
     display: flex;
     flex-wrap: wrap;
@@ -308,10 +311,48 @@
       margin-block-end: calc(var(--nav) + var(--safe-bottom));
     }
     .hone-home__film {
-      --reel: clamp(290px, 100dvh - 610px, 600px);
+      --reel-least: 0px;
+      --reel: clamp(300px, 100dvh - 16vw - 330px, 700px);
+    }
+    .hone-home__act {
+      display: grid;
+      gap: 10px;
+    }
+    .hone-home__act > * {
+      margin-block-start: 0;
+    }
+    .hone-home__act .hone-answer {
+      gap: 10px;
     }
     .hone-home__rink {
       --reel: clamp(260px, 100dvh - 590px, 480px);
+    }
+  }
+  /* A low window: the switch and the button share a line. The other clips
+     stand beside the film. */
+  @media (min-width: 68.75em) and (max-height: 859px) {
+    .hone-home__film {
+      --reel: clamp(260px, 100dvh - 436px, 420px);
+    }
+    .hone-home__act {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .hone-home__act :is(.hone-home__say, .hone-answer) {
+      display: contents;
+    }
+    .hone-home__act .hone-answer__says {
+      grid-column: 1 / -1;
+    }
+    .hone-home__act .hone-answer__switch {
+      min-inline-size: 0;
+    }
+    .hone-home__act:has(.hone-answer__switch)
+      .hone-home__duo:has(.hone-home__start)
+      > .hone-home__next {
+      display: none;
+    }
+    .hone-home__say .ui-poster[data-capped] {
+      --tall: calc(var(--cap) * 0.84);
     }
   }
 }
