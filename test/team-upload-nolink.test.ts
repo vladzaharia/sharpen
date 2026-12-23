@@ -767,6 +767,35 @@ describe("a game people have answered", () => {
     );
   });
 
+  it("sends a sub one message for each moved game, with that game's own buttons", async () => {
+    await answered();
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DELETE FROM team_players WHERE person_id = 'p1'");
+      sql
+        .exec<{ id: string }>("SELECT id FROM games ORDER BY starts_at")
+        .toArray()
+        .forEach(({ id }, n) => {
+          sql.exec(
+            "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at, ended_at) VALUES (?, ?, 'skater', 'all', 'filled', 'x', 1, 2)",
+            `ask-${n}`,
+            id,
+          );
+          sql.exec(
+            "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, answered_at) VALUES (?, 'p1', 1, 'accepted', 1, 2)",
+            `ask-${n}`,
+          );
+        });
+    });
+    await confirm(moved);
+    const sent = await ready();
+    expect(sent.map((one) => one.ready)).toEqual(["send", "send"]);
+    const asks = sent.map(
+      (one) => /ask-\d:sub-decline/.exec(one.message ?? "")?.[0],
+    );
+    expect(asks.sort()).toEqual(["ask-0:sub-decline", "ask-1:sub-decline"]);
+  });
+
   it("sends the combined message once after a restart, and keeps nothing afterwards", async () => {
     await answered();
     await confirm(moved);

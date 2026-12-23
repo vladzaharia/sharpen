@@ -4,6 +4,7 @@ import type { Core } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { InputError } from "../../errors";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import { teamMemberIds } from "../card";
 import { type GameRow, onChanged } from "../games";
 import { OPPONENT_MAX, RINK_MAX } from "../limits";
 import { type MovedMany, movedManyKey } from "../nudges";
@@ -177,9 +178,19 @@ type Move = { id: string; was: number };
 /**
  * One Moved message per person for the whole upload, naming every game of theirs it moved, earliest first. The
  * earliest game's notice carries it; the others are dropped, and the stored list is what the message is built from.
+ * A sub keeps one message for each game: each is answered by the request that brought them.
  */
-function oneMovedPerPerson(core: Core, moved: Move[]) {
+function oneMovedPerPerson(core: Core, teamId: string, moved: Move[]) {
   const sql = core.storage.sql;
+  const team = new Set(teamMemberIds(sql, teamId));
+  const onTeam = (discordId: string) =>
+    sql
+      .exec<{ person_id: string | null }>(
+        "SELECT person_id FROM profiles WHERE discord_id = ?",
+        discordId,
+      )
+      .toArray()
+      .some((row) => row.person_id !== null && team.has(row.person_id));
   const people = new Map<string, { carrier: string; entries: MovedMany }>();
   const ordered = moved
     .map((move) => ({
@@ -200,6 +211,7 @@ function oneMovedPerPerson(core: Core, moved: Move[]) {
         `game:${move.id}:moved:`,
       )
       .toArray()) {
+      if (!onTeam(notice.user_id)) continue;
       const entry = {
         gameId: move.id,
         startsAt: at,
@@ -429,7 +441,7 @@ function uploadGames(
     out.changed.push(game.id);
     totals.updated++;
   }
-  oneMovedPerPerson(core, moved);
+  oneMovedPerPerson(core, teamId, moved);
   // A game an upload made and the file no longer has is named, wherever it falls, and never deleted.
   const missing = sql
     .exec<GameRow>(
