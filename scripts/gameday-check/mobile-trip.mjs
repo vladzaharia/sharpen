@@ -41,17 +41,23 @@ async function accountDuringLoad(page, url) {
       await button(page, "Add email").waitFor();
       top = await heading.evaluate((el) => el.getBoundingClientRect().top);
       if (scrollAway) {
+        assert.ok(
+          (await scroll.evaluate((el) => el.scrollTop)) > 0,
+          "The jump to Account should have scrolled",
+        );
         await scroll.evaluate((el) =>
           el.scrollTo({ top: 0, behavior: "instant" }),
         );
-        await active.and(button(page, "Jump to Extra Usage")).waitFor();
       } else {
         // Without native scroll anchoring the jump's scroll event can arrive
         // after the balance renders, before the resize notification.
         await scroll.evaluate((el) => {
           el.style.overflowAnchor = "none";
           const changes = new MutationObserver(() => {
-            if (!el.querySelector(".extra-usage .credit-actions")) return;
+            const links = el.querySelector(
+              ".app-preferences .preference-links",
+            );
+            if (!/\d+ left/.test(links?.textContent)) return;
             changes.disconnect();
             el.dispatchEvent(new Event("scroll"));
           });
@@ -61,10 +67,10 @@ async function accountDuringLoad(page, url) {
     } finally {
       credits.resolve();
     }
-    await button(page, "Credit rates").waitFor();
+    // The balance arrives late in the Credits row, above Account.
+    await page.getByText(/^\d+ left$/).waitFor();
     if (scrollAway) {
       assert.equal(await scroll.evaluate((el) => el.scrollTop), 0);
-      await active.and(button(page, "Jump to Extra Usage")).waitFor();
     } else {
       await page.waitForFunction(
         (before) =>

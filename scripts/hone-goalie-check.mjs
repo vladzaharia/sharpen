@@ -156,7 +156,9 @@ export function checkGoalie(capture) {
     await heading("Behind the net");
     await heading("What to watch for");
     assert.equal(await submit.isDisabled(), true);
-    await page.getByText("1 team credit per 5 min", { exact: true }).waitFor();
+    await page
+      .locator(".hone-cost-sheet__line", { hasText: /1 credit per 5 min/ })
+      .waitFor();
     const target = page.getByRole("combobox", { name: "Goalie", exact: true });
     if (staff) {
       await target.click();
@@ -193,7 +195,9 @@ export function checkGoalie(capture) {
     );
     await offset.fill("33.25");
     await page.getByRole("checkbox", { name: /Share/ }).check();
-    await page.getByText("1 team credit", { exact: true }).waitFor();
+    await page
+      .locator(".hone-cost-sheet__line", { hasText: /1 credit(?! per)/ })
+      .waitFor();
     assert.doesNotMatch(
       (await page.locator(".hone-video").textContent()) ?? "",
       /\$|personal credits|available credits/i,

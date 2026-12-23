@@ -131,6 +131,10 @@ async function enter(t, options) {
   await page.goto(staff ? url() : playerUrl(origin));
   if (homeFilm) {
     const available = page.getByRole("switch", { name: "Available to sub" });
+    const replay = page.getByRole("link", {
+      name: "Watch replay",
+      exact: true,
+    });
     try {
       // The rest of Next stands without the film, which joins when it arrives.
       await page
@@ -158,16 +162,16 @@ async function enter(t, options) {
     assert.equal(await page.locator(".stride-next__drill").count(), 0);
     const review = page.getByRole("link", { name: "My review", exact: true });
     await assertTouchLink(review);
-    const replay = page.getByRole("link", {
-      name: "Watch replay",
-      exact: true,
-    });
-    await assertTouchLink(replay);
     const reviewUrl = new URL(
       await review.evaluate((a) => /** @type {HTMLAnchorElement} */ (a).href),
     );
     assert.equal(reviewUrl.searchParams.get("game"), `scrimmage-${dates[0]}`);
     await capture(t, "stride-home-film");
+    const replayUrl = new URL(
+      await replay.evaluate((a) => /** @type {HTMLAnchorElement} */ (a).href),
+    );
+    assert.equal(replayUrl.searchParams.get("game"), dates[0]);
+    assert.equal(replayUrl.searchParams.get("replay"), "0");
     await film.click();
     await heading(page, "Shifts");
     assert.equal(
@@ -247,8 +251,8 @@ async function enter(t, options) {
       "Coaching",
       "Open ice",
       ...(staff
-        ? ["OnIce practice", "Goalie practice"]
-        : ["OnIce Training", "TrainAway Training"]),
+        ? ["OnIce practice", "Goalie practice", "Team credits"]
+        : ["OnIce Training", "TrainAway Training", "Credits"]),
     ]);
     assert.equal(await list.getByRole("switch").count(), 0);
     await links.first().click();

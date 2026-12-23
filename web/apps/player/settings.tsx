@@ -22,7 +22,13 @@ import { useWorkspace } from "../../workspace";
 import { PlanPreferences } from "../device/app-preferences";
 import { usePhone } from "../device/context";
 import device from "../device/device.css?url";
-import { ExtraUsage } from "../extra-usage";
+import {
+  CREDITS_TAB,
+  Credits,
+  type CreditTeam,
+  useCreditTeams,
+} from "../hone/credits";
+import { runKey, storedRun } from "../run";
 import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
@@ -38,7 +44,6 @@ const MySignInMethods = lazy(() =>
 
 const TITLES = {
   trips: "Trips and alarms",
-  "extra-usage": "Credits",
   account: "Sign-in and account",
 } as const;
 type Inner = keyof typeof TITLES;
@@ -47,6 +52,10 @@ type Inner = keyof typeof TITLES;
 function More({ me }: { me?: Read<PlayerMe> }) {
   const { guild } = useWorkspace();
   const phone = usePhone();
+  const [credits] = useCreditTeams(
+    { surface: "player", personId: me?.personId ?? undefined, guild },
+    me?.personId ? me.teams : [],
+  );
   const to = (tab: Inner) => (
     <Link
       to={playerPaths.settings}
@@ -68,11 +77,20 @@ function More({ me }: { me?: Read<PlayerMe> }) {
           }
         />
       )}
-      {me?.personId && me.teams.length > 0 && (
+      {credits && (
         <ListRow
-          name={TITLES["extra-usage"]}
+          name="Credits"
           lead={<Coins size={21} aria-hidden />}
-          open={to("extra-usage")}
+          meta={credits.left !== undefined && `${credits.left} left`}
+          open={
+            <Link
+              to={playerPaths.settings}
+              search={clubSearch(guild, {
+                tab: CREDITS_TAB,
+                team: credits.team.id,
+              })}
+            />
+          }
         />
       )}
       {me && (
@@ -111,23 +129,46 @@ function More({ me }: { me?: Read<PlayerMe> }) {
   );
 }
 
-function Credits({ me }: { me: Read<PlayerMe> }) {
+const NO_TEAMS: CreditTeam[] = [];
+
+/** Their own credits stand on a page of their own, at an address of Settings. */
+export function SettingsPage() {
+  const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const team = me.teams.find((club) => club.id === search.team) ?? me.teams[0];
-  if (!me.personId || !team) return null;
+  const { data } = useQuery({ ...meQuery(guild), enabled: false });
+  const here = search.tab === CREDITS_TAB && data?.personId ? data : undefined;
+  const known = (id: unknown) => here?.teams.find((club) => club.id === id)?.id;
+  const team =
+    known(search.team) ??
+    (here &&
+      storedRun(
+        runKey("player", `duties-${here.personId}`, guild),
+        known,
+        here.timeZone,
+        here.serverClock,
+      )) ??
+    here?.teams[0]?.id;
+  const scope = {
+    surface: "player" as const,
+    personId: here?.personId ?? undefined,
+    guild,
+  };
+  const teams = here?.teams ?? NO_TEAMS;
+  const open = useCreditTeams(
+    scope,
+    teams.filter(({ id }) => id === team),
+  );
+  if (!team || !open.length) return <PlayerSettings />;
   return (
-    <ExtraUsage
-      surface="player"
-      personId={me.personId}
-      guild={me.guildId}
-      team={team.id}
-      teams={me.teams}
-      select={(id) =>
+    <Credits
+      {...scope}
+      team={team}
+      teams={teams}
+      select={(next) =>
         void navigate({
           to: ".",
-          search: { ...search, tab: "extra-usage", team: id },
-          replace: true,
+          search: { ...search, team: next },
           resetScroll: false,
         })
       }
@@ -136,7 +177,7 @@ function Credits({ me }: { me: Read<PlayerMe> }) {
 }
 
 /** Settings stand over Next, as every task does. */
-export function SettingsPage() {
+function PlayerSettings() {
   const scope = useWorkspace();
   const { guild } = scope;
   const navigate = useNavigate();
@@ -158,11 +199,9 @@ export function SettingsPage() {
   const inner: Inner | undefined =
     search.preference || search.tab === "trips"
       ? "trips"
-      : search.tab === "extra-usage" || search.tab === "account"
-        ? search.tab
-        : linking
-          ? "account"
-          : undefined;
+      : search.tab === "account" || linking
+        ? "account"
+        : undefined;
   let body: ReactNode;
   if (inner === "trips" && phone)
     body = (
@@ -183,7 +222,6 @@ export function SettingsPage() {
         )}
       </div>
     );
-  else if (inner === "extra-usage" && me) body = <Credits me={me} />;
   const shown = body ? inner : undefined;
   if (!body)
     body = !teamOn ? (

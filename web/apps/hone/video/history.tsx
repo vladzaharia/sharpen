@@ -80,6 +80,25 @@ function Summary({ job }: { job: VideoJob }) {
   );
 }
 
+/** Where an analysis is read, once it can be. */
+export function placeOfJob(job: VideoJob, data: Desk["data"]) {
+  if (job.replayOnly && data.replays?.some((r) => r.id === `game-${job.id}`))
+    return { section: "replays" as const, game: `game-${job.id}` };
+  if (job.state !== "complete") return;
+  if (job.goalieCamera) {
+    if (!job.gameId && !job.cameraSessionId) return;
+    return {
+      section: "camera" as const,
+      ...(job.cameraSessionId
+        ? { detail: job.cameraSessionId }
+        : { game: job.gameId ?? undefined }),
+    };
+  }
+  const game = job.gameId ?? job.id;
+  const review = rallyReview(data, game, job.gameId === null);
+  return review && { section: review.section, game };
+}
+
 export function History({ desk }: { desk: Desk }) {
   const {
     guild,
@@ -99,47 +118,13 @@ export function History({ desk }: { desk: Desk }) {
   const sending = useRef(false);
   const corrections = data.corrections ?? [];
   function open(job: VideoJob) {
-    if (job.replayOnly && data.replays?.some((r) => r.id === `game-${job.id}`))
-      return (
-        <Link
-          to="/apps/gameday/team/$view"
-          params={{ view: "hone" }}
-          search={scopedSearch(search, guild, {
-            team: data.team,
-            section: "replays",
-            game: `game-${job.id}`,
-          })}
-        />
-      );
-    if (job.state !== "complete") return;
-    if (job.goalieCamera) {
-      if (!job.gameId && !job.cameraSessionId) return;
-      return (
-        <Link
-          to="/apps/gameday/team/$view"
-          params={{ view: "hone" }}
-          search={scopedSearch(search, guild, {
-            team: data.team,
-            section: "camera",
-            ...(job.cameraSessionId
-              ? { detail: job.cameraSessionId }
-              : { game: job.gameId ?? undefined }),
-          })}
-        />
-      );
-    }
-    const game = job.gameId ?? job.id;
-    const review = rallyReview(data, game, job.gameId === null);
-    if (!review) return;
+    const place = placeOfJob(job, data);
+    if (!place) return;
     return (
       <Link
         to="/apps/gameday/team/$view"
         params={{ view: "hone" }}
-        search={scopedSearch(search, guild, {
-          team: data.team,
-          section: review.section,
-          game,
-        })}
+        search={scopedSearch(search, guild, { team: data.team, ...place })}
       />
     );
   }
