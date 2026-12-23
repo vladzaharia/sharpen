@@ -54,7 +54,7 @@ import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
 import { GamePage, GameShell, rallyRoom, type ScreenProps } from "./frame";
-import { GameInformation } from "./game-information";
+import { GameDetails } from "./game/page";
 import { gameBack, gameLink } from "./game-links";
 import { Home, ListFailure, refusal, ToHome } from "./home";
 import {
@@ -635,7 +635,7 @@ export function OpenGame({
   };
   const Screen =
     asked === "game"
-      ? GameInformation
+      ? GameDetails
       : step === "lineup"
         ? Lineup
         : step === "roll"

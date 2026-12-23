@@ -112,6 +112,8 @@ export function BenchPage({
   fact,
   layers,
   full = false,
+  own = false,
+  menu,
   children,
 }: {
   props: ScreenProps;
@@ -122,6 +124,10 @@ export function BenchPage({
   fact?: ReactNode;
   layers?: ReactNode;
   full?: boolean;
+  /** This is the page of the game itself. */
+  own?: boolean;
+  /** Further ways out, before the ones every page has. */
+  menu?: ReactNode;
   children: ReactNode;
 }) {
   const { game, change } = props;
@@ -135,9 +141,12 @@ export function BenchPage({
     <div className="rally-day__pane rally-roll__side">
       {side}
       <div className="rally-day__menu">
-        <Link className="button button--secondary" {...to("game")}>
-          Game details
-        </Link>
+        {menu}
+        {!own && (
+          <Link className="button button--secondary" {...to("game")}>
+            Game details
+          </Link>
+        )}
         <Link className="button button--secondary" {...change}>
           Change game
         </Link>
