@@ -21,7 +21,8 @@
   }
   .hone-workouts__tabs {
     position: relative;
-    z-index: 5;
+    /* Under the header, so its Back stays in reach. */
+    z-index: 4;
     padding: calc(var(--head, 56px) + var(--safe-top, 0px)) var(--pad-r) 0
       var(--pad);
     background: var(--hone);

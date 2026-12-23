@@ -604,7 +604,10 @@ export function checkNet(capture) {
     await radio("Skills").click();
     await heading("40 skills");
     assert.equal(await libraryRow(page, "Skills", "Post play").count(), 0);
-    assert.equal(await button("Goalie").count(), 0);
+    // The library now offers the goalie view from here; a skater starts outside it.
+    await page
+      .getByRole("button", { name: "Goalie", exact: true, pressed: false })
+      .waitFor();
     await radio("Drills").click();
     await heading("36 drills");
     assert.equal(await drillRow(page, "Cover a slow feed").count(), 0);
