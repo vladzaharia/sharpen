@@ -421,13 +421,13 @@ async function checkLabels(page, origin, by, button) {
   await page.getByText("1–100 of 101").waitFor();
   assert.equal(await button("Print batch").count(), 0);
   await by("link", "Next").tap();
-  await by("link", inventory[100].code).waitFor();
+  await by("link", `Unassigned, ${inventory[100].code}`).waitFor();
   await page.getByText("101 of 101").waitFor();
   await by("link", "Previous").tap();
-  await by("link", inventory[0].code).waitFor();
-  const search = by("searchbox", "Code or player");
+  await by("link", `Unassigned, ${inventory[0].code}`).waitFor();
+  const search = by("searchbox", "Search labels");
   await search.fill("no such code");
-  await page.getByText("No matching labels.").waitFor();
+  await by("heading", "No matching labels").waitFor();
   await button("Clear filters").tap();
   await page.getByText("1–100 of 101").waitFor();
   assert.equal(await search.inputValue(), "");
