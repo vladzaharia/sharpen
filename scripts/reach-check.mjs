@@ -244,8 +244,9 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
           );
         }, text);
         let { found: lines, untested } = await page.evaluate(blocked);
-        // A poster measures itself again after the window changes: ask once more before saying so.
-        if (lines.length) {
+        // A poster measures itself again after the window changes, and a side turns from a sheet to
+        // a pane: ask once more before saying so.
+        if (lines.length || untested.length) {
           await page.waitForTimeout(300);
           ({ found: lines, untested } = await page.evaluate(blocked));
         }

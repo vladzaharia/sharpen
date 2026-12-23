@@ -71,8 +71,8 @@ export function usePlayback(
     const observer =
       typeof IntersectionObserver === "undefined"
         ? null
-        : new IntersectionObserver(([entry]) => {
-            if (entry && !entry.isIntersecting) pause();
+        : new IntersectionObserver((entries) => {
+            if (entries.at(-1)?.isIntersecting === false) pause();
           });
     observer?.observe(stage.current);
     return () => {

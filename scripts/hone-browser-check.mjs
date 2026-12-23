@@ -112,6 +112,17 @@ async function capture(t, name) {
   });
 }
 
+/** Lets the page's time creep on until something is so, so that no wait of the page is over only
+ * because the machine is slow. @param {Harness} t @param {() => boolean | Promise<boolean>} so */
+async function inSlowTime(t, so) {
+  const end = Date.now() + 30_000;
+  while (!(await so())) {
+    if (Date.now() > end) throw new Error(`Never so: ${so}`);
+    await t.context.clock.runFor(10);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+}
+
 /** @param {Harness} t @param {Scenario} options */
 async function enter(t, options) {
   const { page, size } = t;
@@ -125,7 +136,8 @@ async function enter(t, options) {
     options.learning &&
     options.scenario === "quiet-ice";
   const filmRead = Promise.withResolvers();
-  if (homeFilm)
+  if (homeFilm) {
+    await t.context.clock.pauseAt((t.server.now + 1) * 1000);
     await page.route(
       (u) => u.pathname === "/api/player/hone",
       async (route) => {
@@ -134,6 +146,11 @@ async function enter(t, options) {
       },
       { times: 1 },
     );
+  }
+  let read = false;
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/api/player") read = true;
+  });
   await page.goto(staff ? url() : playerUrl(origin));
   if (homeFilm) {
     const available = page.getByRole("switch", { name: "Available to sub" });
@@ -142,20 +159,19 @@ async function enter(t, options) {
       exact: true,
     });
     try {
-      // The rest of Next stands without the film, which joins when it arrives.
-      await page
-        .getByRole("region", { name: "Next", exact: true })
-        .getByRole("list")
-        .getByRole("listitem")
-        .first()
-        .waitFor();
+      // Next is drawn once, when it knows about the film: until then it says nothing.
+      await inSlowTime(t, () => read);
+      for (let i = 0; i < 20; i++) await t.context.clock.runFor(10);
+      const next = page.getByRole("region", { name: "Next", exact: true });
+      assert.equal(await next.getByRole("listitem").count(), 0);
       assert.equal(await page.locator("[data-job]").count(), 0);
       assert.equal(await available.isVisible(), false);
     } finally {
       filmRead.resolve(undefined);
     }
     const latest = page.getByRole("region", { name: /^Latest scrimmage / });
-    await latest.waitFor();
+    await inSlowTime(t, () => latest.isVisible());
+    await t.context.clock.resume();
     assert.equal(await available.count(), 0);
     const account = await openAccount(page);
     await available.waitFor();
@@ -846,7 +862,8 @@ async function scrimmageRink(page) {
   assert.equal(await place.getByRole("button", edit).count(), 0);
   const report = new URL(page.url());
   await place.getByRole("button", { name: "Rink guide" }).click();
-  const guide = page.locator(".shell-side--task").last();
+  // Beside the report from 1100 px, over it on a phone and a tablet.
+  const guide = page.locator(".shell-side--task, .shell-side--sheet").last();
   await guide
     .getByRole("heading", { name: "Kraken Community Iceplex" })
     .first()

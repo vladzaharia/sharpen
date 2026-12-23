@@ -314,7 +314,8 @@ try {
             .getByRole("link", { name: "Register", exact: true })
             .getAttribute("href");
           const register = new URL(href, origin);
-          assert.ok(register.pathname.endsWith("/profile"), href);
+          assert.ok(register.pathname.endsWith("/apps/player"), href);
+          assert.equal(register.searchParams.get("side"), "profile");
           assert.equal(register.searchParams.get("guild"), first);
           assert.equal(await profileLink(page).count(), 0);
         }
@@ -909,7 +910,7 @@ async function checkMembership() {
   );
   await page.getByRole("button", { name: "Try again" }).click();
   await refreshed;
-  await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  await page.waitForURL(`${origin}/apps/player?guild=${second}&side=profile`);
   // The outgoing personal profile can still show the same name in an h2
   // while the player route is loading. Wait for its own profile read.
   // My season's own sweater says whose it is.
@@ -932,7 +933,7 @@ async function checkMembership() {
     1,
   );
   await choose();
-  await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  await page.waitForURL(`${origin}/apps/player?guild=${second}&side=profile`);
   assert.deepEqual(scoped[lastRead + 1], ["GET", "/api/profile", second]);
 
   // Try again can belong to a new account, even with the same server and roles.
@@ -1038,7 +1039,7 @@ async function checkChooser(size, viewport) {
   await checkHome(home, first);
   assert.equal(
     await mine.getAttribute("href"),
-    `/apps/player/profile?guild=${first}`,
+    `/apps/player?guild=${first}&side=profile`,
   );
   await assertTapTargets(home.or(mine));
   const [left, right] = await Promise.all([
@@ -1156,7 +1157,7 @@ async function checkChooser(size, viewport) {
   await checkHome(home, second);
   assert.equal(
     await mine.getAttribute("href"),
-    `/apps/player/profile?guild=${second}`,
+    `/apps/player?guild=${second}&side=profile`,
   );
   await page.goBack();
   await resumed();
@@ -1167,12 +1168,9 @@ async function checkChooser(size, viewport) {
     await trigger.click();
     await focused(current);
     await mine.press("Enter");
-    await page.waitForURL(`${origin}/apps/player/profile?guild=${first}`);
-    // The Edit button is drawn only once the profile's own person is read.
-    await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
-    // Returning to the already-open profile dismisses the chooser without duplicating the page.
-    await trigger.click();
-    await mine.click();
+    await page.waitForURL(`${origin}/apps/player?guild=${first}&side=profile`);
+    // The form is drawn only once the profile's own person is read.
+    await page.getByRole("button", { name: "Save", exact: true }).waitFor();
     await dialog.waitFor({ state: "detached" });
     await page.goBack();
     await page.waitForURL(task);
@@ -1365,7 +1363,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await rows.getByText("Stride", { exact: true }).waitFor();
   assert.equal(
     await mine.getAttribute("href"),
-    `/apps/player/profile?guild=${first}`,
+    `/apps/player?guild=${first}&side=profile`,
   );
   await page.mouse.up();
   assert.equal(page.url(), task);

@@ -704,12 +704,15 @@ export function useDesk({
     const observer =
       typeof IntersectionObserver === "undefined"
         ? null
-        : new IntersectionObserver(([entry]) => {
+        : new IntersectionObserver((entries) => {
+            const entry = entries.at(-1);
             // Play asked for out of sight holds until the film has been seen.
-            if (entry?.isIntersecting) unseen.current = false;
+            if (entries.some((one) => one.isIntersecting))
+              unseen.current = false;
             // The heat map takes the film's place on a phone; it plays on.
-            else if (
+            if (
               entry &&
+              !entry.isIntersecting &&
               !unseen.current &&
               !entry.target.closest('[data-view="heat"]')
             )
