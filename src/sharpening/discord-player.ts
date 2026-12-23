@@ -45,6 +45,8 @@ import {
   slotCancelled,
   slotCard,
   slotForm,
+  catalogueMessage,
+  type Shelf,
 } from "./discord-slot";
 import { dayAndTime, listDay, type SessionPlace, sessionGame } from "./words";
 
@@ -479,15 +481,39 @@ export function dmReserve(
       ),
       i,
     );
+  if (match?.[3] === "browse")
+    return privateMessage(
+      catalogueMessage(
+        h.stock(),
+        (match[2] === "-" ? "common" : match[2]) as Shelf,
+        h.profiles.read(actor.id).current_hollow,
+        guildId,
+      ),
+      i,
+    );
   // Go Back on the confirmation reopens the form, as Reserve does; it has its own action so its emoji is its own.
   const action =
     match?.[3] === "revise-hollow" ? "reserve" : (match?.[3] ?? "");
   if (
-    !["reserve", "reserve-submit", "reserve-confirm", "cancel"].includes(action)
+    ![
+      "reserve",
+      "reserve-submit",
+      "reserve-confirm",
+      "cancel",
+      "slot",
+      "slot-submit",
+    ].includes(action)
   )
     return undefined;
   const core = { storage: h.storage };
-  if (teamBroken(core) || !teamOn(core)) return undefined;
+  // A notice about a requested hollow reaches servers with and without teams.
+  const asked = action.startsWith("slot");
+  if (
+    !asked &&
+    action !== "reserve-confirm" &&
+    (teamBroken(core) || !teamOn(core))
+  )
+    return undefined;
   // An offer's Reserve is a booking: refused while Sharpening is off, with the web app as its control.
   if (!h.sharpeningOn()) return privateReply(SHARPENING_OFF, dmRows());
   const sql = h.storage.sql;
@@ -547,10 +573,13 @@ export function dmReserve(
     );
   const sessionId = pending?.session_id ?? match?.[2] ?? "";
   const config = h.config(sessionId);
-  // The offer is the presser's own: a forwarded or guessed id finds none of theirs.
+  // An offer is the presser's own: a forwarded or guessed id finds none of theirs.
+  // A requested hollow and a confirmation need none: canBook decides.
+  if (!config || config.guildId !== guildId)
+    return offerEnded(sql, sessionId, actor.id, true, guildId);
   if (
-    !config ||
-    config.guildId !== guildId ||
+    !asked &&
+    !confirming &&
     !sql
       .exec(
         "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
@@ -605,8 +634,9 @@ function dmReserveOpen(
   canBook(h, config, actor, false);
   if (!profile.registered_at)
     throw new InputError("Open Sharpen to finish your profile.");
-  if (action === "reserve")
-    return askSlot(h, config, actor.id, `${here}:reserve-submit`);
+  const asked = action.startsWith("slot");
+  if (action === "reserve" || action === "slot")
+    return askSlot(h, config, actor.id, `${here}:${action}-submit`);
   return runMutation(h.storage, "mutations", `tm-int:${i.id}`, () => {
     const finish = (message: Message) => {
       // The offer message itself was replaced; otherwise the tick edits it.
@@ -662,7 +692,7 @@ function dmReserveOpen(
           baseline,
           hollow,
           `tm:dm:${guildId}:${i.id}:reserve-confirm`,
-          `${here}:revise-hollow`,
+          `${here}:${asked ? "slot" : "revise-hollow"}`,
         ),
       );
     }

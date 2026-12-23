@@ -3,7 +3,10 @@ import { messageRows } from "../src/discord-layout";
 import { type Action, press, row } from "../src/discord/parts";
 
 const emojiOf = (action: Action, to: string) =>
-  press(action, to).emoji?.name?.replace(/^sharpen_|_[0-9a-f]{6}$/g, "");
+  (press(action, to) as { emoji?: { name?: string } }).emoji?.name?.replace(
+    /^sharpen_|_[0-9a-f]{6}$/g,
+    "",
+  );
 
 describe("the emoji of a button", () => {
   it("leaves In, Maybe, Out and Change to their words", () => {
@@ -24,9 +27,7 @@ describe("the emoji of a button", () => {
   });
 
   it("keeps it on a message that lays out its own rows", () => {
-    const [laid] = messageRows([
-      row([press("calendar", "tm:me:-:my-games")]),
-    ]);
+    const [laid] = messageRows([row([press("calendar", "tm:me:-:my-games")])]);
     const [button] = laid?.components ?? [];
     expect(
       button?.type === 2 && "emoji" in button && button.emoji?.name,

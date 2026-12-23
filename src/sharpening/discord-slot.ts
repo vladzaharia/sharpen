@@ -12,6 +12,7 @@ import {
   sheet,
   ticket,
 } from "../discord/parts";
+import { playerSharpeningLink } from "../discord-layout";
 import { hollowSize, textEmoji } from "../emojis";
 import {
   bookable,
@@ -371,6 +372,8 @@ export function catalogueMessage(
   stock: HollowStock[],
   shelf: Shelf,
   mine?: string | null,
+  /** The server a direct message speaks for; its ids route from there. */
+  dm?: string,
 ): Message {
   const common = commonHollowIds(stock);
   const radius = shelf.startsWith("radius");
@@ -407,7 +410,8 @@ export function catalogueMessage(
   };
   // Every id in a message is its own, so a page button that leads nowhere holds the page left over.
   const shelves = ["radius", "radius-more", "radius-last"] as const;
-  const to = (one: string) => `hollows:catalog:${one}`;
+  const to = (one: string) =>
+    dm ? `sharpen:dm:${dm}:${one}:browse` : `hollows:catalog:${one}`;
   const tab = (one: Shelf, label: string, on: boolean) =>
     ({
       type: 2,
@@ -415,7 +419,11 @@ export function catalogueMessage(
       label,
       custom_id: to(one),
     }) as const;
-  const ask = press("askhollow", "hollows:request");
+  const web = dm ? playerSharpeningLink(dm) : undefined;
+  const ask = press(
+    "askhollow",
+    web && "url" in web ? web.url : "hollows:request",
+  );
   return only(
     ticket({
       say:
@@ -445,11 +453,13 @@ export function catalogueMessage(
               },
               ask,
             ]
-          : [
-              press("sessions", "sharpen:upcoming"),
-              ask,
-              press("requests", "hollows:mine"),
-            ],
+          : dm
+            ? [press("sessions", `sharpen:dm:${dm}:-:sessions`), ask]
+            : [
+                press("sessions", "sharpen:upcoming"),
+                ask,
+                press("requests", "hollows:mine"),
+              ],
       ],
     }),
   );

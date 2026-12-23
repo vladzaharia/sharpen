@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import scenes from "./scenes/08-sharpening";
+import scenes, { answered, request } from "./scenes/08-sharpening";
+import { stored } from "./scenes/bench";
+import { club, game, sharpening, skates } from "./scenes/club";
 import { brokenMode } from "./team-stub";
 
 /** The words and control labels of the message the scene ends on. */
@@ -28,5 +30,32 @@ describe.skipIf(brokenMode)("What a player reads about sharpening", () => {
       "[Reserve a slot]",
       "[No thanks]",
     ]);
+  });
+
+  it.each([
+    ["The hollow he asked for", "Reserve a slot", "Browse hollows"],
+    ["Request done", "Reserve a slot", "Browse hollows"],
+    ["Request dismissed", "Browse hollows", "Request a hollow"],
+  ])("leads on from %s", async (title, first, second) => {
+    expect((await seen(title)).match(/\[[^\]]+\]/g)).toEqual([
+      `[${first}]`,
+      `[${second}]`,
+    ]);
+  });
+
+  it("books the slot from the request's own message", async () => {
+    let told = "";
+    await stored(
+      club("2026-12-17T10:06", game(), sharpening(), skates("Bo")),
+      async (b) => {
+        await request(b);
+        await answered(b, "resolved");
+        await b.press("Reserve a slot");
+        await b.submit({ hollow: "radius-1_2" });
+        told = JSON.stringify(b.out.at(-1)?.message);
+        return b.out.at(-1);
+      },
+    ).build();
+    expect(told).toContain("Cancel");
   });
 });
