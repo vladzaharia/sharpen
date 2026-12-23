@@ -582,6 +582,8 @@ export function useDesk({
   // Film lost to the signal leaves the page standing, and returns with it.
   const [lost, setLost] = useState(false);
   const [again, setAgain] = useState(0);
+  /** A picture of the film stands on the screen. */
+  const [drawn, setDrawn] = useState(false);
   const held = useRef<{ lost: Deck["lost"]; range: typeof range }>(undefined);
   useEffect(() => {
     if (!lost) return;
@@ -598,6 +600,7 @@ export function useDesk({
     !netId && !bookmark?.paused && (fromStart || bookmark?.step === undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `again` makes a new deck
   useLayoutEffect(() => {
+    setDrawn(false);
     const d = new Deck({
       index,
       completed: (start, end) => completed(start, end),
@@ -615,6 +618,7 @@ export function useDesk({
           d.preview,
         );
         passed.take(picture.current?.querySelector("canvas"), t);
+        setDrawn(true);
       },
       clear: (join) => image.current?.clear(join),
       state: (next) =>
@@ -1231,6 +1235,8 @@ export function useDesk({
     lockedCamera,
     side,
     lens,
+    drawn,
+    trouble: lost ? ("signal" as const) : undefined,
   };
 }
 export type Desk = ReturnType<typeof useDesk>;

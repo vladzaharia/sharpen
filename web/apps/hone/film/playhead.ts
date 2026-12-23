@@ -37,7 +37,8 @@ export class Playhead {
   private readonly listeners = new Set<() => void>();
   private engine?: FilmEngine;
   private attaching = false;
-  private scrubbing = false;
+  /** A finger, or a drawing, has the film. */
+  scrubbing = false;
   private resumes = false;
   private release?: () => void;
 
@@ -134,6 +135,12 @@ export class Playhead {
     this.set({ seconds: this.inside(seconds), ended: false });
     if (this.engine?.near(this.state.seconds))
       this.engine.seek(this.state.seconds);
+  }
+
+  /** Ends a scrub where the film stands, without asking for that second again. */
+  cancel() {
+    this.scrubbing = false;
+    this.resumes = false;
   }
 
   /** The finger let go. */

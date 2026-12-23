@@ -36,7 +36,8 @@ export function useAsked(desk: Desk): Asked {
   const { said, side } = state.id === id ? state : { said: undefined };
   return {
     said,
-    say: (said) => set({ id, said }),
+    // Without its film an answer opens on what to do.
+    say: (said) => set({ id, said, side: desk.trouble && "do" }),
     // Nothing is drawn for what was done right.
     side:
       side === "do" && moment && answerWords(moment, moment.goalie).play

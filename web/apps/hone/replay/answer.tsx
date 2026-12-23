@@ -220,13 +220,15 @@ function Both({
   useEffect(() => {
     if (!playing) return;
     const follow = () => {
-      if (film.state.shown && !film.state.trouble)
+      // Turned to the film, the reader has it now.
+      if (applied.current === "do" && film.state.shown && !film.state.trouble)
         film.scrub(moment.decision + clock.state.seconds - times[1]);
     };
     const leave = clock.subscribe(follow);
     return () => {
       leave();
-      film.drop();
+      // The film stands there already, or somebody has taken it elsewhere.
+      film.cancel();
     };
   }, [playing, film, clock, moment, times]);
 
