@@ -296,8 +296,8 @@ export async function run(h, size) {
     assert.ok(await update.isDisabled());
     // Hone is with the rest of the lineup's settings, behind the button beside Update.
     await p.getByRole("button", { name: "Lineup setup" }).click();
-    // The method is held while the lineup cannot change.
-    assert.ok(await p.getByRole("radio", { name: "Hone" }).isDisabled());
+    // The method is the server's to hold only once the game has started, so it is open before the lineup is.
+    assert.ok(await p.getByRole("radio", { name: "Hone" }).isEnabled());
     await p.keyboard.press("Escape");
     // The open goal opens the ask.
     await p
