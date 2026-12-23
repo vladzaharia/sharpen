@@ -17,6 +17,7 @@ import { lineEmoji } from "../../emojis";
 import { gamePicture } from "../../pictures/game";
 import { orWords } from "../../pictures/post";
 import type { GameSpec } from "../../pictures/spec";
+import { runningLateOpen } from "../../player/games";
 import type { Message } from "../../protocol";
 import { type CardGame, versus } from "../card";
 import { cardPostId } from "../card-post";
@@ -197,7 +198,14 @@ export function nightTicket(
     rinkGuideFor(game.rink) &&
     press("guide", webUrl(gameRinkPath(game.id), guildId));
   const answering = [press("in", to("in")), press("out", to("out"))];
-  const playing = [press("late", to("late")), press("drop", to("out"))];
+  // Running late is offered only while it is taken.
+  const late = runningLateOpen(game, Date.now() / 1000)
+    ? [press("late", to("late"))]
+    : [];
+  const playing =
+    open > 0
+      ? [press("in", to("in")), ...late, press("out", to("out"))]
+      : [...late, press("drop", to("out"))];
   // Nobody to mind the net asks for a goalie, a short bench for a skater. In and Out are behind More.
   const hole = state === "hole" && [
     noGoalie ? press("know", to("know")) : press("bring", to("bring")),

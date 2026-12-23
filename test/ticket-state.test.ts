@@ -183,6 +183,7 @@ describe("the state of a ticket", () => {
     expect(edges).toEqual([
       week + 2 * DAY,
       at("2026-12-17T08:00Z"),
+      at("2026-12-17T14:00Z"),
       noon,
       START,
       editedUntil(given),

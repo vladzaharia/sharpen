@@ -128,3 +128,35 @@ describe.skipIf(brokenMode)("the day's word", () => {
     ).build();
   });
 });
+
+describe.skipIf(brokenMode)("the buttons of a ticket with the lines out", () => {
+  const limited = (bench: Bench) =>
+    bench.inServer((_, sql) =>
+      sql.exec("UPDATE team_game_settings SET max_skaters = 3"),
+    );
+
+  it("take a player in while spots are open", async () => {
+    await stored(tonight, async (bench) => {
+      await limited(bench);
+      await bench.press("tm:game:northshore:out", "Rae");
+      await later(bench);
+      expect(second(bench)).toContain("2 spots open");
+      expect(second(bench)).toContain("tm:game:northshore:in");
+      expect(second(bench)).toContain("tm:game:northshore:late");
+    }).build();
+  });
+
+  it("offer no Running late before it is taken", async () => {
+    await stored(
+      club("2026-12-16T09:00", game({ at: "2026-12-17T12:00" }), lines),
+      async (bench) => {
+        await bench.alarm();
+        await posted(bench, "2026-12-16T18:10");
+        expect(second(bench)).toContain("tm:game:northshore:out");
+        expect(second(bench)).not.toContain("tm:game:northshore:late");
+        await posted(bench, "2026-12-17T10:05");
+        expect(second(bench)).toContain("tm:game:northshore:late");
+      },
+    ).build();
+  });
+});

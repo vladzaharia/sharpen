@@ -37,6 +37,7 @@ import {
   ticketState,
 } from "./ticket/state";
 import { gameDayFrom } from "./ticket/times";
+import { runningLateOpen } from "../player/games";
 import { weekTicket } from "./ticket/week";
 import { quietAdjust } from "./timing";
 import { whoIsIn } from "./whos-in";
@@ -417,7 +418,9 @@ export const gameCard: PostKind = {
       night && now < gameDayFrom(facts.startsAt, facts.timeZone)
         ? ":tomorrow"
         : "";
-    return `${ticketState(facts, now)}${early}${night ? ":night" : ""}`;
+    // and Running late, which the game day opens.
+    const late = night && runningLateOpen(game, now) ? ":late" : "";
+    return `${ticketState(facts, now)}${early}${late}${night ? ":night" : ""}`;
   },
   edges(core, post) {
     const game = gameOf(core, post);

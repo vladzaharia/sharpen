@@ -11,6 +11,7 @@ import { benchCount } from "../waitlist";
 import {
   EDITED_FOR,
   gameDayFrom,
+  lateFrom,
   MOVED_FOR,
   nightFrom,
   sameEvening,
@@ -135,6 +136,8 @@ export function ticketEdges(facts: TicketFacts, now: number): number[] {
           night(facts),
           // "Tomorrow" becomes the day's own word.
           gameDayFrom(facts.startsAt, facts.timeZone),
+          // Running late opens.
+          lateFrom(facts.startsAt, facts.timeZone),
           facts.startsAt,
           ...moves,
         ]
