@@ -580,7 +580,8 @@ export function movedMessage(
     lines,
     keepOrder([
       { type: 1, components: choices },
-      ...(reask ? [] : cardLink(cardUrl)),
+      // The team's own channel is not a sub's to open.
+      ...(reask || askId ? [] : cardLink(cardUrl)),
     ]),
     [],
     AMBER,

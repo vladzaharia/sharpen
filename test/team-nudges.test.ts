@@ -1818,6 +1818,24 @@ describe("moves and cancellations", () => {
     expect(await messageOf(id)).not.toContain("marked you");
   });
 
+  it("links the team's channel for a player and never for a sub", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await subIn(g);
+    await insertCard(g, "555");
+    await moveTo(g, GAME + 3600, "2030-01-03");
+    const link = `https://discord.com/channels/${guildId}/c/555`;
+    for (const [who, linked] of [
+      [pc, true],
+      [guest, false],
+    ] as const) {
+      const id = movedId(g, GAME + 3600, "s", who);
+      expect(await held(id)).toBe("send");
+      expect((await messageOf(id)).includes(link)).toBe(linked);
+    }
+  });
+
   it.each([
     [
       "moved",
