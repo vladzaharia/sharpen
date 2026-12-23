@@ -175,7 +175,7 @@
     }
   }
   /* A wide window with a narrow column, as beside an open side: the phone's. */
-  @media (min-width: 48em) {
+  @media (min-width: 68.75em) {
     @container (max-width: 37.5em) {
       .ui-face-off {
         --tall: 396px;
