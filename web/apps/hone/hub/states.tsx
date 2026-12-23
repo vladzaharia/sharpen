@@ -34,6 +34,8 @@ export function Reading() {
       <div
         {...paintProps("black")}
         className="hone-home__state hone-home__state--reading"
+        // The field under the waiting rows is part of the wait, not a first drawing of the page.
+        aria-busy="true"
       >
         <Pending page />
       </div>
