@@ -54,13 +54,16 @@ async function keptAnswer({ browser, origin }, next) {
   const page = await context.newPage();
   const state = await mockPlayer(page, origin);
   state.csrf = "csrf-a";
-  const sessionOf = async (route) =>
-    (await route.request().allHeaders()).cookie?.includes("b".repeat(22))
+  // The jar, not the request's headers: WebKit shows a route no Cookie header.
+  const sessionOf = async () =>
+    (await context.cookies(origin)).some(
+      ({ value }) => value === "b".repeat(22),
+    )
       ? "b"
       : "a";
   const other = next !== "same person";
   await page.route(`${origin}/api/player/me?*`, async (route) => {
-    const session = await sessionOf(route);
+    const session = await sessionOf();
     await route.fulfill({
       json: {
         ...mePayload(),
@@ -76,7 +79,7 @@ async function keptAnswer({ browser, origin }, next) {
   });
   let failed = false;
   await page.route(`${origin}/api/profile?*`, async (route) => {
-    if ((await sessionOf(route)) === "a") return route.fallback();
+    if ((await sessionOf()) === "a") return route.fallback();
     if (next === "slow profile") await held;
     if (next === "failed profile" && !failed) {
       failed = true;
@@ -87,7 +90,7 @@ async function keptAnswer({ browser, origin }, next) {
   const sent = [];
   // Like the server, a token is good for its own session only.
   await page.route(`${origin}/api/player/action?*`, async (route) => {
-    const session = await sessionOf(route);
+    const session = await sessionOf();
     const token = route.request().headers()["x-csrf-token"];
     const accepted = token === `csrf-${session}`;
     sent.push({ session, token, accepted });

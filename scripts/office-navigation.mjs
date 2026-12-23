@@ -110,7 +110,7 @@ const groups = {
   Games: "games",
   Teams: "team",
   Sharpening: "sharpening",
-  "Ice times": "ice",
+  "Ice Times": "ice",
 };
 const account = ["My profile", "Emojis", "Guides", "Terms", "Privacy"];
 const renamed = { Home: "This week", "Team list": "Teams" };

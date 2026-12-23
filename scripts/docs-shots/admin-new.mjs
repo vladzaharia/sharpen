@@ -71,15 +71,24 @@ const promotion = {
     );
     await p.setViewportSize({ width: 1280, height: 1300 });
   },
-  ready: async (p) => {
-    await p.getByLabel("Team on materials (optional)").fill(team.name);
-  },
+  // A piece is opened from the shelf before it has anything to set.
+  ready: (p) => button(p, "App poster").waitFor(),
   photo: async (p) => {
     const main = await p.locator("main").boundingBox();
-    const panel = await p.locator(".promotion").boundingBox();
+    const panel = await p.locator(".promotion-page").boundingBox();
     return { clip: { ...main, height: panel.y + panel.height - main.y + 24 } };
   },
 };
+async function piece(p, name, teamLabel = "Team name") {
+  await button(p, name).click();
+  if (teamLabel)
+    await p.getByRole("textbox", { name: teamLabel }).fill(team.name);
+}
+const pick = (p, group, option) =>
+  p
+    .getByRole("group", { name: group, exact: true })
+    .getByRole("radio", { name: option, exact: true })
+    .check();
 async function choose(p, label, option) {
   await p.getByRole("combobox", { name: label, exact: true }).click();
   await p.getByRole("option", { name: option, exact: true }).click();
@@ -209,8 +218,8 @@ const screens = [
     ...promotion,
     name: "promotion",
     act: async (p) => {
-      await choose(p, "Material", "Handout cards");
-      await choose(p, "Audience", "Captains and alternates");
+      await piece(p, "Handout cards");
+      await pick(p, "For", "Captains");
       await p
         .getByRole("img", {
           name: /Ice Owls.*Rally.*Captains and alternates.*guide/i,
@@ -224,12 +233,12 @@ const screens = [
     file: "admin-widget-video",
     act: async (p) => {
       await p.setViewportSize({ width: 1440, height: 960 });
-      await choose(p, "Material", "Widget video");
-      await choose(p, "Phone", "Android");
+      await piece(p, "Widget video", "Team in the caption");
+      await pick(p, "Phone", "Android");
       const film = p.getByLabel("Next game widgets · Android", { exact: true });
       await film.waitFor();
       await p.waitForFunction(() => {
-        const video = document.querySelector(".promotion-video");
+        const video = document.querySelector(".promotion-page__video");
         return video?.src.startsWith("blob:") && video.readyState >= 1;
       });
       await film.evaluate((video) => {
@@ -237,12 +246,12 @@ const screens = [
         video.currentTime = 10;
       });
       await p.waitForFunction(() => {
-        const video = document.querySelector(".promotion-video");
+        const video = document.querySelector(".promotion-page__video");
         return !video.seeking && video.readyState === video.HAVE_ENOUGH_DATA;
       });
     },
     photo: async (p) => {
-      const film = await p.locator(".promotion-video").boundingBox();
+      const film = await p.locator(".promotion-page__video").boundingBox();
       return {
         clip: {
           x: 0,
@@ -257,7 +266,7 @@ const screens = [
     ...promotion,
     name: "promotion-post",
     act: async (p) => {
-      await choose(p, "Material", "Discord posts");
+      await piece(p, "Discord posts", null);
       await button(p, "Copy post").waitFor();
     },
   },

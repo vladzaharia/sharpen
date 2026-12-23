@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../src/mobile/model";
+import type { MyAnswer } from "../../../src/player/views";
 import { carAt, minuteAt, nightOf, sceneryOf, timeAt } from "./road-map";
 import {
   answerAsk,
+  changedWords,
   daylight,
   holdsSpot,
   lookAt,
@@ -213,5 +215,63 @@ describe("a trip whose game changed", () => {
     expect(holdsSpot(false, { ...row, reconfirm: true })).toBe(false);
     expect(holdsSpot(false, { ...row, mine: { status: "maybe" } })).toBe(false);
     expect(holdsSpot(true, undefined)).toBe(true);
+  });
+});
+
+describe("a trip that is no longer ahead", () => {
+  const row = {
+    state: "scheduled" as const,
+    startsAt: at("21:30") / 1000,
+    endsAt: at("22:45") / 1000,
+    mine: null,
+    timeZone: "America/Los_Angeles",
+    place: "Twin Rinks",
+    opponent: "Wolves",
+    kind: "game",
+  };
+  const kept = {
+    cancelled: false,
+    start: row.startsAt * 1000,
+    place: "Twin Rinks",
+  };
+  const before = row.startsAt * 1000 - 3_600_000;
+  it("says which game and what became of it", () => {
+    expect(
+      changedWords({ ...kept, start: kept.start - 3_600_000 }, row, before),
+    ).toMatchObject({
+      name: "vs Wolves",
+      moved: true,
+      lines: ["Thu Dec 17", "9:30 PM"],
+      aside: "Twin Rinks",
+    });
+    expect(
+      changedWords({ ...kept, cancelled: true }, row, before)?.lines,
+    ).toEqual(["Cancelled"]);
+    expect(
+      changedWords({ ...kept, final: true }, undefined, before)?.lines,
+    ).toEqual(["Final"]);
+    expect(changedWords(undefined, undefined, before)).toBeUndefined();
+  });
+  it("says a move only when the time or the place differs", () => {
+    const same = changedWords(
+      kept,
+      { ...row, place: "Twin Rinks, room 2" },
+      before,
+    );
+    expect(same?.moved).toBeFalsy();
+    expect(same?.lines).toEqual(["Thu Dec 17", "9:30 PM"]);
+    expect(
+      changedWords({ ...kept, place: "Ice Barn" }, row, before)?.moved,
+    ).toBe(true);
+    expect(
+      changedWords(
+        kept,
+        { ...row, mine: { status: "out" } as MyAnswer },
+        before,
+      )?.lines,
+    ).toEqual(["Out"]);
+    expect(changedWords(kept, row, row.endsAt * 1000 + 1)?.lines).toEqual([
+      "Over",
+    ]);
   });
 });

@@ -21,26 +21,28 @@ import {
 } from "../../../packages/ui/src";
 import { counted, JOIN_RECORDS, PLAYER_ADD } from "../../../src/copy";
 import type { PlayerRow } from "../../../src/team/players";
-import { ApiError, get, workspaceKey } from "../../client";
+import { ApiError, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
 import type { Leaving } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { JoinPlayers } from "../../team/join-players";
-import { PlayerSheet } from "../../team/player-sheet";
 import { Pending } from "../../ui";
 import { usePageDetail, usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AddPlayer } from "./add-player";
 import { ImportPositions } from "./import";
+import { JoinPane } from "./join";
+import { useSwap } from "./parts/office-pane";
 import {
   NameCell,
   orNone,
   PersonCellStyles,
   TeamCell,
 } from "./parts/person-cells";
+import { PersonPane } from "./person";
+import { REPLIES } from "./player-facts";
 import { PlayerFilters } from "./player-filters";
 import css from "./players.css?url";
 import {
@@ -62,6 +64,7 @@ import {
   statusWord,
   teamIds,
 } from "./players-list";
+import { playersQuery } from "./players-query";
 import { ReviewPane } from "./review";
 
 const COLUMNS = [
@@ -70,23 +73,30 @@ const COLUMNS = [
   { key: "team", label: "Team" },
   { key: "plays", label: "Plays" },
   { key: "discord", label: "Discord" },
+  { key: "next", label: "Next game" },
+  { key: "games", label: "Games", num: true },
+  { key: "goals", label: "Goals", num: true },
+  { key: "assists", label: "Assists", num: true },
 ];
 
-const playersQuery = (guild: string, team: string, status: string) => ({
-  queryKey: [...workspaceKey(guild), "team-players", team, status],
-  queryFn: async ({ signal }: { signal: AbortSignal }) => {
-    const data = await get<PlayersView>("/api/team/players", {
-      guild,
-      signal,
-      values: { team, status },
-    });
-    if (data.guildId !== guild || !data.manager)
-      throw new ApiError("Players unavailable.", 403);
-    return data;
-  },
-  retry: (count: number, error: Error) =>
-    !(error instanceof ApiError && error.status < 500) && count < 2,
-});
+/** Captain or Alternate, as the letter worn and in words. */
+function Letters({ letters }: { letters: PlayerRow["letters"] }) {
+  return [...new Set(Object.values(letters ?? {}))].sort().map((letter) => (
+    <b key={letter} className="office-players__letter">
+      <span aria-hidden>{letter}</span>
+      <span className="sr-only">
+        {letter === "C" ? "Captain" : "Alternate"}
+      </span>
+    </b>
+  ));
+}
+
+/** What they said for their next game; nothing while nobody has been asked. */
+function Reply({ next }: { next: PlayerRow["next"] }) {
+  if (!next?.asked) return orNone();
+  if (next.answer) return REPLIES[next.answer];
+  return <b className="office-players__noreply">No reply</b>;
+}
 
 function Frame({
   fact,
@@ -258,6 +268,7 @@ function Players({
   const adding = useRef<Leaving>(null);
   const close = () => {
     write.reset();
+    setJoining(undefined);
     setPane(undefined);
   };
   const show = (next?: typeof pane, then?: () => void) => {
@@ -265,6 +276,7 @@ function Players({
     if (step === "stay") return;
     const go = () => {
       write.reset();
+      setJoining(undefined);
       setPane(next);
       then?.();
     };
@@ -304,10 +316,15 @@ function Players({
     setPicked(new Set(rows.map(selectionKey)));
     setPane(rows.length ? { kind: pane.kind, rows } : undefined);
   };
-  const open = (row: PlayerRow) =>
-    show(undefined, () =>
-      detail.open(playerRef(row), { q: text || undefined }),
-    );
+  const { swap, Held } = useSwap();
+  const open = (row: PlayerRow) => {
+    const next = () =>
+      show(undefined, () =>
+        detail.open(playerRef(row), { q: text || undefined }),
+      );
+    if (playerRef(row) === detail.value) next();
+    else swap(next);
+  };
   const openRow =
     !filtering && detail.value
       ? data.players.find((row) => playerRef(row) === detail.value)
@@ -319,6 +336,7 @@ function Players({
   const canMatch = chosen.some((row) => row.suggestions.length > 0);
   const restoring = status === "ignored";
   const several = data.teams.length > 1;
+  const bare = team && !status && !text.trim() ? teams.get(team) : undefined;
   const clear = () => {
     change("");
     drop();
@@ -355,15 +373,6 @@ function Players({
       <span className="sr-only" aria-live="polite">
         {!filtering && counted(shown.length, "player")}
       </span>
-      {review && (
-        <Button
-          className="office-players__review"
-          disabled={filtering || write.isPending}
-          onClick={() => show({ kind: "all", review })}
-        >
-          Review {counted(review.matches.length, "match", "matches")}
-        </Button>
-      )}
       <PlayerFilters
         data={data}
         everyone={everyone}
@@ -375,18 +384,27 @@ function Players({
           drop();
         }}
         apply={(nextTeam, nextStatus) => apply(nextTeam, nextStatus, text)}
-      />
+      >
+        {review && (
+          <Button
+            disabled={filtering || write.isPending}
+            onClick={() => show({ kind: "all", review })}
+          >
+            Review {counted(review.matches.length, "match", "matches")}
+          </Button>
+        )}
+      </PlayerFilters>
       {filtering ? (
         <Pending />
       ) : shown.length === 0 ? (
-        text.trim() || team || status ? (
+        !bare && (text.trim() || team || status) ? (
           <Empty action={<Button onClick={clear}>Clear filters</Button>}>
             No matching players
           </Empty>
         ) : (
           <Empty
             action={
-              data.teams.length === 0 && (
+              data.teams.length === 0 ? (
                 <Link
                   className="button"
                   to="/teams"
@@ -394,10 +412,21 @@ function Players({
                 >
                   Teams
                 </Link>
+              ) : (
+                bare && (
+                  <Link
+                    className="button"
+                    to="/teams/$teamId"
+                    params={{ teamId: bare.id }}
+                    search={scopedSearch(route, guild)}
+                  >
+                    {`Open ${bare.name}`}
+                  </Link>
+                )
               )
             }
           >
-            No players
+            {bare ? `No players on ${bare.name}` : "No players"}
           </Empty>
         )
       ) : (
@@ -421,7 +450,12 @@ function Players({
             bulk={
               <>
                 {chosen.length === 1 && (
-                  <Button onClick={() => setJoining(chosen[0]?.key)}>
+                  <Button
+                    onClick={() => {
+                      show();
+                      setJoining(chosen[0]?.key);
+                    }}
+                  >
                     {JOIN_RECORDS}
                   </Button>
                 )}
@@ -429,7 +463,7 @@ function Players({
                   disabled={write.isPending}
                   onClick={() => batch("player-ignore")}
                 >
-                  {restoring ? "Unignore" : "Ignore"}
+                  {restoring ? "Unhide" : "Hide"}
                 </Button>
                 {canMatch && (
                   <>
@@ -464,12 +498,14 @@ function Players({
                 current: row === openRow,
                 fixed: !row.personId,
                 cells: [
-                  <Plate
-                    key="number"
-                    number={row.number}
-                    size={36}
-                    label={row.number ? `${name}, ${row.number}` : name}
-                  />,
+                  <span key="number" className="office-players__plate">
+                    <Plate
+                      number={row.number}
+                      size={36}
+                      label={row.number ? `${name}, ${row.number}` : name}
+                    />
+                    <Letters letters={row.letters} />
+                  </span>,
                   <NameCell
                     key="name"
                     name={name}
@@ -491,6 +527,10 @@ function Players({
                     : []),
                   orNone(row.positions),
                   orNone(row.discord?.name),
+                  <Reply key="next" next={row.next} />,
+                  row.stats?.games ?? orNone(),
+                  row.stats?.goals ?? orNone(),
+                  row.stats?.assists ?? orNone(),
                 ],
               };
             })}
@@ -534,25 +574,32 @@ function Players({
       )}
       {(joinRow || openRow) && <RosterStyles />}
       {joinRow && (
-        <JoinPlayers
+        <JoinPane
+          key={joinRow.key}
           guild={guild}
           csrf={data.csrf}
           row={joinRow}
           onClose={() => setJoining(undefined)}
         />
       )}
-      {openRow && (
-        <PlayerSheet
-          key={selectionKey(openRow)}
-          row={openRow}
-          data={data}
-          error={write.error}
-          reset={write.reset}
-          teams={teams}
-          busy={write.isPending}
-          run={run}
-          onClose={detail.close}
-        />
+      {openRow && !joinRow && (
+        <Held>
+          <PersonPane
+            key={selectionKey(openRow)}
+            row={openRow}
+            data={data}
+            error={write.error}
+            reset={write.reset}
+            teams={teams}
+            busy={write.isPending}
+            run={run}
+            onJoin={() => {
+              write.reset();
+              setJoining(openRow.key);
+            }}
+            onClose={detail.close}
+          />
+        </Held>
       )}
     </Frame>
   );

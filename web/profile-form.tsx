@@ -1,10 +1,31 @@
-import { type ReactNode, type RefObject, useId } from "react";
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useId,
+} from "react";
 import styles from "./profile-form.css?url";
 import { Button, Form, Modal, Sheet } from "./ui";
 
 export function ProfileFormStyles() {
   return <link rel="stylesheet" href={styles} precedence="profile-form" />;
 }
+
+export type FormLayerProps = {
+  title: string;
+  onClose: () => void;
+  busy?: boolean;
+  footer?: ReactNode;
+  initialFocus?: RefObject<HTMLElement | null>;
+  children: ReactNode;
+};
+/** A place that draws its editors itself, such as a pane beside a list. It closes by its own
+ * control, so no Cancel is drawn there. */
+export const FormLayer = createContext<
+  ComponentType<FormLayerProps> | undefined
+>(undefined);
 
 /** One explicit commit for an editor, with Cancel and the field controls in the same layer. */
 export function ProfileForm({
@@ -27,12 +48,15 @@ export function ProfileForm({
   children: ReactNode;
 }) {
   const form = useId();
-  const Layer = sheet ? Sheet : Modal;
+  const Own = useContext(FormLayer);
+  const Layer = Own ?? (sheet ? Sheet : Modal);
   const footer = (
     <>
-      <Button disabled={busy} onClick={onClose}>
-        Cancel
-      </Button>
+      {!Own && (
+        <Button disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+      )}
       <Button
         variant="primary"
         type="submit"

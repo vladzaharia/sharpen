@@ -1,13 +1,14 @@
+import { appDocument } from "../app-install";
 import { loginSession, secretMatches } from "../auth";
 import { base64url } from "../bytes";
 import { DELETE_ACCOUNT, DELETION_REQUESTS } from "../core/app-head";
+import type { PlatformDeletion } from "../core/platform";
 import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { authUrl, publicUrl } from "../hosts";
 import { deletionReturn } from "../native-apps";
 import { requirePlatformOperator } from "../platform-routes";
 import { ownAccount } from "../server-brand";
-import { escapeHtml } from "../web-routes";
 import {
   deletePage,
   demoPage,
@@ -16,16 +17,7 @@ import {
   receivedPage,
   statusPage,
 } from "./account-page";
-import {
-  again,
-  csrf,
-  date,
-  inboxPage,
-  link,
-  page,
-  post,
-  redirect,
-} from "./forms";
+import { again, date, inboxRead, link, page, post, redirect } from "./forms";
 import type { SignedIn } from "./session";
 
 // A receipt reveals only the outcome. This must still work once sign-in is gone.
@@ -135,15 +127,13 @@ export async function deleteAccount(
   return deletePage(origin, who, look);
 }
 
-type Pending = {
-  id: number;
-  account_id: string;
-  discord_id: string;
-  requested_at: number;
-  removed: number;
-};
-
-export async function deletionRequests(request: Request, env: Env, url: URL) {
+/** The inbox's page, its read (`read`) and its write: one check for all three. */
+export async function deletionRequests(
+  request: Request,
+  env: Env,
+  url: URL,
+  read: boolean,
+) {
   const operator = await requirePlatformOperator(request, env);
   if (!operator) return null;
   const inbox = publicUrl(DELETION_REQUESTS, url.origin);
@@ -174,29 +164,16 @@ export async function deletionRequests(request: Request, env: Env, url: URL) {
       );
     return redirect(inbox);
   }
-  return inboxPage<Pending>(request, url, inbox, {
-    title: "Deletion requests",
-    empty: "No pending requests.",
-    items: env.ACCOUNTS.prepare(`
-    SELECT d.id, d.account_id, d.discord_id, d.requested_at, u.id IS NULL AS removed
+  if (!read) return appDocument(env, request, "dashboard");
+  return inboxRead<Omit<PlatformDeletion, "removed"> & { removed: number }>(
+    url,
+    operator.csrf,
+    "requests",
+    env.ACCOUNTS.prepare(`
+    SELECT d.id, d.account_id AS accountId, d.discord_id AS discordId,
+      d.requested_at AS requestedAt, u.id IS NULL AS removed
     FROM account_deletions d LEFT JOIN "user" u ON u.id = d.account_id
     WHERE d.fulfilled_at IS NULL ORDER BY d.requested_at, d.id LIMIT ? OFFSET ?`),
-    render: (row) => `<li class="stack">
-      <strong>${date(row.requested_at)}</strong>
-      <span>Account ID ${escapeHtml(row.account_id)}</span>
-      <span>Discord ID ${escapeHtml(row.discord_id)}</span>
-      ${
-        row.removed
-          ? `<form method="post" class="stack" action="${escapeHtml(inbox)}">
-        ${csrf(operator.csrf)}
-        <input type="hidden" name="request" value="${row.id}">
-        <label class="check-row"><input type="checkbox" name="done" value="yes" required>
-          I removed the account
-        </label>
-        <button class="button button--secondary" type="submit">Mark fulfilled</button>
-      </form>`
-          : "<span>Account still exists</span>"
-      }
-    </li>`,
-  });
+    (row) => ({ ...row, removed: Boolean(row.removed) }),
+  );
 }

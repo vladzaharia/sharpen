@@ -867,14 +867,6 @@
     }
   }
 
-  /* A pane over the bench would cut these in half. The action Hollow has the tiles,
-     and the keypad is back when the pane is closed. */
-  .grind-bench__picks:is([data-wing="over"] *),
-  .grind-bench__walkin:is([data-wing="over"] *)
-    > :not(.grind-bench__typed, .grind-bench__fault) {
-    visibility: hidden;
-  }
-
   /* Finished: light runs along the edge and the ring spins once. */
   @media (prefers-reduced-motion: no-preference) {
     .grind-bench__arch {

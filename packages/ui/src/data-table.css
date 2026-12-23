@@ -181,6 +181,9 @@
     .ui-data-table :is(th, td) {
       padding-inline: 6px;
     }
+    .ui-data-table thead th {
+      padding-inline: 6px;
+    }
     .ui-data-table tbody :is(th, td) {
       block-size: 56px;
     }

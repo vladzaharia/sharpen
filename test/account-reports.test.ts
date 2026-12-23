@@ -10,6 +10,13 @@ import { outbound } from "./setup";
 const apex = "https://sharpen.here";
 const direct = publicUrl(REPORT_ABUSE, apex);
 const inbox = publicUrl(USER_REPORTS, apex);
+const cases = async (session: TestSession, page = 1) =>
+  (
+    await get(
+      `${new URL("/api/platform/reports", inbox)}?page=${page}`,
+      session,
+    )
+  ).json<{ more: boolean; reports: { id: string }[] }>();
 const player = "100000000000000041";
 const other = "100000000000000042";
 const op = "100000000000000900";
@@ -257,15 +264,17 @@ it("lets only current operators review plain text and resolve once, then clears 
     }),
   );
   const id = (await rows())[0]?.id ?? "";
-  const inboxPage = await get(inbox, operator);
-  expect(inboxPage.headers.get("Cache-Control")).toBe("private, no-store");
-  const queue = await inboxPage.text();
-  expect(queue).toContain(id);
-  expect(queue).toContain(player);
-  expect(queue).toContain("&#60;User&#62;");
-  expect(queue).toContain("&#60;Team&#62;");
-  expect(queue).toContain("&#60;img src=x&#62;");
-  expect(queue).not.toContain("<img src=x>");
+  expect(await cases(operator)).toMatchObject({
+    reports: [
+      {
+        id,
+        discordId: player,
+        subject: "<User>",
+        context: "<Team>",
+        details: "<img src=x>",
+      },
+    ],
+  });
   const done = resolve(operator, id);
   for (const visitor of [null, s])
     expect((await post(inbox, visitor, done)).status).toBe(404);
@@ -297,7 +306,7 @@ it("lets only current operators review plain text and resolve once, then clears 
       details: null,
     }),
   ]);
-  expect(await (await get(inbox, operator)).text()).not.toContain(id);
+  expect((await cases(operator)).reports).toEqual([]);
   const lookup = await (await get(direct, s)).text();
   expect(lookup).toContain("Reviewed");
   expect(lookup).not.toContain(operator.accountId);
@@ -325,16 +334,15 @@ it("pages through open cases oldest first and limits the reporter to recent rece
       ),
     ),
   );
-  const first = await (await get(inbox, operator)).text();
-  expect(first.indexOf(id(0))).toBeGreaterThan(0);
-  expect(first.indexOf(id(0))).toBeLessThan(first.indexOf(id(11)));
-  expect(first).not.toContain(id(12));
-  expect(first).toContain(`href="${inbox}?page=2"`);
-  const last = await (await get(`${inbox}?page=2`, operator)).text();
-  expect(last).toContain(id(12));
-  expect(last).not.toContain(id(11));
-  expect(last).toContain(`href="${inbox}?page=1"`);
-  expect((await get(`${inbox}?page=0`, operator)).status).toBe(400);
+  const first = await cases(operator);
+  expect(first.reports.map((report) => report.id)).toEqual(
+    Array.from({ length: 12 }, (_, i) => id(i)),
+  );
+  expect(first.more).toBe(true);
+  expect(await cases(operator, 2)).toMatchObject({
+    more: false,
+    reports: [{ id: id(12) }],
+  });
   const own = await (await get(direct, s)).text();
   expect(own).toContain(id(12));
   expect(own).toContain(id(8));

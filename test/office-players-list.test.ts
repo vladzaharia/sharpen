@@ -62,8 +62,18 @@ describe("the player list", () => {
     const row = { name: "Sam", number: "7" };
     expect(leagueWords(row, row)).toBe("");
     expect(leagueWords(row, { name: "Samuel", number: "9" })).toBe(
-      "Samuel #9 in the league",
+      "Samuel 9 in the league",
     );
+  });
+
+  it("says what a conflict is with", () => {
+    const word = (...suggestions: PlayerRow["suggestions"]) =>
+      statusWord(player("p", { status: "conflict", suggestions }))?.word;
+    const kim = { personId: "k", name: "Kim" };
+    expect(word(suggestion({ holder: kim }))).toBe("Linked to Kim");
+    expect(word(suggestion({ others: [kim] }))).toBe("Also matches Kim");
+    expect(word(suggestion(), suggestion())).toBe("2 possible matches");
+    expect(word()).toBe("Conflict");
   });
 
   it("puts a word only beside an exception", () => {

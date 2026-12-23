@@ -135,7 +135,7 @@ export function ReviewSheet({
               ? length === "open"
                 ? { ...base, openEnded: true, date }
                 : { ...base, games, date }
-              : { ...base, target: reason },
+              : { ...base, target: reason, version: review.version },
           );
           onClose();
         }}

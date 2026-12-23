@@ -1,0 +1,315 @@
+/* Promotions: the whole set, then one piece with what can be chosen on it. */
+@layer screens {
+  .promotion-page {
+    container: promo / inline-size;
+    min-width: 0;
+  }
+  .promotion-page__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .promotion-page__head > :last-child {
+    --band-min: 0px;
+    min-width: 0;
+    margin: 0;
+  }
+  .promotion-page__head .ui-band__field {
+    padding-block: 0;
+  }
+  .promotion-page h2 {
+    margin: 0 0 14px;
+    font-size: var(--t-lead);
+    font-weight: 700;
+  }
+
+  .promotion-page__shelves {
+    display: grid;
+    gap: 36px;
+  }
+  .promotion-page__shelf {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+    gap: 22px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .promotion-page__shelf > li {
+    min-width: 0;
+  }
+  .promotion-page__shelf button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    outline-offset: 6px;
+  }
+  .promotion-page__shelf b {
+    font-weight: 650;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .promotion-page__thumb {
+    display: block;
+    width: 100%;
+    min-height: 0;
+    aspect-ratio: var(--ratio);
+    overflow: clip;
+    background: var(--surface);
+    transition: translate 180ms var(--ease);
+  }
+  /* A dark sheet still ends somewhere on a dark page. */
+  .promotion-page__thumb:not(.promotion-page__said),
+  .promotion-page__art {
+    outline: 1px solid var(--rule);
+    outline-offset: 0;
+  }
+  .promotion-page__thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .promotion-page__said.promotion-page__thumb {
+    aspect-ratio: 0.8;
+    padding: 12px;
+    font-size: 0.75rem;
+  }
+  @media (hover: hover) {
+    .promotion-page__shelf button:hover .promotion-page__thumb {
+      translate: 0 -5px;
+    }
+  }
+
+  .promotion-page__said {
+    width: 100%;
+    max-width: 640px;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--surface);
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .promotion-page__said strong {
+    font-weight: 700;
+  }
+  .promotion-page__said u {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .promotion-page__said code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--raised);
+    font-size: 0.875em;
+  }
+
+  .promotion-page__studio {
+    display: grid;
+    gap: 22px 32px;
+    align-items: start;
+  }
+  .promotion-page__stage {
+    display: grid;
+    gap: 18px;
+    justify-items: center;
+    min-width: 0;
+  }
+  .promotion-page__stage > .failure,
+  .promotion-page__words {
+    width: 100%;
+    max-width: 640px;
+  }
+  .promotion-page__art {
+    display: block;
+    width: min(100%, var(--ratio) * 62dvh);
+    height: auto;
+    aspect-ratio: var(--ratio);
+  }
+  .promotion-page__art[data-wide] {
+    width: min(100%, 640px);
+  }
+  .promotion-page__wait {
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+  }
+  .promotion-page__video {
+    display: block;
+    width: min(100%, max(240px, (100dvh - 350px) * 0.5625));
+    height: auto;
+    aspect-ratio: 9 / 16;
+    background: var(--surface);
+  }
+  .promotion-page__side {
+    display: contents;
+  }
+  .promotion-page__controls {
+    display: grid;
+    gap: 18px;
+    order: 2;
+    min-width: 0;
+  }
+  .promotion-page__controls > * {
+    min-width: 0;
+  }
+  /* What is typed in stays above the downloads. */
+  .promotion-page__controls :is(input, button, a) {
+    scroll-margin-block-end: calc(var(--nav, 0px) + 90px);
+  }
+  .promotion-page__actions {
+    position: sticky;
+    z-index: 3;
+    bottom: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    order: 3;
+    /* A notice lies on the foot of the bar, under the buttons. */
+    padding-block: 10px
+      calc(10px + var(--toast, 0px) + min(var(--toast, 0px), 16px));
+    border-top: 1px solid var(--rule);
+    background: var(--ground);
+  }
+  .promotion-page__actions:empty {
+    display: none;
+  }
+  .promotion-page__actions > * {
+    flex: 1 1 auto;
+    min-width: fit-content;
+  }
+  .promotion-page__posts {
+    display: none;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .promotion-page__posts li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .promotion-page__posts button {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 0;
+    border-left: 3px solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .promotion-page__posts button[aria-current] {
+    border-left-color: var(--accent);
+    font-weight: 650;
+  }
+
+  .promotion-page__stores h2 {
+    margin-bottom: 4px;
+  }
+  .promotion-page__stores table {
+    width: 100%;
+    margin-bottom: 12px;
+    border-collapse: collapse;
+  }
+  .promotion-page__stores :is(th, td) {
+    height: 44px;
+    padding: 0 8px 0 0;
+    border-bottom: 1px solid var(--rule);
+    font-weight: 500;
+    text-align: left;
+  }
+  .promotion-page__stores thead th {
+    height: 30px;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .promotion-page__stores td {
+    width: 28%;
+    color: var(--muted);
+  }
+  .promotion-page__stores a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--snow);
+    font-weight: 650;
+    text-underline-offset: 3px;
+  }
+
+  @container promo (min-width: 700px) {
+    .promotion-page__shelf {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 26px 24px;
+    }
+    .promotion-page__shelf .promotion-page__thumb {
+      width: auto;
+      height: 296px;
+    }
+    .promotion-page__shelf [data-material="card"] .promotion-page__thumb {
+      height: 178px;
+    }
+    .promotion-page__shelf [data-material="square"] .promotion-page__thumb {
+      height: 214px;
+    }
+    .promotion-page__shelf .promotion-page__said.promotion-page__thumb {
+      width: 280px;
+      height: 214px;
+      aspect-ratio: auto;
+    }
+    .promotion-page__studio {
+      grid-template-columns: minmax(0, 1fr) 300px;
+    }
+    .promotion-page__side {
+      display: grid;
+      gap: 18px;
+    }
+    .promotion-page__actions {
+      position: static;
+      order: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .promotion-page__art {
+      width: min(100%, var(--ratio) * (100dvh - 100px));
+    }
+    .promotion-page__video {
+      width: min(100%, (100dvh - 170px) * 0.5625);
+    }
+  }
+  @container promo (min-width: 1000px) {
+    .promotion-page__studio {
+      grid-template-columns: minmax(0, 1fr) 340px;
+    }
+    .promotion-page__studio:has(> .promotion-page__posts) {
+      grid-template-columns: 230px minmax(0, 1fr) 320px;
+    }
+    .promotion-page__posts {
+      display: block;
+    }
+    .promotion-page__post-select {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .promotion-page__thumb {
+      transition: none;
+    }
+    .promotion-page__shelf button:hover .promotion-page__thumb {
+      translate: none;
+    }
+  }
+}

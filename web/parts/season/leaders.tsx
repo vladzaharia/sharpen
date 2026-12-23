@@ -35,6 +35,8 @@ const STATS: { value: LeaderStat; label: string; one: string; head: string }[] =
     { value: "points", label: "Points", one: "point", head: "P" },
   ];
 
+const LETTERS = { C: "Captain", A: "Alternate" } as const;
+
 const firstName = (name: string) => name.split(" ")[0] ?? name;
 
 function Goalies({ goalies }: { goalies: Goalie[] }) {
@@ -221,7 +223,18 @@ export function Leaders({
                         size={34}
                         label={line.numeral && `Jersey ${line.numeral}`}
                       />
-                      <span>{line.mine ? "You" : line.name}</span>
+                      <span className="stride-leaders__who">
+                        {line.mine ? "You" : line.name}
+                        {line.letter && (
+                          <b title={LETTERS[line.letter]}>
+                            <span aria-hidden>{line.letter}</span>
+                            <span className="sr-only">
+                              , {LETTERS[line.letter]}
+                            </span>
+                          </b>
+                        )}
+                        {line.streak && <small>{line.streak} in a row</small>}
+                      </span>
                     </Person>
                   </th>
                   <td>{line.games}</td>

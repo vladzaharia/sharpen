@@ -29,6 +29,7 @@ import {
   useState,
 } from "react";
 import { BLOCKED_PEOPLE, RULEBOOK, SUB_LIST, SUBS } from "../../../src/copy";
+import { ApiError } from "../../client";
 import { useRinkTab } from "../../rinks/browse";
 import { serverNowMs } from "../../session-clock";
 import { useBlockedCount } from "../../shell/account/block";
@@ -54,7 +55,7 @@ import type { ScreenProps } from "./frame";
 import { GameGate } from "./game/gate";
 import { GameDetails } from "./game/page";
 import { gameBack, gameLink } from "./game-links";
-import { Home, ListFailure, ToHome } from "./home";
+import { Home, ListFailure, Lost, ToHome } from "./home";
 import {
   type Conflict,
   type Game,
@@ -238,7 +239,7 @@ function TeamView({ view }: { view: string }) {
   const View = loaded.data?.default;
   const frame = (
     children: ReactNode,
-    title = loaded.data?.title ?? VIEW_NAMES[view] ?? "Page not found",
+    title = loaded.data?.title ?? VIEW_NAMES[view] ?? "",
     waits = false,
   ) => (
     <RallyPage
@@ -285,10 +286,12 @@ function TeamView({ view }: { view: string }) {
     (loaded.isSuccess && !View) ||
     (view === "hone" && team?.coaching === false)
   )
-    return frame(
-      <Empty action={<ToHome team={teams.length > 1 ? team?.id : undefined} />}>
-        Page not found.
-      </Empty>,
+    return (
+      <Lost
+        team={team}
+        home={teams.length > 1 ? team?.id : undefined}
+        loading={list.isLoading || waiting}
+      />
     );
   if (list.error || (!list.data && list.isPaused))
     return frame(
@@ -299,10 +302,10 @@ function TeamView({ view }: { view: string }) {
       />,
     );
   if (today && !team)
-    return frame(
-      <Empty action={<ToHome />}>
-        {teams.length ? "Team not found." : "No teams."}
-      </Empty>,
+    return teams.length ? (
+      <Lost what="Team" />
+    ) : (
+      frame(<Empty action={<ToHome />}>No teams.</Empty>)
     );
   if (!View || !today || !team) return frame(<Pending page />, undefined, true);
   return frame(
@@ -360,6 +363,8 @@ function GameScreen({ id }: { id: string }) {
   const exit = gameBack(search, guild, game?.teamId, game?.id);
   const error =
     query.error ?? (query.isPaused ? new Error("You are offline.") : null);
+  if (!game && error instanceof ApiError && error.status === 404)
+    return <Lost what="Game" />;
   return game ? (
     <RallyQueues
       guild={guild}

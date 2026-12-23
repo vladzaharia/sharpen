@@ -34,3 +34,25 @@ export const settles = (
   chosen: readonly BookId[],
   inherit: boolean,
 ) => !sameBooks(editing.selected, chosen) || inherit !== editing.inherited;
+
+/** What a team plays by: each chosen book before the one it builds on. */
+export function playsBy(books: readonly Book[], chosen: readonly BookId[]) {
+  const depth = (id: string | null | undefined): number =>
+    id ? 1 + depth(books.find((book) => book.id === id)?.parent) : 0;
+  const names = [...chosen]
+    .sort((a, b) => depth(b) - depth(a))
+    .map((id) => books.find((book) => book.id === id)?.name ?? id);
+  return `Plays by: ${names.join(", ") || "no rulebook"}`;
+}
+
+/** A team's row: what it plays by, and whether that is the server's choice. */
+export const teamLine = (books: readonly Book[], team: BookTeam) =>
+  `${playsBy(books, team.selected)}${team.id ? ` · ${team.inherited ? "As the server" : "Its own"}` : ""}`;
+
+/** A book's row: its edition, and the teams that keep it from turning off. */
+export function usedLine(book: Book, teams: readonly BookTeam[]) {
+  const by = teams.filter((team) => team.selected.includes(book.id));
+  return by.length
+    ? `${book.edition} · Used by ${by.map((team) => team.name).join(", ")}`
+    : book.edition;
+}

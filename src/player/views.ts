@@ -39,6 +39,8 @@ export type MyAnswer = {
   /** Marked Out by Skip games. */
   away: boolean;
   version: number;
+  /** When the waitlist let me in; only my own answer carries it. */
+  movedUpAt?: number;
 };
 
 export type GameResultView = {
@@ -126,6 +128,10 @@ export type PlayerInvitation = SubSeat & {
   closesAt: number;
   /** An earlier turn may still win the seat while the ask is open. */
   turnEnded: boolean;
+  /** The first name of whoever asks. */
+  asker?: string;
+  /** How many are in, as the game page says it. */
+  counts?: Hero["counts"];
 };
 
 export type PlayerGuest =
@@ -243,6 +249,8 @@ export type TeamEvent = {
   /** False once the event has ended or is cancelled. */
   canAnswer: boolean;
   counts: { in: number; maybe: number; out: number };
+  /** Sweater numbers of those on the team who are in. Absent in older cached views. */
+  inNumbers?: string[];
 };
 
 /** My open sharpening offer for a game, as the confirmation and the DM show it. */
@@ -330,6 +338,10 @@ export type PlayerGames = GameDayFlag & {
       goals: number;
       assists: number;
       points: number;
+      /** Newest games in a row with a point; only from three. */
+      streak?: number;
+      /** Captain or Alternate of this team. */
+      letter?: "C" | "A";
       /** Player app fields. */
       numeral?: string;
       mine?: boolean;
@@ -505,6 +517,8 @@ export type PlayerRegistration = {
   /** As stored; "" until set. */
   number: string;
   memberships: Membership[];
+  /** The newest season of my teams, else of the club's: what registering is for. */
+  season?: string;
   /** The fallback team when there is no membership. */
   teamId: string | null;
   /** The team I typed when it is not one of the server's. */

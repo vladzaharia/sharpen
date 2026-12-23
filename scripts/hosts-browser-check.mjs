@@ -87,8 +87,13 @@ async function checkSwitches(context, failures) {
       league: false,
       teams: [],
     },
-    "team/overview-games": { teams: [], games: [], today: "2026-12-10" },
-    "gameday/today": { timeZone: zone, teams: [], games: [] },
+    "team/overview-games": {
+      teams: [],
+      games: [],
+      last: [],
+      today: "2026-12-10",
+    },
+    "gameday/today": { timeZone: zone, teams: [], games: [], last: [] },
     "sharpening-events": {
       timeZone: zone,
       operatorId: "100000000000000041",

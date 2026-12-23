@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
-import { timeParts } from "../player/next/words";
+import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
 import { ModeSlab } from "./filters";
 import { JumpToDate } from "./head";
@@ -13,6 +13,7 @@ import type {
 } from "./model";
 import { CalendarMonth } from "./month";
 import { waiting } from "./selection";
+import { waitsOf } from "./waits";
 import { dayParts } from "./words";
 
 const SHOWN = 4;
@@ -125,6 +126,7 @@ export function ComingRow({
   const { weekday, number } = dayParts(calendarDay(startsAt, zone));
   return (
     <ListRow
+      data-bar={waitsOf(look)}
       lead={
         <span className="calendar-schedule__pane-lead">
           <span>
@@ -136,7 +138,7 @@ export function ComingRow({
       }
       name={`${look.versus ? "vs " : ""}${look.name}`}
       meta={look.off ?? look.states?.[0]?.text}
-      fact={timeParts(startsAt, zone).time}
+      fact={clock(startsAt, zone)}
       open={open}
     />
   );

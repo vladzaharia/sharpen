@@ -115,12 +115,13 @@ function Ready({
   const fresh = !person.registered || !person.personId;
   const lone = !fresh && !teams.length && !line;
   // Somebody linked to a league player has a season before they register.
-  const none = !person.personId || (!line && !season.waiting);
+  const unread = !line && season.unread;
+  const none = !person.personId || (!line && !season.waiting && !unread);
   const several = teams.length > 1 || season.seasons.length > 1;
   const best = season.season ? undefined : games[bestAt(games)];
   const numeral =
     teams.find(({ id }) => id === season.team)?.numeral || person.numeral;
-  const retry = failed ?? (season.error ? season.retry : undefined);
+  const retry = failed ?? (season.error || unread ? season.retry : undefined);
   // Once drawn it stays drawn: another season fills only the place of the card.
   const [drawn, setDrawn] = useState(false);
   const quiet =
@@ -224,6 +225,19 @@ function Ready({
                 numeral={numeral}
                 onShare={() => setTask("share")}
               />
+            ) : unread ? (
+              <div className="stride-season__stand" data-alone="">
+                <Button
+                  variant="primary"
+                  size="big"
+                  wide
+                  onClick={() =>
+                    place.go(season.team ? { team: season.team } : {}, true)
+                  }
+                >
+                  This season
+                </Button>
+              </div>
             ) : null}
           </>
         )}

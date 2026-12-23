@@ -180,14 +180,14 @@ export async function run(h, size) {
   }
 
   // The states: a game that is gone and a view that is not there offer a direct path Home and one app switcher.
-  for (const [path, text, back] of [
-    ["/nope", "Not found", "My team"],
-    ["/team/nope", "Page not found.", "Back to Next"],
+  for (const [path, text] of [
+    ["/nope", "Game not found"],
+    ["/team/nope", "Page not found"],
   ]) {
     const t = await open(size);
     await t.page.goto(url(path));
 
-    await t.page.getByText(text, { exact: true }).first().waitFor();
+    await t.page.getByRole("heading", { name: text, exact: true }).waitFor();
     assert.equal(
       await t.page
         .getByRole("banner")
@@ -196,7 +196,9 @@ export async function run(h, size) {
       1,
     );
     await shot(t, path === "/nope" ? "missing-game" : "missing-page");
-    const home = t.page.getByRole("link", { name: back, exact: true });
+    const home = t.page
+      .getByRole("main")
+      .getByRole("link", { name: "Next", exact: true });
     assert.equal(new URL(await home.getAttribute("href"), origin).href, url());
     await home.click();
     // Home immediately resolves the only team and replaces the server-only URL.

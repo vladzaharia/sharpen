@@ -86,7 +86,7 @@ function firstTarget(
   const layer = body?.parentElement;
   if (!body || !layer) return true;
   // Opened on a named part: focus goes there, so no field pulls the scroll back.
-  const landing = body.querySelector<HTMLElement>("[data-landing]");
+  const landing = layer.querySelector<HTMLElement>("[data-landing]");
   if (landing) return landing;
   const heading = layer.querySelector<HTMLElement>(".layer-heading");
   const title =
@@ -509,6 +509,9 @@ function Panel({
             {...(confirm && paintProps(paint))}
             ref={attach}
             finalFocus={() => {
+              // What took this one's place already has focus on the part it named.
+              if (document.activeElement?.matches("[data-landing]"))
+                return false;
               const target = opener();
               // Later than this, or it would take focus before it is given.
               queueMicrotask(() => keepFocus(opener));

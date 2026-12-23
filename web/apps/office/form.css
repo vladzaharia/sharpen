@@ -1,0 +1,395 @@
+/* Front Office: how a settings form behaves. One row for each setting, the bar that saves them. */
+@layer screens {
+  .office-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    container: office-form / inline-size;
+  }
+  .office-form > form {
+    display: grid;
+    gap: 28px;
+    margin: 0;
+  }
+  .office-form__on {
+    margin: 16px 0 0;
+  }
+  .office-form__locked {
+    margin: 0;
+  }
+  .office-form__group {
+    min-inline-size: 0;
+  }
+  .office-form__group > h2 {
+    margin: 0 0 10px;
+  }
+  .office-form__row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: center;
+    gap: 0 16px;
+    min-block-size: 62px;
+    padding-block: 9px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-form__row:first-child {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-form__row[data-shape="wide"] {
+    display: block;
+    padding-block: 14px;
+  }
+  .office-form__row::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -14px;
+    inline-size: 3px;
+    background: var(--accent);
+    content: "";
+    transform: scaleY(0);
+    transition: transform 160ms var(--ease);
+  }
+  .office-form__row[data-changed]::before {
+    transform: none;
+  }
+  .office-form__row-name {
+    display: grid;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-form__row-name > strong {
+    font-weight: 650;
+  }
+  .office-form__row-name > small {
+    display: flex;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-form__row-unit {
+    display: none;
+  }
+  .office-form__row-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .office-form__row-control > .field {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 380px;
+  }
+  .office-form__row[data-shape="number"] .office-form__row-control > .field {
+    flex: 0 0 196px;
+    /* WebKit sizes an auto column without the flex basis, which pushed + off a phone. */
+    inline-size: 196px;
+  }
+  .office-form__row-control > .field:has(input[type="time"]) {
+    max-inline-size: 160px;
+  }
+  .office-form__row-suffix {
+    color: var(--muted);
+  }
+  .office-form__row[data-shape="switch"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .office-form__row[data-shape="checks"] {
+    align-items: start;
+  }
+  .office-form__row[data-shape="checks"] > .office-form__row-name {
+    padding-block-start: 11px;
+  }
+  .office-form__row .field-error {
+    font-size: var(--t-small);
+  }
+  .office-form__choose {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    inline-size: 100%;
+    max-inline-size: 380px;
+    min-block-size: var(--control-height);
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--snow);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .office-form__choose > svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .office-form__choose:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .office-form__checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+    gap: 0 16px;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .office-form__checks .check-row {
+    min-block-size: 44px;
+  }
+  .office-form__checks-under {
+    grid-column: 1 / -1;
+  }
+
+  .office-form__clash {
+    display: grid;
+    margin-block-end: 12px;
+    scroll-margin-block: 80px;
+  }
+
+  .office-form__stale {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 8px 10px;
+    margin-block-start: 9px;
+    padding: 10px 14px;
+    border-block-start: 3px solid var(--danger);
+    background: var(--ground);
+    color: var(--snow);
+  }
+  .office-form__stale > svg,
+  .office-form__save-refused > svg {
+    color: var(--danger);
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .office-form__stale > strong {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-form__stale-do {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .office-form__changes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+  .office-form__changes s {
+    color: var(--muted);
+  }
+  .office-form__changes:where(.ui-modal *) {
+    display: grid;
+    gap: 8px;
+  }
+  .office-form__save {
+    position: sticky;
+    z-index: 5;
+    inset-block-end: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-block-start: auto;
+    margin-inline: calc(-1 * var(--pad));
+    padding: 10px var(--pad);
+    border-block-start: 1px solid var(--rule);
+    background: var(--surface);
+    animation: office-form__save-in 200ms var(--ease);
+  }
+  .office-form__save-what {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .office-form__save-count {
+    display: none;
+    font-weight: 650;
+  }
+  .office-form__save-do {
+    display: flex;
+    gap: 8px;
+  }
+  .office-form__save-do > :last-child {
+    min-inline-size: 108px;
+  }
+  .office-form__save [aria-disabled="true"] {
+    cursor: progress;
+  }
+  .office-form__save-refused {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 650;
+  }
+  .office-form__save[data-refused] {
+    border-block-start: 3px solid var(--danger);
+    background: var(--ground);
+    color: var(--snow);
+  }
+  .office-form__save[data-refused] s {
+    color: inherit;
+    opacity: 0.75;
+  }
+  @keyframes office-form__save-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (max-width: 767px) {
+    .office-form__save {
+      inset-block-end: calc(var(--nav) + var(--safe-bottom));
+    }
+    .office-form__save .office-form__changes {
+      display: none;
+    }
+    .office-form__save-count {
+      display: block;
+    }
+  }
+
+  @container office-form (inline-size <= 560px) {
+    .office-form__row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 192px);
+      gap: 0 12px;
+    }
+    .office-form__row::before {
+      inset-inline-start: calc(-1 * var(--pad));
+    }
+    .office-form__row[data-shape="number"] {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .office-form__row:is(
+      [data-shape="checks"],
+      [data-shape="text"]:not(:has(input[type="time"])),
+      [data-row="timeZone"]
+    ) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .office-form__row[data-shape="checks"] > .office-form__row-name {
+      padding-block-start: 0;
+    }
+    .office-form__row-suffix {
+      display: none;
+    }
+    .office-form__row-unit {
+      display: inline;
+    }
+    .office-form__row-unit + span::before {
+      content: ", ";
+    }
+    .office-form__row-unit + span {
+      text-transform: lowercase;
+    }
+    .office-form__checks {
+      grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+    }
+    .office-form__checks .check-row {
+      min-block-size: 48px;
+    }
+    .office-form__stale-do {
+      flex: 1 0 100%;
+    }
+  }
+  @container office-form (inline-size <= 22rem) {
+    .office-form__row:not([data-shape="switch"]) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .office-form__save-do {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+    }
+    /* Even shares, so that a longer label on one moves neither. */
+    .office-form__save-do > * {
+      flex: 1 1 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .office-form__row::before {
+      transition: none;
+    }
+    .office-form__save {
+      animation: none;
+    }
+  }
+
+  /* The rinks need the width at any size, a row of answers only a narrow one. */
+  .office-form__row:has(.office-extra__rinks-head) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .office-form__row:has(.office-extra__rinks-head)
+    .office-form__row-control
+    > * {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  @container office-form (inline-size < 560px) {
+    .office-form__row:has(.ui-slab) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .office-form .settings-group {
+    margin-block-start: 24px;
+  }
+  /* The equipment source lines up with the rows above it. */
+  @container office-form (inline-size >= 560px) {
+    .office-form .settings-group .form-grid .field {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 380px);
+      grid-column: 1 / -1;
+      align-items: center;
+      gap: 0 16px;
+    }
+  }
+  .office-form__row.office-form__row[data-row="fetchScope"] {
+    display: block;
+    border: 0;
+    padding-block: 0;
+  }
+  .office-form__row[data-row="fetchScope"] .office-form__row-name {
+    display: block;
+    margin-block-end: 8px;
+  }
+  .office-form__row[data-row="fetchScope"] :is(fieldset, .ui-slab) {
+    inline-size: 100%;
+  }
+  /* The three levels are too long to share a phone's width: one under another. */
+  @container office-form (inline-size <= 560px) {
+    .office-form__row[data-row="fetchScope"] .ui-slab {
+      grid-auto-flow: row;
+      /* The thumb is a third of the track, so each level is, whether or not it wraps. */
+      grid-auto-rows: 1fr;
+    }
+    .office-form__row[data-row="fetchScope"] .ui-slab__thumb {
+      inset: 0 0 auto;
+      inline-size: auto;
+      block-size: calc(100% / var(--n));
+      translate: 0 calc(var(--i) * 100%);
+    }
+    .office-form__row[data-row="fetchScope"] .ui-slab__thumb > i {
+      inset: 3px;
+    }
+  }
+}

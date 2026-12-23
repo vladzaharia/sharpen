@@ -616,7 +616,7 @@ export function SharpenForm({
         </div>
       )}
       {unconfirmed && !state?.error && !confirming && (
-        <Failure error={write.error} retry={retryWrite} />
+        <Failure error={write.error} retry={retryWrite} action={false} />
       )}
       <fieldset
         disabled={locked}

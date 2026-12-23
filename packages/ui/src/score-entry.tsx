@@ -114,6 +114,7 @@ function Half({
   goals,
   long,
   readOnly,
+  invalid,
   onGoals,
 }: {
   side: Side;
@@ -121,6 +122,7 @@ function Half({
   goals: number | null;
   long: number;
   readOnly: boolean;
+  invalid: boolean;
   onGoals: (goals: number, stepped: boolean, pressed: boolean) => void;
 }) {
   const board = (field?: ReactNode) => (
@@ -172,6 +174,7 @@ function Half({
         <NumberField.Input
           className="ui-score-entry__field"
           aria-label={`${team.name}, goals`}
+          aria-invalid={invalid || undefined}
           onFocus={(event) => event.currentTarget.select()}
         />,
       )}
@@ -203,6 +206,7 @@ export function ScoreEntry({
   value,
   onChange,
   readOnly = false,
+  invalid,
   ref,
 }: {
   home: ScoreTeam;
@@ -211,6 +215,8 @@ export function ScoreEntry({
   value: Score | null;
   onChange?: (value: Score) => void;
   readOnly?: boolean;
+  /** The side whose number was refused. */
+  invalid?: Side;
   ref?: Ref<HTMLElement>;
 }) {
   const words = value
@@ -233,6 +239,7 @@ export function ScoreEntry({
       goals={value?.[side] ?? null}
       long={long}
       readOnly={readOnly}
+      invalid={invalid === side}
       onGoals={(goals, stepped, byButton) => {
         setPressed(byButton);
         feel("tick");

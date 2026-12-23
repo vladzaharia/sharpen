@@ -623,6 +623,16 @@
       scrollbar-color: var(--bar) transparent;
       clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
     }
+    /* A side over the room stands where the room's own pane stood, and the
+       frame has already given it that column. */
+    .hone-room:not([data-full]):is(.shell-shell[data-wing="over"] *) {
+      --across: var(--lean);
+    }
+    .hone-room__panel:is(
+      .shell-shell[data-wing="over"] .hone-room:not([data-full]) *
+    ):not(.hone-room__panel--live) {
+      display: none;
+    }
     .hone-room :is(.hone-room__panel--clips, .hone-room__panel--games) {
       --block: var(--film);
       --ink: var(--film-ink);

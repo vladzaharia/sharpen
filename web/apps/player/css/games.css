@@ -270,4 +270,24 @@
       padding-inline-start: calc(2rem + 35px);
     }
   }
+  /* What waits has a bar down its right edge: an answer, or what is on. The
+     black line parts it from a row of its own color. */
+  .player-game[data-bar]::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 0 auto;
+    inline-size: 7px;
+    border-inline-start: 2px solid var(--black);
+    background: var(--warning);
+    pointer-events: none;
+  }
+  .player-game[data-bar="underway"]::after {
+    background: var(--accent);
+  }
+  @media (min-width: 48em) {
+    .player-game[data-bar]::after {
+      inline-size: 8px;
+    }
+  }
 }

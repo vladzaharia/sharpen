@@ -56,6 +56,10 @@ export function leftWords(seconds: number) {
     .join(" ");
 }
 
+/** When to set off, the same on Next and on the game. */
+export const leaveWords = (leave: number, now: number) =>
+  leave > now ? `Leave in ${leftWords(leave - now)}` : "Leave now";
+
 export const opponentOf = (game: PlayerGameRow) =>
   game.opponent.trim() || OPPONENT_FALLBACK;
 export const isPractice = (game: PlayerGameRow) => game.kind === "practice";

@@ -330,7 +330,7 @@ export async function run(h, size) {
   await page.waitForURL((u) => u.searchParams.get("view") === "month");
   assert.deepEqual(params(page), selection);
   assert.equal(await gathering.count(), 0);
-  assert.equal(await pick.count(), 1);
+  await pick.waitFor();
   await noOverflow(t, "Filtered Calendar month");
   assert.deepEqual(
     await page
@@ -432,7 +432,8 @@ export async function run(h, size) {
   await button(page, "Previous month").click();
   await game.waitFor();
   assert.deepEqual(params(page), selection);
-  assert.equal(await pick.count(), 1);
+  // The ice is read apart from the games.
+  await pick.waitFor();
   // Clearing the filters keeps the list.
   await filter.click();
   await button(sheet, "Clear").click();
@@ -508,7 +509,7 @@ export async function run(h, size) {
   await page.locator(".rally-game").waitFor();
   server.teams = server.teams.filter(({ id }) => id !== "t1");
   await page.goBack();
-  await page.getByText("Team not found.").waitFor();
+  await page.getByRole("heading", { name: "Team not found" }).waitFor();
   assert.equal(await page.getByText("Northshore").count(), 0);
   assert.equal(await button(page, "Add").count(), 0);
   assert.deepEqual(t.errors, []);
@@ -699,7 +700,7 @@ async function actions(h) {
   await ready(page);
   await openPlan(page, "event-e1");
   await row(page, "event-e1")
-    .getByText(/Time changed/)
+    .getByText(/, new time/)
     .waitFor();
   assert.equal(await game.count(), 0);
   await closePlan(page, "event-e1");

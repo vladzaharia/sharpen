@@ -656,6 +656,14 @@ describe("Turn on counts", () => {
     await seed({ on: false });
     await game(nowSeconds() + DAY);
     await game(nowSeconds() + 5 * DAY);
+    // No quiet hours, so the count does not depend on the hour the test runs.
+    await runInDurableObject(workshop(), (_, state) => {
+      const settings = state.storage.kv.get<{ team?: object }>("settings");
+      state.storage.kv.put("settings", {
+        ...settings,
+        team: { ...settings?.team, quietStart: "00:00", quietEnd: "00:00" },
+      });
+    });
     const dashboard = await workshop().dashboard(admin);
     expect(dashboard.teamModule.counts).toEqual({
       games: 2,
