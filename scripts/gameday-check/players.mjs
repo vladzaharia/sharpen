@@ -75,10 +75,10 @@ export async function run(h, size) {
   assert.match(await t.page.locator("[data-me]").textContent(), /You/);
   assert.equal(await t.page.getByRole("link", { name: /Ned/ }).count(), 1);
   assert.equal(await t.page.getByText(/L1|Tier|Rating|\+1206/).count(), 0);
-  // One mark a sweater, and a suspension comes before a missing contact.
+  // A suspension and a missing contact show together, the suspension first.
   const marks = t.page.locator(".rally-roster__mark");
   assert.equal(await marks.filter({ hasText: "Suspended" }).count(), 2);
-  assert.equal(await marks.filter({ hasText: "No contact" }).count(), 1);
+  assert.equal(await marks.filter({ hasText: "No contact" }).count(), 2);
   assert.equal(await t.page.getByText("Captain").count(), 1);
   assert.equal(await t.page.getByText("Alternate").count(), 1);
   // A player with contact and no suspension has no mark.
