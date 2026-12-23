@@ -92,17 +92,6 @@
     + .stride-leaders__sweater {
     margin-inline-start: calc(min(var(--each), 78cqh) * -0.2);
   }
-  .stride-leaders__art[data-loading]::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    inset-block-end: 28%;
-    inline-size: 40cqi;
-    block-size: 60%;
-    background: var(--ink);
-    opacity: 0.12;
-    transform: skewY(var(--cut));
-  }
 
   .stride-leaders__skaters {
     padding-block-end: 8px;
