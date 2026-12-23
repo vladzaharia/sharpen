@@ -98,17 +98,19 @@ export default function Subs({ team, guild }: ViewProps) {
     setMoved(sub.personId);
     setHeard(subMoved(sub.name, to + 1));
     const from = sub.place - 1;
-    const went = await queue.run({
-      action: "move",
-      personId: sub.personId,
-      position: sub.position,
-      to: to + 1,
-      expectedVersion: version,
-    });
-    if (went)
-      toast(`${firstName(sub.name)} is asked ${ordinal(to + 1)}`, "success", {
-        undo: () => latest.current.back(sub.personId, from),
-      });
+    await queue.run(
+      {
+        action: "move",
+        personId: sub.personId,
+        position: sub.position,
+        to: to + 1,
+        expectedVersion: version,
+      },
+      () =>
+        toast(`${firstName(sub.name)} is asked ${ordinal(to + 1)}`, "success", {
+          undo: () => latest.current.back(sub.personId, from),
+        }),
+    );
   };
   // Undo is pressed later: it goes by the list as it stands then.
   const latest = useRef({ back: (_id: string, _to: number) => {} });
@@ -174,6 +176,15 @@ export default function Subs({ team, guild }: ViewProps) {
       <div className="rally-subs">{children}</div>
     </Task>
   );
+  // A link straight to a task over the list: the list's sheet opens first, so this one is on top
+  // for a keyboard and a screen reader too.
+  const [under, setUnder] = useState(false);
+  const loaded = read.data !== undefined;
+  useEffect(() => {
+    if (!loaded) return;
+    const frame = requestAnimationFrame(() => setUnder(true));
+    return () => cancelAnimationFrame(frame);
+  }, [loaded]);
   if (read.error || (!read.data && read.isPaused))
     return page(
       <Failure
@@ -232,7 +243,7 @@ export default function Subs({ team, guild }: ViewProps) {
           </Button>
         </Foot>,
       )}
-      {form.value === "add" ? (
+      {under && form.value === "add" ? (
         <AddSub
           people={read.data.addable}
           picked={read.data.addable.find((item) => item.personId === person)}
@@ -250,6 +261,7 @@ export default function Subs({ team, guild }: ViewProps) {
           }}
         />
       ) : (
+        under &&
         open && (
           <Person
             key={open.personId}

@@ -165,6 +165,11 @@
   .ui-slab:is([data-off], :where([data-volume="calm"] *)) > .ui-slab__thumb {
     clip-path: none;
   }
+  /* An off bar clips its own fill: the thumb says so too, so nothing is measured
+     past the bar. */
+  .ui-slab[data-off]:not(:where([data-volume="calm"] *)) > .ui-slab__thumb {
+    clip-path: inset(0 -40px);
+  }
   .ui-slab__thumb > i {
     position: absolute;
     inset: 0 -5px;

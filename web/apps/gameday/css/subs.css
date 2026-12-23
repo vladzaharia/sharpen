@@ -8,6 +8,10 @@
     padding-inline: 0.85rem 0.35rem;
     border-block-start: 1px solid var(--line);
   }
+  /* The ask keeps one height: starting and stopping move nothing. */
+  .shell-side--sheet.sheet:has(.gd-ask) {
+    block-size: min(100%, 860px);
+  }
   /* Beside the page: how to ask, then whom. */
   .gd-ask {
     display: grid;
