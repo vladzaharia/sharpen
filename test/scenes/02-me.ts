@@ -141,6 +141,20 @@ export default [
     club(WEDNESDAY, season, barnOwls, lineup()),
     choose("duties", ["tm:me:ice-owls:duties-save", ["beer", "pucks"]]),
   ),
+  scene("02", "The rulebook", club(WEDNESDAY, game()), async (b) => {
+    await b.command("rules", [], "Bo");
+    await b.press("tm:rules:league-1:topic", "Bo", ["suspensions"]);
+    await b.press("tm:rules:league-1:entry", "Bo", [
+      "khl:9941:2026-09-15:reference-2/three-penalty-ladder",
+    ]);
+  }),
+  scene("06", "No rule by that word", club(WEDNESDAY, game()), (b) =>
+    b.command(
+      "rules",
+      [{ name: "search", type: 3, value: "glove pass" }],
+      "Bo",
+    ),
+  ),
   scene("06", "No stats yet", club(WEDNESDAY, game()), (b) =>
     open(b, "stats", "Robin"),
   ),

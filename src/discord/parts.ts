@@ -151,6 +151,9 @@ export const ACTIONS = {
   notgoing: ["Not going", "plain"],
   another: ["Another time", "plain"],
   days: ["Other days", "plain"],
+  source: ["League's own page", "plain"],
+  websearch: ["Search on the web", "plain"],
+  byhand: ["Another word", "main"],
   week: ["This week's post", "plain"],
   subs: ["Sub requests", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
