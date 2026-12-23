@@ -658,6 +658,29 @@ try {
       }
     }
 
+    // A setting somebody may read but not change.
+    const locked = async (scope, id, label, value) => {
+      const row = scope.locator(`[data-row="${id}"]`);
+      await row.waitFor();
+      assert.equal(
+        await row.locator("input, select, button, [role=combobox]").count(),
+        0,
+      );
+      // The unit is said once, with the value.
+      assert.equal(
+        await row.locator(".office-form__row-name").innerText(),
+        label,
+      );
+      assert.equal(
+        (await row.locator(".office-form__row-control").innerText()).trim(),
+        value,
+      );
+    };
+    // What the index offers: the name on each of its rows, in order.
+    const indexRows = async (page) => {
+      await page.locator("a.office-settings__row").first().waitFor();
+      return page.locator("a.office-settings__row strong").allInnerTexts();
+    };
     await scenario(
       "rulebooks-empty",
       { tier: "manager" },
@@ -1561,23 +1584,6 @@ try {
     // A manager reads the administrator's fields under their labels, with nothing to change them.
     await scenario("manager", { tier: "manager" }, async (t) => {
       const { panel, open, shot, layout } = t;
-      const locked = async (scope, id, label, value) => {
-        const row = scope.locator(`[data-row="${id}"]`);
-        await row.waitFor();
-        assert.equal(
-          await row.locator("input, select, button, [role=combobox]").count(),
-          0,
-        );
-        // The unit is said once, with the value.
-        assert.equal(
-          await row.locator(".office-form__row-name").innerText(),
-          label,
-        );
-        assert.equal(
-          (await row.locator(".office-form__row-control").innerText()).trim(),
-          value,
-        );
-      };
       await open("/sharpening");
       const bookings = panel();
       await locked(bookings, "maxSlots", "Maximum slots", "20");
@@ -1643,24 +1649,23 @@ try {
       await page.getByRole("heading", { name: "Roles", exact: true }).waitFor();
       await page.getByText("Managers", { exact: true }).waitFor();
       assert.equal(await page.getByText("Organizers").count(), 0);
-      const menu = page.locator("nav.settings-menu");
-      assert.equal(
-        await menu
-          .locator("a", { hasText: /Bookings|Session posts|Equipment/ })
-          .count(),
-        0,
-      );
-      assert.equal(await menu.locator("a", { hasText: "Offers" }).count(), 0);
-      assert.equal(
-        await menu.locator("a", { hasText: "League and rinks" }).count(),
-        1,
-      );
       await shot("module-off");
       await layout("module-off");
       await open("");
       await page
         .getByRole("switch", { name: "Sharpening", checked: false })
         .waitFor();
+      const rows = await indexRows(page);
+      assert.deepEqual(
+        rows.filter((name) =>
+          /Bookings|Session posts|Equipment|Offers/.test(name),
+        ),
+        [],
+      );
+      assert.equal(
+        rows.filter((name) => name === "League and rinks").length,
+        1,
+      );
     });
 
     // A sharpener sees the Sharpening posts fields only, lands on the first, and saves one.
@@ -1669,7 +1674,6 @@ try {
       await open("");
       await page.waitForURL((url) => url.pathname.startsWith("/settings/"));
       assert.equal(await page.getByText("Choose a section").count(), 0);
-      const menu = page.locator("nav.settings-menu");
       for (const source of [
         null,
         "/channels",
@@ -1683,18 +1687,15 @@ try {
             url.searchParams.get("part") === "posts",
         );
         await page.getByRole("heading", { name: "Session posts" }).waitFor();
-        assert.equal(await menu.count(), 0);
-        assert.equal(
-          await page
-            .getByRole("button", {
-              name: "Sessions",
-              disabled: true,
-              exact: true,
-            })
-            .count(),
-          1,
+        // No index of settings for them: this page is all there is.
+        assert.equal(await page.locator("a.office-settings__row").count(), 0);
+        await locked(
+          panel(),
+          "announcementChannelId",
+          "Sessions",
+          "#team-games",
         );
-        assert.equal(await panel().getByLabel("Time zone").isDisabled(), true);
+        await locked(panel(), "timeZone", "Time zone", "Pacific time");
         assert.equal(
           await panel()
             .getByRole("spinbutton", { name: "Maximum slots", exact: true })
@@ -1713,7 +1714,9 @@ try {
       );
       assert.equal(
         await posts
-          .locator("input:not(:disabled), [role=combobox]:not([disabled])")
+          .locator(
+            "input:not(:disabled), [role=combobox]:not([disabled]), button.office-form__choose:not(:disabled)",
+          )
           .count(),
         1,
       );
@@ -1741,14 +1744,12 @@ try {
         await control.waitFor();
         assert.equal(await control.isChecked(), false);
         assert.equal(await page.getByRole("switch").count(), 3);
-        assert.deepEqual(
-          await page
-            .locator("nav.settings-menu a")
-            .evaluateAll((nodes) =>
-              nodes.map((node) => node.getAttribute("aria-label")),
-            ),
-          ["Roles", "Channels", "Time zone"],
-        );
+        assert.deepEqual(await indexRows(page), [
+          "Roles",
+          "Channels",
+          "Time zone",
+          "Sync history",
+        ]);
         await shot("zero");
         await layout("zero");
         await control.press("Space");
@@ -1756,15 +1757,15 @@ try {
         await enable.waitFor();
         await assertLayerFits(enable, "enable");
         // The dialog deliberately removes the source control from the accessibility tree.
-        const switches = page.locator(".settings-switches");
-        const teams = switches.getByLabel("Teams", { exact: true });
+        const switches = page.locator(".office-settings");
+        const teams = switches.locator('input[role="switch"][name="team"]');
         assert.equal(await teams.isChecked(), false);
         await page.keyboard.press("Escape");
         await enable.waitFor({ state: "hidden" });
         await control.and(page.locator(":focus")).waitFor();
         assert.equal(writes.length, 0);
         behaviour.reject = true;
-        await switches.getByText("Teams", { exact: true }).click();
+        await control.click();
         await enable.getByRole("button", { name: "Turn on" }).click();
         await enable.getByText("Teams could not be enabled.").waitFor();
         await shot("rejected");
