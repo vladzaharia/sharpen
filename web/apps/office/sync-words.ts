@@ -100,6 +100,17 @@ export function feedState(
   return {};
 }
 
+/** A team's league in a list: what is wrong, else when it was last read. */
+export function leagueState(
+  team: Parameters<typeof feedState>[0] | undefined,
+  time: (seconds: number) => string,
+) {
+  if (!team) return null;
+  const { word, tone, at } = feedState(team, "schedule-check", undefined, time);
+  if (word) return { words: word, tone };
+  return at ? { words: `Updated ${time(at)}` } : null;
+}
+
 /** The line of a team where its feeds have no columns: the worst of them. */
 export function worst(states: readonly { word: string; state: FeedState }[]) {
   const rank = ({ state }: { state: FeedState }) =>
