@@ -43,6 +43,7 @@ import {
   type Movement,
   measure,
   movementFor,
+  nextSet,
   type Workout,
 } from "../../../../src/training/away/workout";
 import { groupLabel } from "../../../../src/training/practice";
@@ -481,10 +482,21 @@ function Started({
   minutes,
 }: HomeProps & { active: ActiveWorkout; sheet: Workout; minutes: number }) {
   const [discard, setDiscard] = useState(false);
+  const next = active.done > 0 ? nextSet(sheet) : undefined;
   return (
     <>
       <div className="hone-home__say">
         <Poster lines={[`${minutes} min`]} cap={0.27} as="p" />
+        {(active.paused !== undefined || next) && (
+          <p className="hone-home__cue">
+            {[
+              active.paused !== undefined && "Paused",
+              next && `Set ${next.n} of ${next.line.sets.length}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       </div>
       <div className="hone-home__doses">
         <RowList label="Exercises" cells={{ fact: true }}>
