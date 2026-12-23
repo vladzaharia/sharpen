@@ -64,7 +64,12 @@ import { against, firstName, isPractice, markLetter } from "./day/words";
 import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
 import type { DayGame } from "./jobs";
-import { effectiveMvp, type ResultScore } from "./ops";
+import {
+  effectiveMvp,
+  type MvpPayload,
+  type Payload,
+  type ResultScore,
+} from "./ops";
 import { Penalties } from "./penalties";
 import { GameSuspensions } from "./player-discipline";
 import { mayEnter, shownResult } from "./result";
@@ -217,6 +222,13 @@ function MvpBody({
     game.mvpCandidates.includes(person.id),
   );
   const [pick, setPick] = useState(mvp?.id ?? null);
+  // The MVP this was opened on. One named after that is the server's to answer, never overwritten.
+  const [seen] = useState(() => {
+    const queued = ops
+      .map(({ payload }) => payload as Payload)
+      .findLast((op): op is MvpPayload => op.action === "mvp-set");
+    return queued ? queued.expectedVersion : (game.mvp?.version ?? null);
+  });
   const [clear, setClear] = useState(false);
   const sweater = useRef<HTMLDivElement>(null);
   const colors = useKit(props);
@@ -226,7 +238,7 @@ function MvpBody({
       action: "mvp-set",
       gameId: game.id,
       personId,
-      expectedVersion: game.mvp?.version ?? null,
+      expectedVersion: seen,
     });
   const save = async () => {
     if (!chosen) return;
