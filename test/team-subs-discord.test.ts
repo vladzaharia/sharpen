@@ -6,7 +6,7 @@ import type { Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { setSubWindow } from "../src/team/player-prefs";
-import { replyAskFor } from "../src/team/sub-asks";
+import { recordSubAskSent, replyAskFor } from "../src/team/sub-asks";
 import {
   askMessage,
   localWhen,
@@ -694,5 +694,27 @@ it("says what became of a closed ask to a sub who had passed", async () => {
   await dm("sub-accept", askId, SUBS[1].discord);
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
     SPOT_TAKEN,
+  );
+});
+
+it("sends a new request to a sub who tapped I'm in on a filled spot that opens again", async () => {
+  const askId = await started();
+  const [first, second] = SUBS;
+  // The first request went out.
+  const went = `sub:${askId}:${second.discord}`;
+  await inServer((sql) => {
+    sql.exec("DELETE FROM notices WHERE id = ?", went);
+    recordSubAskSent(sql, went, second.discord, nowSeconds());
+  });
+  await dm("sub-accept", askId, first.discord);
+  expect(text(await dm("sub-accept", askId, second.discord))).toContain(
+    SPOT_TAKEN,
+  );
+  await dm("sub-decline", askId, first.discord);
+  const again = await dmFor(second.discord);
+  expect(again).toMatchObject({ id: `${went}:2`, ready: "send" });
+  expect(again?.message).toContain("sub-accept");
+  expect(text(await dm("sub-accept", askId, second.discord))).toContain(
+    "You're in",
   );
 });

@@ -2268,6 +2268,103 @@ describe("the sub list and who was asked", () => {
       expect(await deliver("100000000000000881")).toEqual([]);
     });
 
+    describe("a tap on a filled spot that opens again", () => {
+      const second = "100000000000000881";
+      const queued = (to: string) =>
+        inServer((sql) =>
+          sql
+            .exec<{ id: string; next_attempt: number }>(
+              "SELECT id, next_attempt FROM notices WHERE user_id = ?",
+              to,
+            )
+            .toArray(),
+        );
+      /** All three got their request, and s1 took the spot. */
+      const taken = async () => {
+        const made = await ask("all");
+        expect(await deliver()).toHaveLength(3);
+        expect(await own(made.id, "accept")).toBe("subbing");
+        return made;
+      };
+
+      it("asks who tapped once more, and nobody else", async () => {
+        const { g1, id } = await taken();
+        for (let n = 0; n < 2; n++)
+          expect(await own(id, "accept", "s2")).toBe("taken");
+        expect(await queued(second)).toEqual([]);
+        await own(id, "decline");
+        expect(stateOf(await read(captain, g1), id)).toEqual({
+          s1: "no",
+          s2: "asked",
+          s3: "asked",
+        });
+        // Its own id: Discord would take the first one's for a repeat.
+        expect((await queued(second)).map((one) => one.id)).toEqual([
+          `sub:${id}:${second}:2`,
+        ]);
+        expect(await queued("100000000000000882")).toEqual([]);
+        await evictDurableObject(workshop());
+        const [sent, ...more] = await deliver(second);
+        expect(sent).toContain(`${id}:sub-accept`);
+        expect(more).toEqual([]);
+        expect(await deliver(second)).toEqual([]);
+        expect(await own(id, "accept", "s2")).toBe("subbing");
+      });
+
+      it("waits for the morning, as a first request does", async () => {
+        const { id } = await taken();
+        await own(id, "accept", "s2");
+        const night = Date.parse("2030-01-02T07:00:00Z");
+        vi.setSystemTime(night);
+        await own(id, "decline");
+        expect((await queued(second))[0]?.next_attempt).toBe(
+          Date.parse("2030-01-02T16:00:00Z"),
+        );
+      });
+
+      it("asks a sub whose no was said for them and who then tapped", async () => {
+        const { g1, id } = await taken();
+        await inServer((sql) =>
+          sql.exec(
+            "UPDATE sub_ask_people SET state = 'declined', answered_by = 's3' WHERE person_id = 's2'",
+          ),
+        );
+        expect(await own(id, "accept", "s2")).toBe("taken");
+        await own(id, "decline");
+        expect(await queued(second)).toHaveLength(1);
+        expect((await rows(g1)).people[1]).toEqual({
+          person_id: "s2",
+          state: "asked",
+          answered_by: null,
+        });
+      });
+
+      it("does not ask one who said no after the spot was filled", async () => {
+        const { g1, id } = await taken();
+        await own(id, "decline", "s2");
+        await own(id, "decline");
+        expect(stateOf(await read(captain, g1), id)).toEqual({
+          s1: "no",
+          s2: "no",
+          s3: "asked",
+        });
+        expect(await queued(second)).toEqual([]);
+      });
+
+      it("leaves the one who taps with a place or a request, whichever press is first", async () => {
+        for (const first of ["tap", "no"]) {
+          const { g1, id } = await taken();
+          const tap = () => own(id, "accept", "s2");
+          const no = () => own(id, "decline");
+          await Promise.all(first === "tap" ? [tap(), no()] : [no(), tap()]);
+          const state = (await rows(g1)).people[1]?.state;
+          expect(await queued(second)).toHaveLength(state === "asked" ? 1 : 0);
+          expect(["asked", "accepted"]).toContain(state);
+          expect(await answerIn(g1, "s1")).toBe("out");
+        }
+      });
+    });
+
     it("refuses an answer that cannot be passed on in the usual words", async () => {
       const { g1, id } = await ask();
       const limit = (owner: string, target: string) =>

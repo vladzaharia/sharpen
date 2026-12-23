@@ -102,6 +102,19 @@ const canManage = (who: Who, teamId: string) => {
 
 const noticePrefix = (askId: string) => `sub:${askId}:`;
 
+/** A person's request of an ask. A later one, after one that went out, is numbered: under the same id Discord takes it for a repeat. */
+function requestId(sql: Sql, askId: string, discordId: string) {
+  const first = `${noticePrefix(askId)}${discordId}`;
+  const sent = sql
+    .exec<{ notice_id: string }>(
+      "SELECT notice_id FROM sub_ask_sends WHERE substr(notice_id || ':', 1, length(?1)) = ?1",
+      `${first}:`,
+    )
+    .toArray()
+    .map((row) => Number(row.notice_id.slice(first.length + 1)) || 1);
+  return sent.length ? `${first}:${Math.max(...sent) + 1}` : first;
+}
+
 /** Requests one person may get for one game in a day: enough for a real second try, however often an ask restarts. */
 const DMS_PER_GAME_DAY = 3;
 
@@ -127,7 +140,7 @@ export function recordSubAskSent(
   sql.exec(
     `INSERT OR IGNORE INTO sub_ask_sends (notice_id, game_id, person_id, at)
      SELECT ?1, a.game_id, p.person_id, ?3 FROM sub_asks a, profiles p
-     WHERE ?1 = 'sub:' || a.id || ':' || ?2 AND p.discord_id = ?2`,
+     WHERE substr(?1, 1, 41) = 'sub:' || a.id || ':' AND p.discord_id = ?2`,
     noticeId,
     discordId,
     now,
@@ -268,10 +281,11 @@ function askPerson(
         game.team_id,
       )
       .toArray()[0]?.name ?? "";
+  const id = requestId(sql, ask.id, discordId);
   enqueueNotice(
     { sql },
     {
-      id: `${noticePrefix(ask.id)}${discordId}`,
+      id,
       userId: discordId,
       ring: "dm.ask",
       startsAt: game.starts_at,
@@ -283,7 +297,7 @@ function askPerson(
   sql.exec("DELETE FROM sub_ask_sends WHERE at <= ?", now - 86_400);
   sql.exec(
     "INSERT OR REPLACE INTO sub_ask_sends (notice_id, game_id, person_id, at) VALUES (?, ?, ?, ?)",
-    `${noticePrefix(ask.id)}${discordId}`,
+    id,
     game.id,
     personId,
     now,
@@ -529,7 +543,8 @@ function spotTaken(sql: Sql, ask: AskRow) {
 
 /**
  * A sub says no after a yes, their own or one said for them: they are out as by their own Out, and the ask goes on where it was
- * unless a waiting player has the spot now. Those who heard nothing yet are asked in their turn, the others may answer again.
+ * unless a waiting player has the spot now. Those who heard nothing yet, or said yes to the filled spot and so lost
+ * their buttons, are asked in their turn; the others may answer again.
  */
 function takeBack(
   sql: Sql,
@@ -574,6 +589,10 @@ function takeBack(
     endAsk(sql, ask.id, "ended", now);
     return;
   }
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'waiting', asked_at = NULL, until = NULL, answered_by = NULL, tapped_at = NULL WHERE ask_id = ? AND tapped_at IS NOT NULL",
+    ask.id,
+  );
   // A request withdrawn before it went out has no row among the day's sends.
   sql.exec(
     `UPDATE sub_ask_people SET state = 'waiting', asked_at = NULL, until = NULL
@@ -644,7 +663,7 @@ export function replyAsk(
       (person.state === "declined" && reply === "decline"))
   ) {
     sql.exec(
-      "UPDATE sub_ask_people SET answered_at = ?, answered_by = NULL WHERE ask_id = ? AND person_id = ?",
+      "UPDATE sub_ask_people SET answered_at = ?, answered_by = NULL, tapped_at = NULL WHERE ask_id = ? AND person_id = ?",
       now,
       askId,
       personId,
@@ -659,8 +678,19 @@ export function replyAsk(
   if (person.state === "accepted") return { state: "subbing" };
   if (by === null && cannotContact(sql, ask.started_by, personId))
     return { state: "closed" };
-  if (ask.state === "filled" || person.state === "taken")
+  if (ask.state === "filled" || person.state === "taken") {
+    // What they say to a filled spot counts if it opens again.
+    if (by === null && ask.state === "filled")
+      sql.exec(
+        reply === "accept"
+          ? "UPDATE sub_ask_people SET tapped_at = ? WHERE ask_id = ? AND person_id = ? AND asked_at IS NOT NULL AND (state IN ('taken','expired') OR (state = 'declined' AND answered_by IS NOT NULL))"
+          : "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, tapped_at = NULL WHERE ask_id = ? AND person_id = ? AND asked_at IS NOT NULL AND state IN ('taken','expired')",
+        now,
+        askId,
+        personId,
+      );
     return { state: "taken" };
+  }
   // The sub hears what became of an ask that is over, not a no they may never have said.
   if (by === null && reply === "accept" && ask.state !== "asking")
     return { state: "closed" };

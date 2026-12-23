@@ -579,7 +579,7 @@ export function askMessage(guildId: string, askId: string, ask: AskGame) {
  * otherwise written with its answer buttons. The engine decides who is asked and when.
  */
 export function subNoticeReady(core: Core, noticeId: string): "send" | "drop" {
-  const match = /^sub:([0-9a-f-]{36}):(\d{17,20})$/.exec(noticeId);
+  const match = /^sub:([0-9a-f-]{36}):(\d{17,20})(?::\d+)?$/.exec(noticeId);
   if (!match) return "send";
   const [, askId = "", discordId = ""] = match;
   const sql = core.storage.sql;
@@ -658,10 +658,6 @@ const reply =
         return closed(ask, "Passed", textEmoji("answer_out"));
       const quiet = quietTimes(core);
       if (!quiet) return gone();
-      if (before === "taken")
-        return closed(ask, SPOT_TAKEN, textEmoji("denied"));
-      if (before && ask.state !== "asking" && before !== "accepted" && !noted)
-        return outcome();
       try {
         const { state } = replyAsk(
           sql,
