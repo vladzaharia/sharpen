@@ -239,27 +239,27 @@
   .rally-duties__all {
     margin-block-start: 12px;
   }
-  .rally-turns__count {
+  .rally-duties__turns-count {
     display: flex;
     align-items: center;
     gap: 12px;
   }
-  .rally-turns__count > span {
+  .rally-duties__turns-count > span {
     display: flex;
     gap: 4px;
     inline-size: 132px;
     block-size: 18px;
   }
-  .rally-turns__count i {
+  .rally-duties__turns-count i {
     flex: 1 1 0;
     max-inline-size: 30px;
     transform: skewX(var(--slant));
     background: var(--raised);
   }
-  .rally-turns__count i[data-on] {
+  .rally-duties__turns-count i[data-on] {
     background: var(--accent);
   }
-  .rally-turns__count b {
+  .rally-duties__turns-count b {
     min-inline-size: 1ch;
     text-align: end;
   }

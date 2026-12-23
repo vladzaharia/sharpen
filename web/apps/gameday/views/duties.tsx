@@ -576,7 +576,7 @@ function Turns({
       <RowList
         label="Turns"
         cells={{ lead: true, fact: true }}
-        className="rally-turns"
+        className="rally-duties__turns"
       >
         {[...turns]
           .sort((a, b) => a.turns - b.turns || a.name.localeCompare(b.name))
@@ -594,7 +594,7 @@ function Turns({
               }
               name={one.name}
               fact={
-                <span className="rally-turns__count">
+                <span className="rally-duties__turns-count">
                   <span aria-hidden>
                     {Array.from({ length: most }, (_, at) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: identical marks

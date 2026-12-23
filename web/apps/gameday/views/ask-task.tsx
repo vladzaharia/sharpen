@@ -322,7 +322,7 @@ function Pool({
   };
   return runs.map(({ label, from, people }) => (
     <div key={from} className="gd-ask-list">
-      {!quiet && <h3 aria-hidden>{label}</h3>}
+      {!quiet && <p aria-hidden>{label}</p>}
       <RowList label={label} cells={{ lead: true, fact: true }}>
         {people.map((who, at) => row(who, from + at))}
       </RowList>

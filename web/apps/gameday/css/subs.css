@@ -32,7 +32,7 @@
   .gd-ask [data-up] .list-row__name {
     font-weight: 800;
   }
-  .gd-ask-list > h3 {
+  .gd-ask-list > p {
     margin: 0;
     padding-block-end: 4px;
     border-block-end: 1px solid var(--line);
