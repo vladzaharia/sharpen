@@ -181,6 +181,7 @@ export default function TourEngine({
   tour,
   record,
   at = 0,
+  resting,
   reach,
   open,
   onEnd,
@@ -189,6 +190,8 @@ export default function TourEngine({
   record: (status: TourStatus, step: number) => void;
   /** The step to start at: a reload resumes where the person was. */
   at?: number;
+  /** The page's work is covered: the card is hidden and no wait runs. */
+  resting: boolean;
   /** Whether this person can see that page. */
   reach: (pathname: string) => boolean;
   /** Goes to that page, keeping the server. */
@@ -356,7 +359,8 @@ export default function TourEngine({
       const loading = document.querySelector(
         "main .pending, main [aria-busy=true]:not(.coach)",
       );
-      if (!loading && (!dialogOver(null) || step?.within)) waited += LOOK_MS;
+      if (!resting && !loading && (!dialogOver(null) || step?.within))
+        waited += LOOK_MS;
       if (waited >= SEEK_MS) {
         done = true;
         dispatch({ type: "missing" });
@@ -368,7 +372,7 @@ export default function TourEngine({
       done = true;
       clearInterval(poll);
     };
-  }, [state, pathname, router, location]);
+  }, [state, pathname, router, location, resting]);
 
   // Each step shown is recorded with its page, so a reload resumes and Back can return.
   useEffect(() => {
@@ -380,19 +384,19 @@ export default function TourEngine({
     live.current.record("started", state.index);
   }, [state.phase, state.index, pathname, location.search]);
 
-  // Hidden while a dialog that does not hold the anchor is up.
+  // Hidden while covered, or while a dialog that does not hold the anchor is up.
   useEffect(() => {
     if (state.phase === "idle") return;
     const check = () =>
       dispatch({
         type: "dialog",
-        open: dialogOver(anchorOf(state.tour, state.index)),
+        open: resting || dialogOver(anchorOf(state.tour, state.index)),
       });
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [state.phase, state.index, state.tour]);
+  }, [state.phase, state.index, state.tour, resting]);
 
   // A do step goes on when its anchor is used, even one remounted since it was found.
   const step = state.tour?.steps[state.index];

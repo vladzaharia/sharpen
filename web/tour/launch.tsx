@@ -172,12 +172,18 @@ export function TourProvider({
   const [handled, setHandled] = useState("");
   const demo = !surface && demoOn();
   const held = useRef(new Map<string, TourPlan[]>());
+  const [rests, setRests] = useState(0);
+  const resting = rests > 0;
   const bindings = useMemo(
     () => ({
       identifyTeam: (id: string) => {
         setTeam(id);
         return () =>
           setTeam((current) => (current === id ? undefined : current));
+      },
+      rest: () => {
+        setRests((count) => count + 1);
+        return () => setRests((count) => count - 1);
       },
       // The last to register speaks for a tour. When it leaves, the one it
       // spoke over does again: a bench under a closed pair keeps its tours.
@@ -284,12 +290,14 @@ export function TourProvider({
   const ended =
     running &&
     ((team && running.team !== team) ||
-      (activePlan?.subject &&
+      // Covered work has withdrawn its plan: what is left does not speak for it.
+      (!resting &&
+        activePlan?.subject &&
         running.subject &&
         activePlan.subject !== running.subject) ||
       (!!data &&
         (scopeOf(running.tour, data) !== running.scope ||
-          !jobs.some((tour) => tour.id === running.tour.id))) ||
+          (!resting && !jobs.some((tour) => tour.id === running.tour.id)))) ||
       query.isError);
 
   function choose(tour: TourDescriptor) {
@@ -469,6 +477,7 @@ export function TourProvider({
               <TourEngine
                 tour={running.tour}
                 at={running.at}
+                resting={resting}
                 reach={reach}
                 open={open}
                 record={(status, step) => record(running.tour, status, step)}

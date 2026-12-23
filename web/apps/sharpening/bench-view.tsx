@@ -15,6 +15,7 @@ import type { EventRoster } from "../../client";
 import { grindPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Next } from "../../shell/next";
+import { useTourRest } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type BenchActions, BenchProvider } from "./bench/context";
 import { DoneBody, EmptyBody } from "./bench/done";
@@ -143,6 +144,10 @@ export function BenchView({
     : walkInJobs(sessions);
   const [first] = event?.order ?? [];
 
+  // The open pair leaves the page while the scanner lies over it, unless the scanner shows a
+  // player of its own. Its tour waits for it.
+  const under = !!event && !!search.reservation && !walkIn;
+  useTourRest(under && resting && !actions.reviewing);
   const find = actions.onFind;
   useEffect(() => {
     if (resting) return;

@@ -1,13 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
-import {
-  createContext,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useContext,
-  useRef,
-} from "react";
+import { lazy, type ReactNode, Suspense, useRef } from "react";
 import { TOUR_COPY } from "../../../src/copy";
 import type { EventRoster } from "../../client";
 import type { useReservationFilter } from "../../event-reservations";
@@ -18,10 +11,6 @@ import { useWorkDialog } from "./dialog";
 
 const TourPicker = lazy(() => import("../../tour/picker"));
 const off: TourPlan = { steps: [] };
-
-// An open desktop draft stays mounted while Scan owns the page. Unregister
-// its plan while hidden so returning to the bench restores the same task.
-export const BehindScanner = createContext(false);
 
 export function GrindPlans({
   pair = off,
@@ -193,8 +182,7 @@ export function SelectedTours({
   canSave?: boolean;
 }) {
   const path = useLocation({ select: (l) => l.pathname });
-  const behindScanner = useContext(BehindScanner);
-  if (behindScanner || !isGrindPath(path)) return null;
+  if (!isGrindPath(path)) return null;
   if (blocked) return <GrindPlans />;
   const subject = workSubject(event, player, completed, slot);
   const manual = (steps: string[]) => ({ subject, steps, offer: false });

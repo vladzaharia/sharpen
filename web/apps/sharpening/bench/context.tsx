@@ -13,6 +13,8 @@ export type BenchActions = {
   onSwitch: () => void;
   /** Opens the whole work form of a player. */
   pick: (profile: Profile) => void;
+  /** The scanner shows a player of its own. */
+  reviewing: boolean;
 };
 export type Bench = BenchActions & {
   zone: string;

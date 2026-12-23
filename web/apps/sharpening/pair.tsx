@@ -12,6 +12,7 @@ import { Said } from "./pair-parts";
 import type { Trouble } from "./pair-work";
 import { useWorkProfile } from "./player-query";
 import { CorrectTask, ReceiptTask } from "./receipt";
+import { GrindPlans } from "./work-tours";
 
 /** Everything about one player’s pair: to be sharpened, its receipt, or the receipt’s correction. */
 export function PairWork({
@@ -78,6 +79,8 @@ export function PairWork({
           )
         }
       >
+        {/* Refused or unread: nothing of the bench underneath is offered over it. */}
+        {(denied || read.error) && <GrindPlans />}
         {denied ? null : read.error ? (
           <Failure error={read.error} retry={() => void read.refetch()} />
         ) : (

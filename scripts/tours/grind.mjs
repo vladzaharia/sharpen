@@ -405,7 +405,7 @@ export async function grind({
     // A refused player read cannot leave generic roster tasks over the failure.
     server.profileDenied = true;
     await show("", { ...event, reservation: server.next.discord_id });
-    await button(editor, "Try again").waitFor();
+    await editor.getByText("Sharpening access required").waitFor();
     await appSwitch(page).click();
     await page.getByRole("link", { name: /Stride/ }).waitFor();
     assert.equal(await button(page, "Tours").count(), 0);
