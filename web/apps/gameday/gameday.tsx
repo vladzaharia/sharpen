@@ -101,6 +101,7 @@ const VIEW_NAMES: Record<string, string> = {
   blocked: BLOCKED_PEOPLE,
   calendar: "Calendar",
   discipline: "Suspensions",
+  events: "Team events",
   "find-sub": "Find sub",
   hone: "Hone",
   players: "Players",
@@ -196,9 +197,13 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
-  /** They paint their own field up to the header. */
-  const field = view === "players" || view === "rules";
-  const detail = view === "find-sub" || view === "discipline";
+  // These run to the edges and carry the first words themselves.
+  const field =
+    view === "players" ||
+    view === "rules" ||
+    view === "discipline" ||
+    view === "events";
+  const detail = view === "find-sub";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting =

@@ -1,0 +1,449 @@
+@layer screens {
+  .rally-suspensions {
+    --rise: calc(100cqi * var(--tan, 0));
+    --seat: clamp(150px, 22dvh, 420px);
+    --top: calc(var(--head) + var(--safe-top));
+    container: box / inline-size;
+    min-inline-size: 0;
+  }
+  .rally-suspensions__band {
+    margin: 0;
+    padding: 0;
+  }
+  .rally-suspensions__band > .ui-band__field {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+  }
+  .rally-suspensions__lede {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: calc(var(--top) + var(--rise) * 0.32 + 6px);
+    inset-inline-start: var(--pad);
+    margin: 0;
+    font: var(--heading);
+    font-size: var(--t-lead);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-suspensions__seats {
+    position: relative;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    block-size: calc(var(--top) + var(--seat) + var(--rise));
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: clip;
+  }
+  .rally-suspensions__seats::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 calc(var(--rise) * 0.5 + 6px);
+    block-size: 22px;
+    background: var(--solid);
+    opacity: 0.45;
+    transform: skewY(var(--cut));
+  }
+  .rally-suspensions__seat {
+    position: relative;
+    block-size: calc(var(--top) + var(--seat) + var(--rise));
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+  }
+  .rally-suspensions__seat:is(button) {
+    cursor: pointer;
+  }
+  .rally-suspensions__seat:focus-visible {
+    outline: 3px solid currentcolor;
+    outline-offset: -6px;
+  }
+  .rally-suspensions__seat:not(:first-of-type)::before,
+  .rally-suspensions__seat:is(div) + .rally-suspensions__seat:is(div)::before,
+  .rally-suspensions__seat:is(button)
+    + .rally-suspensions__seat:is(div)::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: var(--top) auto calc(var(--rise) * var(--i) / var(--n)) -3px;
+    inline-size: 6px;
+    background: var(--dim);
+  }
+  .rally-suspensions__seat > span {
+    position: absolute;
+    inset-block-end: calc(var(--rise) * (var(--i) + 0.5) / var(--n));
+    inset-inline-start: 50%;
+    inline-size: min(104%, calc(var(--seat) * 0.96));
+    translate: -50% 0;
+    transition: translate 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .rally-suspensions__seat .ui-sweater {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    margin-block-end: -20%;
+    transition: opacity 200ms;
+  }
+  .rally-suspensions__seat[aria-pressed="false"] > span {
+    translate: -50% 10%;
+  }
+  .rally-suspensions__seat[aria-pressed="false"] .ui-sweater {
+    opacity: 0.42;
+  }
+  .rally-suspensions__seat[aria-pressed="false"]:hover .ui-sweater {
+    opacity: 0.8;
+  }
+  .rally-suspensions__seat > b {
+    position: absolute;
+    z-index: 3;
+    inset-block-end: calc(var(--rise) * var(--i) / var(--n));
+    inset-inline-start: 0;
+    padding: 7px 18px 9px var(--pad);
+    background: var(--paint);
+    color: var(--ink);
+    font-size: var(--t-lead);
+    font-stretch: 80%;
+    font-weight: 850;
+    line-height: 1;
+    clip-path: polygon(
+      0 0,
+      calc(100% - 8px * var(--lip, 1)) 0,
+      100% 100%,
+      0 100%
+    );
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .rally-suspensions__seat > b::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--solid);
+    opacity: 0.45;
+  }
+  .rally-suspensions__seat[aria-pressed="true"] > b::before {
+    content: none;
+  }
+  .rally-suspensions__seat ~ .rally-suspensions__seat > b {
+    inset-inline-start: 3px;
+    padding-inline-start: 14px;
+  }
+  .rally-suspensions__seat[aria-pressed="true"] > b {
+    background: var(--solid-ink);
+    color: var(--solid);
+  }
+  .rally-suspensions__seats[data-many] .rally-suspensions__seat > b {
+    display: none;
+  }
+  .rally-suspensions__seats[data-many]
+    .rally-suspensions__seat[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    inset: auto 3px calc(var(--rise) * var(--i) / var(--n) + 4px);
+    block-size: 8px;
+    background: var(--solid-ink);
+    transform: skewY(var(--cut));
+  }
+  .rally-suspensions__seats[data-ghost] .ui-sweater {
+    opacity: 0.35;
+  }
+  .rally-suspensions__boards {
+    position: relative;
+    margin-block-start: calc(var(--rise) * -1);
+    padding: calc(var(--rise) + 18px) var(--pad-r) calc(var(--rise) + 22px)
+      var(--pad);
+    background: var(--paint);
+    color: var(--paint-ink);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .rally-suspensions__boards::before,
+  .rally-suspensions__boards > .rally-suspensions__kick {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    transform: skewY(var(--cut));
+  }
+  .rally-suspensions__boards::before {
+    inset-block-start: var(--rise);
+    block-size: 9px;
+    background: var(--ice-red);
+    transform-origin: 0 0;
+  }
+  .rally-suspensions__boards > .rally-suspensions__kick {
+    inset-block-end: 0;
+    block-size: 12px;
+    background: var(--paint);
+    transform-origin: 0 100%;
+  }
+  .rally-suspensions__boards > * {
+    position: relative;
+    z-index: 1;
+  }
+  .rally-suspensions__boards .ui-poster {
+    margin-block-start: 10px;
+  }
+  .rally-suspensions__length,
+  .rally-suspensions__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 12px 0 0;
+    line-height: 1;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-suspensions__length {
+    font-size: 1.625rem;
+    font-stretch: 78%;
+    font-weight: 850;
+    letter-spacing: -0.01em;
+  }
+  .rally-suspensions__ticks {
+    display: inline-flex;
+    gap: 5px;
+    transform: skewX(calc(var(--slant) * 1.55));
+  }
+  .rally-suspensions__ticks > i {
+    inline-size: 26px;
+    block-size: 20px;
+    background: var(--off);
+  }
+  .rally-suspensions__ticks > i[data-on] {
+    background: var(--solid);
+  }
+  .rally-suspensions__line {
+    margin-block-start: 10px;
+    font-size: var(--t-lead);
+    font-stretch: 80%;
+    font-weight: 800;
+  }
+  .rally-suspensions__line > span {
+    white-space: nowrap;
+  }
+  .rally-suspensions__line > [data-paint] {
+    padding: 5px 9px;
+    background: var(--paint);
+    color: var(--paint-ink);
+    clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  }
+  .rally-suspensions__stand,
+  .rally-suspensions__main {
+    margin-block-start: 18px;
+  }
+  .rally-suspensions__stand > .rally-suspensions__main {
+    margin-block-start: 0;
+  }
+  .rally-suspensions__trouble {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    margin: 16px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: var(--solid);
+    color: var(--solid-ink);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-suspensions__trouble > span {
+    flex: 1;
+  }
+  .rally-suspensions__trouble > svg {
+    flex: none;
+    inline-size: 20px;
+  }
+  .rally-suspensions__trouble > button {
+    min-block-size: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .rally-suspensions__fault {
+    --ink: var(--solid-ink);
+    color: var(--solid-ink);
+    padding-block: 16px 8px;
+  }
+  .rally-suspensions__ghosts {
+    display: grid;
+    gap: 14px;
+    margin: 14px 0 8px;
+  }
+  .rally-suspensions__ghosts > i {
+    block-size: 26px;
+    inline-size: 55%;
+    background: var(--off);
+  }
+  .rally-suspensions__ghosts > i:first-of-type {
+    block-size: 64px;
+    inline-size: 90%;
+  }
+  .rally-suspensions__zero {
+    display: flex;
+    align-items: end;
+    block-size: calc(var(--top) + var(--seat) + var(--rise));
+    padding: 0 var(--pad) calc(var(--rise) + 34px);
+    color: var(--dim);
+    font-size: min(7.5rem, 27cqi);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .rally-suspensions__below {
+    padding: 18px var(--pad-r) calc(var(--nav, 0px) + 24px) var(--pad);
+  }
+  .rally-suspensions__games {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-suspensions__games > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding-block: 8px;
+  }
+  .rally-suspensions__against {
+    display: grid;
+    flex: 1 1 5.4rem;
+    min-inline-size: 0;
+  }
+  .rally-suspensions__games .ui-slab {
+    flex: 1 1 12rem;
+  }
+  .rally-suspensions__person {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40%;
+    align-items: end;
+    gap: 12px;
+  }
+  .rally-suspensions__person .ui-sweater {
+    inline-size: 100%;
+    block-size: auto;
+  }
+  @media (min-width: 48em) {
+    .rally-suspensions {
+      --seat: clamp(280px, 36dvh, 460px);
+    }
+    .rally-suspensions__seat > b,
+    .rally-suspensions__line {
+      font-size: 1.5rem;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .rally-suspensions {
+      --top: 24px;
+    }
+    .rally-suspensions__band > .ui-band__field {
+      min-block-size: 100dvh;
+    }
+    .rally-suspensions__seats,
+    .rally-suspensions__zero {
+      flex: 1 1 260px;
+      min-block-size: 260px;
+      block-size: auto;
+      padding-inline-end: calc(var(--lean, 0px) * 0.55);
+    }
+    .rally-suspensions__seat {
+      block-size: auto;
+      container: seat / size;
+    }
+    .rally-suspensions__seat::before {
+      inset-block-start: 0;
+    }
+    .rally-suspensions__seat > span {
+      inline-size: min(104cqi, 92cqb);
+    }
+    .rally-suspensions__boards {
+      padding-block-end: calc(var(--rise) + 34px);
+    }
+    .rally-suspensions__boards > .rally-suspensions__kick {
+      block-size: calc(var(--rise) + 14px);
+      transform: none;
+      clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    }
+    .rally-suspensions__length {
+      margin-block-start: 18px;
+      font-size: 2.25rem;
+    }
+    .rally-suspensions__ticks > i {
+      inline-size: 40px;
+      block-size: 26px;
+    }
+    .rally-suspensions__stand {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .rally-suspensions__stand > * {
+      flex: 1;
+    }
+    .rally-suspensions__below {
+      padding: 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rally-suspensions__words {
+      animation: rally-suspensions-words 260ms ease-out;
+    }
+    .rally-suspensions__words[data-free] {
+      animation: rally-suspensions-free 380ms ease-out;
+    }
+    .rally-suspensions__seat[data-freed] > span {
+      animation: rally-suspensions-over 620ms 120ms
+        cubic-bezier(0.4, 0.1, 0.5, 1) forwards;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rally-suspensions__seat > span,
+    .rally-suspensions__seat .ui-sweater {
+      transition: none;
+    }
+    .rally-suspensions__seat[data-freed] > span {
+      visibility: hidden;
+    }
+  }
+}
+@keyframes rally-suspensions-words {
+  from {
+    opacity: 0.2;
+    transform: translateY(26px);
+  }
+}
+@keyframes rally-suspensions-free {
+  0% {
+    transform: translateY(24px);
+  }
+  60% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes rally-suspensions-over {
+  45% {
+    translate: -20% -58%;
+    rotate: calc(var(--slant) * -1.1);
+  }
+  100% {
+    translate: 90% 130%;
+    rotate: calc(var(--slant) * -2.9);
+  }
+}

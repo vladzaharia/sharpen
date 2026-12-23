@@ -1560,6 +1560,9 @@ export const EVENT_START_LABEL = "Start";
 export const EVENT_END_LABEL = "End";
 export const EVENT_WHO = "The team sees the title and place.";
 export const TEAM_TEXT_REFUSED = "Remove threats or spam before sharing.";
+export const EVENT_TITLE_MISSING = "Enter a title.";
+export const EVENT_DATE_MISSING = "Enter a date.";
+export const EVENT_TIME_MISSING = "Enter a time.";
 export const EVENT_END_AFTER = "The end must be after the start.";
 export const EVENT_BAD_DATE = "That date doesn’t exist.";
 export const EVENT_CANCEL = "Cancel event";
@@ -1576,7 +1579,7 @@ export const eventTimeGap = (day: string) =>
 export const eventTimeFold = (day: string) =>
   `That time happens twice on ${day}. Choose another.`;
 export const eventChanged = (by: string | null) =>
-  `${by ?? "Someone"} changed this event. Your changes are still here.`;
+  `${by ?? "Someone"} changed this. Save to keep yours.`;
 export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
