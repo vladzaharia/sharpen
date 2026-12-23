@@ -1167,6 +1167,8 @@ export const guide = async (t, name) => {
           getComputedStyle(node.ownerSVGElement).overflow !== "visible"
         ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // The winner's half slides past the board, which cuts it off.
+        !node.matches(".ui-score-entry[data-won] .ui-score-entry__half") &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);

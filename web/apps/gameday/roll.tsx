@@ -224,7 +224,7 @@ export function RollMarks({
     }
   };
   const list = () => {
-    update({ attendance: missing.length ? "missing" : undefined });
+    update({ attendance: missing.length ? "missing" : undefined }, true);
     if (!matchMedia("(min-width: 68.75em)").matches) details.show();
   };
   const waiting = ops.length
@@ -260,9 +260,15 @@ export function RollMarks({
         {receipt?.action}
         <Unsent count={waiting} />
       </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus of the sweaters inside. */}
       <div
         className="rally-day__board rally-day__board--fill rally-roll__board"
         ref={mark.board}
+        // A focus does not scroll a sweater that is only partly in sight.
+        onFocus={({ target }) => {
+          if (target.matches(":focus-visible"))
+            target.scrollIntoView({ block: "nearest" });
+        }}
       >
         <Board
           size="big"
@@ -420,9 +426,10 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
           }))}
           value={[filter]}
           onChange={([value]) =>
-            update({
-              attendance: !value || value === "all" ? undefined : value,
-            })
+            update(
+              { attendance: !value || value === "all" ? undefined : value },
+              true,
+            )
           }
         />
       </div>

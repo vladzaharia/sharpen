@@ -262,9 +262,7 @@ export function Queue({ props }: { props: ScreenProps }) {
   }
   return (
     <>
-      {(conflicts.length > 0 ||
-        props.held ||
-        (!props.online && props.ops.length > 0)) && (
+      {(conflicts.length > 0 || props.held || !props.online) && (
         <div className="rally-roll__meanwhile" {...paintProps("black")}>
           <DockStatus
             home

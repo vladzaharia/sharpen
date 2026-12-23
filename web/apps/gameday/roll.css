@@ -1,7 +1,8 @@
 /* A sweater that takes the focus stops clear of the bars at the foot: the page's own scroll. */
 @layer held {
   html:has(.rally-roll__foot--marks) {
-    scroll-padding-block-end: 8.5rem;
+    /* Enlarged text never claims more of a short screen than the bars do. */
+    scroll-padding-block-end: min(8.5rem, 46vh);
   }
 }
 @layer screens {
@@ -34,6 +35,12 @@
     color: inherit;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  /* The answers follow their sentence: the header's buttons float over the far corner. */
+  @media (min-width: 68.75em) {
+    .rally-roll__meanwhile > span {
+      flex-grow: 0;
+    }
   }
   .rally-roll__left {
     position: relative;
@@ -261,5 +268,18 @@
     .rally-roll__board .ui-board__places {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+  }
+}
+
+@layer held {
+  /* The answers stay side by side on a phone, however large the text is. */
+  .rally-roll__foot--marks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rally-roll__marks .ui-slab > .ui-slab__option {
+    font-size: min(var(--t-body), 4.2vw);
+  }
+  .rally-roll__marks .ui-slab__words {
+    padding-inline: 2px;
   }
 }
