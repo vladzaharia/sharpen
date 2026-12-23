@@ -57,7 +57,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const gone = goneGoalie(game);
   const numbers = (ask.can ?? []).filter(({ number }) => number);
   const count = ask.can?.length ?? 0;
-  const known = numbers.length === count && count <= SHOWN;
+  const known = count > 0 && numbers.length === count && count <= SHOWN;
   const review = (
     <Link
       className={buttonClass({ variant: "primary", size: "big", wide: true })}
@@ -100,26 +100,34 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
               ? [{ icon: Clock3, text: SUB_ASK_GONE }]
               : ask.asking
                 ? [{ icon: RefreshCw, text: ask.asking }]
-                : count
-                  ? [
-                      known
-                        ? {
-                            sign: (
-                              <span className="rally-day__cans">
-                                {numbers.map(({ personId, number }) => (
-                                  <Plate
-                                    key={personId}
-                                    number={number}
-                                    size={30}
-                                  />
-                                ))}
-                              </span>
-                            ),
-                            text: "Can play",
-                          }
-                        : { sign: MASK, text: `${count} can play` },
-                    ]
-                  : []),
+                : [
+                    known
+                      ? {
+                          sign: (
+                            <span className="rally-day__cans">
+                              {numbers.map(({ personId, number }) => (
+                                <Plate
+                                  key={personId}
+                                  number={number}
+                                  size={30}
+                                />
+                              ))}
+                            </span>
+                          ),
+                          text: "Can play",
+                        }
+                      : {
+                          sign: MASK,
+                          // The count holds its place while the list loads, so the actions stay put.
+                          text: ask.can ? (
+                            `${count} can play`
+                          ) : (
+                            <span style={{ visibility: "hidden" }}>
+                              0 can play
+                            </span>
+                          ),
+                        },
+                  ]),
         ]}
       />
       <Foot className="rally-day__foot">
