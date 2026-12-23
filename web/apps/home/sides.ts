@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { MY_PROFILE } from "../../../src/copy";
-import { embedded } from "../../client";
+import { embedded, framed } from "../../client";
 import type { Search } from "../../router";
 import { type Sides, sidePart } from "../../shell/area";
 import { scopedSearch } from "../../workspace";
@@ -28,16 +28,17 @@ export const preloadAccount = {
   onFocus: () => void account().catch(() => undefined),
 };
 
-/** Inside Discord's window there is no account to open. */
-const own: Sides = embedded
-  ? {}
-  : {
-      account: {
-        title: "Account",
-        paint: "steel",
-        Side: sidePart(async () => (await account()).AccountSide),
-      },
-    };
+/** Inside Discord's window, or any frame, there is no account to open. */
+const own: Sides =
+  embedded || framed
+    ? {}
+    : {
+        account: {
+          title: "Account",
+          paint: "steel",
+          Side: sidePart(async () => (await account()).AccountSide),
+        },
+      };
 
 export const homeSides: Sides = {
   profile: {
