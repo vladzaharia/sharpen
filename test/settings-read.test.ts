@@ -297,11 +297,17 @@ describe("POST /api/settings", () => {
     await switchModule(admin, "stick-puck", false);
     await switchModule(admin, "stick-puck", true);
     await evictDurableObject(workshop());
+    const left = (await workshop().setupRead(admin)).steps.filter(
+      (step) => step.module === "stick-puck" && step.status === "todo",
+    ).length;
+    expect(left).toBeGreaterThan(0);
     expect(await workshop().settingsRead(admin)).toMatchObject({
       setupModules: ["stick-puck"],
+      setupLeft: { "stick-puck": left },
     });
     expect(await workshop().settingsRead(as([managerRole]))).toMatchObject({
       setupModules: [],
+      setupLeft: {},
     });
     await switchModule(admin, "stick-puck", false);
     expect(await workshop().settingsRead(admin)).toMatchObject({

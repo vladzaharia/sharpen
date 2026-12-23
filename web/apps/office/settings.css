@@ -47,6 +47,10 @@
   .office-settings__group > .button {
     margin-block-start: 12px;
   }
+  .office-settings__left {
+    margin: 12px 0 0;
+    font-size: 0.875rem;
+  }
   .office-settings__group > ul > li {
     border-block-end: 1px solid var(--rule);
   }

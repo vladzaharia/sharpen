@@ -119,6 +119,7 @@ import {
   interactionAction,
   isModuleId,
   MODULE_IDS,
+  type ModuleId,
   moduleOn,
   modulesOf,
   ROLE_SLOTS,
@@ -9430,6 +9431,12 @@ export class Workshop extends DurableObject<Env> {
       const storage = this.ctx.storage;
       const setup = readOnboarding(storage);
       const modules = modulesOf(storage);
+      // Only an unfinished module enabled after initial setup has a next step here.
+      const unfinished =
+        access.administrator && setup.finished_at
+          ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
+          : [];
+      const steps = unfinished.length ? this.setupState().steps : [];
       return {
         scope: "manager" as const,
         paused: this.suspended(),
@@ -9438,11 +9445,14 @@ export class Workshop extends DurableObject<Env> {
           ? channelOf(resolveChannel(this.slotCore(), "sharpening.panel")) ||
             null
           : null,
-        // Only an unfinished module enabled after initial setup has a next step here.
-        setupModules:
-          access.administrator && setup.finished_at
-            ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
-            : [],
+        setupModules: unfinished,
+        setupLeft: Object.fromEntries(
+          unfinished.map((id) => [
+            id,
+            steps.filter((step) => step.module === id && step.status === "todo")
+              .length,
+          ]),
+        ) as Partial<Record<ModuleId, number>>,
         ...(await this.managerFields(actor, guildId, settings)),
       };
     }
