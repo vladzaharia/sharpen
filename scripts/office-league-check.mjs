@@ -113,10 +113,15 @@ export async function checkLeagueControls({
     await changes.locator(".office-changes__what > button").click();
     const pane = task(rink.opponent);
     await button("Use rink schedule", pane).waitFor();
-    const times = (await pane.locator("dd").allTextContents()).map((value) => value.replaceAll("\u00a0", " "));
+    const times = (await pane.locator("dd").allTextContents()).map((value) =>
+      value.replaceAll("\u00a0", " "),
+    );
     assert.deepEqual(times, ["1:30 AM PDT", "1:30 AM PST"]);
     await button("Use rink schedule", pane).click();
-    await pane.getByRole("alert").getByText("That changed. Look again.").waitFor();
+    await pane
+      .getByRole("alert")
+      .getByText("That changed. Look again.")
+      .waitFor();
     assert.ok(await button("Keep ours", pane).isDisabled());
     await screenshot("league-stale");
     await button("Refresh change", pane).click();
@@ -167,9 +172,7 @@ export async function checkLeagueControls({
     await page.goto(url);
     await button("Add from a file").click();
     const form = task("Add from a file");
-    assert.ok(
-      await form.getByRole("radio", { name: "Schedule" }).isDisabled(),
-    );
+    assert.ok(await form.getByRole("radio", { name: "Schedule" }).isDisabled());
     assert.ok(await form.getByRole("radio", { name: "Roster" }).isChecked());
     const file = form.locator('input[type="file"]');
     const submit = form.getByRole("button", { name: "Upload" });

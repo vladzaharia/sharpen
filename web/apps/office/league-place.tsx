@@ -104,7 +104,11 @@ export function LeaguePlace({
       sign={PLACES[at].sign}
       fact={
         sources.length === 1 && (
-          <span className="office-league__name" title={sources[0]?.name}>
+          <span
+            className="office-league__name"
+            title={sources[0]?.name}
+            data-gives-way
+          >
             {sources[0]?.name}
           </span>
         )

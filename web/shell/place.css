@@ -12,6 +12,18 @@
   .shell-place__details {
     display: contents;
   }
+  /* A fact that gives way to the head: it stays beside the title on the
+     header's line and is cut where that line ends. */
+  .shell-place .ui-band__fact:has(> [data-gives-way]) {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .shell-place [data-gives-way] {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   /* One long word stays whole on a narrow screen with large text. */
   @media (max-width: 47.99em) {
     .shell-place .ui-band__name {

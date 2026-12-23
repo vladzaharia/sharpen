@@ -94,9 +94,7 @@ export async function checkGameDates({
     await teamChip(team).click();
     await page.waitForURL((url) => url.searchParams.get("team") === team.id);
     assert.equal(await rows.count(), 2);
-    await page
-      .getByRole("searchbox", { name: "Find a game" })
-      .fill("orcas");
+    await page.getByRole("searchbox", { name: "Find a game" }).fill("orcas");
     await page.waitForURL(/q=orcas/);
     assert.equal(await rows.count(), 1);
     await screenshot("games-filtered");
@@ -480,9 +478,12 @@ export async function checkGameRights({
     await open().getByRole("link", { name: "Seasons", exact: true }).click();
     await page.waitForURL(
       (url) =>
-        url.pathname === "/league" && url.searchParams.get("part") === "seasons",
+        url.pathname === "/league" &&
+        url.searchParams.get("part") === "seasons",
     );
-    await page.getByRole("radio", { name: /^Seasons/, checked: true }).waitFor();
+    await page
+      .getByRole("radio", { name: /^Seasons/, checked: true })
+      .waitFor();
 
     response = { json: base("g-last") };
     await page.goto(game("g-last"));
