@@ -5235,9 +5235,7 @@ try {
         );
       };
     });
-    await page
-      .getByRole("button", { name: "New batch", exact: true })
-      .click();
+    await page.getByRole("button", { name: "New batch", exact: true }).click();
     const create = page.getByRole("dialog", {
       name: "New batch",
       exact: true,
@@ -5327,14 +5325,14 @@ try {
     await status("All");
     await labelSearch.clear();
     await codeLink(labels[1].code).click();
-    const editor = page
-      .getByRole("dialog")
-      .filter({ hasText: labels[1].code });
+    const editor = page.getByRole("dialog").filter({ hasText: labels[1].code });
     await editor
       .getByRole("searchbox", { name: "Player", exact: true })
       .fill("87");
     await editor.getByRole("button", { name: /Alex Skater/ }).click();
-    await editor.getByRole("textbox", { name: "Label name", exact: true }).fill("Right skate");
+    await editor
+      .getByRole("textbox", { name: "Label name", exact: true })
+      .fill("Right skate");
     const printOneButton = editor.getByRole("button", {
       name: "Print label",
       exact: true,
