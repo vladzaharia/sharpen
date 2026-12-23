@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Evidence } from "../../../../src/team/coaching/evidence";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
@@ -17,6 +17,7 @@ import type {
   ControlWindow,
   Finding,
 } from "../../../../src/team/coaching/topics";
+import { type EventsDesk, EventsPanel } from "./events";
 import {
   activeControl,
   atEvent,
@@ -29,9 +30,13 @@ import {
   within,
 } from "./game-log";
 import { moments } from "./moments";
-import { Chapters } from "./plays";
 import { routeData } from "./route-data";
 import { events, ranges, validIndex } from "./timeline";
+
+vi.mock("../../../offline/signal", () => ({
+  useSignal: () => ({ on: true }),
+}));
+vi.mock("../../../shell/styles", () => ({ Styles: () => null }));
 
 const movie = {
   id: "reel",
@@ -567,14 +572,18 @@ describe("Game timeline", () => {
   it("renders the shift timeline using event clocks without repeating shift rows", () => {
     const { log, groups } = timeline();
     const html = renderToStaticMarkup(
-      <Chapters
-        groups={groups}
-        log={log}
-        scope={shiftWindow(log.shifts[0], movie.seconds)}
-        shift={0}
-        select={() => {}}
-        choose={() => {}}
-        watch={() => {}}
+      <EventsPanel
+        desk={
+          {
+            id: "reel",
+            groups,
+            log,
+            scope: shiftWindow(log.shifts[0], movie.seconds),
+            shift: 0,
+            eventFilter: "all",
+            state: { seconds: 0, playing: false },
+          } as unknown as EventsDesk
+        }
       />,
     );
     expect(html).toContain("Watch shift · 0:10–0:15");

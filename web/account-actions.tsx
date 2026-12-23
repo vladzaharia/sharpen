@@ -5,40 +5,20 @@ import { REPORT_LABEL } from "../src/copy";
 import { DELETE_ACCOUNT, REPORT_ABUSE } from "../src/core/app-head";
 import { appHref } from "./client";
 
-export function AccountActions({
-  children,
-  rows = false,
-}: {
-  children: ReactNode;
-  rows?: boolean;
-}) {
-  const report = appHref(REPORT_ABUSE);
-  const remove = appHref(DELETE_ACCOUNT);
-  if (rows)
-    return (
-      <>
-        <ListRow
-          name={REPORT_LABEL}
-          lead={<Flag size={21} aria-hidden />}
-          open={<a href={report} />}
-        />
-        {children}
-        <ListRow
-          name="Delete account"
-          lead={<UserRoundX size={21} aria-hidden />}
-          open={<a href={remove} />}
-        />
-      </>
-    );
+export function AccountActions({ children }: { children: ReactNode }) {
   return (
     <>
-      <a className="button button--secondary" href={report}>
-        {REPORT_LABEL}
-      </a>
+      <ListRow
+        name={REPORT_LABEL}
+        lead={<Flag size={21} aria-hidden />}
+        open={<a href={appHref(REPORT_ABUSE)} />}
+      />
       {children}
-      <a className="button button--quiet" href={remove}>
-        Delete account
-      </a>
+      <ListRow
+        name="Delete account"
+        lead={<UserRoundX size={21} aria-hidden />}
+        open={<a href={appHref(DELETE_ACCOUNT)} />}
+      />
     </>
   );
 }

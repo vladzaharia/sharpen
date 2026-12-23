@@ -78,6 +78,11 @@ const put = (target, path, value) => {
 };
 const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
 
+/** A task is a sheet, and from 1100 px the pane beside the page. */
+const task = (page, name) =>
+  page
+    .getByRole("dialog", { name, exact: true })
+    .or(page.getByRole("region", { name, exact: true }));
 const failures = [];
 const browser = await (process.env.SHARPEN_BROWSER === "webkit"
   ? webkit
@@ -529,6 +534,13 @@ try {
         if (!dialog && label === "admin")
           await page.screenshot({ path: `${path}-viewport.png` });
       };
+      // A closing sheet still steps back in the history, which would call off the reload.
+      const reload = async () => {
+        await page.waitForFunction(
+          () => !history.state?.layers && !history.state?.workDialog,
+        );
+        await page.reload();
+      };
       const written = async (trigger) => {
         const response = page.waitForResponse(
           (item) =>
@@ -600,6 +612,7 @@ try {
       try {
         await body({
           page,
+          reload,
           save,
           panel,
           open,
@@ -686,37 +699,48 @@ try {
       async ({ page, open, pick, shot, layout }) => {
         await open("/teams?part=rulebooks");
         const change = page.getByRole("button", {
-          name: "Change rulebook for Blue Liners",
+          name: "Change the books of Blue Liners",
         });
+        const book = (name) => page.getByRole("switch", { name, exact: true });
         await change.waitFor();
         assert.ok(await change.isDisabled());
-        await page
-          .getByRole("button", { name: "Enable Kraken Hockey League" })
-          .click();
+        await book("Kraken Hockey League").click();
         await change.click();
-        const dialog = page.getByRole("dialog", { name: "Blue Liners" });
+        const dialog = task(page, "Blue Liners");
         await dialog
           .getByRole("checkbox", { name: "Kraken Hockey League" })
           .check();
         await shot("choice");
-        await dialog.getByRole("button", { name: "Save" }).click();
-        const teamLink = page.getByRole("link", {
-          name: "Blue Liners",
-          exact: true,
-        });
-        await teamLink.waitFor();
-        await assertTapTargets(teamLink);
-        assert.ok(
+        // Beside the table, another team's Change does not drop the choice.
+        if (page.viewportSize().width >= 1100) {
           await page
-            .getByRole("button", { name: "Disable Kraken Hockey League" })
-            .isDisabled(),
-        );
+            .getByRole("button", { name: "Change the books of the server" })
+            .click();
+          const discard = page.getByRole("dialog", {
+            name: "Discard changes?",
+          });
+          await discard.getByRole("button", { name: "Cancel" }).click();
+          await discard.waitFor({ state: "hidden" });
+          assert.ok(
+            await dialog
+              .getByRole("checkbox", { name: "Kraken Hockey League" })
+              .isChecked(),
+          );
+        }
+        await dialog.getByRole("button", { name: "Save" }).click();
+        const kraken = page
+          .getByRole("row")
+          .filter({ has: book("Kraken Hockey League") });
+        await kraken.getByText("Used by Blue Liners").waitFor();
+        await assertTapTargets(change);
+        assert.ok(await book("Kraken Hockey League").isChecked());
+        assert.ok(await book("Kraken Hockey League").isDisabled());
         await change.scrollIntoViewIfNeeded();
         await shot("selected");
         await layout("selected");
-        await page.getByRole("button", { name: "Enable USA Hockey" }).click();
+        await book("USA Hockey").click();
         await page
-          .getByRole("button", { name: "Disable USA Hockey" })
+          .getByRole("switch", { name: "USA Hockey", checked: true })
           .waitFor();
         for (const [type, field, option] of [
           ["league", "League", "Kraken Hockey League"],
@@ -726,22 +750,34 @@ try {
             `/teams?part=${type === "rulebook" ? "rulebooks" : "league"}`,
           );
           await page
-            .getByRole("button", { name: `Change default ${type}` })
+            .getByRole("button", {
+              name:
+                type === "rulebook"
+                  ? "Change the books of the server"
+                  : "Change default league",
+            })
             .click();
-          const modal = page.getByRole("dialog");
+          const modal =
+            type === "rulebook"
+              ? task(page, "Server default")
+              : page.getByRole("dialog");
           if (type === "rulebook") {
             await modal.getByRole("checkbox", { name: option }).check();
             await modal
               .getByRole("checkbox", { name: "Kraken Hockey League" })
               .check();
-            await modal.getByText("Governing").waitFor();
+            await modal.getByText("Governs").waitFor();
             await shot("combined");
           } else await pick(modal, field, option);
           await modal.getByRole("button", { name: "Save" }).click();
           await modal.waitFor({ state: "hidden" });
         }
         await page
-          .getByRole("button", { name: "Disable USA Hockey", disabled: true })
+          .getByRole("switch", {
+            name: "USA Hockey",
+            checked: true,
+            disabled: true,
+          })
           .waitFor();
         await shot("defaults");
         await layout("defaults");
@@ -752,6 +788,7 @@ try {
     await scenario("admin", {}, async (t) => {
       const {
         page,
+        reload,
         save,
         panel,
         open,
@@ -943,7 +980,7 @@ try {
         stop.getByRole("button", { name: "Stop syncing" }).click(),
       );
       await dialog.waitFor({ state: "hidden" });
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       assert.equal(
         await teams.getByRole("combobox", { name: "League" }).count(),
@@ -965,7 +1002,7 @@ try {
       await dialog.waitFor({ state: "hidden" });
       league.linkSource = { id: "ical", name: calendarName };
       league.links = [];
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1020,7 +1057,7 @@ try {
       await dialog.getByLabel("Time zone").waitFor();
       await dialog.getByRole("button", { name: "Close" }).click();
       await dialog.waitFor({ state: "hidden" });
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1046,7 +1083,7 @@ try {
       // A manager who is not an administrator sees the team's choice and no link or trace of the field.
       league.linkSource = { id: "ical", name: calendarName };
       league.links = null;
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1061,7 +1098,7 @@ try {
       await dialog.waitFor({ state: "hidden" });
       league.teams.find((item) => item.id === "t2").source = "none";
       league.linkSource = null;
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1213,8 +1250,8 @@ try {
           button.scrollIntoView({ block: "nearest", behavior: "instant" }),
         );
         const last = await save.boundingBox();
-        const header = await page.locator(".app-header").boundingBox();
-        const bar = await page.locator(".app-nav").boundingBox();
+        const header = await page.getByRole("banner").boundingBox();
+        const bar = await page.locator(".shell-bar").boundingBox();
         assert.ok(
           last.y >= header.y + header.height && last.y + last.height <= bar.y,
           "Save clears the header and the bottom bar",
@@ -1232,7 +1269,18 @@ try {
 
     // Ice times: both channels and groups are chosen, saved and kept; a channel can be cleared.
     await scenario("ice", {}, async (t) => {
-      const { page, save, panel, open, pick, written, shot, layout, own } = t;
+      const {
+        page,
+        reload,
+        save,
+        panel,
+        open,
+        pick,
+        written,
+        shot,
+        layout,
+        own,
+      } = t;
       await open("/ice-times?part=posts");
       const ice = panel();
       await ice.waitFor();
@@ -1251,7 +1299,7 @@ try {
         "drop-in:named:mh's chill",
       ]);
       await page.getByText("Weekly posts saved.").waitFor();
-      await page.reload();
+      await reload();
       await ice.waitFor();
       assert.equal(
         await ice
@@ -1298,7 +1346,8 @@ try {
 
     // Rinks: all are followed and one is unticked, saved and kept; a grouped area ticks a region with its rinks beneath.
     await scenario("rinks", {}, async (t) => {
-      const { page, save, panel, open, pick, written, shot, layout } = t;
+      const { page, reload, save, panel, open, pick, written, shot, layout } =
+        t;
       await open("/ice-times");
       const ice = panel();
       await ice.waitFor();
@@ -1313,7 +1362,7 @@ try {
         SEATTLE_RINKS.slice(1).map(([value]) => value),
       );
       await page.getByText("Area and rinks saved.").waitFor();
-      await page.reload();
+      await reload();
       await ice.waitFor();
       assert.equal(await kraken.isChecked(), false);
       assert.equal(
@@ -1337,7 +1386,7 @@ try {
       assert.equal("follow" in saved.values, false);
     });
     await scenario("rinks-grouped", { grouped: true }, async (t) => {
-      const { page, save, panel, open, written, shot, layout } = t;
+      const { page, reload, save, panel, open, written, shot, layout } = t;
       await open("/ice-times");
       const ice = panel();
       await ice.waitFor();
@@ -1358,7 +1407,7 @@ try {
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values.follow, ["region:north", "region:east"]);
       await page.getByText("Area and rinks saved.").waitFor();
-      await page.reload();
+      await reload();
       await ice.waitFor();
       assert.equal(await region.isChecked(), true);
       assert.equal(
@@ -1648,7 +1697,10 @@ try {
         const url = new URL(await setup.getAttribute("href"), origin);
         assert.equal(url.pathname, "/setup");
         assert.equal(url.searchParams.get("guild"), guild);
-        await page.getByRole("link", { name: "League and rinks" }).waitFor();
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "League and rinks" })
+          .waitFor();
         assert.deepEqual(
           writes.map((item) => item.on),
           [true, true],
@@ -1722,7 +1774,10 @@ try {
 
     await scenario("routing", {}, async ({ page, open, shot, writes }) => {
       await open("");
-      await page.getByRole("link", { name: "Channels", exact: true }).click();
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: "Channels", exact: true })
+        .click();
       // The settings index also has Weekly posts. Wait until we have
       // entered Channels before checking its own links and active rail.
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
@@ -1792,7 +1847,7 @@ try {
         await open("/teams?part=rulebooks");
         assert.equal(
           await page
-            .getByRole("button", { name: "Enable USA Hockey" })
+            .getByRole("switch", { name: "USA Hockey", exact: true })
             .isDisabled(),
           true,
         );
@@ -1853,16 +1908,13 @@ try {
         league.rulebooks.teams[1].suspensions = 1;
         await open("/teams?part=rulebooks");
         await page
-          .getByRole("button", { name: "Change rulebook for Blue Liners" })
+          .getByRole("button", { name: "Change the books of Blue Liners" })
           .click();
-        const edit = page.getByRole("dialog", {
-          name: "Blue Liners",
-          exact: true,
-        });
+        const edit = task(page, "Blue Liners");
         await edit.getByRole("checkbox", { name: "USA Hockey" }).check();
         await edit.getByRole("button", { name: "Save" }).click();
         const confirm = page.getByRole("dialog", {
-          name: "Change rulebook for Blue Liners?",
+          name: "Change the books of Blue Liners?",
         });
         await confirm.waitFor();
         await shot("suspensions");

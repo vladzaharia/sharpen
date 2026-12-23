@@ -22,6 +22,7 @@ import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { clubCrest } from "../../brand";
 import { playerPaths } from "../../routes";
+import { SideLink } from "../../shell/area";
 import { Next } from "../../shell/next";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
@@ -30,8 +31,9 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import type { PlayerHome, PlayerMe } from "./api";
 import { ClaimRows } from "./claim";
 import joinCss from "./join.css?url";
-import { FindIce, IceNear } from "./next/clear";
+import { FindIce } from "./next/clear";
 import { useHome } from "./next/context";
+import { IceNear } from "./next/ice-near";
 import { LastGame } from "./next/night";
 import { ACTION, inAction } from "./next/parts";
 import { useNeedsSignal } from "./next/signal";
@@ -145,7 +147,6 @@ function Teamless({
   const { isBusy, write } = useProfileWrite();
   const noSignal = useNeedsSignal("Your request needs a signal");
   const listed = me ? profileTeams(me) : teams;
-  const search = clubSearch(scope.guild);
   const ice = moduleOn(scope, "stick-puck");
   return (
     <>
@@ -198,9 +199,9 @@ function Teamless({
         <FindIce main sign={<Compass aria-hidden />} />
         <Actions>
           <CalendarLink />
-          <Link className={ACTION} to={playerPaths.profile} search={search}>
+          <SideLink className={ACTION} side="profile">
             {inAction(<UserRound aria-hidden />, "My profile")}
-          </Link>
+          </SideLink>
           <RinkGuide team={ice} />
           <DetailsPlace />
         </Actions>
@@ -229,10 +230,8 @@ function RinkGuide({ team }: { team: boolean }) {
   return (
     <Link
       className={ACTION}
-      to={playerPaths.schedule}
-      search={(current) =>
-        scopedSearch(current, scope.guild, { venue: "seattle" })
-      }
+      to={playerPaths.rinks}
+      search={(current) => scopedSearch(current, scope.guild, {})}
     >
       {inAction(<MapIcon aria-hidden />, "Rink guide")}
     </Link>

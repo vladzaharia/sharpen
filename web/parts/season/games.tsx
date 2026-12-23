@@ -31,10 +31,13 @@ export function SeasonGames({
   colors,
   className,
   ghosts = <PlayerLoading hero={false} />,
+  alone,
+  empty,
   children,
 }: {
   segment: "results" | "leaders" | "upcoming";
-  field: Paint;
+  /** None until the results say whose color it is. */
+  field?: Paint;
   tabs: ReactNode;
   /** Under the tabs: the season. */
   line?: ReactNode;
@@ -49,6 +52,10 @@ export function SeasonGames({
   className?: string;
   /** What stands where the results will. */
   ghosts?: ReactNode;
+  /** Nothing stands beside: the tabs take the width. */
+  alone?: boolean;
+  /** The way on when no game was played. */
+  empty?: ReactNode;
   children?: ReactNode;
 }) {
   const results = segment === "results";
@@ -67,7 +74,8 @@ export function SeasonGames({
           className="calendar-results__hero"
           data-record={results || undefined}
           data-leaders={leaders || undefined}
-          {...paintProps(field)}
+          data-alone={alone || undefined}
+          {...(field && paintProps(field))}
         >
           <div className="calendar-results__hero-slab">{tabs}</div>
           {line && <div className="calendar-results__hero-line">{line}</div>}
@@ -80,22 +88,25 @@ export function SeasonGames({
               data-waiting={waiting || undefined}
             >
               <SeasonRecord games={shown.games} team={team ?? "All teams"} />
+              {!shown.games.length && empty}
             </div>
           )}
         </div>
         {results &&
-          (shown ? (
-            <div
-              className="calendar-results__list calendar-results__kept"
-              data-waiting={waiting || undefined}
-              aria-busy={waiting || undefined}
-              inert={waiting || undefined}
-            >
-              <ResultList games={shown.games} teams={!team} />
-            </div>
-          ) : (
-            waiting && <div className="calendar-results__list">{ghosts}</div>
-          ))}
+          (shown
+            ? shown.games.length > 0 && (
+                <div
+                  className="calendar-results__list calendar-results__kept"
+                  data-waiting={waiting || undefined}
+                  aria-busy={waiting || undefined}
+                  inert={waiting || undefined}
+                >
+                  <ResultList games={shown.games} teams={!team} />
+                </div>
+              )
+            : waiting && (
+                <div className="calendar-results__list">{ghosts}</div>
+              ))}
         {leaders && (
           <Leaders
             data={waiting || read.error ? undefined : read.data}
@@ -114,17 +125,20 @@ export function NextPane({
   read,
   action,
   hold = false,
+  waiting,
   children,
 }: {
   read: SeasonRead;
   action: ReactNode;
   /** Its place stands empty until the games are read. */
   hold?: boolean;
+  /** The page it stands beside is still being read. */
+  waiting?: boolean;
   children?: ReactNode;
 }) {
   if (!read.data && !read.error && !hold) return null;
   return (
-    <Touches of="results" title="Next" paint="black">
+    <Touches of="results" title="Next" paint="black" waiting={waiting}>
       {read.data ? (
         <ComingGames
           games={read.data.games}

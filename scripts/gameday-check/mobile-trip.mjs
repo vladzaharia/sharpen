@@ -39,6 +39,8 @@ async function accountDuringLoad(page, url) {
       .waitFor();
     await button(page, "Add email").waitFor();
     assert.equal(await button(page, "Credit rates").count(), 0);
+    // The rows are drawn once the credits are known.
+    credits.resolve();
     await button(settings, "Settings").click();
     await settings.getByRole("link", { name: "Credits", exact: true }).click();
     await page.getByRole("heading", { name: "Credits", exact: true }).waitFor();

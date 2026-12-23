@@ -18,6 +18,7 @@ import { type GamesParams, gamesQuery, meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch, keptResults } from "./game-search";
 import { Upcoming } from "./games-upcoming";
+import { firstRead } from "./next/opening";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./preferred-team";
 import { useOpenView, VIEWS } from "./season-frame";
@@ -54,16 +55,20 @@ export function GamesPage() {
   // A segment, team or season has its own list: nothing carries over while it loads.
   const games = useQuery(gamesQuery(guild, params));
   const data = games.data;
-  // The team list outlives a load, so the control bar keeps its shape.
-  const known = useRef(data);
-  if (data || known.current?.guildId !== guild) known.current = data;
-  const teams = (data ?? known.current)?.teams ?? [];
   // Beside the results stand the games to come, so both are read.
   const results = segment === "results";
   const coming = useQuery({
     ...gamesQuery(guild, { segment: "upcoming", ...(team && { team }) }),
     enabled: results,
   });
+  // The games to come decide how wide the results stand: both are drawn together.
+  const ahead = results && firstRead(coming);
+  // The team list outlives a load, so the control bar keeps its shape.
+  const known = useRef<typeof data>(undefined);
+  if (known.current && known.current.guildId !== guild)
+    known.current = undefined;
+  if (data && !ahead) known.current = data;
+  const teams = (data ?? known.current)?.teams ?? [];
   const leaders = segment === "leaders";
   const me = useQuery({ ...meQuery(guild), enabled: leaders });
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
@@ -75,8 +80,9 @@ export function GamesPage() {
     team &&
     ((games.error instanceof ApiError && games.error.status === 400) ||
       (data && !teams.some((entry) => entry.id === team)));
+  // The season list is taken from this read only once the results are drawn.
   const missingSeason =
-    data && season && !seasons.some((entry) => entry.id === season);
+    data && !ahead && season && !seasons.some((entry) => entry.id === season);
   useEffect(() => {
     if ((!missingTeam && !missingSeason) || !isCurrent()) return;
     void navigate({
@@ -98,7 +104,11 @@ export function GamesPage() {
       ? (teams.find((entry) => entry.id === data?.leaders?.teamId) ?? teams[0])
       : undefined);
   const shown = results
-    ? keptResults(data, known.current, games.isPending)
+    ? keptResults(
+        ahead ? undefined : data,
+        known.current,
+        ahead || games.isPending,
+      )
     : null;
   const club =
     picked === ALL
@@ -112,8 +122,15 @@ export function GamesPage() {
       : undefined;
   const skip = (segment === "upcoming" ? data : coming.data)?.skip ?? [];
   const away = skip.filter((game) => game.away).length;
-  const field = results ? teamField(color) : leaders ? "snow" : "black";
-  useTop(field);
+  // The results take their team's color: before they are in, the page has none.
+  const field = results
+    ? shown || games.isError
+      ? teamField(color)
+      : undefined
+    : leaders
+      ? "snow"
+      : "black";
+  useTop(field ?? null);
   if (
     data &&
     !games.isError &&
@@ -126,7 +143,13 @@ export function GamesPage() {
         <NoGames teams={teams} />
       </PlayerPage>
     );
-  const waiting = games.isPending || missingTeam || missingSeason;
+  const waiting = games.isPending || ahead || missingTeam || missingSeason;
+  // With no game played and none ahead the page has said it: no second panel repeats it.
+  const beside =
+    results &&
+    (coming.isError ||
+      (!!coming.data &&
+        (coming.data.games.length > 0 || !!shown?.games.length)));
   return (
     <PlayerPage
       title={
@@ -154,6 +177,7 @@ export function GamesPage() {
       <SeasonGames
         segment={segment}
         field={field}
+        alone={!leaders && !beside}
         tabs={
           <Slab
             views
@@ -194,6 +218,15 @@ export function GamesPage() {
           me.data?.teams.find(({ id }) => id === data?.leaders?.teamId)
             ?.jerseyColors?.home
         }
+        empty={
+          <Link
+            className={`calendar-results__action ${buttonClass({ variant: "primary" })}`}
+            to={playerPaths.schedule}
+            search={clubSearch(guild)}
+          >
+            Calendar
+          </Link>
+        }
       >
         {segment === "upcoming" && (
           <div className="calendar-results__list player-games">
@@ -210,8 +243,9 @@ export function GamesPage() {
         )}
         <DetailsPlace />
       </SeasonGames>
-      {results && (
+      {beside && (
         <NextPane
+          waiting={!!waiting}
           read={{
             data: coming.data,
             error: coming.error,

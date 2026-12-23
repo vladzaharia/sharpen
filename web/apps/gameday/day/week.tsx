@@ -68,15 +68,14 @@ export function CalendarAction() {
 
 /** The next game: how many are in, and a word to those who have not said. */
 export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
-  const { home, guild, online, plus, now } = useDay();
+  const { home, online, plus, now } = useDay();
   const { game } = job;
   const { standing } = game;
   const { nudge, busy } = useNudge(game.id);
   const open = useGameLink(game);
   useReplyTour(game, online, now);
   const silent = standing.nudge.count;
-  const place =
-    rallyPlaceLink(guild, home.team.id, game, "hero", game.rink) ?? game.rink;
+  const place = rallyPlaceLink(game.rink) ?? game.rink;
   return (
     <>
       <div className="rally-day__first">

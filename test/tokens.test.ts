@@ -83,6 +83,17 @@ describe("the volume of a page", () => {
     expect(volumeOf("dashboard", "/teams")).toBe("calm");
   });
 
+  it("is loud for the credits, which stand at an address of settings", () => {
+    for (const path of [playerPaths.settings, "/apps/gameday/team/settings"])
+      expect(volumeOf("player", `${path}?team=t1&tab=extra-usage`)).toBe(
+        "loud",
+      );
+    expect(
+      volumeOf("gameday", "/apps/gameday/team/settings?tab=extra-usage-old"),
+    ).toBe("calm");
+    expect(volumeOf("dashboard", "/settings?tab=extra-usage")).toBe("calm");
+  });
+
   it("is calm for setup, platform and settings in every app", () => {
     for (const app of Object.keys(APP_NAMES) as AppId[])
       for (const path of ["/settings/hone", "/setup", "/platform/clubs"])
@@ -93,4 +104,9 @@ describe("the volume of a page", () => {
 
 it("keeps the light a palette gives an edge", () => {
   expect(palette("#15366b")["--primary-edge"]).toBe("#5496ff");
+});
+
+it("remakes what is made of the page's tones where the page stays black", () => {
+  const night = styles.match(/\n {2}\[data-night\] \{[^}]*\}/)?.[0];
+  expect(night).toContain("--block: var(--ground);");
 });

@@ -7,6 +7,7 @@ import {
   Poster,
   RowList,
 } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Sweater } from "../../../packages/ui/src/sweater";
@@ -98,7 +99,7 @@ export function Leaders({
 }) {
   const [all, setAll] = useState(false);
   const [by, setBy] = useState<LeaderStat>("goals");
-  const { Person } = useSeasonLinks();
+  const { Person, Calendar } = useSeasonLinks();
   const { pane } = useFrame();
   const leaders = data?.leaders;
   const skaters = leaders?.points ?? [];
@@ -120,6 +121,9 @@ export function Leaders({
         <div className="stride-leaders__top" {...paintProps("snow")}>
           <div className="stride-leaders__none">
             <Poster as="h2" lines={LEADERS_EMPTY.split(/ (?=\S+$)/)} />
+            <Calendar className={buttonClass({ variant: "primary" })}>
+              Calendar
+            </Calendar>
           </div>
         </div>
         {pane && <Beside />}
@@ -128,7 +132,7 @@ export function Leaders({
   return (
     <>
       <Styles href={styles} />
-      {(!data || top) && (
+      {top && (
         <div className="stride-leaders__top" {...paintProps("snow")}>
           <Slab
             className="stride-leaders__by"
@@ -140,10 +144,9 @@ export function Leaders({
           />
           <div
             className="stride-leaders__art"
-            data-loading={!data || undefined}
             data-tie={tie && Math.min(tied.length, 3)}
           >
-            {top && stat && (
+            {stat && (
               <>
                 <p key={by} className="stride-leaders__figure">
                   {tie ? (

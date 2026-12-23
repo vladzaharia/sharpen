@@ -6,7 +6,7 @@ import {
   RULEBOOK,
   TRAINING_TITLES,
 } from "../../../src/copy";
-import { EXTRA_USAGE } from "../../../src/credits/catalog";
+import { CREDITS_NAME } from "../../../src/credits/catalog";
 import type { PlayerGameRow, PlayerHome } from "../../../src/player/views";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
@@ -175,12 +175,14 @@ export function stridePlaces(
     );
   }
 
-  const settings = (tab?: string) => link(playerPaths.settings, { tab });
+  // Settings open beside the page the person is on.
+  const settings = (part?: string) =>
+    part ? `?side=settings/${part}` : "?side=settings";
   add(
     "team",
     now.number ? `plate:${now.number}` : "icon:user-round",
     MY_PROFILE,
-    link(playerPaths.profile),
+    "?side=profile",
     "number positions phone record jersey sweater",
     now.position,
   );
@@ -198,7 +200,7 @@ export function stridePlaces(
       "team",
       "icon:ban",
       BLOCKED_PEOPLE,
-      link(playerPaths.blocked),
+      "?side=blocked",
       "report block unblock",
       now.blocked ? String(now.blocked) : undefined,
     );
@@ -229,7 +231,7 @@ export function stridePlaces(
       "ice",
       "icon:map",
       "Rink guides",
-      link(playerPaths.schedule, { venue: "seattle" }),
+      link(playerPaths.rinks),
       "rinks parking locker rooms directions",
     );
 
@@ -272,6 +274,17 @@ export function stridePlaces(
       "workout gym strength",
     );
   }
+  // With Hone+ the credits stand with it; else they are one of the settings.
+  const creditsInHone =
+    level === "plus" && !!trainingTeam && now.team && now.rostered;
+  if (creditsInHone)
+    add(
+      "training",
+      "icon:coins",
+      "Credits",
+      `?side=credits/${trainingTeam}`,
+      "credits rates activity",
+    );
 
   // Without teams the profile page holds what is left of the settings.
   if (!now.team) return entries;
@@ -287,7 +300,7 @@ export function stridePlaces(
       "settings",
       "icon:user-round",
       "Player",
-      settings("player"),
+      settings("positions"),
       "positions phone number coaching",
     );
   if (now.messages) {
@@ -295,7 +308,7 @@ export function stridePlaces(
       "settings",
       "icon:bell",
       "Discord reminders",
-      settings("discord-reminders"),
+      settings("reminders"),
       "messages alerts notifications",
     );
     add(
@@ -306,19 +319,19 @@ export function stridePlaces(
       "substitute positions available",
     );
   }
-  if (now.rostered)
+  if (now.rostered && !creditsInHone)
     add(
       "settings",
       "icon:coins",
-      EXTRA_USAGE,
-      settings("extra-usage"),
+      CREDITS_NAME,
+      "?side=credits",
       "credits rates activity",
     );
   add(
     "settings",
     "icon:key-round",
     "Account",
-    settings("account"),
+    "?side=account",
     "sign out delete",
   );
   return entries;

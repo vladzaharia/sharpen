@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   ConfirmDialog,
@@ -10,11 +11,16 @@ import {
   Segmented,
 } from "../../../../packages/ui/src";
 import { features } from "../../../../src/credits/catalog";
+import { useSignal } from "../../../offline/signal";
 import { RinkPlace } from "../../../rinks/place";
 import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
+import { scopedSearch } from "../../../workspace";
+import { useAccount, useClub } from "../cost-sheet";
+import { CREDITS_TAB } from "../credits";
 import { ReviewAnalysis } from "./analysis";
 import type { Desk } from "./api";
+import { placeOfJob } from "./history";
 import { Manual } from "./manual";
 import type { Edit, Target } from "./model";
 import { useOrder } from "./order";
@@ -37,10 +43,42 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
     stage,
     progress,
   } = useOrder(desk, targets);
+  const navigate = useNavigate();
+  const { on } = useSignal();
+  const search = useSearch({ strict: false });
+  const team = data.team;
+  const payer = analysis?.review.payer ?? "team";
+  const paid = { guild: desk.guild, team, staff: true };
+  const account = useAccount(paid, payer);
+  const club = useClub(paid);
   const [confirm, ask] = useState<typeof reviews>();
+  // Checking shuts the form, so the button that asked has lost the keyboard
+  // before the confirmation opens. It gets it back when that one closes.
+  const submit = useRef<HTMLButtonElement>(null);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current && !analysis && !busy)
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) submit.current?.focus();
+      });
+    if (!busy) shown.current = !!analysis;
+  }, [analysis, busy]);
   const first = reviews[0];
   if (!first) return null;
   const upload = transfer.length > 0;
+  // One game asked for before: its finished analysis, if this page can open it.
+  const [asked, ...rest] = analysis?.items ?? [];
+  const before =
+    asked?.request.gameId && !rest.length
+      ? options.jobs.find(
+          (job) =>
+            !job.goalieCamera &&
+            job.gameId === asked.request.gameId &&
+            job.level === asked.request.level &&
+            placeOfJob(job, data),
+        )
+      : undefined;
+  const place = before && placeOfJob(before, data);
   return (
     <>
       <Form
@@ -113,7 +151,7 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
               </div>
             );
           })}
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button ref={submit} type="submit" variant="primary" disabled={busy}>
             {upload ? "Upload and check video" : "Check video"}
           </Button>
         </fieldset>
@@ -161,6 +199,27 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
           busy={busy}
           close={close}
           run={run}
+          account={account}
+          offline={!on}
+          club={club}
+          open={
+            place &&
+            (() => {
+              close();
+              void navigate({
+                to: "/apps/gameday/team/$view",
+                params: { view: "hone" },
+                search: scopedSearch(search, desk.guild, { team, ...place }),
+              });
+            })
+          }
+          credits={() =>
+            void navigate({
+              to: "/apps/gameday/team/$view",
+              params: { view: "settings" },
+              search: { guild: desk.guild, team, tab: CREDITS_TAB },
+            })
+          }
         />
       )}
     </>

@@ -237,6 +237,7 @@
   .hone-review .hr-dates > div > section:not([hidden]) {
     gap: var(--space-sm);
     padding: var(--review-gap) var(--review-inset);
+    --clip-gutter: var(--review-inset);
   }
   .hone-review meter:not(.sr-only) {
     display: block;

@@ -69,7 +69,7 @@ export class ErrorBoundary extends Component<
 /** What a crashed page shows in place of React's or the router's own error screen. */
 export function Crashed() {
   return (
-    <div className="app-page">
+    <div className="app-page app-page--crashed">
       <Failure
         error={new Error("Something went wrong.")}
         action={

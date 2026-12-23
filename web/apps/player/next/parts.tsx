@@ -27,12 +27,13 @@ import {
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
+import { sideOfRink } from "../../../rinks/browse";
 import { mapDirections } from "../../../rinks/navigation";
+import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
 import { calendarTime } from "../../calendar/dates";
 import type { PlayerGameRow, PlayerMe } from "../api";
 import { rinkOf } from "../game/state";
-import { GameDetailsLink } from "../game-link";
 import type { Night } from "../jobs";
 import { opponentTeam, ownTeam } from "../shared";
 import {
@@ -127,29 +128,22 @@ export function placeFacts(
   {
     arrive,
     jersey: wear = true,
-    origin = "home",
     className = "stride-next__place",
   }: {
     arrive?: number;
     jersey?: boolean;
-    origin?: "home" | "schedule";
     className?: string;
   } = {},
 ): Fact[] {
   const room = game.room ? game.room.label : hero?.lockerRoom;
   const rink = game.rink ?? rinkOf(game, room);
   const jersey = wear && (game.jersey ?? hero?.jersey);
-  const guide = rinkGuideFor(game.rink);
+  const guide = sideOfRink(game.rink);
   const linked = (words: string) =>
     guide ? (
-      <GameDetailsLink
-        className={className}
-        origin={origin}
-        gameId={game.id}
-        venue
-      >
+      <SideLink className={className} side={guide}>
         {words}
-      </GameDetailsLink>
+      </SideLink>
     ) : (
       words
     );

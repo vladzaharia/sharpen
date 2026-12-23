@@ -6,7 +6,7 @@ import { Button, Failure, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintColors, paintProps } from "../../../packages/ui/src/paint";
 import { Poster } from "../../../packages/ui/src/poster";
-import { MY_PROFILE } from "../../../src/copy";
+import { MY_SEASON } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
 import {
@@ -22,11 +22,10 @@ import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
 import { FailedStrip } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
+import { SideLink, useSide } from "../../shell/area";
 import { meQuery, type PlayerMe, type Read } from "./api";
-import { usePlayerIdentity } from "./app";
 import { dayWord } from "./next/words";
 import { ALL_TEAMS } from "./preferred-team";
-import { RegisterDialog } from "./register-sheet";
 import { SeasonBack } from "./season-back";
 import { Beside } from "./season-beside";
 import { SeasonFrame } from "./season-frame";
@@ -43,7 +42,6 @@ const refused = (error: unknown) =>
 export function SeasonPage() {
   const { guild, view } = useSeasonPlace();
   const me = useQuery(meQuery(guild));
-  const known = usePlayerIdentity().data;
   if (me.data)
     return (
       <Ready
@@ -52,13 +50,11 @@ export function SeasonPage() {
         failed={me.isError ? () => void me.refetch() : undefined}
       />
     );
-  const look = lookOf(known?.teams[0], true);
   return (
     <SeasonFrame
       of="me"
-      title={MY_PROFILE}
+      title={MY_SEASON}
       view={view === "team" ? "team" : "me"}
-      paint={look.hero}
       waits={!(me.isError && refused(me.error))}
     >
       {me.isError && refused(me.error) ? (
@@ -66,31 +62,25 @@ export function SeasonPage() {
           <Failure error={me.error} retry={() => void me.refetch()} />
         </div>
       ) : (
-        <>
-          {me.isError && <FailedStrip retry={() => void me.refetch()} />}
-          <WaitingCard look={look} busy={!me.isError} />
-        </>
+        <Waits
+          // Without a signal the read waits rather than fails.
+          retry={
+            me.isError || me.isPaused ? () => void me.refetch() : undefined
+          }
+        />
       )}
     </SeasonFrame>
   );
 }
 
-/** The same card without its numbers. */
-function WaitingCard({ look, busy }: { look: Look; busy: boolean }) {
-  return (
-    <div className="stride-season__card" aria-busy={busy}>
-      <div className="stride-season__card-side" data-side>
-        {busy && <span className="sr-only">Loading</span>}
-        <Art person={{ name: "", numeral: "" }} colors={look.dark} />
-        <Foot look={look}>
-          <ScrubWaits sums />
-          <div className="stride-season__card-do">
-            <ShareButton disabled />
-            <TurnButton turn={() => {}} disabled />
-          </div>
-        </Foot>
-      </div>
-    </div>
+/** Until it is known who, and what they played: nothing that could turn out wrong. */
+function Waits({ retry }: { retry?: () => void }) {
+  return retry ? (
+    <FailedStrip retry={retry} />
+  ) : (
+    <span className="sr-only" role="status">
+      Loading
+    </span>
   );
 }
 
@@ -100,7 +90,7 @@ const ShareButton = (props: { disabled?: boolean; onClick?: () => void }) => (
   </Button>
 );
 
-type Task = "edit" | "pick" | "record" | "share";
+type Task = "pick" | "record" | "share";
 
 function Ready({
   person,
@@ -112,6 +102,7 @@ function Ready({
   const place = useSeasonPlace();
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
+  const side = useSide();
   const [task, setTask] = useState<Task | null>(null);
   const close = () => setTask(null);
   const { teams } = person;
@@ -130,6 +121,17 @@ function Ready({
   const numeral =
     teams.find(({ id }) => id === season.team)?.numeral || person.numeral;
   const retry = failed ?? (season.error ? season.retry : undefined);
+  // Once drawn it stays drawn: another season fills only the place of the card.
+  const [drawn, setDrawn] = useState(false);
+  const quiet =
+    !drawn && !inTeam && !!person.personId && !line && season.waiting;
+  if (!drawn && !quiet) setDrawn(true);
+  if (quiet)
+    return (
+      <SeasonFrame of="me" title={MY_SEASON} view="me" waits>
+        <Waits retry={retry} />
+      </SeasonFrame>
+    );
   const beside = (
     <Beside
       person={person}
@@ -142,7 +144,7 @@ function Ready({
     <>
       <SeasonFrame
         of="me"
-        title={MY_PROFILE}
+        title={MY_SEASON}
         view={inTeam ? "team" : "me"}
         paint={none && !inTeam ? "steel" : look.hero}
         picked={season.team ?? (inTeam ? team.id : undefined)}
@@ -184,14 +186,10 @@ function Ready({
                 <p>{season.name}</p>
               )}
               {!season.season && (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setTask("edit")}
-                >
+                <SideLink side="profile">
                   <SquarePen aria-hidden />{" "}
                   {person.registered ? "Edit" : "Register"}
-                </button>
+                </SideLink>
               )}
             </>
           )
@@ -213,7 +211,7 @@ function Ready({
                 season={season}
                 lone={lone}
                 fresh={fresh}
-                onEdit={() => setTask("edit")}
+                onEdit={() => side.open("profile")}
               />
             ) : line ? (
               <MyCard
@@ -225,14 +223,11 @@ function Ready({
                 numeral={numeral}
                 onShare={() => setTask("share")}
               />
-            ) : (
-              <WaitingCard look={look} busy={!retry} />
-            )}
+            ) : null}
           </>
         )}
       </SeasonFrame>
       {suspension.dialog}
-      {task === "edit" && <RegisterDialog me={person} onClose={close} />}
       {task === "record" && (
         <RecordTask person={person} suspension={suspension} onClose={close} />
       )}

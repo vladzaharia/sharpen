@@ -22,12 +22,13 @@ export const RallyTells = createContext<(told: Partial<RallyTold>) => void>(
 /** Told again only when what the frame shows of it has changed. */
 export function useToldJobs(
   team: string,
-  jobs: Job[],
+  /** Not told while they are not known: an empty list would count every job as done. */
+  jobs: Job[] | undefined,
   roll?: RallyTold["roll"],
 ) {
   const tell = useContext(RallyTells);
   const told = JSON.stringify({
-    todo: {
+    todo: jobs && {
       team,
       jobs: jobs.map(({ id, place, rank, until, pinned }) => ({
         id,

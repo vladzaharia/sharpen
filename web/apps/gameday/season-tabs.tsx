@@ -102,5 +102,16 @@ function Day({ game, day, ...rest }: ComponentProps<SeasonLinks["Day"]>) {
   );
 }
 
+function Calendar(rest: ComponentProps<SeasonLinks["Calendar"]>) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  return <Link {...rest} {...calendarLink({}, guild, search.team)} />;
+}
+
 /** The season leads to Rally's own pages of a game, a player and a day. */
-export const rallySeasonLinks: SeasonLinks = { Game, Person, Day };
+export const rallySeasonLinks: SeasonLinks = {
+  Game,
+  Person,
+  Day,
+  Calendar,
+};

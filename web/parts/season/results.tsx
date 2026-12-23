@@ -120,7 +120,6 @@ export function ResultList({
   /** Games of several teams stand here together. */
   teams: boolean;
 }) {
-  if (!games.length) return <Empty>No games played yet.</Empty>;
   return (
     <RowList label="Results" cells={{ lead: true, fact: true }}>
       {games.map((game) => (

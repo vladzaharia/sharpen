@@ -3,7 +3,15 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { jerseyEmoji, scoreEmoji } from "../src/emojis";
@@ -31,6 +39,9 @@ import {
 import { channelId, nextId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
+
+// By day: at night a message waits for the morning.
+beforeEach(() => vi.setSystemTime(new Date("2030-01-01T20:00:00Z")));
 
 let restore = () => {};
 beforeAll(() => {
@@ -431,7 +442,7 @@ const resultCalls = () =>
   calls.filter((call) => text(call.body).includes("Wolves"));
 
 describe("result post through the alarm", () => {
-  it("pings only the named linked players once; a duplicate alarm, a restart and an MVP edit ping no one", async () => {
+  it("names the linked players and pings nobody, not on a duplicate alarm, a restart or an MVP edit either", async () => {
     // The object's clock, which the alarm reads.
     const at = await inServer(() => Math.floor(Date.now() / 1000));
     await inServer((_, sql) => {
@@ -454,10 +465,9 @@ describe("result post through the alarm", () => {
     await alarm();
     const first = resultCalls();
     expect(first.map((call) => call.method)).toEqual(["POST"]);
-    expect(first[0]?.body.allowed_mentions).toEqual({
-      parse: [],
-      users: ["100000000000000001"],
-    });
+    // A result is read, not answered: linked players are named, and nobody's phone rings.
+    expect(first[0]?.body.allowed_mentions).toEqual({ parse: [] });
+    expect(text(first[0]?.body)).toContain("100000000000000001");
     expect(text(first[0]?.body)).not.toContain("100000000000000007");
     calls.length = 0;
     await alarm();

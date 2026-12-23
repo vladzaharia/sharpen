@@ -43,7 +43,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0 10px;
+    /* A wrapped button keeps clear of the words by as much as the slant lifts it. */
+    gap: calc(var(--tan, 0) * 6em) 10px;
     min-block-size: 44px;
     min-inline-size: 0;
     margin-block: calc(var(--lip, 1) * 4px) 12px;

@@ -26,9 +26,10 @@ import { workouts } from "../../../src/training/away/presets";
 import { quickSessions } from "../../../src/training/sessions";
 import { goaliePace } from "../../../src/training/summary";
 import { GameFigures } from "../../brand/game-figures";
+import { appHref } from "../../client";
 import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
-import { scopedSearch } from "../../workspace";
+import { ExternalLink, scopedSearch } from "../../workspace";
 import { reviewedUnit, sampleScope } from "./card";
 import {
   clock,
@@ -789,6 +790,13 @@ export function Hub(props: HomeProps) {
           <Button variant="primary" onClick={() => go("away", "active")}>
             Resume workout
           </Button>
+        )}
+        {plus && (
+          <ExternalLink
+            href={appHref(staff ? "/docs/hone+/captain" : "/docs/hone+/player")}
+          >
+            Hone+ guide
+          </ExternalLink>
         )}
       </header>
       {!plus && (

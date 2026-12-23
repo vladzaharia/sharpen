@@ -65,7 +65,11 @@
   }
   /* Calm has no tab and smaller type: --lip is 1 where the tab is, 0 there. */
   .ui-band--low > .ui-band__field {
-    gap: calc(10px + var(--lip, 1) * 4px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    column-gap: calc(10px + var(--lip, 1) * 4px);
+    row-gap: 8px;
     min-block-size: var(
       --band-min,
       calc(var(--band-top, 0px) + 60px + var(--lip, 1) * 4px)
@@ -77,15 +81,15 @@
     clip-path: none;
     --focus: var(--snow, var(--accent));
   }
+  /* The tab stands over the name: both start on the content's left edge. */
   .ui-band--low > .ui-band__field > .ui-band__sign {
     display: grid;
-    align-content: center;
+    grid-column: 1 / -1;
+    place-content: center;
+    justify-self: start;
     box-sizing: border-box;
-    inline-size: calc(var(--pad, 16px) + 24px + var(--lip, 1) * 22px);
-    min-block-size: 52px;
-    margin-inline: calc(var(--band-side, var(--pad, 16px)) * -1)
-      calc(var(--lip, 1) * 2px);
-    padding-inline-start: var(--pad, 16px);
+    inline-size: calc(44px + var(--lip, 1) * 8px);
+    min-block-size: 44px;
     background: var(--block);
     color: var(--ink);
     clip-path: polygon(
@@ -114,7 +118,7 @@
   .ui-band--low
     > .ui-band__field
     > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
   }
   @media (min-width: 48em) {
     .ui-band__field {

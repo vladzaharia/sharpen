@@ -3,7 +3,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   action,
   admin,
@@ -17,6 +17,9 @@ import {
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
+
+// By day: at night a message waits for the morning.
+beforeEach(() => vi.setSystemTime(new Date("2030-01-01T20:00:00Z")));
 
 const booked = "radius-1_2",
   other = "radius-5_8";

@@ -102,9 +102,12 @@ export async function pickTeam(page, name, from) {
 export async function showTeam(page, on, name) {
   const panel = await openAccount(page);
   const shown = panel.getByRole("region", { name: `Show on ${on}` });
-  // The office's menu shuts as the page takes the new team.
   await shown.getByRole("button", { name }).click();
-  await panel.waitFor({ state: "hidden" });
+  await shown.getByRole("button", { name, pressed: true }).waitFor();
+  const chosen = page.url();
+  await closeAccount(page);
+  // Shutting the card steps back to the page, which keeps what was chosen.
+  await page.waitForURL(chosen);
 }
 
 /** A place of the app: in the side, or through Everything where only the bar stands.
@@ -124,6 +127,11 @@ export async function toPlace(page, name) {
   if (!(await link.first().isVisible())) {
     if (await all.isVisible()) await all.click();
     else {
+      // The side draws before its places arrive: wait for this one, shut or not.
+      await side
+        .getByRole("link", { name, exact: true, includeHidden: true })
+        .first()
+        .waitFor({ state: "attached" });
       // The side keeps the other groups shut: open each in turn until the
       // place shows. Opening one can shut another, so go through them once.
       const folds = side.locator("button[aria-expanded]");

@@ -1,0 +1,85 @@
+/* Front Office: the frame of its pages, and what they share. Only quiet paint. */
+@layer screens {
+  .office-frame {
+    display: contents;
+  }
+  /* One place needs no bar, and what is fixed to its edge comes down. */
+  .office-frame[data-alone] {
+    & .shell-shell {
+      --nav: 0px;
+    }
+    & .shell-bar {
+      display: none;
+    }
+    & .shell-everything > * {
+      visibility: hidden;
+    }
+  }
+}
+@layer features {
+  /* A toast stands at the foot of a phone: the last rows scroll clear of it. */
+  @media (width < 768px) {
+    .office-frame .old-page:is(html[data-toast] *) {
+      margin-block-end: var(--toast-size);
+    }
+  }
+  /* The number and the bell stand over the page at every width. */
+  .office .office-wide {
+    padding-block-start: calc(var(--head) + var(--safe-top));
+  }
+  .office .app-content > .empty,
+  .office .setup .empty {
+    justify-content: flex-start;
+    gap: var(--space);
+  }
+  .office .office-wide > .pending--page {
+    padding-inline: var(--gutter);
+  }
+  .office .page-heading h1 {
+    flex-basis: auto;
+    text-wrap: balance;
+  }
+  /* The menu adds focus guard spans when open. Count only the button
+     and leave room for named actions and links to wrap as a group. */
+  .office
+    .page-heading:has(
+      > .actions > .icon-button[aria-haspopup="menu"]:only-of-type
+    ):not(:has(> .actions > a)) {
+    flex-wrap: nowrap;
+    & > .actions {
+      flex: none;
+    }
+  }
+  /* A button is a little wider than it states: let the group take what is left
+     of the line, so that its last button stays on it. */
+  .office
+    :is(.ui-band__action, .game-toolbar)
+    > :is(.actions, .sport-session__actions) {
+    flex: 1 0 auto;
+    justify-content: flex-end;
+  }
+  /* What the router shows for a page that broke stands in the page's place. */
+  .office .old-page > .app-page {
+    position: static;
+    padding: 0;
+  }
+  .office .page-heading :where(.actions:empty) {
+    display: none;
+  }
+  /* Nothing to do on it: its name stands where the design has a title, in the
+     header's own line beside the menu. */
+  .office .old-page:has(> .office-frame__none) {
+    padding-block-start: calc(var(--head) + var(--safe-top) + 6px);
+    @media (width >= 48em) {
+      padding-block-start: calc(var(--safe-top) + 15px);
+    }
+  }
+  .office-frame__none {
+    display: grid;
+    justify-items: start;
+    gap: 14px;
+    padding-block: 32px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+}

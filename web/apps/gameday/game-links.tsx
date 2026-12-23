@@ -1,14 +1,13 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
-import { rinkGuideFor } from "../../../src/core/rink-guides";
+import { sideOfRink } from "../../rinks/browse";
 import type { Search } from "../../router";
+import { SideLink } from "../../shell/area";
 import { scopedSearch } from "../../workspace";
 import type { GameBack } from "../shell";
 import { calendarLink, rallySelection } from "./calendar-search";
 import type { Game } from "./ops";
 import type { GameStep } from "./steps";
 
-type GameTab = GameStep | "game" | "rink";
+type GameTab = GameStep | "game";
 type Selection = Pick<Game, "id" | "teamId">;
 export type RallyBack = GameBack & {
   to: "/apps/gameday" | "/apps/gameday/team/$view" | "/apps/gameday/$gameId";
@@ -79,78 +78,21 @@ export function gameLink(
   };
 }
 
-type Venue = {
-  guild: string;
-  teamId: string;
-  game: { id: string; rink: string };
-  origin: "hero" | "list" | "calendar";
-  /** Instead of the rink's name. */
-  words?: string;
-};
-
-// The next game can occur twice on Home. Only restore the link we left.
-let returning: string | undefined;
-
-function VenueLink({ guild, teamId, game, origin, words }: Venue) {
-  const search = useSearch({ strict: false });
-  const link = gameLink(
-    search,
-    guild,
-    { id: game.id, teamId },
-    "rink",
-    origin === "calendar",
-  );
-  const ref = useRef<HTMLAnchorElement>(null);
-  const target = JSON.stringify([guild, teamId, game.id, origin]);
-  useEffect(() => {
-    if (returning !== target) return;
-    returning = undefined;
-    if (document.activeElement === document.body) ref.current?.focus();
-  }, [target]);
-  return (
-    <Link
-      {...link}
-      ref={ref}
-      className="rink-place-link"
-      aria-label={`Rink guide, ${words ?? game.rink}`}
-      search={{
-        ...link.search,
-        entry: "venue",
-        // Back opens the game again.
-        ...(origin === "calendar" && { replyGame: game.id }),
-      }}
-      onClick={(event) => {
-        if (
-          origin !== "calendar" &&
-          !event.button &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.altKey &&
-          !event.shiftKey
-        )
-          returning = target;
-      }}
-    >
-      {words ?? game.rink}
-    </Link>
-  );
-}
-
+/** The rink of a game, which opens its guide beside the page. */
 export function rallyPlaceLink(
-  guild: string,
-  teamId: string,
-  game: Venue["game"],
-  origin: Venue["origin"],
-  words?: string,
+  rink: string,
+  /** Instead of the rink's name. */
+  words = rink,
 ) {
-  if (!rinkGuideFor(game.rink)) return;
+  const side = sideOfRink(rink);
+  if (!side) return;
   return (
-    <VenueLink
-      guild={guild}
-      teamId={teamId}
-      game={game}
-      origin={origin}
-      words={words}
-    />
+    <SideLink
+      side={side}
+      className="rink-place-link"
+      aria-label={`Rink guide, ${words}`}
+    >
+      {words}
+    </SideLink>
   );
 }

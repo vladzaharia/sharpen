@@ -25,93 +25,98 @@ import { ALL_TEAMS } from "./preferred-team";
 import type { useSuspension } from "./suspension";
 
 /** What the league and the team keep about me. */
-export function RecordTask({
+export function RecordFacts({
   person,
   suspension,
-  onClose,
 }: {
   person: PlayerMe;
   suspension: ReturnType<typeof useSuspension>;
-  onClose: () => void;
 }) {
   const kept = keptOf(person.stats);
   const { discipline } = person;
   return (
-    <Task title="Discipline" paint="steel" onClose={onClose}>
-      <div className="stride-season__stack">
-        <p className="stride-season__figures">
+    <div className="stride-season__stack">
+      <p className="stride-season__figures">
+        <span>
+          <small>Penalty min</small>
+          <b>{kept?.pim ?? 0}</b>
+        </span>
+        {discipline && (
           <span>
-            <small>Penalty min</small>
-            <b>{kept?.pim ?? 0}</b>
+            <small>{inTwelveMonths(THREE_PENALTY_GAMES)}</small>
+            <b>{discipline.threePenalty}</b>
           </span>
-          {discipline && (
-            <span>
-              <small>{inTwelveMonths(THREE_PENALTY_GAMES)}</small>
-              <b>{discipline.threePenalty}</b>
-            </span>
-          )}
-          {discipline && (
-            <span>
-              <small>{inTwelveMonths(MAJORS)}</small>
-              <b>{discipline.majors}</b>
-            </span>
-          )}
-        </p>
-        {!!suspension.rows.length && (
-          <Group name="Suspensions">
-            <RowList label="Suspensions" cells={{ action: true }}>
-              {suspension.rows.map((row) => (
-                <ListRow
-                  key={row.id}
-                  name={gamesLeft(row.left)}
-                  meta={[
-                    row.teamName,
-                    row.appealSentOn
-                      ? appealSent(dateLabel(row.appealSentOn))
-                      : row.appealable &&
-                        row.appealDeadline &&
-                        appealDeadlineStatus(
-                          row.appealDeadline,
-                          suspension.today,
-                        ).label,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                  action={
-                    row.appealable && !row.appealSentOn ? (
-                      <Button
-                        disabled={suspension.working}
-                        blocked={suspension.blocked}
-                        onClick={() => suspension.record(row)}
-                      >
-                        {APPEAL_RECORD}
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ))}
-            </RowList>
-          </Group>
         )}
-        {kept && (!!kept.of || !!kept.played || !!kept.noShows) && (
-          <Group name="Replies">
-            <RowList label="Replies" cells={{ fact: true }}>
-              {!!kept.of && (
-                <ListRow
-                  name="Answered"
-                  fact={`${kept.answered} of ${kept.of}`}
-                />
-              )}
-              {(!!kept.played || !!kept.noShows) && (
-                <ListRow
-                  name="No-shows"
-                  fact={`${kept.noShows} of ${kept.played}`}
-                />
-              )}
-            </RowList>
-          </Group>
+        {discipline && (
+          <span>
+            <small>{inTwelveMonths(MAJORS)}</small>
+            <b>{discipline.majors}</b>
+          </span>
         )}
-      </div>
+      </p>
+      {!!suspension.rows.length && (
+        <Group name="Suspensions">
+          <RowList label="Suspensions" cells={{ action: true }}>
+            {suspension.rows.map((row) => (
+              <ListRow
+                key={row.id}
+                name={gamesLeft(row.left)}
+                meta={[
+                  row.teamName,
+                  row.appealSentOn
+                    ? appealSent(dateLabel(row.appealSentOn))
+                    : row.appealable &&
+                      row.appealDeadline &&
+                      appealDeadlineStatus(row.appealDeadline, suspension.today)
+                        .label,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                action={
+                  row.appealable && !row.appealSentOn ? (
+                    <Button
+                      disabled={suspension.working}
+                      blocked={suspension.blocked}
+                      onClick={() => suspension.record(row)}
+                    >
+                      {APPEAL_RECORD}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ))}
+          </RowList>
+        </Group>
+      )}
+      {kept && (!!kept.of || !!kept.played || !!kept.noShows) && (
+        <Group name="Replies">
+          <RowList label="Replies" cells={{ fact: true }}>
+            {!!kept.of && (
+              <ListRow
+                name="Answered"
+                fact={`${kept.answered} of ${kept.of}`}
+              />
+            )}
+            {(!!kept.played || !!kept.noShows) && (
+              <ListRow
+                name="No-shows"
+                fact={`${kept.noShows} of ${kept.played}`}
+              />
+            )}
+          </RowList>
+        </Group>
+      )}
+    </div>
+  );
+}
+
+export function RecordTask({
+  onClose,
+  ...record
+}: Parameters<typeof RecordFacts>[0] & { onClose: () => void }) {
+  return (
+    <Task title="Discipline" paint="steel" onClose={onClose}>
+      <RecordFacts {...record} />
     </Task>
   );
 }

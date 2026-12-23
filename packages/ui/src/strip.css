@@ -11,6 +11,10 @@
     font: inherit;
     letter-spacing: normal;
   }
+  /* A heading laid over a picture is not in the way of the link under it. */
+  .ui-strip:not(:has(a, button)) {
+    pointer-events: none;
+  }
   .ui-strip[data-alone] {
     --focus: var(--snow);
     display: flow-root;

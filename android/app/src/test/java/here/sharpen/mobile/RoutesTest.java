@@ -14,6 +14,13 @@ public class RoutesTest {
         assertTrue(stride.app(Routes.https(stride.home + "apps/player/profile?guild=123")));
         assertTrue(stride.app(Routes.https(stride.home + "profile?guild=123")));
         assertFalse(stride.app(Routes.https(stride.home + "profile?id=42")));
+        for (Routes routes : new Routes[] {stride, rally}) {
+            String guides = routes.home + routes.root.substring(1) + "/rink-guides";
+            assertTrue(routes.app(Routes.https(guides)));
+            assertTrue(routes.app(Routes.https(guides + "/iceplex")));
+            for (String path : new String[] {"/", "/iceplex/", "/iceplex/2", "/ice.plex", "/" + "a".repeat(101)})
+                assertFalse(path, routes.app(Routes.https(guides + path)));
+        }
         assertFalse(rally.app(Routes.https(stride.home)));
         assertFalse(rally.app(Routes.https(rally.home + "apps/player")));
         assertTrue(rally.app(Routes.https(rally.home + "01ab23cd-4567-89ef-abcd-0123456789ab")));

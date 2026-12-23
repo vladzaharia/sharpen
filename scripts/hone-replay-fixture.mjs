@@ -73,7 +73,11 @@ export function sessions(staff) {
         onIce: [0, 8, 25, 38, 89],
         watchAt: 24,
       })),
-      skaters: skaters.map((skater) => ({ ...skater, url: "" })),
+      skaters: skaters.map((skater) => ({
+        ...skater,
+        url: "",
+        ...(skater.number === 0 && { estimatedEdges: 2 }),
+      })),
       ...(staff && { links: [] }),
     };
   });
@@ -114,12 +118,22 @@ const headers = {
   "X-Content-Type-Options": "nosniff",
 };
 
-/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log */
-export async function serveReplay(route, data, log) {
+/** WebKit gives a route no Cookie header: ask the jar what it would send.
+ * @param {import("playwright").Request} req */
+async function sentCookies(req) {
+  const header = await req.headerValue("cookie");
+  if (header !== null) return header.split("; ");
+  const context = req.frame().page().context();
+  return (await context.cookies(req.url())).map((c) => `${c.name}=${c.value}`);
+}
+
+/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] */
+export async function serveReplay(route, data, log, drawn) {
   const req = route.request();
   const params = new URL(req.url()).searchParams;
   assert.equal(params.get("guild"), data.guildId);
-  if (req.resourceType() === "media") {
+  // A film's own request: WebKit calls it "other".
+  if (["media", "other"].includes(req.resourceType())) {
     assert.ok(params.has("part") && !params.has("map") && !params.has("plays"));
   } else {
     assert.equal(req.resourceType(), "fetch");
@@ -127,11 +141,7 @@ export async function serveReplay(route, data, log) {
   }
   const id = params.get("id");
   assert.ok(data.plus && id);
-  if (
-    !(await req.headerValue("cookie"))
-      ?.split("; ")
-      .includes(`${viewer.name}=${viewer.value}`)
-  ) {
+  if (!(await sentCookies(req)).includes(`${viewer.name}=${viewer.value}`)) {
     log.push({ id, kind: "denied" });
     return route.fulfill({
       status: 403,
@@ -183,6 +193,13 @@ export async function serveReplay(route, data, log) {
       { kind: "shot", before: 31.4, at: 32, after: 33 },
       { kind: "contact", before: 115, at: 116, after: 117 },
     ];
+    if (drawn)
+      return route.fulfill({
+        headers,
+        json: params.has("puck")
+          ? { highlights: drawn.highlights, puckPaths: [] }
+          : drawn.highlights,
+      });
     const puckPaths = [30_400_000, 34_200_000].map((at) =>
       Array.from({ length: 8 }, (_, i) => [
         at + 200000 * i,
@@ -201,6 +218,13 @@ export async function serveReplay(route, data, log) {
     const page = Number(part),
       jersey = Number(params.get("jersey")),
       color = Number(params.get("color"));
+    if (drawn) {
+      const rows = drawn.rows(page, Math.min(16, seconds / partSeconds - page));
+      return route.fulfill({
+        headers,
+        json: { part: page, jersey, color, rows },
+      });
+    }
     assert.ok(
       part !== null &&
         page % 16 === 0 &&
@@ -239,7 +263,7 @@ export async function serveReplay(route, data, log) {
     log.push({ id, kind: "sightings" });
     return route.fulfill({
       headers,
-      json: [
+      json: drawn?.sightings(seconds) ?? [
         [2100, 85, 14],
         [12100, 85, 14],
         [23100, 85, 14],
@@ -272,7 +296,7 @@ export async function serveReplay(route, data, log) {
     const index = {
       version: 1,
       seconds,
-      lens: [0, 0, 0],
+      lens: drawn?.lens ?? [0, 0, 0],
       parts: Array.from({ length: count }, (_, i) => ({
         index: first + i,
         start: (scout ? 100 : 0) + i * partSeconds,
@@ -293,6 +317,8 @@ export async function serveReplay(route, data, log) {
   if (params.has("map")) {
     assert.equal(params.get("map"), "1");
     log.push({ id, kind: "map", part: Number(part) });
+    if (drawn)
+      return route.fulfill({ headers, json: drawn.ticks(Number(part)) });
     if (id === gameId && part === "11")
       return route.fulfill({
         headers,
@@ -335,12 +361,13 @@ export async function serveReplay(route, data, log) {
     });
   }
   log.push({ id, kind: "movie", part: Number(part) });
+  const film = drawn?.movie(Number(part)) ?? movie;
   const range = req.headers().range?.match(/^bytes=(\d+)-(\d*)$/);
   if (range) {
     const lo = Number(range[1]);
     const end = Math.min(
-      range[2] ? Number(range[2]) + 1 : movie.length,
-      movie.length,
+      range[2] ? Number(range[2]) + 1 : film.length,
+      film.length,
     );
     assert.ok(lo >= 0 && end > lo);
     return route.fulfill({
@@ -348,11 +375,11 @@ export async function serveReplay(route, data, log) {
       headers: {
         ...headers,
         "Accept-Ranges": "bytes",
-        "Content-Range": `bytes ${lo}-${end - 1}/${movie.length}`,
+        "Content-Range": `bytes ${lo}-${end - 1}/${film.length}`,
       },
-      body: movie.subarray(lo, end),
+      body: film.subarray(lo, end),
       contentType: "video/mp4",
     });
   }
-  return route.fulfill({ headers, body: movie, contentType: "video/mp4" });
+  return route.fulfill({ headers, body: film, contentType: "video/mp4" });
 }

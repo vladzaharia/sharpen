@@ -3,6 +3,7 @@ import type { GroupId } from "../src/shell/app";
 import type { Entry } from "../src/shell/directory";
 import {
   allGroups,
+  besideIn,
   foundGroups,
   openGroups,
   pressGroup,
@@ -87,5 +88,27 @@ describe("the open groups", () => {
       "games",
       "team",
     ]);
+  });
+});
+
+describe("what is open beside the page", () => {
+  const groups = allGroups("player", "basic", [
+    place("Calendar", "games", { to: "/schedule" }),
+    place("Duties", "team", { to: "?side=settings/duties" }),
+    place("Extra Usage", "settings", { to: "?side=credits" }),
+    place("All settings", "settings", { to: "?side=settings" }),
+  ]);
+
+  it.each([
+    ["settings", "All settings"],
+    ["settings/trips/trips/times", "All settings"],
+    ["settings/duties", "Duties"],
+    ["settings/duties/t1", "Duties"],
+    ["credits/t1", "Extra Usage"],
+    ["creditsmore", undefined],
+    ["", undefined],
+    [undefined, undefined],
+  ])("%s is marked at %s", (side, name) => {
+    expect(besideIn(groups, side)?.name).toBe(name);
   });
 });

@@ -1,112 +1,93 @@
-import { useRef } from "react";
-import {
-  Button,
-  DescriptionList,
-  KeyValue,
-  Modal,
-} from "../../../../packages/ui/src";
-import { creditWords } from "../../../../src/credits/catalog";
-import type {
-  RunRequest,
-  VideoCheck,
-} from "../../../../src/team/coaching/video-api";
-import { plural } from "../../../team/format";
+import { Suspense } from "react";
+import { ConfirmDialog, ListRow, RowList } from "../../../../packages/ui/src";
+import { Styles } from "../../../shell/styles";
+import { CostSheet, type CostSheetProps } from "../cost-sheet";
+import styles from "../cost-sheet.css?url";
 import { type Analysis, totals } from "./review";
 import { levels } from "./status";
-
-function detail(request: RunRequest, game: VideoCheck, batch: boolean) {
-  if (game.upgrade)
-    return batch
-      ? `Up to ${plural(game.clips, "additional clip")}`
-      : "Additional clips";
-  const source = request.recording;
-  return [
-    source && [source.venue, source.surface].join(" · "),
-    request.feeds.length > 0 && plural(request.feeds.length, "upload"),
-    batch && `Up to ${plural(game.clips, "clip")}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 export function ReviewAnalysis({
   analysis: { items, review },
   busy,
   close,
   run,
-}: {
+  open,
+  ...account
+}: Pick<CostSheetProps, "account" | "club" | "credits" | "offline"> & {
   analysis: Analysis;
   busy: boolean;
   close: () => void;
   run: () => void;
+  /** Where what was asked for before can be read today. */
+  open?: () => void;
 }) {
-  const cancel = useRef<HTMLButtonElement>(null);
   const { sum, active } = totals(review.games);
   const level = active[0]?.level;
-  const downloads = sum("downloads");
+  const lines = items.flatMap(({ request, title, name = title }, i) => {
+    const game = review.games[i];
+    return game ? [{ id: request.id, title, name, game }] : [];
+  });
+  if (!level) {
+    const [one] = lines;
+    return (
+      <Suspense fallback={null}>
+        <Styles href={styles} />
+        <ConfirmDialog
+          title="Already requested"
+          cancel="Close"
+          confirm={open && "Open analysis"}
+          busy={busy}
+          onConfirm={open}
+          onClose={close}
+        >
+          <div className="hone-cost-sheet">
+            {lines.length === 1 && one ? (
+              <>
+                <span className="hone-cost-sheet__fact">{one.title}</span>
+                <span className="hone-cost-sheet__when">
+                  {levels[one.game.level]}
+                </span>
+              </>
+            ) : (
+              <RowList label="Games" cells={{ fact: true }}>
+                {lines.map(({ id, title, game }) => (
+                  <ListRow key={id} name={title} fact={levels[game.level]} />
+                ))}
+              </RowList>
+            )}
+          </div>
+        </ConfirmDialog>
+      </Suspense>
+    );
+  }
+  const own = level === "own";
   return (
-    <Modal
-      title={level ? "Review analysis" : "Already requested"}
-      initialFocus={cancel}
-      onClose={close}
-      busy={busy}
-      footer={
-        <>
-          <Button ref={cancel} disabled={busy} onClick={close}>
-            {level ? "Cancel" : "Close"}
-          </Button>
-          {level && (
-            <Button
-              type="button"
-              variant="primary"
-              disabled={busy}
-              onClick={run}
-            >
-              {level === "own" ? "Start analysis" : "Start scouting"}
-            </Button>
-          )}
-        </>
+    <CostSheet
+      title={own ? "Start analysis?" : "Start scouting?"}
+      fact={
+        lines.length === 1
+          ? `${lines[0]?.name} · ${levels[level]}`
+          : levels[level]
       }
+      cost={sum("credits")}
+      payer={review.payer}
+      action={own ? "Start analysis" : "Start scouting"}
+      busy={busy}
+      onConfirm={run}
+      onClose={close}
+      {...account}
     >
-      {level && <strong>{levels[level]}</strong>}
-      {level && level !== "own" && (
-        <p>Each game updates your reports on both teams.</p>
+      {lines.length > 1 && (
+        <RowList label="Games" cells={{ fact: true }}>
+          {lines.map(({ id, title, game }) => (
+            <ListRow
+              key={id}
+              name={title}
+              fact={game.duplicate ? "Already requested" : game.credits}
+            />
+          ))}
+        </RowList>
       )}
-      <DescriptionList stacked className="hv-review-games">
-        {items.map(({ request, title }, i) => {
-          const game = review.games[i];
-          if (!game) return null;
-          return (
-            <KeyValue key={request.id} label={title}>
-              {game.duplicate
-                ? level
-                  ? "Already requested"
-                  : levels[game.level]
-                : detail(request, game, items.length > 1)}
-              {items.length > 1 &&
-                !game.duplicate &&
-                ` · ${creditWords(game.credits)}`}
-            </KeyValue>
-          );
-        })}
-      </DescriptionList>
-      {level && (
-        <p className="hv-review-total">
-          <strong>{creditWords(sum("credits"), review.payer)}</strong>
-          <span>
-            Up to {plural(sum("clips"), "clip")}
-            {level !== "own" && " for this review"}
-            {sum("footageMinutes") > 0 &&
-              ` · ${sum("footageMinutes")} min of video`}
-          </span>
-          {downloads > 0 && (
-            <span>
-              {plural(downloads, "LiveBarn block")} ({sum("downloadMinutes")}{" "}
-              min)
-            </span>
-          )}
-        </p>
-      )}
-    </Modal>
+    </CostSheet>
   );
 }

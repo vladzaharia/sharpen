@@ -736,6 +736,39 @@ describe("moved-up DM", () => {
     await inServer(({ sql }) => expect(movedUpNotices(sql)).toEqual([]));
   });
 
+  it("a move up at 11 PM for a 7 AM game is told that night", async () => {
+    vi.setSystemTime(new Date("2030-01-02T07:00:00Z"));
+    const now = Math.floor(Date.now() / 1000);
+    await seed(now + 8 * 3600);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("settings", {
+        timeZone: "America/Los_Angeles",
+        captainRoleId: "",
+        alternateRoleId: "",
+        team: { quietStart: "22:00", quietEnd: "08:00" },
+      }),
+    );
+    await inServer(({ sql }) => {
+      max(sql, { max_skaters: 1 });
+      say(sql, "p1", "in", now);
+      say(sql, "p2", "in", now);
+      say(sql, "p1", "out", now + 1);
+    });
+    calls.length = 0;
+    outbound.mockImplementation(async (url, init) => {
+      calls.push({ url: String(url), body: String(init?.body ?? "") });
+      return Response.json({ id: nextId() });
+    });
+    await schedule();
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(
+      calls.filter(
+        (c) => c.url.endsWith("/messages") && c.body.includes("waitlist"),
+      ),
+    ).toHaveLength(1);
+  });
+
   it("after a date change: a reconfirming player keeps the seat, a reconfirming waiter is not moved up", async () => {
     await seed();
     await inServer(({ sql }) => {

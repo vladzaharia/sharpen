@@ -59,15 +59,13 @@ export function RallyGate({
   word,
   shape,
   facts,
-  busy,
   say,
   children,
 }: {
   word: string;
-  /** Without one the word stands alone and dimmed: it is being fetched. */
+  /** Without one the word stands alone. */
   shape?: Shape;
   facts?: Fact[];
-  busy?: boolean;
   /** What the server said about it. */
   say?: string;
   /** The way on. */
@@ -90,7 +88,7 @@ export function RallyGate({
               name,
             }}
           >
-            <div className="rally-day__word" data-busy={busy || undefined}>
+            <div className="rally-day__word">
               <Poster as="h2" cap={0.14} lines={[word]} />
             </div>
             {facts && <Facts items={facts} />}
@@ -99,11 +97,6 @@ export function RallyGate({
               {shape && <Outline shape={shape} />}
             </div>
             {children && <Foot className="rally-day__foot">{children}</Foot>}
-            {busy && (
-              <p role="status" className="sr-only">
-                Loading
-              </p>
-            )}
           </Block>
         ),
       }}
@@ -208,7 +201,7 @@ export function ByeWeek() {
 }
 
 /** What stands for a moment while the team's day is read. */
-export const LoadingGate = () => <RallyGate word="Loading" busy />;
+export const LoadingGate = () => <Next<never> jobs={undefined} render={{}} />;
 
 /** The team in the address is not one of this person's. */
 export function MissingGate() {

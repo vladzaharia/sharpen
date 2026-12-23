@@ -32,13 +32,16 @@ const box = (svg) => svg.match(/viewBox="([^"]+)"/)[1];
 function retireAssets(page) {
   const previous = join(root, "web/generated/site.html");
   if (!existsSync(previous)) return;
+  const plus = join(root, "web/generated/plus.html");
+  const other = existsSync(plus) ? readFileSync(plus, "utf8") : "";
   const timestamp = statSync(previous).mtimeMs;
   const html = readFileSync(previous, "utf8");
   for (const name of readdirSync(assets)) {
     if (
       !/^sharpen-home-[a-f0-9]{8}\.(js)$/.test(name) ||
       page.includes(name) ||
-      html.includes(name)
+      html.includes(name) ||
+      other.includes(name)
     )
       continue;
     const path = join(assets, name);
@@ -74,8 +77,48 @@ const attributes = (text) =>
     ]),
   );
 
-/** Every art tag of `page.html` becomes its drawing. */
-function expand(html, sprite, emojis) {
+/** What the home page shows only after a press. */
+const HOME_STATES = {
+  icons: [
+    "beer",
+    "check",
+    "circle-alert",
+    "glass-water",
+    "hash",
+    "hockey-stick",
+    "ice-skate",
+    "map-pin",
+    "minus",
+    "pause",
+    "play",
+    "plus",
+    "rotate-ccw",
+    "shirt",
+    "users",
+    "wifi-off",
+    "x",
+  ],
+  glyphs: ["goalie-mask", "puck"],
+  emojis: [
+    "answer_in",
+    "answer_maybe",
+    "answer_none",
+    "answer_out",
+    "calendar",
+    "jersey_dark",
+    "lineup_published",
+    "people",
+    "pos_d",
+    "pos_g",
+    "radius",
+    "rink",
+    "roster_spare",
+  ],
+  sweaters: [],
+};
+
+/** Every art tag of a page becomes its drawing. */
+export function expand(html, sprite, emojis, states = HOME_STATES) {
   const defs = new Map();
   const need = (id, draw) => {
     if (!defs.has(id)) defs.set(id, draw());
@@ -153,46 +196,12 @@ function expand(html, sprite, emojis) {
   });
   if (/<s-[a-z]+[^>]*\/>/.test(body)) throw new Error("Unexpanded drawing");
   body = body.replace(/>\s*\n\s*</g, "><");
-  // What only a changed state shows.
-  for (const name of [
-    "beer",
-    "check",
-    "circle-alert",
-    "glass-water",
-    "hash",
-    "hockey-stick",
-    "ice-skate",
-    "map-pin",
-    "minus",
-    "pause",
-    "play",
-    "plus",
-    "rotate-ccw",
-    "shirt",
-    "users",
-    "wifi-off",
-    "x",
-  ])
-    icon(name);
-  for (const name of ["goalie-mask", "puck"]) drawn("glyph", name);
-  const names = [
-    "answer_in",
-    "answer_maybe",
-    "answer_none",
-    "answer_out",
-    "calendar",
-    "jersey_dark",
-    "lineup_published",
-    "people",
-    "pos_d",
-    "pos_g",
-    "radius",
-    "rink",
-    "roster_spare",
-  ];
+  for (const name of states.icons) icon(name);
+  for (const name of states.glyphs) drawn("glyph", name);
+  for (const worn of states.sweaters) cloth(worn);
   return {
     body,
-    symbols: `${emojiDefs(names, emojis)}${sprite.cloths()}${[...defs.values()].join("")}`,
+    symbols: `${emojiDefs(states.emojis, emojis)}${sprite.cloths()}${[...defs.values()].join("")}`,
   };
 }
 
@@ -205,17 +214,22 @@ export async function sharePage(emojis) {
 
 const fonts = ["archivo-latin", "sharpen-clock-blade", "inter-latin"];
 
-export async function buildHome(emojis, metadata) {
-  const sprite = await renderModule("../home/sprite.tsx");
-  const { body, symbols } = expand(file("page.html"), sprite, emojis);
-  const script = await browserModule("../home/client.mjs");
+/** A page's own script, as a file named after its contents. */
+export async function scriptOf(name) {
+  const script = await browserModule(name);
   const address = writeAsset(script, "js");
   const integrity = `sha384-${digest(script, "sha384", "base64")}`;
-  const asset = {
+  return {
     bytes: Buffer.byteLength(script),
     integrity,
     tag: `<script defer src="${address}" integrity="${integrity}"></script>`,
   };
+}
+
+export async function buildHome(emojis, metadata) {
+  const sprite = await renderModule("../home/sprite.tsx");
+  const { body, symbols } = expand(file("page.html"), sprite, emojis);
+  const asset = await scriptOf("../home/client.mjs");
   const { code: css } = transformSync(file("home.css"), {
     loader: "css",
     minify: true,

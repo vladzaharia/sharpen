@@ -28,7 +28,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { PlanPreferences } from "../device/app-preferences";
 import { usePhone } from "../device/context";
 import device from "../device/device.css?url";
-import { ExtraUsage } from "../extra-usage";
+import { Credits, useCreditsKnown, useCreditTeams } from "../hone/credits";
 import look from "../player/settings.css?url";
 import { RulebookLink } from "../rulebook-link";
 import { AccountSettings } from "../shell";
@@ -62,6 +62,13 @@ export function Settings() {
   const { team } = useTeam(today?.teams, guild, today?.timeZone);
   const trips = !!(phone?.native && today?.canPlanTrips);
   const credits = !!team && team.coaching !== false;
+  const paying = credits && team ? [team] : [];
+  const [open] = useCreditTeams({ surface: "gameday", guild }, paying);
+  // The way to the credits stands among the rows: they are all drawn at once.
+  const known = useCreditsKnown(
+    { surface: "gameday", guild },
+    list.isLoading ? undefined : paying,
+  );
   // Linking a sign-in in an installed app takes the view out of the address.
   const linking = useRouterState({ select: (s) => s.location.state.linking });
   const inner: Inner | undefined =
@@ -103,7 +110,16 @@ export function Settings() {
       </div>
     );
   else if (inner === "extra-usage" && credits && team)
-    body = <ExtraUsage surface="gameday" team={team.id} guild={guild} />;
+    body = (
+      <Credits
+        key={team.id}
+        surface="gameday"
+        guild={guild}
+        team={team.id}
+        teams={[team]}
+        beside
+      />
+    );
   const shown = body ? inner : undefined;
   return (
     <>
@@ -141,67 +157,71 @@ export function Settings() {
               Settings
             </Button>
           )}
-          {body ?? (
-            <RowList label="Settings" cells={{ lead: true, last: true }}>
-              {trips && (
-                <ListRow
-                  name={TITLES.trips}
-                  lead={<Car size={21} aria-hidden />}
-                  open={to("trips")}
-                />
-              )}
-              {team && (
-                <ListRow
-                  name={RULEBOOK}
-                  lead={<BookOpen size={21} aria-hidden />}
-                  open={<RulebookLink team={team.id} />}
-                />
-              )}
-              {credits && (
-                <ListRow
-                  name={TITLES["extra-usage"]}
-                  lead={<Coins size={21} aria-hidden />}
-                  open={to("extra-usage")}
-                />
-              )}
-              {moduleOn(scope, "team") && (
-                <ListRow
-                  name={BLOCKED_PEOPLE}
-                  lead={<Ban size={21} aria-hidden />}
-                  open={
-                    <Link
-                      to="/apps/gameday/team/$view"
-                      params={{ view: "blocked" }}
-                      search={own}
-                    />
-                  }
-                />
-              )}
-              <ListRow
-                name="Report"
-                lead={<Flag size={21} aria-hidden />}
-                open={<a href={appHref(REPORT_ABUSE)} />}
-              />
-              {!embedded && (
-                <ListRow
-                  name={TITLES.account}
-                  lead={<KeyRound size={21} aria-hidden />}
-                  open={
-                    // An installed app links a sign-in only from this address.
-                    appWindow() ? (
-                      to("account")
-                    ) : (
-                      // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
-                      <a
-                        href={accountHref(guild)}
-                        onClick={needsSignal("Account needs a signal")}
+          {body ??
+            (!known ? (
+              <Pending />
+            ) : (
+              <RowList label="Settings" cells={{ lead: true, last: true }}>
+                {trips && (
+                  <ListRow
+                    name={TITLES.trips}
+                    lead={<Car size={21} aria-hidden />}
+                    open={to("trips")}
+                  />
+                )}
+                {team && (
+                  <ListRow
+                    name={RULEBOOK}
+                    lead={<BookOpen size={21} aria-hidden />}
+                    open={<RulebookLink team={team.id} />}
+                  />
+                )}
+                {open && (
+                  <ListRow
+                    name={TITLES["extra-usage"]}
+                    lead={<Coins size={21} aria-hidden />}
+                    meta={open.left !== undefined && `${open.left} left`}
+                    open={to("extra-usage")}
+                  />
+                )}
+                {moduleOn(scope, "team") && (
+                  <ListRow
+                    name={BLOCKED_PEOPLE}
+                    lead={<Ban size={21} aria-hidden />}
+                    open={
+                      <Link
+                        to="/apps/gameday/team/$view"
+                        params={{ view: "blocked" }}
+                        search={own}
                       />
-                    )
-                  }
+                    }
+                  />
+                )}
+                <ListRow
+                  name="Report"
+                  lead={<Flag size={21} aria-hidden />}
+                  open={<a href={appHref(REPORT_ABUSE)} />}
                 />
-              )}
-            </RowList>
-          )}
+                {!embedded && (
+                  <ListRow
+                    name={TITLES.account}
+                    lead={<KeyRound size={21} aria-hidden />}
+                    open={
+                      // An installed app links a sign-in only from this address.
+                      appWindow() ? (
+                        to("account")
+                      ) : (
+                        // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
+                        <a
+                          href={accountHref(guild)}
+                          onClick={needsSignal("Account needs a signal")}
+                        />
+                      )
+                    }
+                  />
+                )}
+              </RowList>
+            ))}
         </div>
       </Task>
     </>

@@ -258,6 +258,8 @@ function paintRules() {
 const night = "[data-night]";
 const nightRule = () =>
   rule(night, {
+    // What is made of the page's tones is made again from these.
+    ...page,
     ...Object.fromEntries(
       Object.entries({ ...colors, ...volumes.loud.neutrals }).map(
         ([name, value]) => [`--${name}`, value],
@@ -319,6 +321,8 @@ export function tokenStyles() {
         ...layout(base),
         "--pad-r": "var(--pad)",
         "--stuck": "0px",
+        // What opens beside a page, without its lean.
+        "--aside-width": "clamp(400px, 31vw, 560px)",
         "--safe-top": "env(safe-area-inset-top, 0px)",
         "--safe-bottom": "env(safe-area-inset-bottom, 0px)",
         ...Object.fromEntries(

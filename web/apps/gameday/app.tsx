@@ -29,6 +29,7 @@ import {
   standingTeam,
   teamGame,
 } from "./places";
+import { rallySides } from "./sides";
 import { RallyTells, type RallyTold } from "./tells";
 
 /** Everything of Rally stands in this one frame, which stays from page to page. */
@@ -200,6 +201,7 @@ export function RallyFrame() {
   return (
     <AppFrame
       app="gameday"
+      sides={rallySides}
       level={level}
       entries={entries}
       bar={bar}
