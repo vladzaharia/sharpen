@@ -30,6 +30,8 @@ export default defineConfig({
       "gameday.sharpen.here",
       "player.sharpen.here",
       "sharpening.sharpen.here",
+      "guides.sharpen.here",
+      "rinks.sharpen.here",
     ],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
