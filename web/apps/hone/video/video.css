@@ -233,7 +233,7 @@
   }
   /* A bare word stands on the edge of the words above it. */
   .hone-video .hv-line > .button--quiet {
-    margin-inline: -17px;
+    margin-inline-start: -17px;
   }
   @media (width < 68.75em) {
     .hone-video .facts-row:has(+ .hv-grid) {
