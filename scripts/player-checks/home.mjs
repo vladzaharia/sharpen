@@ -341,6 +341,28 @@ async function teamless(browser, origin) {
   // Nothing to ask for, so it says who does the adding.
   await page.getByText("Ice Owls managers add players").waitFor();
   await context.close();
+  await unasked(browser, origin);
+}
+
+/** A team that takes no request still says who does the adding. */
+async function unasked(browser, origin) {
+  const { page, context } = await open(browser, origin, 390, {
+    mock: {
+      meFields: {
+        teams: [],
+        registration: {
+          ...registration,
+          memberships: [{ id: "t9", name: "Night Herons", numeral: "4" }],
+        },
+      },
+    },
+    edit: (home) => {
+      Object.assign(home, { hero: null, stream: [], sharpening: [] });
+    },
+  });
+  await page.getByRole("list", { name: "My teams" }).waitFor();
+  await page.getByText("Ice Owls managers add players").waitFor();
+  await context.close();
 }
 
 /** Picking a number and registering say for which team and season. */

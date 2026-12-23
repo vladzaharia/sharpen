@@ -163,10 +163,14 @@ function Teamless({
   const noSignal = useNeedsSignal("Your request needs a signal");
   const listed = me ? profileTeams(me) : teams;
   const ice = moduleOn(scope, "stick-puck");
+  // With no team to ask, somebody else has to do the adding.
+  const asks = listed.some((team) =>
+    me?.accessAsks.some((row) => row.teamId === team.id),
+  );
   return (
     <>
       <Poster lines={["No team", "yet"]} cap={0.22} />
-      {!listed.length && scope.server && (
+      {!asks && scope.server && (
         <p className="stride-join__for">
           {scope.server.name} managers add players
         </p>
