@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { matchupName } from "../../../src/copy";
+import type { TeamEvent } from "../../../src/team/events";
 import { ApiError, post } from "../../client";
 import { saidIn } from "../../themes/wear";
 import { toast } from "../../ui";
@@ -236,4 +237,23 @@ export const ANSWER_WAITS: Record<WaitingAction, string> = {
   "on-time": "Change will send",
   note: "Note will send",
 };
+/** A saved event answer stands until a read is as new: an older one that lands late draws nothing
+ * over it. A cancelled event is what the read says. */
+export function eventShown(
+  event: TeamEvent,
+  latest?: Actions["event-answer"]["result"],
+) {
+  const ahead =
+    !event.cancelled &&
+    latest?.answer.eventId === event.id &&
+    latest.answer.version > (event.myAnswerVersion ?? -1)
+      ? latest
+      : undefined;
+  return {
+    value: ahead?.answer.status ?? event.myAnswer,
+    counts: ahead?.counts ?? event.counts,
+    version: ahead?.answer.version ?? event.myAnswerVersion,
+  };
+}
+
 export type { AnswerStatus };

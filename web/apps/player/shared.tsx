@@ -86,7 +86,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
 import { CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
-import { useWaiting } from "./answers";
+import { eventShown, useWaiting } from "./answers";
 import {
   type ActionName,
   type Actions,
@@ -773,12 +773,7 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
   const { isBusy, write, reload } = useWrite();
   const key = `event-${event.id}`;
   const [latest, setLatest] = useState<Actions["event-answer"]["result"]>();
-  const ahead =
-    !event.cancelled &&
-    latest?.answer.eventId === event.id &&
-    latest.answer.version > (event.myAnswerVersion ?? -1)
-      ? latest
-      : undefined;
+  const shown = eventShown(event, latest);
   const answer = async (status: AnswerStatus) => {
     const outcome = await write(
       key,
@@ -786,7 +781,7 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
       {
         eventId: event.id,
         answer: status,
-        expectedVersion: ahead?.answer.version ?? event.myAnswerVersion,
+        expectedVersion: shown.version,
       },
       { waitForRead: true },
     );
@@ -809,8 +804,8 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
     saved?.();
   };
   return {
-    value: ahead?.answer.status ?? event.myAnswer,
-    counts: ahead?.counts ?? event.counts,
+    value: shown.value,
+    counts: shown.counts,
     busy: isBusy(key),
     answer,
   };

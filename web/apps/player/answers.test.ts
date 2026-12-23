@@ -1,8 +1,15 @@
 import { expect, it } from "vitest";
+import type { TeamEvent } from "../../../src/team/events";
 import { ApiError } from "../../client";
 import type { Op } from "../queue-store";
-import { classify, followed, refused, withWaiting } from "./answers";
-import type { PlayerGameRow } from "./api";
+import {
+  classify,
+  eventShown,
+  followed,
+  refused,
+  withWaiting,
+} from "./answers";
+import type { Actions, PlayerGameRow } from "./api";
 
 const row = {
   id: "g",
@@ -74,4 +81,41 @@ it("sends a later answer after a refusal and names what was not saved", () => {
     gone: [],
     words: "Your note for Owls vs Pucks was not saved. Too long.",
   });
+});
+
+const dinner = (myAnswer: string | null, version: number | null) =>
+  ({
+    id: "e",
+    cancelled: false,
+    myAnswer,
+    myAnswerVersion: version,
+    counts: { in: 1, maybe: 0, out: 0 },
+  }) as TeamEvent;
+const kept: Actions["event-answer"]["result"] = {
+  answer: { eventId: "e", status: "maybe", version: 2, changed: true },
+  counts: { in: 0, maybe: 1, out: 0 },
+};
+
+it("keeps a saved event answer when an older read lands after it", () => {
+  for (const older of [dinner(null, null), dinner("in", 1)])
+    expect(eventShown(older, kept)).toEqual({
+      value: "maybe",
+      counts: kept.counts,
+      version: 2,
+    });
+});
+
+it("shows the read once it is as new as the saved event answer", () => {
+  for (const read of [dinner("maybe", 2), dinner("out", 3)])
+    expect(eventShown(read, kept)).toMatchObject({
+      value: read.myAnswer,
+      version: read.myAnswerVersion,
+    });
+});
+
+it("shows the read of a cancelled event and of another event", () => {
+  const cancelled = { ...dinner("in", 1), cancelled: true };
+  const other = { ...dinner("in", 1), id: "other" };
+  for (const read of [cancelled, other])
+    expect(eventShown(read, kept).value).toBe("in");
 });
