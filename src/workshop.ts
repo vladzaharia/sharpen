@@ -361,6 +361,7 @@ import { ringStatus } from "./ring-status";
 import { cleanServerName } from "./server-name";
 import { sessionListed } from "./session-listing";
 import {
+  cancellable,
   matchesSessionEdit,
   reservationArrival,
   sessionLifecycle,
@@ -397,6 +398,7 @@ import {
 } from "./sharpening/discord-player";
 import {
   allRings,
+  alreadySaid,
   askCancelSession,
   askDrop,
   beforeSession,
@@ -413,7 +415,6 @@ import {
   replaceQuestion,
   type Statistics,
   sessionCancelled,
-  alreadySaid,
   bench as sharpenerBench,
   statistics,
   undone,
@@ -7827,14 +7828,10 @@ export class Workshop extends DurableObject<Env> {
         }),
       );
     }
-    if (
-      i.type === 3 &&
-      action === "close" &&
-      sessionStatus(config) === "complete"
-    )
-      throw new InputError("This session is complete.");
-    if (i.type === 3 && action === "close")
+    if (i.type === 3 && action === "close") {
+      if (!config.cancelled) this.assertCancellable(config);
       return privateMessage(askCancelSession(this.turnOf(config)));
+    }
     if (i.type === 3 && action === "confirm-close") {
       const before = this.turnOf(config);
       this.close(config, actor.id);
@@ -7948,7 +7945,11 @@ export class Workshop extends DurableObject<Env> {
         config.guildId,
       ),
       "dm.cancelled",
-      { startsAt: at },
+      // While the session runs its end stands for it, so the news does not wait for the morning.
+      {
+        startsAt:
+          Date.now() / 1000 >= config.startsAt ? workEndsAt(config) : at,
+      },
     );
   }
   /** The pairs of a session with what sharpeners wrote before, for a sharpener. */
@@ -8391,10 +8392,17 @@ export class Workshop extends DurableObject<Env> {
     if ((!original || original !== hollow) && (!confirmed || cycles < 10))
       throw new InputError(HOLLOW_CHANGE_NEEDS);
   }
+  private assertCancellable(config: SessionConfig) {
+    const pairs = {
+      reservations: this.bookings(config.id),
+      walkInPairs: this.walkIns(config.id),
+    };
+    if (!cancellable({ ...config, ...pairs }))
+      throw new InputError("This session is complete.");
+  }
   private close(config: SessionConfig, by: string): void {
     if (config.cancelled) return;
-    if (sessionStatus(config) === "complete")
-      throw new InputError("This session is complete.");
+    this.assertCancellable(config);
     for (const booking of this.bookings(config.id).filter(
       (r) => !r.completed_at,
     )) {
@@ -10059,6 +10067,9 @@ export class Workshop extends DurableObject<Env> {
         const config = JSON.parse(row.config) as SessionConfig;
         return {
           ...config,
+          walkInPairs: this.walkIns(config.id).map((pair) => ({
+            completed_at: pair.completed_at,
+          })),
           status: sessionStatus(config),
           messageId: row.active ? row.message_id : null,
           deliveryAttempts: row.attempts,

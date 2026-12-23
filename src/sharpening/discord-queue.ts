@@ -414,12 +414,18 @@ const day = (config: SessionConfig, zone: string) =>
 export function askCancelSession(queue: Queue) {
   const { config, zone } = queue;
   const bookings = losing(queue.bookings);
+  const note = [
+    bookings.length &&
+      `${who(bookings)} ${bookings.length > 1 ? "have slots and get" : "has a slot and gets"} a message`,
+    [...queue.bookings, ...queue.walkIns].some((pair) => pair.completed_at) &&
+      "What is already done stays, with no Undo",
+  ]
+    .filter(Boolean)
+    .join("\n");
   return only(
     sentence({
       say: `Cancel ${day(config, zone)}'s sharpening?`,
-      ...(bookings.length && {
-        note: `${who(bookings)} ${bookings.length > 1 ? "have slots and get" : "has a slot and gets"} a message`,
-      }),
+      ...(note && { note }),
       buttons: [
         press("callsession", `sharpen:confirm-close:${config.id}`),
         press("keepit", `sharpen:manage:${config.id}`),

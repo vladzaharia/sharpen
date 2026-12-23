@@ -96,3 +96,63 @@ describe("cancelling a session", () => {
     expect((await told()).sort()).toEqual([...players].sort());
   });
 });
+
+const cancelled = async () =>
+  (await stored<{ config: string }>("SELECT config FROM sessions")).map(
+    (row) => !!JSON.parse(row.config).cancelled,
+  )[0];
+
+describe("cancelling a running session", () => {
+  // Eight 5 minute slots from 18:00 in Los Angeles, then half an hour to finish.
+  const running = new Date("2030-01-09T02:05:00Z");
+  const lastMoment = new Date("2030-01-09T03:09:59Z");
+  const over = new Date("2030-01-09T03:10:00Z");
+
+  it("is allowed while pairs wait, told at once, and keeps what was done", async () => {
+    const { session, players } = await club(2);
+    await workshop().mutate(admin, guildId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { quietStart: "17:00", quietEnd: "07:00" },
+    });
+    vi.setSystemTime(running);
+    await press(`sharpen:done:${session}:${players[0]}`);
+    const [done] = await stored<{ completed_at: number }>(
+      "SELECT completed_at FROM reservations WHERE completed_at IS NOT NULL",
+    );
+    const asked = await press(`sharpen:close:${session}`);
+    await press(`sharpen:confirm-close:${session}`);
+    expect(await cancelled()).toBe(true);
+    const notices = await stored<{ starts_at: number }>(
+      "SELECT starts_at FROM notices WHERE id LIKE 'cancelled:%'",
+    );
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.starts_at).toBeGreaterThan(running.getTime() / 1000);
+    expect(asked).not.toContain("Undo");
+    await press(`sharpen:undo:${session}:${players[0]}:${done?.completed_at}`);
+    expect(await stored("SELECT id FROM usage_log")).toHaveLength(1);
+  });
+
+  it("is refused once every pair is settled", async () => {
+    const { session, players } = await club(1);
+    vi.setSystemTime(running);
+    await press(`sharpen:done:${session}:${players[0]}`);
+    await press(`sharpen:confirm-close:${session}`);
+    expect(await cancelled()).toBe(false);
+  });
+
+  it("is open until the work window closes", async () => {
+    const { session } = await club(1);
+    vi.setSystemTime(over);
+    await press(`sharpen:confirm-close:${session}`);
+    expect(await cancelled()).toBe(false);
+    vi.setSystemTime(lastMoment);
+    await workshop().mutate(admin, guildId, {
+      action: "cancel-session",
+      requestId: crypto.randomUUID(),
+      sessionId: session,
+      scope: "one",
+    });
+    expect(await cancelled()).toBe(true);
+  });
+});
