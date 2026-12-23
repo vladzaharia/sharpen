@@ -268,7 +268,7 @@ export async function run(h, size) {
     await openPlan(page, "event-e1");
   }
   await gathering.getByRole("link", { name: "After Northshore" }).click();
-  await page.locator(".gd-information").waitFor();
+  await page.locator(".rally-game").waitFor();
   assert.equal(params(page).origin, "schedule");
   await page.goBack();
   await gathering.locator("a:focus").waitFor();
@@ -413,14 +413,17 @@ export async function run(h, size) {
   assert.deepEqual(params(page), open);
   await link.focus();
   await page.keyboard.press("Enter");
-  await page.locator(".gd-information").waitFor();
+  await page.locator(".rally-game").waitFor();
   assert.deepEqual(params(page), {
     ...open,
     origin: "schedule",
     tab: "game",
   });
   await page.reload();
-  await backControl(page).click();
+  await page.locator(".rally-game").waitFor();
+  // The header has Back on a phone. Beside the rail it is the browser's.
+  if (size[0] === "phone") await backControl(page).click();
+  else await page.goBack();
   await game.locator(".ui-strip__press:focus").waitFor();
   assert.deepEqual(params(page), open);
   await closePlan(page, "game-g1");
@@ -507,7 +510,7 @@ export async function run(h, size) {
 
   // A grant lost on return must not reopen cached private fixtures or actions.
   await link.click();
-  await page.locator(".gd-information").waitFor();
+  await page.locator(".rally-game").waitFor();
   server.teams = server.teams.filter(({ id }) => id !== "t1");
   await page.goBack();
   await page.getByText("Team not found.").waitFor();
@@ -582,7 +585,7 @@ async function pendingChanges(h) {
     const plan = await openPlan(page, "game-g1");
     const opened = page.url();
     await action(plan, "Game details").click();
-    await button(page, "Options").click();
+    await button(page, "Details").click();
     await button(page, "Add game").click();
     const sheet = page.getByRole("dialog", { name: "Add game" });
     await sheet.getByLabel("Team name").fill("Ravens");
@@ -596,7 +599,8 @@ async function pendingChanges(h) {
       await sheet.locator('button[type="submit"]:disabled').waitFor();
       await page.goBack();
       await sheet.waitFor();
-      await page.evaluate(() => history.go(-2));
+      // The add sheet stands on Details, which stands on the game.
+      await page.evaluate(() => history.go(-3));
       await ready(page);
     }
     reply.resolve();
@@ -606,7 +610,7 @@ async function pendingChanges(h) {
       await strip(row(page, "game-first")).getByText("Ravens").waitFor();
     } else {
       await page.waitForURL(h.url("/second"));
-      await button(page, "Options").waitFor();
+      await button(page, "Details").waitFor();
     }
   }
   assert.deepEqual(
