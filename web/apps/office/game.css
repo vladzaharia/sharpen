@@ -13,7 +13,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 20px;
+    gap: min(20px, 3vw);
     min-block-size: 84px;
   }
   .office-game__score,
@@ -38,7 +38,7 @@
     display: grid;
     justify-items: center;
     gap: 6px;
-    font-size: 2.5rem;
+    font-size: min(2.5rem, 13vw);
   }
   .office-game__clock > small {
     color: var(--muted);
@@ -86,17 +86,17 @@
     flex: none;
     color: var(--muted);
   }
-  [data-tone="danger"] > .office-game__line > svg {
+  .office-game__line:is([data-tone="danger"] > *) > svg {
     color: inherit;
   }
-  button.office-game__line {
+  .office-game__line:is(button) {
     cursor: pointer;
   }
-  button.office-game__line:hover:not(:disabled) .office-game__what > b {
+  .office-game__line:is(button):hover:not(:disabled) .office-game__what > b {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  button.office-game__line:disabled {
+  .office-game__line:is(button):disabled {
     color: var(--muted);
     cursor: default;
     opacity: 0.6;
@@ -174,30 +174,8 @@
   .office-game__top {
     text-wrap: balance;
   }
-
-  /* The day and the time read as one answer. Large text stacks them. */
-  .office-game :is(#add-game, #edit-game) .form-grid {
-    grid-template-columns: repeat(
-        auto-fit,
-        minmax(min(100%, max(8.5rem, 34%)), 1fr)
-      );
-    align-items: start;
-  }
-  .office-game :is(#add-game, #edit-game) .form-grid > * {
-    grid-column: 1 / -1;
-    min-inline-size: 0;
-  }
-  .office-game
-    :is(#add-game, #edit-game)
-    .form-grid
-    > :is(:has(input[type="date"]), :has(input[type="time"])),
-  .office-game
-    #add-game
-    .form-grid:has(input[type="date"])
-    > :not(.field--wide) {
-    grid-column: auto;
-  }
-  .office-game :is(#add-game, #edit-game) input[type="time"] {
-    padding-inline: 8px 4px;
+  /* It centres itself, and would shrink to nothing in the pane's grid. */
+  .office-game .tactical-rink {
+    inline-size: 100%;
   }
 }

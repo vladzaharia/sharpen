@@ -38,7 +38,7 @@ export function AddGame({
       fact={data.teams.length === 1 ? data.teams[0]?.name : undefined}
       busy={write.isPending}
       onClose={onClose}
-      className="office-game"
+      className="office-game office-games__form"
       footer={
         <Button
           type="submit"
@@ -95,7 +95,7 @@ export function EditGame({
       fact={dayLabel(data.starts_at, data.timeZone)}
       busy={write.isPending}
       onClose={onClose}
-      className="office-game"
+      className="office-game office-games__form"
       footer={
         <Button
           type="submit"

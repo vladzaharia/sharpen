@@ -168,7 +168,7 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .office-games__who small > b:has(+ b)::after {
+  .office-games__who small > b + b::before {
     color: var(--muted);
     content: ", ";
     font-weight: 500;
@@ -212,7 +212,12 @@
     .office-games__rink {
       display: inline;
     }
+    .office-games__who small > b + b::before {
+      content: none;
+    }
     .office-games__who small > :not(:last-child)::after {
+      color: var(--muted);
+      font-weight: 500;
       content: ", ";
     }
     .office-games__who small {
@@ -230,6 +235,10 @@
     }
   }
   @container office-games (inline-size <= 440px) {
+    /* A result needs the room more. The open game has the time. */
+    .office-games__table[data-played] :is(th, td):nth-child(2) {
+      display: none;
+    }
     /* The sheet of ice is enough here. The game names the arena. */
     .office-games__arena {
       display: none;
@@ -241,10 +250,35 @@
       inline-size: 62px;
     }
     .office-games__table[data-played] thead th:last-child {
-      inline-size: 84px;
+      inline-size: min(6.75rem, 40%);
     }
     .office-games__score {
       white-space: normal;
     }
+  }
+
+  /* The day and the time read as one answer. Large text stacks them. */
+  .office-games__form .form-grid {
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(8.5rem, 34%)), 1fr)
+      );
+    align-items: start;
+  }
+  .office-games__form .form-grid > * {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  .office-games__form
+    .form-grid
+    > :is(:has(input[type="date"]), :has(input[type="time"])),
+  .office-games__form
+    #add-game
+    .form-grid:has(input[type="date"])
+    > :not(.field--wide) {
+    grid-column: auto;
+  }
+  .office-games__form input[type="time"] {
+    padding-inline: 8px 4px;
   }
 }
