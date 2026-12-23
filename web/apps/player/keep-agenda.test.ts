@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agenda } from "../../../src/mobile/model";
-import { keepAgenda } from "./keep";
+import { keepAgenda, keepSchedule } from "./keep";
 
 const agenda = {
   app: "player",
@@ -51,5 +51,27 @@ describe("the trip kept on the phone", () => {
   });
   it("goes with the person's teams", () => {
     expect(keep.of === "person" && keep.teams(agenda)).toEqual(["t1"]);
+  });
+});
+
+describe("the schedule kept on the phone", () => {
+  it("leaves out the sweater numbers of who is in", () => {
+    if (keepSchedule === "never") throw new Error("The schedule is not kept.");
+    const read = {
+      teams: [],
+      items: [
+        {
+          type: "event",
+          startsAt: 1,
+          event: { id: "e1", inNumbers: ["41"], counts: { in: 1 } },
+        },
+      ],
+      arenas: [],
+      regions: [],
+      serverClock: { serverSeconds: 1, receivedAtMs: 1 },
+    } as unknown as Parameters<typeof keepSchedule.fields>[0];
+    expect(JSON.stringify(keepSchedule.fields(read))).not.toContain(
+      "inNumbers",
+    );
   });
 });

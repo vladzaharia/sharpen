@@ -367,6 +367,12 @@ export const keepHome: Keep<Read<PlayerHome>, ReturnType<typeof homeFields>> = {
     ),
 };
 
+/** An event of the schedule keeps its counts, not the sweaters behind them. */
+const unnumbered = (value: TeamEvent): TeamEvent => {
+  const { inNumbers: _, ...kept } = event(value);
+  return kept;
+};
+
 const scheduleFields = (data: Read<PlayerSchedule>) => ({
   ...envelope(data),
   ...pick(data, ["gameDay", "from", "to", "iceTimeZone", "timeZone", "now"]),
@@ -386,7 +392,10 @@ const scheduleFields = (data: Read<PlayerSchedule>) => ({
           session: ice(row.session),
         };
       case "event":
-        return { ...pick(row, ["type", "startsAt"]), event: event(row.event) };
+        return {
+          ...pick(row, ["type", "startsAt"]),
+          event: unnumbered(row.event),
+        };
     }
   }),
   arenas: each(data.arenas, (arena) => ({
