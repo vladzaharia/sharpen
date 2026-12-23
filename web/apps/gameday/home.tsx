@@ -1,10 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  type ComponentType,
-  Suspense,
-  useContext,
-  useLayoutEffect,
-} from "react";
+import { type ComponentType, Suspense } from "react";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { Crest, clubCrest } from "../../brand";
@@ -31,7 +26,6 @@ import { useOnline, type ViewProps } from "./gameday";
 import { HomeGame } from "./home-game";
 import { RallyQueues } from "./queues";
 import { useTeam } from "./team";
-import { RallyTells } from "./tells";
 
 /** The way back from a game or a view that cannot open. */
 export function ToHome({ team }: { team?: string }) {

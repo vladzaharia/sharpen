@@ -39,7 +39,7 @@ export const hasNight = ({ game, ops }: ScreenProps) =>
     effectiveMvp(game, ops) ||
       game.myLine ||
       game.goalRows?.length ||
-      game.penalties,
+      game.penalties?.rows.length,
   );
 
 /** The MVP, our goals, the reader's own line and the penalties. */

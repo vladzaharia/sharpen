@@ -64,7 +64,7 @@ function Counts({ props }: { props: ScreenProps }) {
 function PlaceFacts({ props }: { props: ScreenProps }) {
   const { game, guild } = props;
   const [asked, setAsked] = useState(false);
-  const room = roomWords(game.rink, rallyRoom(game, guild));
+  const room = roomWords(game, rallyRoom(game, guild));
   const jersey = jerseyWords(game as unknown as DayGame);
   const items: Fact[] = [
     {
@@ -135,60 +135,57 @@ export function StartBody({
         ? stand.word
         : undefined;
   return (
-    <>
-      <Queue props={props} />
-      <div className="rally-game__start">
-        <div className="rally-game__facts">
-          <GameChanges props={props} />
-          {line && <Climb as="p">{line}</Climb>}
-          {(stand.kind === "ahead" || stand.kind === "on") && (
-            <Counts props={props} />
-          )}
-          <PlaceFacts props={props} />
-          {note && (
-            <p className="rally-game__note">
-              <StickyNote aria-hidden />
-              <span>{note}</span>
-            </p>
-          )}
-        </div>
-        <Foot className="rally-game__foot">
-          {main ? (
-            <Link
-              className={buttonClass({ variant: "primary" })}
-              {...open(main)}
-            >
-              {main === "roll"
-                ? "Roll call"
-                : main === "after"
-                  ? "Wrap-up"
-                  : game.lineupEnabled === false
-                    ? "Replies"
-                    : "Lineup"}
-            </Link>
-          ) : (
-            restore
-          )}
-          <Actions>
-            {main ? (
-              TABS.filter((tab) => tab !== main).map((tab) => (
-                <TabAction key={tab} game={game} tab={tab} />
-              ))
-            ) : (
-              <Link
-                className={ACTION}
-                {...calendarLink(search, guild, game.teamId)}
-              >
-                {inAction(<CalendarDays aria-hidden />, "Calendar")}
-              </Link>
-            )}
-            {(stand.kind === "ahead" || stand.kind === "on") && (
-              <DirectionsAction rink={game.rink} />
-            )}
-            <DetailsPlace />
-          </Actions>
-        </Foot>
+    <div className="rally-game__start">
+      <div className="rally-game__trouble">
+        <Queue props={props} />
+        <GameChanges props={props} />
       </div>
-    </>
+      <div className="rally-game__facts">
+        {line && <Climb as="p">{line}</Climb>}
+        {(stand.kind === "ahead" || stand.kind === "on") && (
+          <Counts props={props} />
+        )}
+        <PlaceFacts props={props} />
+        {note && (
+          <p className="rally-game__note">
+            <StickyNote aria-hidden />
+            <span>{note}</span>
+          </p>
+        )}
+      </div>
+      <Foot className="rally-game__foot">
+        {main ? (
+          <Link className={buttonClass({ variant: "primary" })} {...open(main)}>
+            {main === "roll"
+              ? "Roll call"
+              : main === "after"
+                ? "Wrap-up"
+                : game.lineupEnabled === false
+                  ? "Replies"
+                  : "Lineup"}
+          </Link>
+        ) : (
+          restore
+        )}
+        <Actions>
+          {main ? (
+            TABS.filter((tab) => tab !== main).map((tab) => (
+              <TabAction key={tab} game={game} tab={tab} />
+            ))
+          ) : (
+            <Link
+              className={ACTION}
+              {...calendarLink(search, guild, game.teamId)}
+            >
+              {inAction(<CalendarDays aria-hidden />, "Calendar")}
+            </Link>
+          )}
+          {(stand.kind === "ahead" || stand.kind === "on") && (
+            <DirectionsAction rink={game.rink} />
+          )}
+          <DetailsPlace />
+        </Actions>
+      </Foot>
+    </div>
   );
 }

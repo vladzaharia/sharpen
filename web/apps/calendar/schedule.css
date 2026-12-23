@@ -312,7 +312,8 @@
       .calendar-schedule__day-states {
       column-gap: 5px;
       font-size: var(--t-small);
-      font-stretch: 82%;
+      font-stretch: 75%;
+      letter-spacing: -0.01em;
     }
     .calendar-schedule__days
       .ui-strip[data-form="stripe"]
@@ -339,7 +340,7 @@
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
     .calendar-schedule__day-states {
-    column-gap: min(12px, 2.2cqi);
+    column-gap: min(12px, 1.6cqi);
   }
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]

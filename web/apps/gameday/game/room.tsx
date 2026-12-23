@@ -12,10 +12,13 @@ import { rallyRoom, type ScreenProps } from "../frame";
 import { gameLink } from "../game-links";
 
 /** The words for the room, or nothing when nobody could tell where it is. */
-export function roomWords(rink: string | null, context: RoomContext) {
-  const room = displayRoom(context);
-  if (!room && !rinkGuideFor(rink)) return;
-  return room?.label || "Locker room";
+export function roomWords(
+  { rink, lockerRoom }: Pick<ScreenProps["game"], "rink" | "lockerRoom">,
+  context: RoomContext,
+) {
+  const label = displayRoom(context)?.label || lockerRoom;
+  if (label) return /^\d/.test(label) ? `Room ${label}` : label;
+  return displayRoom(context) || rinkGuideFor(rink) ? "Locker room" : undefined;
 }
 
 /** The room on the map of the rink, with the way to say that it is another one. */
@@ -50,7 +53,7 @@ export function RoomTask({
         />
       ) : (
         <div className="rally-game__room">
-          <strong>{roomWords(game.rink, context)}</strong>
+          <strong>{roomWords(game, context)}</strong>
           <RoomReport context={context} />
         </div>
       )}

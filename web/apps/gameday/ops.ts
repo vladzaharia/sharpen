@@ -371,19 +371,6 @@ export function classifyTeamWrite(error: unknown) {
   return classifyGameday(error);
 }
 
-/** Why a held queue waits: a stale page needs fresh credentials, a signed-out person needs to sign in. */
-export const holdKind = (error: unknown) => {
-  const { code, status } = (error ?? {}) as {
-    code?: unknown;
-    status?: unknown;
-  };
-  return code === "stale-page"
-    ? "stale"
-    : status === 401
-      ? "signed-out"
-      : "refused";
-};
-
 /** The disc's cycle: each tap moves a row to the next, and the last goes back to not marked. */
 export const CYCLE: Mark[] = [null, "here", "late", "no_show", "excused"];
 

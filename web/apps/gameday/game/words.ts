@@ -35,7 +35,13 @@ export function standOf(
       ...result,
       forfeit: true,
     });
-    return { kind: "played", seam: word, word, line };
+    return {
+      kind: "played",
+      seam: word,
+      word,
+      // Who gave it up is only known from the score.
+      line: line === "By forfeit" ? undefined : line,
+    };
   }
   if (stage !== "final" && stage !== "ended")
     return { kind: started ? "on" : "ahead" };

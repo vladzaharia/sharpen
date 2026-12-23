@@ -8,22 +8,6 @@
   .gd-home:has(> .rally-duties) {
     display: contents;
   }
-  .gd-side {
-    display: grid;
-    gap: var(--space);
-    align-content: start;
-    min-inline-size: 0;
-  }
-  .gd-side:empty {
-    display: none;
-  }
-  .gd-duties-hold {
-    min-block-size: 112px;
-  }
-  .gd-duties-hold[data-rows="3"],
-  .gd-duties-hold[data-rows="4"] {
-    min-block-size: 224px;
-  }
   .gd-give__told {
     margin: 0 0 8px;
     font-weight: 650;

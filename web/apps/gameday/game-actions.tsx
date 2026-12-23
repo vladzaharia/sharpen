@@ -5,7 +5,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
-import { clock, dayLabel, plural } from "../../team/format";
+import { clock, dayLabel } from "../../team/format";
 import {
   AddGameForm,
   EditGameForm,
@@ -471,45 +471,6 @@ export function useGameActions({
     </>
   );
   return { menu, layers, restore };
-}
-
-/** Nudge the players who have not answered; the label says how many will get a message. */
-export function NudgeButton({
-  game,
-  online,
-  send,
-}: {
-  game: Game;
-  online: boolean;
-  send: (payload: GamePayload) => Promise<unknown>;
-}) {
-  const op = useGameOp(send);
-  const count = nudgeTargets(game).length;
-  if (count === 0) return null;
-  return (
-    <div className="nudge">
-      <Button
-        variant="primary"
-        disabled={!online || op.pending}
-        onClick={() =>
-          void op.run({ action: "game-nudge", gameId: game.id }, (result) => {
-            if (result === undefined) return;
-            toast(
-              nudgeWords(result, game.timeZone),
-              nudgeSent(result) ? "success" : "neutral",
-            );
-          })
-        }
-      >
-        Nudge {plural(count, "player")}
-      </Button>
-      {op.error && (
-        <p className="field-error" role="alert">
-          {op.error.message}
-        </p>
-      )}
-    </div>
-  );
 }
 
 /** Nudge from Home: the button says how many players get a message, and the answer is toasted. */

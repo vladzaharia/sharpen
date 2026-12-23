@@ -2,45 +2,19 @@ import { Megaphone } from "lucide-react";
 import { useState } from "react";
 import { Group, ListRow, Plate, RowList } from "../../../packages/ui/src";
 import { EVENT_TO_SEND } from "../../../src/copy";
-import { Crest, clubCrest } from "../../brand";
 import { BlockButton } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
 import { clock, dayLabel } from "../../team/format";
 import { Button } from "../../ui";
-import { CalendarTime } from "../calendar/row";
 import { AnnouncementNotice } from "../game-announcements";
 import { Composer } from "./announcement-form";
 import styles from "./announcement-form.css?url";
 import { type AnnouncementChange, waitingForGame } from "./announcement-queue";
 import { gameKey, todayKey } from "./data";
-import { gameTitle } from "./gameday";
 import type { Game } from "./ops";
 import { useRallyQueues } from "./queues";
 
 export { Composer };
-
-export function GameContext({ game }: { game: Game }) {
-  return (
-    <div className="gd-cancel-game">
-      {game.team && <Crest team={clubCrest(game.team)} size={32} decorative />}
-      <span>
-        <strong>
-          {game.kind === "practice"
-            ? `${game.team?.name ?? ""} practice`
-            : gameTitle(game)}
-        </strong>
-        <small>
-          {dayLabel(game.startsAt, game.timeZone)} ·{" "}
-          <CalendarTime
-            startsAt={game.startsAt}
-            timeZone={game.timeZone}
-            className="gd-context-clock"
-          />
-        </small>
-      </span>
-    </div>
-  );
-}
 
 /** A plate only when no two people have this name. */
 const authorSign = (game: Game, by: string | null) => {

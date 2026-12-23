@@ -24,7 +24,7 @@
     font: 800 var(--t-body) / 1 var(--heading);
   }
   .rally-game__clock[data-word] {
-    font-size: 11cqi;
+    font-size: 8cqi;
   }
   .rally-game__clock[data-off] > :first-child {
     opacity: 0.55;
@@ -48,6 +48,28 @@
     align-content: start;
     gap: 12px;
     min-inline-size: 0;
+  }
+  .rally-game__trouble {
+    display: grid;
+    gap: 12px;
+  }
+  .rally-game__trouble:not(:has(*)) {
+    display: none;
+  }
+  /* A change to answer lies on the block itself. */
+  .rally-game__trouble .gd-decisions {
+    border-radius: 0;
+    background: none;
+  }
+  .rally-game__trouble .gd-decision {
+    padding-inline: 0;
+  }
+  .rally-game__trouble .gd-decision + .gd-decision {
+    border-color: color-mix(in srgb, currentcolor 22%, transparent);
+  }
+  .rally-game__trouble .gd-decision :is(h2, div > span),
+  .rally-game__trouble .gd-decision > svg {
+    color: inherit;
   }
   .rally-game__night,
   .rally-game__told,
@@ -211,10 +233,26 @@
   }
   @media (min-width: 1100px) {
     .rally-game__start {
-      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
-      gap: 0 40px;
-      align-items: end;
+      gap: 20px;
       padding-block-start: 10px;
+      padding-inline-end: 6%;
+    }
+    .rally-game__facts {
+      gap: 14px;
+    }
+    .rally-game__facts .facts-row {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .rally-game__start .rally-game__figures {
+      justify-content: flex-start;
+      gap: 8px 34px;
+    }
+    /* The line climbs over the picture, and both its ends stay on the page. */
+    .rally-game [data-cover] .ui-stack__inside > .ui-strip {
+      inset-block-start: 22px;
+    }
+    .rally-game__face {
+      min-block-size: 372px;
     }
     .rally-game__ice {
       gap: 16px;

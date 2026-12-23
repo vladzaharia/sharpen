@@ -30,7 +30,7 @@ declare module "@tanstack/react-router" {
 // Both browser Back and the header link can return to a page whose controls
 // mount after a read. Only the matching visit may take back keyboard focus.
 let returning: string | undefined;
-export function rulebookTarget(node: HTMLElement | null) {
+function rulebookTarget(node: HTMLElement | null) {
   if (!node || returning !== location.href) return;
   returning = undefined;
   // The frame gives an arriving page to its heading; the way back still wins.
@@ -93,7 +93,7 @@ export function RulebookLink({
     <Link
       {...props}
       {...destination}
-      ref={team && game ? undefined : rulebookTarget}
+      ref={rulebookTarget}
       state={{ rulebookFrom: from }}
       search={scopedSearch(current, guild, team ? { team } : {})}
       className={className}

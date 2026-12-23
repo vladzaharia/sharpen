@@ -311,14 +311,6 @@ export function NeedRows({
   ];
 }
 
-/** The place on the lineup an alert is about: its slot's group, or Not placed for a late answer. */
-export const alertPlace = (alert: LineupAlertData) =>
-  alert.kind === "late-in"
-    ? "Not placed"
-    : alert.slot
-      ? slotTitle(alert.slot)
-      : null;
-
 /**
  * A lineup alert in the group it is about, with its one fix and Dismiss for this device.
  * A fix claims the alert on the server only once it is applied, so a fix that fails leaves no
