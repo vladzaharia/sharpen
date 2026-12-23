@@ -26,6 +26,7 @@ import device from "../device/device.css?url";
 import { ExtraUsage } from "../extra-usage";
 import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
+import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
 import { clubSearch } from "./shared";
@@ -119,8 +120,14 @@ function Credits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
   );
 }
 
-/** The old address: the same settings, beside the first page. */
+/** The old address: the same settings, beside the first page. While a sign-in is being linked
+ * the person stands here, and the frame draws the account over the first page. */
 export function SettingsPage() {
+  const linking = useRouterState({ select: (s) => s.location.state.linking });
+  return linking ? <HomePage /> : <Elsewhere />;
+}
+
+function Elsewhere() {
   return useSidePage(fromSettings);
 }
 
@@ -141,12 +148,10 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     refetchOnMount: "always",
   });
   const me = read.data;
-  // Linking a sign-in in an installed app takes the view out of the address.
-  const linking = useRouterState({ select: (s) => s.location.state.linking });
   const inner: Inner | undefined =
     name === "credits"
       ? "extra-usage"
-      : name === "account" || linking
+      : name === "account"
         ? "account"
         : rest.split("/")[0] === "trips"
           ? "trips"

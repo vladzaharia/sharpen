@@ -3,6 +3,7 @@ import {
   Link,
   useLocation,
   useRouter,
+  useRouterState,
   useSearch,
 } from "@tanstack/react-router";
 import {
@@ -26,6 +27,13 @@ import { Addressed, Task } from "./side";
 // Nothing of the side stands in another field, and nothing of the page stands in this one.
 export { SIDE };
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** A side that stands in the entry, where the address is a contract with something else. */
+    side?: string;
+  }
+}
+
 export type SideProps = { name: string; rest: string; onClose: () => void };
 export type SideDef = {
   title: string;
@@ -41,7 +49,9 @@ export type Sides = Record<string, SideDef>;
 
 export function useSide() {
   const router = useRouter();
-  const value = (useSearch({ strict: false }) as Search)[SIDE];
+  const named = (useSearch({ strict: false }) as Search)[SIDE];
+  const held = useRouterState({ select: (s) => s.location.state.side });
+  const value = named ?? held;
   const [name = "", ...rest] = (value ?? "").split("/");
   /** From the address as it is now: a search read earlier would bring a closed side back. */
   const show = useCallback(
@@ -63,7 +73,17 @@ export function useSide() {
     },
     /** Another part of what is open, or nothing: the entry is changed where it stands. */
     replace: (side: string | undefined) => show(side, true),
-    close: closeSide,
+    close:
+      named || !held
+        ? closeSide
+        : () => {
+            if (router.history.canGoBack()) return router.history.back();
+            void router.navigate({
+              to: "..",
+              search: (now: Search) => now,
+              replace: true,
+            });
+          },
   };
 }
 

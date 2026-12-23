@@ -16,6 +16,7 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { profileQuery } from "../../client";
 import { roomRefresh } from "../../rinks/room";
+import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Styles } from "../../shell/styles";
@@ -301,16 +302,18 @@ function StrideCalendar({ home }: { home: boolean }) {
             onChange={(selection, _, replace) =>
               void navigate({
                 to: playerPaths.schedule,
-                search: scopedSearch(search, guild, {
-                  ...selection,
-                  // Filling in the day of an address leaves the rink guide over it open.
-                  ...(replace && {
-                    venue: search.venue,
-                    pad: search.pad,
-                    venuePage: search.venuePage,
-                    venueTopic: search.venueTopic,
+                search: (now: Search) =>
+                  scopedSearch(search, guild, {
+                    ...selection,
+                    // Filling in the day of an address leaves what is open over it.
+                    ...(replace && {
+                      venue: search.venue,
+                      pad: search.pad,
+                      venuePage: search.venuePage,
+                      venueTopic: search.venueTopic,
+                      side: now.side,
+                    }),
                   }),
-                }),
                 replace,
                 // Filling in an address keeps what its entry says of the open plan.
                 state: replace || undefined,

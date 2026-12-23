@@ -33,7 +33,59 @@ async function go(page, side) {
   await link.dispatchEvent("click", {}, { timeout: 8000 });
 }
 
+/** A phone app knows the account at Settings' old address, with `guild` and `sig` and nothing
+ * else. While a sign-in is linked the person stands exactly there, and the account stays. */
+async function links(browser, origin, shots) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+    userAgent: "Mozilla/5.0 SharpenAuth/2 SharpenNative/1 iOS Stride",
+  });
+  try {
+    await fixtureMedia(page);
+    await mockPlayer(page, origin, {});
+    await page.route("**/api/account/methods", (route) =>
+      route.fulfill({
+        json: {
+          csrf: "c",
+          canChange: true,
+          methods: [
+            { id: "apple", label: "Apple", removable: true, action: "add" },
+          ],
+        },
+      }),
+    );
+    await page.route("**/api/account/link-ticket", (route) =>
+      route.fulfill({ json: { ticket: "t".repeat(43) } }),
+    );
+    await page.goto(`${playerUrl(origin, "/schedule")}&side=account`);
+    await page
+      .getByRole("button", { name: "Link Apple" })
+      .click({ timeout: 8000 })
+      .catch(async (error) => {
+        await page.screenshot({ path: `${shots}/link.png` });
+        throw new Error(`${page.url()} ${error.message}`);
+      });
+    const ready = page.locator('a[href*="/auth/link/apple/"]');
+    await ready.waitFor();
+    const here = new URL(page.url());
+    assert.deepEqual(
+      [here.pathname, [...here.searchParams.keys()]],
+      ["/apps/player/settings", ["guild"]],
+      `linking stands at ${here.href}`,
+    );
+    const next = new URL(
+      await ready.getAttribute("href"),
+      origin,
+    ).searchParams.get("next");
+    assert.equal(next, `${here.pathname}${here.search}`);
+  } finally {
+    await page.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
+  await links(browser, origin, output);
   for (const width of [390, 820, 1440]) {
     const page = await browser.newPage({
       viewport: { width, height: width < 500 ? 844 : 900 },

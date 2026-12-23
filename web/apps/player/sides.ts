@@ -1,4 +1,4 @@
-import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { lazy, useLayoutEffect, useState } from "react";
 import { BLOCKED_PEOPLE } from "../../../src/copy";
 import type { Search } from "../../router";
@@ -17,12 +17,11 @@ const messages = lazy(async () => ({
 }));
 
 /** An old address of what now opens beside: the same, over the first page. */
-export function useSidePage(to: (search: Search, linking?: boolean) => Search) {
+export function useSidePage(to: (search: Search) => Search) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
-  const linking = useRouterState({ select: (s) => s.location.state.linking });
   // Read once: on the way there the address already changes.
-  const [there] = useState(() => to(search, linking));
+  const [there] = useState(() => to(search));
   useLayoutEffect(() => {
     void navigate({
       to: playerPaths.home,
@@ -65,17 +64,19 @@ const PARTS: Record<string, string> = {
 
 /** Where the old settings address leads: the side, over the first page. The phone's own pages of
  * trips and alarms keep their `preference` field. */
-export function fromSettings(
-  { tab, preference, team, ...search }: Search,
-  linking?: boolean,
-): Search {
+export function fromSettings({
+  tab,
+  preference,
+  team,
+  ...search
+}: Search): Search {
   const part = tab ? PARTS[tab] : undefined;
   if (preference || tab === "trips")
     return { ...search, preference, side: "settings/trips" };
   const side =
     tab === "extra-usage"
       ? ["credits", team]
-      : tab === "account" || linking
+      : tab === "account"
         ? ["account"]
         : ["settings", part, part === "duties" ? team : undefined];
   return { ...search, side: side.filter(Boolean).join("/") };
