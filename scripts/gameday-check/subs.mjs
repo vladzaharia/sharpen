@@ -753,6 +753,90 @@ export async function run(h, size) {
   }
 
   {
+    // An answer noted for a sub, then their own: the same row says what stands, when, where it stood.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    const up = (personId) => ({ ...fake.who(personId), until: now + 25 * 60 });
+    const ask = {
+      askId: "a1",
+      kind: "goalie",
+      position: null,
+      mode: "order",
+      of: 2,
+      stopsAt: now + 4 * 3600,
+      endedAt: null,
+    };
+    const filled = (at) => ({
+      ...ask,
+      state: "filled",
+      endedAt: at,
+      askedPeople: [{ ...fake.who("w2"), state: "yes", at }],
+      current: null,
+      upPersonId: null,
+      next: [],
+      skipped: [fake.who("s1")],
+      acceptedBy: fake.who("w2"),
+      asked: 1,
+    });
+    const refused = (at) => ({
+      ...ask,
+      state: "asking",
+      askedPeople: [
+        { ...fake.who("w2"), state: "no", at },
+        { ...fake.who("s1"), state: "asked", at },
+      ],
+      current: up("s1"),
+      upPersonId: "s1",
+      next: [],
+      skipped: [],
+      acceptedBy: null,
+      asked: 2,
+    });
+    const row = t.page
+      .locator(".gd-ask")
+      .getByRole("listitem")
+      .filter({ hasText: fake.who("w2").name });
+    const told = async (next, word) => {
+      fake.state.asks = [next];
+      // The finder reads again when the window is looked at.
+      await t.page.evaluate(() =>
+        window.dispatchEvent(new Event("visibilitychange")),
+      );
+      await row.getByText(word, { exact: true }).waitFor();
+      assert.equal(await row.count(), 1, "one row for the sub");
+      return { box: await row.boundingBox(), words: await row.innerText() };
+    };
+    fake.state.asks = [filled(now - 3600)];
+    await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
+    await row.getByText("Accepted", { exact: true }).waitFor();
+    const noted = {
+      box: await row.boundingBox(),
+      words: await row.innerText(),
+    };
+    await shot(t, "find-sub-noted-yes");
+    const no = await told(refused(now - 1800), "No");
+    await shot(t, "find-sub-own-no");
+    const yes = await told(filled(now - 60), "Accepted");
+    await shot(t, "find-sub-own-yes");
+    for (const after of [no, yes])
+      for (const side of ["x", "y", "width", "height"])
+        assert.ok(
+          Math.abs(after.box[side] - noted.box[side]) < 1,
+          `the sub's row moved: ${side} ${noted.box[side]} to ${after.box[side]}`,
+        );
+    const time = (words) => words.match(/\d+:\d+/)?.[0];
+    assert.equal(
+      new Set([noted, no, yes].map(({ words }) => time(words))).size,
+      3,
+      "each answer shows its own time",
+    );
+    await noOverflow(t, "find sub noted answers");
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+  }
+
+  {
     // A skater seat lists only the skaters who fit; the lineup's open seat links here.
     const fake = server(h);
     const t = await open(size, later);
