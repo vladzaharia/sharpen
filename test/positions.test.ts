@@ -101,12 +101,10 @@ const submit = (
     message: { flags: 64 } as never,
     data: {
       custom_id,
-      components: Object.entries(values).map(
-        ([id, value]): ModalComponent => ({
-          type: 18,
-          component: { type: 3, custom_id: id, values: [value] },
-        }),
-      ),
+      components: Object.entries(values).map(([id, value]): ModalComponent => ({
+        type: 18,
+        component: { type: 3, custom_id: id, values: [value] },
+      })),
     },
   });
 const all = (c: string, w: string, d: string) => ({ C: c, W: w, D: d });
@@ -350,6 +348,15 @@ describe("Positions in Discord", () => {
     await teamsOn();
     const said = text(await workshop().handle(choose(2, "C")));
     expect(said).toContain("First choice: center**");
+  });
+
+  it("names what is first now when none is chosen for it", async () => {
+    await registerPlayer();
+    await teamsOn();
+    await workshop().handle(choose(1, "C"));
+    await workshop().handle(choose(2, "D"));
+    const said = text(await workshop().handle(choose(1, "none")));
+    expect(said).toContain("First choice: defense**");
   });
 
   it("changes nothing when a choice is delivered a second time", async () => {

@@ -159,9 +159,10 @@ function changeRank(context: TeamContext) {
   return show(
     context,
     person,
-    value === "none"
-      ? `${WORDS[at]} choice: none`
-      : `${WORDS[order.indexOf(value)]} choice: ${POSITION_NAMES[value].toLowerCase()}`,
+    value !== "none"
+      ? `${WORDS[order.indexOf(value)]} choice: ${POSITION_NAMES[value].toLowerCase()}`
+      : // The next one moves up into the place.
+        `${WORDS[at]} choice: ${order[at] ? POSITION_NAMES[order[at]].toLowerCase() : "none"}`,
   );
 }
 
