@@ -48,7 +48,7 @@ function GameItem({
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const rail = !compact && needsAnswer(row);
   const date = dateShort(row.startsAt, row.timeZone);
-  const place = gamePlaceLink(row, "games");
+  const place = gamePlaceLink(row);
   return (
     <li
       className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}

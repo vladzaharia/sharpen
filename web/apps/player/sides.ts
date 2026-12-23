@@ -9,6 +9,9 @@ import type { Sides } from "../../shell/area";
 const profile = lazy(async () => ({
   default: (await import("./profile-sheet")).ProfileSheet,
 }));
+const rink = lazy(async () => ({
+  default: (await import("./rinks")).RinkBeside,
+}));
 const settings = lazy(async () => ({
   default: (await import("./settings")).SettingsSide,
 }));
@@ -71,6 +74,7 @@ export function strideSides(team: boolean): Sides {
         Side: messages,
       },
     }),
+    rink: { title: "Rink guide", paint: "accent", Side: rink },
     account: { title: "Sign-in and account", paint: "steel", Side: settings },
   };
 }

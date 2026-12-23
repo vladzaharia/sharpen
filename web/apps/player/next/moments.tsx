@@ -20,8 +20,9 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../../packages/ui/src/paint";
 import { APP_NAMES } from "../../../../src/core/app-names";
-import { rinkGuideFor } from "../../../../src/core/rink-guides";
+import { sideOfRink } from "../../../rinks/browse";
 import { playerPaths } from "../../../routes";
+import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
@@ -119,12 +120,14 @@ export function LiveBody({ job }: { job: GameJob }) {
     </>
   );
 }
-const RinkAction = ({ game }: { game: PlayerGameRow }) =>
-  rinkGuideFor(game.rink) ? (
-    <GameDetailsLink className={ACTION} origin="home" gameId={game.id} venue>
+const RinkAction = ({ game }: { game: PlayerGameRow }) => {
+  const side = sideOfRink(game.rink);
+  return side ? (
+    <SideLink className={ACTION} side={side}>
       {inAction(<MapIcon aria-hidden />, "Rink guide")}
-    </GameDetailsLink>
+    </SideLink>
   ) : null;
+};
 
 /* After the horn. */
 

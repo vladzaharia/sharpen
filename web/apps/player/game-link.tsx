@@ -1,17 +1,16 @@
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import { moduleOn } from "../../../src/core/module-registry";
-import { rinkGuideFor } from "../../../src/core/rink-guides";
+import { sideOfRink } from "../../rinks/browse";
 import { playerPaths } from "../../routes";
+import { SideLink } from "../../shell/area";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { PlayerGameRow } from "./api";
 import { type GameOrigin, gameDestination } from "./game-search";
 
 /** Remember the row across either the header link or browser Back. A fresh
  * game page also seeds the target, so a reload preserves keyboard navigation. */
-let returning:
-  | { guild: string; to: string; gameId: string; venue: boolean }
-  | undefined;
+let returning: { guild: string; to: string; gameId: string } | undefined;
 
 export function useGameBack(gameId?: string) {
   const scope = useWorkspace();
@@ -23,22 +22,16 @@ export function useGameBack(gameId?: string) {
       : current,
   );
   const { to } = destination;
-  const venue = current.tab === "rink" && current.entry === "venue";
   useEffect(() => {
     if (!gameId || to === playerPaths.schedule) return;
     returning = undefined;
     return () => {
-      returning = { guild, to, gameId, venue };
+      returning = { guild, to, gameId };
     };
-  }, [guild, to, gameId, venue]);
+  }, [guild, to, gameId]);
   return {
     ...destination,
-    search: scopedSearch(current, guild, {
-      ...destination.search,
-      ...(venue &&
-        gameId &&
-        current.replyGame === gameId && { replyGame: gameId }),
-    }),
+    search: scopedSearch(current, guild, destination.search),
     replace: true,
   };
 }
@@ -49,14 +42,12 @@ export function GameDetailsLink({
   children,
   className,
   guide,
-  venue = false,
 }: {
   origin: GameOrigin;
   gameId: string;
   children: ReactNode;
   className?: string;
   guide?: boolean;
-  venue?: boolean;
 }) {
   const { guild } = useWorkspace();
   const { personId } = useParams({ strict: false });
@@ -66,7 +57,6 @@ export function GameDetailsLink({
       !returning ||
       returning.guild !== guild ||
       returning.gameId !== gameId ||
-      returning.venue !== venue ||
       returning.to !==
         (origin === "profile" && personId
           ? playerPaths.person
@@ -78,17 +68,12 @@ export function GameDetailsLink({
     const held = document.activeElement;
     if (held === document.body || held?.id === "shell-heading")
       link.current?.focus();
-  }, [origin, personId, gameId, guild, venue]);
+  }, [origin, personId, gameId, guild]);
   return (
     <Link
       ref={link}
       data-tour={guide ? "player-game-details" : undefined}
-      className={className ?? (venue ? "rink-place-link" : undefined)}
-      aria-label={
-        venue && typeof children === "string"
-          ? `Rink guide, ${children}`
-          : undefined
-      }
+      className={className}
       to={playerPaths.game}
       params={{ gameId }}
       search={(current) => {
@@ -101,8 +86,6 @@ export function GameDetailsLink({
           origin,
           ...destination.search,
           person: destination.params?.personId,
-          ...(venue && { tab: "rink", entry: "venue" }),
-          ...(venue && current.replyGame === gameId && { replyGame: gameId }),
         });
       }}
     >
@@ -113,19 +96,23 @@ export function GameDetailsLink({
 
 /** Resolve only the venue. Never put the private place line in a URL. */
 export function gamePlaceLink(
-  row: Pick<PlayerGameRow, "id" | "rink"> & { place?: string },
-  origin: GameOrigin,
+  row: Pick<PlayerGameRow, "rink"> & { place?: string },
   label = row.place || row.rink,
 ) {
-  if (!label || !rinkGuideFor(row.rink)) return;
+  const side = sideOfRink(row.rink);
+  if (!label || !side) return;
   const rink = row.rink?.trim();
   const prefix = rink && `${rink} · `;
   const room =
     prefix && label.startsWith(prefix) ? label.slice(prefix.length) : null;
   const link = (
-    <GameDetailsLink origin={origin} gameId={row.id} venue>
+    <SideLink
+      side={side}
+      className="rink-place-link"
+      aria-label={`Rink guide, ${room ? rink : label}`}
+    >
       {room ? rink : label}
-    </GameDetailsLink>
+    </SideLink>
   );
   return room ? (
     <span className="player-game-place">

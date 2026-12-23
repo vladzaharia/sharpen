@@ -316,15 +316,13 @@ export default async function ({ browser, origin, output }) {
     .waitFor();
   assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
     ...Object.fromEntries(new URL(teamList).searchParams),
-    origin: "games",
-    tab: "rink",
-    entry: "venue",
+    side: "rink/iceplex/2",
   });
   assert.equal(
     await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
     0,
   );
-  await backTo(page, "Games").click();
+  await page.goBack();
   await page.waitForURL(teamList);
   await venue.and(page.locator(":focus")).waitFor();
   await page.unroute(ahead);

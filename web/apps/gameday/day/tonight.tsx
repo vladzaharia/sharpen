@@ -86,20 +86,14 @@ export function Tonight({
 
 /** Where and when, the pages of the game, and what changes the game itself. */
 function TheGame({ children }: { children: ReactNode }) {
-  const { guild, zone, home, now } = useDay();
+  const { zone, now } = useDay();
   const { game, acts, roll } = useNight();
   const open = useGameLink(game);
   const jersey = jerseyWords(game);
   const rink = [game.rink, game.lockerRoom ?? game.room?.label]
     .filter(Boolean)
     .join(", ");
-  const guide = rallyPlaceLink(
-    guild,
-    home.team.id,
-    { id: game.id, rink: String(game.rink ?? "") },
-    "hero",
-    rink,
-  );
+  const guide = rallyPlaceLink(String(game.rink ?? ""), rink);
   const note = typeof game.note === "string" ? game.note.trim() : "";
   return (
     <Group name={titleOf(game)}>

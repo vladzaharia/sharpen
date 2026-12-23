@@ -34,7 +34,6 @@ import { SHARE_LINK, useSharePage } from "./page-actions";
 import {
   GeneralTools,
   type HeaderTeam,
-  RinkLayer,
   SettingsTarget,
   staysInApp,
   useAppChooser,
@@ -167,7 +166,6 @@ export function AppFrame({
           <GeneralTools app={app} theme={theme} />
         </Portal>
       )}
-      {(app === "player" || app === "gameday") && <RinkLayer />}
     </SettingsTarget.Provider>
   );
 }

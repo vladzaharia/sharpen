@@ -281,12 +281,15 @@ async function gamePage({ browser, origin, output }) {
       .first()
       .waitFor();
     assert.equal(new URL(page.url()).pathname, "/apps/player/games/g1");
-    assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
+    assert.equal(
+      new URL(page.url()).searchParams.get("side"),
+      "rink/iceplex/2",
+    );
     await capture(page, output, "pending", 390);
     const blocks = page.locator(".rinks-guide__blocks");
     const submit = async (label, value) => {
       await click(page, label);
-      const dialog = page.getByRole("dialog");
+      const dialog = page.getByRole("dialog", { name: label });
       await dialog.getByLabel("Room number or name").fill(value);
       await dialog.getByText(/Blue Team will see/).waitFor();
       await dialog.getByRole("button", { name: label, exact: true }).click();
@@ -297,7 +300,7 @@ async function gamePage({ browser, origin, output }) {
     await capture(page, output, "reported", 820);
     await submit("Update room", "10");
     await blocks.getByText("Posted by the rink").waitFor();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "Update room" });
     await dialog.getByText(/Locker room 11/).waitFor();
     assert.ok(
       await dialog.getByRole("button", { name: "Update room" }).isDisabled(),
@@ -327,30 +330,32 @@ async function gamePage({ browser, origin, output }) {
     await page.getByRole("radio", { name: "Transit" }).check();
     await marked(page, "@rail");
     const url = new URL(page.url());
-    assert.equal(url.searchParams.get("section"), "arrival");
-    assert.equal(url.searchParams.get("topic"), "transit.rail");
+    assert.equal(
+      url.searchParams.get("side"),
+      "rink/iceplex/2/arrival/transit.rail",
+    );
     assert.equal(url.searchParams.get("guild"), guildId);
     assert.doesNotMatch(url.search, /LR11|Kim|room|revision/i);
+    // Large, the guide is a place of its own. Back leads to the game with the guide beside it.
+    await click(page, "Open large");
+    await page.waitForURL(/\/rink-guides\/iceplex/);
+    assert.equal(new URL(page.url()).searchParams.has("side"), false);
     await page.goBack();
-    await page.getByRole("radio", { name: "Drive", checked: true }).waitFor();
-    await page.goBack();
-    await marked(page, "l11");
-    await click(page, "All rinks");
-    const browse = page.locator(".rinks-all");
-    await browse.waitFor();
-    // At this width the list stands in the pane beside the map.
+    await page.waitForURL(/\/games\/g1\?.*side=rink/);
+    await page.locator(".rinks-guide--side").waitFor();
+    // The rinks have their own place, with the list beside the map.
+    await page.goto(playerUrl(origin, "/rink-guides"));
     await page
       .locator('ul[aria-label="Rinks"]')
       .getByText("Renton")
       .first()
       .click();
-    await browse.waitFor({ state: "hidden" });
-    await page.waitForURL(/venue=renton/);
-    const selected = new URL(page.url());
-    assert.equal(selected.pathname, "/apps/player/games/g1");
-    assert.doesNotMatch(selected.search, /LR11|Kim|room|revision/i);
-    await page.keyboard.press("Escape");
-    await marked(page, "l11");
+    await page.waitForURL(/\/rink-guides\/renton/);
+    assert.doesNotMatch(page.url(), /LR11|Kim|room|revision/i);
+    // An address from before leads there too.
+    await page.goto(`${playerUrl(origin, "/schedule")}&venue=seattle`);
+    await page.waitForURL(/\/rink-guides\?/);
+    await page.locator('ul[aria-label="Rinks"]').waitFor();
   } finally {
     await context.close();
   }

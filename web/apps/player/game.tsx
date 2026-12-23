@@ -1,37 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-} from "react";
-import {
-  Climb,
-  Failure,
-  Notice,
-  Pending,
-  Poster,
-  toast,
-} from "../../../packages/ui/src";
+import { Link, useParams } from "@tanstack/react-router";
+import { type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
+import { Climb, Notice, Poster, toast } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { levelOf } from "../../../src/shell/level";
 import { ApiError } from "../../client";
 import { PLAYER_POLL_MS } from "../../poll";
-import { playerPaths } from "../../routes";
+import { useRinkTab } from "../../rinks/browse";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { useTell } from "../frame";
 import { gameQuery, type PlayerGame, type Read } from "./api";
-import { PlayerPage, usePlayerIdentity } from "./app";
+import { usePlayerIdentity } from "./app";
 import { Details } from "./game/details";
 import { hasReport } from "./game/final";
-import { Room, roomContext } from "./game/room";
+import { Room } from "./game/room";
 import { ShareSheet } from "./game/share";
 import { useMatchup } from "./game/state";
 import { Story } from "./game/story";
@@ -47,12 +33,9 @@ import { scoreOf } from "./next/words";
 import { answerScope, GameClock, ordinal } from "./shared";
 import { useTripOf } from "./trip";
 
-const GameGuide = lazy(() => import("../../rinks/game"));
-
 export function GamePage() {
   const { guild } = useWorkspace();
   const { gameId = "" } = useParams({ strict: false });
-  const { tab } = useSearch({ strict: false });
   const game = useQuery({
     ...gameQuery(guild, gameId),
     enabled: Boolean(gameId),
@@ -63,14 +46,11 @@ export function GamePage() {
     game.data?.guildId === guild && game.data.game.id === gameId
       ? game.data
       : undefined;
+  useRinkTab(read && (read.rink ?? null));
   // The row this page was opened from takes the focus again, also after a reload.
   useGameBack(gameId);
   const gone =
     !gameId || (game.error instanceof ApiError && game.error.status === 404);
-  if (tab === "rink" && !gone)
-    return (
-      <Guide read={read} error={game.error} retry={() => void game.refetch()} />
-    );
   if (gone) return <Gone />;
   // What was read before stays readable without a signal, or when a read fails.
   if (!read)
@@ -252,56 +232,5 @@ function Gone() {
         </Link>
       </div>
     </Place>
-  );
-}
-
-function Guide({
-  read,
-  error,
-  retry,
-}: {
-  read?: Read<PlayerGame>;
-  error: Error | null;
-  retry(): void;
-}) {
-  const current = useSearch({ strict: false });
-  const { gameId = "" } = useParams({ strict: false });
-  const back = useGameBack(gameId);
-  return (
-    <PlayerPage
-      title="Rink guide"
-      kind="own"
-      sign="games"
-      back={
-        current.entry === "venue"
-          ? back
-          : {
-              label: "Game",
-              to: playerPaths.game,
-              params: { gameId },
-              search: {
-                ...current,
-                tab: undefined,
-                section: undefined,
-                topic: undefined,
-              },
-              replace: true,
-            }
-      }
-    >
-      {read ? (
-        <Suspense fallback={<Pending page />}>
-          <GameGuide
-            rink={read.rink ?? ""}
-            title={read.game.teamName}
-            context={roomContext(read)}
-          />
-        </Suspense>
-      ) : error ? (
-        <Failure error={error} retry={retry} />
-      ) : (
-        <Pending page />
-      )}
-    </PlayerPage>
   );
 }

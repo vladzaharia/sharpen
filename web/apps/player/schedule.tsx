@@ -306,13 +306,7 @@ function StrideCalendar({ home }: { home: boolean }) {
                   scopedSearch(search, guild, {
                     ...selection,
                     // Filling in the day of an address leaves what is open over it.
-                    ...(replace && {
-                      venue: search.venue,
-                      pad: search.pad,
-                      venuePage: search.venuePage,
-                      venueTopic: search.venueTopic,
-                      side: now.side,
-                    }),
+                    ...(replace && { side: now.side }),
                   }),
                 replace,
                 // Filling in an address keeps what its entry says of the open plan.
