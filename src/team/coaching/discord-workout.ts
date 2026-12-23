@@ -1,4 +1,5 @@
 import { counted } from "../../copy";
+import { press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import { exerciseLabel, movementsFor } from "../../training/away/positions";
@@ -22,6 +23,7 @@ import {
 } from "../../training/away/workout";
 import { positionName } from "../../training/platform";
 import { check, row, type Training } from "./discord-controls";
+import { panel, some } from "./discord-library";
 import {
   amount,
   entry,
@@ -185,16 +187,12 @@ export function editWorkout(c: Training, action: string) {
       apply({ move: action === "away-up" ? "earlier" : "later", exercise: id });
       return;
     case "away-remove-x":
-      return c.page(
-        "Remove exercise?",
-        [`${x.title} · ${counted(line.sets.length, "set")}`],
-        [
-          row(
-            c.button("away-clear", "Remove exercise", c.arg, 4),
-            c.button("away-resume", "Back to workout"),
-          ),
-        ],
-      );
+      return panel(c, {
+        title: "Remove exercise?",
+        lines: [`${x.title} · ${counted(line.sets.length, "set")}`],
+        body: [some(press("removeexercise", c.id("away-clear", c.arg)))],
+        back: c.id("away-resume"),
+      });
     case "away-clear":
       apply({ move: "remove", exercise: id });
       return;
@@ -307,16 +305,12 @@ export function finishPrompt(c: Training) {
   const current = c.practice.strength?.active;
   const sheet = current && activeSheet(current);
   check(current && sheet && current.done > 0 && c.arg === c.stamp());
-  return c.page(
-    "Log completed sets?",
-    [
+  return panel(c, {
+    title: "Log completed sets?",
+    lines: [
       `${escapeMarkdown(sheet.name)} · ${current.done} of ${counted(setCount(sheet), "set")}`,
     ],
-    [
-      row(
-        c.button("away-finish", "Log workout", c.arg, 1),
-        c.button("away-resume", "Back to workout"),
-      ),
-    ],
-  );
+    body: [some(press("logit", c.id("away-finish", c.arg)))],
+    back: c.id("away-resume"),
+  });
 }

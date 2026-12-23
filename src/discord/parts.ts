@@ -204,6 +204,14 @@ export const ACTIONS = {
   logmore: ["Log something else", "main"],
   routine: ["Save as a routine", "plain"],
   workoutlog: ["Workout log", "plain"],
+  findmove: ["Find an exercise", "plain"],
+  findworkout: ["Find workouts", "plain"],
+  theworkout: ["The workout", "plain"],
+  onice: ["On the ice", "plain"],
+  repeat: ["Do it again", "main"],
+  removelog: ["Remove from log", "plain"],
+  removeit: ["Remove", "danger"],
+  removeexercise: ["Remove exercise", "danger"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

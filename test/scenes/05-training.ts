@@ -54,8 +54,39 @@ const begun = async (bench: Bench) => {
   });
   await home(bench);
   await bench.press(id("away"), "Bo");
-  await bench.press(id("away-show"), "Bo", ["steady-start"]);
-  return bench.press("Start workout", "Bo");
+  await bench.press(id("away-also"), "Bo", ["away-show:steady-start"]);
+  return bench.press("Start", "Bo");
+};
+
+/** Off the ice, with Hone+: the list, or one workout out of it. */
+const offIce = async (bench: Bench) => {
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('ice-owls',1,1)",
+    );
+  });
+  await home(bench);
+  return bench.press(id("away"), "Bo");
+};
+const workout = async (bench: Bench) => {
+  await offIce(bench);
+  return bench.press(id("away-also"), "Bo", ["away-show:steady-start"]);
+};
+const also = (bench: Bench, value: string) =>
+  bench.press(id("away-also"), "Bo", [value]);
+/** The first choice on the last message whose value starts so. */
+const first = (bench: Bench, start = "") =>
+  JSON.stringify(bench.out.at(-1)?.message).match(
+    new RegExp(`"value":"(${start}[^"]*)"`),
+  )?.[1] ?? "";
+const planTaken = async (bench: Bench) => {
+  await workout(bench);
+  await bench.press("Change", "Bo");
+};
+const entry = async (bench: Bench) => {
+  await done(bench);
+  await bench.press("Workout log", "Bo");
+  return bench.press(id("away-entry"), "Bo", [first(bench)]);
 };
 
 const done = async (bench: Bench) => {
@@ -100,6 +131,61 @@ const scenes: Scene[] = [
   scene("Workout log", async (bench) => {
     await done(bench);
     return bench.press("Workout log", "Bo");
+  }),
+  scene("A logged workout", entry),
+  scene("Remove from log", async (bench) => {
+    await entry(bench);
+    return bench.press("Remove from log", "Bo");
+  }),
+  scene("Off the ice", offIce),
+  scene("More on this list", async (bench) => {
+    await offIce(bench);
+    return bench.press("More", "Bo");
+  }),
+  scene("A workout", workout),
+  scene("An exercise list", async (bench) => {
+    await offIce(bench);
+    await bench.press("More", "Bo");
+    return also(bench, "away-moves:skater.0");
+  }),
+  scene("An exercise", async (bench) => {
+    await workout(bench);
+    return also(bench, first(bench));
+  }),
+  scene("Skills", async (bench) => {
+    await offIce(bench);
+    await bench.press("More", "Bo");
+    return also(bench, "away-skills:");
+  }),
+  scene("A skill", async (bench) => {
+    await offIce(bench);
+    await bench.press("More", "Bo");
+    await also(bench, "away-skills:");
+    return bench.press(id("away-skill"), "Bo", [first(bench)]);
+  }),
+  scene("The off-ice plan", async (bench) => {
+    await planTaken(bench);
+    await home(bench);
+    await bench.press(id("away"), "Bo");
+    await bench.press("More", "Bo");
+    return also(bench, "away-plan:");
+  }),
+  scene("Replace the plan", async (bench) => {
+    await planTaken(bench);
+    await home(bench);
+    await bench.press(id("away"), "Bo");
+    await also(bench, "away-show:edge-control");
+    return bench.press("Change", "Bo");
+  }),
+  scene("Remove an exercise", async (bench) => {
+    await begun(bench);
+    await also(bench, first(bench, "away-edit:"));
+    return bench.press("Remove exercise", "Bo");
+  }),
+  scene("End without logging", async (bench) => {
+    await begun(bench);
+    await bench.press("Set done", "Bo");
+    return also(bench, first(bench, "away-end:"));
   }),
   scene("A drill", opened),
   scene("Another part of it", async (bench) => {

@@ -1256,11 +1256,14 @@ describe("Focus examples", () => {
     expect((await click(drill.id("Back"))).text).toBe(session.text);
     const workout = await click(choice.id("Workout"));
     expect(workout.text).toContain("Passing from a turn");
-    expect(workout.has("Start workout")).toBe(true);
+    expect(workout.has("Start")).toBe(true);
+    const how = workout
+      .options("More on this workout")
+      .find((o) => o.value.startsWith("away-show:band-press_"));
     const move = await click(
-      workout.id("Choose an exercise"),
+      workout.id("More on this workout"),
       me,
-      "band-press",
+      how?.value,
     );
     link(move, "Movement demo", "away", "band-press");
     expect(
