@@ -43,6 +43,36 @@ export function ruleFaults(words: RuleWords): Faults {
   return faults;
 }
 
+/** What was typed and not saved, by version and rule. It outlives the pane and the page. */
+export type Kept = { words: RuleWords; version: number; mine?: RuleWords };
+export const kept = new Map<string, Kept>();
+export const slotOf = (rule: Pick<RuleView, "rule_set_id" | "key">) =>
+  `${rule.rule_set_id}:${rule.key}`;
+
+/** The first rule of a draft whose typed words are not in it yet. */
+export const unsavedRule = (rules: readonly RuleView[], set: string) =>
+  rules.find((rule) => rule.rule_set_id === set && kept.has(slotOf(rule)));
+
+type Versioned = {
+  id: string;
+  state: string;
+  provider: string | null;
+  league_ref: string | null;
+};
+
+/** The published version of the same league that a draft would replace. The
+ * sets come newest first. */
+export const replacedBy = <T extends Versioned>(
+  draft: Versioned,
+  sets: readonly T[],
+) =>
+  sets.find(
+    (one) =>
+      one.state === "published" &&
+      one.provider === draft.provider &&
+      one.league_ref === draft.league_ref,
+  );
+
 /** The rules of a draft that read differently from the version in use. */
 export function changedRules(
   draft: readonly RuleView[],

@@ -46,7 +46,7 @@ import { playerPaths } from "../../routes";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { useRuleLink } from "../../team/rule-link";
+import { AllRules, useRuleLink } from "../../team/rule-link";
 import { useScheduleWrite } from "../../team/schedule";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { RuleEditor, RuleReader } from "./rule-editor";
@@ -56,6 +56,8 @@ import {
   firstChange,
   fromTheHit,
   markedParts,
+  replacedBy,
+  unsavedRule,
 } from "./rule-words";
 import css from "./rules-page.css?url";
 
@@ -121,9 +123,18 @@ function Directory() {
     ...rulesQuery(guild, "", administrator),
     enabled: !!set,
   });
+  const shown = query.data;
+  const prior =
+    shown?.league?.state === "draft"
+      ? replacedBy(shown.league, shown.sets)
+      : undefined;
+  const replaced = useQuery({
+    ...rulesQuery(guild, prior?.id ?? "", administrator),
+    enabled: !!prior,
+  });
   const go = (next: string, key?: string) => {
     setOpening(key);
-    link.select({ set: next, text: "", topic: "" });
+    link.select({ set: next });
   };
   const current = <Button onClick={() => go("")}>Current rules</Button>;
   if (set && query.error instanceof ApiError && query.error.status === 404)
@@ -160,6 +171,7 @@ function Directory() {
       key={set}
       data={data}
       inUse={set ? inUse.data : data}
+      replaced={prior && replaced.data}
       link={link}
       opening={opening}
       opened={() => setOpening(undefined)}
@@ -189,6 +201,7 @@ function Lit({ text, typed }: { text: string; typed: string[] }) {
 function Rules({
   data,
   inUse,
+  replaced,
   link,
   opening,
   opened,
@@ -199,6 +212,8 @@ function Rules({
   data: View;
   /** The version everybody reads. */
   inUse?: View;
+  /** The published version of the league whose draft is shown. */
+  replaced?: View;
   link: ReturnType<typeof useRuleLink>;
   opening?: string;
   opened(): void;
@@ -252,8 +267,8 @@ function Rules({
   const topics = data.topics.filter((one) =>
     entries.some((rule) => rule.topic === one),
   );
-  const was = inUse?.entries.filter(
-    (rule) => rule.rule_set_id === inUse.league?.id,
+  const was = replaced?.entries.filter(
+    (rule) => rule.rule_set_id === replaced.league?.id,
   );
   const changed =
     draft && was
@@ -272,19 +287,35 @@ function Rules({
   const found = sift(entries).filter(
     (rule) => !(only && mark) || differs.has(rule.key),
   );
-  const elsewhere = found.length
-    ? undefined
-    : data.groups
-        .filter((one) => one !== book)
-        .map((one) => ({
-          book: one,
-          count: sift(
-            data.entries.filter((rule) => rule.rule_set_id === one.id),
-          ).length,
-        }))
-        .find((one) => one.count);
+  // A search covers every book: the others say how many of theirs match.
+  const elsewhere =
+    found.length && !text && !topic
+      ? []
+      : data.groups
+          .filter((one) => one !== book)
+          .map((one) => ({
+            book: one,
+            count: sift(
+              data.entries.filter((rule) => rule.rule_set_id === one.id),
+            ).length,
+          }))
+          .filter((one) => one.count);
+  const others = elsewhere.map((one) => (
+    <Button key={one.book.id} onClick={() => setBook(one.book.id)}>
+      {counted(one.count, "rule")} in {one.book.title}
+    </Button>
+  ));
+  const gone = !!target && !linked;
   const typed = typedWords(text);
 
+  /** A save on its way keeps its rule. Another rule starts without its refusal. */
+  const openRule = (set: string, key: string) => {
+    if (write.isPending) return false;
+    if (open?.rule_set_id !== set || open.key !== key) write.reset();
+    setVersions(false);
+    setPicked({ set, key });
+    return true;
+  };
   const close = () => {
     setPicked(undefined);
     if (target) link.clear();
@@ -372,6 +403,12 @@ function Rules({
                 disabled={write.isPending}
                 onClick={() => {
                   if (!draft) return started ? go(started.id) : start();
+                  const held = unsavedRule(data.entries, draft.id);
+                  if (held) {
+                    if (openRule(draft.id, held.key))
+                      toast(`${held.title} not saved`, "error");
+                    return;
+                  }
                   write.reset();
                   setPublishing(true);
                 }}
@@ -407,8 +444,8 @@ function Rules({
       {mark && (
         <div className="office-rules-page__note">
           <b>
-            {inUse?.league
-              ? `Draft of ${inUse.league.revision_label}`
+            {replaced?.league
+              ? `Draft of ${replaced.league.revision_label}`
               : `Draft ${draft.revision_label}`}
           </b>
           <span>Only administrators see it</span>
@@ -485,7 +522,11 @@ function Rules({
           </Menu>
         </Toolbar>
       </search>
-      {found.length ? (
+      {gone ? (
+        <Empty action={<AllRules clear={link.clear} />}>
+          {plain(RULES_NONE_FOUND)}
+        </Empty>
+      ) : found.length ? (
         <div className="office-rules-page__table" data-beside={beside}>
           <DataTable
             label={book?.title ?? RULES_TITLE}
@@ -513,12 +554,13 @@ function Rules({
               ],
             }))}
             onOpen={(key) => {
-              if (!book) return;
-              setVersions(false);
-              setPicked({ set: book.id, key: String(key) });
-              if (target) link.clear();
+              if (book && openRule(book.id, String(key)) && target)
+                link.clear();
             }}
           />
+          {others.length > 0 && (
+            <div className="office-rules-page__elsewhere">{others}</div>
+          )}
         </div>
       ) : (
         <Empty
@@ -534,11 +576,7 @@ function Rules({
                   {RULES_CLEAR}
                 </Button>
               )}
-              {elsewhere && (
-                <Button onClick={() => setBook(elsewhere.book.id)}>
-                  {counted(elsewhere.count, "rule")} in {elsewhere.book.title}
-                </Button>
-              )}
+              {others}
             </>
           }
         >
@@ -562,7 +600,7 @@ function Rules({
               )
             }
             onClose={close}
-            onUndo={() => setPicked({ set: open.rule_set_id, key: open.key })}
+            onUndo={() => openRule(open.rule_set_id, open.key)}
           />
         ) : (
           <RuleReader
@@ -609,7 +647,7 @@ function Rules({
       {publishing && draft && (
         <ConfirmDialog
           title={
-            changed.length && inUse?.league
+            changed.length
               ? `Publish ${counted(changed.length, "change")}?`
               : rulesPublishTitle(draft.revision_label)
           }
