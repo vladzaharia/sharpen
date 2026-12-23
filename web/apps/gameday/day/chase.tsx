@@ -22,6 +22,7 @@ import {
   ALERT_NOT_SAVED,
   DUTY_NO_ONE_IN,
   DUTY_OPEN,
+  DUTY_TOLD,
 } from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
@@ -271,25 +272,28 @@ export function DutyBoard({ duty, big }: { duty: string; big?: boolean }) {
   const locked = !held?.mayEdit || now >= game.startsAt;
   if (!duties.eligible.length) return <p>{DUTY_NO_ONE_IN}</p>;
   return (
-    <Board
-      size={big ? "big" : undefined}
-      label={`Give ${dutyName(duty).toLowerCase()} to`}
-      lines={[
-        {
-          places: duties.eligible.map(({ personId, name }) => ({
-            id: personId,
-            name: firstName(name),
-            number: people.get(personId)?.number,
-            letter: markLetter(people.get(personId)?.mark),
-            pressed: held?.holder === personId || undefined,
-            blocked: locked ? "locked" : undefined,
-          })),
-        },
-      ]}
-      onPress={(person) =>
-        !locked && held.holder !== person && void duties.send(held, person)
-      }
-    />
+    <>
+      <Board
+        size={big ? "big" : undefined}
+        label={`Give ${dutyName(duty).toLowerCase()} to`}
+        lines={[
+          {
+            places: duties.eligible.map(({ personId, name }) => ({
+              id: personId,
+              name: firstName(name),
+              number: people.get(personId)?.number,
+              letter: markLetter(people.get(personId)?.mark),
+              pressed: held?.holder === personId || undefined,
+              blocked: locked ? "locked" : undefined,
+            })),
+          },
+        ]}
+        onPress={(person) =>
+          !locked && held.holder !== person && void duties.send(held, person)
+        }
+      />
+      {!locked && <p>{DUTY_TOLD}</p>}
+    </>
   );
 }
 /** A press on a player gives it to him. */
