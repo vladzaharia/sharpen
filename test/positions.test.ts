@@ -345,6 +345,13 @@ describe("Positions in Discord", () => {
       message: { flags: 64 } as never,
     });
 
+  it("names the first choice when nothing is chosen above the list used", async () => {
+    await registerPlayer();
+    await teamsOn();
+    const said = text(await workshop().handle(choose(2, "C")));
+    expect(said).toContain("First choice: center**");
+  });
+
   it("changes nothing when a choice is delivered a second time", async () => {
     await registerPlayer();
     await teamsOn();

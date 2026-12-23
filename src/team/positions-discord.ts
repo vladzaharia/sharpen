@@ -155,10 +155,13 @@ function changeRank(context: TeamContext) {
     if (!(error instanceof InputError)) throw error;
     return privateReply(error.message, [positionsRow()]);
   }
+  // With nothing chosen above it, a choice closes up: name the list it landed in.
   return show(
     context,
     person,
-    `${WORDS[at]} choice: ${value === "none" ? "none" : POSITION_NAMES[value].toLowerCase()}`,
+    value === "none"
+      ? `${WORDS[at]} choice: none`
+      : `${WORDS[order.indexOf(value)]} choice: ${POSITION_NAMES[value].toLowerCase()}`,
   );
 }
 
