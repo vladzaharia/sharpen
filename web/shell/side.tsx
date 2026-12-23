@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
+import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
@@ -383,7 +384,8 @@ function TaskFrame({
   const at = useMoving(wide ? "pane" : "sheet");
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // As a layer remembers it: from a menu, back to what opened the menu.
+  const [opener] = useState(layerOpener);
   const inPane = at.placed === "pane" && wide;
   const typed = useTyped(at.held.own);
   const [asking, setAsking] = useState<{ next: () => void }>();
@@ -475,7 +477,7 @@ function TaskFrame({
           if (!at.held.own.closest("[data-leaving]")) return;
         } else if (now !== document.body && !now?.closest("[data-leaving]"))
           return;
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        opener()?.focus({ preventScroll: true });
       });
     },
     [opener, at.held],
