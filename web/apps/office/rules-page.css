@@ -65,6 +65,10 @@
     .office-rules-page .ui-toolbar > * {
       margin-inline-start: 0;
     }
+    /* Books, "Changed" and the topic do not fit one row: the books take one. */
+    .office-rules-page__books:has(~ button ~ button) {
+      flex-basis: 100%;
+    }
     .office-rules-page__do {
       gap: 6px;
     }
