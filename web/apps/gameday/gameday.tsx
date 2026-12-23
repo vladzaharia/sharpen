@@ -107,6 +107,7 @@ const VIEW_NAMES: Record<string, string> = {
   hone: "Hone",
   players: "Players",
   rules: RULEBOOK,
+  season: "Season",
   settings: "Settings",
   subs: SUBS,
 };
@@ -209,12 +210,6 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
-  // These run to the edges and carry the first words themselves.
-  const field =
-    view === "players" ||
-    view === "rules" ||
-    view === "discipline" ||
-    view === "events";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting =
@@ -223,6 +218,12 @@ function TeamView({ view }: { view: string }) {
     !list.isPaused;
   const today = list.error || waiting ? undefined : list.data;
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
+  // These run to the edges and carry the first words themselves. Without a team there is no field to
+  // stand on, and the words keep their margin.
+  const field =
+    ["players", "rules", "season", "discipline", "events"].includes(view) &&
+    !list.error &&
+    (!today || !!team);
   usePageDefaults({ guild, team: team?.id });
   const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
   const blocked = useBlockedCount(guild);

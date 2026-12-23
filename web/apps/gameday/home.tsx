@@ -106,6 +106,11 @@ export function Home({
     });
     return () => tell({ counts: undefined });
   }, [counts, tell]);
+  const of = team?.id;
+  const record = counts?.record;
+  useLayoutEffect(() => {
+    if (of && record !== undefined) tell({ record: { team: of, record } });
+  }, [of, record, tell]);
   useTell({
     team: team && { ...team, guildId: guild },
     teamLoading: list.isLoading,

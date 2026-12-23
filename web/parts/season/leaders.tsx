@@ -1,5 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import {
   Button,
@@ -17,15 +15,14 @@ import {
   LEADERS_GOALIES,
   LEADERS_SKATERS,
 } from "../../../src/copy";
-import { playerPaths } from "../../routes";
+import type { PlayerGames } from "../../apps/player/api";
+import styles from "../../apps/player/leaders.css?url";
+import { PlayerLoading, plural } from "../../apps/player/shared";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { useWorkspace } from "../../workspace";
-import { meQuery, type PlayerGames } from "./api";
-import styles from "./leaders.css?url";
 import { type LeaderStat, leaderRows, tieWords } from "./leaders-rows";
-import { clubSearch, PlayerLoading, plural } from "./shared";
+import { useSeasonLinks } from "./links";
 
 type Lines = NonNullable<PlayerGames["leaders"]>;
 type Goalie = Lines["goalies"][number];
@@ -39,26 +36,8 @@ const STATS: { value: LeaderStat; label: string; one: string; head: string }[] =
 
 const firstName = (name: string) => name.split(" ")[0] ?? name;
 
-function PersonLink({
-  line,
-  children,
-}: {
-  line: { personId: string; mine?: boolean };
-  children?: ReactNode;
-}) {
-  const { guild } = useWorkspace();
-  return (
-    <Link
-      to={line.mine ? playerPaths.profile : playerPaths.person}
-      params={line.mine ? {} : { personId: line.personId }}
-      search={clubSearch(guild)}
-    >
-      {children}
-    </Link>
-  );
-}
-
 function Goalies({ goalies }: { goalies: Goalie[] }) {
+  const { Person } = useSeasonLinks();
   return (
     <Group name={LEADERS_GOALIES}>
       <RowList
@@ -90,7 +69,7 @@ function Goalies({ goalies }: { goalies: Goalie[] }) {
                 {line.savePct ?? "–"}
               </>
             }
-            open={<PersonLink line={line} />}
+            open={<Person line={line} />}
           />
         ))}
       </RowList>
@@ -108,15 +87,18 @@ const Beside = ({ children }: { children?: ReactNode }) => (
 /** The team's best on the ice: their number, then everyone behind them. */
 export function Leaders({
   data,
+  colors,
   failed,
 }: {
   /** Unset while it is read. */
   data?: PlayerGames;
+  /** The dark sweater of the team shown. */
+  colors?: { primary: string; secondary: string };
   failed?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
   const [by, setBy] = useState<LeaderStat>("goals");
-  const { guild } = useWorkspace();
+  const { Person } = useSeasonLinks();
   const { pane } = useFrame();
   const leaders = data?.leaders;
   const skaters = leaders?.points ?? [];
@@ -124,9 +106,6 @@ export function Leaders({
   const stat = STATS.find(({ value }) => value === by) ?? STATS[0];
   const { top, best, tied, rows, more } = leaderRows(skaters, by, all);
   const tie = tieWords(tied);
-  const me = useQuery(meQuery(guild));
-  const colors = me.data?.teams.find(({ id }) => id === leaders?.teamId)
-    ?.jerseyColors?.home;
   if (failed)
     return (
       <>
@@ -232,7 +211,7 @@ export function Leaders({
                   style={{ "--v": best ? line[by] / best : 0 } as CSSProperties}
                 >
                   <th scope="row">
-                    <PersonLink line={line}>
+                    <Person line={line}>
                       <Plate
                         number={line.numeral}
                         me={line.mine}
@@ -240,7 +219,7 @@ export function Leaders({
                         label={line.numeral && `Jersey ${line.numeral}`}
                       />
                       <span>{line.mine ? "You" : line.name}</span>
-                    </PersonLink>
+                    </Person>
                   </th>
                   <td>{line.games}</td>
                   {STATS.map(({ value }) => (

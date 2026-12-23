@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { PlayerMe } from "./api";
+import type { PlayerMe } from "../../apps/player/api";
 import {
   barsOf,
   bestAt,
@@ -11,7 +11,7 @@ import {
   type SeasonGame,
   streakOf,
   thisSeason,
-} from "./season-log";
+} from "./log";
 
 const game = (
   startsAt: number,

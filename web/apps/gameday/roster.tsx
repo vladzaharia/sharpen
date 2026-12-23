@@ -23,12 +23,14 @@ import {
   racksOf,
   rankWord,
 } from "./roster-words";
+import { type RallySeasonView, SeasonTabs } from "./season-tabs";
 
 const NO_CONTACT = "No contact";
 
 /** The team's field up to the header, with one line over it and what stands beside it. */
 export function RosterFrame({
   title,
+  tab = "team",
   paint,
   line,
   of,
@@ -36,6 +38,7 @@ export function RosterFrame({
   children,
 }: {
   title: string;
+  tab?: RallySeasonView;
   paint: Paint;
   line?: ReactNode;
   /** Whose it is, so another player starts at the top. */
@@ -53,6 +56,7 @@ export function RosterFrame({
         data-full={!beside || undefined}
       >
         <div className="stride-season__over" {...paintProps(paint)}>
+          <SeasonTabs value={tab} className="stride-season__tabs" />
           {line && <div className="stride-season__row">{line}</div>}
         </div>
         <div className="stride-season__hero" {...paintProps(paint)}>

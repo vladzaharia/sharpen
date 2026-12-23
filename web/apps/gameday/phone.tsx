@@ -21,9 +21,11 @@ type Contact = {
 };
 const NONE: Contact = { phone: null, discordId: null, discordName: null };
 
-/** "+12065550117" as "(206) 555-0117"; any other number as stored. */
+/** "+12065550117" as "(206) 555-0117", however it was typed; a number from elsewhere as stored. */
 export function shownPhone(phone: string) {
-  const us = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(phone);
+  const us = /^(?:\+?1)?(\d{3})(\d{3})(\d{4})$/.exec(
+    phone.replaceAll(/[\s().-]/g, ""),
+  );
   return us ? `(${us[1]}) ${us[2]}-${us[3]}` : phone;
 }
 
@@ -103,11 +105,14 @@ export function PhoneRow({
   csrf,
   team,
   personId,
+  mine,
 }: {
   guild: string;
   csrf: string;
   team: string;
   personId: string;
+  /** It is the reader's own: nobody blocks themselves. */
+  mine?: boolean;
 }) {
   const {
     contact,
@@ -187,7 +192,7 @@ export function PhoneRow({
         />
       </div>
       {number}
-      {!editing && read.discordId && (
+      {!editing && !mine && read.discordId && (
         <BlockButton
           guild={guild}
           account={read.discordId}

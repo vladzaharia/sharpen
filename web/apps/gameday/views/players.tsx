@@ -1,33 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import type { GamedayPlayers } from "../../../../src/team/gameday-home";
-import { get } from "../../../client";
+import { SeasonLinksProvider } from "../../../parts/season/links";
+import { lookOf } from "../../../parts/season/look";
 import { Failure, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
 import { PlayerReport } from "../../hone/player-report";
-import { lookOf } from "../../player/season-look";
 import { AddPlayer } from "../add-player";
-import { readFailure, retryRead } from "../data";
-import { todayKey } from "../game-actions";
+import { playersQuery, readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { AddButton, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
 import { PlayerPage } from "../roster-player";
+import { rallySeasonLinks } from "../season-tabs";
 
 export const title = "Players";
-
-type Read = GamedayPlayers & Pick<ViewProps["today"], "guildId" | "viewer">;
 
 /** Who the team has, by position. The marks are the exceptions: no way to reach them, a suspension. */
 export default function Players({ team, guild, today }: ViewProps) {
   const online = useOnline();
   const read = useQuery({
-    queryKey: [...todayKey(guild), "players", team.id],
-    queryFn: ({ signal }) =>
-      get<Read>("/api/gameday/players", {
-        guild,
-        values: { team: team.id },
-        signal,
-      }),
+    ...playersQuery(guild, team.id),
     refetchOnMount: "always",
     retry: retryRead,
   });
@@ -75,7 +66,7 @@ export default function Players({ team, guild, today }: ViewProps) {
   const add = () => form.open("add", { player: undefined });
   const open = (id: string) => detail.open(id, { guild, team: team.id });
   return (
-    <>
+    <SeasonLinksProvider value={rallySeasonLinks}>
       {selected ? (
         <PlayerPage
           player={selected}
@@ -130,6 +121,6 @@ export default function Players({ team, guild, today }: ViewProps) {
           onClose={form.close}
         />
       )}
-    </>
+    </SeasonLinksProvider>
   );
 }

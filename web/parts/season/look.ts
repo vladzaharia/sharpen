@@ -1,7 +1,7 @@
 import type { Paint } from "../../../packages/ui/src/paint";
 import { contrast, mix } from "../../../packages/ui/src/palette";
-import type { MyTeam } from "./api";
-import { teamPaint } from "./next/words";
+import type { MyTeam } from "../../apps/player/api";
+import { teamPaint } from "../../apps/player/next/words";
 
 type Colors = { primary: string; secondary: string };
 /** What a season is painted with: the field, the block under it, and the bars on that. */

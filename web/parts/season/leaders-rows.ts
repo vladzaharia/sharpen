@@ -1,4 +1,4 @@
-import type { PlayerGames } from "./api";
+import type { PlayerGames } from "../../apps/player/api";
 
 export type LeaderStat = "goals" | "assists" | "points";
 export type LeaderLine = NonNullable<PlayerGames["leaders"]>["points"][number];

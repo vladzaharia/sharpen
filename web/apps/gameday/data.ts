@@ -3,6 +3,7 @@ import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
 import type {
   GamedayCalendar,
   GamedayHome,
+  GamedayPlayers,
 } from "../../../src/team/gameday-home";
 import { ApiError, get, workspaceKey } from "../../client";
 import { LIVE_POLL_MS } from "../../poll";
@@ -31,6 +32,18 @@ export const todayKey = (guild: string) => [
   ...workspaceKey(guild),
   "gameday-today",
 ];
+
+/** The team's players, as its page of players lists them. */
+export function playersQuery(guild: string, team: string) {
+  return queryOptions({
+    queryKey: [...todayKey(guild), "players", team],
+    queryFn: ({ signal }) =>
+      get<GamedayPlayers & Pick<Today, "guildId" | "viewer">>(
+        "/api/gameday/players",
+        { guild, values: { team }, signal },
+      ),
+  });
+}
 
 export function todayQuery(guild: string) {
   return queryOptions({

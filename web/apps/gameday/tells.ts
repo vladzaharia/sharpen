@@ -9,6 +9,8 @@ export type RallyTold = {
   counts?: Pick<Home, "players" | "subs"> & { week: number };
   /** What the home page of this team has to do, for Next in the menu and the bar. It stays on every page. */
   todo?: { team: string; jobs: Job[] };
+  /** The record of this team. It stays on every page. */
+  record?: { team: string; record: string | null };
   /** The roll call of the game it shows. */
   roll?: { game: string } & Pick<Roll, "here" | "total">;
   /** The alerts of the game shown, for the bell in the header. */

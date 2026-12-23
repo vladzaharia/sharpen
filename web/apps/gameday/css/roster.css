@@ -4,8 +4,8 @@
   .rally-roster.stride-season {
     margin-block-start: 0;
   }
-  .rally-roster .stride-season__hero {
-    --bar: calc(var(--head) + var(--safe-top) + 48px);
+  .rally-roster .rally-roster__all {
+    margin-inline-start: auto;
   }
   /* Slanted with the racks, from the page's own edge. */
   .rally-roster__counts {
@@ -149,9 +149,6 @@
     color: var(--ice-red);
   }
   @media (min-width: 1100px) {
-    .rally-roster .stride-season__hero {
-      --bar: 72px;
-    }
     .rally-roster__counts {
       margin-block-start: calc(var(--rise) * 0.8);
     }
@@ -166,5 +163,22 @@
 @layer screens {
   .rally-roster .stride-season__card-named:focus {
     outline: none;
+  }
+  /* The actions take height from the picture: name, number and word each keep
+     their own line, and the word ends before the sweater. */
+  @media (min-width: 768px) and (max-width: 1099px) and (min-height: 1000px) {
+    .rally-roster .stride-season__card-art[data-who] {
+      .stride-season__card-figure > b {
+        inset-block-end: 41%;
+        font-size: min(62cqi, 22dvh, 42cqh, calc(74cqi / var(--run, 1)));
+      }
+      .stride-season__card-figure > span {
+        inset-block-end: 24%;
+        font-size: min(12.5cqi, 17cqh);
+      }
+      .stride-season__card-sweater {
+        inline-size: 66cqi;
+      }
+    }
   }
 }
