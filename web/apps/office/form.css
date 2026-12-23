@@ -153,6 +153,12 @@
     grid-column: 1 / -1;
   }
 
+  .office-form__clash {
+    display: grid;
+    margin-block-end: 12px;
+    scroll-margin-block: 80px;
+  }
+
   .office-form__stale {
     display: flex;
     flex-wrap: wrap;

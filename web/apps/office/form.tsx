@@ -19,7 +19,7 @@ import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import css from "./form.css?url";
-import { problemOf, SettingRow } from "./form-fields";
+import { problemOf, SettingRow, Stale } from "./form-fields";
 import { type Edit, type Edits, forget, keep, keptOn } from "./form-kept";
 import { type GroupView, rowsOf } from "./form-rows";
 import { Changes, Lost, outOfDate, SaveBar } from "./save-bar";
@@ -146,6 +146,14 @@ export function SettingsForm({
       current.search.part !== next.search.part ||
       current.search.guild !== next.search.guild,
   });
+  // A change made elsewhere stands at the head of the form, where it is seen.
+  const clash = useRef<HTMLDivElement>(null);
+  const clashing = !!stale;
+  useEffect(() => {
+    if (!clashing) return;
+    clash.current?.scrollIntoView({ block: "nearest" });
+    clash.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [clashing]);
   const focusRow = (id?: string) =>
     requestAnimationFrame(() =>
       document
@@ -299,6 +307,30 @@ export function SettingsForm({
           else void run();
         }}
       >
+        {stale && (
+          <div className="office-form__clash" ref={clash}>
+            {changed.map(
+              (row) =>
+                row.conflict && (
+                  <Stale
+                    key={row.field.id}
+                    conflict={row.conflict}
+                    onUse={() => {
+                      change(row.field.id);
+                      focusRow(row.field.id);
+                    }}
+                    onKeep={() => {
+                      change(row.field.id, {
+                        draft: row.props.draft,
+                        base: row.stored,
+                      });
+                      focusRow(row.field.id);
+                    }}
+                  />
+                ),
+            )}
+          </div>
+        )}
         {rows.map((group) => (
           <section
             key={group.rows[0]?.field.id}
@@ -335,14 +367,6 @@ export function SettingsForm({
                       !seen.has(id) &&
                       setSeen(new Set([...seen, id]))
                     }
-                    onUse={() => {
-                      change(id);
-                      focusRow(id);
-                    }}
-                    onKeep={() => {
-                      change(id, { draft: row.props.draft, base: row.stored });
-                      focusRow(id);
-                    }}
                   />
                 );
               })}

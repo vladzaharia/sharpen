@@ -292,15 +292,12 @@ export type Conflict = { label: string; saved: string; mine: string };
 
 const short = (value: string) => value.length <= 18;
 
-function Stale({
+export function Stale({
   conflict,
-  named,
   onUse,
   onKeep,
 }: {
   conflict: Conflict;
-  /** The row holds several settings: say which one. */
-  named: boolean;
   onUse: () => void;
   onKeep: () => void;
 }) {
@@ -308,9 +305,7 @@ function Stale({
     <div className="office-form__stale" data-night="" role="alert">
       <CircleAlert aria-hidden />
       <strong>
-        {named
-          ? `${conflict.label}: somebody else just set ${conflict.saved}`
-          : `Somebody else just set ${conflict.saved}`}
+        {`${conflict.label}: somebody else just set ${conflict.saved}`}
       </strong>
       <span className="office-form__stale-do">
         <Button onClick={onUse}>
@@ -338,16 +333,12 @@ export function SettingRow({
   row,
   error,
   onBlur,
-  onUse,
-  onKeep,
 }: {
   row: RowView;
   error?: string;
   onBlur: () => void;
-  onUse: () => void;
-  onKeep: () => void;
 }) {
-  const { field, renderer, props, altered, editable, conflict, saved } = row;
+  const { field, renderer, props, altered, editable, saved } = row;
   const shape = shapeOf(field);
   const unit = shape === "number" ? field.unit : undefined;
   const before = { ...props, draft: saved };
@@ -357,14 +348,6 @@ export function SettingRow({
         ? text(saved) || "none"
         : fieldSummary(before)
       : undefined;
-  const stale = conflict && (
-    <Stale
-      conflict={conflict}
-      named={shape === "wide"}
-      onUse={onUse}
-      onKeep={onKeep}
-    />
-  );
   const state = {
     className: "office-form__row",
     "data-shape": editable ? shape : shape === "wide" ? shape : "locked",
@@ -374,13 +357,7 @@ export function SettingRow({
   const control: ReactNode = (
     <Control props={{ ...props, error }} renderer={renderer} />
   );
-  if (shape === "wide")
-    return (
-      <div {...state}>
-        {control}
-        {stale}
-      </div>
-    );
+  if (shape === "wide") return <div {...state}>{control}</div>;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: leaving any control of the row checks what was typed
     <div {...state} onBlur={onBlur}>
@@ -421,7 +398,6 @@ export function SettingRow({
           <span className="office-form__row-suffix">{unit}</span>
         )}
       </div>
-      {stale}
     </div>
   );
 }
