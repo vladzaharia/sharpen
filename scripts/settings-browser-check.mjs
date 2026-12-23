@@ -703,6 +703,22 @@ try {
           .getByRole("checkbox", { name: "Kraken Hockey League" })
           .check();
         await shot("choice");
+        // Beside the table, another team's Change does not drop the choice.
+        if (page.viewportSize().width >= 1100) {
+          await page
+            .getByRole("button", { name: "Change the books of the server" })
+            .click();
+          const discard = page.getByRole("dialog", {
+            name: "Discard changes?",
+          });
+          await discard.getByRole("button", { name: "Cancel" }).click();
+          await discard.waitFor({ state: "hidden" });
+          assert.ok(
+            await dialog
+              .getByRole("checkbox", { name: "Kraken Hockey League" })
+              .isChecked(),
+          );
+        }
         await dialog.getByRole("button", { name: "Save" }).click();
         const kraken = page
           .getByRole("row")
@@ -729,13 +745,13 @@ try {
             .getByRole("button", {
               name:
                 type === "rulebook"
-                  ? "Change the books of the club"
+                  ? "Change the books of the server"
                   : "Change default league",
             })
             .click();
           const modal =
             type === "rulebook"
-              ? task(page, "Club default")
+              ? task(page, "Server default")
               : page.getByRole("dialog");
           if (type === "rulebook") {
             await modal.getByRole("checkbox", { name: option }).check();

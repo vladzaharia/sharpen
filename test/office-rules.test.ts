@@ -5,8 +5,12 @@ import {
   changedRules,
   firstChange,
   fromTheHit,
+  kept,
   markedParts,
+  replacedBy,
   ruleFaults,
+  slotOf,
+  unsavedRule,
   wordsOf,
 } from "../web/apps/office/rule-words";
 import {
@@ -106,5 +110,31 @@ describe("the words of a rule", () => {
       "Two pucks. Three.",
     );
     expect(fromTheHit("One. Two.", ["puck"])).toBe("One. Two.");
+  });
+});
+
+describe("publishing a draft", () => {
+  const rule = (set: string, key: string) =>
+    ({ rule_set_id: set, key }) as RuleView;
+
+  it("finds the rule whose typed words are not in the draft", () => {
+    const rules = [rule("draft", "a"), rule("draft", "b")];
+    kept.set(slotOf(rule("other", "a")), {} as never);
+    expect(unsavedRule(rules, "draft")).toBeUndefined();
+    kept.set(slotOf(rule("draft", "b")), {} as never);
+    expect(unsavedRule(rules, "draft")).toBe(rules[1]);
+    kept.clear();
+  });
+
+  it("compares a draft with its own league only", () => {
+    const set = (id: string, provider: string, state = "published") => ({
+      id,
+      provider,
+      league_ref: null,
+      state,
+    });
+    const sets = [set("x", "one"), set("new", "two"), set("old", "two")];
+    expect(replacedBy(set("d", "two", "draft"), sets)?.id).toBe("new");
+    expect(replacedBy(set("d", "three", "draft"), sets)).toBeUndefined();
   });
 });

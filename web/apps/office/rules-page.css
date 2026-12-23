@@ -88,6 +88,12 @@
     gap: 16px;
   }
 
+  .office-rules-page__elsewhere {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-start: 12px;
+  }
   .office-rules-page__table table {
     table-layout: fixed;
   }
