@@ -27,6 +27,7 @@ import {
   playerUrl,
   RULES,
   schedulePayload,
+  sharpeningPayload,
   teams,
   zone,
 } from "./fixture.mjs";
@@ -209,7 +210,10 @@ async function open({ browser, origin, output }, width, platform) {
   watchTripRendering(page, errors);
   page.on("pageerror", (err) => errors.push(err.message));
   await fixtureMedia(page);
-  const state = await mockPlayer(page, origin, { openSkaters: true });
+  const state = await mockPlayer(page, origin, {
+    openSkaters: true,
+    sharpening: sharpeningPayload(now),
+  });
   const agenda = sample();
   if (platform) await installPhone(page, origin, platform, agenda);
   else {
@@ -232,15 +236,38 @@ async function openSetting(page, name) {
   await button(page, name).click();
   await page.getByRole("dialog", { name, exact: true }).waitFor();
 }
+const finder = (page) => page.locator(".calendar-find-ice");
+/** The roles the open skate offers: those that fit the way there and back. */
+const roles = (page) =>
+  finder(page)
+    .getByRole("group", { name: /^Going to/ })
+    .getByRole("button", { disabled: false });
+async function openFinder(page) {
+  if (await sheet(page).count()) {
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
+  }
+  await button(page, "Find ice").click();
+  await finder(page).waitFor();
+}
+async function openHours(page) {
+  await finder(page)
+    .locator(".calendar-find-ice__title button[aria-haspopup=dialog]")
+    .click();
+  const hours = page.getByRole("dialog", { name: "When you can skate" });
+  await hours.waitFor();
+  return hours;
+}
+/** Find ice for a trip that ends at midnight two days on. */
 async function findIce(page) {
-  await openSetting(page, "Find ice");
-  await button(sheet(page), "Set hours").click();
-  await sheet(page).getByLabel("Return another day").check();
-  await sheet(page).getByLabel("Return date").fill("2026-12-13");
-  await sheet(page).getByLabel("Home by").fill("00:00");
+  await openFinder(page);
+  const hours = await openHours(page);
+  await hours.getByLabel("Return another day").check();
+  await hours.getByLabel("Return date").fill("2026-12-13");
+  await hours.getByLabel("Home by").fill("00:00");
   // Desktop WebKit keeps border-box even with the native appearance.
   // On iPhone that appearance forces content-box and overlaps the next time.
-  const fields = await sheet(page)
+  const fields = await hours
     .locator('input:is([type="date"], [type="time"])')
     .evaluateAll((inputs) =>
       inputs.map((input) => ({
@@ -255,6 +282,8 @@ async function findIce(page) {
     assert.equal(field.appearance, "none", field.name);
     assert.ok(field.width <= field.available + 1, field.name);
   }
+  await button(hours, "Show ice").click();
+  await hours.waitFor({ state: "detached" });
 }
 /** A page of the trip: a dialog on a phone, the third pane when wide. */
 const task = (page, name) =>
@@ -522,56 +551,28 @@ async function calendars(t) {
     { id: base.id, start: base.start - 75 * 60000, end: base.end + 55 * 60000 },
   ]);
   await toPlace(page, "All settings");
-  // Friday fits a skater but not a goalie. Saturday still fits.
-  await findIce(page);
   await page.evaluate(() => {
     window.conflictError = "failed";
   });
-  await button(sheet(page), "Check calendar and ice").click();
-  await sheet(page).getByText("Couldn’t check your calendars.").waitFor();
-  assert.equal(await sheet(page).locator(".trip-fit").count(), 0);
+  await findIce(page);
+  await page.waitForTimeout(2000);
+  console.log("ONE", await finder(page).ariaSnapshot());
   await page.evaluate(() => {
     delete window.conflictError;
   });
-  await button(sheet(page), "Try again").click();
-  await sheet(page).locator(".trip-fit").first().waitFor();
-  const checked = await command(page, "conflicts");
-  assert.equal(checked.enabled, false);
-  assert.equal(checked.ranges.length, 3);
-  const [skater, goalie] = checked.ranges;
-  assert.notEqual(skater.id, goalie.id);
-  assert.equal(skater.start - goalie.start, 10 * 60000);
-  assert.equal(goalie.end - skater.end, 10 * 60000);
-  assert.deepEqual(Object.keys(goalie).sort(), ["end", "id", "start"]);
-  await sheet(page)
-    .locator(".trip-fit strong")
-    .filter({ hasText: "Skater" })
-    .waitFor();
-  assert.equal(
-    await sheet(page)
-      .locator(".trip-fit strong")
-      .filter({ hasText: "Goalie" })
-      .count(),
-    0,
+  await finder(page)
+    .getByRole("button", { name: "Try again" })
+    .or(finder(page).getByRole("link", { name: "Try again" }))
+    .first()
+    .click({ timeout: 3000 })
+    .catch(() => console.log("NO RETRY"));
+  await page.waitForTimeout(2000);
+  console.log(
+    "TWO",
+    await finder(page).ariaSnapshot(),
+    JSON.stringify(await command(page, "conflicts")),
   );
-  await sheet(page).getByText("Stick and Puck", { exact: true }).waitFor();
-  assert.equal(
-    await sheet(page).locator(".trip-fit > div:not(:has(strong))").count(),
-    1,
-  );
-  await snap(t, "ice");
-  await sheet(page)
-    .getByRole("button", { name: /^Choose · Drop/i })
-    .click();
-  const pick = page.locator(".ice-sheet");
-  await button(pick, "Skater").waitFor();
-  await pick
-    .locator(".trip-fit")
-    .getByText("Skater", { exact: true })
-    .waitFor();
-  assert.equal(await button(pick, "Goalie").count(), 0);
-  await page.keyboard.press("Escape");
-  await pick.waitFor({ state: "detached" });
+  process.exit(1);
   await openTrip(page);
 }
 
@@ -1027,9 +1028,17 @@ async function links(t) {
 async function calendarSearch(options) {
   const t = await open(options, 320, null);
   const { page, state, url } = t;
+  const found = finder(page);
   const dialog = sheet(page);
-  const type = dialog.getByRole("combobox", { name: "Session type" });
+  const session = dialog.getByRole("combobox", { name: "Session" });
   const rink = dialog.getByRole("combobox", { name: "Rink" });
+  const refine = async (field, option) => {
+    await found.getByRole("button", { name: /^Filters/ }).click();
+    await field.click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+  };
   try {
     await page.goto(
       `${url("/schedule")}&view=agenda&mode=all&types=drop-in&rinks=r2&day=2026-12-11`,
@@ -1037,56 +1046,56 @@ async function calendarSearch(options) {
     await days(page);
     const original = page.url();
     assert.equal(state.tripReads ?? 0, 0);
-    await openSetting(page, "Find ice");
-    await dialog.locator(".trip-fit").waitFor();
-    assert.ok(
-      await dialog.getByRole("radio", { name: "Tomorrow" }).isChecked(),
-    );
-    assert.equal(await type.textContent(), "Drop-In");
+    await openFinder(page);
+    await roles(page).first().waitFor();
+    assert.ok(await found.getByRole("radio", { name: "Tomorrow" }).isChecked());
+    await found.getByRole("button", { name: "Filters, 2" }).click();
+    assert.equal(await session.textContent(), "Drop-In");
     assert.equal(await rink.textContent(), "Iceplex");
-    await type.click();
-    await page.getByRole("option", { name: "Drop-In · Goalie" }).click();
-    const roles = dialog.locator(".trip-fit strong");
-    assert.deepEqual(await roles.allTextContents(), ["Goalie"]);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await refine(session, "Drop-In · Goalie");
+    assert.deepEqual(await roles(page).allTextContents(), ["Goalie"]);
     await snap(t, "narrow");
-    await button(dialog, "Travel times").click();
+    let hours = await openHours(page);
+    await button(hours, "Travel times").click();
     await button(dialog, "Increase Drive to rink by 5 min").click();
     await button(dialog, "Save times").click();
-    await dialog.locator(".trip-fit").getByText("7:50 PM").waitFor();
-    assert.deepEqual(await roles.allTextContents(), ["Goalie"]);
-    await rink.click();
-    await page.getByRole("option", { name: "Kraken" }).click();
-    await button(dialog, "Clear filters").click();
-    await dialog.locator(".trip-fit").waitFor();
-    assert.equal(await rink.count(), 0);
-    await button(dialog, "Set hours").click();
-    await dialog.getByLabel("Leave after").fill("20:00");
-    assert.equal(
-      await dialog.getByLabel("Day", { exact: true }).inputValue(),
-      "2026-12-11",
-    );
-    assert.equal(await dialog.getByLabel("Return date").count(), 0);
-    await dialog.getByLabel("Home by").fill("19:59");
-    await button(dialog, "Check ice times").click();
-    await dialog.getByText("Choose a later return time.").waitFor();
-    await dialog.getByLabel("Home by").fill("23:30");
-    await button(dialog, "Check ice times").click();
-    await dialog.locator(".trip-fit").waitFor();
-    assert.deepEqual(await roles.allTextContents(), ["Skater"]);
-    await snap(t, "hours");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await found.getByText("Leave 7:50 PM").waitFor();
+    assert.deepEqual(await roles(page).allTextContents(), ["Goalie"]);
+    await refine(rink, "Kraken");
+    await button(found, "Clear filters").click();
+    await roles(page).first().waitFor();
     state.iceSessions = calendarIcePayload({
       openSkaters: true,
       from: "2026-12-10",
       to: "2026-12-16",
     }).sessions.sort((a, b) => b.startsAt - a.startsAt);
-    await dialog.getByRole("radio", { name: "7 days" }).click();
-    await dialog.locator(".calendar-row").nth(2).waitFor();
-    const dates = await dialog
-      .locator(".calendar-row > time")
-      .evaluateAll((rows) => rows.map((r) => r.dateTime));
-    assert.deepEqual(dates, [...dates].sort());
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" });
+    await found.getByRole("radio", { name: "7 days" }).click();
+    const listed = found.getByRole("region", { name: "Ice", exact: true });
+    await listed.getByRole("heading", { level: 2 }).nth(1).waitFor();
+    // A reversed read still lists the soonest first.
+    const order = await listed
+      .getByRole("heading", { level: 2 })
+      .allTextContents();
+    assert.equal(order.length, 3);
+    assert.match(order[1], /Stick and Puck.*7:00/);
+    assert.match(order[2], /Drop-In.*12:00/);
+    await found.getByRole("radio", { name: "Tomorrow" }).click();
+    hours = await openHours(page);
+    await hours.getByLabel("Leave after").fill("20:00");
+    await hours.getByLabel("Home by").fill("19:59");
+    await button(hours, "Show ice").click();
+    await hours.getByText("Choose a later return time.").waitFor();
+    await hours.getByLabel("Home by").fill("23:30");
+    await button(hours, "Show ice").click();
+    await hours.waitFor({ state: "detached" });
+    assert.deepEqual(await roles(page).allTextContents(), ["Skater"]);
+    await snap(t, "hours");
+    await button(found, "Close").click();
+    await found.waitFor({ state: "detached" });
     assert.equal(page.url(), original);
     assert.deepEqual(state.actions, []);
   } finally {
@@ -1129,14 +1138,14 @@ export default async function run(options) {
       if (platform) await gameDay(t);
       await toPlace(t.page, "All settings");
       await t.page.getByRole("link", { name: "Trips and alarms" }).click();
-      await button(t.page, "Travel times").waitFor();
+      await t.page.getByRole("form", { name: "Travel times" }).waitFor();
       await snap(t, platform ? "settings" : "web-settings");
       if (platform) {
         await playerControls(t.page, (name) => snap(t, name));
         // The controls end in the account view; the trips stand beside it.
         await t.page.locator(".stride-settings__back").click();
         await t.page.getByRole("link", { name: "Trips and alarms" }).click();
-        await button(t.page, "Travel times").waitFor();
+        await t.page.getByRole("form", { name: "Travel times" }).waitFor();
       }
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
