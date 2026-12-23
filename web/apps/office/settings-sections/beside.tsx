@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { useFrame } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
@@ -15,12 +15,15 @@ export type Picture = {
 /** The one way a picture stands with a form: in the third pane when there is one, else in the page. */
 export function Beside({ title, body }: Picture) {
   const { pane } = useFrame();
+  // The picture alone waits for its styles; without this the whole page would be taken away.
   const picture = (
-    <section className="office-beside">
-      <Styles href={css} />
-      <h2>{title}</h2>
-      {body}
-    </section>
+    <Suspense>
+      <section className="office-beside">
+        <Styles href={css} />
+        <h2>{title}</h2>
+        {body}
+      </section>
+    </Suspense>
   );
   return pane ? (
     <Touches of={title} title={title}>
