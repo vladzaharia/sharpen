@@ -306,7 +306,13 @@ export function RulebookPage({
             <Nothing
               plain
               lines={["No rules", "found"]}
-              action={{ name: "Clear search", act: clear }}
+              action={{
+                name: "Clear search",
+                act: () => {
+                  clear();
+                  field.current?.focus();
+                },
+              }}
             />
           )
         }
