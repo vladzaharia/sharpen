@@ -2,7 +2,7 @@ import { unseen, whileSeen } from "./motion.js";
 
 /** One wait may pass through several hands: the page before any script, the app, the place, the
  * reads. Each draws the same banner, and all of them keep the time at which the first one began. */
-type Wait = { since: number; said: boolean };
+type Wait = { since: number; said?: string };
 let wait: Wait | undefined;
 let standing = 0;
 let leaving: { wait: Wait; end(): void } | undefined;
@@ -19,7 +19,7 @@ const movesOf = (banner: Element) =>
 export function adoptWait(root: Element) {
   const banner = root.querySelector(".pending--page");
   const first = banner && movesOf(banner)[0];
-  if (first) wait = { since: Number(first.startTime ?? now()), said: false };
+  if (first) wait = { since: Number(first.startTime ?? now()) };
 }
 
 /** A banner goes on where the last one was. The one that nobody follows leaves, and the page comes
@@ -31,10 +31,12 @@ export function joinWait(banner: HTMLElement) {
     wait = leaving.wait;
     leaving.end();
   }
-  wait ??= { since: now(), said: false };
-  // One wait is said once.
-  if (wait.said) banner.setAttribute("aria-live", "off");
-  wait.said = true;
+  wait ??= { since: now() };
+  // A wait says each place once, and the next place anew.
+  const name = banner.querySelector(".sr-only")?.textContent ?? "";
+  if (wait.said === name) banner.setAttribute("aria-live", "off");
+  else banner.removeAttribute("aria-live");
+  wait.said = name;
   standing++;
   for (const move of movesOf(banner)) move.startTime = wait.since;
   return () => {

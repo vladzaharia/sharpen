@@ -39,9 +39,10 @@ export function Pending({
   name,
 }: { page?: false; name?: undefined } | { page: true; name: string }) {
   const banner = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a banner that gets a new name joins again, so that the name is said.
   useLayoutEffect(() => {
     if (page && banner.current) return joinWait(banner.current);
-  }, [page]);
+  }, [page, name]);
   return (
     <div
       ref={banner}
