@@ -122,7 +122,7 @@ export async function workoutsPlace(page, offered = "A good first one") {
 }
 
 /** A list's heading and how many it holds.
- * @param {import("playwright").Page} page @param {string} name @param {number} count */
+ * @param {import("playwright").Page} page @param {string} name @param {number | string} count */
 export const counted = (page, name, count) =>
   page
     .locator(".ui-group__head")
