@@ -57,10 +57,10 @@ const shown = ({ pim: _pim, ...line }: StatsLine & { pim?: number }) => line;
 
 type LastGames = PlayerProfile["lastGames"];
 
-/** Each game's score in the words Discord uses, its outcome and the opponent's logo. */
 /** How many games a person's page goes back, on each shared team. */
 const PERSON_GAMES = 10;
 
+/** Each game's score in the words Discord uses, its outcome and the opponent's logo. */
 function withScores(
   ctx: PlayerCtx,
   teams: readonly PlayerTeam[],
