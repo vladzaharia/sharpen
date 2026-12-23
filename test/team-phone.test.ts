@@ -333,7 +333,7 @@ describe("a refused number", () => {
       );
       const text = queued[0]?.message ?? "";
       expect(text).toContain("A Captain saved your phone number");
-      expect(text).toContain("In Pond ");
+      expect(text).toContain("Pond ");
       expect(text).toContain("Hockey");
       expect(text).toContain("Your Captains, Alternates and managers see it.");
       expect(text).toContain(`tm:dm:${guild}:-:phone-clear`);

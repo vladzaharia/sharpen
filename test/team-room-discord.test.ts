@@ -112,7 +112,9 @@ function form(reply: unknown) {
   const { type, data } = reply as { type: number; data: Form };
   expect(type).toBe(9);
   expect(parseTeamId(data.custom_id)).not.toBeNull();
-  expect(data.components[1].description).toContain("Only your team");
+  expect(data.components[1].description).toContain(
+    "The team sees it, with your name",
+  );
   expect(data.components[1].component.custom_id.length).toBeLessThanOrEqual(
     100,
   );
