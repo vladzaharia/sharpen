@@ -56,17 +56,23 @@ export function hostRole(hostname: string): HostRole | null {
   const root = rootOf(mode);
   if (host === root) return "apex";
   const label = host.slice(0, -root.length - 1);
-  if (label === "guides") return "docs";
+  if (label === "guides" || label === "guide") return "docs";
   if (Object.hasOwn(HOST_ROOT, label)) return label as Subdomain;
   return (
     LEGACY_APP_HOSTS.find((role) => APP_SUBDOMAINS[role] === label) ?? null
   );
 }
 
-/** The guides' first host, which sends every page to their present one. */
-export function formerGuidesHost(hostname: string): boolean {
+/** Hosts that only send every page on to the guides: their first one, and the one without the s. */
+const GUIDES_ALIASES = ["docs", "guide"];
+export function aliasGuidesHost(hostname: string): boolean {
   const mode = hostMode(hostname);
-  return mode !== "single" && bareHost(hostname) === `docs.${rootOf(mode)}`;
+  return (
+    mode !== "single" &&
+    GUIDES_ALIASES.some(
+      (label) => bareHost(hostname) === `${label}.${rootOf(mode)}`,
+    )
+  );
 }
 
 /** The Domain of the session cookie, or undefined where the cookie stays host-only. */
@@ -151,7 +157,7 @@ export function legacyAppOrigin(
 export const productionOrigins = () => [
   ...HOST_ROLES.map((role) => originOf(CANONICAL_ORIGIN, role)),
   ...LEGACY_APP_HOSTS.map((role) => `https://${role}.${APEX}`),
-  `https://docs.${APEX}`,
+  ...GUIDES_ALIASES.map((label) => `https://${label}.${APEX}`),
 ];
 
 /** The public address of an internal path, preserving its query and fragment. Single-host addresses stay relative. */

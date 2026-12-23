@@ -28,7 +28,24 @@ export function savedRegistration(sql: SqlStorage, discordId: string) {
     .toArray()[0];
 }
 
-/** The number on a server-wide surface must agree across the player's current linked teams. */
+/** The team of the player's next game, or the first one while nothing is scheduled. */
+function nextTeam(sql: SqlStorage, teams: readonly Membership[], now: number) {
+  if (teams.length < 2) return teams[0];
+  const next = sql
+    .exec<{ team_id: string }>(
+      `SELECT team_id FROM games
+       WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL
+         AND status = 'scheduled' AND kind IN ('game', 'playoff') AND starts_at >= ?
+       ORDER BY starts_at, id LIMIT 1`,
+      JSON.stringify(teams.map((team) => team.id)),
+      now,
+    )
+    .toArray()[0];
+  return teams.find((team) => team.id === next?.team_id) ?? teams[0];
+}
+
+/** A team's number stands before the one the player typed, as in Stride. Where teams differ,
+ * the number and the sweater are those of the next game. */
 export function ownPlayerIdentity(
   sql: SqlStorage,
   actor: { id: string; name: string; roles?: readonly string[] },
@@ -37,23 +54,24 @@ export function ownPlayerIdentity(
 ): PlayerIdentity | undefined {
   const row = savedRegistration(sql, actor.id);
   if (!row) return undefined;
-  const numbers = new Set(
-    [
-      row.number,
-      ...(teamOn
-        ? currentRoster(sql, row.person_id).map((r) => r.roster_number)
-        : []),
-    ].filter(
-      (number): number is string =>
-        typeof number === "string" && /^\d{1,2}$/.test(number),
-    ),
-  );
-  const number = numbers.size === 1 ? ([...numbers][0] ?? "") : "";
-  if (!row.name?.trim() && !number) return undefined;
+  const typed = /^\d{1,2}$/.test(row.number ?? "") ? (row.number ?? "") : "";
   const teams = teamOn
-    ? registrationTeams(sql, row.person_id, actor.roles ?? []).map((t) => t.id)
+    ? registrationTeams(sql, row.person_id, actor.roles ?? []).map((team) => ({
+        ...team,
+        numeral: team.numeral || typed,
+      }))
     : [];
-  const jersey = signInJersey(sql, now, teams);
+  const agreed = agreedNumber(
+    teams.length ? teams.map((team) => team.numeral) : [typed],
+  );
+  const next = agreed ? undefined : nextTeam(sql, teams, now);
+  const number = agreed || (next?.numeral ?? "");
+  if (!row.name?.trim() && !number) return undefined;
+  const jersey = signInJersey(
+    sql,
+    now,
+    next?.numeral ? [next.id] : teams.map((team) => team.id),
+  );
   return {
     name: row.name?.trim() || actor.name,
     number,

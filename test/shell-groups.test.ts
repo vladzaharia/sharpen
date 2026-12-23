@@ -65,11 +65,8 @@ describe("the open groups", () => {
   it("begin with the place you are in, or the first", () => {
     expect(openGroups("player", ids, undefined, null)).toEqual(["games"]);
     expect(openGroups("player", ids, "ice", null)).toEqual(["ice"]);
-    expect(openGroups("dashboard", ids, "ice", null)).toEqual([
-      "games",
-      "team",
-      "ice",
-    ]);
+    expect(openGroups("dashboard", ids, undefined, null)).toEqual(["games"]);
+    expect(openGroups("dashboard", ids, "ice", null)).toEqual(["ice"]);
   });
   it("stay as they were left until another group is entered", () => {
     const left = { at: "games" as const, open: ["team" as const] };
