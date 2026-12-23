@@ -26,7 +26,7 @@ import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
 import { PageSheet } from "../apps/page-actions";
 import { Crest, JerseyDisc } from "../brand";
-import { ApiError, get, workspaceKey } from "../client";
+import { ApiError, appHref, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { EmptyRowMenu, ListRow, PageActions, RowList } from "../list";
 import { RosterStyles, useRosterDenial } from "../office-roster";
@@ -45,7 +45,7 @@ import {
 } from "../ui";
 import { usePageDetail } from "../use-page-search";
 import { useWrite } from "../use-write";
-import { scopedSearch, useWorkspace } from "../workspace";
+import { ExternalLink, scopedSearch, useWorkspace } from "../workspace";
 import { DisciplinePanel, DisciplineSummary } from "./discipline";
 import { HoneSettings } from "./hone";
 import { UploadFile } from "./league";
@@ -336,6 +336,11 @@ function Team({ data }: { data: Page }) {
                             void act({ action: "hone-plus", enabled })
                           }
                         />
+                      )}
+                      {data.honePlusEnabled && (
+                        <ExternalLink href={appHref("/docs/hone+/manager")}>
+                          Hone+ guide
+                        </ExternalLink>
                       )}
                       {data.serverHoneEnabled && data.honeEnabled && (
                         <HoneSettings
