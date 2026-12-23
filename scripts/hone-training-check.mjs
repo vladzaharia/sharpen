@@ -2,11 +2,14 @@
 
 import assert from "node:assert/strict";
 import {
+  counted,
   drillRow,
   hubHeading,
+  libraryRow,
   openDoor,
   setGoalie,
   visitHone,
+  workoutsPlace,
 } from "./hone-menu.mjs";
 import { checkAutoplay, frame as replayFrame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
@@ -125,6 +128,21 @@ async function filters(t) {
     (await button.getAttribute("aria-expanded")) === "false"
   )
     await button.click();
+}
+
+/** One choice among the library's filters, which stand in a task over the list.
+ * @param {Harness} t @param {string} group @param {string} option @param {string} left */
+async function filterBy({ page }, group, option, left) {
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const task = page
+    .getByRole("dialog", { name: "Filters" })
+    .or(page.getByRole("region", { name: "Filters" }));
+  await task
+    .getByRole("group", { name: group, exact: true })
+    .getByRole("button", { name: option, exact: true })
+    .click();
+  await task.getByRole("button", { name: `Show ${left}`, exact: true }).click();
+  await task.waitFor({ state: "hidden" });
 }
 
 /** The demo and its steps: a lesson's board, or a drill page's rink and moments.
@@ -453,13 +471,13 @@ export function checkCoaching(capture) {
     await heading(staff ? "OnIce practice" : "OnIce Training");
     await capture(t, `${id}-ice`);
     await radio("Skills").click();
-    await button("Entering the zone").click();
+    await libraryRow(page, "Skills", "Entering the zone").click();
     await heading("Entering the zone");
-    await drillRow(page, "Staggered entry").click();
+    await button("Staggered entry").click();
     await heading("Staggered entry");
     await back("Entering the zone");
     await back(staff ? "OnIce practice" : "OnIce Training");
-    await button("Entering the zone").waitFor();
+    await libraryRow(page, "Skills", "Entering the zone").waitFor();
     await back(home);
     if (!staff) {
       await visitHone(page, "Coaching");
@@ -549,15 +567,13 @@ export function checkNet(capture) {
     assert.equal(await select("Focus").inputValue(), "reset");
     await back("Goalie review");
     await back(staff ? "Goalie practice" : "Goalie training");
-    await button("Crease basics").waitFor();
+    await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);
-    await filters(t);
-    await select("Group").click();
-    await page.getByRole("option", { name: "Trio", exact: true }).click();
+    await filterBy(t, "Group", "Trio", "7 sessions");
     await heading("7 sessions");
     await radio("Drills").click();
     await heading("36 drills");
-    await button("Cover a slow feed").click();
+    await drillRow(page, "Cover a slow feed").click();
     await heading("Cover a slow feed");
     await page.getByText(/full goalie gear$/).waitFor();
     await page
@@ -567,7 +583,7 @@ export function checkNet(capture) {
     await back(staff ? "Goalie practice" : "Goalie training");
     await radio("Skills").click();
     await heading("42 skills");
-    await button("Post play").click();
+    await libraryRow(page, "Skills", "Post play").click();
     await heading("Post play");
     await back(staff ? "Goalie practice" : "Goalie training");
     await heading("42 skills");
@@ -577,8 +593,8 @@ export function checkNet(capture) {
     if (staff) assert.equal(await button("TrainAway").count(), 0);
     else {
       await button("TrainAway").click();
-      await heading("Goalie TrainAway");
-      await heading("20 workouts");
+      await workoutsPlace(page, "Goalie workout");
+      await counted(page, "Pick your own", 20);
       await back("Goalie training");
     }
     await back("Hone+");
@@ -587,11 +603,11 @@ export function checkNet(capture) {
     await heading(staff ? "OnIce practice" : "OnIce Training");
     await radio("Skills").click();
     await heading("40 skills");
-    assert.equal(await button("Post play").count(), 0);
+    assert.equal(await libraryRow(page, "Skills", "Post play").count(), 0);
     assert.equal(await button("Goalie").count(), 0);
     await radio("Drills").click();
     await heading("36 drills");
-    assert.equal(await button("Cover a slow feed").count(), 0);
+    assert.equal(await drillRow(page, "Cover a slow feed").count(), 0);
     assert.deepEqual(
       traffic.writes.map((w) => w.action === "practice" && w.change),
       staff

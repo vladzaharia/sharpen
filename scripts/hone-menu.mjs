@@ -101,3 +101,31 @@ export const drillRow = (page, title) =>
   page
     .getByRole("list", { name: "Drills", exact: true })
     .getByRole("button", { name: new RegExp(`^${title} (?!in my plan)`) });
+
+/** A session's or a skill's row in the library: its title, then what it holds.
+ * @param {import("playwright").Page} page @param {"Sessions" | "Skills"} list @param {string} title */
+export const libraryRow = (page, list, title) =>
+  page
+    .getByRole("list", { name: list, exact: true })
+    .getByRole("button", { name: new RegExp(`^${title} `) });
+
+/** The workouts' own place: its four lists, headed by the workout it offers.
+ * @param {import("playwright").Page} page */
+export async function workoutsPlace(page, offered = "A good first one") {
+  await page
+    .getByRole("navigation", { name: "Workouts", exact: true })
+    .getByRole("radio", { name: "Workouts", exact: true, checked: true })
+    .waitFor();
+  await page
+    .getByRole("heading", { name: offered, level: 1, exact: true })
+    .waitFor();
+}
+
+/** A list's heading and how many it holds.
+ * @param {import("playwright").Page} page @param {string} name @param {number} count */
+export const counted = (page, name, count) =>
+  page
+    .locator(".ui-group__head")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) })
+    .getByText(String(count), { exact: true })
+    .waitFor();
