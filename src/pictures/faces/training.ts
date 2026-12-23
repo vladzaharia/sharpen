@@ -160,9 +160,7 @@ export function exerciseSet(data: ExerciseSet, club: Club, alt: string) {
     alt,
     ticket(
       field(u.field) +
-        fill(data.big, 26, 276, 226, wide ? 290 : 190, u.ink, {
-          align: "start",
-        }) +
+        fill(data.big, 26, 276, 226, wide ? 290 : 190, u.ink) +
         words(data.word, wide ? 336 : 238, 262, 54, wide ? 192 : 290, u.ink, {
           wide: 90,
         }) +
