@@ -34,13 +34,14 @@ import { useOwnProfilePath } from "../../own-profile";
 import { Styles } from "../../shell/styles";
 import { DisciplinePanel, DisciplineSummary } from "../../team/discipline";
 import { UploadFile } from "../../team/league";
-import { describe, MessagesPanel } from "../../team/messages";
+import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
 import { IconButton, toast, when } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
+import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import css from "./team.css?url";
 import { type Act, gameTime, type TeamData, useNextGames } from "./team-data";
@@ -282,19 +283,7 @@ function Team({
       />
     ),
     messages: () =>
-      messages && (
-        <MessagesPanel
-          teamId={id}
-          teamName={name}
-          messages={messages}
-          lineupEnabled={data.lineupEnabled}
-          matchPositions={data.matchPositions}
-          csrf={data.csrf}
-          timeZone={data.timeZone}
-          guildId={data.guildId}
-          editable={editable}
-        />
-      ),
+      messages && <TeamMessages data={data} editable={editable} />,
     history: () => (
       <PaneRows
         label="History"

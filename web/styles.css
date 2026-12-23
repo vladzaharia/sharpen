@@ -2428,30 +2428,6 @@
 
 /* team messages */
 @layer features {
-  .team-messages .message-group-heading {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .team-messages .message-group-heading > a {
-    display: inline-flex;
-    align-items: center;
-    max-inline-size: 100%;
-    min-block-size: var(--control-height);
-  }
-  .team-messages .record {
-    flex-wrap: wrap;
-  }
-  .team-messages .record-value {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  @container (width < 22rem) {
-    .team-messages .record-value {
-      flex-basis: 100%;
-      justify-items: start;
-      text-align: start;
-    }
-  }
 }
 
 /* Games and message settings */

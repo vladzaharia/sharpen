@@ -56,9 +56,9 @@ function Conflict({
   keep: () => void;
 }) {
   return (
-    <div className="office-link__state">
+    <div className="office-team-discord__state">
       <Notice tone="warning">{title}</Notice>
-      <dl className="office-link__versus">
+      <dl className="office-team-discord__versus">
         <div>
           <dt>Saved</dt>
           <dd>{saved || "None"}</dd>
@@ -207,12 +207,7 @@ export function TeamRoles({
       footer={
         <>
           {link.roles.length > 0 ? (
-            <Button
-              variant="quiet"
-              className="is-danger"
-              disabled={blocked}
-              onClick={() => setReview("clear")}
-            >
+            <Button disabled={blocked} onClick={() => setReview("clear")}>
               Clear
             </Button>
           ) : (
@@ -246,7 +241,7 @@ export function TeamRoles({
         />
       )}
       {lost > 0 && (
-        <div className="office-link__state">
+        <div className="office-team-discord__state">
           <Notice tone="warning">
             {lost > 1
               ? "Linked roles were deleted in Discord"
@@ -269,7 +264,7 @@ export function TeamRoles({
         onChange={setQuery}
         none={!options.length}
       />
-      <ul className="office-link__rows" aria-label="Roles">
+      <ul className="office-team-discord__rows" aria-label="Roles">
         {options.map((role) => {
           const evidence = suggested.get(role.id);
           const meta = [
@@ -296,11 +291,11 @@ export function TeamRoles({
                   }}
                 />
                 <span
-                  className="office-link__dot"
+                  className="office-team-discord__dot"
                   style={role.color ? { background: role.color } : undefined}
                   aria-hidden
                 />
-                <span className="office-link__who">
+                <span className="office-team-discord__who">
                   <b>@{role.name}</b>
                   {meta && <small>{meta}</small>}
                 </span>
@@ -480,8 +475,6 @@ export function TeamChannel({
         <>
           {link.channelId ? (
             <Button
-              variant="quiet"
-              className="is-danger"
               disabled={busy || stale || !data.channels}
               onClick={() => setConfirming("clear")}
             >
@@ -516,12 +509,12 @@ export function TeamChannel({
       {data.channels ? (
         <>
           {gone && (
-            <div className="office-link__state">
+            <div className="office-team-discord__state">
               <Notice tone="warning">The channel was deleted in Discord</Notice>
             </div>
           )}
           {chosen && !selected && chosen !== link.channelId && (
-            <div className="office-link__state">
+            <div className="office-team-discord__state">
               <Notice tone="warning">
                 The selected channel is unavailable
               </Notice>
@@ -533,7 +526,7 @@ export function TeamChannel({
             onChange={setQuery}
             none={!options.length}
           />
-          <ul className="office-link__rows" aria-label="Channels">
+          <ul className="office-team-discord__rows" aria-label="Channels">
             {options.map((channel) => {
               const why = reasonsOf(channel);
               const meta = [
@@ -556,7 +549,7 @@ export function TeamChannel({
                         setChosen(channel.id);
                       }}
                     />
-                    <span className="office-link__who">
+                    <span className="office-team-discord__who">
                       <b>#{channel.name}</b>
                       {meta && <small>{meta}</small>}
                     </span>
