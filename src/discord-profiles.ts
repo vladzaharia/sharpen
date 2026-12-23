@@ -1,4 +1,3 @@
-import { myGamesId } from "./team/my-games";
 import {
   LabelBuilder,
   ModalBuilder,
@@ -34,6 +33,7 @@ import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
 import { reservationArrival, WORK_GRACE_SECONDS } from "./session-state";
 import { hollowMark } from "./sharpening/words";
+import { myGamesId } from "./team/my-games";
 
 // A team is shown by its logo, or the team emoji when it has none.
 const teamEmoji = (team: Team) =>

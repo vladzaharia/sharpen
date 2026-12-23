@@ -6,7 +6,11 @@ import { closeOfferOnReservation, endOffers } from "../core/offers";
 import { only } from "../discord/parts";
 import { drawn } from "../discord/refusals";
 import { COMPONENTS_V2 } from "../discord-layout";
-import { profileMessage, registrationModal } from "../discord-profiles";
+import {
+  historyMessage,
+  profileMessage,
+  registrationModal,
+} from "../discord-profiles";
 import {
   myRequests,
   requestForm,
@@ -45,7 +49,6 @@ import {
   swapOffer,
 } from "../team/offer-discord";
 import { recordOfferMessage } from "../team/offer-store";
-import { historyMessage } from "../discord-profiles";
 import { renderSession, upcomingMessage } from "./discord-session";
 import {
   changeCheck,
