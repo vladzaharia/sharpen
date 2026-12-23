@@ -337,7 +337,7 @@ try {
       );
       // The week's games and held changes. Registered later, so they win over the glob above.
       await page.route(`${origin}/api/team/overview-games**`, (r) =>
-        r.fulfill({ json: { teams: [], games: [] } }),
+        r.fulfill({ json: { teams: [], games: [], last: [] } }),
       );
       await page.route(`${origin}/api/team/league**`, (r) =>
         r.fulfill({

@@ -80,7 +80,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     if (pathname === "/api/tours") return json({ available: [], progress: {} });
     // The week: coming games, open sessions, held changes and whether the server is paused.
     if (pathname === "/api/team/overview-games")
-      return json({ teams: [], games: [] });
+      return json({ teams: [], games: [], last: [] });
     if (pathname === "/api/team/league")
       return json({ csrf: "", teams: [], held: [], features: {} });
     if (pathname === "/api/dashboard") return json(fixture);

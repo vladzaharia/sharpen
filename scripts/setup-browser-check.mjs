@@ -219,7 +219,9 @@ try {
       }),
     );
     await page.route(`${origin}/api/team/overview-games**`, (r) =>
-      r.fulfill({ json: { teams: [], games: [], today: "2030-01-01" } }),
+      r.fulfill({
+        json: { teams: [], games: [], last: [], today: "2030-01-01" },
+      }),
     );
     await page.route(`${origin}/api/settings**`, (r) =>
       r.fulfill({

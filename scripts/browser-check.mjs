@@ -176,7 +176,7 @@ try {
           }),
     );
     await page.route(`${origin}/api/team/overview-games**`, (route) =>
-      route.fulfill({ json: { teams: [], games: [] } }),
+      route.fulfill({ json: { teams: [], games: [], last: [] } }),
     );
     await page.route(`${origin}/api/team/league**`, (route) =>
       route.fulfill({

@@ -138,7 +138,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       if (pathname === "/api/setup") return json({ offered: false });
       // What This week reads before the walk leaves it.
       if (pathname === "/api/team/overview-games")
-        return json({ teams: [], games: [] });
+        return json({ teams: [], games: [], last: [] });
       if (pathname === "/api/team/league")
         return json({ csrf: "", teams: [], held: [], features: {} });
       if (pathname === "/api/dashboard") return json(fixture);
