@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { closedReason, EditGame } from "../web/apps/office/game-forms";
 import type { OpenGame } from "../web/apps/office/games-list";
 
+const refused = vi.hoisted(() => ({ error: null as Error | null }));
 vi.mock("../web/workspace", async (original) => ({
   ...(await original<object>()),
   useWorkspace: () => ({ guild: "g" }),
 }));
 vi.mock("../web/team/schedule", async (original) => ({
   ...(await original<object>()),
-  useScheduleWrite: () => ({ isPending: false, error: null }),
+  useScheduleWrite: () => ({ isPending: false, error: refused.error }),
 }));
 vi.mock("../web/apps/office/parts/office-pane", () => ({
   OfficePane: (props: { children?: ReactNode; footer?: ReactNode }) =>
@@ -55,6 +56,13 @@ describe("a game's form while the game changes under it", () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Save/);
     expect(html).toContain(reason);
     expect(html).not.toContain("Nobody is told");
+  });
+
+  it("gives the reason once when the refused save said it too", () => {
+    refused.error = new Error("This game was cancelled.");
+    const html = render({ ...data, status: "cancelled" } as OpenGame);
+    refused.error = null;
+    expect(html.split("This game was cancelled.")).toHaveLength(2);
   });
 
   it("saves while the game is still to be played", () => {

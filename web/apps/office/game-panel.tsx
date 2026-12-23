@@ -25,6 +25,7 @@ import {
   LEAGUE_CHECKING_AGAIN,
   resultAction,
 } from "../../../src/copy";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { restorable } from "../../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
@@ -133,6 +134,17 @@ const focusSoon = (find: () => HTMLElement | null | undefined) =>
     setTimeout(() => find()?.focus({ preventScroll: true })),
   );
 
+/** The tab names the open game, the home team last when it is away, and the list again after. */
+function useGameTab(game: string) {
+  useEffect(() => {
+    const list = document.title;
+    document.title = `${game} · ${APP_NAMES.dashboard}`;
+    return () => {
+      document.title = list;
+    };
+  }, [game]);
+}
+
 type Dialog = "edit" | "result" | "cancel" | "restore" | "delete";
 
 function Game({
@@ -179,6 +191,13 @@ function Game({
   const played = data.status === "final" || now > data.ends_at;
   const title = practice ? "Practice" : opponentOf(data);
   const team = data.team?.name ?? "Team";
+  useGameTab(
+    practice
+      ? `${team} practice`
+      : data.home === 0
+        ? `${title} vs ${team}`
+        : `${team} vs ${title}`,
+  );
   const day = dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0");
   const act = (
     payload: { action: string; key?: string },

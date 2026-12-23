@@ -62,8 +62,10 @@ async function writes(page) {
 const oneGame = (page, data) =>
   page.route("**/api/team/game?*", (route) => route.fulfill({ json: data() }));
 
-// Closing a dialog is a step back, which would cancel a goto begun before it lands.
-const settled = (page) => page.waitForFunction(() => !history.state?.layers);
+// Closing a dialog is a step back, which would cancel a goto begun before it lands. The pane
+// beside the list keeps its own step, so that Back closes it.
+const settled = (page) =>
+  page.waitForFunction(() => (history.state?.layers?.ids.length ?? 0) <= 1);
 
 const parts = {
   async schedule({ page, screenshot }) {
@@ -209,7 +211,7 @@ const parts = {
 
     await page.goto(at("/games/g-next"));
     const next = pane(page, "Fog Hawks");
-    await next.getByText("LR5").waitFor();
+    await next.getByText("Locker room 5").waitFor();
     assert.equal(
       await next.getByRole("link", { name: /Rink 2/ }).getAttribute("href"),
       "/rinks/iceplex?sheet=2",
@@ -361,7 +363,12 @@ const parts = {
     await page.waitForURL((url) => url.pathname === "/games");
     await rows(page).first().waitFor();
     // The closed game gives the focus back to its row.
-    await page.locator(".office-games__list tr:has(:focus)").first().waitFor();
+    await page
+      .locator(
+        ".office-games__list tr:focus, .office-games__list tr:has(:focus)",
+      )
+      .filter({ hasText: "Practice" })
+      .waitFor();
   },
 
   async clock({ page }) {
@@ -422,7 +429,7 @@ const parts = {
     const link = page.locator(".office-messages__panel h2 a").first();
     await link.waitFor();
     await screenshot("team-messages");
-    const days = page.getByRole("radiogroup", {
+    const days = page.getByRole("group", {
       name: "Players get the Who's in card",
     });
     const saved = page.waitForResponse("**/api/team/action*");

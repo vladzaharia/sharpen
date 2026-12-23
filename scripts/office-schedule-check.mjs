@@ -409,11 +409,21 @@ export async function checkGameRights({
     refusal = { status: 409, json: { error: "This game was cancelled." } };
     response = { json: { ...manual, status: "cancelled" } };
     await edit.getByRole("button", { name: "Save", exact: true }).click();
-    await page
-      .getByText("This game can't be changed any more.", { exact: true })
-      .waitFor();
-    await edit.waitFor({ state: "hidden" });
+    // The form stays and says why, and cannot be saved.
+    await edit.getByText("This game was cancelled.", { exact: true }).waitFor();
+    assert.equal(
+      await edit
+        .getByRole("button", { name: "Save", exact: true })
+        .isDisabled(),
+      true,
+    );
     refusal = null;
+    await edit.getByRole("button", { name: "Close", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Discard changes?" })
+      .getByRole("button", { name: "Discard", exact: true })
+      .click();
+    await edit.waitFor({ state: "hidden" });
     await button("Restore game").click();
     const restore = page.getByRole("dialog", { name: /^Restore .+\?$/ });
     response = { json: manual };
