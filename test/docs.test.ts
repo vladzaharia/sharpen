@@ -242,7 +242,8 @@ describe("the guides under /docs", () => {
     );
     for (const [figure, name] of samples) {
       expect(figure, name).toContain('<figcaption class="dc-head">');
-      expect(figure, name).toContain('class="title"');
+      // A message of one sentence says it in bold, without a heading.
+      expect(figure, name).toMatch(/class="title"|<b>/);
       expect(figure, name).toContain('class="btns"');
       expect(figure, name).not.toMatch(
         /<button|<a\s|custom_id|discord\.com|\d{16,}/,

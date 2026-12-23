@@ -5,7 +5,12 @@ import {
 } from "@discordjs/builders";
 import { ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
-import { escapeMarkdown, richMessage, webUrl } from "../../discord-layout";
+import {
+  escapeMarkdown,
+  escapeText,
+  richMessage,
+  webUrl,
+} from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import type { Interaction, MessageRows } from "../../protocol";
@@ -232,7 +237,7 @@ function card(
   back: ButtonBuilder,
   query = "",
 ) {
-  const lines = [escapeMarkdown(entry.body)];
+  const lines = [escapeText(entry.body)];
   if (entry.league_decides)
     lines.push(`${textEmoji("league_decides")} League decides`);
   const national =
@@ -301,6 +306,15 @@ function searchPage(
 const searchText = (i: Interaction) => {
   const value = i.data?.options?.find((o) => o.name === "search")?.value;
   return typeof value === "string" ? value : "";
+};
+
+/** The enabled books' names, and the message that opens them. */
+export const rulebooks = (core: Core, dm = false) => {
+  const lib = library(core, dm);
+  return {
+    titles: lib.federations.flatMap((f) => f.books).map((b) => b.book.title),
+    open: () => federations(lib),
+  };
 };
 
 export function rulesCommand(core: Core, i: Interaction) {

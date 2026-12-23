@@ -331,7 +331,9 @@ describe("shared Discord and web controls", () => {
       type: 4,
       data: { flags: COMPONENTS_V2 | 64 },
     });
-    expect(JSON.stringify(response)).toContain("Friday game");
+    // The list says when and how full, never a description: the count shows
+    // which sessions are on it.
+    expect(JSON.stringify(response)).toContain("1 session to come");
     expect(JSON.stringify(response)).not.toContain("Private team practice");
     const privateId = await runInDurableObject(
       workshop(),
