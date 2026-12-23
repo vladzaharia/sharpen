@@ -48,7 +48,9 @@ export async function run(h, size) {
     const strip = t.page.getByRole("status").filter({ hasText: "Dana out" });
     await strip.getByRole("button", { name: "Find goalie" }).waitFor();
     // The sweater in the net says so too: nobody reads her as playing.
-    await t.page.getByRole("button", { name: /^Goal, Dana, 1, out$/ }).waitFor();
+    await t.page
+      .getByRole("button", { name: /^Goal, Dana, 1, out$/ })
+      .waitFor();
     // The strip stands under the sweaters: no name or number is covered, also
     // where the ice is as wide as its column or as tall as the screen allows.
     const uncovered = () =>

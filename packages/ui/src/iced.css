@@ -240,7 +240,11 @@
     background: var(--ice-open);
     color: var(--ink);
   }
-  .ui-iced__spot:is([data-state="open"], [data-state="asked"], [data-state="out"])
+  .ui-iced__spot:is(
+      [data-state="open"],
+      [data-state="asked"],
+      [data-state="out"]
+    )
     .ui-iced__who {
     background: var(--ink);
     color: var(--ice-open);
