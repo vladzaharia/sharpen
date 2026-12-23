@@ -3365,7 +3365,7 @@ try {
       const typed = page.getByRole("textbox", { name: "Name" });
       await typed.fill("Kept Name");
       await page.getByRole("button", { name: "Review 2 matches" }).click();
-      const asked = page.getByRole("alertdialog", { name: "Discard changes?" });
+      const asked = page.getByRole("dialog", { name: "Discard changes?" });
       await asked.waitFor();
       await asked.getByRole("button", { name: "Cancel" }).click();
       await asked.waitFor({ state: "detached" });
@@ -3387,9 +3387,11 @@ try {
     await page.getByRole("button", { name: "Clear filters" }).click();
     assert.equal(await playerRows.count(), playersFixture.players.length);
     await page.getByRole("button", { name: "Review 2 matches" }).click();
-    const acceptDialog = page.getByRole("dialog", {
-      name: "Confirm 2 matches?",
-    });
+    // The review is a sheet where the list takes the width, and stands at the side of a desktop.
+    const acceptDialog = page.getByRole(
+      device === "desktop" ? "region" : "dialog",
+      { name: "Confirm 2 matches?" },
+    );
     await acceptDialog.getByText("All teams", { exact: true }).waitFor();
     const matches = acceptDialog.getByRole("list", { name: "Matches" });
     // Team and evidence stand on one line under each name.
@@ -3403,14 +3405,14 @@ try {
     await matches.getByText("Claimed", { exact: true }).first().waitFor();
     await screenshot("players-confirm");
     const confirmed = await written(() =>
-      page
-        .getByRole("dialog")
+      acceptDialog
         .getByRole("button", { name: "Confirm 2", exact: true })
         .click(),
     );
     assert.equal(confirmed.action, "player-confirm-strong");
     assert.equal(confirmed.expectedMatches, "r1");
-    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await acceptDialog.waitFor({ state: "detached" });
+    assert.equal(await page.getByRole("dialog").count(), 0);
     // Join two records: the menu, the other record, which one stays, then the confirm with real numbers.
     const joinable = playersFixture.players.filter((row) => row.personId);
     const first = joinable.find((row) => !row.discord);
