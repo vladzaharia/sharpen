@@ -96,13 +96,16 @@ type Props = {
   children: ReactNode;
 };
 
+/** Holds the line of the fact, so the title stands still when the time to ask by is read. */
+export const NO_FACT = "\u00a0";
+
 /** Ask for a sub: how, whom and in what order, and then how each answered. Beside the page, or as a page of its own. */
 export function AskTask(props: Props) {
   const { accepted, asking, closed, until, mode, onClose } = props;
   const shown = accepted ?? asking;
   const { askable, off, available } = props;
   const frozen = props.busy || props.starting;
-  const fact = closed || accepted ? undefined : `By ${until}`;
+  const fact = closed || accepted ? NO_FACT : `By ${until}`;
   const foot = (
     <Foot className="gd-ask-foot">
       <AskFoot {...props} />

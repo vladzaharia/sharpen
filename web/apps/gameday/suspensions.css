@@ -156,9 +156,6 @@
     background: var(--solid-ink);
     transform: skewY(var(--cut));
   }
-  .rally-suspensions__seats[data-ghost] .ui-sweater {
-    opacity: 0.35;
-  }
   .rally-suspensions__boards {
     position: relative;
     margin-block-start: calc(var(--rise) * -1);
@@ -282,20 +279,6 @@
     --ink: var(--solid-ink);
     color: var(--solid-ink);
     padding-block: 16px 8px;
-  }
-  .rally-suspensions__ghosts {
-    display: grid;
-    gap: 14px;
-    margin: 14px 0 8px;
-  }
-  .rally-suspensions__ghosts > i {
-    block-size: 26px;
-    inline-size: 55%;
-    background: var(--off);
-  }
-  .rally-suspensions__ghosts > i:first-of-type {
-    block-size: 64px;
-    inline-size: 90%;
   }
   .rally-suspensions__zero {
     display: flex;

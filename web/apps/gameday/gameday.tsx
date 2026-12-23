@@ -45,7 +45,6 @@ import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
-import { useRulebookBack } from "../rulebook-link";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
@@ -223,7 +222,6 @@ function TeamView({ view }: { view: string }) {
     !list.error &&
     (!today || !!team);
   usePageDefaults({ guild, team: team?.id });
-  const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
   const blocked = useBlockedCount(guild);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
@@ -258,7 +256,7 @@ function TeamView({ view }: { view: string }) {
               to: "/apps/gameday",
               search: scopedSearch(search, guild, { team: undefined }),
             }
-          : rulesBack
+          : undefined
       }
       {...(view === "blocked" && {
         sign: <Ban />,

@@ -18,10 +18,11 @@ import { ApiError } from "../../client";
 import { useFrame } from "../../shell/frame";
 import { Task } from "../../shell/side";
 import { useLinkedEntries, type useRuleLink } from "../../team/rule-link";
+import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { frontFacts } from "./facts";
 import { BookFrame, Nothing, Sheet } from "./frame";
-import { FactPage, FactStrip, Waiting, WaitingTopics } from "./front";
+import { FactPage, FactStrip } from "./front";
 import {
   Books,
   Found,
@@ -111,25 +112,8 @@ export function RulebookPage({
     !data ||
     (target && (!read.isFetchedAfterMount || read.isError || read.isPaused))
   ) {
-    if (!failed)
-      return (
-        <BookFrame
-          {...stand}
-          view="book"
-          paint="accent"
-          under={<Waiting />}
-          beside={{ title: "Topics", body: <WaitingTopics /> }}
-        >
-          <Sheet />
-          <div
-            className="parts-rulebook__name"
-            role="status"
-            aria-label="Loading"
-          >
-            <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
-          </div>
-        </BookFrame>
-      );
+    // One quiet waiting state: there may be no book, so it names none.
+    if (!failed) return <Pending page />;
     const { error } = read;
     if (error instanceof ApiError && error.status === 403)
       return (

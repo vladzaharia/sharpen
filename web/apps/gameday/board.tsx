@@ -411,12 +411,13 @@ export function Lineup(props: ScreenProps) {
               { "--more": Math.max(0, others.length - 1) } as CSSProperties
             }
           >
-            <div
-              className="rally-board__rink"
-              data-tour={isPublished ? "gd-line-published" : "gd-line-preview"}
-              {...paintProps(paintOf(props))}
-            >
-              <div className="rally-board__say">
+            <div className="rally-board__rink" {...paintProps(paintOf(props))}>
+              <div
+                className="rally-board__say"
+                data-tour={
+                  isPublished ? "gd-line-published" : "gd-line-preview"
+                }
+              >
                 <Poster
                   as="h2"
                   cap={wide ? 0.082 : 0.13}

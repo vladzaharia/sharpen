@@ -289,19 +289,6 @@
   .parts-front__strip [data-lit] text {
     fill: var(--white);
   }
-  .parts-front__strip > [data-waiting] {
-    display: flex;
-    gap: 10px;
-    padding: 6px var(--pad) 38px;
-    overflow: clip;
-  }
-  .parts-front__strip > [data-waiting] > span {
-    flex: 0 0 98px;
-    block-size: 82px;
-    background: var(--rink-floor);
-    opacity: 0.3;
-    clip-path: polygon(0 8px, 100% 0, 100% calc(100% - 8px), 0 100%);
-  }
   .parts-front__step {
     display: none;
   }
@@ -367,9 +354,6 @@
   }
   /* The number and the facts fill the page as far down as its foot. */
   @media (min-width: 1100px) {
-    .parts-front__strip > [data-waiting] {
-      padding-block-start: calc(var(--rise) * 0.2 + 6px);
-    }
     .parts-front__words {
       padding-block-end: calc(var(--rise) * 0.8 + 16px);
     }

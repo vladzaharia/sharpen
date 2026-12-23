@@ -60,8 +60,12 @@ export function LineupPeople({
     person.issues.some((issue) => issueTag(issue)?.tone === "warning");
   const fits = (person: Person, value?: Chip) => {
     const status = statusOf(person.id);
+    // With lineups off, a player on the waitlist is listed there, not as in.
     if (value === "in")
-      return status === "in" && (enabled || !person.suspended);
+      return (
+        status === "in" &&
+        (enabled || (!person.suspended && !answers.get(person.id)?.waiting))
+      );
     if (value === "maybe") return status === "maybe";
     if (value === "none") return !status;
     if (value === "out")
