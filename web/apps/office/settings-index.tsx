@@ -35,6 +35,7 @@ import {
 } from "./module-switch";
 import { signOf } from "./places";
 import {
+  bookWords,
   channelNames,
   failedWords,
   leagueWords,
@@ -86,10 +87,12 @@ export function settingsDetail(data: ManagerSettings) {
     if (section === "channels")
       return channelNames(set.channels, data.channels);
     if (section === "time") return zoneLabel(settings.timeZone);
-    if (section === "teams")
-      return part === "league" && data.facts
-        ? leagueWords(data.facts.league)
-        : undefined;
+    if (section === "teams") {
+      if (!data.facts) return;
+      if (part === "league") return leagueWords(data.facts.league);
+      if (part === "rulebooks") return bookWords(data.facts.rulebooks);
+      return;
+    }
     if (section === "ice-times")
       return part === "posts" ? schedule : (area?.name ?? "Choose area");
     if (section !== "sharpening") return;

@@ -60,3 +60,5 @@ export function failedWords(
       : day(failed.at);
   return `${failed.name} failed ${when}`;
 }
+
+export const bookWords = (on: number) => (on ? `${on} on` : NONE);

@@ -8,8 +8,10 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 import { settingsFacts } from "../src/settings-facts";
 import { saveDefault } from "../src/team/defaults";
 import { LEAGUE_SOURCE_IDS } from "../src/team/league/sources";
+import { BOOK_IDS } from "../src/team/rules/books/books";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
+  bookWords,
   channelNames,
   failedWords,
   leagueWords,
@@ -157,5 +159,21 @@ describe("the last failed sync", () => {
     expect(words(at + 60_000)).toBe("Blue Team failed at 4:48 PM");
     expect(words(at + 2 * 86_400_000)).toBe("Blue Team failed Dec 22");
     expect(failedWords(null, zone, at)).toBeUndefined();
+  });
+});
+
+describe("the rulebooks on", () => {
+  it("counts them", async () => {
+    await inServer((storage) => {
+      const on = () => settingsFacts(storage, DEFAULT_SETTINGS, true).rulebooks;
+      expect(on()).toBe(0);
+      storage.sql.exec(
+        "INSERT INTO rulebooks_enabled (rulebook, set_by, set_at) VALUES (?, 'm', 1)",
+        BOOK_IDS[0],
+      );
+      expect(on()).toBe(1);
+    });
+    expect(bookWords(2)).toBe("2 on");
+    expect(bookWords(0)).toBe("None");
   });
 });

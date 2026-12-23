@@ -7,6 +7,7 @@ import type { Settings } from "./settings";
 import type { Attempt } from "./sync-history";
 import { serverDefault } from "./team/defaults";
 import { sourceOf } from "./team/league/sources";
+import { rulebooksOn } from "./team/rules/books/team";
 
 /** The server's league and how many teams are linked to one. */
 function leagueFact(sql: SqlStorage, settings: Settings) {
@@ -56,5 +57,6 @@ export function settingsFacts(
   return {
     league: leagueFact(storage.sql, settings),
     failedSync: failedSync(storage, teams),
+    rulebooks: rulebooksOn(storage.sql).length,
   };
 }
