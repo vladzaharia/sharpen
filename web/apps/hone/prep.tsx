@@ -9,7 +9,6 @@ import {
 import { useState } from "react";
 import {
   Action,
-  Actions,
   Block,
   Button,
   Climb,
@@ -159,21 +158,9 @@ function Sheet({
       selected={selected}
       choose={choose}
       label={after ? "In this game" : "Their other habits"}
-      empty={<Empty>No team cues yet.</Empty>}
-      main={
-        !after &&
-        items.length > 0 && (
-          <Button variant="primary" size="big" onClick={() => go(1)}>
-            <ListChecks aria-hidden /> Bench cues
-          </Button>
-        )
-      }
-    >
-      <section {...paintProps("snow")} className="hone-prep__list">
-        {after && <Control times={data.evidence?.times} game={game.id} />}
-        <GameRink data={data} game={game.id} />
-        <GameCues surface={surface} game={game.id} />
-        <Actions>
+      pictures
+      actions={
+        <>
           <Action
             sign={<ClipboardList />}
             onClick={() =>
@@ -190,7 +177,22 @@ function Sheet({
               Game replays
             </Action>
           )}
-        </Actions>
+        </>
+      }
+      empty={<Empty>No team cues yet.</Empty>}
+      main={
+        !after &&
+        items.length > 0 && (
+          <Button variant="primary" size="big" onClick={() => go(1)}>
+            <ListChecks aria-hidden /> Bench cues
+          </Button>
+        )
+      }
+    >
+      <section {...paintProps(paint)} className="hone-prep__list">
+        {after && <Control times={data.evidence?.times} game={game.id} />}
+        <GameRink data={data} game={game.id} />
+        <GameCues surface={surface} game={game.id} />
       </section>
       {side && (
         <Strip

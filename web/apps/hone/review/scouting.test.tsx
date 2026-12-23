@@ -455,8 +455,11 @@ describe("Scouting and team adjustments", () => {
     }
     const rows = after.slice(after.indexOf('aria-label="In this game"'));
     expect(rows).toContain(topics.press2.name);
-    expect(rows.indexOf(topics.press2.name)).toBeLessThan(
-      rows.indexOf(topics.scout1.name),
+    expect(rows).not.toContain(topics.scout1.name);
+    // Our own play comes first when nothing is chosen.
+    const first = render(<Prep surface={surface} phase={2} />);
+    expect(first.slice(first.indexOf('aria-label="In this game"'))).toContain(
+      topics.scout1.name,
     );
     expect(match).not.toContain(topics.scout7.action);
     expect(meeting()).not.toContain(topics.scout7.action);

@@ -1,5 +1,5 @@
 import { Film, Play, Shield, Target, Timer } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Action,
   Actions,
@@ -17,6 +17,7 @@ import { dayLabel } from "../../team/format";
 import { sampleScope } from "./card";
 import {
   DrillReel,
+  FilmMoments,
   FilmRuler,
   FilmStill,
   momentStills,
@@ -28,6 +29,7 @@ import { opportunityFor } from "./learning";
 import { usePlayback } from "./lesson/playback";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
+import { HabitSign } from "./prep-rink";
 import {
   chosen,
   keeperOf,
@@ -38,6 +40,8 @@ import {
   shownOf,
 } from "./prep-words";
 import { Answer } from "./replay/answer";
+import { stamps } from "./replay/clock";
+import { useWide } from "./replay/use-wide";
 import { observationTime, type Surface } from "./review/model";
 import { drillFor } from "./training-choice";
 
@@ -55,12 +59,16 @@ type Props = {
   choose(key: Metric): void;
   /** What the page opens with when there is a clip. */
   start?: "rink" | "film";
-  /** Names the rows of the other habits. */
+  /** Names the other habits. */
   label: string;
+  /** The other habits as pictures under the open one, not as rows. */
+  pictures?: boolean;
   /** What to press first on this page, beside the habit. */
   main?: ReactNode;
   empty?: ReactNode;
-  /** The clips the count came from, beside the words on a wide screen. */
+  /** What leads on from the page, beside what leads on from the habit. */
+  actions?: ReactNode;
+  /** What stands under the picture on a wide screen. */
   seen?: ReactNode;
   children?: ReactNode;
 };
@@ -68,11 +76,31 @@ type Props = {
 /** One habit at a time: the play on the ice or on film, what to do about it,
  * and the other habits under it. */
 export function Board(props: Props) {
-  const { surface, paint, items, selected, choose, label } = props;
+  const { surface, paint, items, selected, label, pictures } = props;
   const read = chosen(items, selected);
+  const board = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const choose = (key: Metric) => {
+    pressed.current = true;
+    props.choose(key);
+    board.current?.scrollIntoView({ block: "start" });
+  };
+  const key = read && `${read.subject.kind}-${read.finding.key}-${read.game}`;
+  // The button that was pressed is gone with its page: go on from the words.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new habit
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    board.current
+      ?.querySelector<HTMLElement>(".hone-prep__words")
+      ?.focus({ preventScroll: true });
+  }, [key]);
+  const others = items.length > 1 && read && (
+    <Habits items={items} read={read} choose={choose} label={label} />
+  );
   return (
     <>
-      <div className="hone-prep__board">
+      <div className="hone-prep__board" ref={board}>
         <Block
           id="habit"
           paint={paint}
@@ -85,25 +113,31 @@ export function Board(props: Props) {
           {props.head && <div className="hone-prep__pick">{props.head}</div>}
           {read ? (
             <Habit
-              key={`${read.subject.kind}-${read.finding.key}-${read.game}`}
+              key={key}
               surface={surface}
               read={read}
               start={props.start ?? "film"}
               main={props.main}
-              seen={props.seen}
-              rows={
-                items.length > 1 && (
-                  <Habits
+              actions={props.actions}
+              seen={
+                pictures && items.length > 1 ? (
+                  <Others
                     items={items}
                     read={read}
                     choose={choose}
                     label={label}
                   />
+                ) : (
+                  props.seen
                 )
               }
+              rows={!pictures && others}
             />
           ) : (
-            <div className="hone-prep__none">{props.empty}</div>
+            <div className="hone-prep__none">
+              {props.empty}
+              {props.actions && <Actions>{props.actions}</Actions>}
+            </div>
           )}
         </Block>
       </div>
@@ -118,6 +152,7 @@ function Habit({
   start,
   main,
   rows,
+  actions,
   seen,
 }: {
   surface: Surface;
@@ -125,18 +160,30 @@ function Habit({
   start: "rink" | "film";
   main?: ReactNode;
   rows?: ReactNode;
+  actions?: ReactNode;
   seen?: ReactNode;
 }) {
   const shown = useMemo(() => shownOf(read), [read]);
   const [side, setSide] = useState<Side>(
     shown && start === "film" ? "film" : "rink",
   );
+  const wide = useWide();
   const { finding, game } = read;
   const drill = drillFor(finding.key);
+  const below = seen && (
+    <div
+      {...(wide ? paintProps("black") : undefined)}
+      className="hone-prep__below"
+    >
+      {seen}
+    </div>
+  );
   const scope = sampleScope(finding, !game);
+  const filmed = side !== "rink" && shown;
   const line = (
     <p className="hone-prep__sample">
-      <strong>{topics[finding.key].name}</strong> <b>{count(finding)}</b>
+      {filmed && <strong>{topics[finding.key].name}</strong>}{" "}
+      <b>{count(finding)}</b>
       {scope && <small>{scope}</small>}
     </p>
   );
@@ -151,17 +198,20 @@ function Habit({
         {main}
       </div>
       {rows}
-      <Links surface={surface} read={read} />
+      <Links surface={surface} read={read}>
+        {actions}
+      </Links>
     </>
   );
-  if (side !== "rink" && shown)
+  if (filmed)
     return (
       <OnFilm
-        shown={shown}
+        shown={filmed}
         side={side}
         onSide={setSide}
         line={line}
-        seen={seen}
+        wide={wide}
+        seen={below}
       >
         {under}
       </OnFilm>
@@ -171,12 +221,12 @@ function Habit({
       <div {...paintProps("black")} className="hone-prep__picture">
         {drill && <Rink scene={drill.x.pair.show} />}
       </div>
-      <div className="hone-prep__words">
+      <div className="hone-prep__words" tabIndex={-1}>
         {line}
         <Words read={read} />
         {under}
       </div>
-      {seen}
+      {below}
     </div>
   );
 }
@@ -241,6 +291,7 @@ function OnFilm({
   side,
   onSide,
   line,
+  wide,
   seen,
   children,
 }: {
@@ -248,6 +299,7 @@ function OnFilm({
   side: "film" | "do";
   onSide(side: Side): void;
   line: ReactNode;
+  wide: boolean;
   seen?: ReactNode;
   children: ReactNode;
 }) {
@@ -258,10 +310,15 @@ function OnFilm({
   const { near, pictures } = useStills(
     moment.clip ? momentStills({ id: moment.clip, stills: moment.stills }) : {},
   );
+  const parts = moment.sequence && {
+    ...moment.sequence,
+    decision: moment.decision,
+  };
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [strip, setStrip] = useState<HTMLElement | null>(null);
   return (
     <div className="hone-prep__habit">
+      {!wide && line}
       <div {...paintProps("black")} className="hone-prep__picture">
         <div className="hone-prep__film" ref={near}>
           <Reel
@@ -279,11 +336,21 @@ function OnFilm({
         </div>
         <div className="hone-prep__strip" ref={setStrip} />
         {side === "film" && (
-          <FilmRuler film={film} label="Time of the clip" bleed />
+          <>
+            <FilmRuler film={film} label="Time of the clip" bleed />
+            {parts && (
+              <FilmMoments
+                film={film}
+                moment={parts}
+                times={stamps([parts.before, parts.decision, parts.after])}
+                plain
+              />
+            )}
+          </>
         )}
       </div>
-      <div className="hone-prep__words">
-        {line}
+      <div className="hone-prep__words" tabIndex={-1}>
+        {wide && line}
         <Answer
           moment={moment}
           film={film}
@@ -302,7 +369,15 @@ function OnFilm({
 }
 
 /** What leads on from one habit: its film, its drills and its focus. */
-function Links({ surface, read }: { surface: Surface; read: Read }) {
+function Links({
+  surface,
+  read,
+  children,
+}: {
+  surface: Surface;
+  read: Read;
+  children?: ReactNode;
+}) {
   const { finding, subject, game } = read;
   const { key } = finding;
   const { name } = topics[key];
@@ -361,22 +436,20 @@ function Links({ surface, read }: { surface: Surface; read: Read }) {
           Game focus
         </Action>
       )}
+      {children}
     </Actions>
   );
 }
 
-/** Every habit with how often it was there. The one on the ice is lit. */
-function Habits({
-  items,
-  read,
-  choose,
-  label,
-}: {
+type Rows = {
   items: Read[];
   read: Read;
   choose(key: Metric): void;
   label: string;
-}) {
+};
+
+/** Every habit with how often it was there. The one on the ice is lit. */
+function Habits({ items, read, choose, label }: Rows) {
   const mixed = items.some((r) => r.subject.kind !== read.subject.kind);
   return (
     <ul className="hone-prep__habits" aria-label={label}>
@@ -389,13 +462,7 @@ function Habits({
             <button
               type="button"
               aria-pressed={item === read}
-              onClick={(event) => {
-                choose(finding.key);
-                event.currentTarget
-                  .closest(".hone-prep")
-                  ?.querySelector(".hone-prep__board")
-                  ?.scrollIntoView({ block: "start" });
-              }}
+              onClick={() => choose(finding.key)}
             >
               <span className="hone-prep__name">{name}</span>
               <Ticks hits={finding.hits} seen={finding.seen} />
@@ -411,6 +478,76 @@ function Habits({
         );
       })}
     </ul>
+  );
+}
+
+/** The habits beside the open one, each as its clip or its line on the ice. */
+function Others({ items, read, choose, label }: Rows) {
+  const mixed = items.some((r) => r.subject.kind !== "scout");
+  return (
+    <section className="hone-prep__clips hone-prep__others">
+      <Climb as="h2">{mixed ? "Other habits" : label}</Climb>
+      <ul className="hone-prep__seen" aria-label={label}>
+        {items
+          .filter((item) => item !== read)
+          .map((item) => (
+            <li key={`${item.subject.kind}-${item.finding.key}`}>
+              <Other
+                read={item}
+                ours={mixed && item.subject.kind !== "scout"}
+                choose={choose}
+              />
+            </li>
+          ))}
+      </ul>
+    </section>
+  );
+}
+
+function Other({
+  read,
+  ours,
+  choose,
+}: {
+  read: Read;
+  ours: boolean;
+  choose(key: Metric): void;
+}) {
+  const { finding } = read;
+  const shown = useMemo(() => shownOf(read), [read]);
+  const { near, pictures } = useStills(
+    shown?.moment.clip
+      ? momentStills({ id: shown.moment.clip, stills: shown.moment.stills })
+      : {},
+  );
+  const times = count(finding);
+  return (
+    <button
+      type="button"
+      className="hone-prep__other"
+      onClick={() => choose(finding.key)}
+    >
+      <span className="hone-prep__still" ref={near}>
+        {shown ? (
+          <FilmStill
+            film={{ id: shown.film }}
+            at={shown.moment.decision}
+            picture={pictures.decision}
+            sign={<HabitSign of={finding.key} />}
+            follows
+          >
+            {times}
+          </FilmStill>
+        ) : (
+          <span className="hone-prep__drawn">
+            <HabitSign of={finding.key} />
+            <span>{times}</span>
+          </span>
+        )}
+      </span>
+      <b>{topics[finding.key].name}</b>
+      {ours && <small>Our team</small>}
+    </button>
   );
 }
 

@@ -48,6 +48,12 @@
   }
 
   /* The play on the ice or on film, cut along the slope of the page. */
+  .hone-prep__habit {
+    --reel: 202px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
   .hone-prep__picture {
     container-type: inline-size;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
@@ -56,12 +62,8 @@
   }
   .hone-prep__film,
   .hone-prep__rink {
-    --reel: 202px;
     --rise: calc((100cqi + var(--pad) + var(--pad-r)) * var(--tan));
     position: relative;
-  }
-  .hone-prep__rink {
-    --reel: 212px;
   }
   .hone-prep__stage {
     position: absolute;
@@ -103,27 +105,44 @@
     translate: -50% -50%;
   }
 
+  .hone-prep .hone-moments {
+    display: none;
+  }
+
   .hone-prep__words {
+    outline: none;
     display: grid;
     gap: 12px;
     align-content: start;
     min-inline-size: 0;
     padding-block: 10px 6px;
   }
-  /* The title climbs to the right, so the line above it keeps clear. */
+  /* The habit's name climbs along the upper edge of the film. */
   .hone-prep__sample {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 2px 10px;
-    margin: 0 0 14px;
+    margin: 0 0 calc(8px - 100cqi * var(--tan));
+    font: 800 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-prep__sample strong {
+    font-weight: 800;
   }
   .hone-prep__sample b {
-    font: 800 1.125rem / 1 var(--heading);
+    font-size: 0.85em;
+    font-stretch: 84%;
   }
   .hone-prep__sample small {
     color: var(--dim);
     font-size: var(--t-meta);
+  }
+  .hone-prep__words > .hone-prep__sample {
+    margin: 0 0 14px;
+    font-size: 1.625rem;
   }
   .hone-prep__say {
     margin: 0;
@@ -266,9 +285,91 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px 14px;
   }
-  .hone-prep__seen span {
+  .hone-prep__seen li > span {
     font-size: var(--t-meta);
     font-weight: 700;
+  }
+  .hone-prep__seen .hone-still {
+    --still: 100%;
+  }
+  .hone-prep__other {
+    display: grid;
+    gap: 6px;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    outline-offset: 4px;
+  }
+  .hone-prep__other b {
+    font: 780 1.0625rem / 1.1 var(--heading);
+    font-stretch: 84%;
+  }
+  .hone-prep__other small {
+    color: var(--dim);
+    font-size: var(--t-meta);
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    .hone-prep__other:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  /* Without a clip the habit is its line on dark ice, cut as a still is. */
+  .hone-prep__drawn {
+    --lift: calc(1.7778 * var(--tan) * 100%);
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1.7778;
+    background: var(--film-empty);
+    color: var(--film-ink);
+    clip-path: polygon(
+      0 var(--lift),
+      100% 0,
+      100% calc(100% - var(--lift)),
+      0 100%
+    );
+  }
+  .hone-prep__drawn .hone-prep__sign {
+    inline-size: 82%;
+  }
+  .hone-prep__drawn > span {
+    position: absolute;
+    inset: auto auto 0 0;
+    display: grid;
+    align-items: center;
+    min-block-size: 23px;
+    padding: 0 13px 1px 7px;
+    background: var(--film);
+    font: 800 0.875rem / 1 var(--heading);
+    font-stretch: 84%;
+    clip-path: polygon(0 0, calc(100% - 7px * var(--lip)) 0, 100% 100%, 0 100%);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-prep__sign {
+    display: block;
+    block-size: auto;
+    fill: none;
+    stroke: color-mix(in srgb, currentColor 34%, transparent);
+    stroke-width: 2;
+  }
+  .hone-prep__sign .hone-prep__way {
+    stroke: var(--way, var(--hone));
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .hone-prep__sign .hone-prep__way[data-pass] {
+    stroke-dasharray: 13 11;
+  }
+  .hone-prep__sign circle {
+    fill: var(--way, var(--hone));
+    stroke: none;
   }
 
   /* Our sweaters on the left, theirs on the right, the cut between them. */
@@ -447,16 +548,23 @@
   }
 
   @media (max-height: 790px) and (max-width: 47.99em) {
-    .hone-prep__film {
+    .hone-prep__habit {
       --reel: 176px;
     }
   }
   @media (min-width: 48em) {
-    .hone-prep__film {
+    .hone-prep__habit {
       --reel: 380px;
     }
-    .hone-prep__rink {
-      --reel: 380px;
+    .hone-prep__habit > .hone-prep__sample {
+      font-size: 2.25rem;
+    }
+    .hone-prep .hone-moments {
+      display: block;
+      margin-block: 2px 14px;
+    }
+    .hone-prep .hone-moments small {
+      display: none;
     }
     .hone-prep__seen {
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -475,25 +583,60 @@
     }
   }
   @media (min-width: 68.75em) {
+    /* The film stands on one black column down to the page's end. Its right
+       edge leans the way everything else is cut. */
     .hone-prep__habit {
+      --reel: clamp(400px, 54dvh, 640px);
+      --lean: polygon(
+        0 0,
+        100% 0,
+        calc(100% - 6000px * var(--tan)) 6000px,
+        0 6000px
+      );
       display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
       grid-template-columns: minmax(0, 1fr) clamp(380px, 38cqi, 470px);
-      gap: 34px;
+      isolation: isolate;
+      margin-block-start: -44px;
+    }
+    .hone-prep__habit::before {
+      content: "";
+      z-index: -1;
+      grid-area: 1 / 1 / span 2;
+      margin-block: calc(var(--reel) / 2) calc(-60px - var(--rise));
+      margin-inline: calc(var(--pad) * -1) calc(var(--reel) / 2 * var(--tan));
+      background: var(--film);
+      clip-path: var(--lean);
     }
     .hone-prep__picture {
+      --pad-r: 0px;
       grid-area: 1 / 1;
       align-self: start;
-      margin-inline-end: 0;
+      clip-path: var(--lean);
+    }
+    .hone-prep .hone-moments {
+      margin-inline-end: calc((var(--reel) + 150px) * var(--tan) + 14px);
+    }
+    .hone-prep .hone-moments small {
+      display: block;
+    }
+    .hone-prep__below {
+      grid-area: 2 / 1;
+      margin-inline-end: calc((var(--reel) + 350px) * var(--tan) + 14px);
+      color: var(--ink);
     }
     .hone-prep__words {
       grid-area: 1 / 2 / span 2;
+      padding-block-start: 44px;
+      padding-inline-start: 30px;
     }
-    .hone-prep__clips {
-      grid-area: 2 / 1;
-    }
-    .hone-prep__film,
-    .hone-prep__rink {
-      --reel: clamp(380px, 56dvh, 640px);
+    /* The black field holds nothing else, so it needs no name. */
+    .hone-prep__others > .ui-climb {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+      clip-path: inset(50%);
     }
     .hone-prep__bench {
       grid-template: auto 1fr auto / minmax(0, 1.2fr) minmax(0, 1fr);
