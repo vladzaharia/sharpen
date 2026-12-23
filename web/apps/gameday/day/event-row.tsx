@@ -6,10 +6,15 @@ import {
   EVENT_EDIT_ROW,
   EVENT_TO_SEND,
 } from "../../../../src/copy";
-import { clock, dayLabel } from "../../../team/format";
+import { eventRinkGuide } from "../../../../src/core/rink-guides";
+import { RinkPlace } from "../../../rinks/place";
+import { Styles } from "../../../shell/styles";
+import { clock, dayLabel, plural } from "../../../team/format";
 import { Badge, Button, Notice } from "../../../ui";
+import { CalendarTime } from "../../calendar/row";
 import { reviewReason } from "../event-model";
 import type { useTeamEvents } from "../events";
+import styles from "./event-row.css?url";
 
 export type TeamEvents = ReturnType<typeof useTeamEvents>;
 
@@ -23,24 +28,48 @@ export const momentWords = (seconds: number, now: number, zone: string) =>
 export function EventRow({
   events,
   row: { event, pending },
-  at,
+  now,
+  zone,
 }: {
   events: TeamEvents;
   row: TeamEvents["rows"][number];
-  at: (seconds: number) => string;
+  now: number;
+  zone: string;
 }) {
+  const { startsAt, endsAt, place, counts } = event;
   return (
     <ListRow
+      className="gd-event-row"
       lead={<PartyPopper aria-hidden />}
-      name={`${event.title}, ${at(event.startsAt)}`}
+      name={event.title}
       meta={
-        pending ? (
-          EVENT_TO_SEND
-        ) : event.cancelled ? (
-          <Badge>{EVENT_CANCELLED_BADGE}</Badge>
-        ) : event.counts ? (
-          `${event.counts.in} going`
-        ) : undefined
+        <>
+          <Styles href={styles} />
+          <CalendarTime
+            startsAt={startsAt}
+            endsAt={endsAt}
+            timeZone={zone}
+            showDate={dayLabel(startsAt, zone) !== dayLabel(now, zone)}
+          />
+          {place && (
+            <span className="gd-event-row__line">
+              {eventRinkGuide(place) ? (
+                <RinkPlace rink={place}>{place}</RinkPlace>
+              ) : (
+                place
+              )}
+            </span>
+          )}
+          <span className="gd-event-row__line">
+            {pending ? (
+              EVENT_TO_SEND
+            ) : event.cancelled ? (
+              <Badge>{EVENT_CANCELLED_BADGE}</Badge>
+            ) : (
+              counts && `${plural(counts.in, "player")} in`
+            )}
+          </span>
+        </>
       }
       open={
         pending || event.cancelled ? undefined : (

@@ -4,7 +4,7 @@ import { Group, RowList } from "../../../packages/ui/src";
 import { EVENT_ADD } from "../../../src/copy";
 import { Button } from "../../ui";
 import { HoneFooter, useCurrentFilmAccess } from "../hone/entry";
-import { EventNotes, EventRow, momentWords } from "./day/event-row";
+import { EventNotes, EventRow } from "./day/event-row";
 import { useTeamEvents } from "./events";
 import { GameFilm } from "./film";
 import type { ScreenProps } from "./frame";
@@ -42,7 +42,8 @@ function GameEvents({ game, now }: { game: Game; now: number }) {
               key={row.event.id}
               events={events}
               row={row}
-              at={(seconds) => momentWords(seconds, now, game.timeZone)}
+              now={now}
+              zone={game.timeZone}
             />
           ))}
         </RowList>
