@@ -7,10 +7,7 @@ export type { GroupId } from "./app";
 
 /** The one sign of a place. The web draws it. */
 export type SignName =
-  | `icon:${string}`
-  | `glyph:${string}`
-  | `crest:${string}`
-  | `plate:${string}`;
+  `icon:${string}` | `glyph:${string}` | `crest:${string}` | `plate:${string}`;
 
 export type Entry = {
   id: string;
