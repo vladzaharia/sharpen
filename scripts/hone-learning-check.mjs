@@ -249,9 +249,10 @@ export function checkLearning(capture) {
     const focus = staff ? "Game focus" : "My focus";
     const name = staff ? "outlet" : "entry";
     const screen = page.locator(".hone-film-focus");
-    const entry = staff
-      ? button("Choose game focus")
-      : page.locator(".hone-read").filter({ hasText: focus });
+    // One of the actions under the film that leads the home.
+    const entry = page
+      .locator('.hone-home [data-job="clips"]')
+      .getByRole("button", { name: focus, exact: true });
     await entry.waitFor();
     await capture(t, `${name}-hub`);
     await entry.click();
@@ -305,7 +306,14 @@ export function checkLearning(capture) {
       const full = (await link.getAttribute("aria-label"))?.split(" · ")[2];
       assert.ok(full);
       await link.click();
-      await heading(full);
+      if (kind === "Workout") {
+        // The workout page is headed "Workout"; the poster carries its name.
+        await heading("Workout");
+        await page
+          .locator(".ui-poster__text")
+          .filter({ hasText: full })
+          .waitFor();
+      } else await heading(full);
       await button(
         staff ? "Run practice" : `Start ${kind.toLowerCase()}`,
       ).waitFor();
