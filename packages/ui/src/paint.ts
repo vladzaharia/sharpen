@@ -12,8 +12,7 @@ import { colors as foregrounds, type NamedPaint } from "./tokens.ts";
 /** A name, or a team's hex with its second color, which is the ink on it.
  * `deep` is that team's dark companion. */
 export type Paint =
-  | NamedPaint
-  | { team: string; second?: string; deep?: boolean };
+  NamedPaint | { team: string; second?: string; deep?: boolean };
 export type PaintColors = Record<
   | "paint"
   | "ink"
