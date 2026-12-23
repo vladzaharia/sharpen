@@ -43,7 +43,9 @@ export function SuspensionsPage() {
       <Styles href={css} />
       <RosterStyles />
       <PersonCellStyles />
-      {!rows ? (
+      {!scope.manager ? (
+        <Empty>Manager access required</Empty>
+      ) : !rows ? (
         query.isError ? (
           <Failure error={query.error} retry={() => void query.refetch()} />
         ) : (

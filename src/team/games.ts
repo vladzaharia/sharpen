@@ -19,6 +19,7 @@ import {
   queueCancelled,
   queueGameDayEdits,
   queueMoved,
+  toldIds,
   toldPlayers,
 } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
@@ -302,7 +303,7 @@ export function onChanged(
   )
     markDirty(sql, game.team_id, now);
   recountGame(sql, gameId, now);
-  const told = game.starts_at > now && seasonStarted(sql, game);
+  const told = messagesOf(sql, before, game, now);
   const live = game.status === "scheduled";
   const restored = CALLED_OFF.includes(before.status) && live;
   if (before.status === "scheduled" && CALLED_OFF.includes(game.status)) {
@@ -316,7 +317,7 @@ export function onChanged(
       `:${gameId}:`,
     );
     emit({ sql, gameId, before, game, now, kind: "called-off" });
-    if (told) queueCancelled(sql, gameId);
+    if (told === "called-off") queueCancelled(sql, gameId);
     return rerender(sql, gameId);
   }
   if (restored)
@@ -339,7 +340,7 @@ export function onChanged(
     );
     emit({ sql, gameId, before, game, now, kind: "moved" });
     const again = game.local_date !== before.local_date;
-    if (told) queueMoved(sql, gameId, again);
+    if (told === "moved") queueMoved(sql, gameId, again);
     if (again) requestReconfirm(sql, gameId);
   } else if (restored) {
     emit({ sql, gameId, before, game, now, kind: "restored" });
@@ -349,14 +350,42 @@ export function onChanged(
 }
 
 /**
- * Who hears of a change to this game, by the rule `onChanged` uses: a move or a
- * cancellation messages `players`; every change re-renders a card already out.
+ * The message a change of a game sends to its players, if any: the one condition
+ * of `onChanged` and `toldBy`. `game` is the row as the change leaves it.
  */
-export function toldBy(sql: Sql, gameId: string, now: number) {
+function messagesOf(
+  sql: Sql,
+  before: GameRow,
+  game: GameRow,
+  now: number,
+): "called-off" | "moved" | null {
+  if (game.starts_at <= now || !seasonStarted(sql, game)) return null;
+  if (before.status === "scheduled" && CALLED_OFF.includes(game.status))
+    return "called-off";
+  return game.status === "scheduled" && game.starts_at !== before.starts_at
+    ? "moved"
+    : null;
+}
+
+/**
+ * Who hears of a change that leaves this game with `will`'s start and status:
+ * the players who are messaged, and whether a card already out is redrawn.
+ */
+export function toldBy(
+  sql: Sql,
+  gameId: string,
+  now: number,
+  will: { startsAt?: number; status?: string },
+) {
   const game = one(sql, gameId);
+  const next = game && {
+    ...game,
+    starts_at: will.startsAt ?? game.starts_at,
+    status: will.status ?? game.status,
+  };
   return {
     players:
-      game && game.starts_at > now && seasonStarted(sql, game)
+      game && next && messagesOf(sql, game, next, now)
         ? toldPlayers(sql, gameId)
         : 0,
     channel:
@@ -367,6 +396,21 @@ export function toldBy(sql: Sql, gameId: string, now: number) {
         )
         .toArray().length > 0,
   };
+}
+
+/** How many players hear of these games taking new starts, each counted once. */
+export function toldByMoves(
+  sql: Sql,
+  moves: { gameId: string; to: number }[],
+  now: number,
+) {
+  const players = new Set<string>();
+  for (const move of moves) {
+    const game = one(sql, move.gameId);
+    if (game && messagesOf(sql, game, { ...game, starts_at: move.to }, now))
+      for (const id of toldIds(sql, move.gameId)) players.add(id);
+  }
+  return players.size;
 }
 
 /** Posts of the game re-render after every change. */
@@ -1155,7 +1199,11 @@ export function readGame(
     roster: gameRoster(sql, roles, id, game.team_id),
     counts: gameCounts(sql, id, game.team_id),
     /** Who a change made now would tell. */
-    told: toldBy(sql, id, now),
+    /** A move takes the game to a time still to come; a cancellation leaves its start. */
+    told: toldBy(sql, id, now, {
+      startsAt: Math.max(game.starts_at, now) + 1,
+    }),
+    toldCancel: toldBy(sql, id, now, { status: "cancelled" }),
     /** The published lineup only; null while none is out. */
     lineup: publishedLineup(sql, id),
     /** Crest colours where the server stores them; the opponent's only when it is one of our teams. */

@@ -6,6 +6,7 @@ import type { Actor } from "../src/settings";
 import {
   applyDisciplineAction,
   disciplineView,
+  sittingOut,
   todayIn,
 } from "../src/team/discipline";
 import { ownDiscipline } from "../src/team/discipline-own";
@@ -131,6 +132,29 @@ function penalty(sql: SqlStorage, gameId: string, teamId: string, id: string) {
     teamId,
   );
 }
+
+describe("everyone sitting out", () => {
+  it("names each of a person's teams once, though one name is part of another's", () =>
+    inServer(({ sql, blue, red }) => {
+      sql.exec("UPDATE teams SET name = 'Barn Owls' WHERE id = ?", blue);
+      sql.exec("UPDATE teams SET name = 'Owls' WHERE id = ?", red);
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'p1'",
+        JSON.stringify(["200000000000000001", "200000000000000002"]),
+      );
+      for (const date of ["2026-12-01", "2026-12-02"])
+        act(sql, manager, {
+          action: "susp-add",
+          teamId: blue,
+          personId: "p1",
+          date,
+          games: 1,
+        });
+      expect(sittingOut(sql, manager, clock)?.map((row) => row.team)).toEqual([
+        "Barn Owls, Owls",
+      ]);
+    }));
+});
 
 describe("the record the Discipline panel reads", () => {
   it("counts the window, lists open warnings with their penalties and keeps each team to its own", () =>

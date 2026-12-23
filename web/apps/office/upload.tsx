@@ -20,12 +20,14 @@ import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
 import { useMutationPost } from "../../use-write";
 import { scopedSearch } from "../../workspace";
+import { tellsLine } from "./told";
 import css from "./upload.css?url";
 
 type UploadDone = {
   summary?: string;
   warnings?: string[];
   moves?: string[];
+  told?: number;
   pending?: { gameId: string; from: number; to: number }[];
   held?: string[];
   rows?: number;
@@ -271,7 +273,11 @@ export function UploadFile({
             </p>
           )}
           <Rows name="To move" lines={moves} />
-          {moves.length > 0 && <p>Players who are in or maybe are told</p>}
+          {moves.length > 0 && (
+            <p>
+              {tellsLine({ players: shown.told ?? 0, channel: false }, true)}
+            </p>
+          )}
           <Rows name="Not added" lines={shown.warnings ?? []} />
           {error && <Notice tone="error">{error.message}</Notice>}
           {spinner}

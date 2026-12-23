@@ -557,23 +557,28 @@ type ClashGame = {
 function seasonClashes(
   sql: Sql,
   season: { provider: string; league_ref: string; season_ref: string },
+  now: number,
 ) {
   const columns = "id, team_id, kind, opponent, starts_at, ends_at";
+  const toPlay =
+    "status IN ('scheduled','postponed') AND archived_at IS NULL AND starts_at > ?";
   return sql
     .exec<ClashGame>(
-      `SELECT ${columns} FROM games WHERE source = 'manual' AND status IN ('scheduled','postponed') ORDER BY starts_at, id`,
+      `SELECT ${columns} FROM games WHERE source = 'manual' AND ${toPlay} ORDER BY starts_at, id`,
+      now,
     )
     .toArray()
     .flatMap((own) => {
       const league = sql
         .exec<ClashGame>(
-          `SELECT ${columns} FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND starts_at < ? AND ? < ends_at ORDER BY starts_at, id`,
+          `SELECT ${columns} FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND starts_at < ? AND ? < ends_at AND ${toPlay} ORDER BY starts_at, id`,
           own.team_id,
           season.provider,
           season.league_ref,
           season.season_ref,
           own.ends_at,
           own.starts_at,
+          now,
         )
         .toArray();
       return league.length ? [{ teamId: own.team_id, own, league }] : [];
@@ -629,7 +634,7 @@ export function seasonView(
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const clashes = seasonClashes(sql, row);
+  const clashes = seasonClashes(sql, row, now);
   const schedule = sql
     .exec<{
       team_id: string;

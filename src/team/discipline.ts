@@ -2235,7 +2235,11 @@ export function sittingOut(
     .toArray();
   for (const team of teams) {
     const view = disciplineView(sql, who, team.id, clock);
-    for (const { personId, name } of view?.suspensions ?? []) {
+    // One entry for a person with several suspensions, so each team is named once.
+    const here = new Map(
+      view?.suspensions.map((row) => [row.personId, row.name]),
+    );
+    for (const [personId, name] of here) {
       const owed = view?.standing[personId];
       if (!owed || !(owed.openEnded || owed.remaining > 0)) continue;
       const seen = rows.get(personId);
@@ -2249,13 +2253,12 @@ export function sittingOut(
           team: team.name,
           logoEmojiId: team.logo_emoji_id,
           kind:
-            view.suspensions.find((row) => row.id === sitting?.id)?.kind ??
+            view?.suspensions.find((row) => row.id === sitting?.id)?.kind ??
             null,
           openEnded: owed.openEnded,
           remaining: owed.remaining,
         });
-      else if (seen.teamId !== team.id && !seen.team.includes(team.name))
-        seen.team += `, ${team.name}`;
+      else seen.team += `, ${team.name}`;
     }
   }
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));

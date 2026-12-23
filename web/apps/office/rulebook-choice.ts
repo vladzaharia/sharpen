@@ -44,3 +44,15 @@ export function playsBy(books: readonly Book[], chosen: readonly BookId[]) {
     .map((id) => books.find((book) => book.id === id)?.name ?? id);
   return `Plays by: ${names.join(", ") || "no rulebook"}`;
 }
+
+/** A team's row: what it plays by, and whether that is the server's choice. */
+export const teamLine = (books: readonly Book[], team: BookTeam) =>
+  `${playsBy(books, team.selected)}${team.id ? ` · ${team.inherited ? "As the server" : "Its own"}` : ""}`;
+
+/** A book's row: its edition, and the teams that keep it from turning off. */
+export function usedLine(book: Book, teams: readonly BookTeam[]) {
+  const by = teams.filter((team) => team.selected.includes(book.id));
+  return by.length
+    ? `${book.edition} · Used by ${by.map((team) => team.name).join(", ")}`
+    : book.edition;
+}

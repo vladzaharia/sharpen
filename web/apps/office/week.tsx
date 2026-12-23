@@ -299,7 +299,12 @@ export function OfficeWeek() {
       mark: <CalendarDays size={24} aria-hidden />,
       items: home.data.openIce
         .filter((time) => soon(time.at))
-        .map((time) => ({ id: time.id, at: time.at, name: time.name })),
+        .map((time) => ({
+          id: time.id,
+          at: time.at,
+          name: time.name,
+          under: time.rink,
+        })),
     });
   const waiting =
     (access.teams && games.isPending) || (access.sharpening && work.isPending);

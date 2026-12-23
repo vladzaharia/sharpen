@@ -28,9 +28,10 @@ import {
   type BookTeam,
   goTogether,
   governing,
-  playsBy,
   sameBooks,
   settles,
+  teamLine,
+  usedLine,
 } from "./rulebook-choice";
 import css from "./rulebooks.css?url";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
@@ -133,7 +134,7 @@ function Matrix({
               )
             }
             name={team.name}
-            meta={playsBy(data.books, team.selected)}
+            meta={teamLine(data.books, team)}
             action={
               (team.id || administrator) && (
                 <Button
@@ -163,7 +164,7 @@ function Matrix({
             <ListRow
               key={book.id}
               name={book.name}
-              meta={book.edition}
+              meta={usedLine(book, data.teams)}
               action={
                 <Switch
                   label={book.name}

@@ -242,7 +242,12 @@ describe("going picks", () => {
         );
     });
     expect((await workshop().officeHome(admin))?.openIce).toEqual([
-      { id: sessionKey(next), at: next.startsAt, name: "Stick and Puck" },
+      {
+        id: sessionKey(next),
+        at: next.startsAt,
+        name: "Stick and Puck",
+        rink: SEATTLE.rinks[0]?.name,
+      },
     ]);
   });
   it("labels sessions in the pack's zone and leaves out the ones that started", () => {

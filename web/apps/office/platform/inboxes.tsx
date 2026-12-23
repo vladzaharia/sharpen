@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Inbox, Megaphone } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -61,6 +61,15 @@ function useAnswer(
   });
 }
 
+/** The page an address asks for: a whole number from 1. */
+export function pageOf(search: string) {
+  const page = Number(new URLSearchParams(search).get("page"));
+  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
+}
+
+/** A later page with nothing left on it says nothing about the pages before. */
+export const stepsBack = (page: number, rows: number) => page > 1 && !rows;
+
 function Cases<
   Name extends "reports" | "requests",
   Row extends { id: unknown },
@@ -79,8 +88,7 @@ function Cases<
 }) {
   const router = useRouter();
   const page = useLocation({
-    select: (location) =>
-      Number(new URLSearchParams(location.searchStr).get("page") ?? 1),
+    select: (location) => pageOf(location.searchStr),
   });
   const query = useQuery({
     refetchOnWindowFocus: "always",
@@ -88,8 +96,17 @@ function Cases<
     queryFn: ({ signal }) =>
       get<Page<Name, Row>>(read, { values: { page }, signal }),
   });
-  const turn = (to: number) =>
-    void router.navigate({ to: path, search: { page: to } } as never);
+  const turn = (to: number, replace = false) =>
+    void router.navigate({
+      to: path,
+      search: { page: to },
+      replace,
+    } as never);
+  const count = query.data?.[name].length;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page and what it holds decide
+  useEffect(() => {
+    if (count !== undefined && stepsBack(page, count)) turn(page - 1, true);
+  }, [page, count]);
   return (
     <PrivateRead query={query}>
       {(data) => {
@@ -104,7 +121,7 @@ function Cases<
                   </li>
                 ))}
               </ul>
-            ) : (
+            ) : stepsBack(page, 0) ? null : (
               <Refreshable>{empty}</Refreshable>
             )}
             {(page > 1 || data.more) && (
