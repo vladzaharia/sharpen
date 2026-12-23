@@ -67,6 +67,7 @@ export const Stale = createContext<ReactNode>(null);
 /** A place of the workouts: the teal field with its mark, and what follows it. */
 export function Place({
   title,
+  named,
   fact,
   back,
   busy,
@@ -78,6 +79,8 @@ export function Place({
   children,
 }: Pick<Room, "back" | "busy" | "browse"> & {
   title: string;
+  /** The field names what is shown, and is the page's heading instead of the band. */
+  named?: boolean;
   fact?: ReactNode;
   /** Which of the four lists this is. */
   tab?: Tab;
@@ -121,7 +124,7 @@ export function Place({
         className="hone-workouts__place"
         sign={<HoneMark plus />}
         name={title}
-        heading="h1"
+        heading={named ? "p" : "h1"}
         fact={fact}
       >
         {stale}

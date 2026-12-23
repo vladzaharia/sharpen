@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { url } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
-import { hubHeading, visitHone } from "./hone-menu.mjs";
+import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 
@@ -306,14 +306,7 @@ export function checkLearning(capture) {
       const full = (await link.getAttribute("aria-label"))?.split(" · ")[2];
       assert.ok(full);
       await link.click();
-      if (kind === "Workout") {
-        // The workout page is headed "Workout"; the poster carries its name.
-        await heading("Workout");
-        await page
-          .locator(".ui-poster__text")
-          .filter({ hasText: full })
-          .waitFor();
-      } else await heading(full);
+      await heading(full);
       await button(
         staff ? "Run practice" : `Start ${kind.toLowerCase()}`,
       ).waitFor();
@@ -387,7 +380,7 @@ export function checkLearning(capture) {
     if (staff) {
       const desk = await mockDesk(page, new URL(page.url()).origin);
       try {
-        await button("Manage film").click();
+        await openDoor(page, "Manage film");
         await heading("Replay colors");
         await page.getByRole("button", { name: /^Set colors for/ }).click();
         const dialog = page.getByRole("dialog", { name: "Replay colors" });
@@ -411,7 +404,10 @@ export function checkLearning(capture) {
       } finally {
         await desk.close();
       }
-      await button("Why these lines").click();
+      await page
+        .locator('.hone-home [data-job="games"] button.ui-strip__press')
+        .click();
+      await page.getByRole("button", { name: /^Why these lines/ }).click();
       const sheet = page.getByRole("dialog", { name: "Why these lines" });
       await sheet.getByText("Past plays together").waitFor();
       await sheet

@@ -79,7 +79,8 @@ function Hero({
   skill,
   open,
   ice,
-}: { skill: AwaySkill } & Ice & Pick<Room, "open">) {
+  as,
+}: { skill: AwaySkill; as?: "h1" } & Ice & Pick<Room, "open">) {
   const [time, move] = useState(0);
   const work = ofKey(skill.workout);
   const drill = onIce.find((s) => s.id === skill.onIce);
@@ -113,7 +114,7 @@ function Hero({
           </button>
         )}
       </div>
-      <Poster lines={linesOf(skill.title)} cap={0.13} />
+      <Poster as={as} lines={linesOf(skill.title)} cap={0.13} />
       <p className="hone-workouts__cue">{skill.cue}</p>
       <Foot>
         {work && (
@@ -215,10 +216,11 @@ export function Skill({ skill, ...room }: Room & Ice & { skill: AwaySkill }) {
   return (
     <Place
       title="Gym and ice"
+      named
       className="hone-workouts__skill"
       {...{ back, busy, browse }}
       fact={plural(skill.moves.length, "exercise")}
-      field={<Hero key={skill.id} {...{ skill, open, ice }} />}
+      field={<Hero key={skill.id} as="h1" {...{ skill, open, ice }} />}
     >
       <Beside of="Skill" title={skill.title}>
         <Group name="Exercises" fact={String(skill.moves.length)}>

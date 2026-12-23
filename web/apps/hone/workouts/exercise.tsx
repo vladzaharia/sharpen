@@ -62,12 +62,13 @@ export function ExercisePage({ x, ...room }: Room & { x: Exercise }) {
   return (
     <Place
       title="Exercise"
+      named
       {...{ back, busy, browse }}
       fact={x.focus}
       field={
         <>
           <Demo x={x} player={player} />
-          <Poster lines={linesOf(x.title)} cap={0.115} />
+          <Poster as="h1" lines={linesOf(x.title)} cap={0.115} />
           <p className="hone-workouts__said">
             <b>
               {short(line)}

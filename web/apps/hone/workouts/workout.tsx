@@ -43,6 +43,7 @@ export function WorkoutPage({ work, ...room }: Room & { work: Work }) {
   return (
     <Place
       title="Workout"
+      named
       {...{ back, busy, browse }}
       fact={
         done
@@ -56,7 +57,7 @@ export function WorkoutPage({ work, ...room }: Room & { work: Work }) {
       field={
         <>
           <Lineup sheet={work.sheet} open={open} />
-          <Poster lines={linesOf(work.name)} cap={0.115} />
+          <Poster as="h1" lines={linesOf(work.name)} cap={0.115} />
           <div className="hone-workouts__toscale">
             <Scale sheet={work.sheet} />
             <p>
