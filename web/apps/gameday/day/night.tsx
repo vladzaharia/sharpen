@@ -8,6 +8,8 @@ import { Pending } from "../../../ui";
 import { useGameAlerts } from "../alerts";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRollRows } from "../attendance";
+import { paintOf } from "../bench";
+import { FillSlot } from "../board/slot";
 import type { Home } from "../data";
 import { DockStatus } from "../dock";
 import { dutyName, useDuties } from "../duties";
@@ -16,8 +18,8 @@ import { useGameActions } from "../game-actions";
 import { Composer } from "../game-announcements";
 import { GameNoticeFor } from "../game-extras";
 import { type DayGame, rallyJobs } from "../jobs";
-import { FillSlot, PlayerSheet } from "../lineup";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
+import { PlayerSheet } from "../player-sheet";
 import { useRallyQueues } from "../queues";
 import { ConflictReview } from "../review";
 import type { GameStep } from "../steps";
@@ -275,6 +277,7 @@ function PlaceLayer({ props }: { props: ScreenProps }): ReactNode {
         people={people}
         answers={answers}
         person={person}
+        paint={paintOf(props)}
         slot={row.slot}
         frozen={!time.lineupOpen}
         send={send}

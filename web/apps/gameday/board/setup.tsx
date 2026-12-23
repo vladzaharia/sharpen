@@ -1,0 +1,187 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import {
+  BookOpen,
+  ListOrdered,
+  Share2,
+  Shuffle,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { ListRow, RowList } from "../../../../packages/ui/src";
+import { Slab } from "../../../../packages/ui/src/slab";
+import {
+  findWho,
+  LINEUP_METHOD_HELD_CLOSED,
+  LINEUP_METHOD_HELD_SAVING,
+  LINEUP_METHOD_SWITCH_LABEL,
+  SUB_LIST,
+} from "../../../../src/copy";
+import { Task } from "../../../shell/side";
+import { LineupOptions } from "../../../team/lineup-options";
+import { scopedSearch } from "../../../workspace";
+import { RallyActions } from "../../device/phone";
+import { DraftCheck } from "../../hone/draft";
+import { SHARE_LINK, useSharePage } from "../../page-actions";
+import type { ScreenProps } from "../frame";
+import { methodOp, moveOp } from "../lineup-model";
+import type { LineupState } from "./state";
+
+const METHODS = [
+  { value: "smart", label: "Hone" },
+  { value: "traditional", label: "Traditional" },
+] as const;
+
+/** How the lines are made, and the ways out of them. */
+export function LineupSetup({
+  props,
+  it,
+  onWaitlist,
+  onClose,
+}: {
+  props: ScreenProps;
+  it: LineupState;
+  onWaitlist: () => void;
+  onClose: () => void;
+}) {
+  const { game, send, time, ops, held, online } = props;
+  const { method, enabled, roster } = it;
+  const scope = useSearch({ strict: false });
+  const page = useSharePage();
+  const smart = enabled && game.honeEnabled !== false && method;
+  const reason = !time.lineupOpen
+    ? LINEUP_METHOD_HELD_CLOSED
+    : it.busy || it.held
+      ? LINEUP_METHOD_HELD_SAVING
+      : null;
+  return (
+    <Task title="Lineup setup" paint="black" onClose={onClose}>
+      <div className="rally-board__setup">
+        {method && (
+          <LineupOptions
+            lineupEnabled={enabled}
+            matchPositions={method.matchPositions}
+            disabled={!time.beforeStart || method.queued || it.busy}
+            onChange={(patch) =>
+              void send({
+                action: "lineup-method",
+                gameId: game.id,
+                teamId: game.teamId,
+                ...patch,
+              })
+            }
+          />
+        )}
+        {smart && (
+          <Slab
+            label={LINEUP_METHOD_SWITCH_LABEL}
+            options={METHODS}
+            value={smart.method}
+            disabled={!!reason}
+            note={reason ?? undefined}
+            onChange={(next) => void send(methodOp(game, next))}
+          />
+        )}
+        <RowList label="Lineup" cells={{ lead: true }}>
+          {roster && roster.state !== "published" && (
+            <ListRow
+              lead={<Shuffle aria-hidden />}
+              name="Rebuild lineup"
+              open={
+                <button
+                  type="button"
+                  disabled={!it.ready}
+                  onClick={() => {
+                    void it.run("roster-rebuild");
+                    onClose();
+                  }}
+                />
+              }
+            />
+          )}
+          {time.beforeStart && (
+            <ListRow
+              lead={<UserPlus aria-hidden />}
+              name={findWho("skater", null)}
+              open={
+                <Link
+                  to="/apps/gameday/team/$view"
+                  params={{ view: "find-sub" }}
+                  search={scopedSearch(scope, game.guildId, {
+                    team: game.teamId,
+                    game: game.id,
+                    kind: "skater",
+                    position: "",
+                  })}
+                />
+              }
+            />
+          )}
+          <ListRow
+            lead={<ListOrdered aria-hidden />}
+            name={SUB_LIST}
+            open={
+              <Link
+                to="/apps/gameday/team/$view"
+                params={{ view: "subs" }}
+                search={scopedSearch(scope, game.guildId, {
+                  team: game.teamId,
+                })}
+              />
+            }
+          />
+          <ListRow
+            lead={<Users aria-hidden />}
+            name="Waitlist"
+            open={<button type="button" onClick={onWaitlist} />}
+          />
+          <ListRow
+            lead={<BookOpen aria-hidden />}
+            name="Game details"
+            open={
+              <Link
+                to="/apps/gameday/$gameId"
+                params={{ gameId: game.id }}
+                search={scopedSearch(scope, game.guildId, {
+                  team: game.teamId,
+                  tab: "game",
+                })}
+              />
+            }
+          />
+          {page && (
+            <ListRow
+              lead={<Share2 aria-hidden />}
+              name={SHARE_LINK}
+              open={<button type="button" onClick={page.share} />}
+            />
+          )}
+        </RowList>
+        {smart &&
+          time.beforeStart &&
+          smart.method === "smart" &&
+          !smart.queued &&
+          !held &&
+          !ops.length && (
+            <DraftCheck
+              game={game}
+              onSwap={(from, to, evidenceVersion) =>
+                void send({ ...moveOp(game, from, to), evidenceVersion })
+              }
+              disabled={it.busy || !time.lineupOpen || !online}
+            />
+          )}
+        {online && (
+          <RallyActions
+            game={game}
+            published={
+              enabled && game.roster?.published?.at
+                ? game.roster.published.at * 1000
+                : undefined
+            }
+          />
+        )}
+        {page?.dialog}
+      </div>
+    </Task>
+  );
+}
