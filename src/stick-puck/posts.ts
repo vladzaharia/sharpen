@@ -237,7 +237,7 @@ export function arenaWeekOf(
 const weekEndMs = (monday: string, zone: string) =>
   weekBounds(monday, zone).end * 1000;
 
-/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot and each rink of the pack that lists the kind: upserts its row. A row that was retired comes back; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without an area. */
+/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot and each rink of the pack that lists the kind: upserts its row. A row that was retired comes back, and one whose message was deleted in Discord does once; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without an area. */
 export function syncArenaPosts(core: Core, now: number, rearm = false): void {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
@@ -315,8 +315,6 @@ function syncArena(
   )
     return;
   if (!arenaWeekOf(core, pack.id, monday, rinkId, now, kind)) return;
-  // Its successor already stands: it is not brought back.
-  if (followed(core, channel, kind, { monday, rinkId })) return;
   sql.exec(
     "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id, kind) DO NOTHING",
     pack.id,
@@ -324,14 +322,38 @@ function syncArena(
     rinkId,
     kind,
   );
+  // Its successor already stands: it is not brought back.
+  if (followed(core, channel, kind, { monday, rinkId })) return;
   const id = arenaPostId(kind, monday, rinkId);
   const old = sql
     .exec<{
       channel_id: string;
       message_id: string | null;
       publish_at: number;
-    }>("SELECT channel_id, message_id, publish_at FROM posts WHERE id = ?", id)
+      active: number;
+      last_error: string | null;
+    }>(
+      "SELECT channel_id, message_id, publish_at, active, last_error FROM posts WHERE id = ?",
+      id,
+    )
     .toArray()[0];
+  // Its successor is due: a post made now would be deleted minutes later.
+  if (
+    !(old?.active && old.channel_id === channel) &&
+    publishAt(addDays(monday, 7), s.postDay, s.postHour, zone) <= now
+  )
+    return;
+  // A message deleted in Discord is posted again once; the second time it stays away.
+  const again =
+    old?.active === 0 &&
+    old.last_error === POST_DELETED &&
+    sql.exec(
+      "UPDATE sp_arenas SET reposted = 1 WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND kind = ? AND reposted = 0",
+      pack.id,
+      monday,
+      rinkId,
+      kind,
+    ).rowsWritten > 0;
   if (old?.message_id && old.channel_id !== channel)
     forgetMessage(sql, old.channel_id, old.message_id);
   sql.exec(
@@ -351,7 +373,7 @@ function syncArena(
     MODULE,
     monday,
     POST_DELETED,
-    rearm ? 1 : 0,
+    rearm || again ? 1 : 0,
   );
 }
 

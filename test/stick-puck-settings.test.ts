@@ -39,6 +39,7 @@ import {
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, fakeRinks, seattleStatuses } from "./stick-puck-fixtures";
+import { fakeDrawing } from "./support/drawing";
 import { swapModule } from "./team-stub";
 
 const CHANNEL = channelId;
@@ -65,6 +66,8 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 beforeEach(async () => {
+  fakeDrawing();
+  pulled.sessions = [];
   vi.setSystemTime(new Date("2026-12-10T20:00:00Z"));
   await workshop().bootstrap(guildId);
 });
@@ -583,43 +586,26 @@ describe("what a save starts", () => {
   });
 
   it("saves when one arena's week cannot be laid out, and posts the others", async () => {
-    expectLogs("sp_arena_sync_failed");
+    expectLogs("post_render_failed");
     discord();
-    vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
     const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
     const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
-    // A day can paginate, but a single surface label longer than a Discord message cannot.
-    const oversized = {
-      ...base,
-      ref: "oversized-surface",
-      surface: "A".repeat(4100),
-    };
-    const snapshot = {
-      from: "2026-12-14",
-      sessions: [...sessions, oversized],
-      version: "huge",
-      rinks: RINKS.map((id) => ({
-        id,
-        fetchedAt: 1_700_000_000_000,
-        stale: false,
-      })),
-    };
-    await sql((db) =>
-      db.exec(
-        "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', '2026-12-14', ?, 'huge', 0)",
-        JSON.stringify(snapshot),
-      ),
-    );
+    // No date can be made of this start.
+    pulled.sessions = [
+      ...sessions.filter((x) => x !== base),
+      { ...base, startsAt: 1e20 },
+    ];
     expect((await save(FULL)).error).toBe("");
+    await pass();
     const rows = await sql((db) =>
       db
         .exec<{ id: string }>(
-          "SELECT id FROM posts WHERE module = 'stick-puck' AND subject = '2026-12-14'",
+          "SELECT id FROM posts WHERE module = 'stick-puck' AND message_id IS NULL",
         )
         .toArray(),
     );
-    expect(rows.map((r) => r.id)).not.toContain("sp:2026-12-14:snoking-renton");
-    expect(rows).toHaveLength(RINKS.length - 1);
+    expect(rows).toEqual([{ id: "sp:2026-12-07:snoking-renton" }]);
+    expect(posts()).toHaveLength(RINKS.length - 1);
   });
 
   it("keeps what the domain saver stores when called directly", async () => {
