@@ -68,7 +68,14 @@ function Goalies({ goalies }: { goalies: Goalie[] }) {
         {goalies.map((line) => (
           <ListRow
             key={line.personId}
-            lead={<Plate number={line.numeral} me={line.mine} size={36} />}
+            lead={
+              <Plate
+                number={line.numeral}
+                me={line.mine}
+                size={36}
+                label={line.numeral && `Jersey ${line.numeral}`}
+              />
+            }
             name={line.mine ? "You" : line.name}
             meta={[
               plural(line.games, "game"),
@@ -225,7 +232,12 @@ export function Leaders({
                 >
                   <th scope="row">
                     <PersonLink line={line}>
-                      <Plate number={line.numeral} me={line.mine} size={34} />
+                      <Plate
+                        number={line.numeral}
+                        me={line.mine}
+                        size={34}
+                        label={line.numeral && `Jersey ${line.numeral}`}
+                      />
                       <span>{line.mine ? "You" : line.name}</span>
                     </PersonLink>
                   </th>
