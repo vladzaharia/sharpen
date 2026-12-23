@@ -1,5 +1,6 @@
 /* Only the sign-in steps link this. In access.css it opted in the public pages too,
-   and leaving one of them for the app then threw. */
+   and leaving one of them for the app then threw. The handoff page leaves it out too
+   when it stays on this origin (handoffPage). */
 @media screen and (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;

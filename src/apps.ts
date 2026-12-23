@@ -48,6 +48,8 @@ export async function listApps(
   session: SignedIn,
   env: Env,
   guild?: string,
+  /** Each app's line, for the page that shows them. */
+  lines = false,
 ): Promise<AppList | null> {
   const listed = new Map<string, Actor>();
   const membership = await managedServers(
@@ -89,7 +91,10 @@ export async function listApps(
           if (!actor) return null;
           return {
             server,
-            grants: await sessionWorkshop(env, session, server.id).apps(actor),
+            grants: await sessionWorkshop(env, session, server.id).apps(
+              actor,
+              lines,
+            ),
           };
         } catch {
           // One server that cannot answer leaves the others listed.

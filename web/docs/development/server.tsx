@@ -50,6 +50,33 @@ const galleries = {
 };
 export const publicNames = Object.keys(ui);
 
+function Finder() {
+  return (
+    <search className="kit-find" aria-label="Components">
+      <label className="find__box">
+        <span className="sr-only">Search components</span>
+        <Search size={20} strokeWidth={2.5} aria-hidden />
+        <input
+          className="input"
+          type="search"
+          disabled
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          placeholder="Search components"
+        />
+      </label>
+      <output className="find__count" />
+      <div className="nohits" hidden>
+        <p>No components found</p>
+        <button className="btn" type="button">
+          Clear search
+        </button>
+      </div>
+    </search>
+  );
+}
+
 function Directory({
   paths,
   entries,
@@ -59,32 +86,15 @@ function Directory({
 }) {
   return (
     <nav className="kit-directory" aria-label="Components">
-      <search className="kit-find" aria-label="Components">
-        <label>
-          <Search size={18} aria-hidden />
-          <span className="sr-only">Find a component</span>
-          <input
-            type="search"
-            disabled
-            autoComplete="off"
-            placeholder="Find a component"
-          />
-        </label>
-        <output className="sr-only" />
-        <div hidden>
-          <span>No components found</span>
-          <ui.Button variant="quiet">Clear</ui.Button>
-        </div>
-      </search>
       {groups.map(({ key, title, examples }) => (
         <section key={key}>
           <h2 id={key} tabIndex={-1}>
             <a href={paths[key]}>
               {title}
-              <ChevronRight size={18} aria-hidden />
+              <ChevronRight size={22} aria-hidden />
             </a>
           </h2>
-          <ul>
+          <ul className="kit-parts">
             {entries[key].map(({ name, path }) => (
               <li key={name}>
                 {path === paths.setup ? (
@@ -126,7 +136,8 @@ export function render(
   const { key, examples } = article;
   const files =
     key === "setup"
-      ? renderToStaticMarkup(
+      ? renderToStaticMarkup(<Finder />) +
+        renderToStaticMarkup(
           <nav className="kit-files" aria-label="SharpenUI files">
             <a
               className="button button--secondary"

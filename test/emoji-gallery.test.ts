@@ -42,7 +42,10 @@ describe("public emoji gallery", () => {
     });
     const page = await SELF.fetch("https://sharpen.example/emojis");
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("<h1>Emojis</h1>");
+    const policy = page.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toMatch(/style-src-elem 'sha256-/);
+    expect(policy).toContain("frame-ancestors 'self' https://discord.com");
+    expect(await page.text()).toMatch(/<h1[^>]*><span>Emojis<\/span><\/h1>/);
     const catalogue = await SELF.fetch("https://sharpen.example/api/emojis");
     expect(catalogue.status).toBe(200);
     const { emojis } = await catalogue.json<{

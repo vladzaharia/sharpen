@@ -4,7 +4,7 @@ import { button, checkGuards, checkLayout, focused } from "./shared.mjs";
 async function checkTabClearance(page, gap) {
   const summary = page
     .locator("details.kit-source summary")
-    .filter({ hasText: "for Forms" });
+    .filter({ hasText: "Source for Forms" });
   for (const key of ["Tab", "Shift+Tab"]) {
     if (key === "Tab") await button(page, "Save player").focus();
     else {
@@ -14,9 +14,7 @@ async function checkTabClearance(page, gap) {
     await summary.evaluate(
       (el, [key, gap]) => {
         const { top, bottom } = el.getBoundingClientRect();
-        const bar = document
-          .querySelector("header.top")
-          .getBoundingClientRect();
+        const bar = document.querySelector(".h-bar").getBoundingClientRect();
         scrollBy(
           0,
           key === "Tab"
@@ -31,7 +29,7 @@ async function checkTabClearance(page, gap) {
     const room = await summary.evaluate(async (el) => {
       await new Promise(requestAnimationFrame);
       const { top, bottom } = el.getBoundingClientRect();
-      const bar = document.querySelector("header.top").getBoundingClientRect();
+      const bar = document.querySelector(".h-bar").getBoundingClientRect();
       return Math.min(top - Math.max(0, bar.bottom), innerHeight - bottom);
     });
     assert(room >= 4, `${key} left ${room}px for the Forms focus ring`);

@@ -20,7 +20,7 @@ import {
 import type { Product } from "../src/core/app-names";
 import type { Env } from "../src/env";
 import { signServer } from "../src/server-link";
-import { signInPage } from "../src/web-routes";
+import { handoffPage, signInPage } from "../src/web-routes";
 import { fakeDiscord } from "./fakes/discord";
 import { namespace } from "./helpers";
 import { signedIn } from "./session";
@@ -376,6 +376,16 @@ describe("Discord sign-in through the library", () => {
     });
     expect(app.status).toBe(302);
     expect(app.headers.get("Location")).toBe("/apps/player");
+  });
+  it("the handoff opts in to a page transition only when it leaves this origin", async () => {
+    const page = (next: string) =>
+      handoffPage(
+        { name: "Kim Lee", number: "" },
+        next,
+        "https://auth.sharpen.here",
+      ).text();
+    expect(await page("/apps/player")).toContain("/entry/steps.css");
+    expect(await page("/signin")).not.toContain("/entry/steps.css");
   });
   it("a request that is not a page navigation goes straight to the destination", async () => {
     const { finish } = await signIn("next=%2Fapps%3Fx%3D1");

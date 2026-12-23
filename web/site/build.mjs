@@ -14,7 +14,6 @@ import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 import { buildHome } from "./home/build.mjs";
-import { renderModule } from "./ice/compile.mjs";
 import { MARK_BOX, markPaths } from "./mark.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
@@ -238,11 +237,6 @@ const legacy = homepage(html, "current")
     (_, css) =>
       `<style>${transformSync(css, { loader: "css", minifyWhitespace: true }).code}</style>`,
   );
-const { supportPage } = await renderModule("support.tsx");
-for (const name of ["bot", "emojis", "terms", "privacy"]) {
-  const article = readFileSync(join(DIR, "..", `${name}.html`), "utf8");
-  writeGenerated(`${name}.html`, supportPage(name, article));
-}
 const { page: current, asset } = await buildHome(source, metadata);
 for (const [name, page] of [
   ["site", current],
