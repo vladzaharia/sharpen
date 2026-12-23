@@ -75,6 +75,7 @@ export function seat(context: TeamContext, most: number = SKIP_GAMES) {
     now,
     games,
     live,
+    played: justPlayed(sql, rank, now),
     answers: answersOf(sql, personId, live ? [live, ...games] : games),
     who: {
       personId,
@@ -84,6 +85,30 @@ export function seat(context: TeamContext, most: number = SKIP_GAMES) {
   };
 }
 export type Seat = NonNullable<ReturnType<typeof seat>>;
+
+/** Their newest game that is over, until the end of the day after it. */
+function justPlayed(
+  sql: SqlStorage,
+  rank: (teamId: string) => unknown,
+  now: number,
+) {
+  return sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.status IN ('scheduled', 'final', 'forfeit') AND games.archived_at IS NULL AND teams.archived_at IS NULL AND games.starts_at <= ? AND games.starts_at > ? AND (games.ends_at <= ? OR games.status <> 'scheduled') ORDER BY games.starts_at DESC, games.id`,
+      now,
+      now - 3 * 86400,
+      now,
+    )
+    .toArray()
+    .find(
+      (game) =>
+        rank(game.team_id) &&
+        Temporal.PlainDate.compare(
+          local(now, game.time_zone).toPlainDate(),
+          local(game.starts_at, game.time_zone).toPlainDate().add({ days: 1 }),
+        ) <= 0,
+    );
+}
 
 export const local = (at: number, zone = ZONE) =>
   Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(zone);

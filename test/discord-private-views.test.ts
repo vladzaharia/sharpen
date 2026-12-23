@@ -453,3 +453,27 @@ describe("the long-press entries", () => {
     expect(reply).toContain("tm:game:");
   });
 });
+
+describe("a game just played", () => {
+  const over = (id: string, hoursAgo: number) =>
+    inServer((sql) => {
+      const startsAt = nowSeconds() - hoursAgo * 3600;
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, goals_for = 4, goals_against = 2, status = 'final' WHERE id = ?",
+        startsAt,
+        startsAt + 3600,
+        id,
+      );
+    });
+
+  it("is what Next shows, with the next night to answer, then not", async () => {
+    const last = await game(1);
+    await game(9);
+    await over(last, 2);
+    const shown = await press("next");
+    expect(shown).toContain("Won 4–2 against Northshore");
+    expect(shown).toContain("tm:me:g2:next-in");
+    await over(last, 72);
+    expect(await press("next")).not.toContain("Won 4–2");
+  });
+});

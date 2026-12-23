@@ -618,7 +618,7 @@ describe("/team and tm: routing", () => {
   it("shows the member's team when on", async () => {
     await on();
     expect(text(await workshop().handle(teamCommand()))).toContain(
-      "No team access yet",
+      "No team here yet",
     );
     const card = text(await workshop().handle(teamCommand([role])));
     expect(card).toContain("No games yet");

@@ -16,6 +16,9 @@ import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import { answers, only, press, refusal, row, sentence } from "../discord/parts";
 import { refused, says } from "../discord/refusals";
+import { calendarView } from "../discord/views/calendar";
+import { nextView } from "../discord/views/next";
+import { answerTo } from "../discord/views/private";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
@@ -75,7 +78,6 @@ import { gameSync } from "./league/discord";
 import {
   clashWith,
   myGamesId,
-  myGamesMessage,
   myGamesReceipt,
   skipGames,
   skipModal,
@@ -752,7 +754,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
   return { type: 7, data: withOffer(data, context, gameOffer, now) };
 }
 
-/** Always rebuild private room lines for the teams the presser can still see. */
+/** A press on an older My Games message: Next takes its place. */
 function myGamesView(
   context: TeamContext,
   receipt?: ReturnType<typeof myGamesReceipt>,
@@ -760,17 +762,11 @@ function myGamesView(
   const seat = standing(context, context.actor);
   if (!seat || (receipt && seat.personId !== receipt.myGamesFor))
     return refuse("Profile not found", refusalRows(context.dm));
-  const view = myGamesMessage(
-    context.core.storage.sql,
-    seat.personId,
-    seat.who.rank,
-    { dm: context.dm, guildId: context.i.guild_id ?? guildOf(context) },
-    nowSeconds(),
-    receipt?.answers,
+  const about = context.target.subject.replace(/^mg:/, "");
+  return answerTo(
+    context,
+    about === "-" ? calendarView(context) : nextView(context, { about }),
   );
-  return receipt && (context.dm || (context.i.message?.flags ?? 0) & 64)
-    ? { type: 7, data: view }
-    : privateMessage(view);
 }
 /** A press on a My Games message: the server's `tm:me:<gameId>:<answer>` or a DM's `tm:dm:<guildId>:mg:<gameId>:<answer>`. */
 const onMyGames = (context: TeamContext) =>

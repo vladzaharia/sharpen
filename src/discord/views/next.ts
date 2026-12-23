@@ -5,7 +5,7 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { sameDayWords } from "../../copy";
+import { counted, sameDayWords } from "../../copy";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
@@ -37,9 +37,11 @@ import {
 import { clashWith } from "../../team/my-games";
 import { withOffer } from "../../team/offer-discord";
 import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
+import { resultGame, scoreWords } from "../../team/result";
 import { teamRooms } from "../../team/rink/room";
 import { privatePlaceLine, roomEntry } from "../../team/rink/room-controls";
 import { publishedSpot } from "../../team/roster";
+import { currentSeason, gameStats, myStats } from "../../team/stats";
 import { lineFact } from "../../team/ticket/answers";
 import { whoIsIn } from "../../team/whos-in";
 import { whoFacts } from "../../team/whos-in-discord";
@@ -318,6 +320,67 @@ function started(context: TeamContext, mine: Seat, game: CardGame) {
   });
 }
 
+/** Just played: the score, their part, the room and what comes next. */
+function played(context: TeamContext, mine: Seat, game: CardGame) {
+  const sql = context.core.storage.sql;
+  const result = resultGame(sql, game.id);
+  const score = result && scoreWords(result);
+  const goals =
+    gameStats(sql, game.id).skaters.find(
+      (one) => one.personId === mine.personId,
+    )?.g ?? 0;
+  const season = myStats(sql, mine.personId, {
+    teamId: game.team_id,
+    seasonId: currentSeason(sql, game.team_id),
+  });
+  const next = mine.games[0];
+  const open = next && !mine.answers.has(next.id);
+  const said = next && mine.answers.get(next.id)?.status;
+  const short = next && weekday(next);
+  const head = !score
+    ? `Played ${full(game)}`
+    : goals
+      ? `${counted(goals, "goal")} in the ${result.goals_for}–${result.goals_against} ${score.outcome === "Won" ? "win" : score.outcome === "Lost" ? "loss" : "game"}`
+      : `${score.text} ${game.opponent ? `against ${escapeMarkdown(game.opponent)}` : escapeMarkdown(versus(game))}`;
+  const answer = (status: Answer) =>
+    press(status, idOf(context, `next-${status}`, next?.id), {
+      label: `${WORD[status]} ${short}`,
+    });
+  return view({
+    body: [
+      text(`### ${head}`),
+      ...lines([
+        season.games &&
+          fact(
+            "stats",
+            "Season",
+            `${counted(season.goals, "goal")}, ${counted(season.assists, "assist")} in ${counted(season.games, "game")}`,
+          ),
+        ...known(context, mine, game).locker,
+        next &&
+          fact(
+            "calendar",
+            "Next game",
+            `${short} ${what(next)}. ${said ? `You are ${said}` : "You have not answered"}`,
+          ),
+      ]),
+      ...(open ? [row([answer("in"), answer("maybe"), answer("out")])] : []),
+      ...nightRow(context, game),
+    ],
+    ways: four(context, "next"),
+  });
+}
+
+/** Tonight's answered game outranks the one before it. */
+const tonight = (mine: Seat) => {
+  const next = mine.games[0];
+  return (
+    !!next &&
+    mine.answers.has(next.id) &&
+    dateOf(next) === local(mine.now, next.time_zone).toPlainDate().toString()
+  );
+};
+
 /** A game he is in or a maybe for, moved since he said so. */
 const movedSince = (mine: Seat) =>
   mine.games.find((game) => {
@@ -489,6 +552,8 @@ export function nextView(context: TeamContext, shown: Shown = {}) {
     return started(context, mine, mine.live);
   const changed = movedSince(mine);
   if (changed) return moved(context, mine, changed);
+  if (!done && mine.played && !tonight(mine))
+    return played(context, mine, mine.played);
   const open = unanswered(mine);
   const night = sameNight(open);
   if (night.length > 1) return oneOfThem(context, night, shown);

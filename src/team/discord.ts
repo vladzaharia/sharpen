@@ -10,7 +10,7 @@ import {
   everythingView,
 } from "../discord/views/everything";
 import { NEXT_HANDLERS, nextView } from "../discord/views/next";
-import { answerTo, four, seat } from "../discord/views/private";
+import { answerTo, four } from "../discord/views/private";
 import { CHANGE_HANDLERS } from "../discord/views/what-changed";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
@@ -55,7 +55,6 @@ import { GAME_EXTRAS_HANDLERS } from "./game-extras-discord";
 import { alertSync } from "./league/discord";
 import { teamMembership } from "./league/matching";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
-import { TO_NEXT } from "./my-games";
 import { noThanks } from "./offer-discord";
 import { dmPhoneChange, dmPhoneClear, dmPhoneSubmit } from "./phone-discord";
 import {
@@ -421,8 +420,7 @@ function teamPicker(
   return rows;
 }
 
-/** A team's next game with a Captain's controls (Everything, Manage). `/team` also
- * shows it to a member no player is linked to yet, so answering can link one. */
+/** A team's next game with a Captain's controls (Everything, Manage). */
 function teamCommand(
   core: Core,
   actor: Actor,
@@ -548,13 +546,7 @@ export function routeTeam(
     };
     const entry = HELD_ENTRIES[i.data?.name ?? ""];
     if (entry) return entry(context);
-    // A team's member no player is linked to yet keeps the card: answering it links them.
-    const shown =
-      SLASH_VIEWS[i.data?.name ?? ""] ??
-      (seat(context) || !memberTeams(core, actor).length
-        ? nextView
-        : undefined);
-    if (!shown) return teamCommand(core, actor, access.manager);
+    const shown = SLASH_VIEWS[i.data?.name ?? ""] ?? nextView;
     return answerTo(context, shown(context));
   }
   const target = parseTeamId(i.data?.custom_id ?? "");
@@ -577,12 +569,5 @@ export function routeTeam(
         : DM_HANDLERS[action]
       : SCOPE_HANDLERS[target.scope];
   if (!handler) throw unknownControl();
-  const context = { core, i, actor, access, dm, target };
-  const reply = handler(context) as { data?: { components?: unknown } };
-  if (reply.data?.components !== TO_NEXT) return reply;
-  // An answer pressed on an older My Games message: Next takes its place.
-  const about = target.subject.replace(/^mg:/, "");
-  const next =
-    about === "-" ? calendarView(context) : nextView(context, { about });
-  return answerTo(context, next);
+  return handler({ core, i, actor, access, dm, target });
 }

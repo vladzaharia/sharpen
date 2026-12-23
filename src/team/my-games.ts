@@ -4,10 +4,8 @@ import {
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
-import { COMPONENTS_V2 } from "../discord-layout";
 import { componentEmoji } from "../emojis";
 import { InputError } from "../errors";
-import { type Message, noMentions } from "../protocol";
 import { type Answerer, type AnswerRow, answer } from "./availability";
 import { type CardGame, GAME_SQL, versus } from "./card";
 import { dmBlocked } from "./profile";
@@ -158,16 +156,6 @@ export function myGamesReceipt(sql: Sql, personId: string, ids: string[]) {
       status,
       timing,
     })),
-  };
-}
-
-/** The card's answer handlers redraw through this; the router puts Next in its place. */
-export const TO_NEXT: never[] = [];
-export function myGamesMessage(..._seen: unknown[]): Message {
-  return {
-    flags: COMPONENTS_V2,
-    components: TO_NEXT,
-    allowed_mentions: noMentions,
   };
 }
 
