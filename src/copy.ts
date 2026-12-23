@@ -29,6 +29,8 @@ export const ACCESS_ERRORS = {
   stale: "This page is out of date.",
 };
 export const CHOOSE_GAME = "Choose a game.";
+export const PUCK_UNSEEN = "Puck not seen";
+export const ANALYZE = "Analyze";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;

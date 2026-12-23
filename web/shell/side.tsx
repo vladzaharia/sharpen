@@ -217,6 +217,7 @@ export function Touches({
   paint = "accent",
   fact,
   news = false,
+  waiting = false,
   tour,
   children,
 }: {
@@ -224,6 +225,8 @@ export function Touches({
   title: string;
   paint?: Paint;
   fact?: ReactNode;
+  /** What stands above "Details" is not read yet and would push it down. */
+  waiting?: boolean;
   /** Something in it is new. The button of a phone shows a dot. */
   news?: boolean;
   /** The tour anchor on "Details", which leads to the step's own control in the sheet. */
@@ -278,6 +281,7 @@ export function Touches({
         at.held.own,
       )}
       {!wide &&
+        !waiting &&
         (quiet
           ? createPortal(
               <Action

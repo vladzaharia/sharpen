@@ -22,20 +22,6 @@
     align-items: start;
     font-variant-numeric: tabular-nums;
   }
-  .extra-usage {
-    container: extra-usage / inline-size;
-  }
-  .credit-waiting {
-    display: grid;
-  }
-  .credit-waiting > * {
-    grid-area: 1 / 1;
-    place-self: center;
-  }
-  .credit-waiting > .credit-summary {
-    place-self: stretch;
-    visibility: hidden;
-  }
   .credit-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -46,15 +32,12 @@
     border-radius: var(--radius-panel);
     overflow-wrap: anywhere;
   }
-  .credit-line,
-  .credit-actions {
+  .credit-line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
     min-inline-size: 0;
-  }
-  .credit-line {
     justify-content: space-between;
   }
   .credit-line > .field {
@@ -91,9 +74,6 @@
       gap: var(--space-sm);
       grid-column: 1 / -1;
     }
-    .credit-actions > .button {
-      flex: 1 1 auto;
-    }
   }
   @container credits (width < 13rem) {
     .credit-counts {
@@ -105,11 +85,6 @@
       align-items: baseline;
       justify-content: space-between;
       column-gap: var(--space-sm);
-    }
-  }
-  @container extra-usage (width < 20rem) {
-    .credit-line > .field {
-      inline-size: 100%;
     }
   }
   .credit-report .credit-line > .field {

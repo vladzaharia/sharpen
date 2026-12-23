@@ -941,7 +941,9 @@ async function gameOverview(browser, origin, output) {
     await page.setViewportSize(size);
     body = opened(page);
     await body.getByRole("link", { name: /Game details|The recap/ }).click();
-    const film = () => button(page.getByRole("main"), "Details").click();
+    // The calendar has a "Details" of its own, and stands until the game is drawn.
+    const film = () =>
+      button(page.locator(".stride-game-before"), "Details").click();
     await film();
     await page.getByRole("dialog", { name: "Details" }).waitFor();
     await replay(page).waitFor();

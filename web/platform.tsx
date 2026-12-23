@@ -41,7 +41,7 @@ import type {
   PlatformSummary,
 } from "../src/core/platform";
 import { isReviewGuild } from "../src/core/review-scope";
-import { EXTRA_USAGE } from "../src/credits/catalog";
+import { CREDITS_NAME } from "../src/credits/catalog";
 import { AppMark, AppNav } from "./apps/shell";
 import { Crest, useChangeMotion } from "./brand";
 import { ApiError, appHref, get, post } from "./client";
@@ -554,7 +554,7 @@ function ServerHeader({
                   <a href={appHref(`/platform/servers/${server.id}/credits`)} />
                 }
               >
-                {EXTRA_USAGE}
+                {CREDITS_NAME}
               </RowMenuItem>
             )}
             <RowMenuItem onClick={() => choose("film")}>

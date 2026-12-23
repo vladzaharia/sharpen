@@ -318,6 +318,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             path = self.server.root / "out" / "replay" / f"{replay[1]}.{replay[2]}"
             mime = "application/json" if motion else "video/mp4"
+        elif self.path == "/stills/replay" and status.get("stills"):
+            path = self.server.root / "out" / "stills" / "replay"
+            mime = "application/octet-stream"
+        elif (
+            self.path.startswith("/stills/")
+            and NAME.fullmatch(pictured := self.path.removeprefix("/stills/"))
+            and any(
+                clip["id"] == pictured and clip.get("stills") for clip in status.get("clips", [])
+            )
+        ):
+            path = self.server.root / "out" / "stills" / "clip" / pictured
+            mime = "application/octet-stream"
         elif self.path == "/cache" and status.get("cache"):
             path = self.server.root / "packet"
             mime = "application/zip"

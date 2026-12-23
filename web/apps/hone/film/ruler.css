@@ -1,0 +1,127 @@
+@layer screens {
+  .hone-ruler {
+    container-type: inline-size;
+    min-inline-size: 0;
+    margin-block-end: calc(var(--rows, 0) * 1.5rem);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .hone-ruler--film {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+    --focus: var(--hone);
+  }
+  .hone-ruler--bleed {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  /* Right after a reel it closes up to the cut. */
+  .hone-ruler:where(.hone-reel + *) {
+    margin-block-start: 4px;
+  }
+  .hone-ruler__strip {
+    display: flex;
+    block-size: max(58px, 3.625rem);
+    background: var(--film);
+    color: var(--film-ink);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-ruler__go {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 60px;
+    padding: 0;
+    border: 0;
+    background: var(--film-key);
+    color: inherit;
+    cursor: pointer;
+    outline-offset: -5px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
+  }
+  /* The strip is this one's, `Ruler` lies in it. */
+  .hone-ruler__slider {
+    --before: 26px;
+    position: relative;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  /* At rest the flag never stands in the 24 px that belong to the phone. */
+  .hone-ruler__go + .hone-ruler__slider {
+    /* Half the flag's 44 px: at the start it stays off the button. */
+    --before: 22px;
+  }
+  .hone-ruler__slider .ui-ruler,
+  .hone-ruler__slider .ui-ruler__strip {
+    position: relative;
+    block-size: 100%;
+  }
+  .hone-ruler__slider .ui-ruler__strip {
+    margin: 0;
+    padding-inline: var(--before) 26px;
+    background: none;
+    color: inherit;
+    transform: none;
+  }
+  .hone-ruler__slider .ui-ruler__track > svg {
+    stroke: var(--line-strong);
+  }
+  .hone-ruler__slider .ui-ruler__long {
+    stroke: var(--muted);
+  }
+  /* The marks and names, over the same length as the track. */
+  .hone-ruler__over {
+    position: absolute;
+    inset: 0 26px 0 var(--before);
+    pointer-events: none;
+  }
+  .hone-ruler__go > :not([data-line]) {
+    fill: currentColor;
+  }
+  .hone-ruler__mark {
+    position: absolute;
+    bottom: 0;
+    inline-size: 4px;
+    block-size: 27px;
+    margin-inline-start: -2px;
+    background: var(--film-ink);
+  }
+  .hone-ruler__mark:is([data-kind="goal"], [data-kind="save"]) {
+    block-size: 34px;
+    background: var(--accent);
+  }
+  .hone-ruler__mark[data-kind="offside"] {
+    background: var(--danger);
+  }
+  .hone-ruler__name {
+    position: absolute;
+    top: 100%;
+    padding: calc(var(--row, 0) * 1.5rem + 5px) 6px 0 7px;
+    border-inline-start: 2px solid var(--line-strong);
+    color: var(--ink);
+    font: 650 0.875rem / 1.2rem var(--body);
+    white-space: nowrap;
+  }
+  .hone-ruler__name[data-turned] {
+    padding-inline: 7px 6px;
+    border-inline: 0 solid var(--line-strong);
+    border-inline-end-width: 2px;
+    translate: -100% 0;
+  }
+  @media (forced-colors: active) {
+    .hone-ruler__strip {
+      border: 1px solid CanvasText;
+    }
+    .hone-ruler__mark {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+    .hone-ruler__slider .ui-ruler__strip {
+      border: 0;
+    }
+    .hone-ruler__slider .ui-ruler__track > svg,
+    .hone-ruler__slider .ui-ruler__long {
+      stroke: CanvasText;
+    }
+  }
+}

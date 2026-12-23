@@ -12,6 +12,8 @@ declare module "@tanstack/react-query" {
     queryMeta: {
       /** Whose team a read that is not kept belongs to, from what it showed: a refusal then drops that team's unsent changes. */
       team?(shown: unknown): string | undefined;
+      /** A read that is not kept and still says whether there is a signal. */
+      signal?: true;
     };
   }
 }

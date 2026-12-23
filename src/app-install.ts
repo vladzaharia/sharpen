@@ -148,7 +148,7 @@ export async function appDocument(
   const url = new URL(request.url);
   const look = pageLook(
     id,
-    volumeOf(id, internalPath(url)),
+    volumeOf(id, internalPath(url) + url.search),
     readTheme(request.headers.get("Cookie")),
   );
   const { ground } = look;

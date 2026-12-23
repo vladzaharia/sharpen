@@ -1,0 +1,186 @@
+@layer screens {
+  .hone-knobs:is(.hone-room__block-body *) .ui-slab {
+    background: var(--film-key);
+    color: var(--film-ink);
+  }
+  .hone-knobs:is(.hone-room__block-body *)
+    .ui-slab
+    button[aria-pressed="true"] {
+    color: var(--film);
+    --focus: var(--film);
+  }
+  .hone-knobs[data-docked] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--film-off) var(--film);
+  }
+  .hone-knobs__nudge:is(.hone-knobs *):has(> .switch:not(:disabled)) {
+    cursor: pointer;
+  }
+  .hone-knobs {
+    --ink: var(--film-ink);
+    --dim: var(--film-dim);
+    --block: var(--film);
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
+    --focus: var(--film-ink);
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
+    --off: var(--film-off);
+    --off-ink: var(--film-ink);
+    background: var(--film);
+    color: var(--film-ink);
+    margin: calc(-10px - 100cqi * var(--tan)) calc(var(--pad) * -1) 0;
+    padding: calc(100cqi * var(--tan) + 8px) var(--pad) 18px;
+  }
+  .hone-knobs[hidden] {
+    display: none;
+  }
+  .hone-knobs__name {
+    margin: 0 0 12px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .hone-knobs__set {
+    display: grid;
+    column-gap: 32px;
+  }
+  .hone-knobs__nudge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 50px;
+    text-align: left;
+    border-bottom: 1px solid var(--rule);
+  }
+  .hone-knobs__nudge > b {
+    flex: 1;
+    font-weight: 700;
+  }
+  .hone-knobs__nudge > .ui-binary {
+    flex: 1;
+  }
+  .hone-knobs__nudge > div:not(.ui-binary, .ui-slab) {
+    display: grid;
+    grid-template-columns: 44px 58px 44px;
+    align-items: center;
+    text-align: center;
+    margin-right: -10px;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 84%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-knobs__nudge button {
+    min-height: 44px;
+  }
+  .hone-knobs__nudge > div:not(.ui-slab) > button {
+    display: grid;
+    place-items: center;
+    --icon-size: 22px;
+    --icon-stroke: 2.6;
+  }
+  .hone-knobs__nudge > button:not(.switch) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    font-weight: 700;
+    --icon-size: 18px;
+    --icon-stroke: 2.6;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-knobs__nudge > button:not(.switch):last-child {
+    margin-right: -10px;
+  }
+  .hone-knobs__nudge > button[hidden] {
+    display: none;
+  }
+  .hone-knobs__nudge button:disabled {
+    opacity: 0.36;
+  }
+  @media (hover: hover) {
+    .hone-knobs__nudge button:not(.switch):hover:not(:disabled),
+    .hone-knobs__nudge:is(button):hover {
+      background: var(--film-key);
+    }
+  }
+  /* Name and Stop hold one row; the choice goes under them when short of room. */
+  .hone-knobs__nudge--follow {
+    flex-wrap: wrap;
+  }
+  .hone-knobs__nudge--follow > b {
+    flex: 1 0 auto;
+  }
+  .hone-knobs__nudge--follow > button {
+    white-space: nowrap;
+  }
+  .hone-knobs__nudge--follow > :not(b, button) {
+    flex: 1 1 13rem;
+    min-width: 0;
+    margin-bottom: 6px;
+  }
+  .hone-knobs__nudge--puck span {
+    font-weight: 700;
+  }
+  .hone-knobs__nudge--puck em {
+    margin-left: 10px;
+    font-style: normal;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-knobs:is(.hone-room[data-full] *):not([hidden]) {
+    visibility: visible;
+    position: fixed;
+    z-index: 32;
+    inset: auto 0 calc(var(--under) + var(--safe-bottom)) auto;
+    width: min(100%, 400px);
+    max-height: calc(100dvh - var(--under) - 20px);
+    height: auto;
+    margin: 0;
+    padding: 16px 20px;
+    overflow-y: auto;
+    clip-path: none;
+    background: var(--film);
+  }
+  .hone-knobs__set:is(.hone-room[data-full] *) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (orientation: portrait) {
+    .hone-knobs:is(.hone-room[data-full] *):not([hidden]) {
+      width: 100%;
+      max-height: 44dvh;
+    }
+  }
+  @media (max-height: 500px) {
+    .hone-knobs__name:is(.hone-room[data-full] *) {
+      display: none;
+    }
+  }
+  @media (min-width: 48em) {
+    .hone-knobs {
+      margin-top: calc(-14px - 100cqi * var(--tan));
+    }
+    .hone-knobs__set {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .hone-knobs__set > :is(.ui-slab) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-knobs:is(.hone-room *) {
+      background: var(--film);
+    }
+    .hone-knobs__set:is(.hone-room *) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-knobs__name:is(.hone-room *) {
+      margin-bottom: 14px;
+    }
+    .hone-knobs__nudge {
+      min-height: 48px;
+    }
+  }
+}

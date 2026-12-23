@@ -6,7 +6,7 @@ import {
   RULEBOOK,
   TRAINING_TITLES,
 } from "../../../src/copy";
-import { EXTRA_USAGE } from "../../../src/credits/catalog";
+import { CREDITS_NAME } from "../../../src/credits/catalog";
 import type { PlayerGameRow, PlayerHome } from "../../../src/player/views";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
@@ -274,6 +274,17 @@ export function stridePlaces(
       "workout gym strength",
     );
   }
+  // With Hone+ the credits stand with it; else they are one of the settings.
+  const creditsInHone =
+    level === "plus" && !!trainingTeam && now.team && now.rostered;
+  if (creditsInHone)
+    add(
+      "training",
+      "icon:coins",
+      "Credits",
+      `?side=credits/${trainingTeam}`,
+      "credits rates activity",
+    );
 
   // Without teams the profile page holds what is left of the settings.
   if (!now.team) return entries;
@@ -308,11 +319,11 @@ export function stridePlaces(
       "substitute positions available",
     );
   }
-  if (now.rostered)
+  if (now.rostered && !creditsInHone)
     add(
       "settings",
       "icon:coins",
-      EXTRA_USAGE,
+      CREDITS_NAME,
       "?side=credits",
       "credits rates activity",
     );

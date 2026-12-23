@@ -112,7 +112,8 @@ export function GamePage({
       kind={waiting ? "own" : undefined}
       team={team}
       teamLoading={loading}
-      back={back}
+      // The game page has its own ways on, so one drawn here would go again.
+      back={waiting ? undefined : back}
       className={className}
       wide
     >

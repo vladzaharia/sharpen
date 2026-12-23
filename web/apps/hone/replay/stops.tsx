@@ -1,7 +1,9 @@
-import { Button } from "../../../../packages/ui/src";
 import type { ClipMarker, Metric } from "../../../../src/team/coaching/topics";
-import { sameExposure, stamp } from "./clock";
+import { FilmMoments, partAt } from "../film";
+import { stamps } from "./clock";
 import type { Window } from "./timeline";
+import type { Desk } from "./use-desk";
+import { usePlayhead } from "./use-playhead";
 
 // Ask for a visible comparison. These are prompts for the viewer, not
 // claims that a particular pass, shot, turnover or whistle occurred.
@@ -216,46 +218,36 @@ export function reviewStops(
     return { key, times: [before, decision, after] };
 }
 
-const labels = ["Before", "Decision", "After"] as const;
+const parts = ["before", "decision", "after"] as const;
 
+/** The three frames of a clip that stands by itself, and what to look for. */
 export function ReviewStops({
-  stops,
-  current,
-  freeze,
+  desk,
+  stops: { key, times },
 }: {
+  desk: Desk;
   stops: Stops;
-  current?: number;
-  freeze: (seconds: number) => void;
 }) {
-  const { key, times } = stops;
-  const digits = times.every(Number.isInteger)
-    ? 0
-    : ([1, 2, 3].find(
-        (d) => new Set(times.map((t) => stamp(t, d))).size === 3,
-      ) ?? 3);
-  const selected = times.findIndex(
-    (t) => current !== undefined && sameExposure(current, t),
-  );
-  const cue = selected < 0 ? 1 : selected;
+  const [before, decision, after] = times;
+  const film = usePlayhead(desk, { start: before, end: after });
+  const moment = { before, decision, after };
+  const cue = parts.indexOf(partAt(moment, desk.state.seconds));
   return (
-    <div className="rp-stops">
-      <fieldset aria-label="Freeze frames">
-        {times.map((t, i) => (
-          <Button
-            key={t}
-            aria-current={selected === i ? "step" : undefined}
-            variant={selected === i ? "primary" : "secondary"}
-            onClick={() => freeze(t)}
-          >
-            {labels[i]} <span className="rp-stamp">{stamp(t, digits)}</span>
-          </Button>
-        ))}
-      </fieldset>
-      <div className="rp-question" aria-live="polite" aria-atomic="true">
+    <div className="hone-question">
+      <FilmMoments
+        film={film}
+        moment={moment}
+        label="Freeze frames"
+        times={stamps(times)}
+      />
+      <div
+        className="hone-question__look"
+        aria-live={desk.state.playing ? "off" : "polite"}
+      >
         {questions[key].map((line, i) => (
-          <span key={line} aria-hidden={cue !== i}>
+          <p key={line} aria-hidden={cue !== i || undefined}>
             {line}
-          </span>
+          </p>
         ))}
       </div>
     </div>

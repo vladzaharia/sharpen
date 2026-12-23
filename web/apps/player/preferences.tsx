@@ -352,16 +352,18 @@ export function Preferences({
   useLayoutEffect(() => {
     // Only a part of the list: the address is anybody's words.
     const id = SCROLLED.find((name) => name === asked);
-    const to = box.current?.querySelector(`[data-part="${id}"]`);
-    if (!id || !to) return;
-    // The side is drawn before it stands anywhere: the part goes into view once it has a box.
-    const shown = new ResizeObserver(() => {
-      if (!to.checkVisibility()) return;
-      shown.disconnect();
-      to.scrollIntoView({ block: "start" });
+    const node = box.current;
+    if (!id || !node) return;
+    // A side draws its content before it puts it on the page: nothing scrolls until it has a size.
+    const drawn = new ResizeObserver(([entry]) => {
+      if (!entry?.contentRect.height) return;
+      drawn.disconnect();
+      node
+        .querySelector(`[data-part="${id}"]`)
+        ?.scrollIntoView({ block: "start" });
     });
-    shown.observe(to);
-    return () => shown.disconnect();
+    drawn.observe(node);
+    return () => drawn.disconnect();
   }, [asked]);
   return (
     <div ref={box}>
@@ -388,7 +390,7 @@ export function Preferences({
           key={id}
           className="stride-settings__part"
           data-part={id}
-          data-land={(id === asked && SCROLLED.includes(id)) || undefined}
+          data-landing={(id === asked && SCROLLED.includes(id)) || undefined}
           aria-label={name}
           tabIndex={-1}
         >

@@ -83,5 +83,5 @@ export function usagePage(c: Training, monthPicker: boolean) {
       link("Open settings", url.href),
     ),
   );
-  return c.page("Extra usage", lines, rows);
+  return c.page("Credits", lines, rows);
 }

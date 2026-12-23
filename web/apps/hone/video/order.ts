@@ -1,6 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { VideoReview } from "../../../../src/team/coaching/video-api";
-import { post } from "../../../client";
+import { post, workspaceKey } from "../../../client";
 import { stamp } from "../../../team/format";
 import { uploadVideo } from "../upload";
 import { type Desk, failure, path } from "./api";
@@ -24,6 +25,7 @@ const fresh = (target: Target, desk: Desk): Review => ({
 
 export function useOrder(desk: Desk, targets: Target[]) {
   const { data, options, guild, lock, refresh } = desk;
+  const client = useQueryClient();
   const { team, csrf } = data;
   const [reviews, set] = useState(() => targets.map((t) => fresh(t, desk)));
   const [analysis, show] = useState<Analysis>();
@@ -113,6 +115,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
       : `${draft.home.trim()} vs ${draft.away.trim()}`;
     const date = game?.startsAt ?? request.fixture?.startsAt;
     return {
+      name: title,
       title: date ? `${title} · ${stamp(date)} PT` : title,
       request: { ...request, id, feeds },
     };
@@ -171,6 +174,10 @@ export function useOrder(desk: Desk, targets: Target[]) {
       show(undefined);
       finish();
       refresh();
+      // Also without an answer: it may have been charged.
+      void client.invalidateQueries({
+        queryKey: [...workspaceKey(guild), "credits"],
+      });
     }
   }
   return {
