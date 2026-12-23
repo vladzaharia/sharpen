@@ -40,7 +40,7 @@ import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
 import { GameChanges } from "./game-changes";
 import { goalieMissing } from "./jobs";
-import { MARK_WORDS, type Mark, type RollRow } from "./ops";
+import { MARK_WORDS, type Mark, type RollRow, standsAsMade } from "./ops";
 import {
   eligibleAmong,
   inStartWindow,
@@ -78,9 +78,23 @@ export function useMarking(props: ScreenProps, roll: Roll) {
   const board = useRef<HTMLDivElement>(null);
   const rowOf = (id: string) => rows.find((row) => row.person.id === id);
   const next = missing[0];
-  const latest = useRef(request);
+  // Read when Undo is pressed, which is renders after the toast was made.
+  const takeBack = (row: RollRow, deviceAt: number) => {
+    const made = { personId: row.person.id, status: "here" as const, deviceAt };
+    const { marks } = roll;
+    if (
+      standsAsMade(
+        made,
+        marks.get(made.personId),
+        props.game.attendance,
+        props.game.viewer.discordId,
+      )
+    )
+      request(row, null, true);
+  };
+  const latest = useRef(takeBack);
   useLayoutEffect(() => {
-    latest.current = request;
+    latest.current = takeBack;
   });
   useLayoutEffect(() => {
     const slot = begun ? slotOf(board.current, next) : null;
@@ -114,11 +128,14 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     feel("light");
     setBegun(true);
     setLate(false);
-    for (const row of marked) request(row, "here", true);
+    const made = marked.flatMap((row) => {
+      const deviceAt = request(row, "here", true);
+      return deviceAt ? [{ row, deviceAt }] : [];
+    });
     toast(`${marked.length} marked here`, "success", {
       scope: "roll",
       undo: () => {
-        for (const row of marked) latest.current(row, null, true);
+        for (const { row, deviceAt } of made) latest.current(row, deviceAt);
       },
     });
   };

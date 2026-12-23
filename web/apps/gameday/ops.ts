@@ -399,6 +399,22 @@ export function nextMark(status: Mark, runningLate = false): Mark {
 /** A cycled mark is sent once its row has stayed unchanged this long. */
 export const SETTLE_MS = 1200;
 
+/** Whether a mark made on this device is still the one that stands. */
+export const standsAsMade = (
+  made: { personId: string; status: Mark; deviceAt: number },
+  mark: Pick<RowState, "status" | "queued"> | undefined,
+  rows: Pick<AttendanceRow, "personId" | "byId" | "deviceAt">[],
+  viewerId: string,
+) =>
+  mark?.status === made.status &&
+  (mark.queued ||
+    rows.some(
+      (row) =>
+        row.personId === made.personId &&
+        row.byId === viewerId &&
+        row.deviceAt === made.deviceAt,
+    ));
+
 /** Which queued marks are still settling: stored on the device, not yet sent. */
 export function createSettle(now: () => number) {
   const until = new Map<string, number>();
