@@ -119,7 +119,6 @@ export function LiveBody({ job }: { job: GameJob }) {
           <DetailsPlace />
         </Actions>
       </Foot>
-      {sharing?.dialog}
       <NightPane job={job} />
     </>
   );
@@ -264,6 +263,7 @@ export function FinalBody({ job }: { job: GameJob }) {
           <DetailsPlace />
         </Actions>
       </Foot>
+      {sharing?.dialog}
       <NightPane job={job} />
     </>
   );

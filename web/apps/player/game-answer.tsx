@@ -89,7 +89,7 @@ export function GameAnswer({
       {again && (
         <Button
           variant="quiet"
-          pending={busy === "maybe" || (pending && value === "maybe")}
+          disabled={busy === "maybe" || (pending && value === "maybe")}
           onClick={() => say("maybe")}
         >
           {held === "maybe" ? "Still maybe" : ANSWER_WORDS.maybe}

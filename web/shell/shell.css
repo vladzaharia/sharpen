@@ -166,6 +166,11 @@
       outline: 3px solid var(--accent);
       outline-offset: -3px;
     }
+    /* A page that narrows for a side, or widens after it, keeps its scroll
+       position, as in Safari. */
+    .shell-shell[data-wing] > .shell-shell__main {
+      overflow-anchor: none;
+    }
     /* One long cut down the right edge of the page. */
     .shell-shell:is([data-wing="beside"], [data-wing="over"])
       > .shell-shell__main {
