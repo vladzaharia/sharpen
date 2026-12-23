@@ -1,5 +1,6 @@
 import type { PostRing } from "../discord/rings";
 import type { Env } from "../env";
+import type { PictureClub } from "../pictures/spec";
 import type {
   AllowedMentions,
   Interaction,
@@ -50,6 +51,15 @@ export type Post = {
 export type ProfileSection = {
   lines: string[];
   buttons: MessageRows[number]["components"];
+  /** What the profile shows in places of its own, when a module knows it. */
+  card?: {
+    plays?: string;
+    club?: PictureClub;
+    leagueUrl?: string;
+    /** The person's own number, null when there is none. Only for themself. */
+    phone?: string | null;
+    phoneLines: string[];
+  };
 };
 
 /** What a module may reach in the Workshop that hosts it. */

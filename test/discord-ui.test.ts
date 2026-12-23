@@ -2,6 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { SCHEDULE_REFUSED } from "../src/copy";
+import { pick } from "../src/discord/parts";
 import { refuse } from "../src/discord/refusals";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { historyMessage } from "../src/discord-profiles";
@@ -445,16 +446,17 @@ describe("player flows in Discord", () => {
     const operator = interaction({ data: { name: "profile" } });
     if (operator.member) operator.member.permissions = "32";
     await workshop().handle(operator, "https://preview.example");
-    const profile = await workshop().handle(
-      Object.assign(interaction({ data: { name: "profile" } }), {
+    const statistics = await workshop().handle(
+      Object.assign(card("profile:else"), {
         member: { user: { id: userId }, roles: [], permissions: "32" },
+        data: { custom_id: "profile:else", values: ["sharpen:stats:overview"] },
       }),
       "https://preview.example",
     );
-    expect(text(profile)).toContain(
+    expect(text(statistics)).toContain(
       `https://preview.example/dashboard?guild=${guildId}`,
     );
-    expect(text(profile)).not.toContain("sharpen.here");
+    expect(text(statistics)).not.toContain("sharpen.here");
   });
   it("makes ring replacement a danger button", async () => {
     const response = await workshop().handle(
@@ -775,4 +777,30 @@ it("says the passes, the session and an earlier year in the history", () => {
   expect(said).toContain("10 passes per blade, Night");
   expect(said).toContain("Sep 2, 2020**");
   expect(said).not.toContain(`, ${year}**`);
+});
+
+describe("a list that takes several", () => {
+  it("marks each present option and accepts none or all", () => {
+    const list = pick(
+      "id",
+      "Nothing",
+      [
+        { label: "Beer", value: "beer", on: true },
+        { label: "Pucks", value: "pucks" },
+        { label: "Water", value: "water", on: true },
+      ],
+      undefined,
+      true,
+    ).components[0] as {
+      min_values?: number;
+      max_values?: number;
+      options: { default?: boolean }[];
+    };
+    expect([list.min_values, list.max_values]).toEqual([0, 3]);
+    expect(list.options.map((option) => option.default ?? false)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
 });

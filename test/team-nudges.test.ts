@@ -514,7 +514,7 @@ describe("Answered for you", () => {
     expect(results).toEqual([true, true, false, false]);
   });
 
-  it("goes to a player on level All or Game day, never to a blocked one or one on Essentials", async () => {
+  it("goes to a player on level Everything or Your night, never to a blocked one or one on Changes only", async () => {
     await seed();
     const g = await game(GAME);
     expect(await send(g, pa)).toBe(true);
@@ -1145,10 +1145,9 @@ describe("DM answer buttons", () => {
     member([role]);
     const open = text(await workshop().handleDm(press("reminders", "-")));
     for (const words of [
-      "Game day",
-      "Essentials",
-      "Lineup, changes and cancellations",
-      "offers",
+      "Your night",
+      "Changes only",
+      "Lineup, moves and cancelled games",
     ])
       expect(open).toContain(words);
     // A level's description names the lineup exactly when that level is sent it.
@@ -1176,7 +1175,7 @@ describe("DM answer buttons", () => {
       ...rest,
       user: { id: pa.discord, username: "Skater" },
     } as never);
-    expect(text(saved)).toContain("Reminders saved");
+    expect(text(saved)).toContain("**Your night**");
     const stored = await inServer(
       (_, sql) =>
         sql

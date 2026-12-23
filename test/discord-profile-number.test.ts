@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { type Bench, stored } from "./scenes/bench";
+import { CHANNELS, club, TEAM } from "./scenes/club";
+
+const NOON = "2026-12-18T12:00";
+
+const run = (act: (bench: Bench) => Promise<void>) =>
+  stored(club(NOON), act).build();
+
+const last = (bench: Bench) => JSON.stringify(bench.out.at(-1)?.message);
+
+/** The registration form as Discord would send it, with this number. */
+async function register(bench: Bench, number: string) {
+  bench.out.push({
+    id: "form",
+    channel: CHANNELS["ice-owls"],
+    reader: "Bo",
+    time: 0,
+    files: {},
+    form: {
+      custom_id: "profile:register",
+      title: "Profile",
+      components: [
+        ["name", "Bo"],
+        ["number", number],
+      ].map(([custom_id, value]) => ({
+        type: 18,
+        component: { type: 4, custom_id, value },
+      })),
+    },
+  });
+  await bench.submit();
+  return last(bench);
+}
+const pick = async (bench: Bench, number: string) => {
+  await bench.press("profile:number", "Bo", [number]);
+  return last(bench);
+};
+const numberOf = (bench: Bench) =>
+  bench.inServer(
+    (_, sql) =>
+      sql
+        .exec<{ number: string }>("SELECT number FROM people WHERE id = 'Bo'")
+        .one().number,
+  );
+
+describe("a jersey number chosen in Discord", () => {
+  it("asks about a teammate's number also from someone who has none yet", async () => {
+    await run(async (b) => {
+      await b.inServer((_, sql) =>
+        sql.exec("UPDATE people SET number = '' WHERE id = 'Bo'"),
+      );
+      const reply = await register(b, "9");
+      expect(reply).toContain("Number 9 is Rae's");
+      expect(reply).not.toContain("You still wear");
+      expect(await numberOf(b)).toBe("");
+      expect(await pick(b, "1")).toContain("Number 1 is yours");
+      expect(await numberOf(b)).toBe("1");
+    });
+  });
+});
+
+/** The league has this person on a team's roster, wearing this number. */
+async function rostered(
+  bench: Bench,
+  person: string,
+  number: string,
+  team: string = TEAM,
+) {
+  const ref = team === TEAM ? "920001" : "920002";
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name, label_color) VALUES ('hawks', 'Hawks', '#c9a66b')",
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at) VALUES ('khl', '990001', '1', 'Fall 2026', 1, 1)",
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '990001', '1', ?, 'test', 1)",
+      team,
+      ref,
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', '990001', ?, ?, 1)",
+      person,
+      person,
+    );
+    sql.exec(
+      "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('khl', '990001', '1', ?, ?, ?, 1, 1)",
+      ref,
+      person,
+      number,
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '990001', ?, 'test', 1)",
+      person,
+      person,
+    );
+  });
+}
+
+describe("a number the league decides", () => {
+  it("says the league's number stands when an old list is picked from", () =>
+    run(async (b) => {
+      await register(b, "9"); // Rae's: the list of free numbers
+      await rostered(b, "Bo", "8");
+      const answer = await pick(b, "1");
+      expect(answer).toContain("The league's number stands: 8");
+      expect(answer).not.toContain("Number 1 is yours");
+      expect(await numberOf(b)).toBe("8");
+    }));
+
+  it("says each team's number when two teams differ", () =>
+    run(async (b) => {
+      await register(b, "9");
+      await rostered(b, "Bo", "8");
+      await rostered(b, "Bo", "12", "hawks");
+      for (const answer of [await pick(b, "1"), await register(b, "1")]) {
+        expect(answer).toContain("The league has you at Hawks 12, Ice Owls 8");
+        expect(answer).not.toMatch(/Number \d* is yours/);
+      }
+    }));
+});
+
+describe("a teammate's league number", () => {
+  it("is taken, and is not offered as free", () =>
+    run(async (b) => {
+      await rostered(b, "Rae", "30");
+      const answer = await register(b, "30");
+      expect(answer).toContain("Number 30 is Rae's");
+      expect(answer).not.toContain('"value":"30"');
+      expect(await numberOf(b)).toBe("8");
+    }));
+});

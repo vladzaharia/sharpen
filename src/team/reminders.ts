@@ -1,19 +1,19 @@
-import {
-  LabelBuilder,
-  ModalBuilder,
-  StringSelectMenuBuilder,
-} from "@discordjs/builders";
+import { Temporal } from "@js-temporal/polyfill";
 import {
   REMINDER_LEVEL_REFUSAL,
   REMINDER_LEVELS,
   type ReminderLevel,
+  SPOT_NOTE,
 } from "../copy";
-import { richMessage } from "../discord-layout";
-import { modalValue, privateMessage } from "../discord-ui";
-import { componentEmoji, textEmoji } from "../emojis";
+import { moduleOn, modulesOf } from "../core/module-registry";
+import { fact, pick, text, view } from "../discord/parts";
+import { answerTo, idOf, under } from "../discord/views/private";
+import { modalValue } from "../discord-ui";
+import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { TeamContext } from "./discord";
 import { personOf } from "./positions";
+import { quietTimes } from "./posts";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -34,7 +34,7 @@ export function saveReminderLevel(
   return level;
 }
 
-/** A player's level; everyone starts on All. */
+/** A player's level; everyone starts on Everything. */
 export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
   const row = sql
     .exec<{ reminders: string | null }>(
@@ -48,16 +48,16 @@ export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
 }
 
 /** The kinds of reminder DM a level decides; the levels' descriptions in copy.ts say which each level sends. */
-export type ReminderKind = "nudge" | "gameday" | "offer" | "change" | "lineup";
+export type ReminderKind = "nudge" | "gameday" | "sub" | "change" | "lineup";
 const KIND_LEVELS: Record<ReminderKind, readonly ReminderLevel[]> = {
   nudge: ["all"],
   gameday: ["all", "gameday"],
-  offer: ["all", "gameday"],
+  sub: ["all", "gameday"],
   change: ["all", "gameday", "essentials"],
   lineup: ["all", "gameday", "essentials"],
 };
 
-/** The one place that decides whether a level receives a kind; an unknown level counts as All, as everyone starts there. */
+/** The one place that decides whether a level receives a kind; an unknown level counts as Everything, as everyone starts there. */
 export function levelSends(
   level: string | null | undefined,
   kind: ReminderKind,
@@ -66,88 +66,114 @@ export function levelSends(
   return KIND_LEVELS[kind].includes(known);
 }
 
-/** The levels in a select, each with what it sends in its description. */
-export function remindersModal(submitId: string, current: ReminderLevel) {
-  return {
-    type: 9,
-    data: new ModalBuilder()
-      .setCustomId(submitId)
-      .setTitle("Reminders")
-      .addLabelComponents(
-        new LabelBuilder()
-          .setLabel("Game reminders")
-          .setStringSelectMenuComponent(
-            new StringSelectMenuBuilder()
-              .setCustomId("level")
-              .setRequired(true)
-              .addOptions(
-                REMINDER_LEVELS.map((level) => ({
-                  label: level.label,
-                  value: level.value,
-                  description: level.description,
-                  emoji: level.emoji && componentEmoji(level.emoji),
-                  default: level.value === current,
-                })),
-              ),
-          ),
-      )
-      .toJSON(),
-  };
-}
-
-/** The guild of a Direct-message control; "" for the server's own `tm:me` control. */
-const guildOf = (context: TeamContext) => {
-  const id = context.i.data?.custom_id ?? "";
-  return id.startsWith("tm:me:") ? "" : (id.split(":")[2] ?? "");
+const AT_ONCE = [
+  "game_moved",
+  "At once",
+  "a game that moves or is cancelled",
+] as const;
+const YOUR_NIGHT = [
+  "locker",
+  "On the night",
+  "when to leave, your room and your line",
+] as const;
+const SUB_ASKS = ["roster_sub", "", "Requests to sub"] as const;
+/** A spot somebody waits for is their own wish, so it comes at every level. */
+const SPOT = ["sharpening", "Sharpening", "a spot you waited for"] as const;
+/** The first line and what reaches the player, for each level. */
+const REACHES: Record<
+  ReminderLevel,
+  { say: string; facts: readonly (readonly [EmojiName, string, string])[] }
+> = {
+  all: {
+    say: "You get everything about your games",
+    facts: [
+      ["reminder", "Before a game", "In or out, if you have not answered"],
+      YOUR_NIGHT,
+      AT_ONCE,
+      SUB_ASKS,
+    ],
+  },
+  gameday: {
+    say: "You get your night, lineup, subs and changes",
+    facts: [YOUR_NIGHT, AT_ONCE, SUB_ASKS],
+  },
+  essentials: {
+    say: "You hear when something changes",
+    facts: [
+      ["lineup_published", "", "Your lineup, when it is set"],
+      AT_ONCE,
+      ["answer_none", "", "Nobody reminds you to answer"],
+    ],
+  },
 };
-/** In a DM the ids name the guild; on the server (no guild) they are the member's own controls. */
-export const reminderIds = (guildId: string) =>
-  guildId
-    ? {
-        open: `tm:dm:${guildId}:-:reminders`,
-        submit: `tm:dm:${guildId}:-:reminders-submit`,
-      }
-    : { open: "tm:me:-:reminders", submit: "tm:me:-:reminders-submit" };
 
-/** `tm:dm:<guildId>:-:reminders` opens the chooser at the player's level. */
-export function dmReminders(context: TeamContext) {
-  const { core, actor } = context;
-  const sql = core.storage.sql;
-  const person = personOf(sql, actor.id);
-  if (!person) throw new InputError("Profile not found.");
-  return remindersModal(
-    reminderIds(guildOf(context)).submit,
-    reminderLevel(sql, person),
-  );
+/** "22:00" as "10:00 PM". */
+const wall = (time: string) =>
+  Temporal.PlainTime.from(time).toLocaleString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+/** The button that opens the list from a message; in a DM it names the guild. */
+export const reminderIds = (guildId: string) => ({
+  open: guildId ? `tm:dm:${guildId}:-:reminders` : "tm:me:-:reminders",
+});
+
+/** The level, what it sends and the list to change it. */
+function remindersView(
+  context: TeamContext,
+  level: ReminderLevel,
+  done?: string,
+) {
+  const { say, facts } = REACHES[level];
+  const quiet = quietTimes(context.core)?.team;
+  const sharpens = moduleOn(modulesOf(context.core.storage), "sharpening");
+  return view({
+    ...(done && { done }),
+    body: [
+      text(
+        [
+          `### ${say}`,
+          ...[...facts, ...(sharpens ? [SPOT] : [])].map((one) => fact(...one)),
+        ].join("\n"),
+      ),
+      pick(
+        idOf(context, "reminders-submit"),
+        "What you get",
+        REMINDER_LEVELS.map(({ label, value, description }) => ({
+          label,
+          value,
+          note: sharpens ? `${description}, ${SPOT_NOTE}` : description,
+        })),
+        level,
+      ),
+      ...(quiet && quiet.quietStart !== quiet.quietEnd
+        ? [
+            text(
+              `${textEmoji("quiet")} From ${wall(quiet.quietStart)} to ${wall(quiet.quietEnd)}, changes and requests wait for morning unless within 12 hours; the rest still arrives`,
+            ),
+          ]
+        : []),
+    ],
+    ways: under(context, "everything"),
+  });
 }
 
-/** `tm:dm:<guildId>:-:reminders-submit` saves the level and answers privately; the DM it came from stays as it was. */
-export function dmRemindersSubmit(context: TeamContext) {
+/** `reminders` shows the player's level, in a server and in a direct message. */
+export function openReminders(context: TeamContext) {
+  const sql = context.core.storage.sql;
+  const person = personOf(sql, context.actor.id);
+  if (!person) throw new InputError("Profile not found.");
+  return answerTo(context, remindersView(context, reminderLevel(sql, person)));
+}
+
+/** `reminders-submit`: the list's choice, or the form an older message opened. */
+export function saveReminders(context: TeamContext) {
   const { core, i, actor } = context;
   const level = saveReminderLevel(
     core.storage.sql,
     actor.id,
-    modalValue(i, "level")?.values?.[0],
+    i.data?.values?.[0] ?? modalValue(i, "level")?.values?.[0],
   );
-  return privateMessage(
-    richMessage(
-      "Reminders saved",
-      [
-        `${level.emoji ? `${textEmoji(level.emoji)} ` : ""}${level.label} · ${level.description}`,
-      ],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 2,
-              label: "Reminders",
-              custom_id: reminderIds(guildOf(context)).open,
-            },
-          ],
-        },
-      ],
-    ),
-  );
+  return answerTo(context, remindersView(context, level.value, level.label));
 }

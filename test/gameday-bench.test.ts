@@ -2426,7 +2426,7 @@ describe("Add player and a Captain's phone number", () => {
         .toArray(),
     );
     expect(told).toHaveLength(1);
-    expect(told[0]?.message).toContain("An Alternate saved your phone number");
+    expect(told[0]?.message).toContain("Alt saved your phone number");
   });
 
   it("queues no DM for a new player added with a number, who has no account", async () => {

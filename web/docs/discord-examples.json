@@ -860,26 +860,30 @@
     ]
   },
   "phone": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## A Captain saved your phone number",
-      "In Owls Hockey.",
-      "Your Captains, Alternates and managers see it."
+      "**Owls Hockey: A Captain saved your phone number**",
+      "Ends in 42. Your Captains, Alternates and managers see it."
     ],
     "rows": [
       [
         {
-          "label": "Clear",
+          "label": "Delete my number",
+          "style": 4
+        },
+        {
+          "label": "Change it",
           "style": 2
         }
       ]
     ]
   },
   "phoneCleared": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:31 PM",
-    "lines": ["## Number cleared", "Nobody can add one for you."],
+    "lines": [
+      "**Your phone number is deleted**",
+      "Nobody but you can add one again."
+    ],
     "rows": [
       [
         {

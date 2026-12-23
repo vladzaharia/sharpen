@@ -487,24 +487,23 @@ export const alreadyAsking = (name: string) => `${name} is already asking.`;
 export const REMINDER_LEVELS = [
   {
     value: "all",
-    label: "All",
-    emoji: "reminder",
-    description: "Who's in, reminders, game day, lineup, offers, changes",
+    label: "Everything",
+    description: "Reminders, your night, lineup, subs, changes",
   },
   {
     value: "gameday",
-    label: "Game day",
-    emoji: "game_day",
-    description: "Game day, lineup, offers, changes",
+    label: "Your night",
+    description: "When to leave, lineup, subs, changes",
   },
   {
     value: "essentials",
-    label: "Essentials",
-    emoji: undefined,
-    description: "Lineup, changes and cancellations",
+    label: "Changes only",
+    description: "Lineup, moves and cancelled games",
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+/** What every level adds where the server sharpens. */
+export const SPOT_NOTE = "sharpening spots";
 
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
@@ -996,13 +995,17 @@ export const PHONE_SET_TITLE = {
   manager: "A manager saved your phone number",
 } as const;
 export const PHONE_CLEAR = "Clear";
+export const PHONE_DELETE = "Delete my number";
+export const PHONE_CHANGE_IT = "Change it";
+export const PHONE_ENDS_IN = (digits: string) => `Ends in ${digits}.`;
+export const PHONE_SAVED_YOURS = (who: string) =>
+  `${who} saved your phone number`;
 export const PHONE_CHANGE = "Add my number";
 export const PHONE_MODAL_TITLE = "Phone number";
 export const PHONE_SAVED = "Number saved";
 export const PHONE_RETRY = "Try again";
-export const PHONE_AT = (server: string) => `In ${server}.`;
-export const PHONE_CLEARED = "Number cleared";
-export const PHONE_CLEARED_LINE = "Nobody can add one for you.";
+export const PHONE_CLEARED = "Your phone number is deleted";
+export const PHONE_CLEARED_LINE = "Nobody but you can add one again.";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
@@ -1065,7 +1068,6 @@ export const LEADERS_SKATERS = "Skaters";
 export const LEADERS_GOALIES = "Goalies";
 export const LEADERS_EMPTY = "No stats yet";
 export const LEADERS_SHOWN = 5;
-export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
@@ -1145,7 +1147,6 @@ export const REQUEST_HOLLOW_INVALID =
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
-export const PHONE_NONE = "No number saved";
 export const PHONE_SAVED_BY = {
   captain: "A Captain saved it",
   alternate: "An Alternate saved it",

@@ -80,8 +80,6 @@ function playerLink(path: string, guildId = web.guildId) {
 }
 // Read when a link is built: the registry and this file import each other.
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
-export const playerProfileLink = (guildId?: string) =>
-  playerLink(`${playerRoute()}/profile`, guildId);
 export const playerSharpeningLink = (guildId?: string) =>
   playerLink(`${playerRoute()}/sharpening`, guildId);
 export const playerGameLink = (gameId: string, guildId?: string) =>
@@ -144,43 +142,6 @@ export function richMessage(
         ),
       );
   }
-  for (const row of messageRows(rows)) container.addActionRowComponents(row);
-  return built({
-    flags: COMPONENTS_V2,
-    components: [container.toJSON()],
-    allowed_mentions: noMentions,
-  });
-}
-
-const LINK_STYLE = 5;
-/** One container: a Section whose text is "### title" and whose accessory is a link button (when link is given),
- *  then one text display per block, then `rows` through messageRows. No truncation: callers measure. noMentions. */
-export function linkedMessage(
-  title: string,
-  link: { label: string; url: string } | null,
-  blocks: string[],
-  rows: MessageRows = [],
-  color = 0x28a07c,
-): Message {
-  const heading = new TextDisplayBuilder().setContent(`### ${title}`);
-  const container = new ContainerBuilder().setAccentColor(color);
-  if (link) {
-    const button = new ButtonBuilder()
-      .setStyle(LINK_STYLE)
-      .setLabel(link.label)
-      .setURL(link.url);
-    const emoji = componentEmoji(linkEmoji(link.url));
-    if (emoji) button.setEmoji(emoji);
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(heading)
-        .setButtonAccessory(button),
-    );
-  } else container.addTextDisplayComponents(heading);
-  for (const block of blocks)
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(block),
-    );
   for (const row of messageRows(rows)) container.addActionRowComponents(row);
   return built({
     flags: COMPONENTS_V2,

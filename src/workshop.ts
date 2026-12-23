@@ -249,6 +249,7 @@ import {
   historyMessage,
   profileMessage,
   registrationModal,
+  takenNumberMessage,
 } from "./discord-profiles";
 import { requestsMessage } from "./discord-requests";
 import {
@@ -480,6 +481,7 @@ import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
+import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import { saveDefault, serverDefault } from "./team/defaults";
 import {
@@ -6688,6 +6690,13 @@ export class Workshop extends DurableObject<Env> {
     // The channel Discord delivered this interaction from is in this server.
     if (destination === interaction.channel_id)
       recordVerified(this.ctx.storage, [destination]);
+    // "Something else" on the profile stands for the control each entry names.
+    if (interaction.data?.custom_id === "profile:else") {
+      const [chosen = ""] = interaction.data.values ?? [];
+      const reservation = /^profile:reservation:(.+)$/.exec(chosen)?.[1];
+      interaction.data.custom_id = reservation ? "profile:reservation" : chosen;
+      interaction.data.values = reservation ? [reservation] : [];
+    }
     const custom = interaction.data?.custom_id ?? "";
     // A session post opened from another channel is checked against the member's view of its channel.
     const target = SESSION_ACTION.exec(custom);
@@ -7184,40 +7193,97 @@ export class Workshop extends DurableObject<Env> {
           : this.profiles.teams().find((t) => t.id === teamId)?.name) ||
         modalValue(i, "team")?.value ||
         "";
+      const before = this.profiles.read(actor.id);
+      const wanted = modalValue(i, "number")?.value?.trim() ?? "";
+      const kept = before.person.number;
+      const hollow = modalValue(i, "preferred_hollow")?.values?.[0];
+      const memberships = this.registrationTeams(actor);
+      // The league decides: what was typed or listed is not the number saved.
+      const league =
+        memberships.length > 0 && memberships.every((t) => t.numeral);
+      const holder =
+        !league && wanted && wanted !== kept
+          ? this.teammateNumbers(actor, teamId).get(wanted)
+          : undefined;
       this.profiles.register(
         actor.id,
         {
           name: modalValue(i, "name")?.value ?? "",
-          number: modalValue(i, "number")?.value ?? "",
+          number: holder === undefined ? wanted : kept,
           team,
-          preferredHollow:
-            modalValue(i, "preferred_hollow")?.values?.[0] ?? null,
+          preferredHollow: hollow && hollow !== "none" ? hollow : null,
         },
-        this.registrationTeams(actor),
+        memberships,
+        { unnumbered: holder !== undefined },
       );
-      return this.queue(
+      if (holder !== undefined)
+        return this.respond(
+          i,
+          this.takenNumber(i, actor, wanted, holder, kept),
+        );
+      const saved = this.profiles.read(actor.id);
+      return this.respond(
         i,
-        profileMessage(
-          this.profiles.read(actor.id),
+        this.ownProfile(
+          i,
+          actor,
           registration[1] ?? "",
-          i.guild_id,
-          isOperator(actor, this.settings(), this.sharpeningOn()),
-          this.profileSection(actor),
+          this.savedNumber(
+            memberships,
+            wanted,
+            saved.person.number,
+            Boolean(kept) && saved.person.number !== kept,
+          ),
         ),
       );
     }
-    if (i.type === 3 && custom === "profile:edit")
+    if (i.type === 3 && custom === "profile:number") {
+      const { person, team_name } = this.profiles.read(actor.id);
+      const wanted = i.data?.values?.[0] ?? "";
+      const memberships = this.registrationTeams(actor);
+      const league =
+        memberships.length > 0 && memberships.every((t) => t.numeral);
+      const holder = league
+        ? undefined
+        : this.teammateNumbers(actor).get(wanted);
+      if (holder !== undefined)
+        return this.respond(
+          i,
+          this.takenNumber(i, actor, wanted, holder, person.number),
+        );
+      this.profiles.register(
+        actor.id,
+        { name: person.name, number: wanted, team: team_name },
+        memberships,
+      );
+      const saved = this.profiles.read(actor.id).person.number;
+      return this.respond(
+        i,
+        this.ownProfile(
+          i,
+          actor,
+          "",
+          this.savedNumber(memberships, wanted, saved, true),
+        ),
+      );
+    }
+    if (i.type === 3 && custom === "profile:edit") {
+      const taken = this.teammateNumbers(actor);
       return registrationModal(
         this.profiles.read(actor.id),
         "",
         this.profiles.teams(),
         this.registrationTeams(actor),
+        taken.size ? freeNumbers(taken) : [],
       );
+    }
     if (
       (i.type === 2 && name === "profile") ||
       (i.type === 3 && custom === "profile:view")
     )
-      return privateMessage(this.ownProfile(i, actor));
+      return privateMessage(this.ownProfile(i, actor), i, (shown) =>
+        this.respond(i, shown),
+      );
     const history = /^profile:history:(\d{1,3})$/.exec(custom);
     if (i.type === 3 && history) {
       const message = historyMessage(
@@ -11218,13 +11284,65 @@ export class Workshop extends DurableObject<Env> {
   private readonly enabledFailed = new Set<string>();
   /** Modules whose posts may run; a throwing enabled() counts as disabled and is logged once. */
   /** What the enabled modules add to this member's profile card; a module that throws adds nothing. */
-  private ownProfile(i: Interaction, actor: Actor) {
+  private ownProfile(
+    i: Interaction,
+    actor: Actor,
+    continuation = "",
+    done?: string,
+  ) {
     return profileMessage(
       this.profiles.read(actor.id),
-      "",
+      continuation,
       i.guild_id,
       isOperator(actor, this.settings(), this.sharpeningOn()),
       this.profileSection(actor),
+      done,
+    );
+  }
+
+  /** What to say of the number after a save: only the one that was really saved. */
+  private savedNumber(
+    memberships: readonly { name: string; numeral: string }[],
+    wanted: string,
+    saved: string,
+    news: boolean,
+  ) {
+    if (!saved)
+      return `The league has you at ${memberships
+        .map((t) => `${escapeMarkdown(t.name)} ${t.numeral}`)
+        .join(", ")}`;
+    if (wanted && wanted !== saved)
+      return `The league's number stands: ${saved}`;
+    return news ? `Number ${saved} is yours` : undefined;
+  }
+
+  /** The numbers the others on the person's teams wear, or on the team just chosen. */
+  private teammateNumbers(actor: Actor, chosen?: string) {
+    const { person } = this.profiles.read(actor.id);
+    const teams = this.registrationTeams(actor).map((team) => team.id);
+    const own = chosen ?? person.team_id;
+    return this.profiles.numbersTaken(
+      person.id,
+      teams.length ? teams : own ? [own] : [],
+      (teamId) =>
+        this.teamOff() ? [] : teamMemberIds(this.ctx.storage.sql, teamId),
+    );
+  }
+
+  private takenNumber(
+    i: Interaction,
+    actor: Actor,
+    wanted: string,
+    holder: string,
+    kept: string,
+  ) {
+    return takenNumberMessage(
+      wanted,
+      holder,
+      kept,
+      freeNumbers(this.teammateNumbers(actor)),
+      i.guild_id ?? "",
+      !this.teamOff(),
     );
   }
 
@@ -11254,6 +11372,7 @@ export class Workshop extends DurableObject<Env> {
     }
     return sections.length
       ? {
+          card: sections.find((section) => section.card)?.card,
           lines: sections.flatMap((section) => section.lines),
           buttons: sections.flatMap((section) => section.buttons),
         }
@@ -12176,3 +12295,9 @@ export class Workshop extends DurableObject<Env> {
     else await this.ctx.storage.deleteAlarm();
   }
 }
+
+/** 1 to 99, less the ones worn. */
+const freeNumbers = (taken: ReadonlyMap<string, string>) =>
+  Array.from({ length: 99 }, (_, at) => String(at + 1)).filter(
+    (number) => !taken.has(number),
+  );

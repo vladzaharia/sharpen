@@ -9,8 +9,10 @@ import { announced } from "./faces/announced";
 import { clash } from "./faces/clash";
 import { moved } from "./faces/moved";
 import { filled, hole, room, started, time } from "./faces/night";
+import { season } from "./faces/season";
 import { pair, rack, swap } from "./faces/sharpening";
 import { week } from "./faces/week";
+import { sweaterBack } from "./faces/sweater";
 import { yours } from "./faces/yours";
 import type { PictureClub, PictureSpec } from "./spec";
 
@@ -111,6 +113,13 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       return pair(spec.data, spec.alt);
     case "swap":
       return swap(spec.data, spec.alt);
+    case "sweater":
+      return sweaterBack(
+        { ...spec.data, us: club(spec.data.us, logos) },
+        spec.alt,
+      );
+    case "season":
+      return season({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
   }
   const { us, them, ...when } = spec.data;
   const game = {

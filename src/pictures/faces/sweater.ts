@@ -1,5 +1,6 @@
 import {
   type Club,
+  escapeXml,
   f1,
   fill,
   luminance,
@@ -79,6 +80,14 @@ export function sweater(
   const chest = () =>
     `<path d="M74 16.5Q100 24 126 16.5L117 34 100 51 83 34Z" fill="${c.stripe}"/><path d="M80 19Q100 25 120 19L113 32 100 44 87 32Z" fill="#0b0f13"/><path d="M80 19Q100 25 120 19L118 23Q100 29 82 23Z" fill="${c.yoke}"/><path d="M92 33 108 39M108 33 92 39M94 39.5 105 44.5M106 39.5 95 44.5" stroke="${WHITE}" stroke-width="2" fill="none"/>${sign(club, 64, 62, 72)}`;
   return `<g ${place(x, y, size)}><clipPath id="${id}a"><path d="${SHIRT}"/></clipPath><clipPath id="${id}b"><path d="${SLEEVE}"/></clipPath><g>${sleeve}</g><g ${OTHER_SIDE}>${sleeve}</g><path d="${SHIRT}" fill="${c.body}"/><g clip-path="url(#${id}a)"><g${front ? "" : ' transform="translate(0 -11)"'}><path d="M40 0H160V43Q130 52 100 52 70 52 40 43Z" fill="${c.yoke}"/><path d="M40 43Q70 52 100 52T160 43V47.5Q130 56.5 100 56.5T40 47.5Z" fill="${c.line}"/></g><path d="M40 146Q100 160 160 146V151Q100 165 40 151Z" fill="${c.line}"/><path d="M40 154.5Q100 168.5 160 154.5V167Q100 181 40 167Z" fill="${c.stripe}"/><path d="M40 170.5Q100 184.5 160 170.5V175.5Q100 189.5 40 175.5Z" fill="${c.line}"/><path d="M146 40Q137 96 146 150L140 200H170V40Z" fill="#05090d" opacity=".2"/></g>${front ? chest() : back}<path d="${SHIRT}" ${seam}/></g>`;
+}
+
+/** His sweater alone, the thumbnail of his profile. */
+export function sweaterBack(
+  data: { us: Club; who?: string; number?: string },
+  alt: string,
+) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${sweater("s", data.us, data, 0, 0, 200)}</svg>`;
 }
 
 /** The outline of a sweater as one line round it, to part it from what is behind. */

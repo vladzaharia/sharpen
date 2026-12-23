@@ -26,7 +26,7 @@ import { type Message, noMentions } from "../protocol";
 const V2 = 32768;
 const PRIVATE = 64;
 
-type Part = NonNullable<Message["components"]>[number];
+export type Part = NonNullable<Message["components"]>[number];
 type Row = Extract<Part, { type: 1 }>;
 type RowOf = Row["components"][number];
 type Section = Extract<Part, { type: 9 }>;
@@ -113,6 +113,8 @@ export const ACTIONS = {
   leavelist: ["Leave the waitlist", "plain"],
   stats: ["Game stats", "plain"],
   next: ["Next", "plain"],
+  board: ["Leaders", "plain"],
+  season: ["My season", "plain"],
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
@@ -155,13 +157,21 @@ export const ACTIONS = {
   notgoing: ["Not going", "plain"],
   another: ["Another time", "plain"],
   days: ["Other days", "plain"],
+  source: ["League's own page", "plain"],
+  websearch: ["Search on the web", "plain"],
+  byhand: ["Another word", "main"],
   week: ["This week's post", "plain"],
+  card: ["Change", "main"],
+  register: ["Register", "main"],
+  tel: ["Phone number", "plain"],
+  leaguecard: ["League profile", "plain"],
   subs: ["Sub requests", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
 /** Drawn with words alone, whatever the same id carries elsewhere. */
 const PLAIN: ReadonlySet<Action> = new Set([
+  "board",
   "open",
   "reserve",
   "sure",
@@ -245,8 +255,12 @@ export const pick = (
     value: string;
     note?: string;
     emoji?: EmojiName;
+    /** One of several present ones, in a list that takes more than one. */
+    on?: boolean;
   }[],
   now?: string,
+  /** Any number of them, none included. */
+  many?: boolean,
 ): Row => ({
   type: 1,
   components: [
@@ -254,14 +268,15 @@ export const pick = (
       type: 3,
       custom_id: id,
       placeholder,
-      options: options.slice(0, 25).map(({ label, value, note, emoji }) => {
+      ...(many && { min_values: 0, max_values: Math.min(options.length, 25) }),
+      options: options.slice(0, 25).map(({ label, value, note, emoji, on }) => {
         const icon = emoji && componentEmoji(emoji);
         return {
           label: cut(label, 100),
           value,
           ...(note && { description: cut(note, 100) }),
           ...(icon && { emoji: icon }),
-          ...(value === now && { default: true }),
+          ...((on || value === now) && { default: true }),
         };
       }),
     },
