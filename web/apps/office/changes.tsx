@@ -1,0 +1,341 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Button,
+  ConfirmDialog,
+  Empty,
+  RadioGroup,
+  toast,
+  WasNow,
+} from "../../../packages/ui/src";
+import { gameDateTime } from "../../../src/core/game-clock";
+import { ApiError } from "../../client";
+import { Styles } from "../../shell/styles";
+import { stamp } from "../../team/format";
+import { useScheduleWrite } from "../../team/schedule";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import css from "./changes.css?url";
+import {
+  type Change,
+  changeOf,
+  type Held,
+  type LeagueData,
+  type LeagueTeam,
+  leagueKey,
+} from "./league-changes";
+import { OfficePane, Refusal } from "./parts/office-pane";
+import { TeamMark } from "./parts/team-mark";
+
+type Decision = "apply" | "keep";
+/** The same change with other values is another question. */
+const keyOf = (row: Held) => `${row.id}-${row.seenAt}`;
+
+/** Every change that waits for an answer: ours, the league's, and one button for each. */
+export function ChangeList({ data }: { data: LeagueData }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const write = useScheduleWrite(guild, data.csrf, "team-league");
+  const list = useRef<HTMLDivElement>(null);
+  const [asking, setAsking] = useState<string>();
+  const zone = data.timeZone;
+  const open = data.held.find((row) => row.id === search.change);
+  const asked = data.held.find((row) => keyOf(row) === asking);
+  const sent = write.variables as
+    | { id: string; decision: Decision }
+    | undefined;
+  const at = sent?.id;
+  const error = write.error;
+  // The change itself moved on: no answer to the old one is taken.
+  const stale = error instanceof ApiError && error.status < 500 && !error.field;
+  const show = (change?: string) =>
+    void navigate({
+      to: "/league",
+      search: scopedSearch(search, guild, { part: "review", change }),
+      replace: true,
+      resetScroll: false,
+    });
+
+  // An answered change, or one from an old link, leaves the address.
+  const gone = search.change !== undefined && !open;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when it is gone
+  useEffect(() => {
+    if (gone) show();
+  }, [gone]);
+
+  const decide = (row: Held, decision: Decision, target?: string) =>
+    write.mutate(
+      {
+        action: "league-decide",
+        id: row.id,
+        decision,
+        target,
+        seenAt: row.seenAt ?? undefined,
+      },
+      {
+        onSuccess: () => {
+          toast(decision === "keep" ? "Kept." : "Saved.");
+          setAsking(undefined);
+          if (open) show();
+          list.current?.focus({ preventScroll: true });
+        },
+      },
+    );
+  const press = (row: Held, words: Change, decision: Decision) => {
+    if (decision === "apply" && words.asks) {
+      write.reset();
+      setAsking(keyOf(row));
+    } else decide(row, decision);
+  };
+  const refusal = (row: Held) =>
+    error &&
+    at === row.id && (
+      <>
+        {error.message}
+        {stale && (
+          <Button
+            onClick={() =>
+              void client
+                .invalidateQueries({ queryKey: leagueKey(guild) })
+                .then(() => write.reset())
+            }
+          >
+            Refresh change
+          </Button>
+        )}
+      </>
+    );
+  const locked = (row: Held) => write.isPending || (stale && at === row.id);
+  const busy = (row: Held, decision: Decision) =>
+    (write.isPending && at === row.id && sent?.decision === decision) ||
+    undefined;
+
+  if (!data.held.length) return <Empty>Nothing to decide</Empty>;
+  const questions = asked && changeOf(asked, zone);
+  return (
+    <>
+      <Styles href={css} />
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: takes the focus when a row leaves */}
+      <div className="office-changes" ref={list} tabIndex={-1}>
+        <ul aria-label="Changes to decide">
+          {data.held.map((row) => {
+            const words = changeOf(row, zone);
+            const team = data.teams.find((one) => one.name === row.team);
+            const day =
+              row.startsAt === null ? null : gameDateTime(row.startsAt, zone);
+            const wrong = asking || open ? null : refusal(row);
+            return (
+              <li key={row.id} data-open={open === row || undefined}>
+                <time dateTime={day?.toPlainDate().toString()}>
+                  {day && (
+                    <>
+                      <b>{day.day}</b>
+                      <small>
+                        {day.toLocaleString("en-US", { month: "short" })}
+                      </small>
+                    </>
+                  )}
+                </time>
+                <TeamMark
+                  team={team ?? { name: row.team ?? words.name }}
+                  size={30}
+                />
+                <div className="office-changes__what">
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      write.reset();
+                      show(row.id);
+                    }}
+                  >
+                    {words.title}
+                  </button>
+                  <small>
+                    {words.now && <WasNow was={words.was} now={words.now} />}
+                    {words.rest && <span>{words.rest}</span>}
+                  </small>
+                </div>
+                <div className="office-changes__do">
+                  {words.merge ? (
+                    <Button
+                      aria-label={`Decide, ${words.title}`}
+                      onClick={() => {
+                        write.reset();
+                        show(row.id);
+                      }}
+                    >
+                      Decide
+                    </Button>
+                  ) : (
+                    (["apply", "keep"] as const).map((decision) => (
+                      <Button
+                        key={decision}
+                        aria-label={`${words[decision]}, ${words.title}`}
+                        aria-busy={busy(row, decision)}
+                        disabled={locked(row)}
+                        onClick={() => press(row, words, decision)}
+                      >
+                        {words[decision]}
+                      </Button>
+                    ))
+                  )}
+                </div>
+                {wrong && <Refusal>{wrong}</Refusal>}
+              </li>
+            );
+          })}
+        </ul>
+        {(data.heldTotal ?? 0) > data.held.length && (
+          <p className="office-changes__more">
+            {data.held.length} of {data.heldTotal?.toLocaleString("en-US")}
+          </p>
+        )}
+      </div>
+      {open && !asked && (
+        <ChangePane
+          key={keyOf(open)}
+          row={open}
+          team={data.teams.find((one) => one.name === open.team)}
+          zone={zone}
+          refusal={refusal(open)}
+          locked={locked(open)}
+          busy={(decision) => busy(open, decision)}
+          press={(decision, target) =>
+            target
+              ? decide(open, decision, target)
+              : press(open, changeOf(open, zone), decision)
+          }
+          onClose={() => show()}
+        />
+      )}
+      {asked && questions?.asks && (
+        <ConfirmDialog
+          title={questions.asks.title}
+          confirm={questions.apply}
+          cancel={questions.keep === "Keep" ? "Cancel" : "Back"}
+          tone="danger"
+          busy={write.isPending}
+          disabled={locked(asked)}
+          error={at === asked.id ? error : null}
+          onConfirm={() => decide(asked, "apply")}
+          onClose={() => {
+            setAsking(undefined);
+            if (stale)
+              void client
+                .invalidateQueries({ queryKey: leagueKey(guild) })
+                .then(() => write.reset());
+          }}
+        >
+          {questions.asks.line}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+function ChangePane({
+  row,
+  team,
+  zone,
+  refusal,
+  locked,
+  busy,
+  press,
+  onClose,
+}: {
+  row: Held;
+  team?: LeagueTeam;
+  zone: string;
+  refusal: ReactNode;
+  locked: boolean;
+  busy: (decision: Decision) => true | undefined;
+  press: (decision: Decision, target?: string) => void;
+  onClose: () => void;
+}) {
+  const words = changeOf(row, zone);
+  const several = row.candidates.length > 1;
+  const [target, setTarget] = useState(
+    several ? "" : (row.candidates[0]?.id ?? ""),
+  );
+  return (
+    <OfficePane
+      title={words.name}
+      fact={words.merge ? undefined : words.gameTime}
+      onClose={onClose}
+      busy={locked && !refusal}
+      unsaved={false}
+      refusal={refusal}
+      footer={
+        <>
+          <Button
+            aria-busy={busy("keep")}
+            disabled={locked}
+            onClick={() => press("keep")}
+          >
+            {several ? "Keep all" : words.keep}
+          </Button>
+          <Button
+            variant="primary"
+            aria-busy={busy("apply")}
+            disabled={locked || (words.merge && !target)}
+            onClick={() => press("apply", words.merge ? target : undefined)}
+          >
+            {words.apply}
+          </Button>
+        </>
+      }
+    >
+      <div className="office-change">
+        <p className="office-change__team">
+          {team && <TeamMark team={team} size={36} />}
+          <span>
+            <b>{words.title}</b>
+            {row.team && row.team !== words.rest && <small>{row.team}</small>}
+          </span>
+        </p>
+        {words.now && (
+          <dl className="office-change__two">
+            <div>
+              <dt>Ours</dt>
+              <dd>
+                <s>{words.was}</s>
+              </dd>
+            </div>
+            <div>
+              <dt>{words.source}</dt>
+              <dd>{words.now}</dd>
+            </div>
+          </dl>
+        )}
+        {words.merge && (
+          <dl className="office-change__two">
+            <div>
+              <dt>League</dt>
+              <dd>{words.gameTime}</dd>
+            </div>
+            {!several && row.candidates[0] && (
+              <div>
+                <dt>Ours</dt>
+                <dd>{stamp(row.candidates[0].startsAt, zone)}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {several && (
+          <RadioGroup
+            label="Which of ours is it?"
+            value={target}
+            onValueChange={setTarget}
+            options={row.candidates.map((one) => ({
+              value: one.id,
+              label: `${one.opponent} · ${stamp(one.startsAt, zone)}`,
+            }))}
+          />
+        )}
+      </div>
+    </OfficePane>
+  );
+}

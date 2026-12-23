@@ -1,0 +1,172 @@
+@layer screens {
+  .office-syncs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .office-syncs__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 24px;
+    & > :first-child {
+      flex: none;
+      inline-size: 210px;
+    }
+  }
+  .office-syncs__rows {
+    margin: 0;
+    padding: 0;
+    border-block-start: 1px solid var(--rule);
+    list-style: none;
+    & > li {
+      position: relative;
+      display: grid;
+      grid-template:
+        "sign what trace at out do" auto
+        / 34px minmax(0, 1fr) minmax(0, 260px) 9.5rem 6rem 7rem;
+      align-items: center;
+      gap: 4px 16px;
+      min-block-size: 54px;
+      padding-block: 6px;
+      border-block-end: 1px solid var(--rule);
+      @media (hover: hover) {
+        &:hover {
+          background: var(--surface);
+        }
+      }
+      &[data-chosen] {
+        background: var(--raised);
+        box-shadow: inset 3px 0 var(--accent);
+      }
+    }
+  }
+  .office-syncs__sign {
+    grid-area: sign;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    & > svg {
+      inline-size: 20px;
+      block-size: 20px;
+    }
+  }
+  .office-syncs__what {
+    grid-area: what;
+    display: grid;
+    grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+    gap: 0 16px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    & > button {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: 650;
+      text-align: start;
+      cursor: pointer;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+      }
+    }
+    & > span {
+      color: var(--muted);
+    }
+    & > small {
+      grid-column: 1 / -1;
+    }
+  }
+  .office-syncs__trace {
+    grid-area: trace;
+  }
+  .office-syncs__at {
+    grid-area: at;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  .office-syncs__out {
+    grid-area: out;
+    color: var(--muted);
+    & > b {
+      font-weight: 650;
+    }
+  }
+  .office-syncs__do {
+    grid-area: do;
+    position: relative;
+    display: flex;
+    justify-content: flex-end;
+    & > button {
+      white-space: nowrap;
+    }
+  }
+  @container office-sync (inline-size <= 62em) {
+    .office-syncs__rows > li {
+      grid-template-columns: 34px minmax(0, 1fr) minmax(0, 180px) 8.5rem 5.5rem 6.5rem;
+      column-gap: 12px;
+    }
+    .office-syncs__what {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container office-sync (inline-size <= 48em) {
+    .office-syncs__rows > li {
+      grid-template:
+        "sign what at out" auto
+        "sign trace trace do" auto
+        / 34px minmax(0, 1fr) auto auto;
+    }
+    .office-syncs__trace {
+      max-inline-size: 260px;
+    }
+  }
+  @container office-sync (inline-size <= 40em) {
+    .office-syncs__line {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      & > :first-child {
+        inline-size: 100%;
+      }
+    }
+    .office-syncs__rows > li {
+      grid-template:
+        "sign what at" auto
+        "sign trace out" auto
+        "sign do do" auto
+        / 34px minmax(0, 1fr) auto;
+      gap: 6px 10px;
+      min-block-size: 64px;
+      padding-block: 10px;
+    }
+    .office-syncs__do {
+      justify-content: flex-start;
+      &:empty {
+        display: none;
+      }
+    }
+    .office-syncs__out {
+      text-align: end;
+    }
+  }
+  @container office-sync (inline-size <= 17em) {
+    .office-syncs__rows > li {
+      grid-template:
+        "sign what" auto
+        "sign at" auto
+        "sign trace" auto
+        "sign out" auto
+        "sign do" auto
+        / 34px minmax(0, 1fr);
+    }
+    .office-syncs__at,
+    .office-syncs__out {
+      text-align: start;
+    }
+  }
+}

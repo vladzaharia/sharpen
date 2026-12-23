@@ -15,12 +15,12 @@ import { Fault, WasNow } from "../../../packages/ui/src";
 import { counted, MODULE_NAMES, SESSION_POSTS } from "../../../src/copy";
 import { Crest, clubCrest } from "../../brand";
 import { stamp } from "../../team/format";
-import { changeOf, type Held, type LeagueData } from "../../team/league";
 import { useScheduleWrite } from "../../team/schedule";
 import { Button, toast, when } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { answeredHere, type Job, jobId, jobTone } from "./jobs";
 import { dayName } from "./lanes";
+import { changeOf, type Held, type LeagueData } from "./league-changes";
 import type { WeekGame, WeekTeam } from "./week";
 
 export type OfficeJob = Job<Held, WeekGame>;
@@ -192,14 +192,16 @@ export function Fixes({
       case "change": {
         const words = changeOf(job.change, zone);
         return {
-          name: words.name,
-          since: (
+          name: words.title,
+          since: words.now ? (
             <>
-              {words.title} <WasNow was={words.current} now={words.proposed} />
+              <WasNow was={words.was} now={words.now} />
               {answeredHere(job.change) &&
                 job.change.startsAt !== null &&
                 ` ${dayName(job.change.startsAt, zone)}`}
             </>
+          ) : (
+            words.rest
           ),
           sign: crest(
             teams.find((item) => item.name === job.change.team),

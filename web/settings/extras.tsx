@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { UNKNOWN_CHANNEL } from "../../src/copy";
 import type { SetupView } from "../../src/core/onboarding";
+import { fetchLeague } from "../apps/office/league-changes";
 import { serversQuery } from "../client";
-import { fetchLeague } from "../team/league";
 import {
   Button,
   ConfirmDialog,

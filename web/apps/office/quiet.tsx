@@ -202,7 +202,6 @@ export function Quiet({
               <SyncList
                 rows={syncs.sources.toSorted(priority).slice(0, 5)}
                 zone={data.timeZone}
-                compact
               />
             ) : (
               <p className="office-week__quiet-none" role="status">

@@ -1,0 +1,92 @@
+@layer screens {
+  .office-trace-line {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    block-size: 14px;
+  }
+  .office-trace-line > i,
+  .office-trace-key i {
+    display: block;
+    flex: 1 1 0;
+    max-inline-size: 8px;
+    block-size: 8px;
+    background: color-mix(in srgb, var(--muted) 62%, var(--ground));
+    transform: skewX(var(--slant));
+  }
+  .office-trace-line > i[data-outcome="Skipped"] {
+    block-size: 11px;
+    background: var(--warning);
+  }
+  .office-trace-line > i[data-outcome="Retrying"] {
+    block-size: 14px;
+    background: var(--warning);
+  }
+  .office-trace-line > i[data-outcome="Failed"] {
+    block-size: 14px;
+    background: var(--danger);
+  }
+  .office-trace-line[data-big] {
+    justify-content: flex-end;
+    gap: 3px;
+    block-size: 34px;
+    margin-block-end: 14px;
+    & > i {
+      flex: 0 0 calc((100% - 57px) / 20);
+      max-inline-size: none;
+      block-size: 16px;
+    }
+    & > i[data-outcome="Skipped"] {
+      block-size: 25px;
+    }
+    & > i:is([data-outcome="Failed"], [data-outcome="Retrying"]) {
+      block-size: 34px;
+    }
+  }
+  .office-trace-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: var(--t-small);
+    & > li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    & i {
+      flex: none;
+      inline-size: 6px;
+    }
+    & i[data-outcome] {
+      block-size: 12px;
+    }
+    & i[data-outcome="Retrying"] {
+      background: var(--warning);
+    }
+    & i[data-outcome="Failed"] {
+      background: var(--danger);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .office-trace-line[data-running] > i {
+      animation: office-trace-run 700ms ease-in-out infinite alternate;
+    }
+  }
+  @media (forced-colors: active) {
+    .office-trace-line > i,
+    .office-trace-key i {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+}
+@keyframes office-trace-run {
+  to {
+    opacity: 0.35;
+    transform: skewX(var(--slant)) scaleY(1.5);
+  }
+}

@@ -1,0 +1,155 @@
+@layer screens {
+  /* Changes that wait for an answer. */
+  .office-changes {
+    outline: none;
+    & > ul {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      margin: 0;
+      padding: 0;
+      border-block-start: 1px solid var(--rule);
+      list-style: none;
+    }
+    & > ul > li {
+      display: grid;
+      grid-template-columns: 40px 30px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px 14px;
+      min-block-size: 76px;
+      padding-block: 10px;
+      border-block-end: 1px solid var(--rule);
+      &[data-open] {
+        background: var(--surface);
+        box-shadow: inset 3px 0 var(--accent);
+      }
+    }
+    & time {
+      display: grid;
+      justify-items: center;
+      line-height: 1.05;
+      & > b {
+        font-size: 1.1875rem;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+      }
+      & > small {
+        color: var(--muted);
+      }
+    }
+    & .office-pane__refusal {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+  }
+  .office-changes__more {
+    margin-block: 12px 0;
+    color: var(--muted);
+  }
+  .office-changes__what {
+    display: grid;
+    gap: 3px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    & > button {
+      justify-self: start;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: 650;
+      text-align: start;
+      cursor: pointer;
+      @media (hover: hover) {
+        &:hover {
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+      }
+    }
+    & > small {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 10px;
+      color: var(--muted);
+    }
+    & ins {
+      color: var(--warning);
+      font-size: 1rem;
+      font-weight: 750;
+      text-decoration: none;
+    }
+  }
+  .office-changes__do {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  @container office-sync (inline-size <= 40em) {
+    .office-changes__do {
+      grid-column: 1 / -1;
+      & > button {
+        flex: 1 1 8rem;
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    .office-changes__what > button {
+      min-block-size: 44px;
+    }
+  }
+  .office-change {
+    display: grid;
+    gap: 18px;
+    overflow-wrap: anywhere;
+  }
+  .office-change__team {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    & > :first-child:not(span:last-child) {
+      flex: none;
+    }
+    & > span:last-child {
+      display: grid;
+      min-inline-size: 0;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+  }
+  .office-change__two {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    & > div {
+      display: grid;
+      grid-template-columns: 7rem minmax(0, 1fr);
+      align-items: baseline;
+      gap: 12px;
+    }
+    & dt {
+      color: var(--muted);
+    }
+    & dd {
+      margin: 0;
+      font-family: var(--heading);
+      font-size: 1.375rem;
+      font-weight: 750;
+      line-height: 1.1;
+    }
+    & s {
+      color: var(--muted);
+    }
+    & > div:last-child > dd:not(:has(s)) {
+      color: var(--warning);
+      font-size: 2.25rem;
+      font-weight: 850;
+      font-stretch: 76%;
+    }
+  }
+}

@@ -1,0 +1,311 @@
+@layer screens {
+  .office-sync {
+    container: office-sync / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 18px;
+    & .empty {
+      color: var(--ink);
+      font-size: var(--text-md);
+    }
+    & small {
+      font-size: var(--t-small);
+    }
+    & [data-tone="danger"] {
+      color: var(--danger);
+    }
+    & [data-tone="warning"] {
+      color: var(--warning);
+    }
+  }
+  .office-sync__do {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    & > button {
+      white-space: nowrap;
+    }
+  }
+  .office-sync__places {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 24px;
+    min-inline-size: 0;
+  }
+  .office-sync__count {
+    color: var(--warning);
+    font-variant-numeric: tabular-nums;
+  }
+  .office-sync__season {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-block-size: 64px;
+    border-block: 1px solid var(--rule);
+    & > svg {
+      flex: none;
+      inline-size: 22px;
+      block-size: 22px;
+      color: var(--muted);
+    }
+    & > b {
+      flex: 1 1 8rem;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /* Teams and what each one's league sent. */
+  .office-feeds {
+    inline-size: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    text-align: start;
+    & th {
+      font-weight: inherit;
+      text-align: start;
+    }
+    & thead :is(th, td) {
+      block-size: 34px;
+      padding: 0 12px;
+      color: var(--muted);
+      font-size: var(--t-small);
+      font-weight: 600;
+    }
+    & thead > tr > :first-child {
+      inline-size: 25%;
+      padding-inline-start: 0;
+    }
+    & thead > tr > :last-child {
+      inline-size: 11.5rem;
+    }
+    & tbody > tr {
+      block-size: 88px;
+      border-block: 1px solid var(--rule);
+    }
+    & tbody > tr > * {
+      padding: 0;
+      vertical-align: middle;
+    }
+  }
+  .office-feeds__team {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-inline-end: 12px;
+    & > :first-child {
+      flex: none;
+    }
+    & > span:last-child {
+      display: grid;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    & small {
+      color: var(--muted);
+    }
+  }
+  .office-feeds__open,
+  .office-feeds .office-feeds__worst {
+    display: none;
+  }
+  .office-feed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 87px;
+    padding: 10px 12px;
+    border: 0;
+    border-inline-start: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    & b {
+      font-weight: 650;
+    }
+    & small {
+      color: var(--muted);
+    }
+  }
+  button.office-feed {
+    cursor: pointer;
+    & .office-feed__at > b {
+      text-decoration: underline;
+      text-decoration-color: var(--rule);
+      text-underline-offset: 3px;
+    }
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+    @media (hover: hover) {
+      &:hover {
+        background: var(--surface);
+      }
+    }
+    &[aria-current] {
+      background: var(--raised);
+      box-shadow: inset 0 -3px var(--accent);
+    }
+  }
+  .office-feed__reason {
+    font-size: var(--t-small);
+    overflow-wrap: anywhere;
+  }
+  .office-feeds__do > span {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding-inline-start: 12px;
+    & > button {
+      white-space: nowrap;
+    }
+  }
+  .office-feeds__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    & > li {
+      display: grid;
+      grid-template-columns: 7rem minmax(0, 1fr);
+      align-items: center;
+      border-block-end: 1px solid var(--rule);
+    }
+    & .office-feed {
+      border-inline-start: 0;
+      padding-inline-end: 0;
+    }
+  }
+  @container office-sync (inline-size <= 56.25em) {
+    .office-sync__places > .office-trace-key {
+      display: none;
+    }
+  }
+  @container office-sync (inline-size <= 53.75em) {
+    .office-feeds {
+      & thead > tr > :first-child {
+        inline-size: 24%;
+      }
+      & thead > tr > :last-child {
+        inline-size: 10.75rem;
+      }
+      & [data-kind="game-sheet"] {
+        display: none;
+      }
+      & thead > tr > [data-kind] {
+        padding-inline: 8px;
+      }
+    }
+    .office-feeds__team {
+      gap: 9px;
+    }
+    .office-feed {
+      padding-inline: 8px;
+      & .office-feed__at small {
+        display: block;
+      }
+    }
+  }
+  @container office-sync (inline-size <= 40em) {
+    .office-sync__places {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .office-feeds {
+      display: block;
+      & thead {
+        display: none;
+      }
+      & tbody {
+        display: block;
+      }
+      & tbody > tr {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        block-size: auto;
+        min-block-size: 72px;
+        padding-block: 8px;
+      }
+      & tbody > tr > th {
+        flex: 1 1 0;
+        min-inline-size: 0;
+      }
+      & td[data-kind],
+      & .office-feeds__summary,
+      & .office-feeds__open + b {
+        display: none;
+      }
+      & .office-feeds__worst {
+        display: block;
+        & > b {
+          font-weight: 650;
+        }
+        & > span {
+          display: block;
+        }
+      }
+    }
+    .office-feeds__team {
+      padding: 0;
+    }
+    /* The name opens the team; its press area is the whole line. */
+    .office-feeds__open {
+      display: block;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: 650;
+      text-align: start;
+      cursor: pointer;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+      }
+    }
+    .office-feeds__do {
+      position: relative;
+    }
+    .office-feeds__do > span {
+      padding: 0;
+    }
+  }
+  @container office-sync (inline-size <= 17em) {
+    .office-feeds tbody > tr {
+      flex-wrap: wrap;
+      & > th {
+        flex-basis: 100%;
+      }
+    }
+    .office-feeds__do > span {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+    }
+  }
+
+  @media (min-width: 68.75em) {
+    .office-sync:is([data-wing="over"] *),
+    .office-sync__do:is([data-wing="over"] *) {
+      margin-inline-end: calc(var(--wing) + var(--lean));
+    }
+    .office-sync__do:is([data-wing="none"] *) {
+      margin-inline-end: 112px;
+    }
+  }
+  @media (max-width: 40em) {
+    .office-sync__name {
+      display: none;
+    }
+  }
+}
