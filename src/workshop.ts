@@ -6665,7 +6665,13 @@ export class Workshop extends DurableObject<Env> {
           this.dmReserve(interaction, actor, guildId) ??
           withWebOrigin(origin, guildId, () =>
             owner.route(
-              { storage: this.ctx.storage },
+              {
+                storage: this.ctx.storage,
+                respond: (message) =>
+                  privateMessage(message, interaction, (shown) =>
+                    this.respond(interaction, shown),
+                  ),
+              },
               interaction,
               actor,
               computeAccess(actor, this.settings(), this.sharpeningOn()),
@@ -6826,6 +6832,8 @@ export class Workshop extends DurableObject<Env> {
           storage: this.ctx.storage,
           syncStatus: this.syncStatus,
           env: this.env,
+          respond: (message) =>
+            privateMessage(message, i, (shown) => this.respond(i, shown)),
         },
         i,
         actor,

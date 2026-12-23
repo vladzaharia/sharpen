@@ -1,0 +1,208 @@
+import { runInDurableObject } from "cloudflare:test";
+import { Temporal } from "@js-temporal/polyfill";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { readDay } from "../src/discord/views/calendar";
+import { teamModule } from "../src/team/module";
+import { guildId, interaction, userId, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const DAY = 86400;
+const role = "100000000000000031";
+const second = "100000000000000032";
+const member = {
+  user: { id: userId, username: "Skater" },
+  roles: [role, second],
+  permissions: "0",
+};
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const inServer = <T>(run: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), async (_, state) => run(state.storage.sql));
+
+const seed = () =>
+  runInDurableObject(workshop(), async (_, state) => {
+    const sql = state.storage.sql;
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Ice Owls')");
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Barn Owls')");
+    for (const team of ["t1", "t2"])
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+        team,
+        team === "t1" ? role : second,
+      );
+    sql.exec("INSERT INTO people (id, name) VALUES ('me', 'Skater')");
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'me', ?)",
+      userId,
+      JSON.stringify([role, second]),
+    );
+    state.storage.kv.put("guild-id", guildId);
+  });
+
+let made = 0;
+const game = (inDays: number, team = "t1") =>
+  inServer((sql) => {
+    const id = `g${++made}`;
+    const startsAt = nowSeconds() + inDays * DAY;
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Northshore', 'manual', 'scheduled', 0, 0)`,
+      id,
+      team,
+      startsAt,
+      startsAt + 3600,
+    );
+    return id;
+  });
+
+const press = async (action: string, subject = "-", values?: string[]) => {
+  const reply = await workshop().handle(
+    interaction({
+      member,
+      type: 3,
+      message: { id: "100000000000000050", flags: 64 },
+      data: { custom_id: `tm:me:${subject}:${action}`, values },
+    }),
+  );
+  // A view with a picture is queued and drawn afterwards.
+  const queued = await inServer((sql) =>
+    sql.exec("SELECT * FROM replies").toArray(),
+  );
+  return JSON.stringify([reply, queued]);
+};
+const statuses = () =>
+  inServer((sql) =>
+    sql
+      .exec<{ game_id: string; status: string; source: string }>(
+        "SELECT game_id, status, source FROM availability ORDER BY game_id",
+      )
+      .toArray(),
+  );
+
+beforeEach(async () => {
+  made = 0;
+  await seed();
+});
+
+describe("private views", () => {
+  it("opens each view from its address alone with no nights", async () => {
+    expect(await press("next")).toContain("No games yet");
+    expect(await press("calendar")).toContain("No games yet");
+    expect(await press("everything")).toContain("Everything of yours");
+  });
+
+  it("asks about one night, then deals three together", async () => {
+    await game(2);
+    expect(await press("next")).toContain("In or out?");
+    await game(3, "t2");
+    await game(4);
+    const next = await press("next");
+    expect(next).toContain("3 nights to answer");
+    expect(next).toContain("In for all 3");
+    await press("all-in");
+    expect((await statuses()).map((one) => one.status)).toEqual([
+      "in",
+      "in",
+      "in",
+    ]);
+  });
+
+  it("saves the answer pressed on Next", async () => {
+    const id = await game(2);
+    await press("next-maybe", id);
+    expect(await statuses()).toMatchObject([{ game_id: id, status: "maybe" }]);
+  });
+
+  it("lists 30 nights of two clubs and opens one", async () => {
+    for (let day = 1; day <= 30; day++) await game(day, day % 2 ? "t1" : "t2");
+    const calendar = await press("calendar");
+    expect(calendar).toContain("Next 25 nights, 25 to answer");
+    expect(calendar).toContain("Time away");
+    expect(await press("night", "-", ["g2"])).toContain("In or out?");
+  });
+});
+
+describe("the commands and Everything", () => {
+  it("answers each command with its view", async () => {
+    for (const [name, says] of [
+      ["next", "No games yet"],
+      ["calendar", "No games yet"],
+      ["everything", "Everything of yours"],
+    ]) {
+      const reply = await workshop().handle(
+        interaction({ member, type: 2, data: { name } }),
+      );
+      expect(JSON.stringify(reply)).toContain(says);
+    }
+  });
+
+  it("opens a listed view and keeps it as a button", async () => {
+    await press("open-view", "-", ["reminders"]);
+    expect(await press("everything")).toContain(
+      '"label":"Reminders","custom_id":"tm:me:-:reminders"',
+    );
+  });
+});
+
+describe("time away", () => {
+  const away = (from: string, to: string) =>
+    workshop().handle(
+      interaction({
+        member,
+        type: 5,
+        message: { id: "100000000000000050", flags: 64 },
+        data: {
+          custom_id: "tm:me:-:away-days",
+          components: [
+            {
+              type: 18,
+              component: { type: 4, custom_id: "from", value: from },
+            },
+            { type: 18, component: { type: 4, custom_id: "to", value: to } },
+          ],
+        },
+      }),
+    );
+  const date = (inDays: number) =>
+    Temporal.Now.plainDateISO("America/Los_Angeles")
+      .add({ days: inDays })
+      .toString();
+
+  it("marks the nights in the days out, past 25, over an earlier yes", async () => {
+    for (let day = 1; day <= 30; day++) await game(day);
+    await press("next-in", "g2");
+    await away(date(0), date(40));
+    const after = await statuses();
+    expect(after).toHaveLength(30);
+    expect(after.every((one) => one.status === "out")).toBe(true);
+    expect(after.every((one) => one.source === "away")).toBe(true);
+  });
+
+  it("saves nothing for a day it cannot read", async () => {
+    await game(2);
+    expect(JSON.stringify(await away("after xmas", "Jan 3"))).toContain(
+      "after xmas",
+    );
+    expect(await statuses()).toEqual([]);
+  });
+});
+
+describe("a day typed for time away", () => {
+  const today = Temporal.PlainDate.from("2026-12-22");
+
+  it("reads a day as the next one to come", () => {
+    expect(readDay("Dec 27", today)?.toString()).toBe("2026-12-27");
+    expect(readDay("january 3", today)?.toString()).toBe("2027-01-03");
+    expect(readDay("2027-02-01", today)?.toString()).toBe("2027-02-01");
+  });
+
+  it("refuses a day nobody can read", () => {
+    expect(readDay("after xmas", today)).toBeUndefined();
+    expect(readDay("Feb 30", today)).toBeUndefined();
+  });
+});

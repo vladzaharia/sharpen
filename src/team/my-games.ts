@@ -157,8 +157,8 @@ const STATE: Record<Answer, [string, string]> = {
   out: ["answer_out", "Out"],
 };
 
-type Where = { dm: boolean; guildId: string };
-const meId = (where: Where, subject: string, action: string) =>
+export type Where = { dm: boolean; guildId: string };
+export const meId = (where: Where, subject: string, action: string) =>
   where.dm
     ? `tm:dm:${where.guildId}:${subject === "-" ? "-" : `mg:${subject}`}:${action}`
     : `tm:me:${subject}:${action}`;

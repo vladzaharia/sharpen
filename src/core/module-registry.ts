@@ -302,6 +302,9 @@ const INTERACTIONS: Record<string, Owner> = {
   ]),
   ...owned("team", [
     "/team",
+    "/next",
+    "/calendar",
+    "/everything",
     "/rules",
     "tm:game",
     "tm:alert",

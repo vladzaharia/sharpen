@@ -59,6 +59,8 @@ export interface Core {
   env?: Env;
   /** `RinkFeed`, for the Stick and Puck tick. */
   rinks?: RinkPort;
+  /** Answers only the person who pressed, drawing the picture first; absent where nothing can be queued. */
+  respond?: (message: Message) => object;
 }
 
 export interface PostKind {

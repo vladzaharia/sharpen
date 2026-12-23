@@ -2,9 +2,17 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
+import { text, view } from "../discord/parts";
+import { CALENDAR_HANDLERS, calendarView } from "../discord/views/calendar";
+import {
+  everythingHandlers,
+  everythingView,
+} from "../discord/views/everything";
+import { NEXT_HANDLERS, nextView } from "../discord/views/next";
+import { answerTo, four } from "../discord/views/private";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import type { Interaction, MessageRows } from "../protocol";
+import type { Interaction, Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
@@ -93,7 +101,9 @@ export {
 /** Server scope handlers, one per package. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   game: (context) => {
-    const { action = "", arg } = context.target;
+    const { action = "", arg, subject } = context.target;
+    if (action === "more")
+      return answerTo(context, nextView(context, { about: subject }));
     const handler =
       (arg ? ANSWER_FOR[action] : undefined) ??
       GAME_HANDLERS[action] ??
@@ -141,28 +151,42 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   },
   rules: rulesComponent,
   me: (context) => {
-    const { action = "", subject, arg } = context.target;
+    const { action = "", subject } = context.target;
     if (/^(train|group)(-|$)/.test(action)) {
       if (action !== "train") return training(context, subject);
-      const teams = memberTeams(context.core, context.actor);
-      const picked = subject === "-" ? context.i.data?.values?.[0] : subject;
-      const team = picked ? teams.find((t) => t.id === picked) : teams[0];
-      return training(
-        context,
-        team?.id ?? "-",
-        team ? teamPicker(teams, team, arg, "train") : [],
-      );
+      return openTraining(context);
     }
     const handler = ME_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
 };
+function openTraining(context: TeamContext) {
+  const { subject, arg } = context.target;
+  const teams = memberTeams(context.core, context.actor);
+  const picked = subject === "-" ? context.i.data?.values?.[0] : subject;
+  const team = picked ? teams.find((t) => t.id === picked) : teams[0];
+  return training(
+    context,
+    team?.id ?? "-",
+    team ? teamPicker(teams, team, arg, "train") : [],
+  );
+}
+
+const ownViews = (context: TeamContext) =>
+  context.dm ? DM_HANDLERS : ME_HANDLERS;
+/** The private place: the same handlers in a server and in a direct message. */
+const VIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...NEXT_HANDLERS,
+  ...CALENDAR_HANDLERS,
+  ...everythingHandlers(ownViews),
+};
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ME_GAME_HANDLERS,
   ...PREFS_HANDLERS,
   ...APPEAL_HANDLERS,
+  ...VIEW_HANDLERS,
   ranks: meRanks,
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
@@ -184,6 +208,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...PREFS_HANDLERS,
+  ...VIEW_HANDLERS,
   "no-thanks": noThanks,
   "phone-clear": dmPhoneClear,
   "phone-change": dmPhoneChange,
@@ -199,6 +224,15 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   rules: dmRules,
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,
+  // Training is built on the server's own controls.
+  train: (context) =>
+    answerTo(
+      context,
+      view({
+        body: [text("### Training opens in your team's server")],
+        ways: four(context, "next"),
+      }),
+    ),
 };
 
 type MemberTeam = {
@@ -365,6 +399,13 @@ function pickTeam({ core, i, actor, access, target }: TeamContext) {
   return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
 }
 
+const SLASH_VIEWS: Partial<Record<string, (context: TeamContext) => Message>> =
+  {
+    next: nextView,
+    calendar: calendarView,
+    everything: (context) => everythingView(context, ownViews),
+  };
+
 /** Every `tm:` interaction and `/team`, in a server or (with `dm`) in a direct message. */
 export function routeTeam(
   core: Core,
@@ -391,7 +432,19 @@ export function routeTeam(
     return rulesCommand(core, i);
   }
   if (!on) return refuseOff(TEAMS_OFF);
-  if (i.type === 2) return teamCommand(core, actor, access.manager);
+  if (i.type === 2) {
+    const shown = SLASH_VIEWS[i.data?.name ?? ""];
+    if (!shown) return teamCommand(core, actor, access.manager);
+    const context = {
+      core,
+      i,
+      actor,
+      access,
+      dm,
+      target: { scope: "me" as const, subject: "-" },
+    };
+    return answerTo(context, shown(context));
+  }
   const target = parseTeamId(i.data?.custom_id ?? "");
   // A DM id clicked in a server, or a server id in a DM, is not a control here.
   // The phone controls also sit on the profile card the member opens in a server,

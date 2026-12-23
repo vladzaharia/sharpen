@@ -61,6 +61,9 @@ export const commands = [
         .setMaxValue(60),
     ),
   base("team", "Your team and next game"),
+  base("next", "Your next game"),
+  base("calendar", "Your nights ahead"),
+  base("everything", "Everything of yours"),
   base("rules", "Look up a league or USA Hockey rule").addStringOption((o) =>
     o
       .setName("search")

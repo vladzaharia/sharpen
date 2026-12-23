@@ -1,0 +1,96 @@
+/** What the private views share: their custom ids, the four-button row, who is looking and how a day reads. */
+import { Temporal } from "@js-temporal/polyfill";
+import { escapeMarkdown } from "../../discord-layout";
+import type { Message } from "../../protocol";
+import { type CardGame, rankRoles, versus } from "../../team/card";
+import type { TeamContext } from "../../team/discord-controls";
+import { gameWho } from "../../team/games";
+import {
+  answersOf,
+  meId,
+  SKIP_GAMES,
+  upcomingGames,
+} from "../../team/my-games";
+import { personOf } from "../../team/positions";
+import { type Buttons, press, tabs } from "../parts";
+
+export const ZONE = "America/Los_Angeles";
+
+export const guildOf = (context: TeamContext) =>
+  context.dm ? (context.i.data?.custom_id?.split(":")[2] ?? "") : "";
+/** A control of the private place, in a server or in a direct message. */
+export const idOf = (context: TeamContext, action: string, subject = "-") =>
+  meId({ dm: context.dm, guildId: guildOf(context) }, subject, action);
+
+export type Tab = "next" | "calendar" | "everything";
+const ACTION: Record<string, string> = {
+  next: "next",
+  calendar: "calendar",
+  training: "train",
+  all: "everything",
+};
+/** Next, Calendar, Training, Everything; the shown one is lit. */
+export const four = (context: TeamContext, on: Tab): Buttons =>
+  tabs(on === "everything" ? "all" : on, (tab) =>
+    idOf(context, ACTION[tab] ?? tab),
+  );
+/** The row of a view one level down. */
+export const under = (context: TeamContext, back: Tab): Buttons => {
+  const next = press("next", idOf(context, "next"));
+  // A button reading "Next" carries no emoji: it would read as paging.
+  if ("emoji" in next) delete next.emoji;
+  return [press("back", idOf(context, back)), next];
+};
+
+export const answerTo = (context: TeamContext, message: Message) => {
+  if (!context.core.respond) throw new Error("No way to answer privately");
+  return context.core.respond(message);
+};
+
+/** The presser's upcoming games and answers; no person or no team means none. */
+export function seat(context: TeamContext, most: number = SKIP_GAMES) {
+  const { core, access, actor } = context;
+  const sql = core.storage.sql;
+  const personId = personOf(sql, actor.id);
+  if (!personId) return undefined;
+  const { rank } = gameWho(sql, rankRoles(core), access, actor);
+  const onTeam = sql
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+    .toArray()
+    .some((team) => rank(team.id));
+  if (!onTeam) return undefined;
+  const now = Math.floor(Date.now() / 1000);
+  const games = upcomingGames(sql, rank, now, most);
+  return {
+    personId,
+    now,
+    games,
+    answers: answersOf(sql, personId, games),
+    who: {
+      personId,
+      rank,
+      onTeam: () => false,
+    },
+  };
+}
+export type Seat = NonNullable<ReturnType<typeof seat>>;
+
+export const local = (at: number, zone = ZONE) =>
+  Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(zone);
+const say = (game: CardGame, options: Intl.DateTimeFormatOptions) =>
+  local(game.starts_at, game.time_zone).toLocaleString("en-US", options);
+/** "Thu 17" */
+export const day = (game: CardGame) =>
+  `${say(game, { weekday: "short" })} ${local(game.starts_at, game.time_zone).day}`;
+export const weekday = (game: CardGame) => say(game, { weekday: "short" });
+export const clock = (game: CardGame) =>
+  say(game, { hour: "numeric", minute: "2-digit" });
+/** "9:30 PM vs Northshore" */
+export const what = (game: CardGame) =>
+  `${clock(game)} ${escapeMarkdown(versus(game))}`;
+export const jersey = (game: CardGame) =>
+  game.jersey === "dark"
+    ? "Dark jersey"
+    : game.jersey === "light"
+      ? "Light jersey"
+      : "";
