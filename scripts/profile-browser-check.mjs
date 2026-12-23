@@ -5618,14 +5618,15 @@ try {
         .catch(() => {
           throw new Error(`${device} ${path} opened ${page.url()}`);
         });
-      if (path === "/games/g-next")
+      if (path === "/games/g-next") {
+        // A captain's game link opens its lineup: named Lineup, with the other team beside the line.
         await page
-          .getByRole("heading", {
-            name: "Ice Owls vs Fog Hawks",
-            level: 2,
-            exact: true,
-          })
+          .getByRole("heading", { name: "Lineup", level: 1, exact: true })
           .waitFor();
+        await page
+          .getByRole("link", { name: "Change game, Fog Hawks", exact: true })
+          .waitFor();
+      }
       else await onNext();
     }
     const officeGame = new URL(
@@ -5640,7 +5641,7 @@ try {
         url.searchParams.get("tab") === "lineup",
     );
     await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
+      .getByRole("heading", { name: "Lineup", level: 1, exact: true })
       .waitFor();
     await page.goBack();
     await onNext();
