@@ -993,13 +993,18 @@ export const PHONE_SET_TITLE = {
   manager: "A manager saved your phone number",
 } as const;
 export const PHONE_CLEAR = "Clear";
+export const PHONE_DELETE = "Delete my number";
+export const PHONE_CHANGE_IT = "Change it";
+export const PHONE_ENDS_IN = (digits: string) => `Ends in ${digits}.`;
+export const PHONE_SAVED_YOURS = (who: string) =>
+  `${who} saved your phone number`;
 export const PHONE_CHANGE = "Add my number";
 export const PHONE_MODAL_TITLE = "Phone number";
 export const PHONE_SAVED = "Number saved";
 export const PHONE_RETRY = "Try again";
 export const PHONE_AT = (server: string) => `In ${server}.`;
-export const PHONE_CLEARED = "Number cleared";
-export const PHONE_CLEARED_LINE = "Nobody can add one for you.";
+export const PHONE_CLEARED = "Your phone number is deleted";
+export const PHONE_CLEARED_LINE = "Nobody but you can add one again.";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
@@ -1142,7 +1147,6 @@ export const REQUEST_HOLLOW_INVALID =
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
-export const PHONE_NONE = "No number saved";
 export const PHONE_SAVED_BY = {
   captain: "A Captain saved it",
   alternate: "An Alternate saved it",

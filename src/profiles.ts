@@ -589,6 +589,25 @@ export class Profiles {
     if (!row.profile_id) throw new InputError("QR code is unassigned.");
     return row.profile_id;
   }
+  /** The numbers the others of these teams wear, with who wears each. */
+  numbersTaken(
+    personId: string,
+    teamIds: readonly string[],
+    members: (teamId: string) => readonly string[],
+  ) {
+    const taken = new Map<string, string>();
+    for (const teamId of teamIds)
+      for (const row of this.sql
+        .exec<{ number: string; name: string }>(
+          "SELECT number, name FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL AND number != ''",
+          teamId,
+          JSON.stringify(members(teamId)),
+          personId,
+        )
+        .toArray())
+        taken.set(row.number, row.name);
+    return taken;
+  }
   register(
     id: string,
     input: Record<string, unknown>,

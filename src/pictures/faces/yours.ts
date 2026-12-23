@@ -88,6 +88,11 @@ export function named(game: Named, x: number, y: number, s: number) {
   return `<g transform="translate(${x} ${y}) scale(${(s / 200).toFixed(4)})"><clipPath id="shirt"><path d="${SHIRT}"/></clipPath><clipPath id="sleeve"><path d="${SLEEVE}"/></clipPath><g>${sleeve}</g><g transform="translate(200 0) scale(-1 1)">${sleeve}</g><path d="${SHIRT}" fill="${c.body}"/><g clip-path="url(#shirt)"><g transform="translate(0 -11)"><path d="M40 0H160V43Q130 52 100 52 70 52 40 43Z" fill="${c.yoke}"/><path d="M40 43Q70 52 100 52T160 43V47.5Q130 56.5 100 56.5T40 47.5Z" fill="${c.line}"/></g><path d="M40 146Q100 160 160 146V151Q100 165 40 151Z" fill="${c.line}"/><path d="M40 154.5Q100 168.5 160 154.5V167Q100 181 40 167Z" fill="${c.stripe}"/><path d="M40 170.5Q100 184.5 160 170.5V175.5Q100 189.5 40 175.5Z" fill="${c.line}"/><path d="M146 40Q137 96 146 150L140 200H170V40Z" fill="#05090d" opacity=".2"/></g>${back}<path d="${SHIRT}" ${seam}/></g>`;
 }
 
+/** His sweater alone, the thumbnail of his profile. */
+export function sweaterBack(game: Named, alt: string) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${named(game, 0, 0, 200)}</svg>`;
+}
+
 /** His own ticket: his sweater, the hour, his place, the rink, the club's sign on the club's colour. */
 export function yours(game: Yours, alt: string) {
   const u = paint(game.us);

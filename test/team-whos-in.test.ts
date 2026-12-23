@@ -462,7 +462,7 @@ describe("who is in", () => {
     expect(text(seen.buttons)).not.toContain("My stats");
   });
 
-  it("the /profile card the member opens carries My stats and never Player stats", async () => {
+  it("the /profile card leaves My season to Everything and never carries Player stats", async () => {
     await seed();
     const shown = text(
       await workshop().handle(
@@ -474,8 +474,8 @@ describe("who is in", () => {
         }),
       ),
     );
-    expect(shown).toContain("tm:me:-:stats");
-    expect(shown).toContain("My stats");
+    expect(shown).not.toContain("tm:me:-:stats");
+    expect(shown).toContain("Something else");
     expect(shown).not.toContain("Player stats");
   });
 

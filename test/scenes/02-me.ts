@@ -53,6 +53,40 @@ const sheet =
     }
   };
 
+/** Bo as somebody who registered, with his team and hollow. */
+const registered = async (bench: Bench) => {
+  await bench.inServer((_, sql) => {
+    sql.exec("UPDATE people SET team_id = ?", TEAM);
+    sql.exec(
+      "UPDATE profiles SET registered_at = 1, preferred_hollow = 'radius-1_2' WHERE person_id = 'Bo'",
+    );
+    for (const [position, rank] of [
+      ["W", 1],
+      ["C", 2],
+    ])
+      sql.exec(
+        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('Bo', ?, ?, 'self', 'test', 0)",
+        position,
+        rank,
+      );
+    sql.exec(
+      "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', '990001', '900001', 'Bo', 1)",
+    );
+    sql.exec(
+      "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('khl', '990001', '1', '920001', '900001', '8', 1, 1)",
+    );
+    sql.exec(
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('Bo', 'khl', '990001', '900001', 'test', 1)",
+    );
+  });
+};
+const me = async (b: Bench, fields?: Record<string, string>) => {
+  await b.command("profile", [], "Bo");
+  if (!fields) return;
+  await b.press("profile:edit");
+  await b.submit(fields);
+};
+
 /** A choice from Everything. */
 const open = async (
   b: Bench,
@@ -158,4 +192,26 @@ export default [
   scene("06", "No stats yet", club(WEDNESDAY, game()), (b) =>
     open(b, "stats", "Robin"),
   ),
+  scene("02", "Who you are here", club(WEDNESDAY, registered), (b) => me(b)),
+  scene("02", "Change", club(WEDNESDAY, registered), (b) =>
+    me(b).then(() => b.press("profile:edit")),
+  ),
+  scene(
+    "02",
+    "The new number is on the sweater",
+    club(WEDNESDAY, registered),
+    (b) => me(b, { number: "88" }),
+  ),
+  scene("02", "A number that is taken", club(WEDNESDAY, registered), (b) =>
+    me(b, { number: "22" }),
+  ),
+  scene("02", "Phone number", club(WEDNESDAY, registered), (b) =>
+    me(b).then(() => b.press("Phone number")),
+  ),
+  scene("02", "Deleted", club(WEDNESDAY, registered), async (b) => {
+    await me(b);
+    await b.press("Phone number");
+    await b.submit({ phone: "415 555 0142" });
+    await b.press("Delete my number");
+  }),
 ] satisfies Scene[];

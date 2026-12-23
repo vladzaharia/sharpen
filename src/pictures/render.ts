@@ -11,7 +11,7 @@ import { moved } from "./faces/moved";
 import { season } from "./faces/season";
 import { pair, rack, swap } from "./faces/sharpening";
 import { week } from "./faces/week";
-import { yours } from "./faces/yours";
+import { sweaterBack, yours } from "./faces/yours";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
@@ -111,6 +111,11 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       return pair(spec.data, spec.alt);
     case "swap":
       return swap(spec.data, spec.alt);
+    case "sweater":
+      return sweaterBack(
+        { ...spec.data, us: club(spec.data.us, logos), kit: "dark" },
+        spec.alt,
+      );
     case "season":
       return season({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
   }

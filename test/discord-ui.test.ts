@@ -446,16 +446,17 @@ describe("player flows in Discord", () => {
     const operator = interaction({ data: { name: "profile" } });
     if (operator.member) operator.member.permissions = "32";
     await workshop().handle(operator, "https://preview.example");
-    const profile = await workshop().handle(
-      Object.assign(interaction({ data: { name: "profile" } }), {
+    const statistics = await workshop().handle(
+      Object.assign(card("profile:else"), {
         member: { user: { id: userId }, roles: [], permissions: "32" },
+        data: { custom_id: "profile:else", values: ["sharpen:stats:overview"] },
       }),
       "https://preview.example",
     );
-    expect(text(profile)).toContain(
+    expect(text(statistics)).toContain(
       `https://preview.example/dashboard?guild=${guildId}`,
     );
-    expect(text(profile)).not.toContain("sharpen.here");
+    expect(text(statistics)).not.toContain("sharpen.here");
   });
   it("makes ring replacement a danger button", async () => {
     const response = await workshop().handle(

@@ -155,6 +155,10 @@ export const ACTIONS = {
   websearch: ["Search on the web", "plain"],
   byhand: ["Another word", "main"],
   week: ["This week's post", "plain"],
+  card: ["Change", "main"],
+  register: ["Register", "main"],
+  tel: ["Phone number", "plain"],
+  leaguecard: ["League profile", "plain"],
   subs: ["Sub requests", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;

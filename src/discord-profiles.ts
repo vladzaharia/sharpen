@@ -5,42 +5,35 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
-import {
-  counted,
-  HOLLOW_CHANGE_DETAIL,
-  HOLLOW_CHANGE_RULE,
-  passesPerBlade,
-} from "./copy";
+import { HOLLOW_CHANGE_DETAIL, passesPerBlade } from "./copy";
 import { dayLabel } from "./core/game-clock";
 import type { ProfileSection } from "./core/module";
-import { type Buttons, only, press, sentence, ticket } from "./discord/parts";
 import {
-  escapeMarkdown,
-  escapeText,
-  playerProfileLink,
-  richMessage,
-  webUrl,
-} from "./discord-layout";
+  type Buttons,
+  fact,
+  only,
+  pick,
+  press,
+  row,
+  sentence,
+  text,
+  ticket,
+  view,
+} from "./discord/parts";
+import { escapeMarkdown, escapeText } from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
   hollowSize,
-  hollowWords,
-  jerseyEmoji,
   textEmoji,
 } from "./emojis";
-import {
-  HOLLOW_CATALOG,
-  hollowImage,
-  hollowLabel,
-  playerHollow,
-} from "./hollows";
+import { HOLLOW_CATALOG, hollowLabel, playerHollow } from "./hollows";
 import type { Membership } from "./player/registration";
 import type { Profile, Team } from "./profiles";
-import type { Message, MessageRows } from "./protocol";
-import { reservationArrival, WORK_GRACE_SECONDS } from "./session-state";
+import type { Message } from "./protocol";
+import { WORK_GRACE_SECONDS } from "./session-state";
 import { hollowMark } from "./sharpening/words";
-import { myGamesId } from "./team/my-games";
+import { meId, myGamesId } from "./team/my-games";
 
 // A team is shown by its logo, or the team emoji when it has none.
 const teamEmoji = (team: Team) =>
@@ -57,6 +50,7 @@ const input = (
   value: string,
   max: number,
   required = true,
+  description?: string,
 ) => {
   const field = new TextInputBuilder()
     .setCustomId(id)
@@ -64,13 +58,17 @@ const input = (
     .setMaxLength(max)
     .setRequired(required);
   if (value) field.setValue(value);
-  return new LabelBuilder().setLabel(label).setTextInputComponent(field);
+  const labelled = new LabelBuilder()
+    .setLabel(label)
+    .setTextInputComponent(field);
+  return description ? labelled.setDescription(description) : labelled;
 };
 export function registrationModal(
   profile: Profile,
   continuation = "",
   teams: Team[] = [],
   memberships: Membership[] = [],
+  free: readonly string[] = [],
 ) {
   const hollow = new StringSelectMenuBuilder()
     .setCustomId("preferred_hollow")
@@ -78,12 +76,13 @@ export function registrationModal(
     .setMinValues(0)
     .setMaxValues(1)
     .addOptions(
-      HOLLOW_CATALOG.map((h) => ({
+      ...HOLLOW_CATALOG.map((h) => ({
         label: h.label,
         value: h.id,
         emoji: hollowRingEmoji(h.id),
         default: playerHollow(profile) === h.id,
       })),
+      { label: "I don't know", value: "none" },
     );
   const choices = [...teams]
     .sort(
@@ -111,11 +110,28 @@ export function registrationModal(
     type: 9,
     data: new ModalBuilder()
       .setCustomId(`profile:register${continuation ? `:${continuation}` : ""}`)
-      .setTitle(profile.registered_at ? "Edit profile" : "Register")
+      .setTitle(profile.registered_at ? "My profile" : "Register")
       .addLabelComponents(
-        input("name", "Name", profile.person.name, 80),
+        input(
+          "name",
+          "Name on the back",
+          profile.person.name,
+          // A longer name saved on the web must still open.
+          Math.max(24, profile.person.name.length),
+        ),
         ...(!memberships.length || memberships.some((team) => !team.numeral)
-          ? [input("number", "Jersey number", profile.person.number, 2)]
+          ? [
+              input(
+                "number",
+                "Jersey number",
+                profile.person.number,
+                2,
+                true,
+                free.length
+                  ? `Free: ${free.slice(0, 6).join(", ")} and others`
+                  : undefined,
+              ),
+            ]
           : []),
         ...(memberships.length
           ? []
@@ -133,199 +149,175 @@ export function registrationModal(
             ]),
         new LabelBuilder()
           .setLabel("Hollow")
+          .setDescription("Your sharpener sees it")
           .setStringSelectMenuComponent(hollow),
       )
       .toJSON(),
   };
 }
+/** "Name on the back", without the first names. */
+const onTheBack = (name: string) => name.trim().split(/\s+/).at(-1) ?? "";
+/** Controls of the card that stand in Next, Everything or Training, or on a button of its own. */
+const ELSEWHERE =
+  /^tm:(?:me|dm:\d+):-:(?:ranks|my-games|stats|leaders|train|phone-change)$/;
+const ways = (profile: { guildId: string }, team: boolean): Buttons =>
+  team
+    ? [
+        press("back", meId({ dm: false, ...profile }, "everything", "back")),
+        press("next", meId({ dm: false, ...profile }, "-", "next")),
+      ]
+    : [press("sessions", "sharpen:upcoming")];
+
 export function profileMessage(
   profile: Profile,
   continuation = "",
   guildId = "",
   operator = false,
   section: ProfileSection | null = null,
+  done?: string,
 ): Message {
-  const team = profile.person.team_override ? null : profile.team;
+  const { number, name } = profile.person;
+  const card = section?.card;
   const hollow = playerHollow(profile);
-  // A row holds five buttons; a module's buttons can make the card longer.
-  const buttons: MessageRows[number]["components"] = [
-    {
-      type: 2,
-      style: profile.registered_at ? 2 : 1,
-      label: profile.registered_at ? "Edit profile" : "Register",
-      custom_id: "profile:edit",
-    },
-    ...(section?.buttons ?? []),
-    {
-      type: 2,
-      style: 2,
-      label: "History",
-      custom_id: "profile:history:0",
-    },
-    {
-      type: 2,
-      style: 2,
-      label: "View sessions",
-      custom_id: "sharpen:upcoming",
-    },
-    {
-      type: 2,
-      style: 2,
-      label: "My profile",
-      custom_id: "profile:activity",
-    },
-  ];
-  const rows: MessageRows = [];
-  for (let at = 0; at < buttons.length; at += 5)
-    rows.push({ type: 1, components: buttons.slice(at, at + 5) });
-  const open =
-    continuation || !guildId ? undefined : playerProfileLink(guildId);
-  if (open) rows.push({ type: 1, components: [open] });
-  if (operator) {
-    rows.push({
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 2,
-          label: "Manage rings",
-          custom_id: "hollows:manage",
-        },
-        {
-          type: 2,
-          style: 2,
-          label: "Statistics",
-          custom_id: "sharpen:stats:overview",
-        },
-        {
-          type: 2,
-          style: 2,
-          label: "Hollow requests",
-          custom_id: "hollows:requests",
-        },
-      ],
-    });
-    rows.push({
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 5,
-          label: "Open dashboard",
-          url: webUrl("/dashboard", guildId || undefined),
-          emoji: componentEmoji("dashboard"),
-        },
-      ],
-    });
-  }
-  if (continuation === "request")
-    rows.push({
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 1,
-          label: "Request a hollow",
-          custom_id: "hollows:request",
-        },
-      ],
-    });
-  if (continuation.startsWith("reserve:"))
-    rows.push({
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 1,
-          label: "Choose hollow",
-          custom_id: `sharpen:reserve:${continuation.slice(8)}`,
-        },
-      ],
-    });
-  const upcoming = profile.reservations
-    .filter(
-      (r) =>
-        !r.cancelled &&
-        !r.completed_at &&
-        r.starts_at + WORK_GRACE_SECONDS > Date.now() / 1000,
-    )
-    .slice(0, 5);
-  if (upcoming.length)
-    rows.unshift({
-      type: 1,
-      components: [
-        {
-          type: 3,
-          custom_id: "profile:reservation",
-          placeholder: "My reservations",
-          options: upcoming.map((r) => ({
-            label: r.description.slice(0, 100),
-            value: r.session_id,
-            description: hollowLabel(r.hollow_id).slice(0, 100),
-            emoji: hollowRingEmoji(r.hollow_id),
-          })),
-        },
-      ],
-    });
+  const forTeam = profile.team_name
+    ? ` for the ${escapeMarkdown(profile.team_name)}`
+    : "";
+  const say = number
+    ? `You wear number ${number}${forTeam}`
+    : forTeam
+      ? `You play${forTeam}`
+      : escapeMarkdown(name) || "My profile";
   const changeNext = Boolean(
     profile.preferred_hollow &&
       profile.current_hollow &&
       profile.preferred_hollow !== profile.current_hollow,
   );
-  return richMessage(
-    profile.person.name ? escapeMarkdown(profile.person.name) : "My profile",
-    [
-      ...(profile.person.number
-        ? [
-            profile.team_name
-              ? `${teamText(team)} ${escapeMarkdown(profile.team_name)} ${jerseyEmoji(profile.person.number)}`
-              : `Number ${jerseyEmoji(profile.person.number)}`,
-          ]
-        : []),
-      ...(section?.lines ?? []),
-      `Hollow · ${hollow ? hollowWords(hollow) : "not set"}`,
-      ...(changeNext
-        ? [
-            `${textEmoji("hollow_change")} Hollow change next time · ${HOLLOW_CHANGE_DETAIL}`,
-          ]
-        : []),
-      ...upcoming.map(
-        (r) =>
-          `${escapeText(r.description)} · Starts <t:${reservationArrival(r.session_starts_at, r)}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
-      ),
-      counted(
-        profile.used_hollows.reduce((n, h) => n + h.completed, 0),
-        "sharpening",
-      ),
-      ...profile.history
-        .slice(0, 5)
-        .map(
-          (h) =>
-            `${escapeText(h.description)} · Sharpened <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
-        ),
-      ...(profile.used_hollows.length
-        ? [
-            `Used · ${profile.used_hollows.map((h) => hollowWords(h.hollow_id)).join(" · ")}`,
-          ]
-        : []),
-    ],
-    rows,
-    team?.logo_emoji_id
+  const note = [
+    card?.plays && fact("positions", "Plays", card.plays),
+    hollow &&
+      `${hollowMark(hollow)} **Hollow:** ${hollowSize(hollow)}${changeNext ? `, ${HOLLOW_CHANGE_DETAIL.toLowerCase()} next time` : ""}`,
+    ...(section?.lines ?? []),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const phone = [
+    ...(card && card.phone !== undefined
       ? [
-          {
-            url: `https://cdn.discordapp.com/emojis/${team.logo_emoji_id}.png`,
-            description: team.name,
-          },
+          fact(
+            "phone",
+            "Phone number",
+            card.phone === null ? "not given" : escapeMarkdown(card.phone),
+          ),
         ]
-      : hollow
+      : []),
+    ...(card?.phoneLines ?? []),
+  ].join("\n");
+  const tel = section?.buttons.find(
+    (button) =>
+      "custom_id" in button && button.custom_id.endsWith(":phone-change"),
+  );
+  const buttons = [
+    ...(continuation === "request"
+      ? [press("askhollow", "hollows:request")]
+      : []),
+    ...(continuation.startsWith("reserve:")
+      ? [
+          press("reserve", `sharpen:reserve:${continuation.slice(8)}`, {
+            label: "Choose hollow",
+          }),
+        ]
+      : []),
+    press(profile.registered_at ? "card" : "register", "profile:edit"),
+    ...(tel && "custom_id" in tel ? [press("tel", tel.custom_id)] : []),
+    ...(card?.leagueUrl ? [press("leaguecard", card.leagueUrl)] : []),
+  ] as unknown as Buttons;
+  const now = Date.now() / 1000;
+  const more = [
+    ...profile.reservations
+      .filter(
+        (r) =>
+          !r.cancelled &&
+          !r.completed_at &&
+          r.starts_at + WORK_GRACE_SECONDS > now,
+      )
+      .slice(0, 5)
+      .map((r) => ({
+        label: r.description,
+        value: `profile:reservation:${r.session_id}`,
+        note: `Your reservation, ${hollowLabel(r.hollow_id)}`,
+      })),
+    ...(section?.buttons ?? []).flatMap((button) =>
+      "custom_id" in button && !ELSEWHERE.test(button.custom_id)
         ? [
             {
-              url: hollowImage(hollow),
-              description: hollowLabel(hollow),
+              label: button.custom_id.endsWith(":phone-clear")
+                ? "Delete my number"
+                : ("label" in button && button.label) || "",
+              value: button.custom_id,
             },
           ]
         : [],
-  );
+    ),
+    { label: "Sharpening history", value: "profile:history:0" },
+    ...(card ? [{ label: "Other sessions", value: "sharpen:upcoming" }] : []),
+    { label: "Open my profile", value: "profile:activity" },
+    ...(operator
+      ? [
+          { label: "Manage rings", value: "hollows:manage" },
+          { label: "Statistics", value: "sharpen:stats:overview" },
+          { label: "Hollow requests", value: "hollows:requests" },
+        ]
+      : []),
+  ];
+  const body = [
+    ...(phone ? [text(phone)] : []),
+    row(buttons as Parameters<typeof row>[0]),
+    pick("profile:else", "Something else", more),
+  ];
+  const shown = { done, ways: ways({ guildId }, !!card) };
+  return card?.club && number
+    ? view({
+        ...shown,
+        plate: {
+          say,
+          note,
+          face: {
+            face: "sweater",
+            alt: `Your sweater, number ${number}`,
+            data: { us: card.club, who: onTheBack(name), number },
+          },
+        },
+        body,
+      })
+    : view({
+        ...shown,
+        body: [text(note ? `### ${say}\n${note}` : `### ${say}`), ...body],
+      });
+}
+
+/** A number a teammate wears: theirs stays theirs, and the free ones are one press away. */
+export function takenNumberMessage(
+  wanted: string,
+  holder: string,
+  kept: string,
+  free: readonly string[],
+  guildId: string,
+  team: boolean,
+): Message {
+  return view({
+    body: [
+      text(
+        `${textEmoji("denied")} **Number ${wanted} is ${escapeMarkdown(holder)}'s. You still wear ${kept}**`,
+      ),
+      pick(
+        "profile:number",
+        "Pick a free number",
+        free.slice(0, 25).map((value) => ({ label: value, value })),
+      ),
+      row([press("card", "profile:edit")]),
+    ],
+    ways: ways({ guildId }, team),
+  });
 }
 /** Every pair he had done, ten a page. */
 export function historyMessage(

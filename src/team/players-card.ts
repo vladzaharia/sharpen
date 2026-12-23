@@ -148,7 +148,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
       const name = row?.name ?? player?.name ?? "";
       if (!name) continue;
       lines.push(
-        `${textEmoji("link_linked")} ${escapeMarkdown(name)}${row?.roster_number ? ` ${jerseyEmoji(row.roster_number)}` : ""}`,
+        `${textEmoji("link_linked")} **League:** ${escapeMarkdown(name)}, ${leagueName(link.provider)}`,
       );
     }
     for (const { team } of noAccessTeams(sql, personId)) {

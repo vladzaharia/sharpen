@@ -77,6 +77,11 @@ export type PictureSpec =
   | { face: "pair"; alt: string; data: Pair }
   | { face: "swap"; alt: string; data: Swap }
   | {
+      face: "sweater";
+      alt: string;
+      data: { us: PictureClub; who?: string; number?: string };
+    }
+  | {
       face: "season";
       alt: string;
       data: Omit<Season, "us"> & { us: PictureClub };

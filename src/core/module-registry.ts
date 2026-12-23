@@ -285,6 +285,8 @@ const INTERACTIONS: Record<string, Owner> = {
     "teams:save",
     "sharpen:activity",
     "profile:view",
+    "profile:else",
+    "profile:number",
     "profile:edit",
     "profile:history",
     "profile:register",
