@@ -199,7 +199,7 @@ export function TeamDiscipline({
               )?.number;
               const counts = [
                 row.record?.threePenalty
-                  ? counted(row.record.threePenalty, "3-penalty game")
+                  ? `3 penalties in a game: ${counted(row.record.threePenalty, "time")}`
                   : "",
                 row.record?.majors ? counted(row.record.majors, "major") : "",
               ]

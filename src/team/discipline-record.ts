@@ -33,6 +33,7 @@ export type WarningView = {
 export type DismissedWarningView = WarningView & {
   by: string | null;
   at: number | null;
+  reason: string | null;
 };
 
 export type RecordRow = {
@@ -61,6 +62,7 @@ type EventRow = {
   warning: string | null;
   version: number;
   decided_by: string | null;
+  dismiss_reason: string | null;
   decided_at: number | null;
   opponent: string;
   starts_at: number;
@@ -74,7 +76,7 @@ export const windowStart = (today: string, months = RECORD_MONTHS) =>
     .toString();
 
 const EVENTS = `SELECT e.id, e.kind, e.person_id, p.name, e.team_id, e.game_id, e.local_date, e.ordinal, e.minimum, e.open_ended,
-  e.league_decides, e.basis, e.warning, e.version, e.decided_by, e.decided_at, g.opponent, g.starts_at
+  e.league_decides, e.basis, e.warning, e.version, e.decided_by, e.decided_at, e.dismiss_reason, g.opponent, g.starts_at
   FROM discipline_events e JOIN people p ON p.id = e.person_id JOIN games g ON g.id = e.game_id
   WHERE e.kind <> 'ineligible-forfeit' AND (e.warning IS NULL OR e.warning <> 'withdrawn')`;
 
@@ -190,6 +192,7 @@ export function teamRecord(
         ...view,
         by: event.decided_by,
         at: event.decided_at,
+        reason: event.dismiss_reason,
       });
       continue;
     }

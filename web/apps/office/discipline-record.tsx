@@ -13,6 +13,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { Button, Empty, SelectField } from "../../../packages/ui/src";
 import {
   appealSent,
+  DISC_REASONS,
   GAMES_SERVED,
   MAJORS,
   PENALTY_SOURCE_NAMES,
@@ -284,6 +285,7 @@ export function RecordPane({
                 sign={<X aria-hidden size={20} />}
                 name="Dismissed"
                 under={[
+                  DISC_REASONS.find(([value]) => value === row.reason)?.[1],
                   row.by,
                   row.at &&
                     day(

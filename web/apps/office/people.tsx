@@ -329,6 +329,8 @@ function PeopleList({
   const scope = useWorkspace();
   const { guild } = scope;
   const { teams, sharpening } = officeAccess(scope);
+  // The hollow is the sharpener's; a manager of teams reads it on the person.
+  const hollows = sharpening && !teams;
   const search = useSearch({ strict: false });
   const page = (start: number) =>
     scopedSearch(search, guild, filters(q, registered, start));
@@ -382,7 +384,7 @@ function PeopleList({
         columns={[
           { key: "name", label: "Name" },
           ...(withTeam ? [{ key: "team", label: "Team" }] : []),
-          sharpening
+          hollows
             ? { key: "hollow", label: "Hollow" }
             : { key: "registered", label: "Registered" },
         ]}
@@ -403,7 +405,7 @@ function PeopleList({
             ...(withTeam ? [team(profile)] : []),
             !profile.registered_at ? (
               <StatusBadge key="state" status="unregistered" />
-            ) : sharpening ? (
+            ) : hollows ? (
               <HollowValue
                 key="state"
                 id={playerHollow(profile)}

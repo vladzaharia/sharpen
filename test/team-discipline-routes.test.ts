@@ -489,11 +489,15 @@ describe("discipline through the routes", () => {
   it("takes a dismissed suspension off every list and brings it back", async () => {
     const { before, read, dismiss } = await likely();
     expect(before.counts).toEqual([1, 1]);
-    expect((await post(boss, dismiss)).status).toBe(200);
+    expect(
+      (await post(boss, { ...dismiss, reason: "sheet-wrong" })).status,
+    ).toBe(200);
     const after = await read();
     expect(after.counts).toEqual([0, 0]);
     expect(after.warnings).toEqual([]);
-    expect(after.dismissed).toMatchObject([{ id: dismiss.id, by: boss.name }]);
+    expect(after.dismissed).toMatchObject([
+      { id: dismiss.id, by: boss.name, reason: "sheet-wrong" },
+    ]);
     const restored = await post(boss, {
       action: "warning-restore",
       id: dismiss.id,

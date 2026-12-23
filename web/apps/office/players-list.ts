@@ -105,11 +105,20 @@ export function leagueWords(
   return `${[league.name, number].filter(Boolean).join(" ")} in the league`;
 }
 
+/** What a conflict is with. */
+function conflictWord({ suggestions }: PlayerRow) {
+  const held = suggestions.find((s) => s.holder)?.holder;
+  if (held) return `Linked to ${held.name}`;
+  if (suggestions.length > 1) return `${suggestions.length} possible matches`;
+  const other = suggestions[0]?.others[0];
+  return other ? `Also matches ${other.name}` : "Conflict";
+}
+
 /** The word beside a name. `quiet` asks for nothing. An ordinary row has none. */
 export function statusWord(
   row: PlayerRow,
 ): { word: string; quiet?: boolean } | null {
-  if (row.status === "conflict") return { word: "Conflict" };
+  if (row.status === "conflict") return { word: conflictWord(row) };
   if (row.suspended) return { word: "Suspended" };
   if (row.likely) return { word: "Likely suspension" };
   if (row.status === "review")
