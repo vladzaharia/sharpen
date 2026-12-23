@@ -47,7 +47,9 @@ export async function checkGrindStock({
   assert.equal(await number.getAttribute("aria-invalid"), "true");
   assert.ok(await set.isDisabled(), "More than the ring holds is not saved");
   assert.equal(writes.length, before);
+  // A typed count is asked about before it is thrown away.
   await page.goBack();
+  await by("button", "Discard", by("dialog", "Discard changes?")).click();
   await adjust.waitFor({ state: "hidden" });
 
   await by("button", "Ring history").click();

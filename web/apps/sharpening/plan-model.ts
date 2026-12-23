@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { clockIssue } from "../../../packages/ui/src/date-values";
 import { counted } from "../../../src/copy";
 import { gameDateTime } from "../../../src/core/game-clock";
 import { parseLocalTime } from "../../../src/local-time";
@@ -115,7 +116,7 @@ export function readPlan(
     try {
       parseLocalTime(`${input.date} ${input.time}`, zone);
     } catch (error) {
-      problems.time = words(error);
+      problems.time = clockIssue(input.date, input.time, zone) || words(error);
     }
   if (!within(input.slots, 1, settings.maxSlots))
     problems.slots = `Slots go from 1 to ${settings.maxSlots}`;
@@ -142,7 +143,8 @@ export function readPlan(
     try {
       parseLocalTime(input.publicAt.replace("T", " "), zone);
     } catch (error) {
-      problems.publicAt = words(error);
+      const [date = "", time = ""] = input.publicAt.split("T");
+      problems.publicAt = clockIssue(date, time, zone) || words(error);
     }
   if (Object.keys(problems).length) return { problems };
   try {
@@ -224,7 +226,9 @@ function lineWords(message: string, text: string, settings: Settings) {
   if (message.startsWith("That date or time")) {
     if (!isDay(date)) return "No such date";
     const [hour = 0, minute = 0] = time.split(":").map(Number);
-    return hour > 23 || minute > 59 ? "No such time" : message;
+    return hour > 23 || minute > 59
+      ? "No such time"
+      : clockIssue(date, time, settings.timeZone) || message;
   }
   const [field, said] = placed(message, settings.bookingCloseMinutes);
   return field === "date" ? message : said;

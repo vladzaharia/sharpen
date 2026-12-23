@@ -120,44 +120,67 @@ export async function checkGrindTools(browser, origin, fixture) {
   });
   try {
     await page.goto(url("sessions"));
-    await by("button", "Schedule").click();
-    const form = by("form", "New session");
+    await by("link", "Schedule").click();
+    const form = page.locator("form.grind-plan__form");
     await form.waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
     assert.equal(new URL(page.url()).pathname, "/apps/sharpening/schedule");
     const create = by("button", "Schedule", form);
     await create.click();
+    await form.getByText("Give it a name").waitFor();
     assert.deepEqual(writes, []);
     await field("description", form).fill("Open skate");
     await field("date", form).fill("2030-03-10");
     await field("time", form).fill("02:30");
     await create.click();
-    await form.getByText(/Clocks skip this time/).waitFor();
+    await form
+      .getByText(/Clocks skip this time/)
+      .first()
+      .waitFor();
     assert.equal(await form.getByText(/daylight-saving/).count(), 0);
+    assert.deepEqual(writes, []);
+    await field("date", form).fill("2030-11-03");
+    await field("time", form).fill("01:30");
+    await create.click();
+    await form
+      .getByText(/This time occurs twice/)
+      .first()
+      .waitFor();
     assert.deepEqual(writes, []);
     await field("date", form).fill("2030-02-03");
     await field("time", form).fill("18:00");
     await field("slots", form).fill("12");
-    await by("combobox", "Repeat", form).selectOption("weekly");
-    await by("combobox", "Ends", form).selectOption("count");
-    await by("spinbutton", "Total", form).fill("9");
-    await form.locator(".grind-preview summary").click();
-    await form.getByText("7:36 PM PST", { exact: true }).waitFor();
-    await form.getByText("Feb 3 · 5:25 PM PST", { exact: true }).waitFor();
-    assert.equal(await form.getByRole("listitem").count(), 3);
+    await by("radio", "Weekly", form).click();
+    await field("end", form).selectOption("count");
+    await field("count", form).fill("9");
+    const preview = form.locator(".grind-plan__dates");
+    await preview.getByText("6:00 PM to 7:36 PM", { exact: true }).waitFor();
+    await preview
+      .getByText("Bookings close 5:25 PM", { exact: true })
+      .waitFor();
+    assert.deepEqual(
+      await preview.getByRole("listitem").locator("strong").allTextContents(),
+      ["Sun Feb 3", "Sun Feb 10", "Sun Feb 17", "Sun Feb 24"],
+    );
+    await preview
+      .getByText("And 5 more, the last Sun Mar 31", { exact: true })
+      .waitFor();
+    await form.getByText("Time PT", { exact: true }).waitFor();
     await form.getByText("Priority booking", { exact: true }).click();
     await field("priorityRoleId", form).selectOption(dashboard.roles[0].id);
     await create.click();
-    await form.getByText(/opening time together/).waitFor();
+    await form.getByText("Say when it opens to everyone").first().waitFor();
     assert.deepEqual(writes, []);
     await field("publicAt", form).fill("2030-02-02T09:00");
     failure = { status: 503, message: "No reply. Try again." };
     await create.click();
     await form.getByText(failure.message).waitFor();
     assert.equal(await field("description", form).inputValue(), "Open skate");
+    assert.equal(await field("count", form).inputValue(), "9");
     assert.equal(writes.length, 1);
     assert.equal(writes[0].sessions.length, 1);
     assert.equal(writes[0].sessions[0].publicAt, "2030-02-02 09:00");
+    assert.equal(writes[0].sessions[0].priorityRoleId, dashboard.roles[0].id);
     assert.deepEqual(writes[0].repeat.end, { kind: "count", count: 9 });
     failure = undefined;
     result = (body) => {
@@ -175,16 +198,23 @@ export async function checkGrindTools(browser, origin, fixture) {
     await page.getByText("5 sessions scheduled.", { exact: true }).waitFor();
     assert.deepEqual(writes[0], writes[1]);
     await page.getByText("Open skate", { exact: true }).first().waitFor();
-    assert.equal(await page.getByText(/No (upcoming )?sessions/).count(), 0);
+    assert.equal(
+      await page
+        .getByText(/^(None yet|None ahead|No upcoming sessions)$/)
+        .count(),
+      0,
+    );
 
     await page.goto(url("import"));
-    const paste = by("form", "Import schedule");
+    const paste = page.locator("form.grind-plan__form");
     const rows =
       "2030-03-01 | 17:00 | Team game | 9\n\n2030-03-02 | 19:00 | Open skate | ";
     const submit = by("button", "Import", paste);
     await field("schedule", paste).fill(`${rows}15`);
-    await submit.click();
-    await paste.getByText(/Line 3:.*14 slots/).waitFor();
+    await paste.getByText("1 line to fix", { exact: true }).waitFor();
+    await paste.getByText("Slots go from 1 to 14", { exact: true }).waitFor();
+    await by("button", "Fix line 3", paste).waitFor();
+    assert.ok(await submit.isDisabled());
     assert.equal(writes.length, 2);
     assert.equal(await field("schedule", paste).inputValue(), `${rows}15`);
     await field("schedule", paste).fill(`${rows}10`);
@@ -249,25 +279,37 @@ export async function checkGrindTools(browser, origin, fixture) {
         ),
       ]);
     await page.goto(url("sessions"));
-    const upcoming = by("list", "Upcoming sessions");
+    // The next session stands on the page's face; the rest are listed under it.
+    const band = page.locator(".grind-sessions__band");
+    await band.getByText("Friday practice", { exact: true }).waitFor();
+    const upcoming = page.locator("section", {
+      has: by("heading", "After that"),
+    });
     await upcoming.waitFor();
-    assert.deepEqual(
-      await upcoming.locator(".list-row__name").allTextContents(),
-      ["Called off", "Friday practice", "Holiday skate"],
-    );
-    await by("button", "Past").click();
-    await by("list", "Past sessions").getByText("Sunday night").waitFor();
+    assert.deepEqual(await upcoming.locator("li strong").allTextContents(), [
+      "Called off",
+      "Holiday skate",
+    ]);
+    await by("radio", "Past").click();
+    await by("heading", "Past sessions").waitFor();
+    await page.getByText("Sunday night", { exact: true }).waitFor();
     await upcoming.waitFor({ state: "hidden" });
-    await by("button", "All").click();
+    await by("radio", "All").click();
     await by("searchbox", "Search sessions").fill("Missing");
     await by("button", "Clear search").click();
-    await upcoming.getByRole("button", { name: /^Called off,/ }).click();
+    await upcoming.getByRole("button", { name: /^Called off/ }).click();
     const cancelledDetails = by("dialog", "Called off");
     await cancelledDetails.waitFor();
-    assert.equal(await cancelledDetails.getByRole("link").count(), 0);
+    // Booked pegs may lead to the past; nothing may lead to working it.
+    assert.equal(
+      await cancelledDetails
+        .getByRole("link", { name: /^(Open session|Results)$/ })
+        .count(),
+      0,
+    );
     await page.goBack();
     await cancelledDetails.waitFor({ state: "hidden" });
-    await upcoming.getByRole("button", { name: /^Friday practice,/ }).click();
+    await by("button", "Details", band).click();
     const details = by("dialog", "Friday practice");
     await details.waitFor();
     const selected = page.url();
@@ -317,8 +359,7 @@ export async function checkGrindTools(browser, origin, fixture) {
       (await discord.getAttribute("href")).endsWith(`/${session.messageId}`),
     );
     assert.equal(await by("button", "Change channel", details).count(), 0);
-    await by("button", "More for Friday practice", details).click();
-    await by("menuitem", "Edit session").click();
+    await by("button", "Edit", details).click();
     const edit = by("dialog", "Edit session");
     await edit.waitFor();
     assert.ok(await field("channelId", edit).isDisabled());
@@ -326,7 +367,9 @@ export async function checkGrindTools(browser, origin, fixture) {
     await field("slots", edit).fill("8");
     const beforeInvalid = writes.length;
     await by("button", "Save", edit).click();
-    await edit.getByText("Slot 9 is booked.", { exact: true }).waitFor();
+    await edit
+      .getByText("Slot 9 is booked, so 9 is the least", { exact: true })
+      .waitFor();
     assert.equal(writes.length, beforeInvalid);
     await field("slots", edit).fill("10");
     const date = field("date", edit);
@@ -359,18 +402,23 @@ export async function checkGrindTools(browser, origin, fixture) {
       [390, 844],
     ]) {
       await page.setViewportSize({ width, height });
+      // Beside the page when wide, over the whole width on a phone.
       await page.waitForFunction(
         (wide) =>
-          (getComputedStyle(document.querySelector(".session-directory"))
-            .getPropertyValue("--sessions-inline")
-            .trim() ===
-            "1") ===
+          document
+            .querySelector(".grind-rings-page__pane")
+            ?.getBoundingClientRect().left >
+            100 ===
           wide,
         width > 1000,
       );
-      await by("button", "Keep my edits", edit).click({ trial: true });
+      // A dialog on a phone, the pane beside the page when wide.
+      const fold =
+        width > 1000 ? page.locator(".grind-rings-page__pane") : edit;
+      await fold.getByRole("heading", { name: "Edit session" }).waitFor();
+      await by("button", "Keep my edits", fold).click({ trial: true });
       assert.equal(
-        await field("description", edit).inputValue(),
+        await field("description", fold).inputValue(),
         "Winter skate",
       );
     }
@@ -400,25 +448,22 @@ export async function checkGrindTools(browser, origin, fixture) {
     // Exit the destructive series dialog without writing, then retain
     // the exact scope through a failed submission.
     const cancelSession = async () => {
-      await by("button", "More for Winter skate").click();
+      await by("button", "More", band).click();
       await by("menuitem", "Cancel session").click();
-      const dialog = by("dialog", "Cancel session");
+      const dialog = by("dialog", "Cancel session?");
       await dialog.waitFor();
-      await by("combobox", "Cancel", dialog).selectOption("following");
+      await by("radio", "This and following", dialog).click();
       return dialog;
     };
     const beforeCancel = writes.length;
     await by("button", "Keep session", await cancelSession()).click();
-    await by("dialog", "Cancel session").waitFor({ state: "hidden" });
+    await by("dialog", "Cancel session?").waitFor({ state: "hidden" });
     assert.equal(writes.length, beforeCancel);
     const cancel = await cancelSession();
     failure = { status: 400, message: "Session is unavailable." };
-    await by("button", "Cancel this and following", cancel).click();
+    await by("button", "Cancel 2 sessions", cancel).click();
     await cancel.getByText(failure.message).waitFor();
-    assert.equal(
-      await by("combobox", "Cancel", cancel).inputValue(),
-      "following",
-    );
+    assert.ok(await by("radio", "This and following", cancel).isChecked());
     assert.equal(writes.at(-1).scope, "following");
     failure = undefined;
     await page.goBack();
@@ -426,7 +471,7 @@ export async function checkGrindTools(browser, origin, fixture) {
 
     session.messageId = null;
     await reload();
-    await by("button", "More for Winter skate").click();
+    await by("button", "More", band).click();
     await by("menuitem", "Change channel").click();
     const move = by("dialog", "Change channel");
     await field("channelId", move).selectOption(otherChannel.id);
@@ -434,7 +479,7 @@ export async function checkGrindTools(browser, origin, fixture) {
       session.channelId = body.channelId;
       return { saved: true };
     };
-    await by("button", "Change channel", move).click();
+    await by("button", "Post there", move).click();
     await move.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).channelId, otherChannel.id);
 
@@ -458,10 +503,10 @@ export async function checkGrindTools(browser, origin, fixture) {
       (target) => target.searchParams.get("guild") === other,
     );
     await by("heading", "Sessions").waitFor();
-    await page.getByText("No sessions scheduled.").waitFor();
+    await page.getByText("None yet", { exact: true }).waitFor();
     assert.equal(await page.getByText("Winter skate").count(), 0);
     assert.equal(await page.evaluate(() => window.doubled), 0);
-    await by("button", "Schedule").click();
+    await by("link", "Schedule", band).click();
     await form.waitFor();
     assert.equal(await field("description", form).inputValue(), "");
 
