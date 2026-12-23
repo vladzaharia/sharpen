@@ -267,6 +267,15 @@
     white-space: normal;
     text-align: end;
   }
+  /* A long rink name takes two lines at most, so its row keeps its shape. */
+  .calendar-schedule__day-when > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    max-inline-size: 9.5em;
+  }
   .calendar-schedule__day-score > b {
     font: 900 3.25rem / 0.74 var(--heading);
     font-stretch: 62%;
