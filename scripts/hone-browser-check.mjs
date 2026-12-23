@@ -24,7 +24,13 @@ import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
-import { drillLibrary, drillRow, hubHeading, visitHone } from "./hone-menu.mjs";
+import {
+  drillLibrary,
+  drillRow,
+  hubHeading,
+  libraryRow,
+  visitHone,
+} from "./hone-menu.mjs";
 import {
   checkAutoplay,
   checkGameReplay,
@@ -1815,7 +1821,7 @@ async function teamPractice(t, traffic) {
     assert.equal(await page.locator(".hone-away, .hp-log").count(), 0);
     assert.equal(await radio(page, "Log").count(), 0);
   }
-  await button(page, "Give and go").click();
+  await libraryRow(page, "Sessions", "Give and go").click();
   await button(page, "Run practice").click();
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");
