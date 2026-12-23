@@ -684,42 +684,50 @@ try {
     await page.getByRole("link", { name: /Harbor Ice · Drop in/ }).waitFor();
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
+    // A wide screen reads the rings as a table; a narrow one as rows that open.
+    const wide = width >= 1100;
+    const cut = ring.label.replace(/["″]$/, "″");
+    const stock = wide
+      ? page.getByRole("table", { name: "Rings on offer" })
+      : page.getByRole("list", { name: "Rings on offer" });
+    await stock.waitFor();
     assert.equal(
-      await page
-        .getByRole("list", { name: "Rings" })
-        .getByRole("listitem")
-        .count(),
+      wide
+        ? await stock.getByRole("button", { name: /^Actions for / }).count()
+        : await stock.getByRole("listitem").count(),
       4,
     );
     await screenshot("hollows");
     await assertTapTargets(
-      page
-        .getByRole("list", { name: "Rings" })
-        .getByRole("button", { name: /actions$/ }),
+      wide
+        ? stock.getByRole("button", { name: /^Actions for / })
+        : stock.getByRole("button"),
     );
-    async function assertSubmittedError(dialog, pinned) {
-      const state = await dialog.getByRole("alert").evaluate((error) => {
-        const layer = error.closest('[role="dialog"]');
-        const { top, bottom, left, width } = error.getBoundingClientRect();
-        return {
-          pinned: !layer.hasAttribute("data-unpinned"),
-          focused: document.activeElement === error,
-          visible: [top + 3, (top + bottom) / 2, bottom - 3].every((y) =>
-            error.contains(document.elementFromPoint(left + width / 2, y)),
-          ),
-        };
-      });
-      assert.deepEqual(state, { pinned, focused: true, visible: true });
+    async function assertSubmittedError(dialog) {
+      const error = dialog.getByRole("alert");
+      await error.waitFor();
+      assert.ok(
+        await error.evaluate((said) => {
+          const { top, bottom, left, width } = said.getBoundingClientRect();
+          return [top + 3, (top + bottom) / 2, bottom - 3].every((y) =>
+            said.contains(document.elementFromPoint(left + width / 2, y)),
+          );
+        }),
+        "A refused save is said where it can be seen",
+      );
     }
 
     if (name === "phone")
       await page.setViewportSize({ width: 320, height: 568 });
-    const usage = page.getByRole("dialog", { name: "Record usage" });
+    // From 1100 px a task stands in the side pane, below that in a sheet.
+    const task = (title) =>
+      page.getByRole(wide ? "region" : "dialog", { name: title, exact: true });
+    const usage = task("Record usage");
     await page
       .getByRole("button", { name: "Record usage", exact: true })
       .click();
-    await usage.locator('[name="uses"]').fill("2");
-    const passes = usage.locator('[name="cyclesPerBlade"]');
+    await usage.getByRole("textbox", { name: "Pairs" }).fill("2");
+    const passes = usage.getByRole("textbox", { name: "Passes a blade" });
     await passes.fill("1");
     // The lower limit disables the minus button, but the field label is still actionable.
     assert.equal(
@@ -730,22 +738,25 @@ try {
     );
     await passes.fill("6");
     await usage.getByText("24 cycles", { exact: true }).waitFor();
-    const record = () =>
-      usage.getByRole("button", { name: "Record usage", exact: true }).click();
+    const record = (label = "Record usage") =>
+      usage.getByRole("button", { name: label, exact: true }).click();
     const attempt = await written(record);
     await usage.getByText("Usage is still saving.").waitFor();
-    await assertSubmittedError(usage, true);
+    await assertSubmittedError(usage);
     assert.equal(attempt.uses, 2);
     assert.equal(attempt.cyclesPerBlade, 6);
     await assertLayerFits(usage, "Record usage");
     await screenshot("usage-retry");
-    assert.deepEqual(await written(record), attempt);
+    assert.deepEqual(await written(() => record("Try again")), attempt);
     await usage.waitFor({ state: "hidden" });
     const changed = hollows.find((item) => item.id === attempt.hollow);
-    await page
+    await stock
       .getByText(
-        `${changed.cycle_capacity - changed.cycles_used} / ${changed.cycle_capacity} cycles left`,
+        wide
+          ? `${changed.cycle_capacity - changed.cycles_used} of ${changed.cycle_capacity}`
+          : `${changed.cycle_capacity - changed.cycles_used} cycles`,
       )
+      .first()
       .waitFor();
     if (name === "phone") {
       await page.setViewportSize({ width, height });
@@ -753,16 +764,26 @@ try {
         document.documentElement.style.fontSize = "200%";
       });
     }
-    const remaining = page.getByRole("dialog", { name: "Set remaining" });
+    const remaining = task("Set remaining");
     async function openAdjustment() {
-      await page
-        .getByRole("button", { name: `${ring.label} actions`, exact: true })
-        .click();
-      await page.getByRole("menuitem", { name: "Set remaining" }).click();
-      await remaining.locator('[name="remaining"]').fill("80");
+      if (wide) {
+        await stock
+          .getByRole("button", { name: `Actions for ${cut}`, exact: true })
+          .click();
+        await page.getByRole("menuitem", { name: "Set remaining" }).click();
+      } else {
+        await stock
+          .getByRole("button", { name: new RegExp(`${cut}.*cycles`) })
+          .click();
+        await page
+          .getByRole("dialog", { name: cut, exact: true })
+          .getByRole("button", { name: "Set remaining" })
+          .click();
+      }
+      await remaining.getByRole("textbox", { name: "New count" }).fill("80");
     }
-    const adjust = () =>
-      remaining.getByRole("button", { name: "Set remaining" }).click();
+    const adjust = (label = "Set remaining") =>
+      remaining.getByRole("button", { name: label, exact: true }).click();
     await openAdjustment();
     ring.generation++;
     ring.cycles_used = 0;
@@ -781,59 +802,69 @@ try {
     );
     if (name === "tablet") await page.keyboard.press("Escape");
     else
-      await remaining.getByRole("button", { name: "Refresh Hollows" }).click();
+      await remaining
+        .getByRole("button", { name: "Refresh", exact: true })
+        .click();
     await refreshed;
     await remaining.waitFor({ state: "hidden" });
     // The list stays on screen, so focus goes back to what opened the form.
+    const opener = wide
+      ? stock.getByRole("button", { name: `Actions for ${cut}`, exact: true })
+      : stock.getByRole("button", { name: new RegExp(`${cut}.*cycles`) });
     await page.waitForFunction(
-      (label) => document.activeElement?.getAttribute("aria-label") === label,
-      `${ring.label} actions`,
+      (node) => document.activeElement === node,
+      await opener.elementHandle(),
     );
     assert.equal(writes.length, beforeRefresh);
     await openAdjustment();
     const first = await written(adjust);
     await remaining.getByText(/still saving/).waitFor();
-    await assertSubmittedError(remaining, true);
+    await assertSubmittedError(remaining);
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
     assert.equal(first.generation, ring.generation);
     assert.equal(first.equipmentEpoch, equipment.epoch);
     assert.equal(first.remaining, 80);
     assert.notEqual(first.requestId, stale.requestId);
     await screenshot("remaining-retry");
-    assert.deepEqual(await written(adjust), first);
+    assert.deepEqual(await written(() => adjust("Try again")), first);
     await remaining.waitFor({ state: "hidden" });
     if (name === "phone")
       await page.evaluate(() => {
         document.documentElement.style.removeProperty("font-size");
       });
     await page.getByText("Ring life updated.").waitFor();
-    await page.getByText(/80 \/ 320 cycles/).waitFor();
-    await page
-      .getByRole("button", { name: "Manage availability", exact: true })
-      .click();
-    const availability = page.getByRole("dialog", {
-      name: "Manage availability",
-    });
-    assert.equal(await availability.locator("input:checked").count(), 4);
-    await availability
-      .locator('input[type="checkbox"]:checked:focus')
+    await stock
+      .getByText(wide ? "80 of 320" : "80 cycles")
+      .first()
       .waitFor();
+    await page
+      .getByRole("button", { name: "Hollows on offer" })
+      .filter({ visible: true })
+      .click();
+    const availability = task("Hollows on offer");
     assert.equal(
-      await availability.evaluate((layer) => layer.scrollTop),
-      0,
-      "Opening a checkbox group keeps the title in view",
+      await availability.getByRole("button", { pressed: true }).count(),
+      4,
     );
-    await assertTapTargets(availability.getByRole("checkbox"));
+    await assertTapTargets(availability.getByRole("button", { pressed: true }));
     await screenshot("availability");
-    const inventorySaved = await written(() =>
-      availability.getByRole("button", { name: "Save", exact: true }).click(),
-    );
+    const saveOffer = availability.getByRole("button", {
+      name: "Save",
+      exact: true,
+    });
+    assert.ok(await saveOffer.isDisabled(), "Nothing changed, nothing to save");
+    await availability
+      .locator('button[aria-pressed="false"]')
+      .filter({ visible: true })
+      .first()
+      .click();
+    const inventorySaved = await written(() => saveOffer.click());
     await page
       .getByRole("status")
       .filter({ hasText: "Availability saved." })
       .waitFor();
     assert.equal(inventorySaved.action, "inventory");
-    assert.equal(inventorySaved.ids.length, 4);
+    assert.equal(inventorySaved.ids.length, 5);
 
     await navigation("Sessions");
     const sessionRows = page.locator(".session-row");
@@ -1040,41 +1071,44 @@ try {
 
     await navigation("Requests");
     await page
-      .getByRole("heading", { name: "Requests", exact: true })
+      .getByRole("heading", { name: "Hollow requests", exact: true })
       .waitFor();
     await screenshot("requests");
-    const yuki = page.getByRole("listitem").filter({ hasText: "Yuki" });
+    const actionsFor = (who) =>
+      page.getByRole("button", { name: new RegExp(`^Actions for ${who}`) });
     const stockBefore = structuredClone(hollows);
-    const fulfilled = yuki.getByRole("button", {
-      name: "Fulfill",
-      exact: true,
+    const fulfil = async () => {
+      await actionsFor("Yuki").click();
+      await page.getByRole("menuitem", { name: "Mark done" }).click();
+    };
+    await fulfil();
+    const decision = page.getByRole("dialog", {
+      name: /^Mark Yuki.* request done\?$/,
     });
-    await fulfilled.click();
-    const decision = page.getByRole("dialog", { name: "Mark fulfilled?" });
-    await decision
-      .getByText("This hollow stays unavailable for booking.")
-      .waitFor();
+    await decision.getByText(/stays unavailable for booking/).waitFor();
     await screenshot("requests-resolve");
     const beforeCancel = writes.length;
-    await decision.getByRole("button", { name: "Cancel" }).click();
+    await decision.getByRole("button", { name: "Keep it" }).click();
+    await decision.waitFor({ state: "hidden" });
     assert.equal(writes.length, beforeCancel);
-    await fulfilled.click();
+    await fulfil();
     const resolved = await written(() =>
-      decision.getByRole("button", { name: "Mark fulfilled" }).click(),
+      decision.getByRole("button", { name: "Mark done" }).click(),
     );
     assert.equal(resolved.action, "request-resolve");
     assert.equal(resolved.outcome, "resolved");
-    await yuki.waitFor({ state: "detached" });
+    await actionsFor("Yuki").waitFor({ state: "detached" });
     assert.deepEqual(hollows, stockBefore);
-    const alex = page.getByRole("listitem").filter({ hasText: "Alex" });
-    await alex.getByRole("button", { name: "Alex request actions" }).click();
+    await actionsFor("Alex").click();
     await page.getByRole("menuitem", { name: "Dismiss" }).click();
-    const dismissing = page.getByRole("dialog", { name: "Dismiss request?" });
+    const dismissing = page.getByRole("dialog", {
+      name: /^Dismiss Alex.* request\?$/,
+    });
     const dismissed = await written(() =>
-      dismissing.getByRole("button", { name: "Dismiss" }).click(),
+      dismissing.getByRole("button", { name: "Dismiss", exact: true }).click(),
     );
     assert.equal(dismissed.outcome, "dismissed");
-    await alex.waitFor({ state: "detached" });
+    await actionsFor("Alex").waitFor({ state: "detached" });
     // The refreshed list can arrive before Back finishes dismissing the task.
     await page.waitForFunction(() => !window.history.state?.workDialog);
     assert.deepEqual(hollows, stockBefore);
@@ -1083,12 +1117,12 @@ try {
     requested.enabled = 1;
     requested.cycles_used = requested.cycle_capacity;
     await page.reload();
-    const sam = page.getByRole("listitem").filter({ hasText: "Sam" });
-    await sam.waitFor();
-    assert.equal(await sam.getByText(/Available now/).count(), 0);
+    await actionsFor("Sam").waitFor();
+    const tell = page.getByRole("button", { name: /^Tell Sam/ });
+    assert.equal(await tell.count(), 0);
     requested.cycles_used = 0;
     await page.reload();
-    await sam.getByText(/Available now/).waitFor();
+    await tell.waitFor();
     // The menu reads the same module list as Settings.
     assert.ok((await officeDestinations(page)).includes("Games"));
     await navigation("Settings");

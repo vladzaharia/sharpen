@@ -50,7 +50,7 @@ export const confirmPasses = (count: number) => `Confirm ${passes(count)}`;
 /** Ring life is counted in cycles: one pass of one blade is one cycle. */
 export const CYCLES = "cycles";
 export const CYCLES_LEFT = "Cycles left";
-export const cycles = (count: number) => `${count} ${CYCLES}`;
+export const cycles = (count: number) => counted(count, "cycle", CYCLES);
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
 export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · ${HOLLOW_CHANGE_ORDER}`;
@@ -83,6 +83,9 @@ export const OFFER_SETTING_LABELS = {
   offerExtra: "Offers beyond free slots",
   offerSweepHours: "Send offers",
 } as const;
+
+/** A ring this server does not offer. */
+export const NOT_ON_OFFER = "Not on offer";
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
@@ -586,7 +589,7 @@ export const TOUR_STEP_COPY = {
   },
   hollowsRing: { title: "Ring life", body: "Each ring shows its cycles left." },
   hollowsAvailability: {
-    title: "Manage availability",
+    title: "Hollows on offer",
     body: "Choose which hollows players can reserve.",
   },
   hollowsRecord: {

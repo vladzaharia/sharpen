@@ -19,7 +19,13 @@ import { durations } from "./tokens.js";
 
 /* Toasts: one region for receipts, so nothing is inserted inline. */
 
-type Receipt = { order: number; undo?: () => void; sign?: ReactElement };
+type Action = { label: string; run: () => void };
+type Receipt = {
+  order: number;
+  undo?: () => void;
+  action?: Action;
+  sign?: ReactElement;
+};
 const toastManager = Toast.createToastManager<Receipt>();
 let receiptOrder = 0;
 
@@ -38,6 +44,8 @@ export type ToastOptions = {
   undo?: () => void;
   /** Stands in place of the check mark. */
   sign?: ReactElement;
+  /** The way back to what the receipt is about. */
+  action?: Action;
 };
 
 /** Says what was just done, in the past tense: "Published". */
@@ -50,6 +58,7 @@ export function toast(
     scope = "",
     undo,
     sign,
+    action,
   } = typeof options === "string" ? { scope: options } : options;
   const id = receiptId(scope);
   const order = ++receiptOrder;
@@ -58,7 +67,7 @@ export function toast(
       id,
       title,
       type: tone,
-      data: { order, undo, sign },
+      data: { order, undo, sign, action },
       timeout: tone === "error" ? 0 : undo ? STAYS.undo : STAYS.said,
     });
   };
@@ -386,6 +395,18 @@ function ToastRegion() {
         {current.data?.undo && (
           <button type="button" className="toast-undo" onClick={undo}>
             Undo
+          </button>
+        )}
+        {current.data?.action && (
+          <button
+            type="button"
+            className="toast-undo"
+            onClick={() => {
+              toastManager.close(current.id);
+              current.data?.action?.run();
+            }}
+          >
+            {current.data.action.label}
           </button>
         )}
         {current.type === "error" && (

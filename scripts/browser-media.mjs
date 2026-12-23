@@ -100,6 +100,17 @@ export async function assertLayerFits(dialog, label) {
     // It slides in. Measure where it comes to rest.
     await Promise.allSettled(node.getAnimations().map((a) => a.finished));
     const layer = node.closest(".modal-viewport, .sheet-viewport");
+    // The side pane is no layer: it stands on the page, inside the window.
+    if (!layer && node.matches(".shell-side--task")) {
+      const rect = node.getBoundingClientRect();
+      const fits =
+        rect.top >= -1 &&
+        rect.bottom <= innerHeight + 1 &&
+        rect.left >= -1 &&
+        rect.right <= innerWidth + 1 &&
+        node.scrollWidth <= node.clientWidth + 1;
+      return { fits, aligned: true, box: rect.toJSON() };
+    }
     const bounds = layer.getBoundingClientRect();
     const rect = node.getBoundingClientRect();
     const styles = getComputedStyle(layer);

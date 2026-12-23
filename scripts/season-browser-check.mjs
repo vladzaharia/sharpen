@@ -229,7 +229,8 @@ export async function checkSeasonChanges({
         control.click();
       }),
     ]);
-    await confirm.and(page.locator(":disabled")).waitFor();
+    await confirm.and(page.locator('[aria-disabled="true"]')).waitFor();
+    await confirm.press("Enter");
     await page.keyboard.press("Escape");
     assert.ok(await dialog.isVisible());
     assert.equal(writes.length, 2);

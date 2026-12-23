@@ -1,0 +1,317 @@
+@layer screens {
+  .grind-pair__group {
+    padding-block-start: 26px;
+  }
+  .grind-pair__facts + .grind-pair__group {
+    padding-block-start: 0;
+  }
+  .grind-pair__group--passes {
+    padding-block-start: 18px;
+  }
+  .grind-pair__group h3 {
+    padding-block-end: 8px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .grind-pair__group > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-block-end: 14px;
+  }
+  .grind-pair__group > header h3 {
+    min-inline-size: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .grind-pair__group > header button {
+    flex: none;
+  }
+  .grind-pair__facts {
+    display: grid;
+    gap: 14px;
+    margin-block-end: 14px;
+  }
+
+  .grind-pair__rings {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .grind-pair__rings button {
+    grid-column: span 2;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 6px;
+    min-block-size: 104px;
+    padding: 8px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--raised);
+    color: var(--ink);
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    cursor: pointer;
+    transition: scale 120ms;
+  }
+  .grind-pair__rings button:active {
+    scale: 0.95;
+  }
+  /* Five stand as three and two. */
+  .grind-pair__rings
+    button:nth-of-type(n + 4):nth-last-of-type(-n + 2):not(:nth-of-type(6)):not(
+      :nth-of-type(5):nth-last-of-type(2)
+    ) {
+    grid-column: span 3;
+  }
+  .grind-pair__rings button[aria-pressed="true"] {
+    background: var(--snow);
+    color: var(--ground);
+  }
+  .grind-pair__rings:disabled button {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .grind-pair__rings .grind-bench__ring {
+    inline-size: 54px;
+    block-size: 54px;
+  }
+  .grind-pair__other {
+    margin-block-start: 10px;
+  }
+  .grind-pair__other > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .grind-pair__other > summary::-webkit-details-marker {
+    display: none;
+  }
+  .grind-pair__other[open] > summary > svg {
+    scale: 1 -1;
+  }
+  .grind-pair__other > fieldset {
+    margin-block-start: 10px;
+  }
+
+  .grind-pair__step {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) 76px;
+    align-items: center;
+    margin-block-end: 12px;
+  }
+  .grind-pair__step > .icon-button {
+    inline-size: 100%;
+    min-block-size: 64px;
+    padding: 0;
+  }
+  .grind-pair__step > .icon-button svg {
+    inline-size: 28px;
+    block-size: 28px;
+    stroke-width: 3;
+  }
+  .grind-pair__step label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0 8px;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-pair__step input {
+    field-sizing: content;
+    inline-size: auto;
+    min-inline-size: 1.2ch;
+    max-inline-size: 3ch;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 900 3rem / 0.9 var(--heading);
+    font-stretch: 66%;
+    text-align: end;
+  }
+  .grind-pair__step input[aria-invalid] {
+    color: var(--danger);
+  }
+  .grind-pair__meter {
+    position: relative;
+    overflow: clip;
+    block-size: 26px;
+    margin-inline: 3px;
+    transform: skewX(var(--slant));
+  }
+  .grind-pair__meter i {
+    position: absolute;
+    inset: 0;
+    background: var(--on, var(--ink));
+    transform: translateX(calc(var(--at) * 100%));
+    transition: transform 420ms;
+  }
+  /* The gap between what stays and what this pair takes. */
+  .grind-pair__meter [data-left] {
+    inset-inline-end: 4px;
+    inset-inline-start: -4px;
+  }
+  .grind-pair__meter [data-held] {
+    background: var(--held, transparent);
+    box-shadow: inset 0 0 0 2px var(--on, var(--ink));
+  }
+  .grind-pair__meter::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    inline-size: 2px;
+    background: var(--on, var(--ink));
+  }
+  .grind-pair__life {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 14px;
+    margin-block-start: 8px;
+    font-weight: 650;
+  }
+
+  .grind-pair__trio {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-pair__trio li {
+    position: relative;
+    padding-block-start: 8px;
+  }
+  .grind-pair__trio li::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: 2px;
+    background: currentColor;
+    opacity: 0.34;
+  }
+  .grind-pair__trio small {
+    display: block;
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.2 var(--body, inherit);
+  }
+  .grind-pair__trio b {
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 76%;
+  }
+  .grind-pair__holes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-block-start: 16px;
+  }
+  .grind-pair__holes > .button {
+    grid-column: 1 / -1;
+  }
+  .grind-pair__acts {
+    margin: 14px -8px 0;
+  }
+
+  /* What stands in the way lies on the foot, above the button that puts it right. */
+  .grind-pair--said .layer-footer {
+    position: relative;
+    isolation: isolate;
+    margin-block-start: calc(-100cqi * var(--tan));
+    padding-block-start: 0;
+    background: none;
+  }
+  .grind-pair--said .layer-footer::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-block-start: 5px solid var(--danger);
+    background: var(--ground);
+    transform: skewY(var(--cut));
+    transform-origin: 100% 0;
+  }
+  .grind-pair--said .layer-body {
+    padding-block-end: calc(100cqi * var(--tan) + 12px);
+  }
+  .grind-pair__said {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: calc(50cqi * var(--tan) + 8px) 0 calc(50cqi * var(--tan));
+    color: var(--snow);
+    font: 800 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 82%;
+    transform: skewY(var(--cut));
+  }
+  .grind-pair__said svg {
+    flex: none;
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 2.6;
+    color: var(--danger);
+  }
+
+  .grind-pair__jot {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 10px;
+    margin: 0;
+    font-weight: 650;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .grind-pair .layer-body > * > .grind-pair__jot {
+    margin-block-start: 14px;
+  }
+  .grind-pair__jot svg {
+    inline-size: 20px;
+    block-size: 20px;
+    margin-block-start: 1px;
+    stroke-width: 2.5;
+  }
+
+  /* Beside the bench its own big button records the pair. */
+  .grind-pair--behind.shell-side--task .layer-footer {
+    display: none;
+  }
+  .grind-pair.shell-side--task .grind-pair__rings button {
+    min-block-size: 92px;
+  }
+  .grind-pair.shell-side--task .grind-pair__rings .grind-bench__ring {
+    inline-size: 46px;
+    block-size: 46px;
+  }
+  @media (max-width: 47.99em) and (max-height: 780px) {
+    .grind-pair__rings button {
+      gap: 4px;
+      min-block-size: 74px;
+    }
+    .grind-pair__rings .grind-bench__ring {
+      inline-size: 38px;
+      block-size: 38px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grind-pair__rings button,
+    .grind-pair__meter i {
+      transition: none;
+    }
+  }
+
+  .grind-pair--fix .grind-pair__step,
+  .grind-pair__life + .field {
+    margin-block-start: 18px;
+  }
+}

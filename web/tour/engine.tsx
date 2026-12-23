@@ -40,6 +40,7 @@ import {
   DOCK_WIDTH,
   type Placement,
   placeCard,
+  shortOf,
 } from "./place";
 import { matches } from "./plan";
 
@@ -60,9 +61,8 @@ const anchorOf = (tour: TourDescriptor | null, index: number) => {
   const node =
     target(stepAnchor(step, narrow)) ?? target(stepAnchor(step, !narrow));
   if (!node || !step.within || node.closest(DIALOG)) return node ?? null;
-  return step.within === "pane" && node.closest("[data-tour-pane]")
-    ? node
-    : null;
+  // A desktop stands in the side pane what a narrower page puts in a dialog.
+  return node.closest("[data-tour-pane]") ? node : null;
 };
 
 function scrollParent(anchor: HTMLElement) {
@@ -151,6 +151,18 @@ function makeRoom(anchor: HTMLElement, spot: Box, frame: Box) {
   return Math.abs(start - anchor.getBoundingClientRect().top) >= 1;
 }
 
+/** A target its panel already cuts off loses little by starting lower, and
+ * the card above it gains the room for its words. */
+function lower(anchor: HTMLElement, short: number) {
+  const parent = scrollParent(anchor);
+  if (!parent || parent === document.scrollingElement) return false;
+  if (short <= 0 || parent.scrollTop < short) return false;
+  const panel = parent.getBoundingClientRect();
+  if (anchor.getBoundingClientRect().bottom <= panel.bottom) return false;
+  parent.scrollBy({ top: -short, behavior: "instant" });
+  return true;
+}
+
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -183,6 +195,7 @@ export default function TourEngine({
   tour,
   record,
   at = 0,
+  resting,
   reach,
   open,
   onEnd,
@@ -191,6 +204,8 @@ export default function TourEngine({
   record: (status: TourStatus, step: number) => void;
   /** The step to start at: a reload resumes where the person was. */
   at?: number;
+  /** The page's work is covered: the card is hidden and no wait runs. */
+  resting: boolean;
   /** Whether this person can see that page. */
   reach: (pathname: string) => boolean;
   /** Goes to that page, keeping the server. */
@@ -358,7 +373,8 @@ export default function TourEngine({
       const loading = document.querySelector(
         "main .pending, main [aria-busy=true]:not(.coach)",
       );
-      if (!loading && (!dialogOver(null) || step?.within)) waited += LOOK_MS;
+      if (!resting && !loading && (!dialogOver(null) || step?.within))
+        waited += LOOK_MS;
       if (waited >= SEEK_MS) {
         done = true;
         dispatch({ type: "missing" });
@@ -370,7 +386,7 @@ export default function TourEngine({
       done = true;
       clearInterval(poll);
     };
-  }, [state, pathname, router, location]);
+  }, [state, pathname, router, location, resting]);
 
   // Each step shown is recorded with its page, so a reload resumes and Back can return.
   useEffect(() => {
@@ -382,19 +398,19 @@ export default function TourEngine({
     live.current.record("started", state.index);
   }, [state.phase, state.index, pathname, location.search]);
 
-  // Hidden while a dialog that does not hold the anchor is up.
+  // Hidden while covered, or while a dialog that does not hold the anchor is up.
   useEffect(() => {
     if (state.phase === "idle") return;
     const check = () =>
       dispatch({
         type: "dialog",
-        open: dialogOver(anchorOf(state.tour, state.index)),
+        open: resting || dialogOver(anchorOf(state.tour, state.index)),
       });
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [state.phase, state.index, state.tour]);
+  }, [state.phase, state.index, state.tour, resting]);
 
   // A do step goes on when its anchor is used, even one remounted since it was found.
   const step = state.tour?.steps[state.index];
@@ -412,6 +428,8 @@ export default function TourEngine({
         !event.shiftKey &&
         event.target instanceof Element &&
         !event.target.closest(".coach") &&
+        // A press on a control that is off does nothing, so the step stays.
+        !event.target.closest(":disabled, [aria-disabled=true]") &&
         // A way through to the anchor, such as the button of its sheet, is not its use.
         event.target.closest(selector)?.matches(":not([data-tour-through])")
       )
@@ -598,8 +616,8 @@ export default function TourEngine({
       if (
         entering &&
         placed.maxHeight &&
-        !host &&
-        makeRoom(anchor, next.spot, frame)
+        ((!host && makeRoom(anchor, next.spot, frame)) ||
+          lower(anchor, shortOf(placed, next.spot, next.height)))
       ) {
         measure();
         return;

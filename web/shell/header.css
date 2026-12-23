@@ -139,6 +139,16 @@
     text-align: start;
     text-overflow: ellipsis;
   }
+  /* At the rink a session's name takes two lines before it is cut; the button
+     keeps its height. */
+  .shell-header__team > span:only-child:is([data-app="sharpening"] *) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.1;
+    white-space: normal;
+  }
   /* Two lines stay in the header at large text. */
   .shell-header__team > small {
     display: block;

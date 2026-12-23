@@ -586,12 +586,16 @@ export function ConfirmDialog({
               {cancel}
             </Button>
           )}
+          {/* While it saves it stays focusable, so it can be pressed again after a refusal. */}
           {confirm && (
             <Button
               ref={cancel === null ? safe : undefined}
               variant={cancel === null ? undefined : tone}
-              onClick={onConfirm}
-              disabled={busy || disabled}
+              onClick={() => {
+                if (!busy) onConfirm?.();
+              }}
+              disabled={disabled}
+              aria-disabled={busy || undefined}
             >
               {confirm}
             </Button>
