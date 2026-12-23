@@ -140,6 +140,7 @@ import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { PUBLIC_FILM, publicFilm } from "./public-film";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkPage } from "./rink-page";
 import { ownAccount, signedServer } from "./server-brand";
@@ -446,6 +447,8 @@ async function route(
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
   if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
+  if (PUBLIC_FILM.test(url.pathname) && /^(?:GET|HEAD)$/.test(incoming.method))
+    return publicFilm(incoming, env.ASSETS);
   const request =
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })
@@ -1421,6 +1424,7 @@ export default {
     const ownCaching =
       response.ok &&
       (WORKER_FILE.test(url.pathname) ||
+        PUBLIC_FILM.test(url.pathname) ||
         ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
           response.headers.get("Cache-Control") ?? "",
         ));

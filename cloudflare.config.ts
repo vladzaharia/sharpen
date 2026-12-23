@@ -50,6 +50,7 @@ export default defineConfig({
         "/robots.txt",
         "/sitemap.xml",
         "/sw-*.js",
+        "/hone/*.mp4",
       ],
     },
     exports: {
