@@ -1372,8 +1372,47 @@ try {
       await noOverflow("no account");
       await shot("missing");
     }
-    if (runs("inboxes"))
+    if (runs("inboxes")) {
       await checkInboxes(page, { origin, output, name, noOverflow });
+      // Every page of the operator's is one of six places: one icon each, one marked.
+      if (name === "desktop" || name === "tablet")
+        for (const [path, here] of [
+          ["/platform", "Servers"],
+          [`/platform/accounts/${accountsFixture[0].discordId}`, "Accounts"],
+          ["/platform/accounts", "Accounts"],
+          ["/platform/reports", "Reports"],
+          ["/platform/deletions", "Deletion requests"],
+          ["/platform/audit", "Audit"],
+          ["/platform/promotion", "Promotions"],
+        ]) {
+          await page.goto(`${origin}${path}`);
+          // A sheet over the page hides the menu from the tree without removing it.
+          const places = page
+            .getByRole("navigation", { name: "Places", includeHidden: true })
+            .first();
+          await places.locator("[aria-current]").first().waitFor();
+          assert.deepEqual(
+            await places
+              .getByRole("link", { includeHidden: true })
+              .evaluateAll((links) =>
+                links.map((link) => [
+                  link.textContent.trim(),
+                  link.querySelectorAll("svg").length,
+                  link.getAttribute("aria-current"),
+                ]),
+              ),
+            [
+              "Servers",
+              "Accounts",
+              "Reports",
+              "Deletion requests",
+              "Audit",
+              "Promotions",
+            ].map((label) => [label, 1, label === here ? "page" : null]),
+            path,
+          );
+        }
+    }
     if (runs("promotions")) {
       if (await pane.isVisible()) await closeSide();
       await goTo("Promotions");
