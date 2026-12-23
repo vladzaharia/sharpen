@@ -1,0 +1,40 @@
+body {
+  margin: 0;
+}
+.og {
+  position: relative;
+  container-type: inline-size;
+  width: 1200px;
+  height: 630px;
+  overflow: clip;
+  background: #12e8ca;
+  color: #000;
+  --coral: #ff857b;
+}
+.og__film {
+  position: absolute;
+  inset: 250px 0 0;
+  background: #000;
+  clip-path: polygon(0 105px, 100% 0, 100% 100%, 0 100%);
+}
+.og__film img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.og > b {
+  position: absolute;
+  left: 48px;
+  top: 100px;
+  font: 900 134px / 0.84 var(--heading);
+  font-stretch: 62%;
+  letter-spacing: -0.014em;
+  transform: skewY(var(--cut));
+  transform-origin: 0 0;
+}
+.og > .p-mark {
+  right: 40px;
+  top: 44px;
+  width: 250px;
+  height: 140px;
+}
