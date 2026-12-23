@@ -53,7 +53,7 @@ import {
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkScouting } from "./hone-scout-check.mjs";
-import { checkSessions } from "./hone-session-check.mjs";
+import { checkSessions, checkSharing } from "./hone-session-check.mjs";
 import {
   checkAway,
   checkCoaching,
@@ -625,14 +625,16 @@ async function practice(t, traffic) {
 async function savedSession(t, traffic) {
   const { page } = t;
   await button(page, "Group plan").click();
-  await heading(page, "Group ice");
+  await heading(page, /^No drills ?yet$/);
+  await button(page, "Build a plan").click();
   await button(page, "Build session").click();
   await button(page, "Run practice").waitFor();
-  const first = await page
+  const named = await page
     .getByRole("list", { name: "Session plan", exact: true })
     .getByRole("button")
     .first()
-    .textContent();
+    .getAttribute("aria-label");
+  const first = named?.replace(/, \d+ min$/, "");
   assert.ok(first);
   await button(page, "Back").click();
   await hubHeading(page, "Training");
@@ -1340,11 +1342,23 @@ async function practiceDraft(t, traffic) {
     name: "Minutes",
     exact: true,
   });
+  // The setup is a sheet over a phone's plan, and the plan keeps its draft.
+  const setup = async () => {
+    await button(page, "Build a plan").click();
+    return minutes.inputValue();
+  };
+  const close = async () => {
+    await button(page, "Close").click();
+    await minutes.waitFor({ state: "detached" });
+  };
+  await setup();
   await minutes.fill("42");
+  await close();
   await page.goBack();
   await mine.waitFor();
   await page.goForward();
-  assert.equal(await minutes.inputValue(), "42");
+  assert.equal(await setup(), "42");
+  await close();
   await page.goBack();
   await mine.waitFor();
   await sessions();
@@ -1361,7 +1375,8 @@ async function practiceDraft(t, traffic) {
   // draft is reached through its button.
   await drills();
   await mine.click();
-  assert.equal(await minutes.inputValue(), "42");
+  assert.equal(await setup(), "42");
+  await close();
   await button(page, "Back").click();
   await mine.waitFor();
   await sessions();
@@ -1947,7 +1962,10 @@ async function teamPractice(t, traffic) {
     current.searchParams.set("detail", "log");
     await page.goto(current.href);
     await heading(page, section === "onice" ? "OnIce practice" : "Hone+");
-    assert.equal(await page.locator(".hone-away, .hp-log").count(), 0);
+    assert.equal(
+      await page.locator(".hone-away, .hone-library__log").count(),
+      0,
+    );
     assert.equal(await radio(page, "Log").count(), 0);
   }
   await libraryRow(page, "Sessions", "Give and go").click();
@@ -2502,6 +2520,8 @@ async function checkTraining() {
   await check(sizes[0], { staff: true }, savedSession);
   await check(sizes[0], {}, checkSessions);
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
+  await check(sizes[0], { tier: "plus" }, checkSharing(capture));
+  await check(sizes[2], { staff: true }, checkSharing(capture));
   for (const size of sizes)
     await check(
       size,

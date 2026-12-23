@@ -272,6 +272,15 @@ export function fixture(team, staff, jerseyFrames = false) {
   return data;
 }
 
+/** @param {Hub["practice"]} practice @param {string[]} ids */
+function skaters({ roster }, ids) {
+  return ids.map((id) => {
+    const person = roster.find((p) => p.id === id);
+    assert.ok(person, "Only the team skates");
+    return person;
+  });
+}
+
 /** @param {Hub} data @param {Write} body @param {boolean} staff */
 function save(data, body, staff) {
   const { practice } = data;
@@ -386,10 +395,9 @@ function save(data, body, staff) {
       practice.favorites = change.save ? [change.drill] : [];
       break;
     case "build":
-      assert.deepEqual(change.participants, []);
       practice.plan = {
         ...change.setup,
-        participants: [],
+        participants: skaters(practice, change.participants),
         drills: selectSession({
           ...change.setup,
           group: change.setup.people > 1,
@@ -404,13 +412,31 @@ function save(data, body, staff) {
       };
       break;
     case "edit":
-      assert.deepEqual(change.participants, []);
       practice.plan = {
         ...change.setup,
         drills: change.drills,
-        participants: [],
+        participants: skaters(practice, change.participants),
       };
       break;
+    case "share": {
+      const { plan, self } = practice;
+      assert.ok(plan && self && plan.participants.length === plan.people);
+      practice.shared = [
+        { ...plan, id: "mine", mine: true, owner: self.name, at: data.now },
+        ...practice.shared.filter((s) => !s.mine),
+      ];
+      break;
+    }
+    case "unshare":
+      practice.shared = practice.shared.filter((s) => s.id !== change.id);
+      break;
+    case "copy": {
+      const from = practice.shared.find((s) => s.id === change.id);
+      assert.ok(from);
+      const { id, mine, owner, at, ...plan } = from;
+      practice.plan = plan;
+      break;
+    }
     case "complete":
       practice.log = [
         {

@@ -132,3 +132,132 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     "Leaving a preset must not save, share or log it",
   );
 }
+
+/** The plan from nothing to a session two people see, and what the tab does
+ * when the one who shares takes it back. */
+/** @param {(t: Harness, name: string) => Promise<void>} capture */
+export function checkSharing(capture) {
+  /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+  return async function sharing(t, traffic, { staff }) {
+    const { page } = t;
+    /** @param {string} name */
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    /** @param {string} name */
+    const dialog = (name) => page.getByRole("dialog", { name, exact: true });
+    /** A pane beside the plan where there is room. @param {string} name */
+    const task = (name) =>
+      dialog(name).or(page.getByRole("region", { name, exact: true }));
+    /** @param {string | RegExp} name */
+    const title = (name) =>
+      page.getByRole("heading", { name, level: 1 }).waitFor();
+    const run = staff ? "Run practice" : "Start session";
+    const plan = new URL(page.url());
+    plan.searchParams.set("section", "plan");
+    await page.goto(plan.href);
+    await title(/^No drills ?yet$/);
+    // Beside the plan where there is a pane, a sheet over it where not.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("button")].some((b) =>
+        /^Build (a plan|session)$/.test(b.textContent ?? ""),
+      ),
+    );
+    if (await button("Build a plan").count())
+      await button("Build a plan").click();
+    await page.getByRole("spinbutton", { name: "Minutes" }).fill("30");
+    await page.getByRole("radio", { name: "Pair", exact: true }).click();
+    const slots = ["Skater 1", "Skater 2"].map((name) =>
+      page.getByRole("combobox", { name, exact: true }),
+    );
+    // Names go in order: the second hook waits for the first.
+    assert.equal(await slots[1].isDisabled(), true);
+    await slots[0].selectOption({ index: 1 });
+    await button("Build session").click();
+    await title(/^\d+ of ?30 min$/);
+
+    const drills = page
+      .getByRole("list", { name: "Session plan", exact: true })
+      .getByRole("button", { name: /, \d+ min$/ });
+    const names = () =>
+      drills.evaluateAll((all) =>
+        all.map((b) => b.getAttribute("aria-label")?.replace(/, \d+ min$/, "")),
+      );
+    const before = await names();
+    assert.ok(before.length > 1);
+    await button("Reorder").click();
+    const order = task("Drill order");
+    assert.equal(
+      await order.getByRole("button", { name: "Apply order" }).isDisabled(),
+      true,
+    );
+    await order
+      .getByRole("button", { name: /^Move .* up$/ })
+      .last()
+      .click();
+    await order.getByRole("button", { name: "Apply order" }).click();
+    await order.waitFor({ state: "detached" });
+    const after = [...before];
+    after.splice(-2, 2, before.at(-1), before.at(-2));
+    assert.deepEqual(await names(), after);
+
+    await button("Share").click();
+    const share = task(staff ? "Share the plan" : "Share my plan");
+    await share.getByText("Name every player to share.").waitFor();
+    const send = share.getByRole("button", { name: "Share session" });
+    assert.equal(await send.isDisabled(), true);
+    await share
+      .getByRole("combobox", { name: "Skater 2" })
+      .selectOption({ index: 1 });
+    // What is shared is what is saved.
+    await share.getByRole("button", { name: "Save changes" }).click();
+    await send.click();
+    await share.getByRole("button", { name: "Stop sharing" }).waitFor();
+    await capture(t, `${staff ? "rally" : "stride"}-shared`);
+    await share.getByRole("button", { name: "Close", exact: true }).click();
+
+    await button("Shared practice").click();
+    await title(/^Shared ?practice$/);
+    await button("Copy to plan").click();
+    const replace = dialog("Replace your plan?");
+    const copied = page.waitForRequest(
+      (r) => r.method() === "POST" && r.postDataJSON().change?.op === "copy",
+    );
+    await replace.getByRole("button", { name: "Copy to plan" }).click();
+    await title(/^\d+ of ?30 min$/);
+
+    await button("Shared practice").click();
+    await button(run).click();
+    await title(/^Drill 1 of/);
+    // Another tab takes the session back while this one runs it.
+    const last = (await copied).postDataJSON();
+    const status = await page.evaluate(
+      async ({ url, csrf, body }) => {
+        const answer = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": csrf },
+          body: JSON.stringify(body),
+        });
+        return answer.status;
+      },
+      {
+        url: (await copied).url(),
+        csrf: (await copied).headers()["x-csrf-token"] ?? "",
+        body: {
+          ...last,
+          requestId: crypto.randomUUID(),
+          revision: last.revision + 1,
+          change: { op: "unshare", id: "mine" },
+        },
+      },
+    );
+    assert.equal(status, 200);
+    await page.reload();
+    await title(/^Session ?unavailable$/);
+    assert.equal(await page.getByRole("button", { name: "Pause" }).count(), 0);
+    await capture(t, `${staff ? "rally" : "stride"}-session-gone`);
+    assert.deepEqual(
+      traffic.writes.map((w) => w.action === "practice" && w.change.op),
+      ["build", "edit", "edit", "share", "copy", "unshare"],
+    );
+    assert.deepEqual(t.errors, []);
+  };
+}
