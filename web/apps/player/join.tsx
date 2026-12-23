@@ -32,6 +32,7 @@ import { ClaimRows } from "./claim";
 import joinCss from "./join.css?url";
 import { FindIce, IceNear } from "./next/clear";
 import { useHome } from "./next/context";
+import { LastGame } from "./next/night";
 import { ACTION, inAction } from "./next/parts";
 import { useNeedsSignal } from "./next/signal";
 import { RegisterDialog } from "./register-sheet";
@@ -241,14 +242,15 @@ function RinkGuide({ team }: { team: boolean }) {
 function Ice() {
   const { data, now } = useHome();
   const scope = useWorkspace();
-  if (
-    !moduleOn(scope, "stick-puck") ||
-    !data.availableIce?.some(({ startsAt }) => startsAt > now)
-  )
-    return null;
+  const ice =
+    moduleOn(scope, "stick-puck") &&
+    data.availableIce?.some(({ startsAt }) => startsAt > now);
+  // Somebody who only fills in has no team here and still played last night.
+  if (!ice && !data.lastGame) return null;
   return (
-    <Touches of="join" title="Ice times" paint="snow">
-      <IceNear />
+    <Touches of="join" title={ice ? "Ice times" : "Results"} paint="snow">
+      {ice && <IceNear />}
+      <LastGame />
     </Touches>
   );
 }
