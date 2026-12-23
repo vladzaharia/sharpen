@@ -301,12 +301,13 @@ export default async function ({ browser, origin, output }) {
         const y = await page.evaluate(() => {
           const area = document.querySelector(".shell-shell__main");
           window.__page = document.querySelector("main h1, main h2");
+          // Longer than any window, so that every place has somewhere to scroll to.
+          area.style.paddingBlockEnd = "1200px";
           scrollTo(0, 120);
           area.scrollTop = 120;
           return scrollY + area.scrollTop;
         });
-        if (place === "/schedule")
-          assert.ok(y > 0, `${width} ${place} did not scroll`);
+        assert.ok(y > 0, `${width} ${place} did not scroll`);
         const path = new URL(page.url()).pathname;
         for (const side of SIDES) {
           const before = reads.length;
