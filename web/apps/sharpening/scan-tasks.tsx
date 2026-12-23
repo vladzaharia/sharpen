@@ -345,7 +345,7 @@ export function AssignTask({
   onRefresh: () => Promise<void>;
   onClose: () => void;
 }) {
-  const write = useWrite(guild, csrf, true);
+  const write = useWrite(guild, csrf, true, "always");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ player: string; said: string }>();
   const [changed, setChanged] = useState(false);
