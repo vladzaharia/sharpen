@@ -468,6 +468,10 @@ function comingSessions(h: PlayerHost, actor: Actor, dm?: string): Message {
           config.channelId,
           h.viewable ?? new Set(),
         ),
+      url:
+        dm && message_id
+          ? `https://discord.com/channels/${config.guildId}/${config.channelId}/${message_id}`
+          : undefined,
     })),
     Math.floor(Date.now() / 1000),
     h.settings().timeZone,

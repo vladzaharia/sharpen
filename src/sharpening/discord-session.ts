@@ -210,6 +210,8 @@ export function upcomingMessage(
     taken: number;
     posted: boolean;
     pickable: boolean;
+    /** Its post, for a list that cannot pick. */
+    url?: string;
   }[],
   now: number,
   zone: string,
@@ -236,7 +238,7 @@ export function upcomingMessage(
             ]) as unknown as Buttons,
       }),
     );
-  const said = sessions.map(({ config, taken, posted, pickable }) => {
+  const said = sessions.map(({ config, taken, posted, pickable, url }) => {
     const first =
       phase(config, now) === "priority" ? config.priorityRoleId : undefined;
     const free = config.capacity - taken;
@@ -255,13 +257,17 @@ export function upcomingMessage(
       note: how("One role"),
       id: config.id,
       pickable,
+      url,
     };
   });
   const open = said.filter((one) => one.pickable);
   return only(
     ticket({
       say: `${counted(sessions.length, "session")} to come`,
-      facts: said.map((one) => `**${one.day}** ${one.time}, ${one.words}`),
+      facts: said.map((one) => {
+        const when = `**${one.day}** ${one.time}`;
+        return `${one.url ? `[${when}](${one.url})` : when}, ${one.words}`;
+      }),
       above: open.length
         ? [
             pick(

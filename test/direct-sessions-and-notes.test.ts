@@ -93,6 +93,20 @@ it("the sessions in a direct message are those of the presser's own channels", a
   const allowed = said(
     await workshop().handle(inServer("sharpen:upcoming", userId)),
   );
+  // Each session in the direct message leads to its post.
+  const messageId = nextId();
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.sql.exec("UPDATE posts SET message_id = ?", messageId);
+  });
+  const linked = said(
+    await workshop().handleDm(
+      inDm(`sharpen:dm:${guildId}:-:sessions`, userId),
+      "https://sharpen.example",
+    ),
+  );
+  expect(linked).toContain(
+    `](https://discord.com/channels/${guildId}/${channelId}/${messageId})`,
+  );
   // The channel is closed to the outsider all the time.
   channels(true);
   const after = said(
