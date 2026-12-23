@@ -20,6 +20,7 @@ import {
   SHARPENER_NOTE,
   WALK_IN,
 } from "./copy";
+import { refused } from "./discord/refusals";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -49,6 +50,7 @@ import {
   hollowLabel,
 } from "./hollows";
 import type { Reservation, SessionConfig, WalkIn } from "./model";
+import { outgoing } from "./pictures/spec";
 import {
   type Interaction,
   type Message,
@@ -62,26 +64,41 @@ import type { Settings } from "./settings";
 import { waitingOrder } from "./sharpening/work";
 import { zoneName } from "./zones";
 
-export function privateMessage(message: Message) {
-  return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
+/**
+ * Where a private answer goes: into the private message that was pressed when the press `i` is given, else into one
+ * of its own. A picture cannot go with the answer itself, so it follows through `queue`, which a message
+ * that has one needs.
+ */
+export function privateMessage<M extends Message>(
+  message: M & (M extends { pictures: object } ? never : unknown),
+  i?: Interaction,
+): { type: number; data: Message & { flags: number } };
+export function privateMessage(
+  message: Message,
+  i: Interaction,
+  queue: (message: Message) => object,
+): object;
+export function privateMessage(
+  message: Message,
+  i?: Interaction,
+  queue?: (message: Message) => object,
+): object {
+  if (message.pictures && queue) return queue(message);
+  const shown = outgoing(message, false);
+  return {
+    type: i && onPrivate(i) ? 7 : 4,
+    data: { ...shown, flags: (shown.flags ?? 0) | 64 },
+  };
 }
-/** The colour of an error message. */
-export const ERROR_TONE = 0xc9463d;
-export function privateReply(
+/** A press on a private message, which can be redrawn where it stands. */
+export const onPrivate = (i: Interaction) =>
+  (i.type === 3 || i.type === 5) && ((i.message?.flags ?? 0) & 64) !== 0;
+/** A refusal in the words of the rule that made it; `refuse` where the reason has a name. */
+export const privateReply = (
   content: string,
   rows: MessageRows = [],
   body?: string,
-) {
-  return privateMessage(
-    richMessage(
-      `${textEmoji("denied")} ${content.replace(/\.$/, "")}`,
-      body ? [body] : [],
-      rows,
-      [],
-      ERROR_TONE,
-    ),
-  );
-}
+) => privateMessage(refused(content, rows, body));
 export function sessionModal(settings: Settings, channelId?: string) {
   const input = (
     id: string,

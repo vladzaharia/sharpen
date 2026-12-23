@@ -28,6 +28,7 @@ import { useCues } from "./brief-look";
 import { DutyBoard } from "./chase";
 import { type Day, DayProvider, type Night } from "./context";
 import { ourPaint } from "./parts";
+import { useRollTour } from "./roll";
 import { RallyNext } from "./stage";
 
 const FindSubPanel = lazy(() =>
@@ -51,6 +52,7 @@ export function GameNight({
   const { guild, online, ops, time } = props;
   const now = Math.floor(time.nowMs / 1000);
   const finding = useLayer("find-goalie");
+  useRollTour(props);
   const [message, setMessage] = useState<AnnouncementChange>();
   const {
     announcements: { drafts, offline },

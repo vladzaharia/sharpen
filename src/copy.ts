@@ -193,7 +193,6 @@ export const POST_NO_CHANNEL = "Discord channel not found.";
 export const POST_REJECTED = "Discord rejected the post.";
 
 /** Settings live on the dashboard: the private answer to an old settings control, and its link. */
-export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
 export const OPEN_SETTINGS = "Open settings";
 /** The same for the controls that moved with it: equipment sharing, teams, a team's game settings. */
 export const EQUIPMENT_ON_DASHBOARD = "Equipment sharing is on the dashboard";
@@ -945,7 +944,7 @@ export function appealDeadlineStatus(deadline: string, today: string) {
 }
 export const APPEAL_RECORD = "Record appeal";
 export const APPEAL_NOT_ALLOWED =
-  "Only the player, a Captain, an Alternate or a manager can record this.";
+  "You can’t record this. Only the player, a Captain, an Alternate or a manager can.";
 export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */

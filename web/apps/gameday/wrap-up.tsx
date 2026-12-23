@@ -148,7 +148,12 @@ function ResultBody({
   return (
     <>
       <Queue props={props} />
-      <div className="rally-wrap-up__score" data-tour="gd-score-fields">
+      <div
+        className="rally-wrap-up__score"
+        data-tour="gd-score-fields"
+        // The board fills the screen: a card beside all of it would have no room.
+        data-tour-control='[data-side="home"] .ui-score-entry__by'
+      >
         <ScoreEntry
           ref={board}
           {...teamsOf(props)}
@@ -444,7 +449,11 @@ function FinalBody({
       <LeagueSays props={props} />
       <div className="rally-wrap-up__final" data-star={star ? "" : undefined}>
         {score && (
-          <div className="rally-wrap-up__score" data-tour="gd-saved-score">
+          <div
+            className="rally-wrap-up__score"
+            data-tour="gd-saved-score"
+            data-tour-control='[data-side="home"] .ui-score-entry__digits'
+          >
             <ScoreEntry {...teamsOf(props)} value={score} readOnly />
           </div>
         )}
@@ -556,6 +565,8 @@ export function WrapUp(props: ScreenProps) {
     setPassed(after);
     setOpen(first(after, job));
   };
+  // The same marks stand here, but nobody arrives any more.
+  useTourPlan("rallyRoll", { steps: [] });
   useTourPlan(
     "rallyScore",
     !online || queued || practice || roll.closed

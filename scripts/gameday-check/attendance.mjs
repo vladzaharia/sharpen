@@ -249,11 +249,11 @@ export async function run(h, size) {
     g.startsAt = now + 38 * 60;
     t.server.revision++;
     await t.advance(11_000);
-    await shut(/^Cancelled$/);
+    await shut(/^Cancelled\s*$/);
     await allClosed(p);
     assert.equal(await p.getByText(/^In \d+ min$/).count(), 0);
     await turn("after");
-    await shut(/^Cancelled$/);
+    await shut(/^Cancelled\s*$/);
     await allClosed(p);
     assert.equal(t.writes.length, 0);
     await t.context.close();
@@ -261,7 +261,17 @@ export async function run(h, size) {
   for (const award of [false, true]) {
     const g = game("g1", {
       startsAt: now - 3 * 3600,
+      status: "final",
       rollCall: { at: now, by: "Sam" },
+      result: {
+        goalsFor: 3,
+        goalsAgainst: 2,
+        decidedIn: "REG",
+        result: "W",
+        source: null,
+        words: "3–2",
+        unofficial: false,
+      },
       mvpCandidates: award ? ["p1"] : [],
       mvp: award ? { personId: "p1", version: 1 } : null,
       attendance: people.slice(0, 6).map((person) => ({
@@ -282,13 +292,20 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(`${url("/g1")}&tab=after`);
     const next = p.getByRole("link", { name: "Next game" });
+    if (!award) {
+      // Everybody was a no-show: there is nobody to pick, and the night still ends.
+      await p.getByText("Mark who played, then pick").waitFor();
+      assert.equal(await button(p, "Save MVP").count(), 0);
+      await shot(t, "attendance-no-mvp");
+      await button(p, "No MVP").click();
+    }
     await next.waitFor();
-    await p
-      .getByText(award ? /Confirmed by Sam · MVP Kim Lee/ : /No eligible MVP/)
-      .waitFor();
-    assert.equal(await button(p, "Choose MVP").count(), 0);
-    assert.equal(await p.getByText("Done", { exact: true }).count(), 0);
-    if (!award) await shot(t, "attendance-no-mvp");
+    assert.equal(
+      await p.getByText("Kim is MVP", { exact: true }).count(),
+      award ? 1 : 0,
+    );
+    await p.getByText(award ? "6 of 6 played" : "0 of 6 played").waitFor();
+    assert.equal(await button(p, "Save MVP").count(), 0);
     await next.click();
     await p.getByRole("heading", { name: /Blue Team vs Hawks/ }).waitFor();
     const where = new URL(p.url());

@@ -27,6 +27,8 @@ export type BoardPlace = {
   number?: string | null;
   letter?: "C" | "A" | "G";
   state?: Exclude<PlateState, "open">;
+  /** The state in the reader's words, where the state's own word says something else. */
+  said?: string;
   me?: boolean;
   /** Marked or chosen. Leave it out where a press only opens something. */
   pressed?: boolean;
@@ -55,7 +57,7 @@ export function placeWords(p: Omit<BoardPlace, "id">) {
           p.number?.trim(),
           p.me && "you",
           p.letter && letters[p.letter],
-          p.state && states[p.state],
+          p.state && (p.said ?? states[p.state]),
         ]),
   ]
     .filter(Boolean)
@@ -129,6 +131,7 @@ export function useBoardSlot({
 
 export function BoardSlot(place: BoardPlace) {
   const { name, number, letter, state, me, position, pressed, word } = place;
+  const said = place.said ?? (state && states[state]);
   const slot = useBoardSlot(place);
   const open = name === null;
   const plate = useChangeMotion<HTMLSpanElement>(state ?? "none", "pop");
@@ -157,7 +160,7 @@ export function BoardSlot(place: BoardPlace) {
       <span className="ui-board__name" aria-hidden="true">
         {open ? (word ?? "Open") : name}
         {!open && state && state !== "here" && state !== "unmarked"
-          ? `, ${states[state]}`
+          ? `, ${said}`
           : ""}
       </span>
     </button>

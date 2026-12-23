@@ -17,14 +17,13 @@ const press = (values: string[] | undefined, flags: number) =>
       message: { flags } as never,
       data: { custom_id: "tm:me:-:ranks", values },
     }),
-  ) as unknown as Promise<{ type: number; data: { flags: number } }>;
+  ) as unknown as Promise<{ type: number }>;
 
 describe("a module that is off", () => {
   it("turns a private picker into the refusal when a select is used", async () => {
     await teamsOff();
     const answer = await press(["1"], 64);
     expect(answer.type).toBe(7);
-    expect(answer.data.flags & 64).toBe(0);
     expect(JSON.stringify(answer)).toContain(MODULE_OFF.team);
   });
   it("still answers a button, or a select on a public message, with a private message", async () => {

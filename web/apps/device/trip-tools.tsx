@@ -85,6 +85,7 @@ export function Tools({
   lines,
   ended,
   answerer,
+  answers,
   late,
 }: TripProps & {
   part: Part;
@@ -94,6 +95,8 @@ export function Tools({
   lines: boolean;
   ended: boolean;
   answerer?: Answerer;
+  /** A moved game asks again, and the answer is then the one thing to do. */
+  answers?: ReactNode;
   late: () => void;
 }) {
   const { run, pending } = command;
@@ -196,6 +199,18 @@ export function Tools({
       game(lines ? "See the lines" : "Open game")
     ) : (
       game(ended ? "See the recap" : "Open game")
+    );
+  if (answers && row)
+    return (
+      <Foot>
+        {answers}
+        <Actions>
+          <OpenGame id={row.id} />
+          {wayAct("Directions")}
+          {options.length > 1 && <OtherTrips open={() => open("list")} />}
+          <DetailsPlace />
+        </Actions>
+      </Foot>
     );
   const answered = answerer?.row;
   const mayBeLate =

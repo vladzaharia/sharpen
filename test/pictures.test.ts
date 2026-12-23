@@ -1,13 +1,24 @@
 import {
   abortAllDurableObjects,
   evictDurableObject,
+  runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
+import { press, text, view } from "../src/discord/parts";
+import { privateMessage } from "../src/discord-ui";
 import {
   contrast,
   paint,
@@ -17,11 +28,19 @@ import {
   writable,
 } from "../src/pictures/draw";
 import { drawPicture, PICTURE_WIDTH, Pictures } from "../src/pictures/render";
-import { type PictureSpec, pictureKey } from "../src/pictures/spec";
+import { outgoing, type PictureSpec, pictureKey } from "../src/pictures/spec";
 import { KEEP_BYTES, type Painter, picture } from "../src/pictures/store";
 import { teamModule } from "../src/team/module";
 import { planGamePosts } from "../src/team/posts";
-import { channelId, due, guildId, nextId, workshop } from "./helpers";
+import {
+  channelId,
+  due,
+  guildId,
+  interaction,
+  nextId,
+  workshop,
+} from "./helpers";
+import { messageViolations } from "./message-rules";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -30,6 +49,10 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
+// Noon for the club: a card does not wait for the morning.
+beforeEach(() => {
+  vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+});
 
 const HEIGHT = (PICTURE_WIDTH * 3) / 5;
 const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>
@@ -759,5 +782,91 @@ describe("the card's picture", () => {
       ).toEqual([{ picture_key: null, attachment_id: null }]);
       expect(sql.exec("SELECT * FROM pictures").toArray()).toEqual([]);
     });
+  });
+});
+
+describe("a private view's picture", () => {
+  const body = [text("In for Thursday")];
+  const ways = [press("back", "sharpen:upcoming")] as const;
+  const file = "attachment://ticket.png";
+
+  it("stands on top, or beside the first words", () => {
+    const top = view({ picture: spec(), body, ways });
+    expect(top.components?.[0]).toMatchObject({
+      type: 12,
+      items: [{ media: { url: file }, description: spec().alt }],
+    });
+    const drawnPlate = view({
+      plate: { say: "Kim", note: "Defence", face: spec() },
+      body,
+      ways,
+    });
+    expect(drawnPlate.pictures).toEqual([spec()]);
+    expect(drawnPlate.components?.[0]).toMatchObject({
+      type: 9,
+      accessory: { type: 11, media: { url: file }, description: spec().alt },
+    });
+    const linked = view({
+      plate: {
+        say: "Kim",
+        thumb: { url: "https://example.com/kim.png", description: "Kim" },
+      },
+      body,
+      ways,
+    });
+    expect(linked.pictures).toBeUndefined();
+    for (const one of [top, drawnPlate, linked])
+      expect(messageViolations(one)).toEqual([]);
+    // Without the file every word is still there.
+    expect(JSON.stringify(outgoing(top, false))).not.toContain(file);
+    expect(outgoing(drawnPlate, false).components?.[0]).toMatchObject({
+      type: 10,
+      content: "### Kim\nDefence",
+    });
+  });
+
+  it("goes with the answer to the press, and the words go alone when the file is refused", {
+    timeout: 60_000,
+  }, async () => {
+    const shown = view({ picture: spec(), body, ways });
+    const sent: (string | FormData)[] = [];
+    let refuses = false;
+    outbound.mockImplementation(async (url, init) => {
+      if (!String(url).endsWith("/messages/@original"))
+        return Response.json({ id: nextId() });
+      sent.push(init?.body as string | FormData);
+      return refuses && init?.body instanceof FormData
+        ? Response.json({ code: 40005 }, { status: 413 })
+        : Response.json({ id: nextId() });
+    });
+    const answer = async () => {
+      sent.length = 0;
+      await runInDurableObject(workshop(), async (instance) => {
+        const server = instance as unknown as {
+          respond(i: object, message: object): object;
+          schedule(): Promise<void>;
+        };
+        const i = interaction({ type: 3 });
+        expect(privateMessage(shown, i, (m) => server.respond(i, m))).toEqual(
+          expect.objectContaining({ type: 5 }),
+        );
+        await server.schedule();
+      });
+      await due();
+      await runDurableObjectAlarm(workshop());
+    };
+    await answer();
+    expect(sent).toHaveLength(1);
+    const form = sent[0] as FormData;
+    expect([...form.keys()]).toEqual(["payload_json", "files[0]"]);
+    expect(String(form.get("payload_json"))).toContain(file);
+    expect(String(form.get("payload_json"))).not.toContain('"pictures"');
+
+    expectLogs("picture_refused");
+    refuses = true;
+    await answer();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toContain("In for Thursday");
+    expect(sent[1]).not.toContain(file);
   });
 });

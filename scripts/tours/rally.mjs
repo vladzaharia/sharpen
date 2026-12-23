@@ -338,7 +338,7 @@ export async function rally({
       await target(page, tab ? "gd-roll-total" : "gd-game-time").waitFor();
       await progress;
       if (tab && (await filters())) await closeDetails();
-      assert.equal(await offer(page).count(), 0);
+      assert.deepEqual(await offer(page).allTextContents(), []);
       const picker = await chooseTour(page);
       await button(picker, "Mark arrivals").click();
       await cue("gd-roll-total", "1 of 3");
@@ -373,44 +373,32 @@ export async function rally({
       state.writes
         .filter((w) => w.tour === "rallyRoll" && w.status === "done")
         .map((w) => w.step),
-      [2, 5],
+      [2, 2],
     );
 
     server.current = final();
     await show("after");
     await start("Enter the result");
-    await cue("gd-enter-score", "1 of 3");
-    await button(coach(page), "Focus").click();
-    const enter = target(page, "gd-enter-score");
-    assert.equal(
-      await enter.evaluate((el) => el === document.activeElement),
-      true,
-    );
-    const sheet = page.getByRole("dialog", {
-      name: "Enter result",
-      exact: true,
-    });
-    assert.equal(await sheet.count(), 0);
-    await page.keyboard.press("Enter");
-    await cue("gd-score-fields", "2 of 3");
-    assert.equal(await sheet.locator(".coach").count(), 1);
-    const ours = sheet.getByLabel("Blue Team", { exact: true });
-    await ours.fill("3");
+    // The board stands on the page, so the tour walks it and saves nothing itself.
+    await cue("gd-score-fields", "1 of 3");
+    const goals = (team) =>
+      page.getByRole("textbox", { name: `${team}, goals`, exact: true });
+    await goals("Blue Team").fill("3");
     await next();
-    await cue("gd-score-decision", "3 of 3");
+    await cue("gd-score-decision", "2 of 3");
     await button(coach(page), "Back").click();
-    await checkCue(page, "gd-score-fields", "2 of 3");
+    await checkCue(page, "gd-score-fields", "1 of 3");
     await next();
-    await checkCue(page, "gd-score-decision", "3 of 3");
+    await checkCue(page, "gd-score-decision", "2 of 3");
+    await next();
+    await cue("gd-enter-score", "3 of 3");
     await done();
-    assert.equal(await ours.inputValue(), "3");
-    assert.equal(
-      await sheet.getByLabel("Wolves", { exact: true }).inputValue(),
-      "",
-    );
-    assert.equal(await sheet.getByLabel("Ended in").inputValue(), "REG");
-    await page.keyboard.press("Escape");
-    await sheet.waitFor({ state: "detached" });
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    assert.equal(await goals("Blue Team").inputValue(), "3");
+    assert.equal(await goals("Wolves").inputValue(), "0");
+    await page
+      .getByRole("radio", { name: "Regulation", checked: true })
+      .waitFor();
     assert.equal(state.progress.rallyScore.status, "done");
 
     if (width === 390) {
@@ -470,7 +458,7 @@ export async function rally({
       await checkCue(page, "gd-reply-counts", "2 of 2");
       assert.match(
         await target(page, "gd-reply-counts").textContent(),
-        /^Players in\s*1 of 6\s*$/,
+        new RegExp(`^Players in\\s*1 of ${people.length}\\s*$`),
       );
       await shot("next-game");
       await page.keyboard.press("Escape");
@@ -524,6 +512,9 @@ export async function rally({
         },
       };
       await show("after");
+      // The wrap-up goes on with who played. The saved score stands with the final.
+      await page.getByRole("button", { name: /^Final\s*3–2/ }).click();
+      await target(page, "gd-saved-score").waitFor();
       await chooseTour(page, "Enter the result");
       await cue("gd-saved-score");
       assert.equal(await target(page, "gd-enter-score").count(), 0);
@@ -598,13 +589,14 @@ export async function rally({
 
       server.current = game("g1", { rollCall: { by: "Kim", at: now } });
       await show("roll");
-      await page.locator(".gd-roll").waitFor();
+      await target(page, "gd-roll-total").waitFor();
       await unavailable("Mark arrivals");
 
       server.current = { ...final(), kind: "practice" };
       await show("after");
-      await target(page, "gd-step-after").waitFor();
-      await unavailable("Enter the result");
+      await page.getByText("0 of 6 came").first().waitFor();
+      await unavailable("Enter the result", "Mark arrivals");
+      assert.equal(await offer(page).count(), 0);
       assert.equal(state.writes.length, saved);
 
       // A new game replacing the current one has the same targets, but the
@@ -619,7 +611,11 @@ export async function rally({
           new Event("visibilitychange", { bubbles: true }),
         ),
       );
-      await page.getByText("Hawks", { exact: true }).first().waitFor();
+      await page
+        .getByText(/\bHawks$/)
+        .filter({ visible: true })
+        .first()
+        .waitFor();
       await coach(page).waitFor({ state: "detached" });
       assert.ok(state.writes.slice(saved).every((w) => w.status !== "done"));
 

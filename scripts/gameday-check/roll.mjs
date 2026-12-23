@@ -91,7 +91,7 @@ export async function run(h, size) {
     for (const [chosen, status, words] of [
       ["Here", null, "not marked"],
       ["Late", "late", "late"],
-      ["No-show", "no_show", "out"],
+      ["No-show", "no_show", "no-show"],
       ["Excused", "excused", "excused"],
       ["Here", "here", "here"],
     ]) {

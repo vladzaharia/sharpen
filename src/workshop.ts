@@ -66,7 +66,6 @@ import {
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
   SESSION_IN_PROGRESS,
-  SETTINGS_ON_DASHBOARD,
   SETTINGS_STALE,
   SETTINGS_UNKNOWN,
   SETUP_PANEL_CHANGED,
@@ -232,6 +231,17 @@ import {
   type RateInfo,
 } from "./discord";
 import {
+  forget,
+  heldForm,
+  hold,
+  offersForm,
+  remember,
+  reopen,
+} from "./discord/held";
+import { todaysInteraction } from "./discord/old-ids";
+import { outsideServer, refuse, refused, says } from "./discord/refusals";
+import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
+import {
   COMPONENTS_V2,
   escapeMarkdown,
   forServer,
@@ -252,6 +262,7 @@ import {
   hollowModal,
   managementMessage,
   modalValue,
+  onPrivate,
   privateMessage,
   privateReply,
   remainingModal,
@@ -279,6 +290,7 @@ import {
   freshEquipment,
   type RingHistory,
 } from "./equipment";
+import { SkippedHour, UNREAD } from "./errors";
 import {
   bookable,
   commonHollowIds,
@@ -821,28 +833,24 @@ const movedToDashboard = (
   label: string,
   path: string,
 ) =>
-  richMessage(
-    title,
-    [],
-    [
-      {
-        type: 1,
-        components: mayChange
-          ? [{ type: 2 as const, style: 5 as const, label, url: webUrl(path) }]
-          : [
-              {
-                type: 2 as const,
-                style: 2 as const,
-                label: "My profile",
-                custom_id: "profile:view",
-              },
-            ],
-      },
-    ],
-  );
+  refused(title, [
+    {
+      type: 1,
+      components: mayChange
+        ? [{ type: 2 as const, style: 5 as const, label, url: webUrl(path) }]
+        : [
+            {
+              type: 2 as const,
+              style: 2 as const,
+              label: "My profile",
+              custom_id: "profile:view",
+            },
+          ],
+    },
+  ]);
 /** The private answer to an old settings or module control on a posted message. */
 const settingsOnDashboard = (admin: boolean) =>
-  movedToDashboard(SETTINGS_ON_DASHBOARD, admin, OPEN_SETTINGS, "/settings");
+  movedToDashboard(says("settings", {}), admin, OPEN_SETTINGS, "/settings");
 // The channel an interaction will post in, when it names one.
 function channelTarget(i: Interaction): unknown {
   return (
@@ -5455,7 +5463,7 @@ export class Workshop extends DurableObject<Env> {
     if (!off) return undefined;
     if (i.type === 4) return { type: 8, data: { choices: [] } };
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    const reply = privateReply(MODULE_OFF[off], [
+    const reply = refused(says("module_off", { what: MODULE_OFF[off] }), [
       {
         type: 1,
         components: [
@@ -5470,12 +5478,7 @@ export class Workshop extends DurableObject<Env> {
       },
     ]);
     // A select inside a private picker turns that picker into the refusal, not a second private message.
-    return i.type === 3 && i.data?.values && (i.message?.flags ?? 0) & 64
-      ? {
-          type: 7,
-          data: { ...reply.data, flags: (reply.data.flags ?? 0) & ~64 },
-        }
-      : reply;
+    return privateMessage(reply, i.data?.values ? i : undefined);
   }
   /** Refuses a Sharpening read while the module is off. */
   private sharpeningRefusal() {
@@ -5666,7 +5669,7 @@ export class Workshop extends DurableObject<Env> {
         if (error && replyId) {
           this.ctx.storage.sql.exec(
             "UPDATE replies SET response=? WHERE id=?",
-            JSON.stringify(privateReply(error, errorControls("hollows:")).data),
+            JSON.stringify(refused(error, errorControls("hollows:"))),
             replyId,
           );
           this.ctx.storage.sql.exec(
@@ -6035,9 +6038,10 @@ export class Workshop extends DurableObject<Env> {
     id: string,
     userId: string,
     message: Message,
-    at?: number,
+    ring: NoticeRing,
+    when: { at?: number; startsAt: number | null },
   ): void {
-    enqueueNotice(this.ctx.storage, { id, userId, message, at });
+    enqueueNotice(this.ctx.storage, { id, userId, message, ring, ...when });
   }
   private noticeLink(
     label: string,
@@ -6108,8 +6112,19 @@ export class Workshop extends DurableObject<Env> {
             },
           ],
         ),
+        "dm.hollow",
+        { startsAt: null },
       );
     }
+  }
+  private clubClock(startsAt?: number | null): Clock {
+    const { timeZone, team } = this.settings();
+    return {
+      timeZone,
+      quietStart: team?.quietStart ?? DEFAULT_TEAM_SETTINGS.quietStart,
+      quietEnd: team?.quietEnd ?? DEFAULT_TEAM_SETTINGS.quietEnd,
+      startsAt,
+    };
   }
   /** At most 10 notices per enabled module, sharpening's first; a hold stops all. A module that is off keeps its notices. */
   private async deliverNotices(): Promise<void> {
@@ -6124,6 +6139,8 @@ export class Workshop extends DurableObject<Env> {
           user_id: string;
           message: string;
           attempts: number;
+          ring: NoticeRing;
+          starts_at: number | null;
         }>(
           "SELECT * FROM notices WHERE module = ? AND next_attempt <= ? AND NOT (? AND id LIKE 'offer:%') ORDER BY next_attempt LIMIT 10",
           module,
@@ -6217,6 +6234,18 @@ export class Workshop extends DurableObject<Env> {
           );
           continue;
         }
+        const clock = this.clubClock(notice.starts_at);
+        const morning = notice.attempts
+          ? undefined
+          : waitsUntil(notice.ring, clock);
+        if (morning) {
+          sql.exec(
+            "UPDATE notices SET next_attempt = ? WHERE id = ?",
+            morning,
+            notice.id,
+          );
+          continue;
+        }
         let channelId: string | undefined;
         if (notice.team) {
           const row = sql
@@ -6288,14 +6317,20 @@ export class Workshop extends DurableObject<Env> {
           ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
           : undefined;
         if (carried) notice.message = carried.message;
+        // Counted before the send: a restart in the middle of it must not read as never tried.
+        sql.exec(
+          "UPDATE notices SET attempts = ? WHERE id = ?",
+          notice.attempts + 1,
+          notice.id,
+        );
         const sent = await discordRequest<{ id?: string; channel_id?: string }>(
           "POST",
           `/channels/${channelId}/messages`,
-          {
+          rung(notice.ring, {
             ...JSON.parse(notice.message),
             nonce,
             enforce_nonce: true,
-          },
+          }),
           this.env.DISCORD_BOT_TOKEN,
         );
         drop();
@@ -6344,8 +6379,9 @@ export class Workshop extends DurableObject<Env> {
             notice.user_id,
           );
           sql.exec(
-            "UPDATE notices SET next_attempt = ? WHERE id = ?",
+            "UPDATE notices SET next_attempt = ?, attempts = ? WHERE id = ?",
             Date.now(),
+            notice.attempts,
             notice.id,
           );
         } else if (
@@ -6356,8 +6392,9 @@ export class Workshop extends DurableObject<Env> {
           undeliverable();
         else
           sql.exec(
-            "UPDATE notices SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
+            "UPDATE notices SET next_attempt = ?, attempts = ? WHERE id = ?",
             Date.now() + this.retry(error, notice.attempts),
+            notice.attempts + 1,
             notice.id,
           );
       }
@@ -6461,10 +6498,13 @@ export class Workshop extends DurableObject<Env> {
     return visible;
   }
   async handle(interaction: Interaction, origin?: string) {
+    todaysInteraction(interaction);
     if (this.suspended()) return this.pausedReply(interaction, origin);
     const member = interaction.member;
     if (!member || !interaction.guild_id || !interaction.channel_id)
-      return privateReply("Use Sharpen in a server channel", errorControls());
+      return privateMessage(
+        refuse(outsideServer(interaction.data), {}, { rows: errorControls() }),
+      );
     if (!canInteract(member))
       return interaction.type === 4
         ? { type: 8, data: { choices: [] } }
@@ -6480,10 +6520,16 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
-    const refused = this.moduleRefusal(interaction, actor);
+    const form = heldForm(interaction);
+    if (form)
+      return (
+        reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
+        privateMessage(refuse("form_gone", {}, { rows: errorControls() }))
+      );
+    const off = this.moduleRefusal(interaction, actor);
     // Typing in an option: answered at once from stored state, with no pool sync, ledger or profile write.
     if (interaction.type === 4) {
-      if (refused) return refused;
+      if (off) return off;
       const owner = this.moduleFor(interaction);
       return owner
         ? owner.route(
@@ -6517,7 +6563,7 @@ export class Workshop extends DurableObject<Env> {
       await this.schedule();
     });
     // A control of a module that is off answers before any channel check or route; the pool still syncs.
-    if (refused) return refused;
+    if (off) return off;
     // Checking another channel is a Discord call: acknowledge now, then check
     // and route from the alarm. A /sharpen form opens at once; its submission is checked.
     const checks = channelChecks(interaction);
@@ -6551,7 +6597,7 @@ export class Workshop extends DurableObject<Env> {
         Date.now(),
       );
       await this.schedule();
-      return this.inPlace(interaction) ? { type: 6 } : deferredPrivate;
+      return onPrivate(interaction) ? { type: 6 } : deferredPrivate;
     }
     // The channel Discord delivered this interaction from is in this server.
     if (destination === interaction.channel_id)
@@ -6583,17 +6629,21 @@ export class Workshop extends DurableObject<Env> {
         // Checked again here: a switch may have landed while this press awaited.
         const late = this.moduleRefusal(interaction, actor);
         if (late) return late;
-        return withWebOrigin(origin, interaction.guild_id, () =>
+        const answer = withWebOrigin(origin, interaction.guild_id, () =>
           this.withEquipmentReply(interaction.id, () =>
             this.route(interaction, actor),
           ),
         );
+        this.keepForm(interaction, actor, answer);
+        return answer;
       });
     } catch (error) {
-      if (!(error instanceof InputError)) throw error;
-      response = privateReply(
-        error.discord ?? error.message,
-        this.errorControlsFor(custom, actor),
+      response = privateMessage(
+        error instanceof InputError
+          ? this.refusedPress(interaction, actor, error)
+          : this.rolledBack(
+              this.errorControlsFor(interaction.data?.custom_id, actor),
+            ),
       );
     }
     await this.schedule();
@@ -6605,7 +6655,7 @@ export class Workshop extends DurableObject<Env> {
    * router in one transaction, as in handle().
    */
   async handleDm(interaction: Interaction, origin?: string) {
-    const guildId = dmGuild(interaction);
+    const guildId = dmGuild(todaysInteraction(interaction));
     const user = interaction.user;
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
@@ -6657,6 +6707,12 @@ export class Workshop extends DurableObject<Env> {
       // Direct-message actions never need administrator bits.
       permissions: "0",
     };
+    const form = heldForm(interaction);
+    if (form)
+      return (
+        reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
+        reply(says("form_gone", {}))
+      );
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -6667,23 +6723,30 @@ export class Workshop extends DurableObject<Env> {
           modulesOf(this.ctx.storage),
           interactionAction(interaction),
         );
-        if (off) return reply(MODULE_OFF[off]);
+        if (off) return reply(says("module_off", { what: MODULE_OFF[off] }));
         const owner = this.moduleFor(interaction);
-        if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
-        const reserving = this.dmReserve(interaction, actor, guildId);
-        if (reserving) return reserving;
-        return withWebOrigin(origin, guildId, () =>
-          owner.route(
-            { storage: this.ctx.storage },
-            interaction,
-            actor,
-            computeAccess(actor, this.settings(), this.sharpeningOn()),
-          ),
-        );
+        if (!owner) return reply(TEAMS_UNAVAILABLE);
+        const answer =
+          this.dmReserve(interaction, actor, guildId) ??
+          withWebOrigin(origin, guildId, () =>
+            owner.route(
+              { storage: this.ctx.storage },
+              interaction,
+              actor,
+              computeAccess(actor, this.settings(), this.sharpeningOn()),
+            ),
+          );
+        this.keepForm(interaction, actor, answer);
+        return answer;
       });
     } catch (error) {
-      if (!(error instanceof InputError)) throw error;
-      response = reply(error.discord ?? error.message);
+      response = withWebOrigin(origin, "", () =>
+        privateMessage(
+          error instanceof InputError
+            ? this.refusedPress(interaction, actor, error, dmRows())
+            : this.rolledBack(dmRows()),
+        ),
+      );
     }
     await this.schedule();
     return response;
@@ -6769,20 +6832,23 @@ export class Workshop extends DurableObject<Env> {
         const answer =
           (result.type === 4 || result.type === 7) && result.data
             ? result.data
-            : privateReply(
-                "Couldn’t complete that",
-                this.errorControlsFor(interaction.data?.custom_id, actor),
-                "Try again",
-              ).data;
+            : refuse(
+                "broke_after",
+                {},
+                {
+                  rows: this.errorControlsFor(
+                    interaction.data?.custom_id,
+                    actor,
+                  ),
+                },
+              );
+        this.keepForm(interaction, actor, result);
         this.queue(interaction, answer);
         return answer;
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      message = privateReply(
-        error.discord ?? error.message,
-        this.errorControlsFor(interaction.data?.custom_id, actor),
-      ).data;
+      message = this.refusedPress(interaction, actor, error);
     }
     // The interaction token keeps its original lifetime.
     this.ctx.storage.sql.exec(
@@ -7089,7 +7155,7 @@ export class Workshop extends DurableObject<Env> {
           "No reservation for this session",
         );
       const card = reservationCard(config, own, this.postUrl(config));
-      return this.inPlace(i) ? this.respond(i, card) : privateMessage(card);
+      return privateMessage(card, i);
     }
     const history = /^profile:history:(\d{1,3})$/.exec(custom);
     if (i.type === 3 && history) {
@@ -7097,9 +7163,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.read(actor.id),
         Number(history[1]),
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     // Old team controls on posted profile cards: teams are on the dashboard.
     if (
@@ -7165,9 +7229,7 @@ export class Workshop extends DurableObject<Env> {
         review,
         i.data?.values?.[0],
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     const requestPage = /^hollows:review-page:([a-z0-9_-]+):(\d{1,3})$/.exec(
       custom,
@@ -7180,9 +7242,7 @@ export class Workshop extends DurableObject<Env> {
         requestPage[1],
         Number(requestPage[2]),
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     const withdraw = /^hollows:withdraw:([a-z0-9_-]+)$/.exec(custom);
     if (i.type === 3 && withdraw) {
@@ -7202,9 +7262,7 @@ export class Workshop extends DurableObject<Env> {
           | "people",
         stats?.[1] === "member" ? i.data?.values?.[0] : undefined,
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     if (i.type === 3 && custom === "sharpen:upcoming") {
       const sessions = this.ctx.storage.sql
@@ -7376,9 +7434,7 @@ export class Workshop extends DurableObject<Env> {
       if (!ring) throw new InputError("Choose a valid ring.");
       if (i.type === 3 && action === "ring") {
         const message = this.ringDetails(stock, ring);
-        return (i.message?.flags ?? 0) & 64
-          ? { type: 7, data: message }
-          : privateMessage(message);
+        return privateMessage(message, i);
       }
       if (
         [
@@ -7445,7 +7501,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "This control is no longer available.",
           undefined,
-          "This button expired",
+          says("outdated_button", {}),
         );
       }
       const updated = this.stock();
@@ -7600,9 +7656,7 @@ export class Workshop extends DurableObject<Env> {
           | "radius-more"
           | "radius-last",
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     if (i.type === 3 && custom === "hollows:list")
       return privateMessage(renderPanel(this.stock()));
@@ -7631,7 +7685,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         "This control is no longer available.",
         undefined,
-        "This button expired",
+        says("outdated_button", {}),
       );
     const config = this.config(match[2] ?? "");
     const action = match[1];
@@ -7658,7 +7712,7 @@ export class Workshop extends DurableObject<Env> {
           (actor.id === config.creatorId ||
             isOperator(actor, this.settings(), this.sharpeningOn())),
       );
-      return this.inPlace(i) ? this.respond(i, view) : privateMessage(view);
+      return privateMessage(view, i);
     }
     const own = this.bookings(config.id).find((r) => r.user_id === actor.id);
     if (i.type === 3 && action === "reserve" && own)
@@ -7994,7 +8048,7 @@ export class Workshop extends DurableObject<Env> {
     throw new InputError(
       "This control is no longer available.",
       undefined,
-      "This button expired",
+      says("outdated_button", {}),
     );
   }
 
@@ -8290,7 +8344,10 @@ export class Workshop extends DurableObject<Env> {
     error: unknown,
     dm: boolean,
   ): Message | undefined {
-    if (!(error instanceof InputError) || error.discord !== "Session full")
+    if (
+      !(error instanceof InputError) ||
+      error.message !== "This session is full."
+    )
       return undefined;
     const sql = this.ctx.storage.sql;
     const open = sql
@@ -8335,14 +8392,14 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         `Booking is restricted to <@&${config.bookingRoleId}>.`,
         undefined,
-        `Only <@&${config.bookingRoleId}> can reserve`,
+        says("role_only", { role: config.bookingRoleId }),
       );
     const now = Math.floor(Date.now() / 1000);
     if (phase(config, now) === "closed")
       throw new InputError(
         "Bookings are closed for this session.",
         undefined,
-        "Reservations closed",
+        says("reserve_late", {}),
       );
     if (
       this.ctx.storage.sql
@@ -8381,7 +8438,11 @@ export class Workshop extends DurableObject<Env> {
       this.bookings(config.id).filter((r) => r.user_id !== actor.id).length >=
       config.capacity
     )
-      throw new InputError("This session is full.", undefined, "Session full");
+      throw new InputError(
+        "This session is full.",
+        undefined,
+        says("session_full", { slots: config.capacity }),
+      );
   }
   private reserve(
     config: SessionConfig,
@@ -8439,7 +8500,11 @@ export class Workshop extends DurableObject<Env> {
     ).filter((index) => !bookings.some((r) => r.slot === index));
     const slot = change ? freeSlots.at(-1) : freeSlots[0];
     if (slot === undefined)
-      throw new InputError("This session is full.", undefined, "Session full");
+      throw new InputError(
+        "This session is full.",
+        undefined,
+        says("session_full", { slots: config.capacity }),
+      );
     this.ctx.storage.sql.exec(
       "INSERT INTO reservations (session_id, slot, user_id, hollow_id, hollow_change) VALUES (?, ?, ?, ?, ?)",
       config.id,
@@ -8532,6 +8597,8 @@ export class Workshop extends DurableObject<Env> {
         [this.escape(config.description), `Was <t:${at}:F>`],
         this.sessionLink(config),
       ),
+      "dm.cancelled",
+      { startsAt: at },
     );
   }
   private cancel(config: SessionConfig, userId: string): Message {
@@ -8543,7 +8610,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         "Cancellations are closed for this session.",
         undefined,
-        "Cancellations closed",
+        says("cancel_late", {}),
       );
     const booking = this.bookings(config.id).find((r) => r.user_id === userId);
     if (!booking)
@@ -8807,7 +8874,8 @@ export class Workshop extends DurableObject<Env> {
           ? [{ url: hollowImage(hollow), description: hollowLabel(hollow) }]
           : [],
       ),
-      completedAt + SETTLED_NOTICE_DELAY_MS,
+      "dm.sharpened",
+      { at: completedAt + SETTLED_NOTICE_DELAY_MS, startsAt: null },
     );
     return completedAt;
   }
@@ -9076,15 +9144,10 @@ export class Workshop extends DurableObject<Env> {
     );
     this.dirtyPanels();
   }
-  private inPlace(i: Interaction): boolean {
-    return (
-      (i.type === 3 || i.type === 5) && ((i.message?.flags ?? 0) & 64) !== 0
-    );
-  }
   // Private cards update where they stand; anything else opens a new private message.
   private respond(i: Interaction, response: Message): object {
     this.queue(i, response);
-    if (!this.inPlace(i)) return deferredPrivate;
+    if (!onPrivate(i)) return deferredPrivate;
     this.ctx.storage.sql.exec(
       "UPDATE replies SET in_place = 1 WHERE id = ?",
       i.id,
@@ -11129,6 +11192,8 @@ export class Workshop extends DurableObject<Env> {
               ),
           [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
         ),
+        "dm.hollow",
+        { startsAt: null },
       );
     } else if (
       payload.action === "post-channel" ||
@@ -11307,6 +11372,10 @@ export class Workshop extends DurableObject<Env> {
         this.env.HONE_FILM,
         this.serverIdOrNull(),
       );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM held_forms WHERE until<=?",
+      Date.now(),
+    );
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -11416,6 +11485,7 @@ export class Workshop extends DurableObject<Env> {
       Date.now(),
     );
     pruneWebReceipts(this.ctx.storage, Date.now());
+    const drawings = { left: DRAWINGS_PER_PASS };
     for (const reply of this.ctx.storage.sql
       .exec<PendingReply>(
         "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",
@@ -11428,7 +11498,7 @@ export class Workshop extends DurableObject<Env> {
         const deferred = message.equipmentControl as Interaction | undefined;
         // A press stored before equipment sharing moved to the dashboard.
         if (deferred) {
-          message = this.equipmentOnDashboard(deferred.member).data;
+          message = this.equipmentOnDashboard(deferred.member);
           this.ctx.storage.sql.exec(
             "UPDATE replies SET response=? WHERE id=?",
             JSON.stringify(message),
@@ -11436,11 +11506,26 @@ export class Workshop extends DurableObject<Env> {
           );
         } else if (message.channelCheck)
           message = await this.checkedChannel(reply, message);
-        await discordRequest(
-          "PATCH",
-          `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
-          message,
+        const path = `/webhooks/${reply.application_id}/${reply.token}/messages/@original`;
+        const core: Core = { storage: this.ctx.storage, env: this.env };
+        const drawn = await postPicture(
+          core,
+          "replies",
+          message.pictures?.[0],
+          drawings,
+          this.ctx.exports.Pictures as unknown as Painter,
         );
+        if (drawn === "later") continue;
+        const words = () =>
+          discordRequest("PATCH", path, outgoing(message, false));
+        if (drawn)
+          await discordUpload("PATCH", path, outgoing(message, true), [
+            drawn.file,
+          ]).catch((error) => {
+            if (!refusesFile(core, "replies", error)) throw error;
+            return words();
+          });
+        else await words();
         this.ctx.storage.sql.exec(
           "UPDATE replies SET token = NULL WHERE id = ?",
           reply.id,
@@ -11459,11 +11544,7 @@ export class Workshop extends DurableObject<Env> {
             await discordRequest(
               "PATCH",
               `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
-              privateReply(
-                "Couldn’t complete that",
-                errorControls(),
-                "Try again",
-              ).data,
+              refuse("broke_after", {}, { rows: errorControls() }),
             ).catch(() => {});
         } else
           this.ctx.storage.sql.exec(
@@ -11478,7 +11559,6 @@ export class Workshop extends DurableObject<Env> {
     const waiting = heldChannels(this.ctx.storage);
     this.dropExpiredChannelHolds();
     let sends = 0;
-    const drawings = { left: DRAWINGS_PER_PASS };
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
@@ -11561,6 +11641,55 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
+  /** A form that opens is remembered for its writer, and forgotten once what it asked for was done. */
+  private keepForm(interaction: Interaction, actor: Actor, answer: object) {
+    const { type, data } = answer as {
+      type?: number;
+      data?: Parameters<typeof remember>[2];
+    };
+    if (type === 9 && data)
+      remember(this.ctx.storage.sql, actor.id, data, Date.now());
+    // A reply that offers the form again keeps it.
+    else if (interaction.type === 5 && !offersForm(answer))
+      forget(this.ctx.storage.sql, actor.id, interaction.data?.custom_id ?? "");
+  }
+  /** The answer to a press that a rule refused. A field a form got wrong offers the form again, still filled in. */
+  private refusedPress(
+    interaction: Interaction,
+    actor: Actor,
+    error: InputError,
+    rows = this.errorControlsFor(interaction.data?.custom_id, actor),
+  ): Message {
+    const wrong = modalValue(interaction, error.field ?? "");
+    const reopen =
+      interaction.type === 5 && wrong
+        ? hold(this.ctx.storage.sql, actor.id, interaction, Date.now())
+        : undefined;
+    const skipped = error instanceof SkippedHour ? error.facts : undefined;
+    if (!reopen)
+      return refused(
+        skipped
+          ? says("skipped_hour", skipped)
+          : (error.discord ?? error.message),
+        rows,
+      );
+    if (skipped) return refuse("skipped_hour", skipped, { reopen });
+    const typed = wrong?.value;
+    if (typed && error.discord === UNREAD)
+      return refuse(
+        "unread",
+        error.field === "time"
+          ? { typed, kind: "time", like: "18:30" }
+          : { typed, kind: "day", like: "2026-12-29" },
+        { reopen },
+      );
+    return refuse("form", { why: error.discord ?? error.message }, { reopen });
+  }
+  /** The press's transaction threw and was rolled back: for certain, nothing was saved. */
+  private rolledBack(rows: MessageRows) {
+    console.error(JSON.stringify({ event: "interaction_failed" }));
+    return refuse("broke", {}, { rows });
+  }
   private errorControlsFor(custom = "", actor?: Actor): MessageRows {
     const pending =
       /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
@@ -12043,6 +12172,41 @@ export class Workshop extends DurableObject<Env> {
       );
       return;
     }
+    // How a new message arrives; an edit and the answer to a press never ring and never wait.
+    const kind = this.kind(post);
+    const arrival = callKind(() => ({
+      ring:
+        typeof kind.ring === "function"
+          ? kind.ring(
+              { storage: this.ctx.storage },
+              // A post that has its message can only be sent once more.
+              post.message_id
+                ? { ...post, generation: post.generation + 1 }
+                : post,
+            )
+          : kind.ring,
+      clock: this.clubClock(
+        kind.startsAt?.({ storage: this.ctx.storage }, post),
+      ),
+    }));
+    if (!arrival.ok) {
+      recordKindFailure(this.ctx.storage, post, arrival.error);
+      return;
+    }
+    const { ring, clock } = arrival.value;
+    // What was already tried is never held: by morning Discord no longer knows its nonce.
+    const tried = !!post.send_channel || post.attempts > 0;
+    if (!post.message_id && !post.original && !tried) {
+      const morning = waitsUntil(ring, clock);
+      if (morning) {
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET next_attempt = ? WHERE id = ?",
+          morning,
+          post.id,
+        );
+        return;
+      }
+    }
     // The picture is made before anything is written or deleted.
     const core: Core = { storage: this.ctx.storage, env: this.env };
     let drawn: Drawn | null = null;
@@ -12096,6 +12260,18 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+    // A repost waits as a whole, before the DELETE: the old card stays up for the night.
+    if (reposting && post.message_id && !post.attempts) {
+      const morning = waitsUntil(ring, clock);
+      if (morning) {
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET next_attempt = ? WHERE id = ?",
+          morning,
+          post.id,
+        );
+        return;
+      }
+    }
     // Only the first publish may mention; reposts and edits never ping.
     let mentions: AllowedMentions | undefined;
     if (!post.message_id && post.generation === 0) {
@@ -12124,8 +12300,10 @@ export class Workshop extends DurableObject<Env> {
           if (!(error instanceof DiscordError && error.status === 404))
             throw error;
         }
+        // The send counts as begun, so a restart does not hold it; and nothing is
+        // published any more, so a failed resend is tried again.
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = NULL, generation = generation + 1, repost = 0, attempts = 0 WHERE id = ?",
+          "UPDATE posts SET message_id = NULL, generation = generation + 1, repost = 0, attempts = 0, send_channel = channel_id, published_revision = -1 WHERE id = ?",
           post.id,
         );
         post = {
@@ -12133,6 +12311,9 @@ export class Workshop extends DurableObject<Env> {
           message_id: null,
           generation: post.generation + 1,
           repost: 0,
+          attempts: 0,
+          send_channel: post.channel_id,
+          published_revision: -1,
         };
       }
       let messageId = post.message_id;
@@ -12169,7 +12350,7 @@ export class Workshop extends DurableObject<Env> {
             : undefined;
         const send = (file: Drawn["file"] | undefined) => {
           const method = post.message_id || original ? "PATCH" : "POST";
-          const payload = {
+          const words = {
             ...outgoing(message, !!file),
             // An edit in words drops the file the message had.
             ...(!file &&
@@ -12177,11 +12358,11 @@ export class Workshop extends DurableObject<Env> {
             (post.picture_key || post.attachment_id)
               ? { attachments: [] }
               : {}),
-            allowed_mentions: mentions
-              ? { ...mentions, parse: [] }
-              : noMentions,
+            allowed_mentions: noMentions,
             ...(nonce ? { nonce, enforce_nonce: true } : {}),
           };
+          const payload =
+            method === "POST" ? rung(ring, words, mentions) : words;
           const token =
             original && !post.message_id
               ? undefined
@@ -12351,22 +12532,13 @@ export class Workshop extends DurableObject<Env> {
           await discordRequest(
             "PATCH",
             `/webhooks/${original.applicationId}/${original.token}/messages/@original`,
-            privateReply(
-              "Couldn’t post in that channel. Check the bot’s permissions there.",
-              [
-                {
-                  type: 1,
-                  components: [
-                    {
-                      type: 2,
-                      style: 5,
-                      label: "Open channel",
-                      url: `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id")}/${post.channel_id}`,
-                    },
-                  ],
-                },
-              ],
-            ).data,
+            refuse(
+              "channel_closed",
+              {},
+              {
+                channel: `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id")}/${post.channel_id}`,
+              },
+            ),
           ).catch(() => {});
         }
       } else {
@@ -12467,6 +12639,15 @@ export class Workshop extends DurableObject<Env> {
       error instanceof DiscordError ? error.retryAfterMs : 0,
     );
   }
+  /** Wakes to delete the first held form to expire. */
+  private heldWake(now: number): number[] {
+    const { next } = this.ctx.storage.sql
+      .exec<{ next: number | null }>(
+        "SELECT MIN(until) AS next FROM held_forms",
+      )
+      .one();
+    return next === null ? [] : [Math.max(now + 100, next)];
+  }
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -12477,7 +12658,7 @@ export class Workshop extends DurableObject<Env> {
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
-      wake.push(...this.absenceWake(Date.now()));
+      wake.push(...this.absenceWake(Date.now()), ...this.heldWake(Date.now()));
       if (wake.length)
         return this.ctx.storage.setAlarm(
           Math.max(Date.now() + 100, Math.min(...wake)),
@@ -12485,7 +12666,7 @@ export class Workshop extends DurableObject<Env> {
       return this.ctx.storage.deleteAlarm();
     }
     const now = Date.now();
-    const times: number[] = this.absenceWake(now);
+    const times = [...this.absenceWake(now), ...this.heldWake(now)];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {
       const study = studyAlarm(this.ctx.storage.sql);
