@@ -18,4 +18,13 @@
     font-size: var(--t-body);
     font-weight: 600;
   }
+  .hone-lesson__shift {
+    white-space: nowrap;
+  }
+  /* The film column is narrow here; two stills keep their size. */
+  @media (min-width: 68.75em) and (max-width: 79.99em) {
+    .hone-prep__seen.hone-lesson__more {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
 }

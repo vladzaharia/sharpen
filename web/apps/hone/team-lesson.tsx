@@ -168,9 +168,14 @@ function Lesson({
         <div className="hone-lesson__turn">
           <span>
             {replayClock(jump.at)}
-            {whose &&
-              shift !== undefined &&
-              ` · During ${whose} shift ${shift}`}
+            {whose && shift !== undefined && (
+              <>
+                {" · "}
+                <span className="hone-lesson__shift">
+                  {`During ${whose} shift ${shift}`}
+                </span>
+              </>
+            )}
           </span>
           {plays.length > 1 && (
             <>
@@ -291,7 +296,7 @@ function Others({
   return (
     <section className="hone-prep__clips">
       <Climb as="h2">{title}</Climb>
-      <ul className="hone-prep__seen" aria-label={title}>
+      <ul className="hone-prep__seen hone-lesson__more" aria-label={title}>
         {(all ? plays : plays.slice(0, SHOWN)).map(({ card, jump, shift }) => (
           <li key={card.id}>
             <button
