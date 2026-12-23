@@ -92,6 +92,7 @@
     gap: 4px 16px;
     min-height: 44px;
   }
+  /* biome-ignore lint/style/noDescendingSpecificity: the two rules never match the same element */
   .office-platform .platform-facts > div + div {
     border-top: 1px solid var(--rule);
   }
@@ -223,6 +224,84 @@
   @media (hover: hover) {
     .office-platform .platform-log a:hover {
       background: var(--surface);
+    }
+  }
+
+  .office-platform .platform-glance {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .office-platform .platform-facts--row {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 16px;
+    min-width: 0;
+    border: 0;
+  }
+  .office-platform .platform-facts--row > div {
+    display: block;
+    border: 0;
+  }
+  .office-platform .platform-facts--row dt {
+    font-size: 0.75rem;
+  }
+  .office-platform .platform-facts--row dd {
+    font-size: 1.125rem;
+  }
+  .office-platform .platform-nav button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+  }
+  .office-platform .platform-named--large .platform-copy {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .office-platform .platform-named--large .platform-copy > span {
+    flex: 0 0 100%;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  .office-platform .platform-named--large .platform-copy code {
+    text-align: left;
+    color: inherit;
+  }
+  .office-platform .platform-balance meter {
+    appearance: none;
+    height: 14px;
+    border: 0;
+    background: var(--rule);
+  }
+  .office-platform .platform-balance meter::-webkit-meter-bar {
+    height: 14px;
+    border: 0;
+    border-radius: 0;
+    background: var(--rule);
+  }
+  .office-platform .platform-balance meter::-webkit-meter-optimum-value {
+    background: currentcolor;
+  }
+  @container platform (max-width: 720px) {
+    .office-platform .platform-log .platform-on {
+      grid-column: 1;
+    }
+    .office-platform .platform-log .platform-by {
+      grid-column: 2;
+      text-align: right;
     }
   }
 }

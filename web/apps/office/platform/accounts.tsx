@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Avatar,
@@ -45,7 +46,7 @@ export function AccountPage({ open }: { open?: string }) {
     placeholderData: keepPreviousData,
   });
   return (
-    <Screen title={ACCOUNTS_HEADING}>
+    <Screen title={ACCOUNTS_HEADING} sign={<Users size={22} aria-hidden />}>
       <search className="platform-bar platform-narrow">
         <SearchField
           label="Search accounts by name or Discord ID"

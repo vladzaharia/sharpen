@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { History } from "lucide-react";
 import { useState } from "react";
 import {
   Avatar,
@@ -38,13 +39,23 @@ const ACTIONS: Record<string, string> = {
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
 const normalize = (text: string) => text.trim().normalize("NFKC").toLowerCase();
 
-const day = new Intl.DateTimeFormat("en-US", {
-  timeZone: DEFAULT_TIMEZONE,
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
+const dayFormat = (year?: "numeric") =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: DEFAULT_TIMEZONE,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year,
+  });
+const full = dayFormat("numeric");
+const short = dayFormat();
+/** "Today", then the date; the year only when it is not this one. */
+const day = (at: number) => {
+  if (full.format(at) === full.format(Date.now())) return "Today";
+  const sameYear =
+    full.format(at).slice(-4) === full.format(Date.now()).slice(-4);
+  return (sameYear ? short : full).format(at).replace(",", "");
+};
 const clock = new Intl.DateTimeFormat("en-US", {
   timeZone: DEFAULT_TIMEZONE,
   hour: "numeric",
@@ -61,7 +72,7 @@ export function AuditPage() {
     queryFn: ({ signal }) => get<Read>("/api/platform/audit", { signal }),
   });
   return (
-    <Screen title="Audit">
+    <Screen title="Audit" sign={<History size={22} aria-hidden />}>
       <PrivateRead query={query}>
         {({ audit }) => <Log audit={audit} />}
       </PrivateRead>
@@ -88,7 +99,7 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
   );
   const days = new Map<string, PlatformAudit[]>();
   for (const entry of matches) {
-    const name = day.format(entry.at);
+    const name = day(entry.at);
     days.set(name, [...(days.get(name) ?? []), entry]);
   }
   return (
@@ -167,9 +178,7 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
                       <Avatar name={on} size={24} />
                       <span>{on}</span>
                     </span>
-                    <span className="platform-by">
-                      Operator {entry.operatorId}
-                    </span>
+                    <span className="platform-by">{entry.operatorId}</span>
                   </a>
                 </li>
               );

@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -34,7 +34,6 @@ import type {
   PlatformSummary,
 } from "../../../../src/core/platform";
 import { isReviewGuild } from "../../../../src/core/review-scope";
-import { EXTRA_USAGE } from "../../../../src/credits/catalog";
 import { Crest } from "../../../brand";
 import { appHref, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
@@ -446,8 +445,7 @@ function Directory({
         />
       </search>
       {faults.length > 0 && (
-        <section className="platform-section" aria-labelledby="to-fix">
-          <h2 id="to-fix">To fix</h2>
+        <section className="platform-section" aria-label="To fix">
           <ul className="platform-faults">
             {faults.map((server, index) => (
               <ToFix
@@ -632,26 +630,25 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
           />
         </ul>
       )}
-      <div className="platform-who">
+      <div className="platform-glance">
         {face(server, 48)}
-        <strong>{nameOf(server)}</strong>
+        {summary && (
+          <Facts
+            row
+            items={[
+              ["Teams", summary.teams],
+              ["Sessions", summary.sessions],
+              [
+                live ? "Last active" : "Last report",
+                summary.lastInteractionAt
+                  ? when(summary.lastInteractionAt / 1000)
+                  : "—",
+              ],
+            ]}
+          />
+        )}
       </div>
-      {!summary ? (
-        <Refreshable>Nothing reported yet.</Refreshable>
-      ) : (
-        <Facts
-          items={[
-            ["Teams", summary.teams],
-            ["Sessions", summary.sessions],
-            [
-              live ? "Last active" : "Last report",
-              summary.lastInteractionAt
-                ? when(summary.lastInteractionAt / 1000)
-                : "—",
-            ],
-          ]}
-        />
-      )}
+      {!summary && <Refreshable>Nothing reported yet.</Refreshable>}
       {troubles.length > 0 && (
         <ul className="platform-faults">
           {troubles.map((item) => (
@@ -670,6 +667,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
       )}
       {(!gone || (live && !gone)) && (
         <section className="platform-section" aria-label="Server actions">
+          {live && !gone && <h3>Hone</h3>}
           {live && !gone && (
             <Switch
               label={ALLOW_HONE}
@@ -685,15 +683,18 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
               }}
             />
           )}
-          <div className="platform-links">
+          <div className="platform-nav">
             {!isReviewGuild(server.id) && (
-              <Button
+              <button
+                type="button"
                 onClick={() => go(`/platform/servers/${server.id}/credits`)}
               >
-                {EXTRA_USAGE}
-              </Button>
+                Credits <ChevronRight size={18} aria-hidden />
+              </button>
             )}
-            <Button onClick={film}>Analysis review</Button>
+            <button type="button" onClick={film}>
+              Analysis review <ChevronRight size={18} aria-hidden />
+            </button>
           </div>
         </section>
       )}

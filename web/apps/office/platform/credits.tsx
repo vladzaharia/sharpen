@@ -377,6 +377,7 @@ export function CreditsPage({ guild }: { guild: string }) {
                       />
                     )}
                     <Facts
+                      row
                       items={[
                         ["This month", balance.included],
                         ["Extra", balance.grantBalance],

@@ -6,7 +6,7 @@ import {
   RouterProvider,
   useLocation,
 } from "@tanstack/react-router";
-import { Building2, LayoutGrid } from "lucide-react";
+import { LayoutGrid, Server } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
 import { Pending } from "../../../../packages/ui/src";
 import { DELETION_REQUESTS, USER_REPORTS } from "../../../../src/core/app-head";
@@ -88,7 +88,7 @@ function Operator() {
     <AccountCenter servers={[]} onServer={() => {}}>
       <Doors>
         <a className={door} href={accountHref()}>
-          <DoorFace sign={<Building2 />} name="Account" />
+          <DoorFace sign={<Server />} name="Account" />
         </a>
         <a className={door} href={appHref("/apps")}>
           <DoorFace sign={<LayoutGrid />} name="My apps" />
@@ -126,7 +126,7 @@ function Frame() {
         viewer={{}}
         where={{
           name: "All servers",
-          sign: <Building2 size={28} aria-hidden />,
+          sign: <Server size={28} aria-hidden />,
         }}
         themeTeams={[]}
         account={<Operator />}
