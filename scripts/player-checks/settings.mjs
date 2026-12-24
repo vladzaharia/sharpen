@@ -233,7 +233,11 @@ async function responsiveSections(browser, origin) {
       await row.press("Enter");
       const inner = panel(page, title);
       await inner.waitFor();
-      await button(inner, "Back to Settings").press("Enter");
+      // The way back is the first thing to reach.
+      const back = button(inner, "Back to Settings");
+      await back.and(page.locator(":focus")).waitFor();
+      await settled(page);
+      await back.press("Enter");
       await sheet(page).waitFor();
       await row.and(page.locator(":focus")).waitFor();
     }

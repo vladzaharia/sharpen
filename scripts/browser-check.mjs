@@ -1182,7 +1182,9 @@ try {
     assert.equal(dismissed.outcome, "dismissed");
     await actionsFor("Alex").waitFor({ state: "detached" });
     // The refreshed list can arrive before Back finishes dismissing the task.
-    await page.waitForFunction(() => !window.history.state?.workDialog);
+    await page.waitForFunction(
+      () => !window.history.state?.workDialog && !window.history.state?.layers,
+    );
     assert.deepEqual(hollows, stockBefore);
     // Inventory is a separate operation. Enabled but empty is still unavailable.
     const requested = hollows.find((item) => item.id === resolved.hollow);
