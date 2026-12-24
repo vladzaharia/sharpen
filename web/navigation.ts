@@ -212,7 +212,7 @@ export function currentDestination(
     return navigation.direct;
   const items = navigation.groups.flatMap(groupItems);
   if (pathname === "/profile")
-    return search.id ? items.find((item) => item === people) : undefined;
+    return search.id ? items.find((item) => item.to === people.to) : undefined;
   if (pathname.startsWith("/settings/")) {
     const links = items.filter(
       (item) => item.section && pathname === `/settings/${item.section}`,

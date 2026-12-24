@@ -100,7 +100,8 @@ export function leagueNumbers(sql: Sql, personIds?: readonly string[]) {
     const place = JSON.stringify([link.person_id, team_id]);
     const split =
       from.get(place) === link &&
-      !sameNumber(teams.get(team_id) ?? "", roster_number);
+      // 07 is 7 on another sheet; 0 and 00 are two sweaters.
+      storedNumber(teams.get(team_id) ?? "") !== storedNumber(roster_number);
     from.set(place, link);
     found.set(link.person_id, teams.set(team_id, split ? "" : roster_number));
   }
