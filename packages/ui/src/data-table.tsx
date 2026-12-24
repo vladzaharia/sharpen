@@ -84,14 +84,22 @@ function Tick({
 
 /** Columns that may be left out give way whole, the last first, until the rest fit. */
 function dropColumns(root: HTMLElement, table: HTMLTableElement) {
-  const rows = [...table.rows];
-  for (const row of rows)
-    for (const cell of row.cells) cell.removeAttribute("data-gone");
   const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
+  const extra = (head?: Element) =>
+    head?.classList.contains("ui-data-table__extra");
+  if (!heads.some(extra)) return;
+  const cols = [...table.querySelectorAll("col")];
+  // The checkbox column has no <col>.
+  const ticks = heads.length - cols.length;
+  table.removeAttribute("data-gone");
+  for (const col of cols) col.removeAttribute("data-gone");
+  const gone: number[] = [];
   for (let i = heads.length - 1; i >= 0; i--) {
     if (table.offsetWidth <= root.clientWidth) return;
-    if (heads[i]?.classList.contains("ui-data-table__extra"))
-      for (const row of rows) row.cells[i]?.setAttribute("data-gone", "");
+    if (!extra(heads[i])) continue;
+    gone.push(i + 1);
+    table.setAttribute("data-gone", gone.join(" "));
+    cols[i - ticks]?.setAttribute("data-gone", "");
   }
 }
 

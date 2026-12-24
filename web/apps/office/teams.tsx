@@ -472,14 +472,14 @@ function TeamList({
                 ) : (
                   orNone()
                 )),
-              data.records?.[team.id] ?? orNone(),
             ]
           : []),
+        ...(league?.length ? [feed(team.id)] : []),
+        ...(works ? [data.records?.[team.id] ?? orNone()] : []),
         roles.length
           ? roles.join(" ")
           : (suggestion(roleSuggestion) ?? orNone()),
         channel() ?? suggestion(channelSuggestion) ?? orNone(),
-        ...(league?.length ? [feed(team.id)] : []),
         ...(plus
           ? [
               data.honePlus?.[team.id] === undefined
@@ -539,6 +539,7 @@ function TeamList({
               data-games={works || undefined}
               data-pane={pane || undefined}
               data-plus={plus || undefined}
+              data-league={!!league?.length || undefined}
               data-tour="office-team-roles"
             >
               <DataTable
@@ -551,14 +552,16 @@ function TeamList({
                         { key: "captain", label: "Captain", extra: true },
                         { key: "alternate", label: "Alternate", extra: true },
                         { key: "game", label: "Next game", extra: true },
-                        { key: "record", label: "Record", extra: true },
                       ]
                     : []),
-                  { key: "roles", label: "Roles", extra: true },
-                  { key: "channel", label: "Channel", extra: true },
                   ...(league?.length
                     ? [{ key: "league", label: "League", extra: true }]
                     : []),
+                  ...(works
+                    ? [{ key: "record", label: "Record", extra: true }]
+                    : []),
+                  { key: "roles", label: "Roles", extra: true },
+                  { key: "channel", label: "Channel", extra: true },
                   ...(plus
                     ? [{ key: "plus", label: "Hone+", extra: true }]
                     : []),

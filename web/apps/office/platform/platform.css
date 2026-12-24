@@ -26,6 +26,7 @@
   }
   /* The modules stand in the server's own side too. */
   @container platform (max-width: 56rem) {
+    .office-platform .platform-servers col:nth-child(3),
     .office-platform .platform-servers tr > :nth-child(3) {
       display: none;
     }
