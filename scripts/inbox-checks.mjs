@@ -137,6 +137,28 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   await button("Previous").click();
   await rows.nth(1).waitFor();
 
+  // Resolving the last report of a later page leads back, not to an empty page.
+  await page.goto(`${origin}/platform/reports`);
+  await rows.nth(1).waitFor();
+  await button("Next").click();
+  await page.waitForURL(`${origin}/platform/reports?page=2`);
+  await rows.nth(1).waitFor({ state: "detached" });
+  await open(0);
+  await side.getByText(reports[1].details).waitFor();
+  await choose("Duplicate");
+  held = { reports: [reports[0]], requests };
+  more = false;
+  await resolve.click();
+  await page.getByText("Report resolved").waitFor();
+  await side.waitFor({ state: "detached" });
+  await rows.first().getByText(reports[0].subject).waitFor();
+  assert.equal(await button("Previous").count(), 0);
+  assert.equal(new URL(page.url()).searchParams.get("side"), null);
+  assert.notEqual(new URL(page.url()).searchParams.get("page"), "2");
+  assert.equal(await page.getByText("Report already closed.").count(), 0);
+  held = { reports, requests };
+  more = true;
+
   held = { reports: [], requests: [] };
   more = false;
   await page.goto(`${origin}/platform/reports`);
