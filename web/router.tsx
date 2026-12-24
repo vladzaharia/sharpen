@@ -15,7 +15,9 @@ import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
 import { fromVenue } from "./rinks/address";
 import {
   grindPaths,
+  HOME_ME,
   labelScanCaseSensitive,
+  movedProfile,
   playerPaths,
   rallyRink,
   rallyRinks,
@@ -68,6 +70,23 @@ const root = createRootRoute({
     typeof search.side === "string"
       ? { ...search, side: sideNow(search.side) }
       : search,
+  // An address that opened My profile beside a page is now the page itself.
+  beforeLoad: ({ location }) => {
+    const query = new URLSearchParams(location.searchStr);
+    const side = query.get("side");
+    if (side) query.set("side", sideNow(side));
+    const moved = movedProfile(`${location.pathname}?${query}`);
+    if (!moved) return;
+    throw redirect({
+      to: moved.split("?")[0] as typeof HOME_ME,
+      search: {
+        ...(location.search as Search),
+        side: undefined,
+        view: undefined,
+      },
+      replace: true,
+    });
+  },
   search: { middlewares: [keepSide] },
   component: Workspace,
   notFoundComponent: NotFound,
@@ -323,6 +342,12 @@ const apps = createRoute({
   path: "/apps",
   component: lazyRouteComponent(() => import("./apps/home/apps"), "MyApps"),
 });
+/** My profile outside Stride stands in Home's frame. */
+const homeMe = createRoute({
+  getParentRoute: () => root,
+  path: HOME_ME,
+  component: lazyRouteComponent(() => import("./apps/home/apps"), "MyApps"),
+});
 const gameday = createRoute({
   getParentRoute: () => root,
   id: "rally",
@@ -423,7 +448,7 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
                 guild={scope.guild}
                 to={
                   path === playerPaths.settings
-                    ? playerPaths.profile
+                    ? playerPaths.me
                     : playerPaths.schedule
                 }
               />
@@ -469,6 +494,11 @@ const playerProfile = playerRoute(
   playerPaths.profile,
   () => import("./apps/player/profile"),
   "ProfilePage",
+);
+const playerMe = playerRoute(
+  playerPaths.me,
+  () => import("./apps/player/me"),
+  "MePage",
 );
 const playerPerson = playerRoute(
   playerPaths.person,
@@ -532,6 +562,7 @@ export const router = createRouter({
     grind.addChildren([scan, ...grindPages, labelScan, grindMissing]),
     eventView,
     apps,
+    homeMe,
     gameday.addChildren([
       gamedayHome,
       gamedayView,
@@ -548,6 +579,7 @@ export const router = createRouter({
       playerHone,
       playerSharpening,
       playerProfile,
+      playerMe,
       playerPerson,
       playerSettings,
       playerRules,

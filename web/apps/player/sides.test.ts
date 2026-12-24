@@ -16,6 +16,10 @@ describe("old settings address", () => {
     expect(fromSettings({ tab }).side).toBe(side);
   });
 
+  test("opens Settings for a tab that names nothing of ours", () => {
+    expect(fromSettings({ tab: "constructor" }).side).toBe("settings");
+  });
+
   test("keeps the team of the credits", () => {
     expect(fromSettings({ tab: "extra-usage", team: "t2" }).side).toBe(
       "credits/t2",

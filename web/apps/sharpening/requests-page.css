@@ -117,8 +117,10 @@
   .grind-requests-page__asks .grind-rings-page__cut {
     font-size: var(--t-lead);
   }
+  /* A name folds between its words; only one longer than this breaks inside. */
   .grind-requests-page__asks-player {
     display: block;
+    min-inline-size: 13ch;
   }
   .grind-requests-page__asks-player strong {
     display: inline-flex;
@@ -199,6 +201,9 @@
     .grind-requests-page__lanes li > .hollows-ring {
       inline-size: 48px;
     }
+  }
+  /* Who asks, where the line has room for a name. */
+  @media (min-width: 1000px) {
     .grind-requests-page__lanes p {
       flex: 0 0 170px;
     }
@@ -244,9 +249,6 @@
 }
 
 @layer screens {
-  .grind-requests-page__asks-player strong {
-    white-space: nowrap;
-  }
   @media (max-width: 500px) {
     .grind-requests-page__ringed.grind-requests-page__ringed {
       flex-direction: column;

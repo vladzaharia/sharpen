@@ -17,7 +17,6 @@ import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import type { PlayerMe } from "./api";
 import { useNeedsSignal } from "./next/signal";
-import type { SheetHost } from "./profile-sheet";
 import registerCss from "./register.css?url";
 import { useProfileWrite } from "./shared";
 import { profileTeams } from "./teams";
@@ -28,7 +27,11 @@ export const FORM = "player-register";
 const listOf = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** Locked numbers are checked against the current roster by the same transaction as the save. */
-export function useRegistration(me: PlayerMe) {
+export function useRegistration(
+  me: PlayerMe,
+  /** What this form edits. The rest goes along as it is saved now. */
+  part: "all" | "identity" | "hollow" = "all",
+) {
   const { busy, write, reload } = useProfileWrite();
   const sharpening = moduleOn(useWorkspace(), "sharpening");
   const noSignal = useNeedsSignal(
@@ -43,7 +46,8 @@ export function useRegistration(me: PlayerMe) {
   const signature = JSON.stringify(expectedMemberships);
   const [reviewed, setReviewed] = useState(signature);
   const [refreshing, setRefreshing] = useState(false);
-  const stale = reviewed !== signature;
+  const [sent, setSent] = useState(false);
+  const stale = !sent && reviewed !== signature;
   const needsTeam = !memberships.length;
   const unnumbered = memberships.filter((team) => !team.numeral);
   const needsNumber = needsTeam || !!unnumbered.length;
@@ -61,6 +65,13 @@ export function useRegistration(me: PlayerMe) {
   const numberField = useRef<HTMLInputElement>(null);
   const working = busy !== null || refreshing;
   const teams = profileTeams(me);
+  // A hollow is saved with the name and number, so what they still lack is asked for with it.
+  const asksIdentity =
+    part !== "hollow" ||
+    stale ||
+    gone ||
+    !saved.name.trim() ||
+    (needsNumber && !saved.number.trim());
 
   const review = () => {
     setReviewed(signature);
@@ -71,6 +82,7 @@ export function useRegistration(me: PlayerMe) {
   const save = async () => {
     if (working || stale || gone) return;
     setFailure(undefined);
+    setSent(true);
     const outcome = await write(
       "register",
       "register",
@@ -82,10 +94,20 @@ export function useRegistration(me: PlayerMe) {
         ...(needsTeam && selected === CUSTOM
           ? { customTeam: custom.trim() }
           : {}),
-        ...(sharpening ? { hollow: hollow === NONE ? null : hollow } : {}),
+        ...(sharpening
+          ? {
+              hollow:
+                part === "identity"
+                  ? saved.hollow
+                  : hollow === NONE
+                    ? null
+                    : hollow,
+            }
+          : {}),
       },
-      { inlineFailure: true },
+      { inlineFailure: true, waitForRead: true },
     );
+    if (!outcome.ok) setSent(false);
     if (outcome.ok)
       return () =>
         outcome.notify(me.registered ? "Profile saved." : "Registered.");
@@ -202,6 +224,7 @@ export function useRegistration(me: PlayerMe) {
     name,
     number,
     needsNumber,
+    asksIdentity,
     identity,
     hollow: sharpening && (
       <SelectField
@@ -243,7 +266,7 @@ export function useRegistration(me: PlayerMe) {
   };
 }
 
-/** The foot of both sheets: the save, or what has to be looked at first. */
+/** The foot of both forms: the save, or what has to be looked at first. */
 export function RegistrationFoot({
   form,
   label,
@@ -290,11 +313,9 @@ export function RegistrationFoot({
 export function RegisterTask({
   me,
   onClose,
-  host,
 }: {
   me: PlayerMe;
   onClose: () => void;
-  host?: SheetHost;
 }) {
   const form = useRegistration(me);
   return (
@@ -303,8 +324,6 @@ export function RegisterTask({
       paint="accent"
       className={`stride-register ${form.stale ? "stride-register--stale" : ""}`}
       onClose={onClose}
-      fact={host?.fact}
-      leaving={host?.leaving}
       busy={form.working}
       unsaved={form.unsaved}
       footer={<RegistrationFoot form={form} label="Register" />}
@@ -318,7 +337,6 @@ export function RegisterTask({
           void form.save().then((said) => {
             if (!said) return;
             said();
-            host?.saved();
             onClose();
           });
         }}

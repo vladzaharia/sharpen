@@ -114,7 +114,7 @@ function OpenSide({ side }: { side: string }) {
         <input value={name} onChange={(event) => setName(event.target.value)} />
       </label>
       <SideLink side="settings/duties">Duties</SideLink>
-      <SideLink side="profile">Profile</SideLink>
+      <SideLink side="credits">Credits</SideLink>
       <Link to="/players">Side: players</Link>
       {answer && (
         <Layer title="Discard?" onClose={() => reply(true)}>

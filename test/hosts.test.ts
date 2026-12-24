@@ -375,6 +375,34 @@ describe("hosts answer", () => {
     expect((await get("https://foo.sharpen.localhost/")).status).toBe(404);
   });
 
+  it.each(["stride", "rally", "home", "frontoffice", "grind"])(
+    "answers 404 on %s to a path that begins with two slashes",
+    async (host) => {
+      for (const path of ["//", "//[", "//x:99999/"])
+        expect(
+          (await get(`https://${host}.sharpen.here${path}`)).status,
+          path,
+        ).toBe(404);
+    },
+  );
+
+  it.each(HOSTS)(
+    "keeps an odd address of My profile on our hosts: %s",
+    (host) => {
+      for (const path of [
+        "//[",
+        "//x:99999/apps?side=profile",
+        "//evil.example/apps/player?side=profile",
+        "/apps/player//evil.example?side=profile",
+        "/profile?next=//evil.example",
+      ]) {
+        const url = new URL(`https://${host}${path}`);
+        const to = hostRedirect(new Request(url), url)?.headers.get("location");
+        if (to) expect(new URL(to).host, path).toMatch(/(^|\.)sharpen\.here$/);
+      }
+    },
+  );
+
   it("leaves the apex and single-host origins as they were", async () => {
     expect((await get("https://sharpen.here/")).status).toBe(200);
     expect((await get("https://sharpen.example/")).status).toBe(200);

@@ -1,6 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
-import { MY_PROFILE } from "../../../src/copy";
 import { embedded, framed } from "../../client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
@@ -8,9 +7,6 @@ import { type Sides, sidePart } from "../../shell/area";
 import { isPlace, tripsSide } from "../device/preference";
 import { PANELS, type PanelName } from "./settings-names";
 
-const profile = sidePart(
-  async () => (await import("./profile-sheet")).ProfileSheet,
-);
 const rink = sidePart(async () => (await import("./rinks")).RinkBeside);
 const settings = sidePart(
   async () => (await import("./settings")).SettingsSide,
@@ -39,19 +35,6 @@ export function useSidePage(to: (search: Search) => Search) {
   return null;
 }
 
-/** Without the team module My profile is a page, so a side that asks for it goes there. */
-function ProfilePlace() {
-  const navigate = useNavigate();
-  useLayoutEffect(() => {
-    void navigate({
-      to: playerPaths.profile,
-      search: (search: Search) => ({ ...search, side: undefined }),
-      replace: true,
-    });
-  }, [navigate]);
-  return null;
-}
-
 /** Settings and the panels it lists are one part: a step between them keeps the side open. */
 const panels = (...names: PanelName[]): Sides =>
   Object.fromEntries(
@@ -64,11 +47,6 @@ const panels = (...names: PanelName[]): Sides =>
 /** What opens beside a page of Stride. */
 export function strideSides(team: boolean): Sides {
   return {
-    profile: {
-      title: MY_PROFILE,
-      paint: "steel",
-      Side: team ? profile : ProfilePlace,
-    },
     ...(team && {
       ...panels(
         "settings",
@@ -115,7 +93,7 @@ export function fromSettings({
   if (isPlace(preference)) return { ...search, preference, trip };
   if (preference || tab === "trips")
     return { ...search, side: tripsSide(preference, trip) };
-  const name = (tab && TABS[tab]) || "settings";
+  const name = (tab && Object.hasOwn(TABS, tab) && TABS[tab]) || "settings";
   const side = team && OF_TEAM.includes(name) ? `${name}/${team}` : name;
   return { ...search, side };
 }

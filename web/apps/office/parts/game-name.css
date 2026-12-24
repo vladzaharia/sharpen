@@ -10,6 +10,10 @@
       display: grid;
       min-inline-size: 0;
     }
+    /* The time stays whole; the opponent gives way. */
+    & .office-game-name__at {
+      flex: none;
+    }
     & b {
       overflow: hidden;
       text-overflow: ellipsis;

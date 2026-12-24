@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { Fragment, useEffect } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { SUB_REQUESTS } from "../../../src/copy";
@@ -7,6 +7,7 @@ import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded, framed } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
+import { playerPaths } from "../../routes";
 import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
@@ -33,6 +34,7 @@ import {
   SettingsRow,
   useBackToSettings,
 } from "./settings-panel";
+import { clubSearch } from "./shared";
 import { fromSettings, useSidePage } from "./sides";
 
 /** Few enough controls for the lower part of a phone. */
@@ -115,17 +117,21 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
   );
 }
 
-const Nobody = ({ me }: { me: Read<PlayerMe> }) => (
-  <>
-    <h2>{me.personId ? "No team yet" : "No profile yet"}</h2>
-    <SideLink
-      side="profile"
-      className="button button--primary stride-settings__wide"
-    >
-      Open my profile
-    </SideLink>
-  </>
-);
+function Nobody({ me }: { me: Read<PlayerMe> }) {
+  const { guild } = useWorkspace();
+  return (
+    <>
+      <h2>{me.personId ? "No team yet" : "No profile yet"}</h2>
+      <Link
+        to={playerPaths.me}
+        search={clubSearch(guild)}
+        className="button button--primary stride-settings__wide"
+      >
+        Open my profile
+      </Link>
+    </>
+  );
+}
 
 /** Their own credits, at the team in the address or the one they looked at last. */
 function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {

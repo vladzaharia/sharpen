@@ -44,16 +44,6 @@ function Words({
   );
 }
 const sides: Sides = {
-  profile: {
-    title: "My profile",
-    Side: ({ onClose }: Closes) => (
-      <Words
-        title="My profile"
-        label="Name on your sweater"
-        onClose={onClose}
-      />
-    ),
-  },
   account: {
     title: "Account",
     Side: ({ onClose }: Closes) => (
@@ -86,10 +76,10 @@ function Page() {
         }
         actions={
           <>
-            <SideLink side="profile">
+            <a href="/apps/me">
               <UserRound size={19} aria-hidden />
               My profile
-            </SideLink>
+            </a>
             <SideLink side="account">
               <KeyRound size={19} aria-hidden />
               Account

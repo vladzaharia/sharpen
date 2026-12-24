@@ -51,10 +51,10 @@ const stride = [
   "/hone?section=scrimmages",
   "/hone?section=ice",
   "/players/p1",
+  "/me",
   // What opens beside Next.
   "?side=credits",
   "?side=account",
-  "?side=profile",
   "?side=messages",
 ].map((path) => ({ app: "stride", path: `/apps/player${path}` }));
 const rally = [
@@ -72,9 +72,9 @@ const rally = [
   "/team/hone?section=scrimmages",
   "/team/hone?section=ice",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
-const home = ["", "&side=profile", "&side=account"].map((side) => ({
+const home = ["/apps", "/apps/me", "/apps?side=account"].map((path) => ({
   app: "home",
-  path: `/apps?from=app&guild=${guildId}${side}`,
+  path: `${path}${path.includes("?") ? "&" : "?"}from=app&guild=${guildId}`,
 }));
 const office = officePaths.map(([, path]) => ({ app: "office", path }));
 // The plan, what is shared and, once there is a plan, the session running from it. The running
