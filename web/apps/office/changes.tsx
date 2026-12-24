@@ -262,7 +262,10 @@ export function DecidedList({ data }: { data: LeagueData }) {
   if (!data.decided.length) return null;
   const now = Date.now() / 1000;
   return (
-    <section className="office-decided" aria-labelledby="office-decided">
+    <section
+      className="office-changes__decided"
+      aria-labelledby="office-decided"
+    >
       <Styles href={css} />
       <h2 id="office-decided">Decided</h2>
       <ul>

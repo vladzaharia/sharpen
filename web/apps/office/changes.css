@@ -176,7 +176,7 @@
   }
 
   /* Answers already given. */
-  .office-decided {
+  .office-changes__decided {
     margin-block-start: 28px;
     & h2 {
       margin-block: 0 8px;
