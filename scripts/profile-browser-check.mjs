@@ -1763,11 +1763,13 @@ try {
         const pane = page.getByRole(
           device === "desktop" ? "region" : "dialog",
           {
-            name: profile.person.name,
+            // The People list names this account; its pane takes that name.
+            name: "Jane Doe",
             exact: true,
           },
         );
         // The pane's rows stand once the person has been read.
+        await pane.getByRole("radio", { name: "Skates", exact: true }).check();
         await pane.getByRole("button", { name: /^Hollow/ }).waitFor();
         {
           const direct = pane.getByRole("link", {
@@ -1784,6 +1786,13 @@ try {
               ).searchParams.get("id"),
               profile.discord_id,
             );
+          // The pane covers a phone: it is closed before the menu is opened.
+          if (device === "phone") {
+            await pane
+              .getByRole("button", { name: "Close", exact: true })
+              .click();
+            await pane.waitFor({ state: "hidden" });
+          }
           const menu = await openOfficeGroup(page, "Sharpening");
           const target = await menu
             .getByRole("link", { name: "Labels", exact: true })
@@ -3846,9 +3855,9 @@ try {
       }
       // An operator who is not a manager has no Team pages in the navigation.
       teamsManager = false;
-      await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page.goto(`${origin}/dashboard?guild=${guildId}`);
       await page
-        .getByRole("region", { name: "My profile", exact: true })
+        .getByRole("heading", { name: "This week", level: 1 })
         .waitFor();
       for (const name of ["Games", "League"])
         assert.equal((await officeDestinations(page)).includes(name), false);
