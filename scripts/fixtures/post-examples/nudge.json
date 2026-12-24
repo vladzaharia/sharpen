@@ -1,0 +1,66 @@
+{
+  "timeZone": "America/Los_Angeles",
+  "guildId": "100000000000000002",
+  "post": {
+    "parts": [
+      {
+        "type": "box",
+        "accent": 2662524,
+        "parts": [
+          {
+            "type": "text",
+            "text": "## Ice Owls vs Northshore\n<:answer_none_5250bf:1585105831119159409> You haven't answered\n<:sharpen_game_cffd2f:1585106272783704095> Game Thursday, December 17, 2026 at 9:30 PM · in 4 days\n<:sharpen_rink_75f5a1:1585106351754055832> Rink 2\n<:sharpen_locker_70d6ad:1585106315707940904> Check the screens or ask at the desk."
+          },
+          {
+            "type": "buttons",
+            "buttons": [
+              {
+                "label": "In",
+                "emoji": "answer_in_db6c54",
+                "style": 2
+              },
+              {
+                "label": "Maybe",
+                "emoji": "answer_maybe_713cd7",
+                "style": 2
+              },
+              {
+                "label": "Out",
+                "emoji": "answer_out_8c36ad",
+                "style": 2
+              },
+              {
+                "label": "Note",
+                "emoji": "sharpen_note_641ee0",
+                "style": 2
+              }
+            ]
+          },
+          {
+            "type": "buttons",
+            "buttons": [
+              {
+                "label": "My games",
+                "emoji": "sharpen_game_cffd2f",
+                "style": 2
+              },
+              {
+                "label": "Rink & room",
+                "emoji": "sharpen_locker_70d6ad",
+                "style": 2
+              },
+              {
+                "label": "Reminders",
+                "emoji": "sharpen_reminder_467553",
+                "style": 2
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "at": 1797399000,
+    "channelId": null
+  },
+  "out": []
+}

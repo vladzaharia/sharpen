@@ -20,47 +20,60 @@ const read = (query: Record<string, string>) =>
     server.postExample(admin, exampleInput(query), guildId),
   );
 
+const played = club(
+  "2026-12-13T17:30",
+  game(),
+  crests,
+  answers({
+    Kim: "in",
+    Rae: "in",
+    Bo: "in",
+    Nik: "in",
+    Dee: "in",
+    Tay: "maybe",
+    Sam: "out",
+  }),
+);
+const picked = async (bench: Bench) => {
+  await played(bench);
+  await positions(bench);
+  await lineup()(bench);
+};
+const seeds: Record<string, (bench: Bench) => Promise<unknown>> = {
+  // Half an hour before the week goes out: from then on its ice times are read.
+  week: async (bench) => {
+    await played(bench);
+    await iceTimes([
+      { at: "2026-12-14T12:00", left: 9 },
+      { at: "2026-12-15T11:30", left: 3 },
+      { at: "2026-12-16T12:15", left: 20 },
+      { at: "2026-12-18T09:15", left: 0 },
+    ])(bench);
+  },
+  card: played,
+  // Two hours before the session is posted.
+  session: club("2026-12-15T18:00", sharpening()),
+  lineup: picked,
+  reminder: picked,
+  nudge: picked,
+};
+
 // What the browser checks and pictures show as the server's answer. `npm run generate:post-examples` writes it anew.
-it.skipIf(brokenMode)("keeps the posts of the browser checks", async () => {
-  const bench = new Bench();
-  const posts: Record<string, PostExample> = {};
-  try {
-    await bench.hold();
-    // Half an hour before the week goes out: from then on its ice times are read.
-    await club(
-      "2026-12-13T17:30",
-      game(),
-      crests,
-      answers({
-        Kim: "in",
-        Rae: "in",
-        Bo: "in",
-        Nik: "in",
-        Dee: "in",
-        Tay: "maybe",
-        Sam: "out",
-      }),
-      iceTimes([
-        { at: "2026-12-14T12:00", left: 9 },
-        { at: "2026-12-15T11:30", left: 3 },
-        { at: "2026-12-16T12:15", left: 20 },
-        { at: "2026-12-18T09:15", left: 0 },
-      ]),
-    )(bench);
-    posts.week = await read({ example: "week" });
-    await sharpening()(bench);
-    for (const example of ["card", "session"])
-      posts[example] = await read({ example });
-    await positions(bench);
-    await lineup()(bench);
-    for (const example of ["lineup", "reminder", "nudge"])
-      posts[example] = await read({ example });
-  } finally {
-    for (const undo of bench.undo) undo();
-  }
-  for (const [kind, { post }] of Object.entries(posts))
-    expect(post, kind).not.toBeNull();
-  await expect(`${JSON.stringify(posts, null, 2)}\n`).toMatchFileSnapshot(
-    "../scripts/fixtures/post-examples.json",
-  );
-});
+it.skipIf(brokenMode).for(Object.keys(seeds))(
+  "keeps the %s post of the browser checks",
+  async (example) => {
+    const bench = new Bench();
+    let answer: PostExample;
+    try {
+      await bench.hold();
+      await seeds[example]?.(bench);
+      answer = await read({ example });
+    } finally {
+      for (const undo of bench.undo) undo();
+    }
+    expect(answer.post).not.toBeNull();
+    await expect(`${JSON.stringify(answer, null, 2)}\n`).toMatchFileSnapshot(
+      `../scripts/fixtures/post-examples/${example}.json`,
+    );
+  },
+);
