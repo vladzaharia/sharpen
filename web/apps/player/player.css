@@ -14,11 +14,6 @@
 @import "./css/game-note.css";
 
 @layer features {
-  /* After a moved time Maybe stands under the two answers, apart from them. */
-  .stride-next__answer:has(> .button) {
-    display: grid;
-    gap: 8px;
-  }
   .stride-held {
     position: fixed;
     z-index: 50;

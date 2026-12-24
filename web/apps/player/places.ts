@@ -98,7 +98,8 @@ export function stridePlaces(
       id: `game ${row.id}`,
       group: "games",
       sign: `crest:${row.id}`,
-      name: row.opponent || OPPONENT_FALLBACK,
+      name:
+        row.kind === "practice" ? "Practice" : row.opponent || OPPONENT_FALLBACK,
       to: link(playerPaths.game.replace("$gameId", encodeURIComponent(row.id))),
       words: "game reply lineup",
       fact: { text: now.when(row) },

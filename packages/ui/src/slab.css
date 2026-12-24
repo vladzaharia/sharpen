@@ -271,6 +271,15 @@
     inline-size: var(--wide, 0px);
     translate: var(--at, 0px) 0;
   }
+  /* A bar that is scrolled keeps its edge on itself: an inner layer would ride
+     away with the views and cut one in half. */
+  .ui-slab[data-views]::after {
+    content: none;
+  }
+  .ui-slab[data-views]:not([data-off], :where([data-volume="calm"] *)) {
+    outline: 2px solid var(--slab-edge);
+    outline-offset: -2px;
+  }
   /* The cut is clipped rather than skewed, so no end reaches past the row. */
   .ui-slab[data-views]:where(:not([data-volume="calm"] *))
     > .ui-slab__thumb

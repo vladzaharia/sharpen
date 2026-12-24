@@ -125,7 +125,7 @@ const states = [
         home.hero.game.reconfirm = true;
         home.hero.game.previousStartsAt = home.hero.game.startsAt - 1500;
       },
-      shows: ["Confirm I’m in", "Out"],
+      shows: ["In", "Maybe", "Out"],
     },
   ],
   ["started", { scenario: "started", shows: ["Game", "Rink guide"] }],
@@ -408,7 +408,7 @@ async function otherJobs(browser, origin) {
 
   await main.getByRole("button", { name: /New time, in or out/ }).click();
   done = actionDone(page, (action) => action.action === "still-in");
-  await main.getByText("Confirm I’m in", { exact: true }).first().click();
+  await main.getByText("In", { exact: true }).first().click();
   await done;
 
   // Nothing is reserved before the hollow is sent.
