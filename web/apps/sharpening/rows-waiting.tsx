@@ -6,7 +6,7 @@ export function RowsWaiting({ said }: { said: string }) {
   return (
     <>
       <Styles href={css} />
-      <div className="rows-waiting" role="status" aria-busy="true">
+      <div className="grind-rows-waiting" role="status" aria-busy="true">
         <span className="sr-only">{said}</span>
         {[78, 57, 90, 66, 75, 54].map((width) => (
           <span key={width} style={{ ["--part" as string]: `${width}%` }} />
