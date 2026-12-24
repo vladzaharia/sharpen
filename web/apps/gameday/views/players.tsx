@@ -93,7 +93,8 @@ export default function Players({ team, guild, today }: ViewProps) {
       ) : (
         <RosterFrame
           title={title}
-          paint={list.hero}
+          paint={count ? list.hero : "steel"}
+          dress={!count}
           line={count > 0 && <p>{headcount(count)}</p>}
           action={count > 0 && <AddFirst onAdd={add} />}
         >
@@ -105,7 +106,7 @@ export default function Players({ team, guild, today }: ViewProps) {
               open={open}
             />
           ) : (
-            <NoPlayers colors={list.dark} onAdd={add} />
+            <NoPlayers team={team.name} onAdd={add} />
           )}
         </RosterFrame>
       )}

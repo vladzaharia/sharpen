@@ -109,7 +109,6 @@ export function SeasonFrame({
       <div className="stride-season">
         <div
           className="stride-season__over"
-          data-quiet={(!paint && waits) || undefined}
           aria-busy={waits || undefined}
           {...field}
           data-dress={dress ? "flush" : undefined}
@@ -119,6 +118,7 @@ export function SeasonFrame({
             options={VIEWS}
             value={view}
             onChange={open}
+            paint={paint}
             line={line}
             action={action}
           />

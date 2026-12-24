@@ -23,23 +23,21 @@
     transform-origin: 0 100%;
   }
 
-  .calendar-results__hero[data-record] {
+  .calendar-results__hero:is([data-record], [data-none]) {
     --cut-rise: calc(100cqi * var(--tan));
     padding-block-end: calc(var(--cut-rise) + 12px);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut-rise)), 0 100%);
+  }
+  /* With nothing in it the field fills the page, as on the views beside it. */
+  .calendar-results__hero[data-none] {
+    flex: 1;
+    align-content: start;
+    min-block-size: calc(100dvh - var(--nav) - var(--safe-bottom));
   }
   /* The record's right end stands higher than its left: the room it climbs into is its own, so
      it never lies over the views above it. */
   .calendar-results__kept > .ui-poster:first-child {
     margin-block-start: var(--rise);
-  }
-  .calendar-results__action {
-    justify-self: start;
-    margin-block: 16px 4px;
-  }
-  .calendar-results__kept:has(> .calendar-results__action) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
   }
   .calendar-results__season {
     display: inline-flex;
@@ -173,21 +171,12 @@
     .calendar-results__margins .crest {
       inline-size: min(100%, 38px);
     }
+  }
+  /* Beside a pane the page can be as narrow as a phone. */
+  @container (min-width: 30rem) {
     .calendar-results__tile {
       inline-size: 112px;
     }
-  }
-  /* A games page with nothing ahead: one poster and what to do about it. */
-  .calendar-results__none {
-    display: grid;
-    grid-template-columns: minmax(0, 36rem);
-    justify-items: start;
-    gap: 16px;
-    container-type: inline-size;
-  }
-  .calendar-results__none > .ui-poster {
-    justify-self: stretch;
-    margin-block-start: calc(min(100cqi, 36rem) * var(--tan));
   }
 
   @media (min-width: 68.75em) {
