@@ -1,16 +1,27 @@
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
+import type { FilmSkip } from "../../../src/team/coaching/admission";
 import { filmClock, filmFacts } from "../../../src/team/film-facts";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
 import { dayLabel, plural } from "../../team/format";
 import { Button, SelectField, Sheet } from "../../ui";
 import { usePageChange } from "../../use-page-search";
+import { HoneLink } from "../hone/entry";
 import { FilmEditor } from "./film-editor";
 import type { ScreenProps } from "./frame";
 import { stepStarts } from "./steps";
 
 type FilmRead = NonNullable<ScreenProps["game"]["film"]>;
 const phases = { before: "Before", during: "During", after: "After" };
+/** What an automatic order lacked, and the desk's way to make it good. */
+const missingFilm: Record<FilmSkip, [fact: string, action: string]> = {
+  colors: ["Jersey colors are missing.", "Choose colors"],
+  side: ["Home or away is missing.", "Choose side"],
+  opponent: ["The opponent is missing.", "Order film"],
+  credits: ["Not enough monthly team credits.", "Order film"],
+  rink: ["No LiveBarn at this rink.", "Upload video"],
+  unavailable: ["Film could not be ordered.", "Order film"],
+};
 export function GameFilm({
   props,
   film,
@@ -57,6 +68,14 @@ export function GameFilm({
           </Button>
         )}
       </header>
+      {film.missing && (
+        <div className="gd-film-missing">
+          <p>{missingFilm[film.missing][0]}</p>
+          <HoneLink staff team={game.teamId} section="video" game={game.id}>
+            {missingFilm[film.missing][1]}
+          </HoneLink>
+        </div>
+      )}
       {film.note && <p>{film.note}</p>}
       {scout.length > 0 && (
         <div className="stack">
