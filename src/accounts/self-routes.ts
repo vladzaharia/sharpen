@@ -50,7 +50,8 @@ const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BODY_LIMIT = 4096;
 const FORM_LIMIT = 8192;
-const PROFILE = "/apps/player/profile";
+/** Where the address came to be added from: the account beside Home. */
+const ACCOUNT_SIDE = "/apps?from=app&side=account";
 
 const refuse = (error: string, status: number) =>
   Response.json(
@@ -382,7 +383,7 @@ export async function addEmailLink(
   const mine = Boolean(
     session && !session.audience && session.method === "discord",
   );
-  const profile = publicUrl(PROFILE, url.origin);
+  const account = publicUrl(ACCOUNT_SIDE, url.origin);
   if (request.method === "GET") {
     const found = await peekLink(env, url.searchParams.get("token") ?? "");
     if (found?.purpose !== "add" || !found.address) return expired(url.origin);
@@ -446,7 +447,7 @@ export async function addEmailLink(
     url.origin,
     added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY,
     said(added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY),
-    button(profile, CONTINUE),
+    button(account, CONTINUE),
     added === "taken" ? 409 : 400,
   );
 }

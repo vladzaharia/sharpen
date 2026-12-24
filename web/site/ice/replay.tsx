@@ -1,5 +1,6 @@
 import { Button } from "@sharpen/ui";
 import { Pause, Play, RotateCcw } from "lucide-react";
+import { ICE_OWLS, player, SUB_GOALIES } from "../../../src/review/cast.ts";
 
 const stories = {
   bench: "the bench",
@@ -61,26 +62,29 @@ export function Replay({
   );
 }
 
+const starter = player(ICE_OWLS, "Goldberg").name;
+const sub = player(SUB_GOALIES, "Gaffney").name;
+
 export const backup = [
   [
     "8:52",
-    "Dee can’t play",
+    `${starter} can’t play`,
     "Invited",
-    "Remy has until 9 PM to answer in Discord or Stride. Invitations close 30 minutes before the game.",
-    "Try Remy’s reply",
+    `${sub} has until 9 PM to answer in Discord or Stride. Invitations close 30 minutes before the game.`,
+    `Try ${sub}’s reply`,
   ],
   [
     "8:54",
-    "Remy accepts",
+    `${sub} accepts`,
     "Not placed",
-    "Remy takes the spot. The Captain still needs to place him in goal and update the published lineup.",
-    "Place Remy in goal",
+    `${sub} takes the spot. The Captain still needs to place them in goal and update the published lineup.`,
+    `Place ${sub} in goal`,
   ],
   [
     "8:57",
-    "Remy’s in goal",
+    `${sub}’s in goal`,
     "In goal",
-    "The Captain updates the lineup in Rally. When Remy arrives, the Captain marks him present in Roll call.",
+    `The Captain updates the lineup in Rally. When ${sub} arrives, the Captain marks them present in Roll call.`,
     "Start over",
   ],
 ] as const;

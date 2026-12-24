@@ -291,7 +291,7 @@ describe("The isolated mobile demo", () => {
       const response = await handoff();
       expect(response.status).toBe(200);
       const html = await response.text();
-      expect(html).toContain("Kim");
+      expect(html).toContain("Hollander");
       expect(html).toContain(origin);
       expect(html).not.toContain(guildId);
       expect((await handoff()).status).toBe(302);
@@ -524,11 +524,11 @@ describe("The isolated mobile demo", () => {
       login.get("/api/player").then((r) => r.json<PlayerHome>());
     const notice = (await home(a)).hero?.announcements?.[0];
     if (!notice) throw new Error("Missing announcement");
-    expect(notice).toMatchObject({ by: "Sam", canBlock: true });
+    expect(notice).toMatchObject({ by: "Dolo", canBlock: true });
     const before = await a.get(path, rally);
     expect(before.headers.get("Cache-Control")).toContain("no-store");
     expect(await before.json()).toMatchObject({
-      players: [{ name: "Sam" }],
+      players: [{ name: "Dolo" }],
       blocked: [],
     });
     const choice = {
@@ -543,13 +543,13 @@ describe("The isolated mobile demo", () => {
     const response = await a.write(path, choice);
     expect(response.status).toBe(200);
     const { blocked } = await response.json<{ blocked: { id: string }[] }>();
-    expect(blocked).toMatchObject([{ name: "Sam" }]);
+    expect(blocked).toMatchObject([{ name: "Dolo" }]);
     expect((await home(a)).hero?.announcements).toEqual([]);
     expect(
       await (await a.get("/api/gameday/today", rally)).text(),
     ).not.toContain(notice.text);
     expect((await home(b)).hero?.announcements).toMatchObject([
-      { by: "Sam", text: notice.text },
+      { by: "Dolo", text: notice.text },
     ]);
     expect(
       (
@@ -565,7 +565,7 @@ describe("The isolated mobile demo", () => {
       ).status,
     ).toBe(200);
     expect((await home(a)).hero?.announcements).toMatchObject([
-      { by: "Sam", text: notice.text },
+      { by: "Dolo", text: notice.text },
     ]);
   });
 

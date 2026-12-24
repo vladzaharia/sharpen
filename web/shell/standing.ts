@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { ShellHistory } from "./history";
 import { findPressed, type Pressed, pressedOn } from "./stage";
@@ -145,3 +146,18 @@ export function useStripRoom(
     };
   }, [root, shown]);
 }
+
+export const useMedia = (query: string) =>
+  useSyncExternalStore(
+    useCallback(
+      (turned) => {
+        const list = matchMedia(query);
+        list.addEventListener("change", turned);
+        return () => list.removeEventListener("change", turned);
+      },
+      [query],
+    ),
+    () => matchMedia(query).matches,
+    // Drawn without a window, it is the narrow form.
+    () => false,
+  );
