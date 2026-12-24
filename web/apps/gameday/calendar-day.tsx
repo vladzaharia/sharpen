@@ -8,7 +8,6 @@ import {
   MapPin,
   Map as MapSign,
   Megaphone,
-  Plus,
   ShieldAlert,
   SquarePen,
   Trophy,
@@ -17,7 +16,7 @@ import {
 import {
   Action,
   Actions,
-  Button,
+  AddButton,
   Climb,
   Crest,
   Facts,
@@ -234,9 +233,9 @@ function GameDay({
           />
         )}
         {off && !game.restorable && (
-          <Button variant="primary" size="big" wide onClick={actions.add}>
-            <Plus aria-hidden /> Add game
-          </Button>
+          <AddButton variant="primary" size="big" wide onClick={actions.add}>
+            Add game
+          </AddButton>
         )}
         {active && !!standing.nudgeCount && (
           <ListNudge

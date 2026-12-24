@@ -2,12 +2,23 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { Button, InFlight } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
-import { counted } from "../../../src/copy";
-import { ApiError, embedded, workspaceKey } from "../../client";
-import { signInUrl, useWorkspace } from "../../workspace";
-import type { Diff } from "./form-kept";
+import { Button, InFlight } from "../../packages/ui/src";
+import { buttonClass } from "../../packages/ui/src/buttons";
+import { counted, SAVE } from "../../src/copy";
+import { ApiError, embedded, workspaceKey } from "../client";
+import { signInUrl, useWorkspace } from "../workspace";
+import css from "./save-bar.css?url";
+import { Styles } from "./styles";
+
+/** One value as it was saved and as it was typed. */
+export type Diff = {
+  id: string;
+  /** The field it belongs to. */
+  field: string;
+  label: string;
+  was: string;
+  now: string;
+};
 
 const status = (error: Error) =>
   error instanceof ApiError ? error.status : undefined;
@@ -35,7 +46,7 @@ function refusal(error: Error) {
 export function Changes({ diffs, most }: { diffs: Diff[]; most?: number }) {
   const shown = diffs.slice(0, most);
   return (
-    <ul className="office-form__changes">
+    <ul className="shell-save-bar__changes">
       {shown.map(({ id, label, was, now }) => (
         <li key={id}>
           <span>{label}</span> <s>{was}</s> <b>{now}</b>
@@ -52,7 +63,7 @@ export function Changes({ diffs, most }: { diffs: Diff[]; most?: number }) {
 export function Lost({ diffs }: { diffs: Diff[] }) {
   if (!diffs.length) return null;
   return (
-    <section className="office-settings__lost" aria-label="Not saved">
+    <section className="shell-save-bar__lost" aria-label="Not saved">
       <p>Not saved</p>
       <dl>
         {diffs.map(({ id, label, now }) => (
@@ -65,6 +76,9 @@ export function Lost({ diffs }: { diffs: Diff[] }) {
     </section>
   );
 }
+
+/** For the forms that show these parts. */
+export const SaveStyles = () => <Styles href={css} />;
 
 /** Stands while something is typed and not saved. It says what, and what came of saving it. */
 export function SaveBar({
@@ -141,30 +155,30 @@ export function SaveBar({
             <span className="sr-only">Saving</span>
           </InFlight>
         )}
-        {failure ? "Try again" : "Save"}
+        {failure ? "Try again" : SAVE}
       </Button>
     );
   return (
     <section
       ref={bar}
-      className="office-form__save"
+      className="shell-save-bar"
       aria-label="Changes not saved"
       data-refused={failure ? "" : undefined}
       data-night={failure ? "" : undefined}
     >
       {failure && (
-        <p className="office-form__save-refused" role="alert">
+        <p className="shell-save-bar__refused" role="alert">
           <CircleAlert aria-hidden />
           <span>{refusal(failure)}</span>
         </p>
       )}
-      <div className="office-form__save-what">
+      <div className="shell-save-bar__what">
         <Changes diffs={diffs} most={3} />
-        <span className="office-form__save-count">
+        <span className="shell-save-bar__count">
           {counted(diffs.length, "change")}
         </span>
       </div>
-      <div className="office-form__save-do">
+      <div className="shell-save-bar__do">
         <Button disabled={busy} onClick={onDiscard}>
           Discard
         </Button>

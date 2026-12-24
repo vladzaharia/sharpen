@@ -5,7 +5,6 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -14,7 +13,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Empty, Pagination, Pending } from "../../../packages/ui/src";
+import {
+  AddButton,
+  Button,
+  Empty,
+  Pagination,
+  Pending,
+} from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
 import { ApiError, get, workspaceKey } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
@@ -392,14 +397,13 @@ function Games({
           : `${total.toLocaleString("en-US")} ${upcoming ? "ahead" : "played"}`
       }
       action={
-        <Button
+        <AddButton
           variant={adding || gameId ? "secondary" : "primary"}
           data-tour="games-add"
           onClick={add}
         >
-          <Plus aria-hidden />
           Add game
-        </Button>
+        </AddButton>
       }
     >
       <span className="sr-only" aria-live="polite">

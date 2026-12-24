@@ -5,9 +5,8 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Badge, DataTable } from "../../../packages/ui/src";
+import { AddButton, Badge, DataTable } from "../../../packages/ui/src";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
@@ -534,14 +533,13 @@ function TeamList({
         // Teams off refuses a new team, so only its switch stands.
         data.manager &&
         moduleOn(scope, "team") && (
-          <Button
+          <AddButton
             variant={pane ? "secondary" : "primary"}
             data-tour="teams-add"
             onClick={() => setDialog({ kind: "edit" })}
           >
-            <Plus aria-hidden />
             Add team
-          </Button>
+          </AddButton>
         )
       }
     >

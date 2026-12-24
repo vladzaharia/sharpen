@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Menu, MenuItem } from "../../../packages/ui/src";
+import { SAVE } from "../../../src/copy";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
@@ -196,7 +197,7 @@ export function EditGameSheet({
             variant="primary"
             disabled={op.pending}
           >
-            Save changes
+            {SAVE}
           </Button>
           {onCancel && (
             <Button variant="danger" disabled={op.pending} onClick={onCancel}>

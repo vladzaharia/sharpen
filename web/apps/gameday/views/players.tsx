@@ -8,7 +8,7 @@ import { PlayerReport } from "../../hone/player-report";
 import { AddPlayer } from "../add-player";
 import { playersQuery, readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
-import { AddButton, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
+import { AddFirst, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
 import { PlayerPage } from "../roster-player";
 import { rallySeasonLinks } from "../season-tabs";
 
@@ -98,7 +98,7 @@ export default function Players({ team, guild, today }: ViewProps) {
             count > 0 && (
               <>
                 <p>{headcount(count)}</p>
-                <AddButton onAdd={add} />
+                <AddFirst onAdd={add} />
               </>
             )
           }

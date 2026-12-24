@@ -1,8 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { Poster, Sweater } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
+import { AddButton, Poster, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { PLAYER_ADD, SUSPENDED } from "../../../src/copy";
 import type {
@@ -88,7 +87,7 @@ export function usePlayerLink(open: (id: string) => void) {
   });
 }
 
-export function AddButton({ onAdd }: { onAdd: () => void }) {
+export function AddFirst({ onAdd }: { onAdd: () => void }) {
   return (
     <button type="button" aria-haspopup="dialog" onClick={onAdd}>
       <UserPlus aria-hidden />
@@ -196,17 +195,9 @@ export function NoPlayers({
       <Sweater number="" colors={colors} />
       <Poster as="h2" lines={["No players"]} cap={0.16} />
       <div className="stride-season__stand">
-        <button
-          type="button"
-          className={buttonClass({
-            variant: "primary",
-            size: "big",
-            wide: true,
-          })}
-          onClick={onAdd}
-        >
+        <AddButton variant="primary" size="big" wide onClick={onAdd}>
           {PLAYER_ADD}
-        </button>
+        </AddButton>
       </div>
     </div>
   );

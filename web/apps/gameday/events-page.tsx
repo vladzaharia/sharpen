@@ -6,7 +6,6 @@ import {
   Clock3,
   MapPin,
   Pencil,
-  Plus,
   TriangleAlert,
 } from "lucide-react";
 import {
@@ -21,6 +20,8 @@ import {
 import {
   Action,
   Actions,
+  AddAction,
+  AddButton,
   Badge,
   Band,
   DayBlock,
@@ -361,11 +362,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         </RowList>
       </Group>
     );
-  const add = (
-    <Action sign={<Plus aria-hidden />} onClick={addEvent}>
-      {EVENT_ADD}
-    </Action>
-  );
+  const add = <AddAction onClick={addEvent}>{EVENT_ADD}</AddAction>;
 
   if (events.failure && !rows.length)
     return page(
@@ -405,9 +402,9 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         <Poster as="h2" lines={["No events", "yet"]} cap={0.19} />
         <EmptyTable players={players.data?.count} />
         <div className="rally-events-page__stand">
-          <Button variant="primary" size="big" wide onClick={addEvent}>
-            <Plus aria-hidden /> {EVENT_ADD}
-          </Button>
+          <AddButton variant="primary" size="big" wide onClick={addEvent}>
+            {EVENT_ADD}
+          </AddButton>
         </div>
       </>,
       list("Past", ended, true) || undefined,

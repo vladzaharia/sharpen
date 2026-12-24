@@ -15,6 +15,13 @@ import type { SectionDescriptor } from "../../../src/core/sections";
 import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, type PageData } from "../../settings/data";
 import { valueOfDraft } from "../../settings/fields";
+import {
+  Changes,
+  Lost,
+  outOfDate,
+  SaveBar,
+  SaveStyles,
+} from "../../shell/save-bar";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
@@ -22,7 +29,6 @@ import css from "./form.css?url";
 import { problemOf, SettingRow, Stale } from "./form-fields";
 import { type Edit, type Edits, forget, keep, keptOn } from "./form-kept";
 import { type GroupView, rowsOf } from "./form-rows";
-import { Changes, Lost, outOfDate, SaveBar } from "./save-bar";
 import { Beside, BesideStyles, type Picture } from "./settings-sections/beside";
 import {
   ConnectedServers,
@@ -285,6 +291,7 @@ export function SettingsForm({
   return (
     <div className="office-form">
       <Styles href={css} />
+      <SaveStyles />
       {picture && <BesideStyles />}
       <Lost diffs={lost} />
       {before}

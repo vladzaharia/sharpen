@@ -27,6 +27,7 @@ import type { PageData } from "../../settings/data";
 import { signFor } from "../../shell/meanings";
 import { Missing } from "../../shell/missing";
 import { Place } from "../../shell/place";
+import { Lost, SaveStyles } from "../../shell/save-bar";
 import { PlaceSign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -36,7 +37,6 @@ import { useModuleSwitch } from "./module-switch";
 import { signOf } from "./places";
 import { RolesPage } from "./roles";
 import { RulebooksPage } from "./rulebooks";
-import { Lost } from "./save-bar";
 import css from "./settings.css?url";
 import {
   type Entry,
@@ -102,6 +102,7 @@ function Sheet({ entry, children }: { entry?: Entry; children: ReactNode }) {
       wide
     >
       <Styles href={css} />
+      <SaveStyles />
       {children}
     </Place>
   );

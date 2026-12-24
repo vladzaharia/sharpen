@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, Plus } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import {
+  AddButton,
   Button,
   DataTable,
   Empty,
@@ -359,14 +360,13 @@ function Players({
             <MenuItem onClick={() => show("import")}>Import positions</MenuItem>
           </Menu>
           {data.teams.length > 0 && (
-            <Button
+            <AddButton
               variant={pane ? "secondary" : "primary"}
               disabled={filtering}
               onClick={() => show("add")}
             >
-              <Plus aria-hidden />
               {PLAYER_ADD}
-            </Button>
+            </AddButton>
           )}
         </>
       }

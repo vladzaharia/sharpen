@@ -584,7 +584,7 @@ try {
       };
       /** The Save of the bar, which stands only while something is not saved. */
       const save = page
-        .locator(".office-form__save")
+        .locator(".shell-save-bar")
         .getByRole("button", { name: /^(Save|Try again)$/ });
       /** One group of the page's form; a page with one group has no group heading. */
       const panel = (name) =>

@@ -166,8 +166,7 @@
     background: var(--ground);
     color: var(--snow);
   }
-  .office-form__stale > svg,
-  .office-form__save-refused > svg {
+  .office-form__stale > svg {
     color: var(--danger);
     flex: none;
     inline-size: 18px;
@@ -182,90 +181,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-  }
-
-  .office-form__changes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 18px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    overflow-wrap: anywhere;
-  }
-  .office-form__changes s {
-    color: var(--muted);
-  }
-  .office-form__changes:where(.ui-modal *) {
-    display: grid;
-    gap: 8px;
-  }
-  .office-form__save {
-    position: sticky;
-    z-index: 5;
-    inset-block-end: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 16px;
-    margin-block-start: auto;
-    margin-inline: calc(-1 * var(--pad));
-    padding: 10px var(--pad);
-    border-block-start: 1px solid var(--rule);
-    background: var(--surface);
-    animation: office-form__save-in 200ms var(--ease);
-  }
-  .office-form__save-what {
-    flex: 1 1 0;
-    min-inline-size: 0;
-  }
-  .office-form__save-count {
-    display: none;
-    font-weight: 650;
-  }
-  .office-form__save-do {
-    display: flex;
-    gap: 8px;
-  }
-  .office-form__save-do > :last-child {
-    min-inline-size: 108px;
-  }
-  .office-form__save [aria-disabled="true"] {
-    cursor: progress;
-  }
-  .office-form__save-refused {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    font-weight: 650;
-  }
-  .office-form__save[data-refused] {
-    border-block-start: 3px solid var(--danger);
-    background: var(--ground);
-    color: var(--snow);
-  }
-  .office-form__save[data-refused] s {
-    color: inherit;
-    opacity: 0.75;
-  }
-  @keyframes office-form__save-in {
-    from {
-      transform: translateY(100%);
-    }
-  }
-  @media (max-width: 767px) {
-    .office-form__save {
-      inset-block-end: calc(var(--nav) + var(--safe-bottom));
-    }
-    .office-form__save .office-form__changes {
-      display: none;
-    }
-    .office-form__save-count {
-      display: block;
-    }
   }
 
   @container office-form (inline-size <= 560px) {
@@ -317,21 +232,10 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
     }
-    .office-form__save-do {
-      flex: 1 0 100%;
-      flex-wrap: wrap;
-    }
-    /* Even shares, so that a longer label on one moves neither. */
-    .office-form__save-do > * {
-      flex: 1 1 0;
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .office-form__row::before {
       transition: none;
-    }
-    .office-form__save {
-      animation: none;
     }
   }
 

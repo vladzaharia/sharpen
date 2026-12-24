@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
+  AddButton,
   Badge,
   Group,
   ListRow,
@@ -135,9 +136,9 @@ export function GamesPane() {
         }
         action={
           <>
-            <Button disabled={!online} onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add game
-            </Button>
+            <AddButton disabled={!online} onClick={() => setAdding(true)}>
+              Add game
+            </AddButton>
             <RowMenu label="More games actions">
               <RowMenuItem disabled={events.denied} onClick={events.add}>
                 <Plus size={16} aria-hidden /> {EVENT_ADD}
