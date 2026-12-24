@@ -124,6 +124,7 @@ type GameRecord = CardGame & {
   goals_for: number | null;
   goals_against: number | null;
   decided_in: string | null;
+  result: string | null;
   result_source: string | null;
   time_zone: string;
   opponent_team_id?: string | null;

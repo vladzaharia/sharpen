@@ -12,8 +12,12 @@ it("says a result with our goals first", () => {
   expect(resultWords(4, 2, { decidedIn: "REG" })).toBe("Won 4–2");
   expect(resultWords(2, 3, { decidedIn: "OT" })).toBe("Lost 2–3 OT");
   expect(resultWords(3, 3)).toBe("Tied 3–3");
-  expect(resultWords(1, 0, { forfeit: true, decidedIn: "SO" })).toBe(
-    "Won 1–0 by forfeit",
+  expect(resultWords(1, 0, { status: "forfeit", decidedIn: "SO" })).toBe(
+    "Won 1–0, forfeit",
+  );
+  // The stored result decides, whatever the digits say.
+  expect(resultWords(1, 0, { status: "forfeit", result: "L" })).toBe(
+    "Lost 1–0, forfeit",
   );
 });
 

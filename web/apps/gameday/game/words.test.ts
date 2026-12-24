@@ -48,7 +48,7 @@ describe("how a game stands", () => {
         { stage: "forfeit", result: { goalsFor: 1, goalsAgainst: 0 } },
         true,
       ),
-    ).toMatchObject({ seam: "Forfeit", line: "Won 1–0 by forfeit" });
+    ).toMatchObject({ seam: "Forfeit", line: "Won 1–0, forfeit" });
   });
 });
 

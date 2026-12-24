@@ -880,7 +880,8 @@ export const DECIDED_IN_WORDS: Record<string, string> = {
   OT: "in overtime",
   SO: "in a shootout",
 };
-export const BY_FORFEIT = "by forfeit";
+/** After a result: "Won 1–0, forfeit". */
+export const FORFEIT_MARK = "forfeit";
 export const UNOFFICIAL = "unofficial";
 /** Enter result or Edit result, the same words in Discord and on the web. */
 export const resultAction = (scored: boolean) =>

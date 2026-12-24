@@ -1,3 +1,4 @@
+import { outcomeWord } from "../core/results";
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
 import { opponentLogoPath } from "../team/card";
@@ -91,7 +92,12 @@ function withScores(
       ...g,
       rink: row?.rink.trim() || undefined,
       score: words?.text ?? null,
-      result: words ? (gf === ga ? "tied" : gf > ga ? "won" : "lost") : null,
+      result: words
+        ? (outcomeWord(gf, ga, row?.result).toLowerCase() as
+            | "won"
+            | "lost"
+            | "tied")
+        : null,
       opponentLogo:
         opponent?.logo ?? (row ? opponentLogoPath(ctx.core, row) : null),
       opponentColor: opponent?.color ?? null,

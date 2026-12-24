@@ -1,4 +1,10 @@
-import { BY_FORFEIT, counted, RESULT_SCORE_RANGE, UNOFFICIAL } from "../copy";
+import {
+  counted,
+  FORFEIT_MARK,
+  OUTCOME_WORDS,
+  RESULT_SCORE_RANGE,
+  UNOFFICIAL,
+} from "../copy";
 import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
 import { outcomeWord, resultWords } from "../core/results";
@@ -202,7 +208,12 @@ const PERIOD_WORD: Record<string, string> = {
 
 type Scored = Pick<
   ResultGame,
-  "goals_for" | "goals_against" | "decided_in" | "status" | "result_source"
+  | "goals_for"
+  | "goals_against"
+  | "decided_in"
+  | "status"
+  | "result"
+  | "result_source"
 >;
 
 /** Whether a score is a Captain's or Alternate's, not yet the league's: the one rule for Discord and the web. */
@@ -216,16 +227,17 @@ export function scoreWords(
 ): { text: string; outcome: string; unofficial: boolean } | null {
   const { goals_for: gf, goals_against: ga } = game;
   if (gf === null || ga === null) return null;
-  const word = outcomeWord(gf, ga);
+  const word = outcomeWord(gf, ga, game.result);
   const words = resultWords(gf, ga, {
+    status: game.status,
+    result: game.result,
     decidedIn: game.decided_in,
-    forfeit: game.status === "forfeit",
   });
   const forfeit = game.status === "forfeit";
   return {
     text: bold ? words.replace(/\d+–\d+/, "**$&**") : words,
     // What the digits do not say: Won, Lost or Tied, and a forfeit.
-    outcome: forfeit ? `${word} ${BY_FORFEIT}` : word,
+    outcome: forfeit ? `${word}, ${FORFEIT_MARK}` : word,
     unofficial: isUnofficial(game),
   };
 }
@@ -237,8 +249,9 @@ export function scoreLine(game: ResultGame): string {
   if (gf === null || ga === null || !words)
     return `${textEmoji("game_final")} Final`;
   const forfeit = game.status === "forfeit";
-  const win = gf > ga;
-  const tie = gf === ga;
+  const word = outcomeWord(gf, ga, game.result);
+  const win = word === OUTCOME_WORDS.won;
+  const tie = word === OUTCOME_WORDS.tied;
   const emoji = forfeit
     ? "game_forfeit"
     : tie
