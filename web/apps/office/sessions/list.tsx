@@ -600,7 +600,7 @@ export function SessionList({ data }: { data: Dashboard }) {
 
 /** The page at /sessions for whoever may see the list. */
 export function ListPage() {
-  const { guild } = useWorkspace();
+  const { guild, scheduler, enabledModules } = useWorkspace();
   const query = useQuery({
     ...dashboardQuery(guild),
     refetchOnWindowFocus: "always",
@@ -620,7 +620,24 @@ export function ListPage() {
       low
       wide
       sign={<Sign of="sessions" />}
+      // The head's buttons stand where they will, so nothing jumps when the list arrives.
+      action={
+        query.isPending &&
+        enabledModules.includes("sharpening") && (
+          <div className="office-sessions__head">
+            <IconButton label="Session tools" disabled>
+              <Ellipsis size={20} aria-hidden />
+            </IconButton>
+            {scheduler && (
+              <Button variant="primary" disabled>
+                <Plus size={18} aria-hidden /> Schedule
+              </Button>
+            )}
+          </div>
+        )
+      }
     >
+      <Styles href={css} />
       {query.isPending ? <RowsWaiting said="Loading sessions" /> : content}
     </Place>
   );
