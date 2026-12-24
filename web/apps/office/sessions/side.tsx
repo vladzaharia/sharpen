@@ -126,7 +126,8 @@ export function SessionSide({
                 {channel ? `#${channel.name}` : "Posting channel unavailable."}
               </strong>
               {state && <small data-tone={delivery}>{state}</small>}
-              {delivery === "failed" && (
+              {/* A refused Repost says why, also while the post keeps retrying. */}
+              {(refusal || delivery === "failed") && (
                 <small>
                   {refusal ||
                     (channel
