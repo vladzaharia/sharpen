@@ -22,6 +22,7 @@ import {
   ratingFor,
 } from "../../training/practice";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import { playerKind } from "../positions";
 import { cameraMenu } from "./discord-camera";
 import { button, type Training } from "./discord-controls";
 import { focusButton, focusOptions } from "./discord-focus";
@@ -58,7 +59,11 @@ export const MORE = [
 /** The plan's first drill; without a plan, a new one each day, and each time another is asked for. */
 function suggested(c: Training, offset: number) {
   const plan = c.practice.plan;
-  const position = c.data.practice.position;
+  // The Hone+ view, else the roster's; with neither, every drill.
+  const position =
+    c.data.practice.position ??
+    playerKind(c.sql, c.actor.personId ?? "", c.actor.teamId ?? "");
+  const net = position ? position === "goalie" : undefined;
   const planned = plan?.drills[0];
   if (planned !== undefined && !offset && plan) {
     const x = previewDrill(planned, { count: plan.people, net: plan.goalie });
@@ -68,8 +73,8 @@ function suggested(c: Training, offset: number) {
     .map((_, i) => i)
     .sort(byBasics)
     .flatMap((i) => {
-      const x = previewDrill(i, { net: position === "goalie" });
-      return x && x.selectedGoalie === (position === "goalie")
+      const x = previewDrill(i, { net });
+      return x && (net === undefined || x.selectedGoalie === net)
         ? [{ i, x }]
         : [];
     });

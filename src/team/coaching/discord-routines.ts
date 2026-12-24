@@ -17,6 +17,7 @@ import {
   trainingOptions,
 } from "../../training/away/session";
 import {
+  DEFAULT_LOAD_UNIT,
   type Dose,
   doseText,
   type LoadUnit,
@@ -149,7 +150,9 @@ function generator(c: Training, action: string) {
       : "No workouts match",
     lines: [
       gearWords(equipment[kit] ?? "None"),
-      ...(sheet ? overview(sheet, c.practice.strength?.unit ?? "lb") : []),
+      ...(sheet
+        ? overview(sheet, c.practice.strength?.unit ?? DEFAULT_LOAD_UNIT)
+        : []),
     ],
     body: [
       targets.length > 1 &&
@@ -238,7 +241,7 @@ export function routines(c: Training, action: string) {
         title: `${escapeMarkdown(item.name)}, ${counted(item.lines.length, "exercise")}`,
         lines: [
           escapeText(item.note ?? ""),
-          ...overview(item, state?.unit ?? "lb"),
+          ...overview(item, state?.unit ?? DEFAULT_LOAD_UNIT),
         ],
         body: [
           some(

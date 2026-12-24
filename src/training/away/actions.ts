@@ -8,6 +8,7 @@ import {
   type StrengthState,
   sheetKey,
 } from "./session.ts";
+import { DEFAULT_LOAD_UNIT } from "./workout";
 import {
   type ActiveWorkout,
   completed,
@@ -137,7 +138,7 @@ function finish(
     at: now,
     key: run.key,
     sheet: logged,
-    unit: state.unit ?? ("kg" as const),
+    unit: state.unit ?? DEFAULT_LOAD_UNIT,
     ...(started !== undefined ? { started } : {}),
     ...(pauses ? { pauses } : {}),
   };
@@ -433,7 +434,7 @@ export function recordWatchSets(
     at: time.at,
     started: time.started,
     pauses: time.pauses,
-    unit: state.unit ?? ("kg" as const),
+    unit: state.unit ?? DEFAULT_LOAD_UNIT,
     sheet: checked,
   };
   return {

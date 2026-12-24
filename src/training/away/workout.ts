@@ -12,6 +12,8 @@ export const limits = {
 export const kinds = ["Working", "Warm-up", "Drop"] as const;
 export type SetKind = (typeof kinds)[number];
 export type LoadUnit = "kg" | "lb";
+/** The unit until a person picks one. */
+export const DEFAULT_LOAD_UNIT: LoadUnit = "lb";
 // Weight is the total external load. Changing units never rewrites a saved set.
 // The exercise defines whether value counts reps or seconds, per side or total.
 export type Dose = { value: number; grams?: number; kind?: SetKind };

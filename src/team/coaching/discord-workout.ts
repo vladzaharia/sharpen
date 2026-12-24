@@ -10,6 +10,7 @@ import {
 } from "../../training/away/session";
 import {
   type Action,
+  DEFAULT_LOAD_UNIT,
   doseText,
   grams,
   kinds,
@@ -96,7 +97,7 @@ function editor(c: Training, sheet: Workout, i: number) {
   check(line);
   const x = movementFor(line.id);
   const stamp = c.stamp(i);
-  const unit = c.practice.strength?.unit ?? "lb";
+  const unit = c.practice.strength?.unit ?? DEFAULT_LOAD_UNIT;
   const next = sheet.lines[i + 1];
   const done = line.sets.some((s) => s.order);
   return panel(c, {
@@ -281,7 +282,7 @@ export function editWorkout(c: Training, action: string) {
       const j = Number(c.value ?? setIndex);
       const set = line.sets[j];
       check(set);
-      const unit = state.unit ?? "lb";
+      const unit = state.unit ?? DEFAULT_LOAD_UNIT;
       const arg = c.stamp(`${i}.${j}`);
       if (action !== "away-record") {
         const target = measure(x);

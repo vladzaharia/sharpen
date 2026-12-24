@@ -22,6 +22,7 @@ import {
   safety,
 } from "../../training/away/session";
 import {
+  DEFAULT_LOAD_UNIT,
   doseText,
   elapsedSeconds,
   type LoadUnit,
@@ -309,7 +310,7 @@ function logged(c: Training, total?: number, id?: string) {
       total ?? setCount(sheet),
       elapsedSeconds(item, item.at),
     ),
-    lines: doneLines(sheet, state?.unit ?? "lb"),
+    lines: doneLines(sheet, state?.unit ?? DEFAULT_LOAD_UNIT),
     body: [
       some(
         press("routine", c.id("away-keep", c.stamp(keyOf(item.id)))),
@@ -336,7 +337,7 @@ function active(c: Training) {
   const step = currentSet(state);
   const stamp = c.stamp(run.key);
   const left = secondsLeft(run, c.data.now);
-  const unit = state.unit ?? "lb";
+  const unit = state.unit ?? DEFAULT_LOAD_UNIT;
   const name = escapeMarkdown(sheet.name);
   const end = press("endit", c.id("away-end", stamp));
   const undo = run.done > 0 && press("undo", c.id("away-undo", stamp));
@@ -693,7 +694,7 @@ export function awayAction(c: Training, action: string) {
         });
       }
       const duration = elapsedSeconds(item, item.at);
-      const unit = c.practice.strength?.unit ?? "lb";
+      const unit = c.practice.strength?.unit ?? DEFAULT_LOAD_UNIT;
       const took = duration === undefined ? "" : minutesOf(duration);
       return panel(c, {
         title: `${escapeMarkdown(plan.name)}, ${clubDate(item.at, { weekday: "long", month: "long", day: "numeric" })}`,

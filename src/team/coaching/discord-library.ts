@@ -40,6 +40,7 @@ import {
   validSetup,
 } from "../../training/summary";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import { playerKind } from "../positions";
 import { check, select, type Training } from "./discord-controls";
 import { home } from "./discord-home";
 import { logDrill } from "./discord-sessions";
@@ -191,12 +192,18 @@ function library(c: Training, action: string) {
   const inPlan = category === "In plan";
   const plan = c.practice.plan;
   const selected = groups.find((entry) => entry.value === group);
-  // A list to browse starts with the reader's own position; a search looks at all.
+  // A list to browse starts with the reader's own position, where one is
+  // known; a search looks at all.
+  const own =
+    c.practice.position ??
+    playerKind(c.sql, c.actor.personId ?? "", c.actor.teamId ?? "");
   const net =
     chosenNet ??
     (c.staff || searched || saved || inPlan || selected || category === "Goalie"
       ? undefined
-      : c.practice.position === "goalie");
+      : own
+        ? own === "goalie"
+        : undefined);
   const match = (x: Activity | null): x is Activity =>
     !!x &&
     (net === undefined || x.selectedGoalie === net) &&
