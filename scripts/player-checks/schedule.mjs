@@ -218,7 +218,9 @@ async function agenda(browser, origin, output, width) {
   assert.equal(await button(page, "Today").count(), 0);
   if (width >= 1100) {
     // The small month stands beside the days.
-    const today = page.locator('[data-day="2026-12-10"]');
+    const today = page.locator(
+      '.calendar-schedule__month-day[data-day="2026-12-10"]',
+    );
     assert.equal(await today.getAttribute("aria-current"), "date");
     assert.equal(await today.getAttribute("aria-pressed"), "true");
   }
