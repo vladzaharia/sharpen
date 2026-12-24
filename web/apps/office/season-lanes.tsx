@@ -11,12 +11,12 @@ import {
   monthOf as monthWord,
 } from "../../../src/core/game-clock";
 import type { SeasonView } from "../../../src/team/season";
+import { Crest, emojiCrest } from "../../brand";
 import { ApiError, get, workspaceKey } from "../../client";
 import { Task } from "../../shell/side";
 import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { CALLED_OFF, type ListedGame, noun } from "./games-list";
-import { TeamMark } from "./parts/team-mark";
 
 export type SeasonData = SeasonView & {
   timeZone: string;
@@ -225,7 +225,7 @@ export function Lanes({
               data-bare={bare || undefined}
             >
               <div className="office-season__lane-team">
-                <TeamMark team={full ?? team} size={34} />
+                <Crest team={emojiCrest(full ?? team)} size={34} decorative />
                 <span>
                   {!full?.missing || archived ? (
                     <Link

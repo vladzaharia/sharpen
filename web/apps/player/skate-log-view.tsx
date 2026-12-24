@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Button, Empty } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { passes } from "../../../src/copy";
+import { Ring } from "../../hollows/ring";
 import { Task } from "../../shell/side";
 import { clock, dayNumber, monthName, plural } from "./shared";
 import { type SkateEntry, type SkateLog, writeSkates } from "./skate-log";
@@ -10,7 +11,6 @@ import { entryName, type Sheet, useSkates } from "./skates/context";
 import { Day, EntryMark, Sign } from "./skates/marks";
 import { PairForm } from "./skates/pair-form";
 import { LinkForm, SkateForm } from "./skates/skate-form";
-import { EdgeSign } from "./skates/steel";
 
 const FIRST = 12;
 const MORE = 10;
@@ -80,7 +80,7 @@ function LogList({
         className="stride-skates-rest__cutline"
         onClick={() => open({ is: "skate", entry })}
       >
-        {cut && <EdgeSign hollow={cut.hollow} />}
+        {cut && <Ring id={cut.hollow} />}
         <span>
           {cut ? hollowWords(cut.hollow) : "Sharpened"},{" "}
           {monthName(entry.at, zone)} {dayNumber(entry.at, zone)}

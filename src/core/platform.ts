@@ -390,6 +390,8 @@ export type PlatformAudit = {
   /** The person's Discord id for an account row; null for a server row. */
   accountId: string | null;
   name: string | null;
+  /** The operator's name; added by the read, absent when it cannot be read. */
+  operatorName?: string | null;
 };
 
 /** Actions whose target column holds a person's Discord id, not a server. */

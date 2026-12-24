@@ -2,10 +2,10 @@ import { CircleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SelectField } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
+import { Ring } from "../../../hollows/ring";
 import { calendarTime } from "../../calendar/dates";
 import { byDepth, hollowWords, isFire } from "./blade";
 import { type Refusal, useSkates } from "./context";
-import { EdgeSign } from "./steel";
 
 /** The shop's own words over the button they are about. */
 export function Refused({ refusal }: { refusal: Refusal | null }) {
@@ -114,7 +114,7 @@ export function Curves({
             disabled={hollow.id === gone}
             onClick={() => onChange(hollow.id)}
           >
-            <EdgeSign hollow={hollow.label} className="stride-skates__foot" />
+            <Ring id={hollow.label} />
             <span>{hollowWords(hollow.label).replace(" FIRE", "")}</span>
             {isFire(hollow.label) && <small>FIRE</small>}
           </button>

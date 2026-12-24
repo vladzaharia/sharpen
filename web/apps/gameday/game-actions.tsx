@@ -17,7 +17,6 @@ import {
   Button,
   ConfirmDialog,
   Failure,
-  IconButton,
   Pending,
   Sheet,
   toast,
@@ -508,9 +507,7 @@ export function ListNudge({
   return (
     <Button
       data-tour={replies ? "gd-no-reply" : undefined}
-      aria-label={
-        context ? `Nudge ${plural(count, "player")} for ${context}` : undefined
-      }
+      aria-label={`Nudge ${plural(count, "player")}${context ? ` for ${context}` : ""}`}
       disabled={!online || busy}
       onClick={() => {
         setBusy(true);
@@ -525,7 +522,7 @@ export function ListNudge({
           .finally(() => setBusy(false));
       }}
     >
-      Nudge {plural(count, "player")}
+      Nudge {count}
     </Button>
   );
 }

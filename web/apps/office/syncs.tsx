@@ -1,26 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  Ban,
-  BookOpen,
-  CalendarDays,
-  RefreshCw,
-  Trophy,
-  Users,
-} from "lucide-react";
+import { Ban, BookOpen, CalendarDays, Trophy, Users } from "lucide-react";
 import { useEffect } from "react";
-import {
-  Button,
-  Empty,
-  Failure,
-  IconButton,
-  Pending,
-} from "../../../packages/ui/src";
+import { Button, Empty, Pending } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { MANAGERS_ONLY } from "../../../src/copy";
 import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
+import { Crest, emojiCrest } from "../../brand";
 import { profileQuery } from "../../client";
+import { QueryFailure } from "../../dashboard";
 import { syncOverview } from "../../office-home";
 import { priority } from "../../office-sync";
 import { useSessionClock } from "../../session-clock";
@@ -30,7 +20,6 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { AttemptsPane, useSyncHistory } from "./attempts";
 import { LeaguePlace, useLeague, useUpload } from "./league-place";
 import { useLeagueSync } from "./league-sync";
-import { TeamMark } from "./parts/team-mark";
 import { Trace, TraceKey } from "./parts/trace";
 import { feedState, sourceParts, taskWord } from "./sync-words";
 import css from "./syncs.css?url";
@@ -48,19 +37,22 @@ function Sign({ id }: { id: string }) {
 
 export function SyncHistory() {
   const scope = useWorkspace();
-  const { offered } = useLeague();
+  const { overview, offered } = useLeague();
   const query = useSyncHistory();
   if (!officeAccess(scope).server)
     return (
       <Place id="office-sync" title="Sync history" paint="snow" low>
-        <Empty>Manager access required</Empty>
+        <Empty>{MANAGERS_ONLY}</Empty>
       </Place>
     );
+  // The overview says whether this is League's tab or a page of its own: no name until it has.
+  // Waited for once: a refusal is an answer too, and what stands below asks again by itself.
+  if (overview.isLoading && !overview.isFetched) return <Pending />;
   if (query.data) return <History history={query.data} />;
   return (
     <LeaguePlace at="history" offered={offered}>
       {query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <QueryFailure error={query.error} retry={() => void query.refetch()} />
       ) : (
         <Pending />
       )}
@@ -72,7 +64,6 @@ function History({ history }: { history: SyncSource[] }) {
   const scope = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const query = useSyncHistory();
   const league = useLeague();
   const data =
     league.query.data?.guildId === scope.guild ? league.query.data : undefined;
@@ -120,15 +111,6 @@ function History({ history }: { history: SyncSource[] }) {
       offered={league.offered}
       upload={upload.able ? upload : undefined}
       leaving={upload.leaving}
-      action={
-        <IconButton
-          label="Refresh"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RefreshCw aria-hidden />
-        </IconButton>
-      }
     >
       <Styles href={css} />
       <div className="office-syncs">
@@ -160,7 +142,7 @@ function History({ history }: { history: SyncSource[] }) {
                 <li key={id} data-chosen={id === chosen?.id || undefined}>
                   <span className="office-syncs__sign">
                     {crest ? (
-                      <TeamMark team={crest} size={28} />
+                      <Crest team={emojiCrest(crest)} size={28} decorative />
                     ) : (
                       <Sign id={id} />
                     )}

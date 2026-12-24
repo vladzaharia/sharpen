@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { Team } from "../src/profiles";
-import { Crest, useChangeMotion } from "./brand";
+import { useChangeMotion } from "./brand";
 import { profileQuery, workspaceKey } from "./client";
 import styles from "./office-roster.css?url";
 import { accessRefused } from "./query-client";
@@ -44,25 +43,4 @@ export function RosterHeading({
       {children}
     </PageHeading>
   );
-}
-
-export function TeamCrest({
-  team,
-  displayName,
-}: {
-  team?: Pick<Team, "name" | "logo_emoji_id"> | null;
-  displayName?: string | null;
-}) {
-  return team ? (
-    <Crest
-      team={{
-        name: displayName || team.name,
-        logoUrl: team.logo_emoji_id
-          ? `/team-logos/${team.logo_emoji_id}.png`
-          : null,
-      }}
-      size={22}
-      decorative
-    />
-  ) : null;
 }

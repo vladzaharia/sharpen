@@ -1,0 +1,28 @@
+@layer features {
+  .office-game-name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+    white-space: nowrap;
+
+    & > span {
+      display: grid;
+      min-inline-size: 0;
+    }
+    & b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 650;
+    }
+    & small,
+    & .office-game-name__at span {
+      color: var(--muted);
+      font-size: var(--text-small, 0.8125rem);
+    }
+    & .office-game-name__cone {
+      flex: none;
+      inline-size: 32px;
+    }
+  }
+}

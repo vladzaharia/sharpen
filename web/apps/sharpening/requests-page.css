@@ -121,6 +121,9 @@
     display: block;
   }
   .grind-requests-page__asks-player strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     font: 700 var(--t-body) / 1.25 var(--body, inherit);
   }
   .grind-requests-page__asks-player small {

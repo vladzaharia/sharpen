@@ -115,7 +115,7 @@ export const gameNight = fixture(
   `${rink} · ${lockerRoom}`,
   {
     opponentLogo: "/team-logos/northshore.png",
-    spot: "You're on Line 1 · Center",
+    spot: "You're on Line 1, center",
     duties: ["beer"],
     dutyCount: { covered: 1, total: 1 },
   },

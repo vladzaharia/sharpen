@@ -175,6 +175,37 @@
       color: var(--accent);
     }
   }
+  /* A short list beside a page: the whole row opens what it names. */
+  .calendar-list--press > .calendar-row {
+    position: relative;
+    padding-inline: var(--list-inset, var(--space-sm));
+  }
+  .calendar-list--press .calendar-link > a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .calendar-list--press .calendar-line {
+    color: var(--ink);
+  }
+  .calendar-list--press .calendar-names svg {
+    inline-size: 1.1em;
+    block-size: 1.1em;
+    margin-inline-end: var(--space-xs);
+    vertical-align: -0.15em;
+  }
+  .calendar-list--press > .calendar-row[data-bar]::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    inline-size: 7px;
+    border-inline-start: 2px solid var(--black);
+    background: var(--warning);
+    pointer-events: none;
+  }
+  .calendar-list--press > .calendar-row[data-bar="underway"]::after {
+    background: var(--accent);
+  }
   @container calendar-list (inline-size < 18rem) {
     .calendar-row {
       grid-template-columns: 2rem minmax(0, 1fr);

@@ -138,7 +138,7 @@ function rangeLabel(
   const name = (date: Temporal.ZonedDateTime) => weekday(date.toPlainDate());
   const first = visitor ? `${name(start)} ` : "";
   const a = show(start);
-  if (!end) return `${first}${a} ${zoneName(start, !visitor)}`;
+  if (!end) return `${first}${a}\u00a0${zoneName(start, !visitor)}`;
   const b = show(end);
   const overnight = !start.toPlainDate().equals(end.toPlainDate());
   const changed = start.offsetNanoseconds !== end.offsetNanoseconds;
@@ -146,7 +146,7 @@ function rangeLabel(
     !changed && !overnight && a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a;
   const separator = overnight ? ` – ${name(end)} ` : changed ? " – " : "–";
   const before = changed ? ` ${zoneName(start, false)}` : "";
-  return `${first}${left}${before}${separator}${b} ${zoneName(end, !visitor && !changed)}`;
+  return `${first}${left}${before}${separator}${b}\u00a0${zoneName(end, !visitor && !changed)}`;
 }
 
 /** The event clock is always first. Compare offsets at both endpoints, not

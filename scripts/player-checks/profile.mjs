@@ -341,7 +341,7 @@ export default async function ({ browser, origin, output }) {
         await record.getByText("15 of 15").waitFor();
         await record.getByText("Penalty min").waitFor();
         await record.getByRole("button").click();
-        const kept = task(page, "Discipline");
+        const kept = task(page, "Suspensions");
         await kept.getByText("1 of 13").waitFor();
         await page.keyboard.press("Escape");
         await kept.waitFor({ state: "hidden" });
@@ -375,7 +375,7 @@ export default async function ({ browser, origin, output }) {
           .getByText("Blue Team vs Wolves")
           .waitFor();
         await group(page, "Record").getByRole("button").click();
-        const kept = task(page, "Discipline");
+        const kept = task(page, "Suspensions");
         await kept.getByText("3-penalty games, 12 months").waitFor();
         await kept.getByText("Majors, 12 months").waitFor();
         await kept.getByRole("button", { name: "Record appeal" }).waitFor();
@@ -387,7 +387,7 @@ export default async function ({ browser, origin, output }) {
         assert.ok(await appealButton(page).isEnabled());
       } else if (kind === "counts") {
         await group(page, "Record").getByRole("button").click();
-        const kept = task(page, "Discipline");
+        const kept = task(page, "Suspensions");
         await kept.getByText("Majors, 12 months").waitFor();
         assert.equal(await page.getByText(/games? left/).count(), 0);
         assert.equal(
@@ -521,7 +521,9 @@ export default async function ({ browser, origin, output }) {
   await toPlace(page, "All settings");
   await page.waitForURL(/[?&]side=settings/);
   assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
-  await page.getByRole("radiogroup", { name: "You play" }).waitFor();
+  await task(page, "Settings")
+    .getByRole("link", { name: "My profile" })
+    .waitFor();
   await assertStyleOrder(page, "player");
   await page.goBack();
   await figure(page, "21 points");

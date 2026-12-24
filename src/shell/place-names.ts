@@ -9,7 +9,7 @@ const PLAYER: Record<string, string> = {
   [playerPaths.settings]: "Next",
   [playerPaths.blocked]: "Next",
   [playerPaths.schedule]: "Calendar",
-  [playerPaths.games]: "All games",
+  [playerPaths.games]: "Upcoming",
   [playerPaths.hone]: "Training",
   [playerPaths.sharpening]: "My skates",
   [playerPaths.profile]: "My season",
@@ -70,7 +70,7 @@ const OFFICE: Record<string, string> = {
   "/platform/reports": "Complaints",
   "/platform/deletions": "Deletion requests",
   "/games": "Games",
-  "/league": "League sync",
+  "/league": "League",
   "/sync-history": "Sync history",
   "/rules": "Rulebook",
   "/players": "Players",
@@ -128,6 +128,7 @@ function known(app: Product, path: string, search: URLSearchParams) {
       );
     if (path === playerPaths.games)
       return at(SEGMENTS, of("segment")) ?? at(PLAYER, path);
+    if (path === playerPaths.profile && of("view") === "team") return "Team";
     return at(PLAYER, path);
   }
   if (app === "gameday") {

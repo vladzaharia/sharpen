@@ -130,7 +130,7 @@
     padding-bottom: 32px;
   }
   @media (min-width: 48em) {
-    @container shell-main (min-width: 30em) {
+    @container shell-main (min-width: 40em) {
       .stride-game-after__score .ui-score-entry__board {
         padding-top: calc(var(--over) + var(--rise) + 64px);
         padding-bottom: calc(var(--rise) + 18px);

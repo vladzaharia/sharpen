@@ -1,13 +1,13 @@
 import { type ReactNode, useState } from "react";
 import { moment } from "../../../src/core/game-clock";
 import type { SyncSource } from "../../../src/sync-history";
+import { Crest, emojiCrest } from "../../brand";
 import { clock } from "../../team/format";
 import { AttemptsPane } from "./attempts";
 import type { LeagueTeam } from "./league-changes";
 import type { Upload } from "./league-place";
 import type { LeagueRead, LeagueSync } from "./league-sync";
 import { OfficePane } from "./parts/office-pane";
-import { TeamMark } from "./parts/team-mark";
 import { Trace } from "./parts/trace";
 import { FEEDS, type FeedState, feedOf, feedState, worst } from "./sync-words";
 
@@ -94,7 +94,7 @@ export function FeedTable({
               <tr key={team.id} role="row">
                 <th scope="row" role="rowheader">
                   <span className="office-league__feeds-team">
-                    <TeamMark team={team} size={36} />
+                    <Crest team={emojiCrest(team)} size={36} decorative />
                     <span>
                       <button
                         type="button"

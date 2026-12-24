@@ -1054,7 +1054,11 @@ export async function officeReads(page) {
       players: true,
       games: true,
       league: true,
-      teams: teams.map(({ id, name }) => ({ id, name })),
+      teams: teams.map(({ id, name, logo_emoji_id }) => ({
+        id,
+        name,
+        logo: logo_emoji_id ? `/team-logos/${logo_emoji_id}.png` : null,
+      })),
       likelySuspensions: 0,
     }),
     "/api/team/overview-games": () => nextGames(),
@@ -1069,10 +1073,11 @@ export async function officeReads(page) {
     "/api/team/suspensions": () => ({
       suspended: [
         {
-          personId: "pa",
-          name: "Jane Doe",
-          teamId: "red",
-          team: "Red",
+          personId: "p4",
+          name: "Grace Liu",
+          number: "17",
+          teamId: team.id,
+          team: team.name,
           openEnded: false,
           remaining: 2,
         },

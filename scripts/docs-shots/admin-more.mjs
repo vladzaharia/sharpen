@@ -367,11 +367,11 @@ const screens = [
     role: "manager",
     act: async (p, kind) => {
       await button(p, "Add game").click();
-      const form = p.getByRole("button", { name: "Scrimmage", exact: true });
-      await form.waitFor();
-      if (kind === "phone") await button(p, "Practice").click();
+      const type = (name) => p.getByRole("radio", { name, exact: true });
+      await type("Scrimmage").waitFor({ state: "attached" });
+      if (kind === "phone") await type("Practice").check({ force: true });
       else {
-        await form.click();
+        await type("Scrimmage").check({ force: true });
         await p.getByLabel("Team name").fill("Wolves");
       }
       await p
@@ -435,7 +435,7 @@ const screens = [
       ),
     ready: (p) => p.locator(".office-rules-page tbody tr").first().waitFor(),
     act: async (p) => {
-      const search = p.getByRole("searchbox", { name: "Search rules" });
+      const search = p.getByRole("searchbox", { name: "Find a rule" });
       await search.fill("elect captain");
       await search.blur();
       await ruleRow(p, "Captains and Alternates").waitFor();

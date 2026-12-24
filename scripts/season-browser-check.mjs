@@ -143,7 +143,7 @@ export async function checkSeasonChanges({
   };
   try {
     await page.goto(`${origin}/league?guild=${guildId}&part=seasons`);
-    const filter = role("searchbox", "Search seasons");
+    const filter = role("searchbox", "Find a season");
     await filter.fill("unknown");
     await button("Clear search").click();
     await filter.fill("2120");

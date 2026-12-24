@@ -399,11 +399,7 @@ function Games({
   };
   return (
     <Frame
-      fact={
-        pending || !hasGames
-          ? undefined
-          : `${total.toLocaleString("en-US")} ${upcoming ? "ahead" : "played"}`
-      }
+      fact={pending || !total ? undefined : total.toLocaleString("en-US")}
       action={
         <AddButton
           variant={adding || gameId ? "secondary" : "primary"}

@@ -1,9 +1,9 @@
-import { ChevronDown, Search, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { type ComponentType, type ReactNode, type Ref, useId } from "react";
-import { Net, Poster } from "../../../packages/ui/src";
+import { Failure, Net, Poster } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
-import { RULEBOOK, RULES_SEARCH } from "../../../src/copy";
+import { FIND_RULE, RULEBOOK } from "../../../src/copy";
 import season from "../../apps/player/season.css?url";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
@@ -75,8 +75,8 @@ export function BookFrame({
               ref={seek?.ref}
               id={field}
               type="search"
-              aria-label={RULES_SEARCH}
-              placeholder={RULES_SEARCH}
+              aria-label={FIND_RULE}
+              placeholder={FIND_RULE}
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
@@ -172,12 +172,7 @@ export function Nothing({
 }) {
   return (
     <>
-      {trouble && (
-        <div className="stride-season__trouble" role="alert">
-          <TriangleAlert aria-hidden />
-          {trouble}
-        </div>
-      )}
+      {trouble && <Failure error={trouble} />}
       {!plain && (
         <Sheet>
           <Net>{null}</Net>

@@ -297,10 +297,14 @@ export function spotLine(
     case "line":
       if (position === "X")
         return `${icon(lineEmoji(n))}You're ${now}on Line ${n}`;
+      // The app writes a spot "Line 1, center"; a message sets its sign between.
+      if (format === "plain")
+        return `You're ${now}on Line ${n}, ${position === "C" ? "center" : "wing"}`;
       return position === "C"
         ? `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_c")}Center`
         : `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_w")}Wing`;
     case "pair":
+      if (format === "plain") return `You're ${now}on D pair ${n}, defense`;
       return `${icon(pairEmoji(n))}You're ${now}on D pair ${n} · ${icon("pos_d")}Defense`;
     case "goal":
       return n === 1

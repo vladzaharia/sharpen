@@ -18,7 +18,6 @@ import {
   togetherWords,
   useArrival,
 } from "../../parts/season/person";
-import { FailedStrip } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
@@ -213,9 +212,7 @@ function Ready({
           ) : undefined)
         }
       >
-        {retry && (
-          <FailedStrip retry={retry} words="Couldn’t load the latest." />
-        )}
+        {retry && <Failure error="Couldn’t load the latest." retry={retry} />}
         {line ? (
           <div className="stride-season__card" ref={sweater}>
             <div className="stride-season__card-side" data-side>

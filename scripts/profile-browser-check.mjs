@@ -3101,11 +3101,12 @@ try {
       leagueState = leagueStates.healthy;
       await page.goto(`${origin}/league?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "League sync", exact: true })
+        .getByRole("heading", { name: "League", exact: true, level: 1 })
         .waitFor();
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();
-      assert.equal(await currentDestination(page), "League sync");
+      // The menu entry says what waits, as the title does.
+      assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(await page.locator(".badge").count(), 0);
       // Columns with nothing in them are left out; the budget shows only near its limit.
       assert.equal(
@@ -3122,10 +3123,7 @@ try {
         page.getByRole("button", { name: `Update now, ${team}`, exact: true });
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
       // The nav shows League only to a manager.
-      assert.equal(
-        (await officeDestinations(page)).includes("League sync"),
-        true,
-      );
+      assert.equal((await officeDestinations(page)).includes("League"), true);
       await screenshot("league");
       await page
         .getByRole("button", { name: "More for Ice Owls", exact: true })
@@ -3221,7 +3219,7 @@ try {
       const said = (words) =>
         teams.getByText(words).filter({ visible: true }).first();
       await said(/^(Schedule failed|Failed)$/).waitFor();
-      // The next attempt is 20 minutes on, so late in the evening it is tomorrow.
+      // The day stands before the time. 20 minutes on, late in the evening, is tomorrow.
       await said(/^Retrying (today |tomorrow )?\d/).waitFor();
       await screenshot("league-failed");
       leagueState = leagueStates.stopped;
@@ -3459,7 +3457,7 @@ try {
       await page
         .getByRole("heading", { name: "Spring 2030", exact: true })
         .waitFor();
-      assert.equal(await currentDestination(page), "Seasons");
+      assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(
         await page
           .getByRole("checkbox", { name: "Start next season automatically" })
@@ -3734,7 +3732,7 @@ try {
       await page
         .getByRole("region", { name: "My profile", exact: true })
         .waitFor();
-      for (const name of ["Games", "League sync"])
+      for (const name of ["Games", "League"])
         assert.equal((await officeDestinations(page)).includes(name), false);
       // Someone who cannot open Players does not see it in navigation.
       teamsManager = true;
@@ -3751,10 +3749,7 @@ try {
       await page
         .getByRole("heading", { name: "Games", exact: true, level: 1 })
         .waitFor();
-      assert.equal(
-        (await officeDestinations(page)).includes("League sync"),
-        false,
-      );
+      assert.equal((await officeDestinations(page)).includes("League"), false);
       await page.goto(`${origin}/league?guild=${guildId}`);
       await page.waitForURL((url) => url.pathname === "/teams", {
         timeout: 10000,
@@ -3839,19 +3834,7 @@ try {
           );
         assert.equal(await currentDestination(page), "Games");
         assert.deepEqual(await listed(), [
-          [
-            "Games",
-            [
-              "This week",
-              "Games",
-              "League sync",
-              "League changes",
-              "Seasons",
-              "Add from a file",
-              "Sync history",
-              "Rulebook",
-            ],
-          ],
+          ["Games", ["This week", "Games", "League", "Rulebook"]],
           ["Team", ["Players", "People", "Teams", "Roles", "Suspensions"]],
           [
             "Sharpening",
@@ -3864,6 +3847,7 @@ try {
               "Bookings",
               "Equipment",
               "Offers",
+              "Session posts",
             ],
           ],
           ["Ice Times", ["Area and rinks", "Weekly posts"]],
@@ -3872,7 +3856,6 @@ try {
             [
               "Messages",
               "Channels",
-              "Session posts",
               "Team defaults",
               "League and rinks",
               "Rulebooks",
@@ -3904,13 +3887,7 @@ try {
           ["Server", ["Roles", "Channels", "Time zone"]],
           [
             "Teams",
-            [
-              "League and rinks",
-              "Sync history",
-              "Rulebooks",
-              "Team defaults",
-              "Messages",
-            ],
+            ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
           ],
           ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
           ["Ice Times", ["Area and rinks", "Weekly posts"]],

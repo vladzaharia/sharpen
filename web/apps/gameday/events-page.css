@@ -188,6 +188,22 @@
   .rally-events-page__table[data-ghost] .rally-events-page__table-top > * {
     visibility: hidden;
   }
+  /* Nobody is asked: no table top runs through the places, each stands whole. */
+  .rally-events-page__table[data-empty] .rally-events-page__table-top {
+    justify-content: center;
+    min-block-size: 0;
+    padding-block: 6px 0;
+    background: none;
+    color: inherit;
+  }
+  .rally-events-page__table[data-empty] .rally-events-page__table-side {
+    block-size: auto;
+    margin: 0;
+  }
+  .rally-events-page__table[data-empty] .rally-events-page__table-free {
+    position: static;
+    margin-block-start: 6px;
+  }
   .rally-events-page__stand {
     margin-block-start: 18px;
   }

@@ -23,6 +23,15 @@
   .office-form__group > h2 {
     margin: 0 0 10px;
   }
+  /* Below the pane, "Details" heads what follows, at its edge. */
+  .office-form > .button[aria-haspopup="dialog"] {
+    align-self: flex-start;
+    margin-block-end: -12px;
+    padding-inline: 0;
+    border-inline-width: 0;
+    font: 800 1.125rem / 1.2 var(--heading);
+    font-stretch: 88%;
+  }
   .office-form__row {
     position: relative;
     display: grid;

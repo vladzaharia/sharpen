@@ -36,7 +36,6 @@ import {
 } from "react";
 import { Facts } from "../../../packages/ui/src";
 import {
-  CONFIRM_IN,
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
   matchupName,
@@ -50,6 +49,14 @@ import {
   waitlistLine,
   yesWords,
 } from "../../../src/copy";
+import {
+  clock as clockWords,
+  dayLabel,
+  gameDateTime,
+  monthOf,
+  weekdayOf,
+} from "../../../src/core/game-clock";
+import { resultWords } from "../../../src/core/results";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { lateFrom } from "../../../src/team/ticket/times";
 import {
@@ -69,6 +76,7 @@ import {
   useSessionClock,
 } from "../../session-clock";
 import { BlockButton } from "../../shell/account/block";
+import { Task } from "../../shell/side";
 import { saidIn } from "../../themes/wear";
 import {
   Badge,
@@ -78,12 +86,9 @@ import {
   Empty,
   Form,
   HollowSelect,
-  Modal,
-  Sheet,
   toast,
 } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
-import { useTabletUp } from "../../use-tablet-up";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
 import { CalendarTime } from "../calendar/row";
@@ -138,54 +143,31 @@ export function PlayerEmpty({
 
 /* Time: always the payload's zone, never the browser's. */
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function parts(
-  seconds: number,
-  timeZone: string,
-  options: Intl.DateTimeFormatOptions,
-) {
-  const key = `${timeZone}|${JSON.stringify(options)}`;
-  let format = formatters.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", { timeZone, ...options });
-    formatters.set(key, format);
-  }
-  return format.formatToParts(seconds * 1000);
-}
-const pick = (
-  seconds: number,
-  timeZone: string,
-  options: Intl.DateTimeFormatOptions,
-  type: Intl.DateTimeFormatPartTypes,
-) =>
-  parts(seconds, timeZone, options).find((part) => part.type === type)?.value ??
-  "";
-
+const dateOf = (seconds: number, timeZone: string) =>
+  gameDateTime(seconds, timeZone).toPlainDate();
 /** "10:15 PM". */
 export const clock = (seconds: number, timeZone: string) =>
-  parts(seconds, timeZone, { hour: "numeric", minute: "2-digit" })
-    .map((part) => part.value)
-    .join("");
+  clockWords(seconds, timeZone);
 /** "Thu". */
 export const weekday = (seconds: number, timeZone: string) =>
-  pick(seconds, timeZone, { weekday: "short" }, "weekday");
+  weekdayOf(dateOf(seconds, timeZone));
 /** "Thursday". */
 export const weekdayLong = (seconds: number, timeZone: string) =>
-  pick(seconds, timeZone, { weekday: "long" }, "weekday");
+  weekdayOf(dateOf(seconds, timeZone), true);
 /** 10: the day of the month. */
 export const dayNumber = (seconds: number, timeZone: string) =>
-  Number(pick(seconds, timeZone, { day: "numeric" }, "day"));
+  dateOf(seconds, timeZone).day;
 export const monthName = (seconds: number, timeZone: string) =>
-  pick(seconds, timeZone, { month: "short" }, "month");
+  monthOf(dateOf(seconds, timeZone));
 /** "Dec 10". */
 export const monthDay = (seconds: number, timeZone: string) =>
   `${monthName(seconds, timeZone)} ${dayNumber(seconds, timeZone)}`;
-/** "Thu Dec 10". */
+/** "Thu Dec 10", with the year when it is another one. */
 export const dateShort = (seconds: number, timeZone: string) =>
-  `${weekday(seconds, timeZone)} ${monthDay(seconds, timeZone)}`;
+  dayLabel(seconds, Date.now() / 1000, timeZone);
 /** A sortable key for the calendar day in the zone. */
 export const dayKey = (seconds: number, timeZone: string) =>
-  `${pick(seconds, timeZone, { year: "numeric" }, "year")}-${pick(seconds, timeZone, { month: "2-digit" }, "month")}-${pick(seconds, timeZone, { day: "2-digit" }, "day")}`;
+  dateOf(seconds, timeZone).toString();
 export function previousTime(row: PlayerGameRow, zone = row.timeZone) {
   const before = row.previousStartsAt;
   if (!before) return "";
@@ -267,11 +249,6 @@ function answerReceipt(
     : `${ANSWER_WORDS[status]} for ${weekdayLong(startsAt, timeZone)}.`;
 }
 
-export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
-  row.waitlist
-    ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
-    : null;
-
 /** My answer in a word or two on a line of the game: a yes that waits for a seat is never "In". */
 export const standingWords = (row: Pick<PlayerGameRow, "waitlist" | "mine">) =>
   row.waitlist && row.mine?.status !== "out"
@@ -318,7 +295,7 @@ export function WaitlistLine({
   guide?: boolean;
   row: Pick<PlayerGameRow, "waitlist">;
 }) {
-  const words = waitlistWords(row);
+  const words = row.waitlist ? waitlistLine(row.waitlist.place) : null;
   const ref = useChangeMotion<HTMLElement>(words ?? undefined, "receipt");
   return words ? (
     <strong
@@ -962,49 +939,6 @@ export function Fact({
   );
 }
 
-/** A Maybe remains a Maybe when confirmed, just as on the reminder. */
-export function Reconfirm({
-  row,
-  guide,
-}: {
-  row: PlayerGameRow;
-  guide?: boolean;
-}) {
-  const { busy, stillIn, answer, dialog } = useAnswerer(row);
-  const previous = row.mine?.status;
-  if (useGameStarted(row) || row.state !== "scheduled") return null;
-  return (
-    <div
-      className="player-pair"
-      data-tour-control={guide ? "button" : undefined}
-      data-tour={guide ? "player-reconfirm" : undefined}
-    >
-      <Button
-        disabled={busy !== null}
-        onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
-      >
-        {previous === "in"
-          ? CONFIRM_IN
-          : previous === "maybe"
-            ? "I’m in"
-            : "In"}
-      </Button>
-      <Button
-        disabled={busy !== null}
-        onClick={() =>
-          void (previous === "maybe" ? stillIn() : answer("maybe"))
-        }
-      >
-        {previous === "maybe" ? "Still maybe" : "Maybe"}
-      </Button>
-      <Button disabled={busy !== null} onClick={() => void answer("out")}>
-        {previous === "out" ? "Still out" : "Out"}
-      </Button>
-      {dialog}
-    </div>
-  );
-}
-
 /** The instant the server read this screen, shared by its time-sensitive controls. */
 export const GameClock = createContext<ServerClock | undefined>(undefined);
 
@@ -1367,7 +1301,6 @@ export function ReserveLayer({
   onReserved?: (slot: { slot: number | null; at: number | null }) => void;
   onClose: () => void;
 }) {
-  const wide = useTabletUp();
   const { busy, write } = useWrite();
   const [hollow, setHollow] = useState(
     available.some((entry) => entry.id === saved) ? saved : "",
@@ -1451,14 +1384,10 @@ export function ReserveLayer({
       ) : null}
     </Form>
   );
-  return wide ? (
-    <Modal title={title} onClose={onClose} busy={working} footer={footer}>
+  return (
+    <Task title={title} onClose={onClose} busy={working} footer={footer}>
       {body}
-    </Modal>
-  ) : (
-    <Sheet title={title} onClose={onClose} busy={working} footer={footer}>
-      {body}
-    </Sheet>
+    </Task>
   );
 }
 
@@ -1572,10 +1501,13 @@ export function OfferRow({
 
 /** "5–3", or why there is no score. */
 export const finalScore = ({ result }: PlayerGameRow) =>
-  result?.forfeit
-    ? "Forfeit"
-    : result?.goalsFor != null && result.goalsAgainst != null
-      ? `${result.goalsFor}–${result.goalsAgainst}`
+  result?.goalsFor != null && result.goalsAgainst != null
+    ? resultWords(result.goalsFor, result.goalsAgainst, {
+        status: result.forfeit ? "forfeit" : undefined,
+        decidedIn: result.decidedIn,
+      })
+    : result?.forfeit
+      ? "Forfeit"
       : "Final";
 
 /* Loading holds the room the page will fill, so nothing jumps. */

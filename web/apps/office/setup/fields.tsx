@@ -21,6 +21,8 @@ import {
   Wrench,
 } from "lucide-react";
 import {
+  FIND_CHANNEL,
+  FIND_ROLE,
   hourName,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -29,6 +31,7 @@ import {
   UNKNOWN_ROLE,
   WEEKDAY_NAMES,
 } from "../../../../src/copy";
+import { clock } from "../../../../src/core/game-clock";
 import type { RoleSlotId, SlotId } from "../../../../src/core/module-registry";
 import { ROLE_REGISTRY } from "../../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
@@ -77,13 +80,6 @@ export function iconOf(id: string) {
 
 const asList = (draft: unknown): string[] =>
   Array.isArray(draft) ? draft : draft ? [String(draft)] : [];
-
-const clock = (zone: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: zone,
-  }).format(Date.now());
 
 /** A field of a step as a question. */
 export function askOf(props: ControlProps, renderer: Renderer): Ask {
@@ -138,11 +134,7 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
         <Picks
           name={label}
           search={
-            items.length
-              ? channel
-                ? "Search channels"
-                : "Search roles"
-              : undefined
+            items.length ? (channel ? FIND_CHANNEL : FIND_ROLE) : undefined
           }
           none={channel ? "No channels available." : "No roles available."}
           limit={multi ? (slot?.many ?? 1) : undefined}
@@ -187,12 +179,12 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
               value: zone.id,
               label: title || city,
               under: title ? city : undefined,
-              end: clock(zone.id),
+              end: clock(Date.now() / 1000, zone.id),
             };
           }),
           String(held || DEFAULT_TIMEZONE),
           change,
-          "Search time zones",
+          "Find a time zone",
         ),
     };
   if (field.kind === "integer" && field.id !== "postHour") {

@@ -1,4 +1,4 @@
-import { ChevronDown, TriangleAlert } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Menu, MenuItem } from "../../../packages/ui/src";
 
 type Season = { id: string; name: string };
@@ -55,24 +55,5 @@ export function SeasonPick({
         </MenuItem>
       ))}
     </Menu>
-  );
-}
-
-/** The strip across the field when a read failed. What was read before stays. */
-export function FailedStrip({
-  retry,
-  words = "Couldn’t load your season.",
-}: {
-  retry: () => void;
-  words?: string;
-}) {
-  return (
-    <div className="stride-season__trouble" role="alert">
-      <TriangleAlert aria-hidden />
-      <span>{words}</span>
-      <button type="button" onClick={retry}>
-        Try again
-      </button>
-    </div>
   );
 }

@@ -6,8 +6,9 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { Download, Plus, Upload } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { Breakdown, Group } from "../packages/ui/src";
+import { Slab } from "../packages/ui/src/slab";
 import { CYCLES_LEFT, counted, HOLLOW_CHANGE_PASSES } from "../src/copy";
 import { gameDateTime } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
@@ -49,7 +50,8 @@ import {
   WorkPlayer,
   WorkStyles,
 } from "./sharpening";
-import { Segmented } from "./team/segmented";
+import { Place } from "./shell/place";
+import { Sign } from "./shell/sign";
 import { useTourPlan } from "./tour/context";
 import {
   Button,
@@ -63,6 +65,7 @@ import {
   Notice,
   Options,
   PageHeading,
+  Pending,
   Table,
   toast,
   when,
@@ -70,6 +73,29 @@ import {
 import { usePageQuery } from "./use-page-search";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
+
+/** Reports brings its own head, also while it is read, refused or out of reach. */
+function ReportsPlace({
+  action,
+  children,
+}: {
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Place
+      id="/sessions?reports"
+      title="Reports"
+      paint="snow"
+      low
+      sign={<Sign of="numbers" />}
+      action={action}
+      wide
+    >
+      {children}
+    </Place>
+  );
+}
 
 export function Reports() {
   const scope = useWorkspace();
@@ -84,39 +110,43 @@ export function Reports() {
     refetchOnWindowFocus: "always",
   });
   const denied = (
-    <Empty
-      action={
-        office &&
-        scope.scheduler && (
-          <Link
-            className="button"
-            to="/sessions"
-            search={scopedSearch(search, scope.guild)}
-          >
-            Sessions
-          </Link>
-        )
-      }
-    >
-      Sharpening access required.
-    </Empty>
+    <ReportsPlace>
+      <Empty
+        action={
+          office &&
+          scope.scheduler && (
+            <Link
+              className="button"
+              to="/sessions"
+              search={scopedSearch(search, scope.guild)}
+            >
+              Sessions
+            </Link>
+          )
+        }
+      >
+        Sharpening access required.
+      </Empty>
+    </ReportsPlace>
   );
   if (!allowed) return denied;
   // A failed refresh must not leave a private report available for export.
   if (query.error)
     return (
-      <QueryFailure error={query.error} retry={() => void query.refetch()} />
+      <ReportsPlace>
+        <QueryFailure error={query.error} retry={() => void query.refetch()} />
+      </ReportsPlace>
     );
-  return (
-    <QueryContent query={query}>
-      {(data) =>
-        data.schedulingOnly || !moduleOn(data, "sharpening") ? (
-          denied
-        ) : (
-          <SharpeningReports data={data} />
-        )
-      }
-    </QueryContent>
+  if (query.isPending)
+    return (
+      <ReportsPlace>
+        <Pending />
+      </ReportsPlace>
+    );
+  return query.data.schedulingOnly || !moduleOn(query.data, "sharpening") ? (
+    denied
+  ) : (
+    <SharpeningReports data={query.data} />
   );
 }
 
@@ -212,14 +242,16 @@ function SharpeningReports({ data }: { data: Dashboard }) {
   const content = (
     <div className="stack">
       <div className="spread report-controls">
-        <Segmented label="Group by" hideLabel>
-          <Button aria-pressed={!byPerson} onClick={() => setByPerson(false)}>
-            By hollow
-          </Button>
-          <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
-            By person
-          </Button>
-        </Segmented>
+        <Slab
+          label="Group by"
+          views
+          options={[
+            { value: "hollow", label: "By hollow" },
+            { value: "people", label: "By person" },
+          ]}
+          value={byPerson ? "people" : "hollow"}
+          onChange={(value) => setByPerson(value === "people")}
+        />
         <strong aria-live="polite">
           {byPerson
             ? counted(served, "person served", "people served")
@@ -277,12 +309,7 @@ function SharpeningReports({ data }: { data: Dashboard }) {
       <Totals />
     </div>
   );
-  return (
-    <>
-      <PageHeading title="Reports">{downloadButton}</PageHeading>
-      {content}
-    </>
-  );
+  return <ReportsPlace action={downloadButton}>{content}</ReportsPlace>;
 }
 
 /** Who the server holds, beside what was sharpened. */

@@ -284,7 +284,7 @@ export default async function decisions({ browser, origin, output }) {
     .getByRole("deletion")
     .filter({ hasText: /Wed Dec 9/ })
     .waitFor();
-  await button("Still maybe").click();
+  await main.getByRole("button", { name: "Maybe", exact: true }).click();
   await page.getByText("Maybe for Thursday.").first().waitFor();
   assert.equal(state.actions.at(-1).action, "still-in");
   assert.equal(state.actions.at(-1).expectedVersion, 4);
@@ -358,7 +358,7 @@ export default async function decisions({ browser, origin, output }) {
   detail.hero.stage = "started";
   await page.clock.fastForward(260000);
   // The puck has dropped: Next leads to the game, and nothing is answered any more.
-  await main.getByText("Open game", { exact: true }).waitFor();
+  await main.getByRole("link", { name: "Game", exact: true }).waitFor();
   assert.equal(await button("Running late").count(), 0);
   assert.equal(await answers.count(), 0);
   await context.close();

@@ -17,10 +17,18 @@ export function allGroups(
   level: Level | undefined,
   entries: Entry[],
 ): Group[] {
-  const places = entriesFor(entries, level);
+  const places = entriesFor(entries, level).filter((entry) => !entry.under);
   return groupsFor(app, level).flatMap(({ id, name }) => {
     const own = places.filter((entry) => entry.group === id);
-    return own.length ? [{ id, name, entries: own }] : [];
+    if (!own.length) return [];
+    // Alone it stands without the heading that says what it is an overview of.
+    const entries =
+      own.length === 1
+        ? own.map((entry) =>
+            entry.name === "Overview" ? { ...entry, name } : entry,
+          )
+        : own;
+    return [{ id, name, entries }];
   });
 }
 

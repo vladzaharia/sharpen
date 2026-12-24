@@ -1,16 +1,4 @@
-import {
-  AlarmClock,
-  CarFront,
-  Clock3,
-  DoorOpen,
-  Ellipsis,
-  Hourglass,
-  MapPin,
-  Shirt,
-  SquarePen,
-  UserRound,
-  Users,
-} from "lucide-react";
+import { AlarmClock, Ellipsis, SquarePen, Users } from "lucide-react";
 import { useState } from "react";
 import {
   Action,
@@ -38,7 +26,7 @@ import { useDropOut } from "../drop-out";
 import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 import { Late, lateNow, useReturnFocus } from "../late";
-import { Away, DirectionsAction } from "../next/parts";
+import { Away, DirectionsAction, gameFacts } from "../next/parts";
 import { isPractice, leaveWords } from "../next/words";
 import {
   clock,
@@ -76,62 +64,36 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   const mayCount = view.team || game.guest?.state === "accepted";
   const bench = who && mayCount && benchWords(data.hero.counts);
   const guide = sideOfRink(rink);
+  const off = game.state === "cancelled" || game.state === "postponed";
   const items: Fact[] = [
-    ...(rink
-      ? [
-          {
-            icon: MapPin,
-            text: guide ? (
-              <SideLink side={guide} className="stride-game-before__fact">
-                {rink}
-              </SideLink>
-            ) : (
-              rink
-            ),
-          },
-        ]
-      : []),
-    ...(game.state === "cancelled" || game.state === "postponed"
-      ? []
-      : [
-          {
-            icon: Hourglass,
-            text: untilWords(game.startsAt, game.endsAt, game.timeZone),
-          },
-        ]),
-    ...(room
-      ? [{ icon: DoorOpen, text: press(room.label || "Locker room", "room") }]
-      : // The schedule's room, where nobody can report another one.
-        !data.room && data.lockerRoom
-        ? [{ icon: DoorOpen, text: data.lockerRoom }]
-        : []),
-    ...(trip && now < game.startsAt
-      ? [
-          {
-            icon: CarFront,
-            text: `${leaveWords(trip.leave, now)}, ${clock(trip.leave, game.timeZone)}`,
-          },
-        ]
-      : []),
-    ...(trip
-      ? [{ icon: Clock3, text: `Arrive ${clock(trip.arrive, game.timeZone)}` }]
-      : []),
-    ...(jersey
-      ? [
-          {
-            icon: Shirt,
-            text: `${jersey === "dark" ? "Dark" : "Light"} jersey`,
-          },
-        ]
-      : []),
-    ...(game.guest?.state === "accepted"
-      ? [
-          {
-            icon: UserRound,
-            text: `Subbing, ${game.spot ?? subSeat(game.guest).toLowerCase()}`,
-          },
-        ]
-      : []),
+    ...gameFacts({
+      rink:
+        rink &&
+        (guide ? (
+          <SideLink side={guide} className="stride-game-before__fact">
+            {rink}
+          </SideLink>
+        ) : (
+          rink
+        )),
+      until: off
+        ? undefined
+        : untilWords(game.startsAt, game.endsAt, game.timeZone),
+      room: room
+        ? press(room.label || "Locker room", "room")
+        : // The schedule's room, where nobody can report another one.
+          !data.room && data.lockerRoom,
+      leave:
+        trip && now < game.startsAt
+          ? `${leaveWords(trip.leave, now)}, ${clock(trip.leave, game.timeZone)}`
+          : undefined,
+      arrive: trip ? `Arrive ${clock(trip.arrive, game.timeZone)}` : undefined,
+      jersey,
+      seat:
+        game.guest?.state === "accepted"
+          ? `Subbing, ${game.spot ?? subSeat(game.guest).toLowerCase()}`
+          : undefined,
+    }),
     ...(bench ? [{ icon: Users, text: bench }] : []),
     ...(who
       ? game.duties.map((duty) => ({
