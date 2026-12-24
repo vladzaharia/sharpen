@@ -628,6 +628,10 @@
     gap: var(--space);
     align-content: start;
   }
+  /* The side pane stands over the page's right edge by the cut. */
+  .shell-shell[data-wing="beside"] .hr-film-main {
+    padding-inline-end: calc(var(--space) + var(--lean));
+  }
   .hr-film-side .hone-frame__drill {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

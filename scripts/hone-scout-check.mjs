@@ -83,7 +83,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await heading("Teaching example");
   assert.equal(await button("Counter").getAttribute("aria-pressed"), "true");
   assert.equal(
-    await page.locator(".hr-finding .hr-count").textContent(),
+    (await page.locator(".hr-finding .hr-count").textContent())?.trim(),
     "1 of 2",
   );
   await button("Back").click();
