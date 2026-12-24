@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { CalendarX } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Actions, Button } from "../../../packages/ui/src";
@@ -23,6 +22,8 @@ import {
   type IceHours,
   inPeriod,
   isAnyHours,
+  onBoard,
+  searchPeriod,
   tripFits,
 } from "./ice-board";
 import { IceDay, iceLook, signOf } from "./ice-day";
@@ -44,10 +45,6 @@ import { openFields } from "./words";
 
 export type IceRole = "all" | "skater" | "goalie";
 export type IceFinder = ReturnType<typeof useIceFinder>;
-
-const midnight = (day: string, zone: string, days = 0) =>
-  Temporal.PlainDate.from(day).add({ days }).toZonedDateTime(zone)
-    .epochMilliseconds;
 
 /** The calendar's ice that a person can get to and be home from, when Find ice is on. */
 export function useIceFinder({
@@ -88,10 +85,7 @@ export function useIceFinder({
   );
   const { at = 0, to = 0 } = snapshot ?? {};
   const window = useMemo(
-    () => ({
-      start: Math.max(at, midnight(days[0] as string, zone)),
-      end: Math.min(to, midnight(days.at(-1) as string, zone, 1)),
-    }),
+    () => searchPeriod(days, zone, { at, to }),
     [at, to, days, zone],
   );
   // Days gone by and days past what the phone knows have no ice to look for.
@@ -113,6 +107,7 @@ export function useIceFinder({
       if (of.rinks.length && !of.rinks.includes(skate.session.rinkId))
         return [];
       const day = dayOf(skate.plan.start);
+      if (!trip && !onBoard(day, days)) return [];
       const doors = (range: Interval) => ({
         leave: hourOf(day, range.start, zone),
         home: hourOf(day, range.end, zone),
@@ -237,8 +232,13 @@ export function useIceFinder({
   const coverage =
     ice?.status === "available" && !failed
       ? iceCoverage(ice, {
-          from: found.dates.from,
-          to: found.dates.to,
+          // The hours past the board's ends are not days to say anything about.
+          from: onBoard(found.dates.from, days)
+            ? found.dates.from
+            : (days[0] as string),
+          to: onBoard(found.dates.to, days)
+            ? found.dates.to
+            : (days.at(-1) as string),
           types:
             filter.choice === "all"
               ? ice.types
