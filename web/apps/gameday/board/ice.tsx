@@ -53,12 +53,13 @@ export function Seat({
     blocked: undefined,
     pressed: undefined,
   });
+  const state = person ? stateOf(game, person.id) : "open";
   return (
     <button
       {...props}
       className="rally-board__seat"
       data-pos={position}
-      aria-label={`${place}, ${person ? [person.number, person.name].filter(Boolean).join(" ") : "open"}`}
+      aria-label={`${place}, ${person ? [person.number, person.name].filter(Boolean).join(" ") : "open"}${state === "out" || state === "late" ? `, ${state}` : ""}`}
     >
       <span data-face="">
         <Plate
@@ -66,7 +67,7 @@ export function Seat({
           letter={markLetter(person?.mark)}
           me={isMe(game, person)}
           position={position}
-          state={!person ? "open" : stateOf(game, person.id)}
+          state={state}
         />
       </span>
     </button>

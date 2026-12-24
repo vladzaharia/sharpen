@@ -175,6 +175,7 @@ function Spot({
     );
   }, [who, order]);
 
+  const tail = state === "asked" ? "?" : state === "out" ? " out" : "";
   const content: ReactNode = (
     <>
       <span
@@ -199,10 +200,10 @@ function Spot({
         {state === "late" && <Clock3 aria-hidden />}
         <span
           className="ui-iced__words"
-          data-long={shown.length > 8 || undefined}
+          data-long={`${shown}${tail}`.length > 8 || undefined}
         >
           {shown}
-          {state === "asked" ? "?" : state === "out" ? " out" : ""}
+          {tail}
         </span>
         {letter && <i>{letter}</i>}
       </span>

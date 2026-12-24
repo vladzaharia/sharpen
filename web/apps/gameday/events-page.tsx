@@ -415,6 +415,8 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const { event, pending } = shown;
   // It is over: there is nothing left to change.
   const gone = !rows.includes(shown);
+  // The read this event came from says when it has failed.
+  const { failure } = gone ? past : events;
   const edit = () => {
     adding.current = false;
     events.edit(event.id);
@@ -465,7 +467,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       )}
       {list("Coming up", others)}
       {list("Past", ended, true)}
-      {past.failure}
+      {!gone && past.failure}
     </>
   );
   return page(
@@ -542,7 +544,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       <Table
         event={listed}
         colors={colors}
-        unread={Boolean(events.failure || past.failure)}
+        unread={Boolean(failure)}
         silent={
           roster && listed.answers && noReply(roster, listed.answers).length
         }
@@ -551,6 +553,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         }
       />
       <div className="rally-events-page__stand">
+        {failure}
         {!off && !gone && (
           <Button
             variant="primary"

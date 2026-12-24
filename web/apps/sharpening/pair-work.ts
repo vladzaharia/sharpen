@@ -157,25 +157,26 @@ export function usePairWork({
                     },
                   },
                 }
-              : hollowsChanged
-                ? {
-                    said: "Hollows changed",
-                    fix: {
-                      label: "Use latest",
-                      run: () => {
-                        write.reset();
-                        setEdited(undefined);
-                        setSeen(fresh);
-                      },
-                    },
-                  }
-                : refused
+              : // A read that failed or waits for a signal says nothing of the hollows.
+                work.profile.error || (rereading && work.profile.isPaused)
+                ? { said: "Not loaded", fix: retry }
+                : hollowsChanged
                   ? {
-                      said: refused.message,
-                      fix: FINAL.test(refused.message) ? undefined : retry,
+                      said: "Hollows changed",
+                      fix: {
+                        label: "Use latest",
+                        run: () => {
+                          write.reset();
+                          setEdited(undefined);
+                          setSeen(fresh);
+                        },
+                      },
                     }
-                  : work.profile.error
-                    ? { said: "Not loaded", fix: retry }
+                  : refused
+                    ? {
+                        said: refused.message,
+                        fix: FINAL.test(refused.message) ? undefined : retry,
+                      }
                     : undefined;
   const locked = write.isPending || saved || rereading || !!trouble;
 

@@ -98,7 +98,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
       </div>
       <Facts
         items={[
-          ...(standing.goalie || !(standing.hasGoalie || isPractice(game))
+          ...(standing.goalie || !isPractice(game)
             ? [
                 {
                   sign: <PlaceSign sign="glyph:goalie-mask" name="" />,

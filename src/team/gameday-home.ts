@@ -263,7 +263,10 @@ function standingFacts(
   );
   const silent = inGoal?.some((id) => playing.has(id))
     ? undefined
-    : inGoal?.find((id) => !answered.has(id));
+    : inGoal?.find(
+        (id) =>
+          !answered.has(id) && !suspendedAmong(sql, gameId, inGoal).has(id),
+      );
   // A skater who stands in for the night is the goalie, not a skater.
   const nets = new Set([
     ...goalies,

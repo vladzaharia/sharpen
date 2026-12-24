@@ -383,7 +383,13 @@ export async function run(kinds) {
     arrived,
     async ({ page, go, shot, kind }) => {
       await go();
-      await page.getByRole("region", { name: "Next" }).first().waitFor();
+      // The card's own controls: the region stands before its content does.
+      await page
+        .getByRole("region", { name: "Next" })
+        .first()
+        .getByRole("button")
+        .first()
+        .waitFor();
       await shot("home");
       // A row opens in the place of the game's card.
       for (const [name, row] of [
