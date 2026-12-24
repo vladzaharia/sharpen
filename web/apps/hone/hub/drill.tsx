@@ -17,7 +17,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
-import { REVIEWS, START_SESSION } from "../../../../src/copy";
+import { DRILLS, REVIEWS, START_SESSION } from "../../../../src/copy";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
@@ -197,7 +197,7 @@ function Body({
             {staff ? "Group plan" : "My plan"}
           </Action>
           <Action sign={<Layers />} onClick={library}>
-            Library
+            {DRILLS}
           </Action>
           {example && (
             <Action sign={<History />} onClick={() => examples(example)}>

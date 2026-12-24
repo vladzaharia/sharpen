@@ -39,7 +39,9 @@ import {
   setCount,
 } from "../../../../src/training/away/workout";
 import { compareTraining } from "../../../../src/training/platform";
+import { Gone as GonePart } from "../../../shell/gone";
 import { plural } from "../../../team/format";
+import { MovingLine } from "../away/moving";
 import { SortMenu } from "../find";
 import { FiltersTask, sortsOf, used } from "./filters";
 import { LogRow } from "./log-parts";
@@ -391,19 +393,18 @@ export function Gone({ back, busy, browse, open }: Room) {
       title="Workout"
       {...{ back, busy, browse }}
       field={
-        <Nobody
-          ids={["side-lunge", "single-leg-balance", "bridge"]}
-          lines={["Not here", "any more"]}
-        >
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            onClick={() => browse("sessions")}
-          >
-            Browse workouts
-          </Button>
-        </Nobody>
+        <>
+          <MovingLine
+            ids={["side-lunge", "single-leg-balance", "bridge"]}
+            quiet
+            className="hone-workouts__line--bare hone-workouts__line--nobody"
+          />
+          <GonePart
+            lines={["Workout", "unavailable"]}
+            action="All workouts"
+            go={() => browse("sessions")}
+          />
+        </>
       }
     >
       <Beside of="Workout" title="Close to it">

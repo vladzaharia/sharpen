@@ -555,8 +555,8 @@ export function checkCoaching(capture) {
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
     await back("Reviewed clips");
     await back(home);
-    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
-    await heading(staff ? "OnIce practice" : "OnIce Training");
+    await visitHone(page, "OnIce Training");
+    await heading("OnIce Training");
     await capture(t, `${id}-ice`);
     await radio("Skills").click();
     await libraryRow(page, "Skills", "Entering the zone").click();
@@ -564,7 +564,7 @@ export function checkCoaching(capture) {
     await button("Staggered entry").click();
     await heading("Staggered entry");
     await back("Entering the zone");
-    await back(staff ? "OnIce practice" : "OnIce Training");
+    await back("OnIce Training");
     await libraryRow(page, "Skills", "Entering the zone").waitFor();
     await back(home);
     if (!staff) {
@@ -594,8 +594,8 @@ export function checkNet(capture) {
     const { button, radio, heading, select, back } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
-    await visitHone(page, staff ? "Goalie practice" : "OnIce Training");
-    await heading(staff ? "Goalie practice" : "Goalie training");
+    await visitHone(page, staff ? "Goalie training" : "OnIce Training");
+    await heading(staff ? "Goalie training" : "Goalie training");
     await heading("21 sessions");
     // The goalie side opens the one Reviews page.
     await button("Reviews").click();
@@ -667,7 +667,7 @@ export function checkNet(capture) {
     await back("What to practice");
     assert.equal(await select("Focus").inputValue(), "reset");
     await back("Reviews");
-    await back(staff ? "Goalie practice" : "Goalie training");
+    await back(staff ? "Goalie training" : "Goalie training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);
     await filterBy(t, "Group", "Trio", "7 sessions");
@@ -681,12 +681,12 @@ export function checkNet(capture) {
       .getByRole("listitem")
       .filter({ hasText: /^Slow feeds/ })
       .waitFor();
-    await back(staff ? "Goalie practice" : "Goalie training");
+    await back(staff ? "Goalie training" : "Goalie training");
     await radio("Skills").click();
     await heading("42 skills");
     await libraryRow(page, "Skills", "Post play").click();
     await heading("Post play");
-    await back(staff ? "Goalie practice" : "Goalie training");
+    await back(staff ? "Goalie training" : "Goalie training");
     await heading("42 skills");
     if (staff) assert.equal(await radio("Log").count(), 0);
     else await radio("Log").click();
@@ -700,8 +700,8 @@ export function checkNet(capture) {
     }
     await back("Hone+");
     if (!staff) await setGoalie(page, false);
-    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
-    await heading(staff ? "OnIce practice" : "OnIce Training");
+    await visitHone(page, "OnIce Training");
+    await heading("OnIce Training");
     await radio("Skills").click();
     await heading("40 skills");
     assert.equal(await libraryRow(page, "Skills", "Post play").count(), 0);
@@ -926,7 +926,7 @@ export function checkAway(capture) {
       name: "Remove this workout?",
     });
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-    await button("Browse workouts").waitFor();
+    await button("All workouts").waitFor();
     await radio("Workouts").click();
     await counted(page, "Pick your own", 34);
     await button(/^Filters/).click();

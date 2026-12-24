@@ -443,18 +443,6 @@
     max-block-size: 20dvh;
     opacity: 0.45;
   }
-  .hone-library__gone {
-    display: grid;
-    align-items: center;
-    gap: 10px;
-    margin-block-start: 14px;
-  }
-  @container (inline-size >= 480px) {
-    .hone-library__gone {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
   /* Beside the page: the plan and the last sessions. */
   .hone-library__side {
     display: grid;

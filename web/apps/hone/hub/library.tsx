@@ -5,6 +5,7 @@ import {
   Ruler,
   SearchField,
 } from "../../../../packages/ui/src";
+import { DRILLS } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { previewDrill } from "../../../../src/training/practice";
 import { summaries } from "../../../../src/training/summary";
@@ -32,7 +33,7 @@ export function Library({
     then();
   };
   return (
-    <Task title="Drill library" paint="steel" onClose={onClose}>
+    <Task title={DRILLS} paint="steel" onClose={onClose}>
       <div className="hone-home__library">
         <SearchField
           label="Search drills"

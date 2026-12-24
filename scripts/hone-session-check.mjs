@@ -55,8 +55,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   assert.equal(await radio(paired ? "Pair" : "Solo").isChecked(), true);
   await button("Back").click();
 
-  if (tier === "plus")
-    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
+  if (tier === "plus") await visitHone(page, "OnIce Training");
   else await block("sessions");
   const pick = paired ? "Give and go" : basics.title;
   // A row of the list is named by its whole line; one on the home, by its title.
@@ -68,7 +67,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     await block("sessions");
     await button("View all 34").click();
   }
-  await heading(staff ? "OnIce practice" : "OnIce Training");
+  await heading("OnIce Training");
   await heading("34 sessions", 2);
   // The first session stands over the list, with its own way in.
   await button("See drills").waitFor();
@@ -86,7 +85,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await groups.getByRole("button", { name: "Any", exact: true }).click();
   await button("Show 34 sessions").click();
   const { filter, title, drills, count } = staff ? goalie : basics;
-  if (staff) await visitHone(page, "Goalie practice");
+  if (staff) await visitHone(page, "Goalie training");
   else await button(filter).click();
   await heading(`${count} sessions`, 2);
   // A filter lists every session; a page of its own leads with the first.
@@ -120,7 +119,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     .click();
   await heading(title);
   await button("Back").click();
-  await heading(staff ? "Goalie practice" : "OnIce Training");
+  await heading(staff ? "Goalie training" : "OnIce Training");
   if (!staff)
     assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();

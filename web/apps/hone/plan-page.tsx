@@ -19,6 +19,7 @@ import {
 } from "../../../packages/ui/src";
 import {
   BUILD_PLAN,
+  DRILLS,
   SHARE_PLAN,
   SHARED_PLANS,
   START_SESSION,
@@ -129,7 +130,7 @@ export function PlanPage({
   const links = (
     <Actions>
       <Action sign={<Route />} disabled={busy} onClick={library}>
-        Drill library
+        {DRILLS}
       </Action>
       <Action sign={<Users />} disabled={busy} onClick={shared}>
         {SHARED_PLANS}

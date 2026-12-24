@@ -1,6 +1,7 @@
 import { Clapperboard, Layers } from "lucide-react";
 import { Action, Actions, Button } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
+import { DRILLS } from "../../../../src/copy";
 import { DetailsPlace } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import type { HomeProps } from "../hub";
@@ -52,7 +53,7 @@ export function Tools({
           aria-haspopup="dialog"
           onClick={() => open("drills")}
         >
-          Drill library
+          {DRILLS}
         </Action>
       )}
       <DetailsPlace />
@@ -67,7 +68,7 @@ export const ToolsBeside = (props: Parameters<typeof Tools>[0]) =>
   ) : (
     props.drills && (
       <Button wide onClick={() => props.open("drills")}>
-        <Layers aria-hidden /> Drill library
+        <Layers aria-hidden /> {DRILLS}
       </Button>
     )
   );

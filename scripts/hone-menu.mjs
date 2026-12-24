@@ -81,7 +81,7 @@ export async function openDoor(page, name) {
   const tool = (tool) => tools.getByRole("button", { name: tool, exact: true });
   // Without Hone+ it stands alone in the side pane, outside the tools.
   const library = page.getByRole("button", {
-    name: "Drill library",
+    name: "Drills",
     exact: true,
   });
   await library.waitFor();
@@ -113,7 +113,7 @@ export const filmPlace = (page) => room(page, "Film and reviews");
 
 /** The open drill library: a sheet, or a named part of the page where the frame has a
  * pane beside it. @param {import("playwright").Page} page */
-export const drillLibrary = (page) => room(page, "Drill library");
+export const drillLibrary = (page) => room(page, "Drills");
 
 /** A drill's row in the library, by its title; the row's plan button is another.
  * @param {import("playwright").Page} page @param {string} title */
