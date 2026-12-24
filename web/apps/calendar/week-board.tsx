@@ -5,6 +5,7 @@ import {
   useRef,
 } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { useBoardKeys } from "./board-keys";
 import {
   across,
   dayFits,
@@ -95,6 +96,8 @@ export function WeekBoard({
       }}
     />
   );
+  const full = useBoardKeys(".calendar-week-board__day");
+  const fold = useBoardKeys(".calendar-week-board__fold > button");
   let order = 0;
   return (
     <section
@@ -102,7 +105,12 @@ export function WeekBoard({
       aria-label="Week"
       style={{ "--rows": days.length } as CSSProperties}
     >
-      <div className="calendar-week-board__full">
+      <div
+        className="calendar-week-board__full"
+        role="toolbar"
+        aria-label="Days"
+        {...full}
+      >
         <p className="calendar-week-board__count" role="status">
           {hours && hours.count !== null && (
             <>
@@ -140,6 +148,7 @@ export function WeekBoard({
             <button
               type="button"
               className="calendar-week-board__date"
+              data-day={day}
               aria-pressed={day === only}
               data-today={today || undefined}
               onClick={() => chooseDay(day)}
@@ -214,13 +223,19 @@ export function WeekBoard({
           </div>
         )}
       </div>
-      <div className="calendar-week-board__fold">
+      <div
+        className="calendar-week-board__fold"
+        role="toolbar"
+        aria-label="Days"
+        {...fold}
+      >
         {days.map(({ day, weekday, date, today, marks }) => {
           const held = marks.filter(({ plate }) => plate);
           return (
             <button
               key={day}
               type="button"
+              data-day={day}
               aria-pressed={day === only}
               aria-label={`${weekday} ${date}${things(held.length)}`}
               data-today={today || undefined}
