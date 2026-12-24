@@ -8,20 +8,18 @@ import {
 import { Ellipsis, Megaphone, Plus, Repeat2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import {
-  Chips,
   ConfirmDialog,
   Empty,
   Fault,
   Menu,
-  MenuItem,
   MenuLink,
+  Segmented,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { OPEN_IN_DISCORD, postFailedIn } from "../../../../src/copy";
-import { clock, gameDay } from "../../../../src/core/game-clock";
+import { postFailedIn } from "../../../../src/copy";
+import { clock, gameDateTime, gameDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import {
-  cancellable,
   sessionEditBase,
   sessionStatus,
   WORK_GRACE_SECONDS,
@@ -45,7 +43,7 @@ import {
 import { useCurrentPage } from "../../../use-current-page";
 import { usePageQuery } from "../../../use-page-search";
 import { useWrite } from "../../../use-write";
-import { ExternalLink, scopedSearch, useWorkspace } from "../../../workspace";
+import { scopedSearch, useWorkspace } from "../../../workspace";
 import {
   changedSession,
   matching,
@@ -56,7 +54,6 @@ import {
   CancelDialog,
   ChannelPane,
   EditPane,
-  messageLink,
 } from "../../sharpening/session-panes";
 import {
   pendingPost,
@@ -65,6 +62,47 @@ import {
 } from "../../sharpening/session-status";
 import paneCss from "../../sharpening/sessions.css?url";
 import css from "./sessions.css?url";
+import { SessionSide } from "./side";
+
+/** The date as the list reads it: weekday and day, the month small beside them. */
+function Day({
+  seconds,
+  now,
+  zone,
+}: {
+  seconds: number;
+  now: number;
+  zone: string;
+}) {
+  const at = gameDateTime(seconds, zone);
+  const word = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { ...options, timeZone: zone }).format(
+      seconds * 1000,
+    );
+  return (
+    <>
+      <span>{word({ weekday: "short" })}</span> <b>{at.day}</b>{" "}
+      <small>
+        {word({ month: "short" })}
+        {at.year !== gameDateTime(now, zone).year && ` ${at.year}`}
+      </small>
+    </>
+  );
+}
+
+function Ticks({ places, on }: { places: number; on: number }) {
+  return (
+    <span className="office-sessions__ticks" aria-hidden="true">
+      {Array.from({ length: places }, (_, slot) => (
+        <i
+          // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its place in the session
+          key={slot}
+          data-on={slot < on || undefined}
+        />
+      ))}
+    </span>
+  );
+}
 
 /** Front Office's sessions: what is ahead as a table, and what was sharpened under it. */
 export function SessionList({ data }: { data: Dashboard }) {
@@ -194,58 +232,7 @@ export function SessionList({ data }: { data: Dashboard }) {
     q: term || undefined,
   });
 
-  const menu = (session: Session) => {
-    const free =
-      !session.cancelled && sessionStatus(session, now) === "scheduled";
-    const link = messageLink(session);
-    const stop = cancellable(session, now);
-    if (!free && !link && !stop) return null;
-    return (
-      <Menu
-        label={session.description}
-        align="end"
-        trigger={
-          <IconButton
-            variant="quiet"
-            disabled={write.isPending}
-            label={`More for ${session.description}`}
-          >
-            <Ellipsis size={20} aria-hidden />
-          </IconButton>
-        }
-      >
-        {free && (
-          <>
-            <MenuItem onClick={() => show({ kind: "edit", session })}>
-              Edit session
-            </MenuItem>
-            {movable(session) && (
-              <MenuItem onClick={() => show({ kind: "channel", session })}>
-                Change channel
-              </MenuItem>
-            )}
-            {pendingPost(session, now) === "failed" && (
-              <MenuItem onClick={() => repostSession(session)}>Repost</MenuItem>
-            )}
-          </>
-        )}
-        {link && (
-          <MenuLink
-            render={<ExternalLink href={link}>{OPEN_IN_DISCORD}</ExternalLink>}
-          />
-        )}
-        {stop && (
-          <MenuItem
-            destructive
-            onClick={() => show({ kind: "cancel", session })}
-          >
-            Cancel session
-          </MenuItem>
-        )}
-      </Menu>
-    );
-  };
-
+  const chosen = data.sessions.find((item) => item.id === search.session);
   const post = (session: Session) => {
     if (session.cancelled)
       return <span className="office-sessions__note">Cancelled</span>;
@@ -257,7 +244,11 @@ export function SessionList({ data }: { data: Dashboard }) {
     if (delivery && session.publishAt && session.publishAt > now)
       return (
         <span className="office-sessions__note">
-          Posts {gameDay(session.publishAt, now, zone)}
+          Posts{" "}
+          {gameDay(session.publishAt, now, zone).replace(
+            /^(Today|Tonight|Tomorrow)/,
+            (word) => word.toLowerCase(),
+          )}
         </span>
       );
     const name = channel(session)?.name;
@@ -283,9 +274,6 @@ export function SessionList({ data }: { data: Dashboard }) {
               <th scope="col">Booked</th>
             </>
           )}
-          <th scope="col">
-            <span className="sr-only">Actions</span>
-          </th>
         </tr>
       </thead>
       <tbody>
@@ -297,16 +285,17 @@ export function SessionList({ data }: { data: Dashboard }) {
             aria-current={search.session === session.id || undefined}
           >
             <td className="office-sessions__day">
-              {gameDay(session.startsAt, now, zone)}
+              <Day seconds={session.startsAt} now={now} zone={zone} />
             </td>
             <td className="office-sessions__time">
               {clock(session.startsAt, zone)}
             </td>
             <td className="office-sessions__name">
               <Link
-                to="/events/$eventId"
-                params={{ eventId: session.id }}
-                search={kept}
+                to="/sessions"
+                search={{ ...kept, session: session.id }}
+                resetScroll={false}
+                data-session={session.id}
               >
                 {session.description}
               </Link>
@@ -319,9 +308,17 @@ export function SessionList({ data }: { data: Dashboard }) {
                 {session.cancelled && !sharpened(session) ? (
                   <span className="office-sessions__note">Cancelled</span>
                 ) : (
-                  `${sharpened(session)} of ${session.reservations.length}`
+                  <>
+                    <Ticks
+                      places={session.reservations.length}
+                      on={sharpened(session)}
+                    />
+                    <span>
+                      {sharpened(session)} of {session.reservations.length}
+                      <span className="sr-only"> sharpened</span>
+                    </span>
+                  </>
                 )}
-                <span className="office-sessions__phone"> sharpened</span>
               </td>
             ) : (
               <>
@@ -329,20 +326,10 @@ export function SessionList({ data }: { data: Dashboard }) {
                 <td className="office-sessions__booked">
                   {!session.cancelled && (
                     <>
-                      <span
-                        className="office-sessions__ticks"
-                        aria-hidden="true"
-                      >
-                        {Array.from({ length: session.capacity }, (_, slot) => (
-                          <i
-                            // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its place in the session
-                            key={slot}
-                            data-on={
-                              slot < session.reservations.length || undefined
-                            }
-                          />
-                        ))}
-                      </span>
+                      <Ticks
+                        places={session.capacity}
+                        on={session.reservations.length}
+                      />
                       <span>
                         {session.reservations.length} of {session.capacity}
                         <span className="sr-only"> booked</span>
@@ -352,7 +339,6 @@ export function SessionList({ data }: { data: Dashboard }) {
                 </td>
               </>
             )}
-            <td className="office-sessions__more">{menu(session)}</td>
           </tr>
         ))}
       </tbody>
@@ -486,17 +472,18 @@ export function SessionList({ data }: { data: Dashboard }) {
                   value={term}
                   onChange={(event) => setTerm(event.currentTarget.value)}
                 />
-                <Chips
+                <Segmented
+                  className="office-sessions__range"
                   label="Session dates"
-                  single
-                  value={[range]}
-                  onChange={([value]) =>
-                    value &&
+                  hideLabel
+                  value={range}
+                  onValueChange={(value) =>
                     void navigate({
                       to: "/sessions",
                       search: scopedSearch(search, guild, {
                         range: value === "all" ? undefined : value,
                         q: term || undefined,
+                        session: search.session,
                       }),
                       resetScroll: false,
                     })
@@ -547,6 +534,26 @@ export function SessionList({ data }: { data: Dashboard }) {
               : "Review the latest details."}
           </Notice>
         </ConfirmDialog>
+      )}
+      {on && chosen && !change && !changed && (
+        <SessionSide
+          data={data}
+          session={chosen}
+          zone={zone}
+          now={now}
+          busy={write.isPending}
+          refusal={refusal(chosen)}
+          movable={movable(chosen)}
+          onChange={show}
+          onRepost={() => repostSession(chosen)}
+          onClose={() =>
+            void navigate({
+              to: "/sessions",
+              search: { ...kept, session: undefined },
+              resetScroll: false,
+            })
+          }
+        />
       )}
       {change?.kind === "edit" && latest && (
         <EditPane
