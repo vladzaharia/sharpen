@@ -6,7 +6,7 @@ export async function run(h, size) {
   if (size[0] === "phone") {
     const t = await open(["small", 320, 568]);
     await t.page.goto(url());
-    const nudge = t.page.getByRole("button", { name: "Nudge all 2 players" });
+    const nudge = t.page.getByRole("button", { name: "Nudge 2 players" });
     await nudge.waitFor();
     await t.page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";

@@ -18,6 +18,7 @@ import {
 import {
   type Action,
   type ActiveWorkout,
+  DEFAULT_LOAD_UNIT,
   elapsedSeconds,
   limits,
   movementFor,
@@ -141,7 +142,7 @@ export function Editor(props: Props) {
   const [edits, write] = useState<Changes>({});
   const [dialog, show] = useState<Dialog>();
   const [modified, mark] = useState(false);
-  const unit = state.unit ?? "kg";
+  const unit = state.unit ?? DEFAULT_LOAD_UNIT;
   const sheet = (active && activeSheet(active)) ?? routine;
   const next = nextSet(sheet);
   const total = setCount(sheet);

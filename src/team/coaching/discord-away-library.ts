@@ -3,29 +3,27 @@ import {
   ModalBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { counted, TRAINING_TITLES } from "../../copy";
+import { counted } from "../../copy";
+import { pick, press } from "../../discord/parts";
+import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
-import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
 import { exerciseLabel } from "../../training/away/positions";
 import { workouts } from "../../training/away/presets";
 import {
+  activeSheet,
   equipmentLabel,
-  exerciseRating,
   matchesWorkout,
   routine,
   selectExercises,
   type TrainingFilter,
   trainingOptions,
-  workload,
 } from "../../training/away/session";
 import { awaySkill, awaySkills } from "../../training/away/skills";
-import {
-  compareTraining,
-  positionName,
-  ratingText,
-} from "../../training/platform";
-import { check, row, select, type Training } from "./discord-controls";
+import { compareTraining, positionName } from "../../training/platform";
+import { check, select, type Training } from "./discord-controls";
+import { panel, some } from "./discord-library";
+import { gearWords } from "./discord-routines";
 
 type Role = Exercise["role"];
 function roleOf(arg: string): Role {
@@ -93,171 +91,167 @@ function filtered(c: Training, mode: Search) {
   return { query, ...where };
 }
 
-export function movements(
-  c: Training,
-  xs: Exercise[],
-  parent?: string,
-): MessageRows {
-  const menus: MessageRows = [];
-  const pageSize = 25;
-  for (let i = 0; i < xs.length; i += pageSize) {
-    const part = xs.slice(i, i + pageSize);
-    menus.push(
-      c.select(
-        "away-show",
-        xs.length <= pageSize
-          ? "Choose an exercise"
-          : `Exercises ${i + 1} to ${i + part.length}`,
-        part.map((x) => ({
-          label: x.title,
-          value: x.id,
-          description: `${exerciseLabel(x)} · ${workload(x)} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
-        })),
-        parent
-          ? i
-            ? `more.${i}.${parent}`
-            : parent
-          : `moves.${part[0]?.role}.${i}`,
-      ),
-    );
-  }
-  return menus;
-}
+const choice = (label: string, action: string, arg = "") => ({
+  label,
+  value: `${action}:${arg}`,
+});
+const moveChoice = (x: Exercise, from?: string) => ({
+  ...choice(x.title, "away-show", from ? `${x.id}_${from}` : x.id),
+  note: `${exerciseLabel(x)}, ${counted(x.sets, "set")} of ${x.reps.replace(/ reps\b/, "")}, ${gearWords(x.equipment).toLowerCase()}`,
+});
 
-function workoutMenu(c: Training, role: Role, filters: TrainingFilter) {
-  const choices = workouts
+function workoutChoices(role: Role, filters: TrainingFilter) {
+  return workouts
     .flatMap((w) => {
       if (w.role !== role) return [];
       const plan = routine(w.id);
       if (!plan || !matchesWorkout(plan, filters)) return [];
-      return [
-        {
-          value: w.id,
-          label: w.title,
-          description: `${w.minutes} min · ${plan.position} · ${ratingText(plan.rating)} · ${plan.gear}`,
-          title: w.title,
-          rating: plan.rating,
-        },
-      ];
+      return [{ w, title: w.title, rating: plan.rating, plan }];
     })
-    .sort((a, b) => compareTraining(a, b, undefined, filters.query));
-  if (!choices.length) return [];
-  return [
-    c.select(
-      "away-show",
-      `${positionName(role)} workouts`,
-      choices.map(({ value, label, description }) => ({
-        value,
-        label,
-        description,
-      })),
-      role,
-    ),
-  ];
+    .sort((a, b) => compareTraining(a, b, undefined, filters.query))
+    .map(({ w, plan }) => ({
+      ...choice(w.title, "away-show", w.id),
+      note: `${counted(w.minutes, "minute")}, ${gearWords(plan.gear).toLowerCase()}`,
+    }));
 }
 
-export function browse(c: Training, mode: Search, action: string) {
+const PAGE = 25;
+/** One list: a role's workouts, its exercises, the saved ones or what a search found. */
+export function browse(
+  c: Training,
+  mode: Search,
+  action: string,
+  page = 0,
+  done?: string,
+) {
   const active = c.practice.strength?.active;
+  const role = mode === "workouts" ? (c.practice.position ?? "skater") : mode;
+  const home = action === "away" || action === "away-home";
   const saved = action === "away-saved";
-  const all = action === "away";
   const filters = action === "away-find" ? filtered(c, mode) : {};
-  const rows: MessageRows = [];
-  if (all && mode !== "workouts" && c.practice.position)
-    rows.push(...workoutMenu(c, mode, filters));
-  else if (all || mode === "workouts") {
-    rows.push(
-      ...workoutMenu(c, "skater", filters),
-      ...workoutMenu(c, "goalie", filters),
-    );
-  }
-  const list =
-    mode === "workouts"
-      ? []
+  const plans = home || mode === "workouts";
+  const options = home
+    ? workoutChoices(role, {})
+    : plans
+      ? [
+          ...workoutChoices("skater", filters),
+          ...workoutChoices("goalie", filters),
+        ]
       : selectExercises({
           ...filters,
-          role: mode,
+          role,
           saved: saved ? (c.practice.strength?.saved ?? []) : undefined,
-        });
-  const summary =
-    mode === "workouts"
-      ? rows.length
+        }).map((x) => moveChoice(x, `moves.${role}.${page}`));
+  const noun = plans ? "workout" : "exercise";
+  const pages = action === "away-find" ? 1 : Math.ceil(options.length / PAGE);
+  const at = Math.min(page, Math.max(0, pages - 1));
+  const shown = options.slice(at * PAGE, (at + 1) * PAGE);
+  const total = counted(options.length, noun);
+  const count = !options.length
+    ? saved
+      ? "No saved exercises"
+      : `No ${noun}s match`
+    : action === "away-find" && options.length > PAGE
+      ? `${PAGE} of ${total} shown`
+      : home
         ? ""
-        : "No workouts match"
-      : list.length
-        ? `${positionName(mode)} · ${counted(list.length, "exercise")}`
-        : saved
-          ? "No saved exercises"
-          : "No exercises match";
-  rows.push(
-    ...movements(c, list),
-    row(
-      c.button("away-search", "Find workouts", "workouts"),
-      ...(mode === "workouts"
-        ? []
-        : [
-            c.button("away-search", "Find exercises", mode),
-            c.button("away-saved", "Saved exercises", mode),
-          ]),
-    ),
-    row(
-      ...(active ? [c.button("away-resume", "Resume workout", "", 1)] : []),
-      c.button("away-skills", "Skills"),
-      c.button("away-plan", "My plan"),
-      c.button("away-log", "Workout log"),
-    ),
-    row(
-      ...(active
-        ? []
-        : [
-            c.button("away-build", "Build workout"),
-            c.button("away-empty", "Start empty", c.stamp()),
-          ]),
-      c.button("away-routines", "My routines"),
-    ),
-    row(
-      ...(mode === "skater" && all
-        ? []
-        : [c.button("away", "Skater", "skater")]),
-      ...(mode === "goalie" && all
-        ? []
-        : [c.button("away", "Goalie", "goalie")]),
-      c.home,
-    ),
-  );
-  return c.page(
-    TRAINING_TITLES.away,
-    [
-      summary,
+        : total;
+  const named = home
+    ? shown.slice(0, 5).map((w) => `**${w.label}:** ${w.note}`)
+    : [];
+  if (home && !active)
+    shown.push({
+      ...choice("Build a workout", "away-build"),
+      note: "",
+    });
+  const turn = (to: number) =>
+    c.id(saved ? "away-saved" : "away-moves", `${role}.${to}`);
+  return panel(c, {
+    done,
+    title: home
+      ? `${total} for ${role}s`
+      : saved
+        ? "Saved exercises"
+        : plans
+          ? "Workouts"
+          : `${positionName(role)} exercises`,
+    lines: [
+      count,
       active
-        ? `**${active.paused === undefined ? "In progress" : "Paused"}** · ${counted(active.done, "set")} completed`
+        ? `**${active.paused === undefined ? "In progress" : "Paused"}:** ${escapeMarkdown(activeSheet(active)?.name ?? "Workout")}, ${active.done ? `${counted(active.done, "set")} done` : "no sets done"}`
         : "",
+      ...named,
     ],
-    rows,
-  );
+    body: [
+      shown.length
+        ? pick(
+            c.id("away-also"),
+            home ? "Open one" : plans ? "Open a workout" : "Open an exercise",
+            shown,
+          )
+        : undefined,
+      some(
+        active && press("goon", c.id("away-resume")),
+        at > 0 && press("newer", turn(at - 1), { label: "Earlier exercises" }),
+        at < pages - 1 &&
+          press("older", turn(at + 1), { label: "More exercises" }),
+        press(
+          plans && !home ? "findworkout" : "findmove",
+          c.id("away-search", plans && !home ? "workouts" : role),
+        ),
+        home && press("workoutlog", c.id("away-log")),
+        press("more", c.id("away-menu", role)),
+      ),
+    ],
+    back: home ? c.id() : c.id("away", role),
+  });
+}
+
+/** What a list does not show. */
+function menu(c: Training, role: Role) {
+  const other = role === "skater" ? "goalie" : "skater";
+  return panel(c, {
+    title: `${positionName(role)} exercises`,
+    body: [
+      pick(c.id("away-also"), "More on this list", [
+        choice(`All ${role} exercises`, "away-moves", `${role}.0`),
+        choice("Saved exercises", "away-saved", role),
+        choice("Find workouts", "away-search", "workouts"),
+        choice(`${positionName(other)} workouts`, "away-home", other),
+        choice("Skills", "away-skills"),
+        choice("My off-ice plan", "away-plan"),
+        choice("My routines", "away-routines"),
+        ...(c.practice.strength?.active
+          ? []
+          : [
+              choice("Build a workout", "away-build"),
+              choice("Start an empty workout", "away-empty", c.stamp()),
+            ]),
+      ]),
+    ],
+    back: c.id("away", role),
+  });
 }
 
 function skills(c: Training) {
-  return c.page(
-    "Skills",
-    [],
-    [
-      c.select(
-        "away-skill",
+  return panel(c, {
+    title: "Skills",
+    body: [
+      pick(
+        c.id("away-skill"),
         "Choose a skill",
         awaySkills
           .filter((s) => !c.practice.position || s.role === c.practice.position)
           .map((s) => ({
             value: s.id,
             label: s.title,
-            description: `${positionName(s.role)} · ${counted(s.moves.length, "exercise")}`,
+            note: `${positionName(s.role)}, ${counted(s.moves.length, "exercise")}`,
           })),
       ),
-      row(
-        c.button("away", "TrainAway", c.practice.position ?? "skater"),
-        c.button("away-plan", "My plan"),
-      ),
+      some(press("myplan", c.id("away-plan"))),
     ],
-  );
+    back: c.id("away", c.practice.position ?? "skater"),
+  });
 }
 
 function skill(c: Training) {
@@ -265,26 +259,38 @@ function skill(c: Training) {
   check(s);
   const plan = routine(s.workout);
   check(plan);
-  return c.page(
-    s.title,
-    [positionName(s.role), s.cue],
-    [
-      ...movements(c, s.moves, `skill-${s.id}`),
-      row(
-        c.button("away-show", plan.title, plan.key),
-        c.button("skill", TRAINING_TITLES.onice, s.onIce),
-        c.button("away-skills", "Skills"),
-        c.button("away", "TrainAway", s.role),
+  return panel(c, {
+    title: s.title,
+    lines: [s.cue],
+    body: [
+      pick(
+        c.id("away-also"),
+        "Open an exercise",
+        s.moves.map((x) => moveChoice(x, `skill-${s.id}`)),
+      ),
+      some(
+        press("theworkout", c.id("away-show", `${plan.key}_skill-${s.id}`), {
+          label: `${plan.title}, ${counted(plan.minutes ?? 0, "minute")}`,
+        }),
+        press("onice", c.id("skill", s.onIce)),
       ),
     ],
-  );
+    back: c.id("away-skills"),
+  });
 }
 
 export function awayLibrary(c: Training, action: string) {
   switch (action) {
     case "away":
+    case "away-home":
     case "away-saved":
-      return browse(c, roleOf(c.arg), action);
+    case "away-moves": {
+      const [role = "", page = "0"] = c.arg.split(".");
+      check(/^\d+$/.test(page));
+      return browse(c, roleOf(role), action, Number(page));
+    }
+    case "away-menu":
+      return menu(c, roleOf(c.arg));
     case "away-find":
       return browse(c, scope(c.arg), action);
     case "away-search":

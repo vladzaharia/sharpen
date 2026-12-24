@@ -14,6 +14,7 @@ import { Actions, Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { Touches } from "../../../shell/side";
 import { clock } from "../../../team/format";
 import { RallyActions } from "../../device/phone";
+import { todayWord } from "../event-model";
 import { useTeamEvents } from "../events";
 import { GameExtras } from "../game-extras";
 import { rallyPlaceLink } from "../game-links";
@@ -61,7 +62,7 @@ export function Tonight({
   return (
     <Touches
       of={of}
-      title="Tonight"
+      title={todayWord(game.startsAt, zone)}
       paint="steel"
       fact={clock(game.startsAt, zone)}
     >

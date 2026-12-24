@@ -176,7 +176,7 @@ export async function run(h, size) {
     const box = await menu.boundingBox();
     const header = t.page
       .locator(".ui-group__head")
-      .filter({ has: t.page.getByRole("heading", { name: "Games" }) });
+      .filter({ has: t.page.getByRole("button", { name: "Add game" }) });
     const head = await header.boundingBox();
     await menu.click();
     await sync.waitFor();

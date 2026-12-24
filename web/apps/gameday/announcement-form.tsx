@@ -280,17 +280,17 @@ export function Composer({
             sign={<Users aria-hidden />}
             answers={[
               {
-                label: "Keep latest",
-                onClick: () => {
-                  setText(changed.text);
-                  setSettled(changed.version);
-                },
-              },
-              {
-                label: "Replace",
+                label: "Keep mine",
                 onClick: () => {
                   setSettled(changed.version);
                   if (changed.by) toast(`Yours will replace ${changed.by}’s`);
+                },
+              },
+              {
+                label: changed.by ? `Take ${changed.by}’s` : "Take theirs",
+                onClick: () => {
+                  setText(changed.text);
+                  setSettled(changed.version);
                 },
               },
             ]}

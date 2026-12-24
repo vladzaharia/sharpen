@@ -6,14 +6,23 @@ import { subWindowOpen } from "../../../../src/core/sub-window";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Task } from "../../../shell/side";
 import { useTourPlan } from "../../../tour/context";
-import { Empty, Failure, Pending } from "../../../ui";
+import { Empty, Failure, Pending, toast } from "../../../ui";
 import { usePageChange } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
+import { PutIn } from "../day/put-in";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure, ToHome, useToNext } from "../home";
+import { openGoal, placementChanges } from "../jobs";
+import {
+  lineupBlocked,
+  lineupConflicted,
+  useSendInOrder,
+} from "../lineup-send";
+import type { Game, RosterPayload } from "../ops";
 import { PickMate } from "../pick-mate";
 import { useRallyQueues } from "../queues";
+import { useGameTime } from "../steps";
 import {
   askWindow,
   HeldNotice,
@@ -149,7 +158,7 @@ export function FindSubPanel({
         payload.game === gameId &&
         payload.kind === kind &&
         (payload.position ?? null) === position) ||
-      (payload.action === "ask-stop" &&
+      ((payload.action === "ask-stop" || payload.action === "ask-reply") &&
         asks.some((ask) => ask.askId === payload.askId))
     );
   });
@@ -258,14 +267,24 @@ export function FindSubPanel({
     (placement ? (
       placement(accepted.acceptedBy.personId)
     ) : (
-      <Link
-        className={buttonClass({ variant: "primary", size: "big", wide: true })}
-        to="/apps/gameday/$gameId"
-        params={{ gameId }}
-        search={scopedSearch(scope, guild, { team, tab: "lineup" })}
+      <AcceptedAct
+        guild={guild}
+        gameId={gameId}
+        personId={accepted.acceptedBy.personId}
       >
-        {lineupEnabled ? "Review lineup" : "Replies"}
-      </Link>
+        <Link
+          className={buttonClass({
+            variant: "primary",
+            size: "big",
+            wide: true,
+          })}
+          to="/apps/gameday/$gameId"
+          params={{ gameId }}
+          search={scopedSearch(scope, guild, { team, tab: "lineup" })}
+        >
+          {lineupEnabled ? "Review lineup" : "Replies"}
+        </Link>
+      </AcceptedAct>
     ));
   return (
     <>
@@ -307,6 +326,21 @@ export function FindSubPanel({
             : undefined
         }
         stop={stop}
+        said={(ask, personId, reply) =>
+          void queue.run({
+            action: "ask-reply",
+            askId: ask.askId,
+            personId,
+            reply,
+          })
+        }
+        unsaid={(personId) =>
+          !online ||
+          payloads.some(
+            (payload) =>
+              payload.action === "ask-reply" && payload.personId === personId,
+          )
+        }
         next={next}
       >
         {held}
@@ -329,6 +363,61 @@ export function FindSubPanel({
         </Task>
       )}
     </>
+  );
+}
+
+/** An accepted goalie goes in from here as from Next; anyone else, by the lineup. */
+function AcceptedAct(props: {
+  guild: string;
+  gameId: string;
+  personId: string;
+  children: ReactNode;
+}) {
+  const game = useGameRead(props.guild, props.gameId).data;
+  return game ? <PutInAct {...props} game={game} /> : props.children;
+}
+
+function PutInAct({
+  guild,
+  game,
+  personId,
+  children,
+}: {
+  guild: string;
+  game: Game;
+  personId: string;
+  children: ReactNode;
+}) {
+  const online = useOnline();
+  const { lineupOpen } = useGameTime(game);
+  const { offline, conflicts } = useRallyQueues().game;
+  const sendInOrder = useSendInOrder(guild);
+  const placement = placementChanges(game).find(
+    (change) => change.personId === personId,
+  );
+  const goal = openGoal(game);
+  const offered =
+    placement?.kind === "goalie" &&
+    placement.slot?.startsWith("UN") &&
+    goal &&
+    !lineupConflicted(conflicts, game.id);
+  return offered ? (
+    <PutIn
+      game={game}
+      person={placement}
+      to={goal.slot}
+      send={sendInOrder}
+      blocked={lineupBlocked({
+        online,
+        lineupOpen,
+        ops: offline.ops.filter(
+          ({ payload }) => (payload as { gameId?: string }).gameId === game.id,
+        ),
+        conflicts: [],
+      })}
+    />
+  ) : (
+    children
   );
 }
 

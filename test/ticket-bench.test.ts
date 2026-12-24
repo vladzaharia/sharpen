@@ -30,7 +30,7 @@ const posted = club("2026-12-10T09:00", game(), async (bench) => {
 describe.skipIf(brokenMode)("the bench's pictures", () => {
   it("stand after a press and after the settling edit", async () => {
     await stored(posted, async (bench) => {
-      await bench.press("In", "Bo");
+      await bench.press("In", "Moreau");
       const pressed = bench.out.at(-1) as Out;
       expect(picture(pressed)).toBeDefined();
       await settle(bench);
@@ -42,7 +42,7 @@ describe.skipIf(brokenMode)("the bench's pictures", () => {
 
   it("stand after the game moves", async () => {
     await stored(posted, async (bench) => {
-      await bench.press("In", "Bo");
+      await bench.press("In", "Moreau");
       await settle(bench);
       await bench.inServer(({ storage }, sql) =>
         storage.transactionSync(() => {
@@ -68,7 +68,7 @@ describe.skipIf(brokenMode)("the bench's pictures", () => {
 
   it("are lost when the settling edit sends no file", async () => {
     await stored(posted, async (bench) => {
-      await bench.press("In", "Bo");
+      await bench.press("In", "Moreau");
       const real = outbound.getMockImplementation() as typeof fetch;
       outbound.mockImplementation((input, init) =>
         real(
@@ -95,7 +95,7 @@ describe.skipIf(brokenMode)("More", () => {
       },
     );
     await stored(at, async (bench) => {
-      await bench.press("More", "Bo");
+      await bench.press("More", "Moreau");
       expect(JSON.stringify(bench.out.at(-1)?.message)).toMatch(
         /"style":5,"label":"Rink guide","url":"[^"]+tab=rink/,
       );
