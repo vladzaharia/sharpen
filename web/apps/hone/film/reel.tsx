@@ -6,6 +6,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useReducedMotion } from "../../../../packages/ui/src";
 import { ICE } from "../../../../packages/ui/src/ice";
@@ -37,6 +38,15 @@ const troubles = {
 
 /** The film from edge to edge, cut above and below. Its controls are under it:
  * put `FilmRuler` right after it. */
+const connection = (changed: () => void) => {
+  addEventListener("online", changed);
+  addEventListener("offline", changed);
+  return () => {
+    removeEventListener("online", changed);
+    removeEventListener("offline", changed);
+  };
+};
+
 export function Reel({
   film,
   view,
@@ -69,7 +79,10 @@ export function Reel({
   const loading = useFilmValue(film, (state) => state.loading);
   const shown = useFilmValue(film, (state) => state.shown);
   const failed = useFilmValue(film, (state) => state.trouble);
-  const online = useSignal().on;
+  // The signal hears of a lost connection only from a request that failed, and
+  // a film is not one of those.
+  const connected = useSyncExternalStore(connection, () => navigator.onLine);
+  const online = useSignal().on && connected;
   const [over, setOver] = useState(0);
   useStops(box, playing, film.pause);
   // A film that waited for the signal shows where it stood when that is back.
