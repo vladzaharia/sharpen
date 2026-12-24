@@ -17,6 +17,7 @@ const suites = [
   "gameday-browser-check",
   "rules-browser-check",
   "office-games-check",
+  "office-people-check",
   "tour-browser-check",
   "tour-content-browser-check",
   "tours-browser-check",
@@ -42,7 +43,7 @@ const suites = [
 
 const groups = {
   profile: {
-    suites: ["profile-browser-check", "brand-kit-check"],
+    suites: ["profile-browser-check", "office-people-check", "brand-kit-check"],
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],

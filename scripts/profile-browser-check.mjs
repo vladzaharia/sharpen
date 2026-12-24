@@ -63,7 +63,6 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
-import { checkPlayerDecisions } from "./office-players-check.mjs";
 import { checkRulings } from "./office-rulings-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
@@ -3101,15 +3100,6 @@ try {
       await leagueSheet.waitFor({ state: "detached" });
       // Closing the sheet steps back in history; a reload before it lands is aborted.
       await page.waitForURL((url) => !url.searchParams.has("player"));
-      if (device === "phone")
-        await checkPlayerDecisions({
-          page,
-          origin,
-          guildId,
-          playersFixture,
-          reviewMatches,
-          screenshot,
-        });
       playersEmpty = true;
       await page.reload();
       await page.getByText("No people yet", { exact: true }).waitFor();
