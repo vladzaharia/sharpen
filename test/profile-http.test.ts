@@ -634,6 +634,8 @@ describe("profile and label HTTP boundaries", () => {
       expect(safeReturnPath(unsafe)).toBe("/go");
   });
   it("finds and names nobody by the league's spelling for a Sharpener", async () => {
+    const restore = useTeamModule(teamModule);
+    onTestFinished(restore);
     const sharpener = "100000000000000041";
     await registerPlayer();
     await workshop().mutate(admin, guildId, {
