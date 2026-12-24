@@ -114,18 +114,20 @@
   }
 }
 
-/* A title that opens whom it names: underlined, and a sheet's title keeps its own type. */
-.shell-side__named {
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.16em;
-}
-.layer-heading > .shell-side__title {
-  flex: 1;
-  min-inline-size: 0;
-  margin: 0;
-  font: 850 min(var(--t-title), 11cqi) / 1 var(--font-display);
-  font-stretch: 76%;
-  letter-spacing: -0.018em;
+@layer shell {
+  /* A title that opens whom it names: underlined, and a sheet's title keeps its own type. */
+  .shell-side__named {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.16em;
+  }
+  .shell-side--sheet .layer-heading > .shell-side__title {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    font: 850 min(var(--t-title), 11cqi) / 1 var(--font-display);
+    font-stretch: 76%;
+    letter-spacing: -0.018em;
+  }
 }
