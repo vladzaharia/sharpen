@@ -106,7 +106,11 @@ export function PlanGroup({ state, open, browse }: Room) {
   const plan = state.plan ?? [];
   const planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
   return (
-    <Group name="Workout plan" fact={`${plan.length} of ${planLimit}`}>
+    <Group
+      className="hone-workouts__planned"
+      name="Workout plan"
+      fact={`${plan.length} of ${planLimit}`}
+    >
       {planned ? (
         <>
           <RowList label="Workout plan" cells={ROW}>

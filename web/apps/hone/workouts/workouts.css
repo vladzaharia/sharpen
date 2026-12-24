@@ -25,7 +25,7 @@
     position: relative;
     /* Under the header, so its Back stays in reach. */
     z-index: 4;
-    padding: calc(var(--head, 56px) + var(--safe-top, 0px)) var(--pad-r) 0
+    padding: calc(var(--head, 56px) + var(--safe-top, 0px) + 4px) var(--pad-r) 0
       var(--pad);
     background: var(--hone);
   }
@@ -58,7 +58,7 @@
     --slab-ink: var(--film-ink);
     --thumb-fill: var(--hone);
     --thumb-ink: var(--hone-ink);
-    border: 4px solid var(--film);
+    border: 3px solid var(--film);
   }
   .hone-workouts__place .ui-band__sign {
     display: grid;
@@ -609,6 +609,23 @@
     gap: 30px;
     min-inline-size: 0;
   }
+  /* The head of the plan is the one of the plan on the ice. */
+  .hone-workouts__beside .hone-workouts__planned > .ui-group__head {
+    min-block-size: 0;
+    padding-block: 12px 0;
+  }
+  .hone-workouts__beside .hone-workouts__planned .ui-group__name {
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-workouts__beside .hone-workouts__planned .ui-group__fact {
+    font: 750 1rem / 1 var(--heading);
+  }
+  .hone-workouts__place > .ui-band__field .button.button--primary {
+    --button-ink: var(--snow);
+  }
   .hone-workouts__seek {
     display: flex;
     gap: 8px;
@@ -1117,7 +1134,7 @@
   }
   @media (min-width: 68.75em) {
     .hone-workouts__tabs {
-      padding-block-start: 20px;
+      padding-block-start: 24px;
     }
     .hone-workouts__line,
     .hone-workouts__twin {
