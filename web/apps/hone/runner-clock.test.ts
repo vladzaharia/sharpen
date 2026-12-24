@@ -83,3 +83,15 @@ test("a clock nobody watched stands at the drill where it was left", () => {
   expect(held.stood).toBe(minute);
   expect(settle(held, minutes, 90 * minute)).toBe(held);
 });
+
+test("a pause logged an hour later ends where it paused", () => {
+  const paused = hold(skate(0, 20, 0), 9 * minute);
+  // Holding it again, as End session? does, moves nothing.
+  expect(hold(paused, 69 * minute).stood).toBe(9 * minute);
+});
+
+test("going on forgets where End session? held it", () => {
+  const on = resume(hold(skate(0, 20, 0), 5 * minute), 6 * minute);
+  expect(on.stood).toBeUndefined();
+  expect(hold(on, 10 * minute).stood).toBe(10 * minute);
+});

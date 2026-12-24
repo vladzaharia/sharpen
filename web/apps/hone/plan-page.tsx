@@ -39,7 +39,7 @@ import { AddDrill, Cut } from "./library-strip";
 import planCss from "./plan.css?url";
 import { OrderTask } from "./plan-order";
 import { SetupSide, SetupTask } from "./plan-setup";
-import { mayShare, ownShare, ShareTask } from "./plan-share";
+import { mayShare, ShareTask } from "./plan-share";
 import {
   canSave,
   type Draft,
@@ -131,10 +131,6 @@ export function PlanPage({
     task?.at === "order" && task.of !== snapshot ? undefined : task?.at;
   const ask = (at: "setup" | "order" | "share") => open({ at, of: snapshot });
   const close = () => open(undefined);
-  // Its share is remembered, so that a change of name does not lose it.
-  const [known, know] = useState<string>();
-  const own = ownShare(plan, editor, known)?.id;
-  if (own && own !== known) know(own);
   const setupOf = { draft: plan, editor, change, build };
   const picks = choices.length > 0 && (
     <Picks choices={choices} actions={actions} />
@@ -360,7 +356,6 @@ export function PlanPage({
           title={SHARE_PLAN}
           plan={plan}
           editor={editor}
-          known={known}
           dirty={dirty}
           change={change}
           save={save}

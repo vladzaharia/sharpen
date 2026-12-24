@@ -134,8 +134,10 @@ export function useHoneHistory(guild: string, team: string, who?: string) {
               entryKey(currentLocation.state) === entryKey(nextLocation.state))
           )
             return false;
-          const current = entries.get(entryKey(currentLocation.state));
-          const next = entries.get(entryKey(nextLocation.state));
+          const current = held.current.entries.get(
+            entryKey(currentLocation.state),
+          );
+          const next = held.current.entries.get(entryKey(nextLocation.state));
           if (
             !session &&
             next?.inner?.practice &&

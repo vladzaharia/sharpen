@@ -346,12 +346,29 @@ describe("Training in the Workshop", () => {
       expect(() =>
         applyPractice(sql, user("a"), 0, { op: "unshare", id }),
       ).toThrow();
-      // Shared as it stands again, the plan stands for the share that matches it.
+      // Shared again once changed, the new version takes the old one's place.
       edit(3, [drill]);
       const next = applyPractice(sql, b, 4, { op: "share" });
-      expect(next.shared).toHaveLength(2);
-      expect(next.plan?.shareId).not.toBe(id);
-      expect(applyPractice(sql, b, 5, group).plan?.shareId).toBeUndefined();
+      expect(next.shared.map((s) => [s.id, s.drills])).toEqual([[id, [drill]]]);
+      expect(next.plan?.shareId).toBe(id);
+      // Withdrawn, the plan no longer names it.
+      const gone = applyPractice(sql, b, 5, { op: "unshare", id });
+      expect(gone.plan?.shareId).toBeUndefined();
+      expect(applyPractice(sql, b, 6, group).plan?.shareId).toBeUndefined();
+    }));
+  it("logs a session at the hour it stopped", () =>
+    run((sql) => {
+      const done = { op: "complete", drills: [6], people: 1, goalie: false };
+      const [entry] = applyPractice(sql, user("a"), 0, {
+        ...done,
+        elapsed: 600,
+        ago: 10_800,
+      }).log;
+      expect(entry?.at).toBeLessThanOrEqual(Date.now() / 1000 - 10_800 + 1);
+      expect(entry && entry.at - (entry.started ?? 0)).toBe(600);
+      expect(() =>
+        applyPractice(sql, user("a"), 1, { ...done, ago: -1 }),
+      ).toThrow();
     }));
   it("applies blocks in both directions and rechecks roles on every read", () =>
     run((sql) => {

@@ -26,17 +26,12 @@ export function sharedWith(people: PracticePerson[], shared: boolean) {
   return `${list} ${shared ? (names.length > 1 ? "see" : "sees") : "will see"} it`;
 }
 
-/** The person's own share of this plan: the one already known by its id, or
- * the one that matches what is on the page or saved. A new name keeps it. */
-export function ownShare(
-  plan: Draft,
-  { state, staff }: Editor,
-  known?: string,
-) {
+/** The person's own share of this plan: the one the saved plan was shared as,
+ * or the one that matches what is on the page or saved. */
+export function ownShare(plan: Draft, { state, staff }: Editor) {
   const mine = state.shared.filter((s) => s.mine);
   const saved = state.plan && draftOf(state.plan, staff);
   return (
-    mine.find((s) => s.id === known) ??
     mine.find((s) => s.id === state.plan?.shareId) ??
     mine.find((s) => samePlan(plan, draftOf(s))) ??
     mine.find((s) => saved && samePlan(saved, draftOf(s)))
@@ -57,7 +52,6 @@ export function ShareTask({
   title,
   plan,
   editor,
-  known,
   dirty,
   change,
   save,
@@ -66,18 +60,19 @@ export function ShareTask({
   title: string;
   plan: Draft;
   editor: Editor;
-  /** The share this plan was seen to have. */
-  known?: string;
   dirty: boolean;
   change: (next: Draft) => void;
   save: () => void;
   onClose: () => void;
 }) {
   const { state, staff, busy, send } = editor;
-  const existing = ownShare(plan, editor, known);
-  const people = audience(existing ? draftOf(existing) : plan, state, staff);
-  const missing = existing ? undefined : shareMissing(plan, editor);
-  const words = missing ? "Who is skating?" : sharedWith(people, !!existing);
+  const existing = ownShare(plan, editor);
+  // What the others see is no longer what stands here.
+  const changed = !!existing && !samePlan(plan, draftOf(existing));
+  const current = existing && !changed;
+  const people = audience(current ? draftOf(existing) : plan, state, staff);
+  const missing = current ? undefined : shareMissing(plan, editor);
+  const words = missing ? "Who is skating?" : sharedWith(people, !!current);
   return (
     <Task
       title={title}
@@ -86,36 +81,40 @@ export function ShareTask({
       busy={busy}
       unsaved={false}
       footer={
-        existing ? (
-          <Button
-            size="big"
-            wide
-            disabled={busy}
-            onClick={() => send({ op: "unshare", id: existing.id })}
-          >
-            Stop sharing
-          </Button>
-        ) : dirty ? (
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            disabled={busy || !canSave(plan)}
-            onClick={save}
-          >
-            Save changes
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            disabled={busy || !!missing || !canSave(plan)}
-            onClick={() => void send({ op: "share" })}
-          >
-            {SHARE_PLAN}
-          </Button>
-        )
+        <>
+          {!current &&
+            (dirty ? (
+              <Button
+                variant="primary"
+                size="big"
+                wide
+                disabled={busy || !canSave(plan)}
+                onClick={save}
+              >
+                Save changes
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="big"
+                wide
+                disabled={busy || !!missing || !canSave(plan)}
+                onClick={() => void send({ op: "share" })}
+              >
+                {SHARE_PLAN}
+              </Button>
+            ))}
+          {existing && (
+            <Button
+              size="big"
+              wide
+              disabled={busy}
+              onClick={() => send({ op: "unshare", id: existing.id })}
+            >
+              Stop sharing
+            </Button>
+          )}
+        </>
       }
     >
       <div className="hone-plan__share">
