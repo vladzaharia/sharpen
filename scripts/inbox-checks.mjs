@@ -78,7 +78,8 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
     });
   const button = (label) =>
     page.getByRole("button", { name: label, exact: true });
-  const cases = page.locator(".platform-case");
+  const cases = page.locator(".office-platform .ui-data-table tbody tr");
+  const request = page.locator(".platform-request");
 
   await page.goto(`${origin}/platform/reports`);
   await page.getByRole("heading", { name: "Complaints", level: 1 }).waitFor();
@@ -90,7 +91,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   const resolve = button("Resolve report");
   const choose = (label) =>
     page.getByRole("radio", { name: label, exact: true }).click();
-  await page.getByRole("table", { name: "Reports" }).waitFor();
+  await page.getByRole("table", { name: "Complaints" }).waitFor();
   await rows.nth(1).waitFor();
   assert.equal(await rows.count(), 2);
   await noOverflow("reports");
@@ -182,15 +183,17 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
     .waitFor();
   assert.equal(await cases.count(), 2);
   await cases.nth(1).getByText("Account still exists").waitFor();
-  assert.equal(
-    await cases.nth(1).getByRole("button", { name: "Mark fulfilled" }).count(),
-    0,
-  );
-  const fulfil = cases.first().getByRole("button", { name: "Mark fulfilled" });
+  const fulfil = button("Mark fulfilled");
+  await cases.nth(1).getByRole("link").click();
+  await request.getByText("Account still exists").waitFor();
+  assert.equal(await fulfil.count(), 0);
+  await page.goto(`${origin}/platform/deletions`);
+  await cases.first().getByRole("link").click();
+  await request.getByRole("checkbox").waitFor();
   assert.equal(await fulfil.isDisabled(), true);
   await noOverflow("requests");
   await shot("requests");
-  await cases.first().getByRole("checkbox").click();
+  await request.getByRole("checkbox").click();
   await fulfil.click();
   await page.getByText("Marked fulfilled").waitFor();
   assert.deepEqual(writes.at(-1), {

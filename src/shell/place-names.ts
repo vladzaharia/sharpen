@@ -70,7 +70,7 @@ const OFFICE: Record<string, string> = {
   "/platform/reports": "Complaints",
   "/platform/deletions": "Deletion requests",
   "/games": "Games",
-  "/league": "League sync",
+  "/league": "League",
   "/sync-history": "Sync history",
   "/rules": "Rulebook",
   "/players": "Players",

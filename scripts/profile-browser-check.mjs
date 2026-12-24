@@ -3101,11 +3101,11 @@ try {
       leagueState = leagueStates.healthy;
       await page.goto(`${origin}/league?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "League sync", exact: true })
+        .getByRole("heading", { name: "League", exact: true, level: 1 })
         .waitFor();
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();
-      assert.equal(await currentDestination(page), "League sync");
+      assert.equal(await currentDestination(page), "League");
       assert.equal(await page.locator(".badge").count(), 0);
       // Columns with nothing in them are left out; the budget shows only near its limit.
       assert.equal(
@@ -3123,7 +3123,7 @@ try {
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
       // The nav shows League only to a manager.
       assert.equal(
-        (await officeDestinations(page)).includes("League sync"),
+        (await officeDestinations(page)).includes("League"),
         true,
       );
       await screenshot("league");
@@ -3458,7 +3458,7 @@ try {
       await page
         .getByRole("heading", { name: "Spring 2030", exact: true })
         .waitFor();
-      assert.equal(await currentDestination(page), "Seasons");
+      assert.equal(await currentDestination(page), "League");
       assert.equal(
         await page
           .getByRole("checkbox", { name: "Start next season automatically" })
@@ -3733,7 +3733,7 @@ try {
       await page
         .getByRole("region", { name: "My profile", exact: true })
         .waitFor();
-      for (const name of ["Games", "League sync"])
+      for (const name of ["Games", "League"])
         assert.equal((await officeDestinations(page)).includes(name), false);
       // Someone who cannot open Players does not see it in navigation.
       teamsManager = true;
@@ -3751,7 +3751,7 @@ try {
         .getByRole("heading", { name: "Games", exact: true, level: 1 })
         .waitFor();
       assert.equal(
-        (await officeDestinations(page)).includes("League sync"),
+        (await officeDestinations(page)).includes("League"),
         false,
       );
       await page.goto(`${origin}/league?guild=${guildId}`);
@@ -3843,11 +3843,7 @@ try {
             [
               "This week",
               "Games",
-              "League sync",
-              "League changes",
-              "Seasons",
-              "Add from a file",
-              "Sync history",
+              "League",
               "Rulebook",
             ],
           ],
@@ -3905,7 +3901,6 @@ try {
             "Teams",
             [
               "League and rinks",
-              "Sync history",
               "Rulebooks",
               "Team defaults",
               "Messages",

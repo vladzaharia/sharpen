@@ -13,8 +13,8 @@ import {
 
 describe("the pictures beside the office settings", () => {
   it("says times and spans in words", () => {
-    expect(clockWords(0)).toBe("12:00 AM");
-    expect(clockWords(17 * 60 + 45)).toBe("5:45 PM");
+    expect(clockWords(0)).toBe("12:00\u00a0AM");
+    expect(clockWords(17 * 60 + 45)).toBe("5:45\u00a0PM");
     expect(spanWords(100)).toBe("1 h 40 min");
     expect(spanWords(24 * 60)).toBe("1 day");
     expect(spanWords(0)).toBe("0 min");

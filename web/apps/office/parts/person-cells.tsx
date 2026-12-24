@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { TeamCrest } from "../../../office-roster";
+import { Crest, emojiCrest } from "../../../brand";
 import { Styles } from "../../../shell/styles";
 import css from "./person.css?url";
 
@@ -44,7 +44,7 @@ export function TeamCell({ teams }: { teams: readonly CellTeam[] }) {
     <span className="office-person__team">
       {teams.map((team) => (
         <span key={team.id} title={team.name}>
-          <TeamCrest team={team} />
+          <Crest team={emojiCrest(team)} size={22} decorative />
           <span>{team.name}</span>
         </span>
       ))}

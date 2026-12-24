@@ -56,7 +56,7 @@ const teams = [
   "Players",
   "Games",
   "Suspensions",
-  "League sync",
+  "League",
   "League changes",
   "Seasons",
   "Add from a file",
@@ -127,7 +127,7 @@ describe("Front Office destinations", () => {
       .groups.flatMap(groupItems)
       .map((item) => item.label);
     expect(items).toContain("Players");
-    expect(items).not.toContain("League sync");
+    expect(items).not.toContain("League");
     expect(items).toContain("League and rinks");
     expect(names(manager, { players: false, league: true }).Teams).toEqual(
       teams.filter((name) => name !== "Players"),
@@ -135,12 +135,9 @@ describe("Front Office destinations", () => {
     expect(names(manager, { players: true, league: false }).Teams).toEqual(
       teams.filter(
         (name) =>
-          ![
-            "League sync",
-            "League changes",
-            "Seasons",
-            "Add from a file",
-          ].includes(name),
+          !["League", "League changes", "Seasons", "Add from a file"].includes(
+            name,
+          ),
       ),
     );
   });
@@ -226,8 +223,11 @@ describe("Front Office destinations", () => {
         }
         for (const item of items) {
           expect(dashboardOpens(path(item), viewer), item.label).toBe(true);
+          // One found by name only marks the entry it stands behind.
           expect(currentDestination(nav, path(item), item), item.label).toBe(
-            item,
+            item.under
+              ? items.find((one) => one.to === "/league" && !one.under)
+              : item,
           );
         }
       }
@@ -281,9 +281,9 @@ describe("current destination", () => {
     expect(current("/")).toBe("This week");
     expect(current("/teams/t1")).toBe("Teams");
     expect(current("/games/g1")).toBe("Games");
-    expect(current("/league/seasons/s1")).toBe("Seasons");
-    expect(current("/league", { part: "review" })).toBe("League changes");
-    expect(current("/league")).toBe("League sync");
+    expect(current("/league/seasons/s1")).toBe("League");
+    expect(current("/league", { part: "review" })).toBe("League");
+    expect(current("/league")).toBe("League");
     expect(current("/events/e1", { view: "reports" })).toBe("Sessions");
     expect(current("/sessions", { view: "reports", by: "people" })).toBe(
       "Reports",

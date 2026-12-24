@@ -52,8 +52,11 @@ export async function checkGameDates({
   const past = page.getByRole("radio", { name: "Played" });
   const rows = page.locator(".office-games__list tbody tr");
   // The page's head says how many games the chosen view holds.
-  const counted = (words) =>
-    page.getByRole("main").getByText(words, { exact: true }).waitFor();
+  const counted = (count) =>
+    page
+      .locator(".ui-band__fact")
+      .getByText(String(count), { exact: true })
+      .waitFor();
   const teamChip = (item) =>
     page
       .getByRole("group", { name: "Show" })
@@ -86,7 +89,7 @@ export async function checkGameDates({
     await button("Try again").click();
     await page.locator('[data-tour="office-next-game"]').waitFor();
     assert.equal(await rows.count(), 2);
-    await counted("2 ahead");
+    await counted(2);
     await screenshot("games-dates");
     await pick("Season", "All seasons");
     await page.waitForURL((url) => url.searchParams.get("season") === "");
@@ -106,7 +109,7 @@ export async function checkGameDates({
     await page.keyboard.press("Space");
     await page.getByText("No games", { exact: true }).waitFor();
     assert.equal(await past.isChecked(), true);
-    await counted("0 played");
+    assert.equal(await page.locator(".ui-band__fact").count(), 0);
     await page.goBack();
     await page.locator('[data-tour="office-next-game"]').waitFor();
     assert.equal(await upcoming.isChecked(), true);
@@ -204,7 +207,7 @@ export async function checkGameDates({
       assert.equal(reads.at(-1).calendar, "1");
       assert.equal(await rows.count(), 7);
       await past.click();
-      await counted("302 played");
+      await counted(302);
       const forward = button("Next page");
       await forward.waitFor();
       assert.equal(await rows.count(), 50);
@@ -240,9 +243,9 @@ export async function checkGameDates({
       assert.equal(await rows.count(), 1);
       assert.equal(new URL(page.url()).searchParams.has("page"), false);
       assert.equal(await forward.count(), 0);
-      await counted("1 played");
+      await counted(1);
       await upcoming.click();
-      await counted("1 ahead");
+      await counted(1);
       await page.waitForURL((url) => !url.searchParams.has("range"));
       await rows.first().waitFor();
       assert.match(await open.getAttribute("href"), /game-309/);

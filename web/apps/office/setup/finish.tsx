@@ -33,7 +33,7 @@ import { INIT_NAMES, slotLabel } from "./copy";
 import { entryOf, type SetupData, setupQuery } from "./data";
 import { Deck, SetupPlace } from "./parts";
 import { leagueQuery } from "./reads";
-import { Sheet } from "./sheet";
+import { IceSheet } from "./sheet";
 import { Wired } from "./wired";
 
 const doneNames: Record<InitStep, string> = {
@@ -334,7 +334,7 @@ export function Finish({
       {!complete && way}
       <div ref={list} className="office-setup__body" aria-live="polite">
         {complete ? (
-          <Sheet>
+          <IceSheet>
             {server && (
               <Crest
                 team={{ name: server.name, logoUrl: server.icon }}
@@ -342,7 +342,7 @@ export function Finish({
                 decorative
               />
             )}
-          </Sheet>
+          </IceSheet>
         ) : (
           <ul className="office-setup__checks">
             {rows.map((key) => {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Building2, Check, CircleMinus } from "lucide-react";
+import { Building2, Check, ChevronRight, CircleMinus } from "lucide-react";
 import { useId, useState } from "react";
 import {
   Button,
@@ -178,7 +178,7 @@ export function LeagueList({
         </p>
       )}
       <ul className="office-league__rows">
-        <li>
+        <li className="office-league__opens">
           <span className="office-league__sign">
             <Building2 aria-hidden size={20} />
           </span>
@@ -186,7 +186,9 @@ export function LeagueList({
             <b>Server default</b>
             <small>{sourceName(data, current.choice)}</small>
           </span>
-          <Button
+          <button
+            type="button"
+            className="office-league__open"
             aria-label="Change default league"
             disabled={paused}
             onClick={() => {
@@ -194,8 +196,8 @@ export function LeagueList({
               setEditing(current);
             }}
           >
-            Change
-          </Button>
+            <ChevronRight aria-hidden size={18} />
+          </button>
         </li>
         {data.teams.map((item) => {
           const failure = data.links?.find(

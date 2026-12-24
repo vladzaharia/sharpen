@@ -179,7 +179,7 @@ export async function platformRoute(
     if (url.pathname === "/api/platform/audit") {
       const audit = await directory.platformAudit();
       const ids = audit.flatMap((row) =>
-        row.accountId ? [row.accountId] : [],
+        row.accountId ? [row.accountId, row.operatorId] : [row.operatorId],
       );
       const names = new Map<string, string>();
       if (ids.length)
@@ -191,15 +191,15 @@ export async function platformRoute(
             .all<{ discordId: string; name: string }>();
           for (const row of results) names.set(row.discordId, row.name);
         } catch {
-          // A name that cannot be read leaves the Discord id to stand in.
+          // A name that cannot be read leaves the row without one.
         }
       return json({
         csrf: session.csrf,
-        audit: audit.map((row) =>
-          row.accountId
-            ? { ...row, name: names.get(row.accountId) ?? null }
-            : row,
-        ),
+        audit: audit.map((row) => ({
+          ...row,
+          operatorName: names.get(row.operatorId) ?? null,
+          ...(row.accountId ? { name: names.get(row.accountId) ?? null } : {}),
+        })),
       });
     }
     if (url.pathname === "/api/platform/accounts") {

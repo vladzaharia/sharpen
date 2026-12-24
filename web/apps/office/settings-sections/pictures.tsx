@@ -3,8 +3,8 @@ import {
   KIND_NAMES,
   POST_EXAMPLE,
   UNKNOWN_CHANNEL,
-  WEEKDAY_NAMES,
 } from "../../../../src/copy";
+import { clockParts } from "../../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import type { PageData } from "../../../settings/data";
 import { ownOf } from "../../../settings/data";
@@ -53,14 +53,12 @@ function Where({ data, values }: { data: PageData; values: Values }) {
   );
 }
 
+/** The time of day there now, in minutes past midnight. */
 const nowIn = (zone: string) => {
   try {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date());
+    const { time, suffix } = clockParts(Date.now() / 1000, zone);
+    const [hour = 0, minute = 0] = time.split(":").map(Number);
+    return ((hour % 12) + (suffix === "PM" ? 12 : 0)) * 60 + minute;
   } catch {
     return;
   }
@@ -83,10 +81,10 @@ function Quiet({ values }: { values: Values }) {
           />
         ))}
         {bands.length > 0 && <Moon />}
-        {now && (
+        {now !== undefined && (
           <span
             className="office-extra__quiet-now"
-            style={{ left: `${fromNoon(minutesOf(now))}%` }}
+            style={{ left: `${fromNoon(now)}%` }}
           />
         )}
       </div>
@@ -97,10 +95,10 @@ function Quiet({ values }: { values: Values }) {
         ))}
       </div>
       <dl className="office-extra__facts">
-        {now && (
+        {now !== undefined && (
           <div>
             <dt>Now</dt>
-            <dd>{clockWords(minutesOf(now))}</dd>
+            <dd>{clockWords(now)}</dd>
           </div>
         )}
         <div>
@@ -244,7 +242,7 @@ function Weekly({ data, values }: { data: PageData; values: Values }) {
               </small>
             </span>
             <span className="office-extra__rows-value">
-              {named(data, set(values, field))}
+              {named(data, String(own?.[field] ?? ""))}
             </span>
           </li>
         );
@@ -258,7 +256,6 @@ export function sectionPicture(
   data: PageData,
   values: Values,
 ): Picture | undefined {
-  const day = WEEKDAY_NAMES[Number(values.postDay)];
   const picture =
     "captainsChannelId" in values || "announcementsChannelId" in values
       ? {
@@ -273,7 +270,7 @@ export function sectionPicture(
             ? { title: "Offers", body: <Offers values={values} /> }
             : "postDay" in values
               ? {
-                  title: day ? `Posts ${day}` : "What is posted",
+                  title: POST_EXAMPLE.out,
                   body: <Weekly data={data} values={values} />,
                 }
               : undefined;

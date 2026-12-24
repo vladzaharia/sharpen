@@ -21,10 +21,6 @@
     flex: none;
     gap: 8px;
   }
-  .office-teams__game small {
-    color: var(--muted);
-    font-size: inherit;
-  }
   .office-teams__team {
     display: flex;
     align-items: center;
@@ -108,8 +104,11 @@
       > .ui-data-table__extra:nth-child(5) {
       display: table-cell;
     }
-    .office-teams__table .office-teams__game small {
-      display: block;
-    }
+  }
+  .office-teams__jobs {
+    margin-block: 0 12px;
+    padding: 0;
+    border-block-start: 1px solid var(--rule);
+    list-style: none;
   }
 }

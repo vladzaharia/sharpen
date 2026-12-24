@@ -728,8 +728,9 @@ try {
     await failedSync.waitFor();
     await screenshot("overview");
 
-    await navigation("Sync history");
-    await page.getByRole("heading", { name: "Sync history" }).waitFor();
+    await navigation("League");
+    await page.locator(".office-league__places").getByText("History").click();
+    await page.waitForURL((url) => url.pathname === "/sync-history");
     const sources = page.getByRole("list", { name: "Sources" });
     await sources.getByRole("button", { name: "Ice Owls" }).click();
     await page
@@ -1237,14 +1238,16 @@ try {
     async function modulesShot(label, shown, hidden) {
       await tabBar.waitFor();
       // On a phone the team list is read when the places are opened.
-      if (shown.includes("League sync")) {
+      if (shown.includes("League")) {
         const places = await openOffice(page);
         await places
-          .getByText("League sync", { exact: true })
+          .getByText("League", { exact: true })
           .waitFor({ state: "attached" });
       }
       const found = await officeDestinations(page);
-      for (const link of [...shown, "Settings", "Sync history"])
+      // With a league, the history is a tab of League and has no place of its own.
+      const history = shown.includes("League") ? [] : ["Sync history"];
+      for (const link of [...shown, "Settings", ...history])
         assert.ok(
           found.includes(link),
           `${name}: ${link} missing with ${label}`,
@@ -1273,7 +1276,7 @@ try {
       "Games",
       "Players",
       "Teams",
-      "League sync",
+      "League",
       "Rulebook",
       "Team defaults",
       "Rulebooks",

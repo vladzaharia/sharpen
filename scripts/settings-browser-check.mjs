@@ -1312,7 +1312,7 @@ try {
       await shot("ice-times");
       await layout("ice-times");
       assert.equal(await save.count(), 0);
-      await pick(ice, "Post time (Pacific Time)", "8 PM");
+      await pick(ice, "Post time (Pacific Time)", "8:00 PM");
       await ice.getByRole("radio", { name: /^Fri/ }).check();
       await ice.getByLabel("Drop-in · Youth", { exact: true }).check();
       saved = await written(() => save.click());
@@ -1404,13 +1404,16 @@ try {
       await ice.waitFor();
       await shot("default");
       await layout("ice-times");
-      await pick(ice, "Drop-in channel", "rink-alerts");
+      // The two channels are chosen on Channels; this page leads there.
+      await page
+        .locator('[data-tour="office-ice-destinations"] a')
+        .filter({ hasText: "Drop-in channel" })
+        .waitFor();
       await ice.getByLabel("Drop-in · Female only", { exact: true }).check();
       await ice.getByLabel("Drop-in · MH's Chill", { exact: true }).check();
       await shot("filled");
       let saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
-      assert.equal(saved.values.dropInChannelId, CHANNELS[1].id);
       assert.deepEqual(saved.values.groups, [
         "stick-puck:female",
         "drop-in:female",
@@ -1431,11 +1434,18 @@ try {
           .isChecked(),
         true,
       );
+      await open("/channels");
+      await ice.waitFor();
+      await pick(ice, "Drop-in channel", "rink-alerts");
+      saved = await written(() => save.click());
+      assert.equal(saved.section, "ice-times");
+      assert.equal(saved.values.dropInChannelId, CHANNELS[1].id);
+      await page.getByText("Channels saved", { exact: true }).waitFor();
       assert.ok(own["ice-times"].dropInChannelId);
       await pick(ice, "Stick and Puck channel", "None");
       saved = await written(() => save.click());
       assert.equal(saved.values.channelId, "");
-      await page.getByText("Weekly posts saved", { exact: true }).waitFor();
+      await page.getByText("Channels saved", { exact: true }).waitFor();
       await shot("cleared");
       await layout("ice-times cleared");
       await open("/ice-times?part=rinks");
@@ -1871,7 +1881,6 @@ try {
           "Roles",
           "Channels",
           "Time zone",
-          "Sync history",
         ]);
         await shot("zero");
         await layout("zero");
@@ -1950,7 +1959,7 @@ try {
         await pane
           .getByRole("checkbox", { name: "@Operators", checked: true })
           .waitFor();
-        const filter = pane.getByRole("searchbox", { name: "Search roles" });
+        const filter = pane.getByRole("searchbox", { name: "Find a role" });
         await filter.fill("no match");
         await pane.getByText("No matching roles").waitFor();
         await pane.locator("button", { hasText: "Clear search" }).click();
@@ -2129,7 +2138,10 @@ try {
         );
         // What may no longer be changed is said, and there is nothing to save.
         await page.getByText("Not saved", { exact: true }).waitFor();
-        await page.getByText("#rink-alerts", { exact: true }).waitFor();
+        await page
+          .getByRole("region", { name: "Not saved" })
+          .getByText("#rink-alerts", { exact: true })
+          .waitFor();
         assert.equal(await save.count(), 0);
         assert.equal(
           await page.getByRole("button", { name: "Game posts" }).isEnabled(),
