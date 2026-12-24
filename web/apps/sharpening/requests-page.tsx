@@ -36,13 +36,7 @@ import {
   type Wish,
   wishes,
 } from "./stock";
-import {
-  Cut,
-  cutWords,
-  Refusal,
-  StockPlace,
-  wornWords,
-} from "./stock-parts";
+import { Cut, cutWords, Refusal, StockPlace, wornWords } from "./stock-parts";
 
 const SIGN = <Sign of="requests" />;
 const TITLE = "Hollow requests";
