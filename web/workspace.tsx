@@ -107,9 +107,6 @@ import { Button, Empty, Notice, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
 import { usePageDefaults } from "./use-page-search";
 
-const MemberProfile = lazy(async () => ({
-  default: (await import("./staff-profile")).PlayerProfile,
-}));
 type Scope = StaffGrants & {
   guild: string;
   serverClock?: ProfileContext["serverClock"];
@@ -1233,10 +1230,6 @@ function WorkspaceScope() {
                 {TEAMS_OFF}
               </Empty>
             </Place>
-          ) : self ? (
-            <Suspense fallback={<Pending page />}>
-              <MemberProfile />
-            </Suspense>
           ) : (
             <Outlet />
           )}
