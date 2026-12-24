@@ -1,3 +1,4 @@
+import { spellingsOf } from "../people/facts";
 import { Temporal } from "@js-temporal/polyfill";
 import { PHONE_REFUSED } from "../copy";
 import { enqueueNotice } from "../core/delivery";
@@ -280,12 +281,7 @@ export function setPhone(
             role,
             next,
             actor.guildName,
-            sql
-              .exec<{ name: string }>(
-                "SELECT name FROM people WHERE id = ?",
-                actorPersonId,
-              )
-              .toArray()[0]?.name,
+            spellingsOf(sql, [actorPersonId]).get(actorPersonId)?.[0],
           ),
         },
       );

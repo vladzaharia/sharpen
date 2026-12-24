@@ -1,3 +1,4 @@
+import { nameOf } from "../people/facts";
 import { alreadyAsking, CA_ONLY, SUB } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { quietSpan } from "../core/quiet-hours";
@@ -445,12 +446,13 @@ export function startAsk(
   // not find a second goalie for it.
   if (input.kind === "goalie") {
     const other = sql
-      .exec<{ name: string }>(
-        "SELECT p.name FROM sub_asks a JOIN people p ON p.id = a.started_by WHERE a.game_id = ? AND a.kind = 'goalie' AND a.state = 'asking'",
+      .exec<{ id: string }>(
+        "SELECT p.id FROM sub_asks a JOIN people p ON p.id = a.started_by WHERE a.game_id = ? AND a.kind = 'goalie' AND a.state = 'asking'",
         gameId,
       )
       .toArray()[0];
-    if (other) throw new InputError(alreadyAsking(other.name), "kind");
+    if (other)
+      throw new InputError(alreadyAsking(nameOf(sql, other.id)), "kind");
   }
   // Several skater spots may be asked for at once, but nobody is in two open asks for a game, and
   // an open ask's decline or missed turn stands: a start delivered twice finds everyone already

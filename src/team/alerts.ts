@@ -1,3 +1,4 @@
+import { spellingsOf } from "../people/facts";
 import {
   botChannelPermissions,
   hasThreadPermissions,
@@ -1714,12 +1715,10 @@ async function checkParent(
     if (channel?.guild_id !== guildId || channel.type !== 0) note = "channel";
     else if (!hasThreadPermissions(granted)) note = "permission";
   } catch (error) {
-    if (
-      !(
-        error instanceof DiscordError &&
-        (error.status === 403 || error.status === 404)
-      )
-    )
+    if (!(
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    ))
       throw error;
     note = "channel";
   }
@@ -1917,12 +1916,10 @@ async function resumeMove(
             )
           )?.id;
         } catch (error) {
-          if (
-            !(
-              error instanceof DiscordError &&
-              [400, 403, 404].includes(error.status)
-            )
-          )
+          if (!(
+            error instanceof DiscordError &&
+            [400, 403, 404].includes(error.status)
+          ))
             throw error;
           if (!ours()) return current();
           // This place cannot hold the thread: it is skipped for the hour and the next one is tried now.
@@ -3014,12 +3011,9 @@ const dealtReply = (
   rows: MessageRows,
 ) => {
   const by = endedByAnother(alert, personId)
-    ? core.storage.sql
-        .exec<{ name: string }>(
-          "SELECT name FROM people WHERE id = ?",
-          alert.claimed_by,
-        )
-        .toArray()[0]?.name
+    ? spellingsOf(core.storage.sql, [alert.claimed_by ?? ""]).get(
+        alert.claimed_by ?? "",
+      )?.[0]
     : undefined;
   const custom = rows[0]?.components[0];
   return by && alert.resolved_at !== null && custom && "custom_id" in custom

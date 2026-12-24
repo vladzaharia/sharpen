@@ -14,7 +14,7 @@ import {
 } from "../../discord/parts";
 import { webUrl } from "../../discord-layout";
 import { lineEmoji } from "../../emojis";
-import { numberOf } from "../../people/facts";
+import { nameOf, numberOf } from "../../people/facts";
 import { gamePicture } from "../../pictures/game";
 import { orWords } from "../../pictures/post";
 import type { GameSpec } from "../../pictures/spec";
@@ -53,23 +53,23 @@ const dateOf = (at: number, timeZone: string) =>
   zoned(at, timeZone).toPlainDate();
 
 const personName = (core: Core, personId: string) =>
-  core.storage.sql
-    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
-    .toArray()[0]?.name;
+  nameOf(core.storage.sql, personId);
 
-const goalieIn = (core: Core, gameId: string) =>
-  core.storage.sql
-    .exec<{ id: string; name: string }>(
-      "SELECT pe.id, pe.name FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id JOIN people pe ON pe.id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
+const goalieIn = (core: Core, gameId: string) => {
+  const found = core.storage.sql
+    .exec<{ id: string }>(
+      "SELECT pe.id FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id JOIN people pe ON pe.id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
       gameId,
     )
     .toArray()[0];
+  return found && { id: found.id, name: personName(core, found.id) };
+};
 
 /** Who said they are running late, and by how much. */
 function lateFact(core: Core, gameId: string): Fact | false {
   const late = core.storage.sql
-    .exec<{ name: string; minutes: number | null }>(
-      "SELECT p.name, a.running_late_minutes AS minutes FROM availability a JOIN people p ON p.id = a.person_id WHERE a.game_id = ? AND a.status = 'in' AND a.timing = 'late' ORDER BY a.running_late_at, p.name",
+    .exec<{ id: string; minutes: number | null }>(
+      "SELECT p.id, a.running_late_minutes AS minutes FROM availability a JOIN people p ON p.id = a.person_id WHERE a.game_id = ? AND a.status = 'in' AND a.timing = 'late' ORDER BY a.running_late_at, p.id",
       gameId,
     )
     .toArray();
@@ -80,8 +80,8 @@ function lateFact(core: Core, gameId: string): Fact | false {
       late
         .map((one) =>
           one.minutes
-            ? `${name(one.name)}, ${lateMinutesWords(one.minutes).replace(/ late$/, "")}`
-            : name(one.name),
+            ? `${name(personName(core, one.id))}, ${lateMinutesWords(one.minutes).replace(/ late$/, "")}`
+            : name(personName(core, one.id)),
         )
         .join("; "),
     ]
@@ -255,23 +255,24 @@ function holeNote(core: Core, game: CardGame, noGoalie: boolean) {
   const { sql } = core.storage;
   const out = noGoalie
     ? sql
-        .exec<{ id: string; name: string }>(
-          "SELECT p.id, p.name FROM availability a JOIN people p ON p.id = a.person_id WHERE a.game_id = ? AND a.status = 'out' ORDER BY p.name",
+        .exec<{ id: string }>(
+          "SELECT p.id FROM availability a JOIN people p ON p.id = a.person_id WHERE a.game_id = ? AND a.status = 'out' ORDER BY p.id",
           game.id,
         )
         .toArray()
         .filter((one) => playerKind(sql, one.id, game.team_id) === "goalie")
-        .map((one) => name(one.name))
+        .map((one) => name(personName(core, one.id)))
     : [];
   const asker = sql
-    .exec<{ name: string }>(
-      "SELECT p.name FROM sub_asks a JOIN people p ON p.id = a.started_by WHERE a.game_id = ? AND a.state = 'asking' ORDER BY a.started_at LIMIT 1",
+    .exec<{ id: string }>(
+      "SELECT p.id FROM sub_asks a JOIN people p ON p.id = a.started_by WHERE a.game_id = ? AND a.state = 'asking' ORDER BY a.started_at LIMIT 1",
       game.id,
     )
-    .toArray()[0]?.name;
+    .toArray()[0]?.id;
+  const askedBy = asker ? personName(core, asker) : "";
   return [
     out.length && `${out.join(" and ")} ${out.length === 1 ? "is" : "are"} out`,
-    asker && `${name(asker.split(" ")[0] ?? asker)} is on it`,
+    asker && `${name(askedBy.split(" ")[0] ?? askedBy)} is on it`,
   ]
     .filter(Boolean)
     .join(". ");
@@ -298,7 +299,7 @@ function lineupFacts(
     .filter(({ personId }) => !out.has(personId))
     .sort((a, b) => slotOrder(a.slot, b.slot));
   const names = (ids: string[]) =>
-    ids.map((id) => name(personName(core, id) ?? "")).join(", ");
+    ids.map((id) => name(personName(core, id))).join(", ");
   const on = (kind: string, line?: number) =>
     slots
       .filter(

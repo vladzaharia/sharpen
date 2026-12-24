@@ -1,3 +1,4 @@
+import { accountNames } from "../people/facts";
 import {
   DUTY_NAMES,
   LATE_CHOICES,
@@ -489,12 +490,7 @@ const submitKnow =
         const account = picked ? i.data?.resolved?.users?.[picked] : undefined;
         const who =
           (picked &&
-            (sql
-              .exec<{ name: string }>(
-                "SELECT pe.name FROM profiles p JOIN people pe ON pe.id = p.person_id WHERE p.discord_id = ?",
-                picked,
-              )
-              .toArray()[0]?.name ??
+            (accountNames(sql, [picked]).get(picked) ??
               account?.global_name ??
               account?.username)) ||
           modalValue(i, "name")?.value?.trim();

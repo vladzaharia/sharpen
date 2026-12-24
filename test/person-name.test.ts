@@ -1,9 +1,17 @@
+import { nightTicket } from "../src/team/ticket/night";
+import { changedBy, readRoster } from "../src/team/roster";
+import { teamRoom } from "../src/team/rink/room";
+import { subs } from "../src/team/gameday-bench";
+import { eventsWithAnswers } from "../src/team/event-answers";
+import { blockList } from "../src/team/blocks";
+import { gameAnnouncements } from "../src/team/announcements";
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { confirm } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { platformCredits } from "../src/credits/report";
 import { ownPlayerIdentity } from "../src/player/registration";
+import { benchSheets } from "../src/mobile/bench";
 import type { Profiles } from "../src/profiles";
 import { skatingOf } from "../src/stick-puck/times";
 import { disciplineView } from "../src/team/discipline";
@@ -329,6 +337,84 @@ describe("A linked player's name", () => {
       expect(rally.open.map((row) => row.name)).toEqual(["silver_fox"]);
       expect(gameApprovals(sql, "game").map((row) => row.by)).toEqual([
         "silver_fox",
+      ]);
+    });
+  });
+
+  it("is the same on the ticket, the notices and the lineup", async () => {
+    await runInDurableObject(workshop(), async (_instance, state) => {
+      const sql = state.storage.sql;
+      seed(sql);
+      const core = { storage: state.storage } as Core;
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, timing, running_late_at, source, set_by, set_at, first_set_at) VALUES ('game', 'fox', 'in', 'late', 1, 'web', 'fox', 1, 1)",
+      );
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('ask', 'game', 'skater', 'all', 'asking', 'fox', 1)",
+      );
+      sql.exec(
+        "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at) VALUES ('party', 'tA', 'Party', ?, ?, 'test', 0, 'test', 0)",
+        NOW + 86400,
+        NOW + 90000,
+      );
+      sql.exec(
+        "INSERT INTO event_answers (event_id, person_id, status, set_at) VALUES ('party', 'fox', 'in', 1)",
+      );
+      sql.exec(
+        "INSERT INTO game_announcements (id, team_id, game_id, text, created_at, created_by, updated_at, updated_by, change_number) VALUES ('note', 'tA', 'game', 'Hi', 1, 'fox', 1, 'fox', 1)",
+      );
+      sql.exec("UPDATE games SET rink = 'Ice' WHERE id = 'game'");
+      sql.exec(
+        "INSERT OR REPLACE INTO game_room_reports (game_id, label, reported_by, reported_at, version) VALUES ('game', '2', 'fox', ?, 1)",
+        NOW,
+      );
+      expect(
+        eventsWithAnswers(sql, [{ id: "party" }])[0]?.answers.map(
+          (row) => (row as { name?: string }).name,
+        ),
+      ).toEqual(["silver_fox"]);
+      expect(gameAnnouncements(sql, "tA", "game").map((row) => row.by)).toEqual(
+        ["silver_fox"],
+      );
+      expect(teamRoom(sql, "game", NOW)?.reportedBy).toBe("silver_fox");
+      const blocks = blockList(
+        sql,
+        MANAGER as unknown as Parameters<typeof blockList>[1],
+        ROLES as unknown as Parameters<typeof blockList>[2],
+      );
+      expect(JSON.stringify(blocks)).toContain("silver_fox");
+      expect(
+        changedBy(sql, { updatedBy: "fox" } as NonNullable<
+          ReturnType<typeof readRoster>
+        >),
+      ).toBe("Lineup changed by silver_fox");
+      const game = sql.exec("SELECT * FROM games WHERE id = 'game'").one();
+      const ticket = JSON.stringify(
+        nightTicket(
+          core,
+          game as unknown as Parameters<typeof nightTicket>[1],
+          {
+            room: "",
+            skaters: { in: 1, max: null },
+            goalies: { in: 0 },
+            needs: { goalies: 1, players: 5 },
+          } as unknown as Parameters<typeof nightTicket>[2],
+          "hole",
+          NOW,
+        ),
+      );
+      expect(ticket).toContain("silver");
+      // Nobody on the team's lists: the person to add as a sub is named too.
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'fox'");
+      sql.exec("DELETE FROM player_league_links WHERE person_id = 'fox'");
+      const addable = subs(
+        sql,
+        MANAGER as unknown as Parameters<typeof subs>[1],
+        { team: "tA" },
+        NOW,
+      ).addable;
+      expect(addable.map((row) => [row.personId, row.name])).toEqual([
+        ["fox", "silver_fox"],
       ]);
     });
   });

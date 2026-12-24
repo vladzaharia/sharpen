@@ -1,6 +1,6 @@
 import { EVENT_CANCELLED, EVENT_ENDED } from "../copy";
 import { InputError } from "../errors";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { ANSWERS, type Answer, type Answerer } from "./availability";
 import { teamMembership } from "./league/matching";
 
@@ -124,39 +124,45 @@ export function eventsWithAnswers<T extends { id: string }>(
   const byId = new Map<string, MemberAnswer[]>();
   const rosters = new Map<string, Set<string>>();
   const numbers = new Map<string, Map<string, string>>();
-  if (events.length)
-    for (const row of sql
-      .exec<Row & { team_id: string; name: string }>(
-        `SELECT a.event_id, a.person_id, a.status, a.set_at, a.version, e.team_id, p.name
+  const rows = events.length
+    ? sql
+        .exec<Row & { team_id: string }>(
+          `SELECT a.event_id, a.person_id, a.status, a.set_at, a.version, e.team_id
        FROM event_answers a JOIN team_events e ON e.id = a.event_id
        JOIN teams t ON t.id = e.team_id AND t.archived_at IS NULL
        JOIN people p ON p.id = a.person_id
        WHERE a.event_id IN (SELECT value FROM json_each(?)) ORDER BY a.event_id, a.set_at, a.person_id`,
-        JSON.stringify(events.map((event) => event.id)),
-      )
-      .toArray()) {
-      let members = rosters.get(row.team_id);
-      if (!members) {
-        members = new Set(
-          teamMembership(sql, row.team_id).map((m) => m.personId),
-        );
-        rosters.set(row.team_id, members);
-      }
-      if (row.person_id !== currentMemberId && !members.has(row.person_id))
-        continue;
-      let worn = numbers.get(row.team_id);
-      if (!worn) {
-        worn = numbersOf(sql, undefined, row.team_id);
-        numbers.set(row.team_id, worn);
-      }
-      const answers = byId.get(row.event_id) ?? [];
-      answers.push({
-        ...toAnswer(row),
-        name: row.name,
-        numeral: worn.get(row.person_id) ?? "",
-      });
-      byId.set(row.event_id, answers);
+          JSON.stringify(events.map((event) => event.id)),
+        )
+        .toArray()
+    : [];
+  const names = namesOf(
+    sql,
+    rows.map((row) => row.person_id),
+  );
+  for (const row of rows) {
+    let members = rosters.get(row.team_id);
+    if (!members) {
+      members = new Set(
+        teamMembership(sql, row.team_id).map((m) => m.personId),
+      );
+      rosters.set(row.team_id, members);
     }
+    if (row.person_id !== currentMemberId && !members.has(row.person_id))
+      continue;
+    let worn = numbers.get(row.team_id);
+    if (!worn) {
+      worn = numbersOf(sql, undefined, row.team_id);
+      numbers.set(row.team_id, worn);
+    }
+    const answers = byId.get(row.event_id) ?? [];
+    answers.push({
+      ...toAnswer(row),
+      name: names.get(row.person_id) ?? "Player",
+      numeral: worn.get(row.person_id) ?? "",
+    });
+    byId.set(row.event_id, answers);
+  }
   return events.map((event) => {
     const answers = byId.get(event.id) ?? [];
     const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };

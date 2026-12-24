@@ -1,3 +1,4 @@
+import { accountNames } from "../people/facts";
 import {
   CA_ONLY,
   SCHEDULE_CLOSED,
@@ -69,12 +70,7 @@ const openLines = (question: ScheduleQuestion) => [
 
 const nameOfDiscord = (core: Core, discordId: string | null) =>
   discordId
-    ? core.storage.sql
-        .exec<{ name: string }>(
-          "SELECT p.name FROM profiles pr JOIN people p ON p.id = pr.person_id WHERE pr.discord_id = ?",
-          discordId,
-        )
-        .toArray()[0]?.name
+    ? accountNames(core.storage.sql, [discordId]).get(discordId)
     : undefined;
 
 /** How an answered, applied or closed question reads: who, which way, and when. */
