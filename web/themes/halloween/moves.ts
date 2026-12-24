@@ -376,7 +376,8 @@ function on(k: Tools) {
   const moon = wide
     ? { x: W * 0.42, y: H * 0.62, r: H * 0.56 }
     : { x: W * 0.5, y: H * 0.61, r: W * 0.6 };
-  const size = moon.r * 0.4;
+  // A tall tablet has a moon far wider than its words may be.
+  const size = Math.min(moon.r * 0.4, W * 0.24);
   wipe(k, page, [1, 1], [0, 1], {
     duration: 320,
     easing: k.settle,
@@ -504,7 +505,10 @@ function win(k: Tools) {
     ? { x: W * 0.46, y: H * 0.62, r: H * 0.58 }
     : { x: W * 0.5, y: H * 0.62, r: W * 0.66 };
   const score = k.final.match(/\d{1,2}\D+\d{1,2}/)?.[0] ?? "";
-  const size = moon.r * ([1.02, 0.78, 0.64][score.length - 3] ?? 0.64);
+  const size = Math.min(
+    moon.r * ([1.02, 0.78, 0.64][score.length - 3] ?? 0.64),
+    W * 0.65,
+  );
   const low = H - moon.y + moon.r + 20;
   wipe(k, page, [0, 0], [0, 1], {
     duration: 240,
