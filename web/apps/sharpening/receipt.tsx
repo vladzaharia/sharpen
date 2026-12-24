@@ -193,8 +193,10 @@ export function CorrectTask({
   stop,
   onBack,
   onDone,
+  quiet,
   ...shown
 }: Shown & {
+  quiet?: boolean;
   work: WorkRead;
   context: ProfileContext;
   player: string;
@@ -259,6 +261,7 @@ export function CorrectTask({
     >
       {asking && (
         <HollowConfirmation
+          quiet={quiet}
           name={name}
           number={number}
           booked={fix.booking?.hollow_id ?? fix.holes.current}

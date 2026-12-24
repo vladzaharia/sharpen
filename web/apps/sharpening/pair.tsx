@@ -144,6 +144,7 @@ export function PairWork({
     return (
       <CorrectTask
         {...shown}
+        quiet={quiet}
         work={work}
         context={context}
         player={player}

@@ -97,7 +97,10 @@
   }
   .office-sessions__name {
     font-weight: 600;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  .office-sessions__time {
+    white-space: nowrap;
   }
   .office-sessions__name a {
     color: inherit;
@@ -135,7 +138,7 @@
   }
   .office-sessions__ticks {
     display: flex;
-    flex: 0 1 5.5rem;
+    flex: 0 1 3rem;
     gap: 2px;
     block-size: 14px;
   }
@@ -168,13 +171,23 @@
   @container office-sessions (590px <= inline-size < 740px) {
     .office-sessions__table tr {
       grid-template-columns:
-        minmax(0, 5.5rem) minmax(0, 4.6rem) minmax(0, 1fr)
-        minmax(0, 6.25rem) minmax(0, 6.5rem);
+        minmax(0, 5.75rem) minmax(0, 5rem) minmax(0, 1fr)
+        minmax(0, 7.5rem) minmax(0, 6.5rem);
       column-gap: 8px;
       padding-inline: 8px;
     }
-    .office-sessions__table .office-sessions__ticks {
-      flex-basis: 3rem;
+    .office-sessions__hour,
+    .office-sessions__done .office-sessions__note ~ .office-sessions__ticks {
+      display: none;
+    }
+    /* The column is too narrow for both on one line. */
+    .office-sessions__table
+      td.office-sessions__done:has(.office-sessions__note) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      font-size: var(--text-sm);
+      line-height: 1.3;
     }
   }
   @container office-sessions (inline-size < 590px) {
@@ -246,6 +259,14 @@
     }
     .office-sessions__table tbody td .office-sessions__note {
       grid-area: count;
+    }
+    /* Cancelled after some were done: the word sits under the count. */
+    .office-sessions__table
+      tbody
+      td.office-sessions__done:has(.office-sessions__ticks)
+      .office-sessions__note {
+      grid-area: post;
+      justify-self: end;
     }
   }
   .office-sessions__side {
@@ -325,5 +346,26 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+}
+
+/* On a phone the chosen session's slots are one row that scrolls sideways. */
+@layer screens {
+  @media (max-width: 47.99em) {
+    .office-sessions__side .grind-sessions__rack {
+      display: flex;
+      flex: none;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      scrollbar-width: thin;
+      /* Room for a slot's focus ring inside what clips. */
+      padding: 4px;
+      scroll-padding-inline: 4px;
+      margin-inline: -4px;
+    }
+    .office-sessions__side .grind-sessions__rack > li {
+      flex: 1 0 68px;
+      scroll-snap-align: start;
+    }
   }
 }
