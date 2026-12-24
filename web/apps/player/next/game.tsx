@@ -257,7 +257,8 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         sign: dutySign(duty),
         text: dutyWords(duty),
       }));
-  // Six facts fit. A duty always has its place; the count gives way first.
+  // Six facts fit. A duty and my own spot always have their place.
+  const spot = out || goalie ? [] : spotFact(row);
   const shown = [
     ...[
       ...(goalie ? netFacts(job) : []),
@@ -265,8 +266,8 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         arrive: out ? undefined : trip?.arrive,
         jersey: !out,
       }),
-      ...(out || goalie ? [] : spotFact(row)),
-    ].slice(0, 6 - duties.length),
+    ].slice(0, 6 - duties.length - spot.length),
+    ...spot,
     ...duties,
     ...(row.waitlist && seat?.max
       ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
