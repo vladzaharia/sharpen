@@ -3,6 +3,7 @@ import {
   type PointerEvent,
   type ReactNode,
   useRef,
+  useState,
 } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { useBoardKeys } from "./board-keys";
@@ -86,6 +87,7 @@ export function WeekBoard({
   const flag = (end: HoursEnd, { value, set }: BoardHours) => (
     <Flag
       end={end}
+      hold={hold}
       hours={value}
       set={(hour) => {
         // A drag asks on each move of the pointer; only a new hour is news.
@@ -100,6 +102,10 @@ export function WeekBoard({
       }}
     />
   );
+  // The count is spoken once, when a flag is let go, not at each step of a drag.
+  const [held, hold] = useState(false);
+  const [spoken, speak] = useState(hours?.count);
+  if (!held && spoken !== hours?.count) speak(hours?.count);
   const full = useBoardKeys(".calendar-week-board__day");
   const fold = useBoardKeys(".calendar-week-board__fold > button");
   let order = 0;
@@ -119,7 +125,7 @@ export function WeekBoard({
           {hours && hours.count !== null && (
             <>
               <b aria-hidden>{hours.count} fit</b>
-              <span className="sr-only">{hours.count} you can make</span>
+              <span className="sr-only">{spoken} you can make</span>
             </>
           )}
         </p>
@@ -267,12 +273,14 @@ function Flag({
   hours,
   set,
   at,
+  hold,
 }: {
   end: HoursEnd;
   hours: IceHours;
   set(hour: number): void;
   /** The hour under a place on the screen. */
   at(x: number): number | null;
+  hold(held: boolean): void;
 }) {
   /** How far from the flag's line the finger took it. */
   const held = useRef<number | null>(null);
@@ -301,11 +309,13 @@ function Flag({
         held.current = event.clientX - (end === "from" ? box.left : box.right);
         flag.setPointerCapture(event.pointerId);
         flag.dataset.held = "";
+        hold(true);
       }}
       onPointerMove={drag}
       onLostPointerCapture={(event) => {
         held.current = null;
         delete event.currentTarget.dataset.held;
+        hold(false);
       }}
       onKeyDown={(event) => {
         const next = keyHour(event.key, hour);
