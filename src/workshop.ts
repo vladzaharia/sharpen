@@ -457,6 +457,7 @@ import {
 import { dismissAnnouncement } from "./team/announcements";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
+import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
 import {
@@ -476,8 +477,11 @@ import {
   drainReplayCleanup,
   replayCleanupWake,
 } from "./team/coaching/replay-cleanup";
-import { filmRates, videoUsage } from "./team/coaching/resources";
-import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
+import {
+  filmRates,
+  mediaPermission,
+  videoUsage,
+} from "./team/coaching/resources";
 import {
   coachingAccess,
   coachingPanel,
@@ -509,6 +513,7 @@ import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
 import { levelSends } from "./team/reminders";
+import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import { saveDefault, serverDefault } from "./team/defaults";
@@ -2710,6 +2715,32 @@ export class Workshop extends DurableObject<Env> {
       review: isReviewGuild(guildId),
     };
   }
+  /** A Captain's or Alternate's switch for automatic film, from Rally. */
+  async filmAutoSwitch(actor: Actor, team: unknown, enabled: unknown) {
+    let status = 403;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, "gameday", team);
+      const { storage } = this.ctx;
+      mediaPermission(storage.sql, who);
+      status = 400;
+      storage.transactionSync(() =>
+        setTeamHone(
+          storage.sql,
+          who.teamId,
+          "film-auto",
+          enabled,
+          actor.id,
+          who.now,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message, status };
+      throw error;
+    }
+    await this.schedule();
+    return { result: { filmAuto: enabled === true } };
+  }
   extraUsage(
     actor: Actor,
     surface: "player" | "gameday",
@@ -2721,16 +2752,18 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       if (who.review || who.admin) throw new InputError("Usage unavailable.");
       status = 400;
+      const { sql } = this.ctx.storage;
+      const film = who.staff ? lineupSettings(sql, who.teamId) : undefined;
       return {
-        result: creditStatement(
-          this.ctx.storage.sql,
-          {
-            teamId: who.teamId,
-            userId: who.staff ? null : who.userId,
-          },
-          who.now,
-          page,
-        ),
+        result: {
+          ...creditStatement(
+            sql,
+            { teamId: who.teamId, userId: who.staff ? null : who.userId },
+            who.now,
+            page,
+          ),
+          ...(film?.honePlusEnabled && { filmAuto: film.filmAuto }),
+        },
       };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message, status };
@@ -4348,7 +4381,11 @@ export class Workshop extends DurableObject<Env> {
         // A raised or cleared maximum moves waiters in with the save.
         if (payload.useDefaults === true || changesSeats(patch))
           rebalanceTeam(sql, teamId, now);
-      } else if (action === "hone" || action === "hone-plus") {
+      } else if (
+        action === "hone" ||
+        action === "hone-plus" ||
+        action === "film-auto"
+      ) {
         deny(
           access.administrator,
           "Only an administrator can change Hone access.",
@@ -6951,7 +6988,8 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
+      | (MemberStatus & { nick?: string | null; roles?: string[] })
+      | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7564,7 +7602,9 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            "overview" | "hollows" | "people",
+            | "overview"
+            | "hollows"
+            | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -7857,7 +7897,11 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          "common" | "radius" | "fire" | "radius-more" | "radius-last",
+          | "common"
+          | "radius"
+          | "fire"
+          | "radius-more"
+          | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);

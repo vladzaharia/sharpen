@@ -335,7 +335,7 @@ describe("Open ice film", () => {
     );
     expect(html).toMatch(/<ol.*aria-label="Sessions"/);
     expect(html.indexOf("Stick and Puck")).toBeLessThan(
-      html.indexOf("Drop in"),
+      html.indexOf("Drop-in"),
     );
     expect(html).toContain("Going");
     expect(html).toContain("First Arena · South");

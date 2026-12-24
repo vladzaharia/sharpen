@@ -248,3 +248,57 @@ it("serves raw costs and idempotent grants only on the authenticated platform su
   expect((await post(grant)).status).toBe(404);
   expect(outbound).not.toHaveBeenCalled();
 });
+
+it("lets only a Captain or Alternate switch automatic film from Rally", async () => {
+  let roles = [member];
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith(`/guilds/${guildId}/members/${userId}`))
+      return Response.json({ roles, user: { username: "Skater" } });
+    if (url.endsWith(`/guilds/${guildId}/roles`))
+      return Response.json([
+        { id: guildId, name: "Everyone", permissions: "0" },
+      ]);
+    if (url.endsWith(`/guilds/${guildId}`))
+      return Response.json({ owner_id: "100000000000000099" });
+    throw new Error("Unexpected request");
+  });
+  const session = await signedIn({ id: userId });
+  const url = `${origin}/api/gameday/credits?guild=${guildId}&team=t`;
+  const set = (filmAuto: unknown, csrf = session.csrf) =>
+    SELF.fetch(url, {
+      method: "POST",
+      headers: {
+        Cookie: session.cookie,
+        Origin: origin,
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrf,
+      },
+      body: JSON.stringify({ team: "t", filmAuto }),
+    });
+  const read = async () =>
+    (
+      await SELF.fetch(url, { headers: { Cookie: session.cookie } })
+    ).json<CreditStatement>();
+  const stored = () =>
+    runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec<{ film_auto: number; film_from: number }>(
+          "SELECT film_auto,film_from FROM team_hone WHERE team_id='t'",
+        )
+        .one(),
+    );
+  expect((await set(false)).status).toBe(403);
+  expect((await stored()).film_auto).toBe(1);
+  for (const role of [captain, alternate]) {
+    roles = [member, role];
+    expect((await set(false, "wrong")).status).toBe(403);
+    expect((await set(false)).status).toBe(200);
+    expect((await read()).filmAuto).toBe(false);
+    const before = Math.floor(Date.now() / 1000);
+    expect((await set(true)).status).toBe(200);
+    expect((await read()).filmAuto).toBe(true);
+    expect((await stored()).film_from).toBeGreaterThanOrEqual(before);
+  }
+  expect((await set("yes")).status).toBe(400);
+});

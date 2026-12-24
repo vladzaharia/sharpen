@@ -125,7 +125,7 @@ describe("Goalie camera game links", () => {
       surface: "North",
     };
     const html = camera(undefined, [latest], false, true, id, session);
-    expect(html).toContain("Drop in");
+    expect(html).toContain("Drop-in");
     expect(html).toContain("First Arena · North");
     expect(html).toContain("Sweater color");
     expect(html).toContain("Upload and analyze");

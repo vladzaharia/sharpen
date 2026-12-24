@@ -77,6 +77,8 @@ export type CreditStatement = {
   month: string;
   entries: CreditEntry[];
   more: boolean;
+  /** Only a Captain or Alternate of a team with Hone+ reads it. */
+  filmAuto?: boolean;
 };
 
 export type CreditGrant = {
@@ -91,6 +93,10 @@ export function creditWords(amount: number, payer?: "team" | "player") {
     payer === "team" ? "team " : payer === "player" ? "personal " : "";
   return `${amount.toLocaleString("en-US")} ${qualifier}${amount === 1 ? "credit" : "credits"}`;
 }
+
+/** What the switch for automatic film costs, beside it. */
+export const filmAutoCost = () =>
+  `${features.game.credits} team credits a game, ${features.scrimmage.credits} a scrimmage`;
 
 export function creditRate(feature: CreditFeature, payer?: "team" | "player") {
   const { credits } = features[feature];

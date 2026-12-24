@@ -10,6 +10,7 @@ import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import type { RunRequest } from "../src/team/coaching/video-api";
+import { filmView } from "../src/team/film";
 import { setTeamHone } from "../src/team/hone";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
@@ -46,6 +47,7 @@ const runtime: Runtime = {
   HONE_LIVEBARN_PASSWORD: "",
   HONE_OPENAI_API_KEY: "test-only",
 };
+type SqlRow = Record<string, SqlStorageValue>;
 const run = <T>(fn: (storage: DurableObjectStorage) => T) =>
   runInDurableObject(workshop(), (_, { storage }) => fn(storage));
 const kit = (primary: string, secondary: string) => ({ primary, secondary });
@@ -1067,3 +1069,25 @@ it("keeps a runner's alarm when the reply to its claim is lost", () =>
       expect(await storage.getAlarm()).toBeGreaterThan(before);
     },
   ));
+
+it("says what an automatic order lacked until there is a review or the switch is off", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const missing = () => {
+      const [game] = rows<Parameters<typeof filmView>[1] & SqlRow>(
+        sql,
+        "SELECT * FROM games WHERE id='game'",
+      );
+      return filmView(sql, game!, now, []).missing;
+    };
+    expect(missing()).toBeUndefined();
+    sql.exec("UPDATE teams SET jerseys=NULL WHERE id='t'");
+    expect(order(storage)).toEqual({ reason: "colors" });
+    expect(missing()).toBe("colors");
+    sql.exec("UPDATE team_hone SET film_auto=0");
+    expect(missing()).toBeUndefined();
+    sql.exec("UPDATE team_hone SET film_auto=1");
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys(ours));
+    expect(order(storage, now + 7 * HOUR)).toHaveProperty("dispatch");
+    expect(missing()).toBeUndefined();
+  }));
