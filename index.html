@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="/web/shell/everything.css">
     <link rel="stylesheet" href="/web/shell/find.css">
     <link rel="stylesheet" href="/web/shell/moves.css">
+    <link rel="stylesheet" href="/web/apps/home/cloth.css">
     <title>Sharpen</title>
   </head>
   <body>
@@ -59,6 +60,13 @@
             <span>Everything</span>
           </span>
         </div>
+        <!-- My apps has its sweater instead of a banner, as web/apps/home/cloth.tsx draws it. -->
+        <div class="first-frame__sweater"><div><div class="home-cloth"><div class="home-cloth__cut">
+          <svg class="home-cloth__mesh"><defs><pattern id="first-mesh" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25"/><circle cx="6.5" cy="6.5" r="1.25"/></pattern></defs><rect width="100%" height="100%" fill="url(#first-mesh)"/></svg>
+          <svg class="home-cloth__folds" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 52C13 61 21 80 18 100H0ZM100 40C86 54 79 76 84 100H100Z"/></svg>
+          <div class="home-cloth__yoke"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="home-cloth__shoulders" d="M-2 -400H102V71.4L100 72Q50 116 0 72L-2 71.4Z"/><path class="home-cloth__pipe" d="M0 72Q50 116 100 72" vector-effect="non-scaling-stroke"/></svg><div class="home-cloth__light"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="home-cloth__pipe" d="M0 72Q50 116 100 72" vector-effect="non-scaling-stroke"/></svg></div></div>
+          <div class="home-cloth__yoke home-cloth__yoke--wide"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="home-cloth__shoulders" d="M-2 -400H102V96.4L100 97C82 97 62 86 47 89S16 100 0 71L-2 68Z"/><path class="home-cloth__pipe" d="M100 97C82 97 62 86 47 89S16 100 0 71" vector-effect="non-scaling-stroke"/></svg><div class="home-cloth__light"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="home-cloth__pipe" d="M100 97C82 97 62 86 47 89S16 100 0 71" vector-effect="non-scaling-stroke"/></svg></div></div>
+        </div></div></div></div>
         <!-- The banner of a wait, as Pending draws it. The server writes the name of the place. -->
         <div class="pending pending--page">
           <span class="pending__slab" data-paint="accent" data-dress="flush"><span class="pending__name" data-run="4"></span></span>

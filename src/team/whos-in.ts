@@ -1,3 +1,4 @@
+import { nameOf, namesOf, numbersOf } from "../people/facts";
 import { heldAnswersFor, isLate, leavesEarly, noReply } from "./availability";
 import { gameDuties } from "./duties";
 import { teamMembership } from "./league/matching";
@@ -16,23 +17,20 @@ type Sql = Pick<SqlStorage, "exec">;
 const NO_RANKS = { captainRoleId: "", alternateRoleId: "" };
 
 export type Person = { name: string; number: string };
-export const NAMED_PEOPLE = `SELECT people.id, people.number,
-  COALESCE(NULLIF(people.name, ''), NULLIF(members.name, ''), 'Player') AS name
-  FROM people LEFT JOIN profiles ON profiles.person_id = people.id
-  LEFT JOIN members ON members.id = profiles.discord_id`;
+export const playerName = (sql: Sql, id: string) => nameOf(sql, id);
 
-export const playerName = (sql: Sql, id: string) =>
-  sql.exec<Person>(`${NAMED_PEOPLE} WHERE people.id = ?`, id).toArray()[0]
-    ?.name ?? "Player";
-
-export function people(sql: Sql): Map<string, Person> {
+/** Everyone here, each with the number they wear on the team, when one is named. */
+export function people(sql: Sql, teamId?: string): Map<string, Person> {
+  const numbers = numbersOf(sql, undefined, teamId);
+  const names = namesOf(sql);
   return new Map(
     sql
-      .exec<Person & { id: string }>(
-        `${NAMED_PEOPLE} WHERE people.merged_into IS NULL`,
-      )
+      .exec<{ id: string }>("SELECT id FROM people WHERE merged_into IS NULL")
       .toArray()
-      .map(({ id, name, number }) => [id, { name, number }]),
+      .map(({ id }) => [
+        id,
+        { name: names.get(id) ?? "Player", number: numbers.get(id) ?? "" },
+      ]),
   );
 }
 
@@ -155,7 +153,7 @@ export function whoIsIn(
       !teamMembership(sql as SqlStorage, game.team_id).some(
         (m) => m.personId === viewerId && (m.discord || m.league || m.manual),
       ));
-  const names = people(sql);
+  const names = people(sql, game.team_id);
   const dutiesHeld = new Map<string, string[]>();
   for (const d of gameDuties(sql, gameId))
     if (d.personId)

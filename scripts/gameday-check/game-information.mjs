@@ -94,8 +94,11 @@ export async function run(h, size) {
     await p.clock.install({ time: now * 1000 });
     await p.goto(`${url("/g1")}&team=t1&tab=game`);
     await page(p)
-      // "Tonight" from five in the afternoon.
-      .getByRole("heading", { level: 2, name: /^To(day|night) in \d+ min/ })
+      // "Tonight" from five in the afternoon, "Tomorrow" just before midnight.
+      .getByRole("heading", {
+        level: 2,
+        name: /^To(day|night|morrow) in \d+ min/,
+      })
       .waitFor();
     await page(p).getByText("Wolves", { exact: true }).first().waitFor();
     await page(p)
@@ -112,7 +115,8 @@ export async function run(h, size) {
     const said = await facts(page(p));
     for (const fact of [
       /Kraken Community Iceplex/,
-      /^Until \d{1,2}:\d\d [AP]M PT$/,
+      // A game that ends after midnight says the day too.
+      /^Until ([A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M PT$/,
       /^Room 4$/,
       /^Away$/,
       /^Dark jersey$/,

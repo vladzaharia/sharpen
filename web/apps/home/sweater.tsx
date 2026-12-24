@@ -1,80 +1,6 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { move, unseen } from "../../../packages/ui/src/motion";
 import { cuts as DIGITS } from "../../../packages/ui/src/numerals";
-import { SIX_STOPS } from "../../../src/core/six-stops";
-
-/** The back of the sweater. Yoke and body stretch to any shape, the collar and the mesh keep theirs. */
-export function Cloth() {
-  const mesh = useId();
-  return (
-    <div className="home-apps__cloth" aria-hidden="true">
-      <div className="home-apps__cut">
-        <svg className="home-apps__mesh" aria-hidden="true">
-          <defs>
-            <linearGradient id="th-six" x2="0" y2="1">
-              {SIX_STOPS.map((stop) => (
-                <stop key={stop.offset + stop.className} {...stop} />
-              ))}
-            </linearGradient>
-            <linearGradient id="th-across" href="#th-six" x2="1" y2="0" />
-          </defs>
-          <defs>
-            <pattern
-              id={mesh}
-              width="9"
-              height="9"
-              patternUnits="userSpaceOnUse"
-            >
-              <circle cx="2" cy="2" r="1.25" />
-              <circle cx="6.5" cy="6.5" r="1.25" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill={`url(#${mesh})`} />
-        </svg>
-        <svg
-          className="home-apps__folds"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <path d="M0 52C13 61 21 80 18 100H0ZM100 40C86 54 79 76 84 100H100Z" />
-        </svg>
-        <svg
-          className="home-apps__yoke"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <path
-            className="home-apps__shoulders"
-            d="M-2 -400H102V71.4L100 72Q50 116 0 72L-2 71.4Z"
-          />
-          <path
-            className="home-apps__pipe"
-            d="M0 72Q50 116 100 72"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-        <svg
-          className="home-apps__yoke home-apps__yoke--wide"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <path
-            className="home-apps__shoulders"
-            d="M-2 -400H102V96.4L100 97C82 97 62 86 47 89S16 100 0 71L-2 68Z"
-          />
-          <path
-            className="home-apps__pipe"
-            d="M100 97C82 97 62 86 47 89S16 100 0 71"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-      </div>
-    </div>
-  );
-}
 
 const PLACE = "M13 0H77L90 13V133L77 146H13L0 133V13Z";
 const GAP = 15;
@@ -104,7 +30,7 @@ function fitPlate(svg: SVGSVGElement) {
   svg.querySelector(".home-apps__stitch")?.setAttribute("d", box(2.5));
 }
 
-/** Plate first, then each number falls in place and is sewn round. */
+/** The plate and each number settle where they stand, then the thread runs round. */
 function sew(svg: SVGSVGElement) {
   if (unseen()) return;
   const plate = svg.querySelector(".home-apps__plate-in");
@@ -112,27 +38,29 @@ function sew(svg: SVGSVGElement) {
     move(
       plate,
       { translate: "0 0", opacity: 1 },
-      { from: { translate: "0 -46px", opacity: 0 }, ms: 320 },
+      { from: { translate: "0 -6px", opacity: 0 }, ms: 320 },
     );
-  svg.querySelectorAll(".home-apps__face").forEach((face, index) => {
-    move(
-      face,
-      { scale: 1, rotate: "0deg", opacity: 1 },
-      {
-        from: { scale: 1.45, rotate: index % 2 ? "7deg" : "-7deg", opacity: 0 },
-        ms: 420,
-        delay: 140 + index * 110,
-      },
-    );
-  });
+  svg
+    .querySelectorAll(".home-apps__face, .home-apps__place")
+    .forEach((face, index) => {
+      move(
+        face,
+        { scale: 1, opacity: 1 },
+        {
+          from: { scale: 1.05, opacity: 0 },
+          ms: 420,
+          delay: 60 + index * 70,
+        },
+      );
+    });
   svg.querySelectorAll(".home-apps__thread").forEach((thread, index) => {
     move(
       thread,
       { strokeDasharray: "100 0" },
       {
         from: { strokeDasharray: "0 100" },
-        ms: 420,
-        delay: 380 + index * 110,
+        ms: 520,
+        delay: 300 + index * 70,
       },
     );
   });
@@ -212,18 +140,15 @@ export function Back({
               {loose ? (
                 <path className="home-apps__place" d={DIGITS[digit]} />
               ) : (
-                <>
-                  <path className="home-apps__holes" d={DIGITS[digit]} />
-                  <g className="home-apps__face">
-                    <path className="home-apps__rim" d={DIGITS[digit]} />
-                    <path className="home-apps__number" d={DIGITS[digit]} />
-                    <path
-                      className="home-apps__thread"
-                      d={DIGITS[digit]}
-                      pathLength="100"
-                    />
-                  </g>
-                </>
+                <g className="home-apps__face">
+                  <path className="home-apps__rim" d={DIGITS[digit]} />
+                  <path className="home-apps__number" d={DIGITS[digit]} />
+                  <path
+                    className="home-apps__thread"
+                    d={DIGITS[digit]}
+                    pathLength="100"
+                  />
+                </g>
               )}
             </g>
           ))

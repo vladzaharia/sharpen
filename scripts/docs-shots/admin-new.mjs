@@ -5,6 +5,7 @@ import {
   dialog,
   item,
   openMenu,
+  panel,
   text,
 } from "./admin.mjs";
 import { linkedRink, season, shift, team } from "./admin-mock.mjs";
@@ -134,32 +135,42 @@ const screens = [
     name: "availability",
     path: "/hollows",
     role: "sharpener",
+    setup: (p) => p.setViewportSize({ width: 1280, height: 680 }),
     act: async (p) => {
       await button(p, "Hollows on offer").click();
-      await text(p, "Common hollows").waitFor();
+      const pane = p.locator(".shell-side");
+      // One size switched on, so the picture shows Save ready to press.
+      await pane.getByText("9/16″", { exact: true }).click();
+      await pane.getByText("5 on", { exact: true }).waitFor();
     },
-    photo: { selector: "[role=dialog]", pad: 0 },
+    photo: { selector: ".shell-side", pad: 0 },
   },
   {
     name: "change-area",
     path: "/settings/ice-times?part=rinks",
     act: async (p) => {
-      await choose(p, "Area", "Vancouver");
+      await p.getByRole("radio", { name: "Vancouver" }).check({ force: true });
       await button(p, "Save").click();
       await button(p, "Change area").waitFor();
     },
-    photo: { selector: ".modal--confirm", pad: 0 },
+    photo: { selector: "[role=dialog], [role=alertdialog]", pad: 0 },
   },
   {
     name: "message-plan",
     path: `/teams/${team.id}`,
-    setup: (p) => p.setViewportSize({ width: 1280, height: 1450 }),
+    setup: (p) => p.setViewportSize({ width: 1280, height: 1230 }),
     act: async (p) => {
-      await button(p, "Messages").click();
-      await button(p, "Use defaults").waitFor();
+      await p
+        .locator(".shell-side")
+        .getByRole("button", { name: /^Messages/ })
+        .click();
       await p.getByRole("link", { name: "Open in Discord" }).waitFor();
+      await p
+        .locator(".shell-side input[type=radio]:enabled")
+        .first()
+        .waitFor();
     },
-    photo: { selector: ".team-messages", pad: 0 },
+    photo: { selector: ".shell-side", pad: 0 },
   },
   {
     name: "game-edit",
@@ -168,51 +179,47 @@ const screens = [
     act: async (p) => {
       await button(p, "Edit").click();
       await p.getByLabel("Locker room").waitFor();
+      await p.getByLabel("Locker room").blur();
     },
-    photo: { selector: "[role=dialog]", pad: 0 },
+    photo: panel,
   },
   {
     name: "team-ranks",
-    path: `/teams/${team.id}`,
+    path: `/teams/${team.id}?part=members`,
     act: (p) => openMenu(p, "Change rank: Germaine", "Alternate"),
-    photo: async (p) => {
-      const row = (name) =>
-        p
-          .locator(".team-line")
-          .filter({ has: text(p, name) })
-          .boundingBox();
-      const first = await row("Germaine");
-      const last = await row("Dolo");
-      return { clip: { ...first, height: last.y + last.height - first.y } };
-    },
+    photo: panel,
   },
   {
     name: "lineups-off",
     path: `/teams/${team.id}`,
     role: "manager",
     act: async (p) => {
+      await p
+        .getByRole("radio", { name: "Lineups", exact: true })
+        .check({ force: true });
       await p.getByRole("switch", { name: "Team lineups" }).click();
       await button(p, "Keep lineups").waitFor();
     },
-    photo: { selector: ".modal--confirm", pad: 0 },
+    photo: { selector: "[role=dialog]", pad: 0 },
   },
   {
     name: "upload",
     path: `/teams/${team.id}`,
     role: "manager",
     act: async (p) => {
-      await openMenu(p, "Team actions", "Upload");
-      await item(p, "Upload").click();
-      await button(p, "Schedule").click();
-      await p.locator('#league-upload input[type="file"]').setInputFiles({
-        name: "Ice Owls schedule.csv",
-        mimeType: "text/csv",
-        buffer: Buffer.from(
-          "Date,Time,Opponent,Rink\n2026-12-17,21:30,Northshore,Kirkland",
-        ),
-      });
+      await button(p, "Add from a file").click();
+      await p
+        .getByRole("region", { name: "Add from a file" })
+        .locator('input[type="file"]')
+        .setInputFiles({
+          name: "Ice Owls schedule.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            "Date,Time,Opponent,Rink\n2026-12-17,21:30,Northshore,Kirkland",
+          ),
+        });
     },
-    photo: { selector: "[role=dialog]", pad: 0 },
+    photo: panel,
   },
   {
     ...promotion,
@@ -229,10 +236,38 @@ const screens = [
   },
   {
     ...promotion,
+    name: "promotion-widgets",
+    file: "admin-promotion-widgets",
+    act: async (p) => {
+      await p.setViewportSize({ width: 1280, height: 1600 });
+      await piece(p, "Next game widgets");
+      await pick(p, "Phone", "iPhone");
+      await p
+        .getByRole("img", { name: /widgets/i })
+        .first()
+        .waitFor();
+    },
+    photo: async (p) => {
+      const preview = await p
+        .getByRole("img", { name: /widgets/i })
+        .first()
+        .boundingBox();
+      return {
+        clip: {
+          x: 0,
+          y: 0,
+          width: 1280,
+          height: Math.ceil(preview.y + preview.height + 6),
+        },
+      };
+    },
+  },
+  {
+    ...promotion,
     name: "widget-video",
     file: "admin-widget-video",
     act: async (p) => {
-      await p.setViewportSize({ width: 1440, height: 960 });
+      await p.setViewportSize({ width: 1440, height: 1500 });
       await piece(p, "Widget video", "Team in the caption");
       await pick(p, "Phone", "Android");
       const film = p.getByLabel("Next game widgets · Android", { exact: true });
@@ -251,6 +286,15 @@ const screens = [
       });
     },
     photo: async (p) => {
+      // Choosing the phone scrolled the page; the picture starts at its top.
+      await p.evaluate(() => {
+        for (const el of [
+          document.scrollingElement,
+          ...document.querySelectorAll("*"),
+        ])
+          if (el.scrollTop) el.scrollTop = 0;
+      });
+      await p.waitForTimeout(2500);
       const film = await p.locator(".promotion-page__video").boundingBox();
       return {
         clip: {
@@ -274,7 +318,7 @@ const screens = [
     name: "jersey",
     path: "/teams",
     role: "manager",
-    setup: (p) => p.setViewportSize({ width: 1280, height: 1500 }),
+    setup: (p) => p.setViewportSize({ width: 1280, height: 1150 }),
     act: async (p) => {
       await openMenu(p, "Actions for Ice Owls", "Edit team");
       await item(p, "Edit team").click();
@@ -286,13 +330,9 @@ const screens = [
         ["Away secondary", "#123e64"],
       ])
         await p.getByRole("textbox", { name, exact: true }).fill(value);
-      await p.getByRole("radio", { name: "Next game" }).check();
-      await text(
-        p,
-        "Anyone with a server sign-in link can see these colors.",
-      ).waitFor();
+      await p.getByRole("radio", { name: "Next game" }).check({ force: true });
     },
-    photo: { selector: ".jersey-editor" },
+    photo: { selector: ".shell-side", pad: 0 },
   },
   { ...tour, name: "tour-offer", photo: { fit: true } },
   {
@@ -308,15 +348,18 @@ const screens = [
     name: "rink-schedule",
     path: "/settings/teams",
     role: "manager",
-    setup: (p) =>
-      p.route(`${origin}/api/team/rink**`, (r) =>
+    setup: async (p) => {
+      await p.setViewportSize({ width: 1280, height: 620 });
+      await p.route(`${origin}/api/team/rink**`, (r) =>
         r.fulfill({ json: linkedRink }),
-      ),
+      );
+    },
     act: async (p) => {
       await button(p, "League for Ice Owls").click();
       await text(p, "Rink schedule").waitFor();
+      await button(p, "Remove link").waitFor();
     },
-    photo: { selector: "[role=dialog]", pad: 0 },
+    photo: { selector: ".shell-side", pad: 0 },
   },
   {
     name: "playoffs",
@@ -326,22 +369,16 @@ const screens = [
       p.route(`${origin}/api/team/season**`, (r) =>
         r.fulfill({ json: playoffSeason }),
       ),
-    ready: (p) => p.getByRole("list", { name: "Playoff minimum" }).waitFor(),
+    ready: (p) =>
+      p.getByRole("heading", { name: "Short for playoffs" }).waitFor(),
     photo: { full: true },
   },
   {
     name: "check-again",
     path: "/games/g-last",
     role: "manager",
-    act: async (p) => {
-      await button(p, "Edit result").waitFor();
-      await openMenu(p, "Game actions", "Check again");
-    },
-    photo: async (p) => {
-      const hero = await p.locator(".game-hero").boundingBox();
-      const menu = await p.getByRole("menu").boundingBox();
-      return { clip: { ...hero, height: menu.y + menu.height - hero.y + 12 } };
-    },
+    ready: (p) => button(p, "Check again").waitFor(),
+    photo: { selector: ".shell-side", pad: 0 },
   },
 ];
 export const run = (kinds) =>

@@ -11,6 +11,8 @@ export type Signal = {
   savedAt?: number;
   /** Changes that wait to be sent. */
   waiting: number;
+  /** The strip leaves without a word when the signal is back. */
+  quiet?: boolean;
   retry(): Promise<boolean>;
 };
 
@@ -20,7 +22,7 @@ const STAYS = { back: 1500, still: 2200 };
 /** The one line that says the signal is gone, until it is back. Its live region stands all the
  * time, empty while there is nothing to say: one that comes with its words may stay silent. */
 export function SignalStrip({
-  signal: { on, savedAt, waiting, retry },
+  signal: { on, savedAt, waiting, quiet = false, retry },
   shown,
   where,
   raised,
@@ -48,21 +50,24 @@ export function SignalStrip({
     if (sent > 0) feel("light");
     let gone = false;
     let leaving: Motion | undefined;
-    const timer = setTimeout(() => {
-      const element = root.current;
-      if (!element) return;
-      const { offsetWidth } = element;
-      const tan =
-        Number.parseFloat(
-          getComputedStyle(element).getPropertyValue("--tan"),
-        ) || 0;
-      leaving = move(
-        element,
-        { translate: `104% ${-offsetWidth * 1.04 * tan}px` },
-        { ms: 240 },
-      );
-      void leaving.finished.then(() => !gone && left.current());
-    }, STAYS.back);
+    const timer = setTimeout(
+      () => {
+        const element = root.current;
+        if (!element) return;
+        const { offsetWidth } = element;
+        const tan =
+          Number.parseFloat(
+            getComputedStyle(element).getPropertyValue("--tan"),
+          ) || 0;
+        leaving = move(
+          element,
+          { translate: `104% ${-offsetWidth * 1.04 * tan}px` },
+          { ms: 240 },
+        );
+        void leaving.finished.then(() => !gone && left.current());
+      },
+      quiet ? 0 : STAYS.back,
+    );
     return () => {
       gone = true;
       clearTimeout(timer);
@@ -70,7 +75,7 @@ export function SignalStrip({
       if (leaving)
         for (const run of root.current?.getAnimations() ?? []) run.cancel();
     };
-  }, [on, shown, sent]);
+  }, [on, shown, sent, quiet]);
 
   useEffect(() => {
     if (!still) return;
@@ -78,7 +83,14 @@ export function SignalStrip({
     return () => clearTimeout(timer);
   }, [still]);
 
-  const [first, second] = signalWords({ on, savedAt, waiting, sent, still });
+  const back = on && !quiet;
+  const [first, second] = signalWords({
+    on: back,
+    savedAt,
+    waiting,
+    sent,
+    still,
+  });
   return (
     <div
       ref={root}
@@ -86,11 +98,11 @@ export function SignalStrip({
       data-where={shown ? where : undefined}
       data-night={where === "head" ? "" : undefined}
       data-raised={(shown && raised) || undefined}
-      data-back={(shown && on) || undefined}
+      data-back={(shown && back) || undefined}
       data-trying={(shown && trying) || undefined}
     >
       {shown &&
-        (on ? <Check aria-hidden="true" /> : <WifiOff aria-hidden="true" />)}
+        (back ? <Check aria-hidden="true" /> : <WifiOff aria-hidden="true" />)}
       <p role="status">
         {shown && (
           <>

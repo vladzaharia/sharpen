@@ -285,7 +285,11 @@ describe("carrying into a build directory", () => {
 });
 
 describe("asset guard", () => {
-  function run(stored?: string) {
+  function run(
+    stored?: string,
+    { app = "player", theme = "team", cloth = null as string | null } = {},
+  ) {
+    const kept: Record<string, string> = {};
     const listeners: Record<string, (event: unknown) => void> = {};
     const store: Record<string, string> = stored
       ? { "asset-reload": stored }
@@ -296,6 +300,8 @@ describe("asset guard", () => {
       "sessionStorage",
       "location",
       "Date",
+      "document",
+      "localStorage",
       guard,
     )(
       (type: string, listener: (event: unknown) => void) =>
@@ -310,8 +316,17 @@ describe("asset guard", () => {
         reload: () => reloads++,
       },
       { now: () => 1_000_000 },
+      {
+        documentElement: {
+          dataset: { app, theme },
+          style: {
+            setProperty: (name: string, value: string) => (kept[name] = value),
+          },
+        },
+      },
+      { getItem: (key: string) => (key === "sharpen-cloth" ? cloth : null) },
     );
-    return { listeners, reloads: () => reloads };
+    return { listeners, reloads: () => reloads, kept };
   }
   const failed = (tagName: string, src: string) => ({
     target: { tagName, src },
@@ -322,6 +337,39 @@ describe("asset guard", () => {
     page.listeners.error?.(failed("SCRIPT", "/assets/index-x.js"));
     page.listeners.error?.(failed("SCRIPT", "/assets/index-x.js"));
     expect(page.reloads()).toBe(1);
+  });
+
+  it("hangs up the kept sweater of My apps, and takes nothing but colors", () => {
+    const colors = {
+      cloth: "#07463a",
+      yoke: "#052a24",
+      pipe: "#ffd970",
+      "plate-ink": "#fff",
+    };
+    const cloth = JSON.stringify({ theme: "team", ...colors });
+    expect(run(undefined, { app: "launcher", cloth }).kept).toEqual({
+      "--kept-cloth": "#07463a",
+      "--kept-yoke": "#052a24",
+      "--kept-pipe": "#ffd970",
+      "--kept-plate-ink": "#fff",
+    });
+    // Another app, another theme, and a visit that kept nothing.
+    expect(run(undefined, { cloth }).kept).toEqual({});
+    expect(
+      run(undefined, { app: "launcher", theme: "lime", cloth }).kept,
+    ).toEqual({});
+    expect(run(undefined, { app: "launcher" }).kept).toEqual({});
+    expect(run(undefined, { app: "launcher", cloth: "{" }).kept).toEqual({});
+    const odd = JSON.stringify({
+      ...colors,
+      theme: "team",
+      cloth: "url(https://a.test)",
+      yoke: "#fff;}",
+    });
+    expect(run(undefined, { app: "launcher", cloth: odd }).kept).toEqual({
+      "--kept-pipe": "#ffd970",
+      "--kept-plate-ink": "#fff",
+    });
   });
 
   it("ignores images, other origins and other paths", () => {

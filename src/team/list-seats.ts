@@ -85,9 +85,14 @@ export function listSeats(
       teamIds,
     ).map((row) => row.team_id),
   );
-  const named = people(sql);
-  const name = (id: string) => {
-    const person = named.get(id);
+  const named = new Map(
+    [...new Set(games.map((g) => g.team_id))].map((id) => [
+      id,
+      people(sql, id),
+    ]),
+  );
+  const name = (teamId: string, id: string) => {
+    const person = named.get(teamId)?.get(id);
     return [person?.name ?? "Player", person?.number ?? ""]
       .filter(Boolean)
       .join(" ");
@@ -116,7 +121,7 @@ export function listSeats(
           skaters: asked
             ? playing.filter((seat) => !inGoal(seat)).length
             : null,
-          goalies: goalies.map(name),
+          goalies: goalies.map((id) => name(team_id, id)),
         },
       ];
     }),

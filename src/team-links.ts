@@ -3,6 +3,7 @@ import { clear, confirm, markConflict } from "./core/links";
 import type { Module } from "./core/module";
 import type { SlotId } from "./core/module-registry";
 import { InputError } from "./model";
+import { accountNames } from "./people/facts";
 import { isSnowflake } from "./protocol";
 import type { Settings } from "./settings";
 
@@ -186,9 +187,11 @@ function ids(value: unknown, limit: number): string[] {
 function actorName(sql: Sql, id: string) {
   if (id === "migration" || id === "system") return "Sharpen";
   return (
+    accountNames(sql, [id]).get(id) ??
     sql
       .exec<{ name: string }>("SELECT name FROM members WHERE id = ?", id)
-      .toArray()[0]?.name ?? "Someone"
+      .toArray()[0]?.name ??
+    "Someone"
   );
 }
 

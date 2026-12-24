@@ -10,6 +10,7 @@ function skater(number: string, color = "#E6D3C3"): Profile {
   return {
     discord_id: "100000000000000004",
     discord_name: "sam",
+    name: "Sam & Pat",
     person: {
       id: "p1",
       name: "Sam & Pat",

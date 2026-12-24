@@ -1,3 +1,4 @@
+import { spellingsOf } from "../people/facts";
 import { teamMembership } from "./league/matching";
 import { sheetRowOf } from "./league/sheet-key";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -253,6 +254,20 @@ type SheetRow = {
   shots_against: number | null;
 };
 
+/** A linked line says the person's name in place of the sheet's, in one read for all of them. */
+function personNamed<T extends { person_id: string | null; name: string }>(
+  sql: Sql,
+  rows: T[],
+) {
+  const known = spellingsOf(
+    sql,
+    rows.flatMap((row) => row.person_id ?? []),
+  );
+  for (const row of rows)
+    row.name = known.get(row.person_id ?? "")?.[0] ?? row.name;
+  return rows;
+}
+
 /** Our side of one game's sheet. Penalty minutes come back for everyone with `pim`, and for `ownPim` (a person) on their own line only. A name on the sheet with no linked person comes back with a null person. */
 export function gameStats(
   sql: Sql,
@@ -269,6 +284,7 @@ export function gameStats(
       gameId,
     )
     .toArray();
+  personNamed(sql, rows);
   const stats: GameStats = { goalies: [], skaters: [] };
   for (const row of rows) {
     if (row.in_goal)
@@ -354,6 +370,7 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
       ...seasonArgs,
     )
     .toArray();
+  personNamed(sql, rows);
   const skaters = new Map<string, Leaders["points"][number]>();
   const goalies = new Map<
     string,

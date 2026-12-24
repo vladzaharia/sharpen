@@ -18,6 +18,10 @@
   .home-apps:has(.shell-door[data-strip]) {
     --room: 54px;
   }
+  /* Until the sweater is known the name takes the ink that was kept with its yoke. */
+  .home-apps:not([data-look]) .shell-door__head {
+    --ink: var(--kept-plate-ink, var(--th-plate-ink, var(--snow)));
+  }
   .home-apps[data-look="light"] .shell-door__head {
     --ink: var(--plate-ink);
     --block: var(--yoke);
@@ -41,16 +45,14 @@
     min-inline-size: 0;
   }
   .home-apps__plane {
-    --yoke-h: 134px;
-
     position: relative;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
     display: grid;
     grid-template: minmax(230px, 1fr) auto auto / minmax(0, 1fr);
     min-inline-size: 0;
     min-block-size: 0;
     padding-block-start: calc(var(--safe-top) + max(62px, 3rem) + var(--room));
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
   }
 
   /* The number at the far end of the header switches the club and holds the account. */
@@ -65,6 +67,23 @@
   }
   .home-apps[data-look="light"] .home-apps__me {
     color: var(--plate-ink);
+  }
+  /* What the list brings to the header comes in with the words on the sweater. */
+  @media (prefers-reduced-motion: no-preference) {
+    .home-apps__fact,
+    .home-apps :is(.home-apps__me, .shell-door__server) > * {
+      animation: home-apps-in 320ms ease-out backwards;
+    }
+    @media (min-width: 768px) {
+      .home-apps .shell-door__actions > * {
+        animation: home-apps-in 320ms ease-out backwards;
+      }
+    }
+  }
+  @keyframes home-apps-in {
+    from {
+      opacity: 0;
+    }
   }
   .home-apps__me > button {
     display: grid;
@@ -97,62 +116,8 @@
     );
   }
 
-  /* ---------- Cloth ---------- */
-  .home-apps__cloth {
-    position: absolute;
-    z-index: 0;
-    inset: -170px 0 0 -70px;
-    pointer-events: none;
-  }
-  .home-apps__cut {
-    position: absolute;
-    inset: 0;
-    background: var(--cloth);
-    clip-path: polygon(70px 0, 100% 0, 100% 100%, 0 100%);
-    overflow: clip;
-    transition: background-color 220ms;
-  }
-  .home-apps__cut > * {
-    position: absolute;
-  }
-  .home-apps__mesh {
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    fill: var(--black);
-    opacity: 0.16;
-  }
-  .home-apps[data-look="light"] .home-apps__mesh {
+  .home-apps[data-look="light"] .home-cloth__mesh {
     opacity: 0.075;
-  }
-  .home-apps__folds {
-    inset: 170px 0 0 70px;
-    inline-size: calc(100% - 70px);
-    block-size: calc(100% - 170px);
-    fill: var(--black);
-    opacity: 0.08;
-  }
-  .home-apps__yoke {
-    top: 170px;
-    left: 70px;
-    inline-size: calc(100% - 70px);
-    block-size: calc(var(--yoke-h) + var(--room));
-    overflow: visible;
-  }
-  .home-apps__yoke--wide {
-    display: none;
-  }
-  .home-apps__shoulders {
-    color: var(--yoke);
-    fill: currentColor;
-    transition: color 220ms;
-  }
-  .home-apps__pipe {
-    fill: none;
-    color: var(--pipe);
-    stroke: currentColor;
-    stroke-width: 6;
-    transition: color 220ms;
   }
 
   /* ---------- Name and number ---------- */
@@ -197,13 +162,6 @@
     fill: none;
     stroke: var(--rim);
     stroke-width: 1.3;
-  }
-  .home-apps__holes {
-    fill: none;
-    stroke: var(--thread-ink);
-    stroke-width: 1.6;
-    stroke-dasharray: 5 4;
-    opacity: 0.62;
   }
   .home-apps__patch {
     color: var(--yoke);
@@ -277,6 +235,10 @@
   }
   .home-apps__hem:is([data-count="1"], [data-count="2"]) {
     --up: 1.3;
+  }
+  /* Nobody knows yet how many there are: only their room. */
+  .home-apps__hem[data-count="0"] {
+    visibility: hidden;
   }
   .home-apps__hem:not([data-bare])::before {
     content: "";
@@ -536,8 +498,6 @@
       --room: 88px;
     }
     .home-apps__plane {
-      --yoke-h: 170px;
-
       padding-block-start: calc(
         var(--safe-top) +
         max(74px, 3.4rem) +
@@ -641,15 +601,7 @@
       :is(.home-apps__big, .home-apps__foot) {
       translate: 0 30px;
     }
-    .home-apps__yoke {
-      display: none;
-    }
-    .home-apps__yoke--wide {
-      display: block;
-    }
     .home-apps__plane {
-      --yoke-h: clamp(190px, 14cqi, 250px);
-
       grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     }
     .home-apps__you,
@@ -835,42 +787,46 @@
   /* A phone on its side has no height to stack in: the sweater stands beside the apps. */
   @media (orientation: landscape) and (max-height: 480px) {
     .home-apps__plane {
-      --yoke-h: 134px;
-
       padding-block-start: calc(
         var(--safe-top) +
         max(62px, 3rem) +
         var(--room)
       );
     }
-    .home-apps[data-state="apps"] .home-apps__back {
+    .home-apps:is([data-state="apps"], [data-state="loading"])
+      .home-apps__back {
       padding: 4px 16px 20px;
     }
-    .home-apps[data-state="apps"] .home-apps__in {
+    .home-apps:is([data-state="apps"], [data-state="loading"]) .home-apps__in {
       gap: 0 12px;
       padding-inline: 16px;
     }
-    .home-apps[data-state="apps"] .home-apps__mark {
+    .home-apps:is([data-state="apps"], [data-state="loading"])
+      .home-apps__mark {
       inline-size: 32px;
       block-size: 32px;
     }
-    .home-apps[data-state="apps"] .home-apps__in > b {
+    .home-apps:is([data-state="apps"], [data-state="loading"])
+      .home-apps__in
+      > b {
       font-size: 2rem;
     }
-    .home-apps[data-state="apps"] .home-apps__fact {
+    .home-apps:is([data-state="apps"], [data-state="loading"])
+      .home-apps__fact {
       font-size: 0.95rem;
     }
-    .home-apps[data-state="apps"] .shell-door {
+    .home-apps:is([data-state="apps"], [data-state="loading"]) .shell-door {
       min-block-size: 100dvh;
     }
-    .home-apps[data-state="apps"] .home-apps__plane {
+    .home-apps:is([data-state="apps"], [data-state="loading"])
+      .home-apps__plane {
       grid-template: auto auto / minmax(0, 1fr) minmax(0, 1fr);
     }
-    .home-apps[data-state="apps"] .home-apps__you {
+    .home-apps:is([data-state="apps"], [data-state="loading"]) .home-apps__you {
       grid-area: 1 / 1 / -1 / 2;
     }
     /* The cut lifts the right half by the screen's whole fall: the apps start that much lower, clear of the header. */
-    .home-apps[data-state="apps"] .home-apps__hem {
+    .home-apps:is([data-state="apps"], [data-state="loading"]) .home-apps__hem {
       --h: 44px;
       grid-area: 1 / 2;
       margin-block-start: calc(100cqi * var(--tan));
@@ -879,10 +835,14 @@
     .home-apps:has(.shell-door[data-strip]) {
       --room: calc(100vw * var(--tan) + 48px);
     }
-    .home-apps[data-state="apps"]:has(.shell-door[data-strip]) .home-apps__hem {
+    .home-apps:is([data-state="apps"], [data-state="loading"]):has(
+        .shell-door[data-strip]
+      )
+      .home-apps__hem {
       margin-block-start: 0;
     }
-    .home-apps[data-state="apps"] .home-apps__join {
+    .home-apps:is([data-state="apps"], [data-state="loading"])
+      .home-apps__join {
       grid-area: 2 / 2;
     }
   }

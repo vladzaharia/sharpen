@@ -130,7 +130,7 @@ const profileFields = (data: ProfileContext) => {
         "preferred_hollow",
         "current_hollow",
       ]),
-      ...words(profile, ["discord_name", "team_name"]),
+      ...words(profile, ["discord_name", "name", "team_name"]),
       person: {
         ...pick(profile.person, ["id", "number", "team_id"]),
         ...words(profile.person, ["name", "team_override"]),
@@ -189,7 +189,8 @@ export const keepProfile = (
   // It names the server's teams, and none of their games or players.
   teams: () => [],
   names: false,
-  version: 1,
+  // 2: with the name to read.
+  version: 2,
   opens: {
     person: ({ profile }) => ({
       discordId: profile.discord_id,

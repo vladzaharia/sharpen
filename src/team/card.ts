@@ -165,7 +165,7 @@ export const rowName = (name: string) =>
 /** A person as the lineup and the answers name them: jersey number, name, and C or A beside a Captain or Alternate. */
 export function markPerson(core: Core, teamId: string) {
   const sql = core.storage.sql;
-  const named = people(sql);
+  const named = people(sql, teamId);
   const roles = rankRoles(core);
   return (personId: string) => {
     const person = named.get(personId);

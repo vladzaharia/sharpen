@@ -63,6 +63,11 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     null,
   );
   const painted = paintFirst(new HTMLRewriter(), look)
+    .on("html", {
+      element(root) {
+        root.setAttribute("data-rinks", "");
+      },
+    })
     .on('meta[name="theme-color"]', {
       element(meta) {
         meta.setAttribute("content", look.ground);

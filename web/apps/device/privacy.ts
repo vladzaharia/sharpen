@@ -35,3 +35,6 @@ export function forgetStrideTeams(
     if (key?.startsWith(STRIDE_TEAM)) storage.removeItem(key);
   }
 }
+
+/** Where My apps keeps the colors of its reader's sweater. `public/asset-guard.js` reads it too. */
+export const HOME_CLOTH = "sharpen-cloth";

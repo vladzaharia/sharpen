@@ -4,6 +4,7 @@ import { contrastingInk, mix } from "../../../packages/ui/src/palette";
 import { EDITIONS } from "../../../src/core/editions";
 import { teamSweater } from "../../shell/account/words";
 import type { ProductTheme } from "../../theme";
+import { HOME_CLOTH } from "../device/privacy";
 
 type Jersey = Parameters<typeof teamSweater>[0];
 type Choice = ProductTheme["choice"];
@@ -100,4 +101,26 @@ function dressed(choice: Choice, jersey: Jersey, home?: SweaterKit) {
   const look =
     choice === "team" ? "team" : choice === "team-dark" ? "dark" : "app";
   return { look, style: { ...sewn(home), ...stripes(home) } };
+}
+
+/** The colors of the cloth for the first picture of the next visit (`public/asset-guard.js`). A
+ * special theme says its own in the style sheet. */
+export function keepCloth(theme: Choice, look: string, style: CSSProperties) {
+  const colors = style as Record<string, string>;
+  try {
+    if (look === "edition") localStorage.removeItem(HOME_CLOTH);
+    else
+      localStorage.setItem(
+        HOME_CLOTH,
+        JSON.stringify({
+          theme,
+          cloth: colors["--cloth"],
+          yoke: colors["--yoke"],
+          pipe: colors["--pipe"],
+          "plate-ink": colors["--plate-ink"],
+        }),
+      );
+  } catch {
+    // Nothing can be kept here: the first picture is nobody's sweater.
+  }
 }
