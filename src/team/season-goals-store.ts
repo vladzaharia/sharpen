@@ -150,6 +150,33 @@ export const liveGoals = (sql: Sql, teamId: string, season: string) =>
     )
     .toArray();
 
+/** A season's goals with where each stands. A season left behind is over. */
+export function goalsView(sql: Sql, teamId: string, season: string) {
+  const current = goalSeason(sql, teamId);
+  const held = goalSeasonGames(sql, teamId, season);
+  const over = held.season.over || season !== current;
+  const rows = liveGoals(sql, teamId, season);
+  const names = namesOf(
+    sql,
+    rows.map((row) => row.set_by),
+  );
+  return {
+    teamId,
+    season,
+    over,
+    most: MOST_GOALS,
+    offered: over ? [] : held.offered,
+    goals: rows.map((row) => ({
+      kind: row.kind,
+      number: row.number,
+      version: row.version,
+      setBy: names.get(row.set_by) ?? "Player",
+      setAt: row.set_at,
+      ...countGoal(row, held.games, { ...held.season, over }),
+    })),
+  };
+}
+
 /** Keeps the game that reached each goal, and drops it when a result is taken back. */
 export function keepReachedGames(sql: Sql) {
   const teams = sql

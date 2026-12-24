@@ -184,3 +184,200 @@ describe("the count the evening before", () => {
     expect(await counts()).toEqual([]);
   });
 });
+
+type Outcome =
+  { error: string; code: string } | { result: Record<string, unknown> };
+const press = async (who: Actor, input: Record<string, unknown>) =>
+  (await workshop().gamedayGoalAction(who, {
+    team: "t1",
+    season: "",
+    requestId: crypto.randomUUID(),
+    ...input,
+  })) as Outcome;
+const set = (who: Actor, kind: string, number: number) =>
+  press(who, { action: "goal-set", kind, number });
+const goals = () =>
+  inServer((sql) =>
+    sql
+      .exec(
+        "SELECT team_id, kind, number, set_by, version, removed_at IS NOT NULL AS removed FROM season_goals ORDER BY team_id, kind",
+      )
+      .toArray(),
+  );
+const final = (sql: SqlStorage, id: string, result: string) =>
+  sql.exec(
+    "UPDATE games SET status = 'final', result = ?, goals_for = 3, goals_against = 1 WHERE id = ?",
+    result,
+    id,
+  );
+
+describe("setting season goals", () => {
+  it("is for the team's Captain, Alternate or a manager, and tells nobody else anything", async () => {
+    await seed();
+    let n = 6;
+    for (const [who, kind] of [
+      [captain, "wins"],
+      [alternate, "points"],
+      [manager, "gf"],
+    ] as const)
+      expect(await set(who, kind, n++)).toHaveProperty("result.changed", true);
+    const refused = await set(rival, "ga", 3);
+    expect(refused).toMatchObject({ code: "not-captain" });
+    expect(await press(rival, { team: "nope", action: "goal-set" })).toEqual(
+      refused,
+    );
+    expect(await set(player, "ga", 3)).toEqual(refused);
+    // The letter went between reading the page and pressing.
+    expect(await set({ ...captain, roles: [blueRole] }, "ga", 3)).toEqual(
+      refused,
+    );
+    expect(await goals()).toHaveLength(3);
+  });
+
+  it("answers the same twice, survives a restart and refuses a stale version", async () => {
+    await seed();
+    const once = {
+      action: "goal-set",
+      kind: "wins",
+      number: 8,
+      requestId: crypto.randomUUID(),
+    };
+    const first = await press(captain, once);
+    expect(first).toHaveProperty("result.changed", true);
+    await evictDurableObject(workshop());
+    expect(await press(captain, once)).toEqual(first);
+    expect(await set(captain, "wins", 8)).toMatchObject({
+      result: { changed: false },
+    });
+    const change = (number: number, version: number) =>
+      press(captain, { action: "goal-change", kind: "wins", number, version });
+    expect(await change(9, 1)).toMatchObject({
+      result: { changed: true, current: { number: 9, version: 2 } },
+    });
+    expect(await change(10, 1)).toMatchObject({
+      result: { conflict: { by: "Cap", current: { number: 9, version: 2 } } },
+    });
+    const remove = (version: number) =>
+      press(captain, { action: "goal-remove", kind: "wins", version });
+    expect(await remove(1)).toHaveProperty("result.conflict");
+    expect(await remove(2)).toMatchObject({ result: { changed: true } });
+    expect(await remove(2)).toMatchObject({ result: { changed: false } });
+    expect(await set(captain, "wins", 6)).toMatchObject({
+      result: { current: { version: 4 } },
+    });
+  });
+
+  it("keeps one of two captains saving at once", async () => {
+    await seed();
+    const both = await Promise.all([
+      set(captain, "wins", 8),
+      set(alternate, "wins", 9),
+    ]);
+    expect(both.filter((o) => "result" in o && o.result.conflict)).toHaveLength(
+      1,
+    );
+    expect(await goals()).toHaveLength(1);
+  });
+
+  it("holds three, each kind once, and only numbers still to be reached", async () => {
+    await seed();
+    await inServer((sql) => {
+      final(sql, "g1", "W");
+      addGame(sql, "g2", "t1", "2030-01-11");
+    });
+    expect(await set(captain, "wins", 1)).toMatchObject({
+      error: "Already at 1",
+    });
+    expect(await set(captain, "pp", 5)).toHaveProperty("error");
+    expect(await set(captain, "in", 12)).toMatchObject({
+      error: "Not counted yet",
+    });
+    expect(await set(captain, "nonsense", 5)).toHaveProperty("error");
+    expect(await set(captain, "gf", 4.25)).toHaveProperty("error");
+    for (const [kind, number] of [
+      ["wins", 5],
+      ["gf", 4.5],
+      ["ga", 2],
+    ] as const)
+      expect(await set(captain, kind, number)).toHaveProperty("result");
+    expect(await set(captain, "points", 9)).toHaveProperty("error");
+    expect(await goals()).toHaveLength(3);
+    // Each team has its own.
+    expect(await set(rival, "wins", 1)).toMatchObject({ code: "not-captain" });
+    expect(
+      await press(rival, {
+        team: "t2",
+        action: "goal-set",
+        kind: "wins",
+        number: 1,
+      }),
+    ).toHaveProperty("result.changed", true);
+  });
+
+  it("changes nothing after the last game", async () => {
+    await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET provider = 'p', league_ref = 'l', season_ref = 's', game_ref = 'x', status = 'final', result = 'W' WHERE id = 'g1'",
+      ),
+    );
+    expect(
+      await press(captain, {
+        season: "p:l:s",
+        action: "goal-set",
+        kind: "wins",
+        number: 5,
+      }),
+    ).toMatchObject({ error: "The season is over" });
+    expect(await set(captain, "wins", 5)).toMatchObject({
+      code: "stale-page",
+    });
+  });
+});
+
+describe("reading season goals", () => {
+  const read = (who: Actor, team = "t1") =>
+    workshop().player(who, "games", { team, segment: "leaders" });
+
+  it("is for the team, names who set each and follows a corrected result", async () => {
+    await seed();
+    await inServer((sql) => addGame(sql, "g2", "t1", "2030-01-11"));
+    await set(alternate, "wins", 1);
+    await inServer((sql) => final(sql, "g1", "W"));
+    expect(await read(player)).toMatchObject({
+      goals: {
+        teamId: "t1",
+        season: "",
+        over: false,
+        canEdit: false,
+        goals: [
+          {
+            kind: "wins",
+            number: 1,
+            version: 1,
+            setBy: "Alt",
+            now: 1,
+            played: 1,
+            left: null,
+            rate: null,
+            state: "reached",
+            reachedGame: "g1",
+          },
+        ],
+      },
+    });
+    expect(await read(captain)).toMatchObject({ goals: { canEdit: true } });
+    await inServer((sql) => final(sql, "g1", "L"));
+    expect(await read(player)).toMatchObject({
+      goals: { goals: [{ now: 0, state: "going", reachedGame: null }] },
+    });
+    await runInDurableObject(workshop(), async (instance) => {
+      await expect(
+        instance.player(rival, "games", { team: "t1", segment: "leaders" }),
+      ).rejects.toThrow("Team not found.");
+    });
+    expect(await read(rival, "t2")).toMatchObject({
+      goals: { teamId: "t2", goals: [] },
+    });
+  });
+});

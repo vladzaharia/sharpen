@@ -53,6 +53,7 @@ import {
   slotOrder,
   slotPosition,
 } from "../team/roster";
+import { goalSeason, goalsView } from "../team/season-goals-store";
 import { seasonName } from "../team/season-label";
 import { usesPositions } from "../team/smartmatch/method";
 import { standing } from "../team/standing";
@@ -990,6 +991,21 @@ export function gamesView(
     seasons: [] as { id: string; name: string }[],
     season: null as string | null,
   };
+  const goalsFor = (seasons: { id: string }[]): PlayerGames["goals"] => {
+    const teamId = team?.id ?? teams[0]?.id;
+    if (!teamId) return;
+    const current = goalSeason(ctx.sql, teamId);
+    const view = goalsView(
+      ctx.sql,
+      teamId,
+      seasons.find((s) => s.id === params.season)?.id ?? current,
+    );
+    const rank = ctx.rank(teamId);
+    return {
+      ...view,
+      canEdit: !view.over && (rank === "captain" || rank === "alternate"),
+    };
+  };
   const only = team ? " AND games.team_id = ?" : "";
   const args = team ? [team.id] : [];
   if (segment === "leaders") {
@@ -1004,6 +1020,7 @@ export function gamesView(
       ...base,
       seasons,
       season,
+      goals: goalsFor(seasons),
       leaders: { teamId, ...leadersWithPeople(ctx, teamId, found) },
     };
   }
@@ -1049,6 +1066,7 @@ export function gamesView(
     ...base,
     seasons,
     season,
+    goals: goalsFor(seasons),
     games: gameRows(ctx, rows),
   };
 }

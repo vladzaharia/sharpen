@@ -8,6 +8,7 @@ import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleFacts } from "../team/rules/facts";
 import type { RuleTopic } from "../team/rules/seed/types";
 import type { GoalAgainst, GoalRow } from "../team/scoring";
+import type { goalsView } from "../team/season-goals-store";
 import type { WhosIn } from "../team/whos-in";
 import type { Membership } from "./registration";
 
@@ -329,6 +330,8 @@ export type PlayerGames = GameDayFlag & {
   /** Player app fields: the seasons stats are kept for, newest first (Results and Leaders); `season` is the one read. */
   seasons?: { id: string; name: string }[];
   season?: string | null;
+  /** Results and Leaders: the named or first team's goals, in the season read or else the one it is in. */
+  goals?: ReturnType<typeof goalsView> & { canEdit: boolean };
   /** Upcoming: rows from this instant on are one line. */
   divider: number | null;
   leaders: {
