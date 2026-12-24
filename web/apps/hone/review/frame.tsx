@@ -449,7 +449,7 @@ export function ReviewFrame({
         {focus ? (
           <Fragment>
             <div className="hrf-rate" aria-live="polite">
-              <Poster lines={[count(focus)]} cap={0.3} />
+              <Poster lines={[count(focus)]} cap={0.4} />
             </div>
             <Skill
               findings={findings}
