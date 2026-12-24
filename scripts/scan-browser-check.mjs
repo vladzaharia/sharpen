@@ -298,7 +298,7 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   await page.getByText("Nothing tonight", { exact: true }).waitFor();
-  await page.getByText("Feb 4", { exact: true }).first().waitFor();
+  await page.getByText("Mon Feb 4", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: /Saturday skate/ }).click();
   await by("button", "Open session").waitFor();
   // The session's action comes clear of the pinned navigation on a short phone.
