@@ -260,8 +260,6 @@ export const WAITING = {
     "web/apps/player/game/who.tsx": 1,
     "web/apps/player/next/night.tsx": 1,
     "web/apps/player/shared.tsx": 2,
-    "web/apps/sharpening/schedule.tsx": 1,
-    "web/apps/sharpening/session-editor.tsx": 1,
     "web/apps/shell.tsx": 1,
     "web/operations.tsx": 1,
     "web/profile-form.tsx": 2,

@@ -22,8 +22,9 @@ import type { Dashboard } from "../../client";
 import { RepeatFields } from "../../repeat";
 import { serverNowMs } from "../../server-clock";
 import { sessionStamp, useSessionClock } from "../../session-clock";
+import { Task } from "../../shell/side";
 import { zoneLabel } from "../../team/format";
-import { Button, Field, Form, Modal, Notice, Options, Panel } from "../../ui";
+import { Button, Field, Form, Notice, Options, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { dayButtonLabel, weekday } from "../calendar/dates";
 import {
@@ -477,19 +478,11 @@ export function Schedule({
     );
   }
   return (
-    <Modal
+    <Task
       title={importing ? "Import schedule" : "Schedule session"}
       onClose={onClose}
       busy={busy}
-      wide
-      footer={
-        <>
-          <Button variant="quiet" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          {submitButton}
-        </>
-      }
+      footer={submitButton}
     >
       <Form id={formId} className="sched-grid" onSubmit={submit}>
         {importing ? paste : sessionFields}
@@ -500,6 +493,6 @@ export function Schedule({
         {preview}
         {failure}
       </Form>
-    </Modal>
+    </Task>
   );
 }
