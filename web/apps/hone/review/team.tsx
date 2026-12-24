@@ -41,8 +41,8 @@ import { gameFocus, learningVisit, opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import {
   CompareObservations,
-  teamMoments,
   TeamObservations,
+  teamMoments,
 } from "../observations";
 import { Ticks } from "../prep-ticks";
 import { result } from "../prep-words";

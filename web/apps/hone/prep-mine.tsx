@@ -11,8 +11,8 @@ import {
   SegmentTime,
   Strip,
 } from "../../../packages/ui/src";
-import { REVIEWS } from "../../../src/copy";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { REVIEWS } from "../../../src/copy";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../src/team/coaching/view";
 import { previewDrill } from "../../../src/training/practice";

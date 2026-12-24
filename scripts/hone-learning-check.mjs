@@ -4,10 +4,10 @@ import { url } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
 import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
-import { unfold } from "./hone-training-check.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 import { dayName, scrimmagePage } from "./hone-scrimmage-page.mjs";
+import { unfold } from "./hone-training-check.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */

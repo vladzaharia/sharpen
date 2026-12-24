@@ -6,8 +6,8 @@ import type { ScrimmageResource } from "../../../../src/team/coaching/scrimmage-
 import { teamExamples } from "../../../../src/team/coaching/scrimmage-review";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import { useRemembered } from "../../../shell/memory";
-import { replayClock } from "../replay/clock";
 import { Still } from "../replay/clips-list";
+import { replayClock } from "../replay/clock";
 import { Picture, SHOWN } from "../team-lesson";
 
 /** The plays of one scrimmage, and which of them is shown. It is held for the way back

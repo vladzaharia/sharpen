@@ -1,6 +1,7 @@
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useContext, useState } from "react";
 import { Button, IconButton, Poster } from "../../../../packages/ui/src";
+import { clock } from "../../../../src/core/game-clock";
 import { ApiError } from "../../../client";
 import { PageBack } from "../../../shell/back";
 import { PaneContext } from "../../../shell/frame";
@@ -86,10 +87,7 @@ export function FindingsUnread({
   onBack: () => void;
 }) {
   const [at] = useState(() =>
-    new Date().toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    }),
+    clock(Date.now() / 1000, Intl.DateTimeFormat().resolvedOptions().timeZone),
   );
   const off = !navigator.onLine;
   const refused =

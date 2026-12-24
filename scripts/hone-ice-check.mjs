@@ -1,5 +1,5 @@
 // @ts-check
-import { unfold } from "./hone-training-check.mjs";
+
 import assert from "node:assert/strict";
 import { closeAccount } from "./account-controls.mjs";
 import { output } from "./gameday-harness.mjs";
@@ -8,6 +8,7 @@ import { iceCatalog, sessionId } from "./hone-ice-fixture.mjs";
 import { hubHeading, openDoor, openGoalie, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
+import { unfold } from "./hone-training-check.mjs";
 import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */

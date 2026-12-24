@@ -103,13 +103,12 @@ export function Rink({ waiting = false }: { waiting?: boolean }) {
         <Marks />
         {waiting && (
           <rect
-            className="hone-frame__ice-lap"
+            className="hone-frame__ice-pulse"
             x="0.5"
             y="0.5"
             width="199"
             height="84"
             rx="28"
-            pathLength={100}
           />
         )}
       </svg>
