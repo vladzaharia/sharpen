@@ -1,0 +1,65 @@
+@layer screens {
+  .stride-season-switch {
+    min-inline-size: 0;
+    --off: var(--black);
+    --off-ink: var(--white);
+    --on: var(--accent);
+    --block: var(--on-accent);
+  }
+  /* While the page waits, the chosen view already has the colours it keeps. */
+  .stride-season-switch:where([data-quiet] > *) {
+    --on: var(--white);
+    --block: var(--black);
+  }
+  .stride-season-switch__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+    min-block-size: 44px;
+    margin-block-start: 4px;
+    margin-inline: -8px;
+  }
+  .stride-season-switch__action {
+    margin-inline-start: auto;
+  }
+  .stride-season-switch__row :is(button, a, p) {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-block-size: 44px;
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 80%;
+    text-decoration: none;
+  }
+  .stride-season-switch__row :is(button, a) {
+    cursor: pointer;
+  }
+  .stride-season-switch__row svg {
+    inline-size: 18px;
+    block-size: 18px;
+    stroke-width: 2.6;
+  }
+  .stride-season-switch__row [data-chevron] {
+    inline-size: 16px;
+    block-size: 16px;
+  }
+  @media (hover: hover) {
+    .stride-season-switch__row :is(button, a):hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+  /* Beside a task the column is half the room: one width for every view, with or without one. */
+  @media (min-width: 68.75em) {
+    .stride-season-switch {
+      inline-size: min(35rem, 50vw - 190px);
+    }
+  }
+}

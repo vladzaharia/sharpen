@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarX2, ChevronDown } from "lucide-react";
+import { CalendarOff, CalendarX2, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -33,7 +33,8 @@ import { firstRead } from "./next/opening";
 import { teamPaint } from "./next/words";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./preferred-team";
-import { useOpenView, VIEWS } from "./season-frame";
+import { useOpenView } from "./season-frame";
+import { SeasonSwitch, VIEWS } from "./season-switch";
 import { clubSearch, GameClock, PlayerLoading, plural } from "./shared";
 import { SkipGames } from "./skip-games";
 
@@ -198,64 +199,71 @@ export function GamesPage() {
             results && shown && !recordOf(shown.games) ? "" : undefined
           }
         >
-          <div className="calendar-results__hero-slab">
-            <Slab
-              views
-              label="Games"
-              options={VIEWS}
-              value={segment}
-              onChange={(next) =>
-                next === "me" || next === "team"
-                  ? open(next)
-                  : select({ ...params, segment: next })
-              }
-            />
-          </div>
-          {(seasons.length > 0 || segment === "upcoming") && (
-            <div className="calendar-results__hero-line">
-              {leaders && seasons.length === 1 && (
-                <p className="calendar-results__season">
-                  <span className="sr-only">Season, </span>
-                  {seasons[0]?.name}
-                </p>
-              )}
-              {seasons.length > (leaders ? 1 : 0) && (
-                <Menu
-                  label="Season"
-                  align="start"
-                  trigger={
-                    <button type="button" className="calendar-results__season">
-                      <span className="sr-only">Season, </span>
-                      {seasonNames.find(({ id }) => id === pickedSeason)?.name}
-                      <ChevronDown aria-hidden />
-                    </button>
-                  }
-                >
-                  {seasonNames.map(({ id, name }) => (
-                    <MenuItem
-                      key={id}
-                      onClick={() =>
-                        select({
-                          ...params,
-                          season: id === ALL ? undefined : id,
-                        })
-                      }
-                    >
-                      {name}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              )}
-              {segment === "upcoming" && !!data?.games.length && (
-                <p className="calendar-results__season">
-                  {plural(data.games.length, "game")}
-                </p>
-              )}
-              {segment === "upcoming" && skip.length > 0 && (
-                <Button onClick={() => setSkipping(true)}>Skip games</Button>
-              )}
-            </div>
-          )}
+          <SeasonSwitch
+            label="Games"
+            view={segment}
+            onChange={(next) =>
+              next === "me" || next === "team"
+                ? open(next)
+                : select({ ...params, segment: next })
+            }
+            line={
+              <>
+                {leaders && seasons.length === 1 && (
+                  <p className="calendar-results__season">
+                    <span className="sr-only">Season, </span>
+                    {seasons[0]?.name}
+                  </p>
+                )}
+                {seasons.length > (leaders ? 1 : 0) && (
+                  <Menu
+                    label="Season"
+                    align="start"
+                    trigger={
+                      <button
+                        type="button"
+                        className="calendar-results__season"
+                      >
+                        <span className="sr-only">Season, </span>
+                        {
+                          seasonNames.find(({ id }) => id === pickedSeason)
+                            ?.name
+                        }
+                        <ChevronDown aria-hidden />
+                      </button>
+                    }
+                  >
+                    {seasonNames.map(({ id, name }) => (
+                      <MenuItem
+                        key={id}
+                        onClick={() =>
+                          select({
+                            ...params,
+                            season: id === ALL ? undefined : id,
+                          })
+                        }
+                      >
+                        {name}
+                      </MenuItem>
+                    ))}
+                  </Menu>
+                )}
+                {segment === "upcoming" && !!data?.games.length && (
+                  <p className="calendar-results__season">
+                    {plural(data.games.length, "game")}
+                  </p>
+                )}
+              </>
+            }
+            action={
+              segment === "upcoming" &&
+              skip.length > 0 && (
+                <button type="button" onClick={() => setSkipping(true)}>
+                  <CalendarOff aria-hidden /> Skip games
+                </button>
+              )
+            }
+          />
           {results && games.isError && (
             <div className="calendar-results__failed">
               <Failure error={games.error} retry={() => void games.refetch()} />

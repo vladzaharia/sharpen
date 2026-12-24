@@ -204,13 +204,17 @@ function Ready({
               ) : (
                 <p>{season.name}</p>
               )}
-              {!season.season && (
-                <SideLink side="profile">
-                  <SquarePen aria-hidden />{" "}
-                  {person.registered ? "Edit" : "Register"}
-                </SideLink>
-              )}
             </>
+          )
+        }
+        action={
+          !inTeam &&
+          !season.season &&
+          !((fresh && (!person.personId || !line)) || lone) && (
+            <SideLink side="profile">
+              <SquarePen aria-hidden />{" "}
+              {person.registered ? "Edit" : "Register"}
+            </SideLink>
           )
         }
       >
