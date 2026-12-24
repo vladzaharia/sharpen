@@ -64,11 +64,7 @@ export function BookFrame({
       <Styles href={styles} />
       <Styles href={front} />
       <Styles href={play} />
-      <div
-        className="stride-season parts-rulebook"
-        data-view={view}
-        data-full={!beside || (pane && !side) || undefined}
-      >
+      <div className="stride-season parts-rulebook" data-view={view}>
         <div
           className="stride-season__over parts-rulebook__over"
           {...paintProps(paint)}
