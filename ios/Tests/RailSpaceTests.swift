@@ -84,11 +84,10 @@ final class RailSpaceTests: XCTestCase {
         withExtendedLifetime(AdaptiveEdges(view: view, web: web)) {
             window.layoutIfNeeded()
             XCTAssertFalse(view.keyboardLayoutGuide.followsUndockedKeyboard)
-            let safe = view.safeAreaLayoutGuide.layoutFrame
             XCTAssertEqual(web.frame.minY, view.bounds.minY)
             XCTAssertEqual(web.frame.maxY, view.bounds.maxY)
-            XCTAssertEqual(web.frame.minX, safe.minX)
-            XCTAssertEqual(web.frame.width, safe.width)
+            XCTAssertEqual(web.frame.minX, view.bounds.minX)
+            XCTAssertEqual(web.frame.width, view.bounds.width)
         }
     }
 

@@ -29,8 +29,10 @@ final class SafeFrame extends FrameLayout {
     boolean reachesTop;
     private int underClock;
     private int underBar;
+    private int underLeft;
+    private int underRight;
     private boolean typing;
-    private boolean buttons;
+    private Insets buttons = Insets.NONE;
 
     public SafeFrame(Context context) {
         super(context);
@@ -44,13 +46,16 @@ final class SafeFrame extends FrameLayout {
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             bars = new WindowSpace(area.left, area.top, area.right, area.bottom);
             typing = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0;
-            // Only navigation by buttons has something to tap at the bottom; gestures have none.
-            buttons = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom > 0;
+            // Only navigation by buttons has something to tap at an edge; gestures have none.
+            buttons = insets.getInsets(WindowInsetsCompat.Type.tappableElement());
             requestLayout();
-            // The page is told of the strips it covers above and below this rectangle and of
+            // The page is told of the strips it covers around this rectangle and of
             // nothing else, so no other inset is applied a second time.
-            return underClock == 0 && underBar == 0 ? WindowInsetsCompat.CONSUMED
+            return underClock == 0 && underBar == 0 && underLeft == 0 && underRight == 0
+                    ? WindowInsetsCompat.CONSUMED
                     : new WindowInsetsCompat.Builder()
+                            .setInsets(WindowInsetsCompat.Type.displayCutout(),
+                                    Insets.of(underLeft, 0, underRight, 0))
                             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, underClock, 0, 0))
                             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, underBar))
                             .build();
@@ -101,24 +106,32 @@ final class SafeFrame extends FrameLayout {
                 hinge, getLayoutDirection() == View.LAYOUT_DIRECTION_RTL,
                 getResources().getDisplayMetrics().density);
         setPadding(space.left(), space.top(), space.right(), space.bottom());
-        // The page alone reaches under the clock and the gesture bar. It stays above
+        // The page alone reaches under the clock, the gesture bar and the camera at a side.
+        // It stays clear of
         // navigation buttons, which nothing keeps readable over a page. A pane that ends
         // short of an edge, as at a fold, has neither over it, and native views stay clear
         // of both. A keyboard shortens the page.
         View web = findViewById(R.id.web);
         boolean reaches = reachesTop && web != null;
         int under = reaches && space.top() == bars.top() ? space.top() : 0;
-        int below = reaches && !typing && !buttons && space.bottom() == bars.bottom() ? space.bottom() : 0;
+        int below = reaches && !typing && buttons.bottom == 0 && space.bottom() == bars.bottom()
+                ? space.bottom() : 0;
+        int left = reaches && buttons.left == 0 && space.left() == bars.left() ? space.left() : 0;
+        int right = reaches && buttons.right == 0 && space.right() == bars.right() ? space.right() : 0;
         if (web != null) {
             ((LayoutParams) web.getLayoutParams()).topMargin = -under;
             ((LayoutParams) web.getLayoutParams()).bottomMargin = -below;
+            ((LayoutParams) web.getLayoutParams()).leftMargin = -left;
+            ((LayoutParams) web.getLayoutParams()).rightMargin = -right;
         }
         // With no page under the clock its signs stand on the dark ground.
         if (under == 0 && underClock > 0)
             WindowCompat.getInsetsController(activity.getWindow(), this).setAppearanceLightStatusBars(false);
-        if (under != underClock || below != underBar) {
+        if (under != underClock || below != underBar || left != underLeft || right != underRight) {
             underClock = under;
             underBar = below;
+            underLeft = left;
+            underRight = right;
             post(this::requestApplyInsets);
         }
         super.onMeasure(width, height);

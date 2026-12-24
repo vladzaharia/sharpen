@@ -169,6 +169,22 @@ public class ShellTest {
             frame.layout(0, 0, 1080, 2400);
             assertEquals(0, page.getTop());
             assertEquals(2256, page.getBottom());
+            // On its side: under the camera, clear of buttons at the other end.
+            ViewCompat.dispatchApplyWindowInsets(frame, new WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(100, 0, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 60, 144, 0))
+                    .setInsets(WindowInsetsCompat.Type.tappableElement(), Insets.of(0, 60, 144, 0))
+                    .build());
+            frame.measure(View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+            frame.layout(0, 0, 2400, 1080);
+            assertEquals(0, page.getLeft());
+            assertEquals(2256, page.getRight());
+            assertEquals(100, cover.getLeft());
+            ViewCompat.dispatchApplyWindowInsets(frame, new WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 120, 0, 144))
+                    .setInsets(WindowInsetsCompat.Type.tappableElement(), Insets.of(0, 120, 0, 144))
+                    .build());
             frame.reachesTop = false;
             frame.requestLayout();
             frame.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),

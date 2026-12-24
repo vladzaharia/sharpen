@@ -56,33 +56,22 @@ struct RailSpace: Equatable {
     }
 }
 
-/// Every product and every OS starts with safe-area constraints at its sides. Expand only
-/// when both UIKit and the current document have room for the app navigation.
+/// The page reaches every edge of the window and keeps its own room from the camera, the round
+/// corners and the home indicator. Where both UIKit and the current document have room for the
+/// app navigation in a column beside them, the page is told where.
 @MainActor
 final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
     private let view: UIView
     private let web: WKWebView
-    private let safe: [NSLayoutConstraint]
-    private let full: [NSLayoutConstraint]
     private let bottom: NSLayoutConstraint
     private var keyboardEnd = CGRect.zero
     private var eligible = false
     private var pending: RailSpace?
     private var keyboardScale: CGFloat?
-    private var expanded = false
-    private var revision = 0
 
     init(view: UIView, web: WKWebView) {
         self.view = view
         self.web = web
-        safe = [
-            web.leftAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leftAnchor),
-            web.rightAnchor.constraint(equalTo: view.safeAreaLayoutGuide.rightAnchor),
-        ]
-        full = [
-            web.leftAnchor.constraint(equalTo: view.leftAnchor),
-            web.rightAnchor.constraint(equalTo: view.rightAnchor),
-        ]
         let keyboard = view.keyboardLayoutGuide
         bottom = web.bottomAnchor.constraint(equalTo: keyboard.topAnchor)
         super.init()
@@ -93,7 +82,13 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
         // indicator. A docked keyboard still ends the web view.
         keyboard.usesBottomSafeArea = false
         bottom.isActive = true
-        NSLayoutConstraint.activate(safe)
+        NSLayoutConstraint.activate([
+            web.leftAnchor.constraint(equalTo: view.leftAnchor),
+            web.rightAnchor.constraint(equalTo: view.rightAnchor),
+        ])
+        // UIKit lays the safe area's guide out only once it has been asked for, and
+        // `update` reads its frame.
+        _ = view.safeAreaLayoutGuide
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -115,17 +110,8 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
 
     func document(eligible: Bool) {
         self.eligible = eligible
-        revision += 1
         pending = nil
         keyboardScale = nil
-        extend(false)
-    }
-
-    private func extend(_ requested: Bool) {
-        guard expanded != requested else { return }
-        expanded = requested
-        NSLayoutConstraint.deactivate(requested ? safe : full)
-        NSLayoutConstraint.activate(requested ? full : safe)
     }
 
     func keyboardChanged(to frame: CGRect) {
@@ -172,9 +158,6 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
         guard force || pending != space || keyboardScale != scale else { return }
         pending = space
         keyboardScale = scale
-        revision += 1
-        let version = revision
-        if space == nil { extend(false) }
         // The isolated client world receives fixed layout values only. No
         // message handler, URL, account data, or page script is exposed.
         web.callAsyncJavaScript(
@@ -187,11 +170,8 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
                 "bottom": space?.bottom ?? 0,
                 "keyboardScale": scale ?? 0,
             ],
-            in: nil, in: .defaultClient
-        ) { [weak self] result in
-            guard let self, revision == version else { return }
-            extend(space != nil && (try? result.get() as? Bool) == true)
-        }
+            in: nil, in: .defaultClient, completionHandler: nil
+        )
     }
 
     private static let layout = """
