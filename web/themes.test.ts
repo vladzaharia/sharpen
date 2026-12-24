@@ -60,8 +60,8 @@ describe("a name somebody typed", () => {
     for (const [file, { moves }] of Object.entries(themes)) {
       const markup: string[] = [];
       const made: { textContent: string }[] = [];
-      const element = (): any => {
-        const node: any = {
+      const element = (): never => {
+        const node = {
           textContent: "",
           offsetLeft: 0,
           get firstElementChild() {
@@ -98,7 +98,7 @@ describe("a name somebody typed", () => {
           },
         };
         made.push(node);
-        return node;
+        return node as never;
       };
       vi.stubGlobal("document", {
         documentElement: element(),
