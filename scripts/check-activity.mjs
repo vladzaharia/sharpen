@@ -437,48 +437,15 @@ window.addEventListener('message', (event) => {
       .getByRole("link", { name: game.description, exact: true })
       .click();
     await frame
-      .getByRole("button", { name: "Complete", exact: true })
-      .first()
+      .getByRole("link", { name: "Open session", exact: true })
       .click();
-    const complete = frame.getByRole("dialog", {
-      name: "Complete sharpening",
+    // The session page records a pair in its own pane: what was done, then Complete.
+    const complete = frame.getByRole("button", {
+      name: "Complete, Yuki",
       exact: true,
     });
-    await complete.getByRole("combobox", { name: "Actual hollow" }).click();
-    await frame
-      .getByRole("option", {
-        name: fixture.hollows.find((h) => h.id === "radius-5_8").label,
-        exact: true,
-      })
-      .click();
-    assert.equal(await complete.getByLabel("Result").inputValue(), "1");
-    await complete
-      .getByRole("button", { name: "Complete", exact: true })
-      .click();
-    const sharpened = await written(() =>
-      frame
-        .getByRole("button", { name: "Confirm 10 passes", exact: true })
-        .click(),
-    );
-    await frame
-      .getByRole("status")
-      .filter({ hasText: "Sharpening saved." })
-      .waitFor();
-    assert.equal(sharpened.actualHollow, "radius-5_8");
-    assert.equal(sharpened.pairs, 1);
-    await page.screenshot({ path: `${output}/activity-dashboard-${name}.png` });
-    const storage = await frame
-      .locator("body")
-      .evaluate(() =>
-        [...Object.values(localStorage), ...Object.values(sessionStorage)].join(
-          " ",
-        ),
-      );
-    assert.equal(storage.includes("activity-session"), false);
-    assert.equal(storage.includes("activity-access"), false);
-
     const beforePicking = writes.length;
-    await frame.getByRole("link", { name: /Yuki/ }).click();
+    await complete.click();
     // Front Office records beside its list: a pane where there is room, else a sheet.
     const eventEditor = frame
       .getByRole("dialog", { name: "Yuki", exact: true })
@@ -510,12 +477,36 @@ window.addEventListener('message', (event) => {
       .getByRole("button", { name: /^(Complete|Correct|Receipt), Yuki$/ })
       .waitFor();
     assert.equal(writes.length, beforePicking);
-    const openInGrind = async () => {
-      await frame.getByRole("button", { name: "More actions" }).click();
-      await frame
-        .getByRole("menuitem", { name: "Open in Grind", exact: true })
-        .click();
-    };
+    await complete.click();
+    await frame.getByRole("button", { name: /^5\/8/ }).first().click();
+    await frame.getByRole("button", { name: "Complete", exact: true }).click();
+    const sharpened = await written(() =>
+      frame
+        .getByRole("button", { name: "Confirm 10 passes", exact: true })
+        .click(),
+    );
+    await frame
+      .getByRole("status")
+      .filter({ hasText: "Sharpening saved." })
+      .waitFor();
+    assert.equal(sharpened.action, "profile-complete");
+    assert.equal(sharpened.hollow, "radius-5_8");
+    assert.equal(sharpened.cyclesPerBlade, 10);
+    await page.screenshot({ path: `${output}/activity-dashboard-${name}.png` });
+    const storage = await frame
+      .locator("body")
+      .evaluate(() =>
+        [...Object.values(localStorage), ...Object.values(sessionStorage)].join(
+          " ",
+        ),
+      );
+    assert.equal(storage.includes("activity-session"), false);
+    assert.equal(storage.includes("activity-access"), false);
+
+    const openInGrind = () =>
+      frame.getByRole("link", { name: "Scan label", exact: true }).click();
+    await frame.getByRole("button", { name: "Close", exact: true }).click();
+    await eventEditor.waitFor({ state: "hidden" });
     await openInGrind();
     await page.waitForFunction(
       ([scanner, eventId]) =>
