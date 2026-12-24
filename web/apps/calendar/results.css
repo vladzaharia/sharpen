@@ -191,10 +191,6 @@
   }
 
   @media (min-width: 68.75em) {
-    /* With no third pane the header's shortcuts stand over this column: the views stop short. */
-    .calendar-results__hero[data-alone] {
-      padding-inline-end: calc(var(--pad-r) + 12rem);
-    }
     .calendar-results {
       margin-block-start: -16px;
     }
