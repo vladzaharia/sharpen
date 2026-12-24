@@ -13,6 +13,7 @@ import type { Rank } from "../../../src/team/ranks";
 import { EmptyRowMenu } from "../../list";
 import { KnownFrom } from "../../parts/known-from";
 import { RowMenu, RowMenuItem } from "../../row-menu";
+import { useSide } from "../../shell/area";
 import { Empty, StatusBadge } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { Act, TeamData } from "./team-data";
@@ -77,6 +78,7 @@ function MemberRow({
 }: { member: Member; team: string } & Rights) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const side = useSide();
   const clear = () =>
     void act({ action: "rank-clear", personId: member.personId });
   const live = !member.inactive && member.eligible;
@@ -93,10 +95,16 @@ function MemberRow({
     <li>
       <Plate number={member.number ?? ""} size={36} />
       <span className="office-pane__who">
-        {manager && member.discordId ? (
+        {manager ? (
           <Link
-            to="/people"
-            search={scopedSearch(search, guild, { player: member.discordId })}
+            to="."
+            search={scopedSearch(search, guild, {
+              side: `person/${member.personId}`,
+            })}
+            onClick={(event) => {
+              event.preventDefault();
+              side.open(`person/${member.personId}`);
+            }}
           >
             {member.name}
           </Link>
