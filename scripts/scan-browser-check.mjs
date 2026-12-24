@@ -588,6 +588,7 @@ try {
         profile: {
           discord_id: id,
           discord_name: person.name,
+          name: person.name,
           person: { name: person.name, number: person.number },
           preferred_hollow: person.hollow_id,
           current_hollow: person.hollow_id,
@@ -885,6 +886,7 @@ try {
         profiles: [
           {
             discord_id: ada.user_id,
+            name: ada.name,
             person: { name: ada.name, number: ada.number },
             preferred_hollow: ada.hollow_id,
             current_hollow: ada.hollow_id,

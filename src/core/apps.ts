@@ -12,7 +12,7 @@ import { type CardGame, gameName } from "../team/card";
 import { cardOpensAt } from "../team/posts";
 import { effectiveRank } from "../team/ranks";
 import { type MarkRow, teamMark } from "../team/team-marks";
-import { NAMED_PEOPLE, teamMemberIds } from "../team/whos-in";
+import { playerName, teamMemberIds } from "../team/whos-in";
 import type { Access } from "./access";
 import { installFor } from "./app-head";
 import { APP_NAMES, type AppId } from "./app-names";
@@ -160,10 +160,8 @@ function replyLine({ sql, settings, now }: AppContext, teams: AppTeam[]) {
       ? `${teams.find((team) => team.id === game.team)?.name} · `
       : "";
   if (silent.length > 1) return `${lead}${silent.length} have not replied`;
-  const name = sql
-    .exec<{ name: string }>(`${NAMED_PEOPLE} WHERE people.id = ?`, silent[0])
-    .toArray()[0]?.name;
-  return `${lead}${name?.split(" ")[0] || "Player"} has not replied`;
+  const first = playerName(sql, silent[0]).split(" ")[0];
+  return `${lead}${first} has not replied`;
 }
 
 /** Use the same team access for the launcher and the app it opens. */

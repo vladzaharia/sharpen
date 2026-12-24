@@ -35,6 +35,7 @@ function person(id, name, number) {
   return {
     discord_id: `1000000000000000${id}`,
     discord_name: name,
+    name,
     person: { id: `p${id}`, name, number, team_id: "t1" },
     avatar: null,
     registered_at: now * 1000,

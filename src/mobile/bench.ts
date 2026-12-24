@@ -1,3 +1,4 @@
+import { numbersOf } from "../people/facts";
 import { answersFor, goaliesIn, seated } from "../team/availability";
 import { teamMemberIds } from "../team/card";
 import { startMinimum, suspendedAmong } from "../team/eligibility";
@@ -27,10 +28,26 @@ export function benchSheets(
     }
   }
   if (!ids.size) return sheets;
+  // A sheet wears the numbers of its game's team.
+  const teams = new Map(
+    sql
+      .exec<{ id: string; team_id: string }>(
+        "SELECT id, team_id FROM games WHERE id IN (SELECT value FROM json_each(?))",
+        JSON.stringify([...publications.keys()]),
+      )
+      .toArray()
+      .map((game) => [game.id, game.team_id]),
+  );
+  const numbers = new Map(
+    [...new Set(teams.values())].map((team) => [
+      team,
+      numbersOf(sql, [...ids], team),
+    ]),
+  );
   const players = new Map(
     sql
-      .exec<{ id: string; name: string; number: string }>(
-        "SELECT id, name, number FROM people WHERE id IN (SELECT value FROM json_each(?))",
+      .exec<{ id: string; name: string }>(
+        "SELECT id, name FROM people WHERE id IN (SELECT value FROM json_each(?))",
         JSON.stringify([...ids]),
       )
       .toArray()
@@ -44,10 +61,9 @@ export function benchSheets(
       if (!first) return [];
       const names = line.slots.map((spot) => {
         const player = players.get(spot.personId);
+        const number = numbers.get(teams.get(gameId)!)?.get(spot.personId);
         return player
-          ? [player.number && `#${player.number}`, player.name]
-              .filter(Boolean)
-              .join(" ")
+          ? [number && `#${number}`, player.name].filter(Boolean).join(" ")
           : "Open";
       });
       return [

@@ -315,6 +315,7 @@ try {
             profile: {
               discord_id: actor.id,
               discord_name: actor.name,
+              name: actor.name,
               person: {
                 id: "431ea52a-0001-4000-8000-000000000001",
                 name: actor.name,

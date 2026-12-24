@@ -15,6 +15,7 @@ import { escapeMarkdown, richMessage } from "../discord-layout";
 import { profileMessage } from "../discord-profiles";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { namesOf } from "../people/facts";
 import { outgoing } from "../pictures/spec";
 import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
@@ -505,10 +506,7 @@ export function askAccess(
   const last = storage.kv.get<number>(marker);
   if (last !== undefined && Date.now() - last < ASK_EVERY)
     return { team: match.team, asked: false };
-  const name =
-    sql
-      .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
-      .toArray()[0]?.name || actor.name;
+  const name = namesOf(sql, [personId]).get(personId) ?? actor.name;
   const position = positionsLine(sql, personId, teamId);
   const at = Date.now();
   storage.transactionSync(() => {

@@ -176,6 +176,7 @@ const slotSeconds = 5 * 60;
 const profile = {
   discord_id: "100000000000000004",
   discord_name: "Alex S",
+  name: "Alex Skater",
   avatar: avatarHash,
   person: {
     id: "431ea52a-0001-4000-8000-000000000001",
@@ -388,6 +389,7 @@ try {
       ...profileFixture,
       discord_id: jordanId,
       discord_name: "Jordan",
+      name: "Jordan Reed",
       avatar: null,
       person: {
         ...profileFixture.person,
@@ -404,6 +406,7 @@ try {
       ...jordan,
       discord_id: "100000000000000097",
       discord_name: "Sam",
+      name: "Sam Chen",
       person: {
         ...jordan.person,
         id: "431ea52a-0001-4000-8000-000000000097",
@@ -658,6 +661,7 @@ try {
               {
                 ...jordan,
                 discord_name: "Sam on defence",
+                name: "Sam Chen",
                 person: { ...sam.person, number: "00" },
               },
             ],
@@ -4155,6 +4159,7 @@ try {
       profileFixture = structuredClone(profile);
       profileFixture = {
         ...profileFixture,
+        name: profileFixture.discord_name,
         registered_at: null,
         person: { ...profileFixture.person, name: "", number: "" },
         preferred_hollow: null,

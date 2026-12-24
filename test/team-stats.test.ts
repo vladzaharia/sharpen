@@ -228,7 +228,7 @@ describe("stats", () => {
       expect(stats.teams.find((t) => t.teamId === blue)?.line.goals).toBe(2);
     }));
 
-  it("unlinked sheet names returned without person", () =>
+  it("names a linked line by the person and an unlinked one by the sheet", () =>
     inServer(({ sql, member, game, line, link }) => {
       const player = member("1", ["b"]);
       link(player, "s1");
@@ -249,7 +249,8 @@ describe("stats", () => {
       });
       const stats = gameStats(sql, id);
       expect(stats.skaters).toEqual([
-        { personId: player, name: "Jane Doe", g: 2, a: 0, p: 2 },
+        // Linked: the Discord name, as everywhere. Unlinked: the sheet's own.
+        { personId: player, name: "1", g: 2, a: 0, p: 2 },
         { personId: null, name: "Zed", g: 1, a: 0, p: 1 },
       ]);
       expect(stats.goalies).toEqual([

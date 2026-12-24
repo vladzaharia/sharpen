@@ -641,6 +641,7 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
         profile: {
           discord_id: id,
           discord_name: row.name,
+          name: row.name,
           person: { name: row.name, number: row.number },
           preferred_hollow: HALF,
           current_hollow: HALF,

@@ -30,6 +30,7 @@ import {
 import { escapeMarkdown, playerGameLink } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
+import { numberOf } from "../people/facts";
 import { teamClub } from "../pictures/club";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
@@ -233,13 +234,7 @@ export function seasonPicture(
   const us = team && teamClub(context.core, team);
   if (!us) return;
   const who = people(sql).get(viewer);
-  const { number = "" } =
-    sql
-      .exec<{ number: string | null }>(
-        "SELECT number FROM people WHERE id = ?",
-        viewer,
-      )
-      .toArray()[0] ?? {};
+  const number = numberOf(sql, viewer, team);
   // A goalie's marks are the goals against each night, never points; with no figure for them there are none.
   const inGoal = games.filter((g) => g.goalie);
   const marks =
