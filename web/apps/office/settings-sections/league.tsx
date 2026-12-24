@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Building2, Check, CircleMinus, Minus } from "lucide-react";
+import { Building2, Check, CircleMinus } from "lucide-react";
 import { useId, useState } from "react";
 import {
   Button,
@@ -294,14 +294,19 @@ export function LeagueComes({ level }: { level: string }) {
       <ul className="office-league__rows">
         {FETCHED.map(([name, levels]) => {
           const comes = (levels as readonly string[]).includes(level);
-          const Sign = comes ? Check : Minus;
           return (
             <li key={name} data-comes={comes || undefined}>
               <span className="office-league__who">
                 <b>{name}</b>
               </span>
-              <Sign aria-hidden size={18} />
-              <span className="sr-only">{comes ? "Yes" : "No"}</span>
+              {comes ? (
+                <>
+                  <Check aria-hidden size={18} />
+                  <span className="sr-only">Yes</span>
+                </>
+              ) : (
+                <span className="office-league__by-hand">By hand</span>
+              )}
             </li>
           );
         })}

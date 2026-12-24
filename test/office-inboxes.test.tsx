@@ -34,6 +34,11 @@ vi.mock("../web/platform-read", () => ({
     children: (data: unknown) => ReactNode;
   }) => children(query.data),
 }));
+vi.mock("../web/shell/area", () => ({
+  SideArea: () => null,
+  SideLink: () => null,
+  useSide: () => ({ name: "", rest: "" }),
+}));
 vi.mock("../web/apps/office/platform/parts", () => ({
   CopyRow: () => null,
   Refreshable: ({ children }: { children?: ReactNode }) => children,

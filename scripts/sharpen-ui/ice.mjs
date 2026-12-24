@@ -16,10 +16,8 @@ async function checkLineup(page) {
   await wing.click();
   await button(sheet, "Add to lineup").click();
   await focused(page, wing);
-  assert.match(await wing.textContent(), /Rowan Lee/);
-  await line
-    .getByRole("button", { name: "Right wing, Rowan Lee, 18" })
-    .waitFor();
+  assert.match(await wing.textContent(), /Moreau/);
+  await line.getByRole("button", { name: "Right wing, Moreau, 18" }).waitFor();
   await wing.press("Space");
   await button(sheet, "Clear spot").press("Enter");
   await focused(page, wing);
@@ -30,22 +28,22 @@ export async function check({ page }) {
   await checkLineup(page);
   const line = page.getByRole("group", { name: "Line 2", exact: true });
   const place = (name) => line.getByRole("button", { name, exact: true });
-  const bo = place("Left wing, Bo, 8");
-  await bo.press("Space");
-  await place("Goal, Dee, 31").press("Enter");
+  const moreau = place("Left wing, Moreau, 18");
+  await moreau.press("Space");
+  await place("Goal, Goldberg, 33").press("Enter");
   assert.equal(
     await line.getByRole("status").textContent(),
     "Only a goalie plays in goal",
   );
   await page.keyboard.press("Escape");
-  await focused(page, bo);
-  await bo.click();
+  await focused(page, moreau);
+  await moreau.click();
   await place("Right wing, open").click();
-  await focused(page, place("Right wing, Bo, 8"));
+  await focused(page, place("Right wing, Moreau, 18"));
   await place("Left wing, open").waitFor();
 
   await page.getByRole("timer", { name: "1 minute 5 seconds" }).waitFor();
   await button(page, "One second").click();
   await page.getByRole("timer", { name: "1 minute 4 seconds" }).waitFor();
-  await page.getByRole("img", { name: "Wolves sweater, Max, 10" }).waitFor();
+  await page.getByRole("img", { name: "Wolves sweater, Stahl, 9" }).waitFor();
 }

@@ -3,12 +3,12 @@ import type { States } from "./main";
 
 const owls = { primary: "#12304f", secondary: "#7fd6f7" };
 const line: IcedPlace[] = [
-  { position: "LW", name: "Bo", number: "8", me: true },
-  { position: "C", name: "Rae", number: "9" },
-  { position: "RW", name: "Tay", number: "17" },
-  { position: "LD", name: "Gus", number: "55" },
-  { position: "RD", name: "Lu", number: "27" },
-  { position: "G", name: "Dee", number: "31" },
+  { position: "LW", name: "Moreau", number: "18", me: true },
+  { position: "C", name: "Germaine", number: "00" },
+  { position: "RW", name: "Jonesy", number: "74" },
+  { position: "LD", name: "Reed", number: "44" },
+  { position: "RD", name: "Conway", number: "96" },
+  { position: "G", name: "Goldberg", number: "33" },
 ];
 const wide = { maxInlineSize: 480 };
 const only = (...positions: string[]) =>
@@ -52,20 +52,26 @@ export const states: States = {
         name="Line 1"
         colors={owls}
         line={[
-          { position: "LW", name: "Sam", number: "7" },
-          { position: "C", name: "Kim", number: "19", letter: "C", me: true },
+          { position: "LW", name: "Dunlop", number: "7" },
+          {
+            position: "C",
+            name: "Hollander",
+            number: "24",
+            letter: "C",
+            me: true,
+          },
           {
             position: "RW",
-            name: "Moe",
-            number: "12",
+            name: "Shoresy",
+            number: "69",
             state: "late",
             note: "10 min late",
           },
           { position: "LD", name: null },
           {
             position: "RD",
-            name: "Dot",
-            number: "24",
+            name: "Reilly",
+            number: "68",
             state: "asked",
             colors: { primary: "#f3d9a4", secondary: "#a83024" },
           },
@@ -121,9 +127,14 @@ export const states: States = {
     <TacticalRink
       label="Line 1"
       slots={[
-        { position: "LW", name: "Jules", number: "0", mine: true },
+        { position: "LW", name: "Hollander", number: "24", mine: true },
         { position: "C", name: null, onSelect: () => {} },
-        { position: "RW", name: "Max", number: "5", delay: "10 minutes late" },
+        {
+          position: "RW",
+          name: "Dunlop",
+          number: "7",
+          delay: "10 minutes late",
+        },
         { position: "G", name: null },
       ]}
     />

@@ -35,7 +35,7 @@ export const states: States = {
     toast("Reminder off", "neutral", { sign: <Bell /> }),
   ),
   Failure: says("Failure", () =>
-    toast("Kim changed this game", "error", { scope: "game" }),
+    toast("Hollander changed this game", "error", { scope: "game" }),
   ),
   Long: says("Long", () =>
     toast(

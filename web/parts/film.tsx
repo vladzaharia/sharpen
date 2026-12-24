@@ -95,7 +95,7 @@ function Clip({ net }: { net?: "net" | "both" }) {
         label={net ? "Time, both angles" : "Time"}
         bleed
         marks={[
-          { at: 0.8, name: "Nik has it" },
+          { at: 0.8, name: "Dolo has it" },
           { at: 1.4, name: "You cross", kind: "offside" },
           { at: 3.2, name: "Goal", kind: "goal" },
         ]}
@@ -176,12 +176,12 @@ const clips = [
   {
     at: 2,
     name: "2:28",
-    row: "Beat Bears",
+    row: "Beat Lakers",
     stills: { at: 0, before: 3, after: 4 },
   },
-  { at: 1, name: "0:52", row: "Beat Hawks", stills: { at: 1 } },
-  { at: 3, name: "1:12", row: "Beat Owls", stills: { at: 9 } },
-  { at: 3, name: "3:04", row: "Beat Foxes" },
+  { at: 1, name: "0:52", row: "Beat Fog Hawks", stills: { at: 1 } },
+  { at: 3, name: "1:12", row: "Beat Northshore", stills: { at: 9 } },
+  { at: 3, name: "3:04", row: "Beat Barn Owls" },
 ];
 function PicturedRow({ clip }: { clip: (typeof clips)[number] }) {
   const { near, pictures } = useStills(clipStill({ id: "sunday", ...clip }));

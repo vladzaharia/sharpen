@@ -23,26 +23,26 @@ export default function Faceoff() {
       />
       <div className="actions">
         <Sweater
-          number="8"
-          name="Bo"
+          number="18"
+          name="Moreau"
           colors={owls}
-          label="Ice Owls sweater, Bo, 8"
+          label="Ice Owls sweater, Moreau, 18"
         />
         <Sweater
-          number="10"
-          name="Max"
+          number="9"
+          name="Stahl"
           colors={wolves}
-          label="Wolves sweater, Max, 10"
+          label="Wolves sweater, Stahl, 9"
         />
-        <SweaterNumber number="8" colors={owls} label="8" />
+        <SweaterNumber number="18" colors={owls} label="18" />
       </div>
       <div className="actions">
-        <Plate number="19" letter="C" />
-        Kim
-        <Plate number="12" state="late" />
-        Moe, late
-        <Avatar name="Robin Vale" />
-        Robin
+        <Plate number="24" letter="C" />
+        Hollander
+        <Plate number="69" state="late" />
+        Shoresy, late
+        <Avatar name="Julie Gaffney" />
+        Gaffney
       </div>
       <div className="actions" style={{ fontSize: "3rem" }}>
         <Clock time={time} running unlit />

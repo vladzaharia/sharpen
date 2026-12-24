@@ -3,12 +3,12 @@ import { useState } from "react";
 
 const owls = { primary: "#12304f", secondary: "#7fd6f7" };
 const names: Record<string, string> = {
-  8: "Bo",
-  9: "Rae",
-  17: "Tay",
-  27: "Lu",
-  31: "Dee",
-  55: "Gus",
+  "00": "Germaine",
+  18: "Moreau",
+  33: "Goldberg",
+  44: "Reed",
+  74: "Jonesy",
+  96: "Conway",
 };
 const ice = [
   { position: "LW", place: "Left wing" },
@@ -21,13 +21,13 @@ const ice = [
 
 export default function LineChange() {
   const [at, setAt] = useState<Record<string, string | null>>({
-    LW: "8",
-    C: "9",
+    LW: "18",
+    C: "00",
     RW: null,
-    LD: "55",
-    RD: "27",
-    G: "31",
-    bench: "17",
+    LD: "44",
+    RD: "96",
+    G: "33",
+    bench: "74",
   });
   const who = (id: string) => {
     const number = at[id] ?? null;

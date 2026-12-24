@@ -70,9 +70,9 @@ export const states: States = {
   ),
   Names: () => (
     <div className="actions">
-      <Sweater number="8" name="Bo" colors={owls} />
+      <Sweater number="18" name="Moreau" colors={owls} />
       <Sweater number="19" name="Vandenberghe" colors={owls} />
-      <Sweater number={null} name="Kim" colors={owls} />
+      <Sweater number={null} name="Hollander" colors={owls} />
     </div>
   ),
   Front: () => (
@@ -94,7 +94,7 @@ export const states: States = {
   ),
   "The number by itself": () => (
     <div className="actions">
-      <SweaterNumber number="8" name="Bo" colors={owls} />
+      <SweaterNumber number="18" name="Moreau" colors={owls} />
       <SweaterNumber number="17" name="Vandenberghe" colors={owls} />
     </div>
   ),

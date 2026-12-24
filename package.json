@@ -29,6 +29,7 @@
     "sim:lineups": "vitest run --config vitest.sim.config.ts",
     "test:browser": "node scripts/run-browser-checks.mjs",
     "check": "npm run check:static && npm test && npm run build",
+    "home:shots": "node scripts/home-shots.mjs",
     "check:static": "npm run lint && node scripts/check-module-reads.mjs && node scripts/check-league-sources.mjs && node scripts/check-rink-sources.mjs && node scripts/mobile/widget-drills.mjs --check && node scripts/check-tours.mjs && node scripts/check-team-color.mjs && node scripts/build-tokens.mjs --check && node scripts/check-styles.mjs && npm run typecheck && npm run check:emojis",
     "demo-account": "node --env-file-if-exists=.env scripts/demo-account.ts",
     "register": "node --env-file-if-exists=.env scripts/register.ts",
@@ -38,6 +39,7 @@
     "configure:profiles": "node --env-file-if-exists=.env scripts/configure-profiles.ts",
     "generate:emojis": "node scripts/generate-emojis.mjs",
     "test:profiles:browser": "node scripts/profile-browser-check.mjs",
+    "generate:post-examples": "vitest run test/post-example-fixture.test.ts -u",
     "discord:preview": "node scripts/discord-preview.mjs"
   },
   "dependencies": {

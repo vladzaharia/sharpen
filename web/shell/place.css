@@ -24,6 +24,12 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  /* A short title makes room for actions that hold its line on a small phone. */
+  @media (max-width: 26em) {
+    .shell-place .ui-band__field:has(> * [data-holds-line]) > .ui-climb {
+      flex-basis: 6.5rem;
+    }
+  }
   /* One long word stays whole on a narrow screen with large text. */
   @media (max-width: 47.99em) {
     .shell-place .ui-band__name {
