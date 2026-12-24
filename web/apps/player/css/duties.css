@@ -5,7 +5,9 @@
     grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
     gap: 5px;
     margin: 0;
-    padding: 12px 6px;
+    padding: 12px 10px;
+    /* A tall slat leans past its column, and never widens what holds it. */
+    overflow-x: clip;
     list-style: none;
   }
   .stride-duties > li {
