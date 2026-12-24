@@ -360,7 +360,8 @@ function match(
 
 // The caller owns a synchronous Workshop transaction. Clients can select a
 // session or a visible print. They cannot choose a rink, time, owner, team
-// member, payer, clip ceiling, recording credentials or level.
+// member, clip ceiling, recording credentials or level. A Captain or
+// Alternate may choose whether the team's credits or their own pay.
 export function iceChange(
   core: Core,
   a: CoachingActor,
@@ -381,8 +382,8 @@ export function iceChange(
     ...(action === "match" || action === "unmatch"
       ? ["version", "number", "color"]
       : action === "run"
-        ? ["id", "confirmation"]
-        : ["id"]),
+        ? ["id", "confirmation", "payer"]
+        : ["id", "payer"]),
   ];
   expectVideo(
     Object.keys(raw).every((k) => fields.includes(k)) &&
@@ -418,6 +419,7 @@ export function iceChange(
     action === "run" ? input.confirmation : undefined,
     [],
     event,
+    input.payer,
   );
   if (action === "run") return iceCatalog(core, a);
   const game = result.games[0];

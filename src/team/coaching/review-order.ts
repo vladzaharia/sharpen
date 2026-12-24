@@ -1,4 +1,4 @@
-import { checkFilmCredits } from "../../credits/film";
+import { checkFilmCredits, type Payer } from "../../credits/film";
 import { sha256Hex } from "../../sha256";
 import type { IceEvent } from "../../stick-puck/film-calendar";
 import { admit } from "./admission";
@@ -119,6 +119,7 @@ export function reviewOrder(
   confirm?: unknown,
   schedule: readonly (ScoutGame | undefined)[] = [],
   ice?: IceEvent,
+  asked?: Payer,
 ): { result: VideoReview; dispatch: VideoDispatch[] } {
   const { sql, kv } = storage;
   const { guildId, teamId, userId, now } = who;
@@ -139,7 +140,8 @@ export function reviewOrder(
       ),
       "Choose scouting games with recordings.",
     );
-  const payer = who.staff ? "team" : "player";
+  const payer = asked === undefined ? (who.staff ? "team" : "player") : asked;
+  expectVideo(payer === "player" || (payer === "team" && who.staff));
   const owner = ice ? ["ice", who.staff, who.personId] : [];
   const key = `hone:review:${digest([guildId, teamId, userId, ...owner])}`;
   const request = digest([
@@ -173,7 +175,7 @@ export function reviewOrder(
       };
   }
   const decisions = requests.map((r) =>
-    admit(sql, who, env, r, teams, false, undefined, ice),
+    admit(sql, who, env, r, teams, false, undefined, ice, payer),
   );
   const quotes = decisions.map((d) => d.quote);
   // LiveBarn debits a whole half hour. Two different games on the same
@@ -220,7 +222,9 @@ export function reviewOrder(
   if (first) {
     expectVideo(
       charges.every(
-        (c) => c.teamId === teamId && c.userId === (who.staff ? null : userId),
+        (c) =>
+          c.teamId === teamId &&
+          c.userId === (payer === "team" ? null : userId),
       ),
       changed,
     );
@@ -239,7 +243,17 @@ export function reviewOrder(
     // Re-evaluate the whole batch before any runner is woken. A concurrent
     // duplicate is harmless. Replacing an existing game with new work is not.
     expectVideo(quote.duplicate || pending.checked[i] === checked[i], changed);
-    const held = admit(sql, who, env, r, teams, true, quote.totalMicros, ice);
+    const held = admit(
+      sql,
+      who,
+      env,
+      r,
+      teams,
+      true,
+      quote.totalMicros,
+      ice,
+      payer,
+    );
     if (held.dispatch) {
       expectVideo(
         !quote.duplicate && held.quote.clips === quote.clips,

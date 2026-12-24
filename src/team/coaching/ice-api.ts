@@ -1,3 +1,4 @@
+import type { Payer } from "../../credits/film";
 import type { IceEvent } from "../../stick-puck/film-calendar";
 import { isMetric, type Metric, topics } from "./topics";
 import type { RunStatus } from "./video-api";
@@ -62,14 +63,22 @@ export type IcePreview = {
   sessionId: string;
   confirmation: string;
   credits: number;
-  payer: "team" | "player";
+  payer: Payer;
   clips: number;
   minutes: number;
   duplicate: boolean;
 };
 export type IceAction =
-  | { action: "preview"; sessionId: string; id: string }
-  | { action: "run"; sessionId: string; id: string; confirmation: string }
+  // A Captain or Alternate may name the payer. Without one the team pays
+  // for them, and a player pays for themself.
+  | { action: "preview"; sessionId: string; id: string; payer?: Payer }
+  | {
+      action: "run";
+      sessionId: string;
+      id: string;
+      confirmation: string;
+      payer?: Payer;
+    }
   | {
       action: "match" | "unmatch";
       sessionId: string;

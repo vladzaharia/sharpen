@@ -56,15 +56,17 @@ function driver(storage: DurableObjectStorage) {
   const list = (actor = player) => iceCatalog(core, actor);
   const change = (actor: CoachingActor, action: unknown) =>
     storage.transactionSync(() => iceChange(core, actor, action));
-  const preview = (actor = player, i = 0, key = id) =>
+  const preview = (actor = player, i = 0, key = id, payer?: unknown) =>
     change(actor, {
       action: "preview",
       id: key,
       sessionId: list(actor).events[i]?.id,
+      ...(payer !== undefined && { payer }),
     }) as IcePreview;
-  const run = (actor: CoachingActor, p: IcePreview) =>
+  const run = (actor: CoachingActor, p: IcePreview, payer?: unknown) =>
     change(actor, {
       action: "run",
+      ...(payer !== undefined && { payer }),
       id: p.id,
       confirmation: p.confirmation,
       sessionId: p.sessionId,
@@ -247,6 +249,52 @@ it("never borrows team credits for a player or requires a balance to join an exi
     );
     expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual([
       { job_id: other },
+    ]);
+  }));
+
+it("lets a Captain or Alternate pay with the team's or their own credits, once", () =>
+  inside(({ preview, run, sql }) => {
+    const own = preview(staff, 0, id, "player");
+    expect(own).toMatchObject({ payer: "player", credits: 6 });
+    run(staff, own, "player");
+    run(staff, own, "player");
+    const club = preview(staff, 1, other, "team");
+    expect(club).toMatchObject({ payer: "team", credits: 15 });
+    run(staff, club, "team");
+    run(staff, club, "team");
+    expect(
+      sql
+        .exec("SELECT account,amount,state FROM credit_entries ORDER BY amount")
+        .toArray(),
+    ).toEqual([
+      { account: staff.userId, amount: 6, state: "reserved" },
+      { account: "", amount: 15, state: "reserved" },
+    ]);
+  }));
+
+it("needs a new preview for a changed payer", () =>
+  inside(({ preview, run, sql }) => {
+    const club = preview(staff, 0, id, "team");
+    expect(() => run(staff, club, "player")).toThrow(InputError);
+    const own = preview(staff, 0, id, "player");
+    expect(() => run(staff, own, "team")).toThrow(InputError);
+    // Without a payer a Captain's run is the team's.
+    expect(() => run(staff, own)).toThrow(InputError);
+    expect(sql.exec("SELECT * FROM credit_entries").toArray()).toEqual([]);
+  }));
+
+it("refuses an unknown payer and the team's credits for a player", () =>
+  inside(({ preview, run, sql }) => {
+    for (const payer of ["club", "", null, 1])
+      expect(() => preview(staff, 0, id, payer)).toThrow(InputError);
+    expect(() => preview(player, 0, id, "team")).toThrow(InputError);
+    const own = preview(player, 0, id, "player");
+    expect(own.payer).toBe("player");
+    expect(() => run(player, own, "team")).toThrow(InputError);
+    expect(sql.exec("SELECT * FROM credit_entries").toArray()).toEqual([]);
+    run(player, own, "player");
+    expect(sql.exec("SELECT account FROM credit_entries").toArray()).toEqual([
+      { account: player.userId },
     ]);
   }));
 
