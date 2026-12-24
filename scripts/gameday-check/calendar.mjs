@@ -7,7 +7,7 @@ import {
   toPlace,
 } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
-import { settled } from "../calendar-lines.mjs";
+import { openBeside, settled } from "../calendar-lines.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
 
 const day = "2026-12-11";
@@ -52,40 +52,45 @@ async function openCalendar(h, size) {
   ];
   const startsAt = at(day, "18:30");
   const endsAt = at(day, "19:45");
-  const t = await h.open(size, (s) => {
-    s.teams = teams;
-    s.leagueLinked = true;
-    s.now = at(day, "09:00");
-    s.games = [
-      h.game("g1", {
-        team: teams[0],
-        opponent: "Northshore",
-        date: day,
-        startsAt,
-        endsAt,
-        rink: "Sno-King Kirkland",
-        nudgeable: ["p2"],
-      }),
-      h.game("g2", {
-        team: teams[1],
-        teamId: teams[1].id,
-        opponent: "South Sound",
-        date: day,
-        startsAt,
-        endsAt,
-      }),
-      h.game("g3", {
-        team: teams[0],
-        date: "2026-12-13",
-        startsAt: at("2026-12-13", "12:00"),
-        endsAt: at("2026-12-13", "13:00"),
-        opponent: "",
-        kind: "practice",
-        rink: "Sno-King Snoqualmie B",
-        nudgeable: [],
-      }),
-    ];
-  });
+  // Read from UTC, as on CI, so that the zone of a time is named everywhere.
+  const t = await h.open(
+    size,
+    (s) => {
+      s.teams = teams;
+      s.leagueLinked = true;
+      s.now = at(day, "09:00");
+      s.games = [
+        h.game("g1", {
+          team: teams[0],
+          opponent: "Northshore",
+          date: day,
+          startsAt,
+          endsAt,
+          rink: "Sno-King Kirkland",
+          nudgeable: ["p2"],
+        }),
+        h.game("g2", {
+          team: teams[1],
+          teamId: teams[1].id,
+          opponent: "South Sound",
+          date: day,
+          startsAt,
+          endsAt,
+        }),
+        h.game("g3", {
+          team: teams[0],
+          date: "2026-12-13",
+          startsAt: at("2026-12-13", "12:00"),
+          endsAt: at("2026-12-13", "13:00"),
+          opponent: "",
+          kind: "practice",
+          rink: "Sno-King Snoqualmie B",
+          nudgeable: [],
+        }),
+      ];
+    },
+    { timezoneId: "UTC" },
+  );
   const { page, server } = t;
   const who = {
     viewer: server.viewer,
@@ -173,7 +178,6 @@ export async function run(h, size) {
   };
   server.games[0].room = room;
   const game = row(page, "game-g1");
-  const link = action(game, "Game details");
   const gathering = row(page, "event-e1");
   const pick = row(page, "ice-drop-in-2026-12-11");
   const filter = page.getByRole("button", { name: /^Filter, / });
@@ -225,7 +229,7 @@ export async function run(h, size) {
       "game-g3",
     ],
   );
-  await strip(game).getByText("Northshore", { exact: true }).waitFor();
+  await strip(game).getByText("vs Northshore", { exact: true }).waitFor();
   await openPlan(page, "game-g3");
   await row(page, "game-g3")
     .locator('a.rink-place-link[href*="side=rink"]')
@@ -321,7 +325,7 @@ export async function run(h, size) {
     view: "month",
   };
   const prior = page.url();
-  await page.getByRole("radio", { name: "Month" }).check();
+  await button(page, "Month").click();
   await page.waitForURL((u) => u.searchParams.get("view") === "month");
   assert.deepEqual(params(page), selection);
   await page.goBack();
@@ -393,7 +397,9 @@ export async function run(h, size) {
   await page.goBack();
   await game.locator(".rink-place-link:focus").waitFor();
   assert.deepEqual(params(page), open);
-  await link.focus();
+  // The way into the game stands beside the open line.
+  const beside = await openBeside(page);
+  await action(beside, "Game details").focus();
   await page.keyboard.press("Enter");
   await page.locator(".rally-game").waitFor();
   assert.deepEqual(params(page), {
@@ -476,13 +482,11 @@ export async function run(h, size) {
     await ready(page);
     await row(page, "ice-drop-in-2026-12-16").waitFor();
     assert.equal(params(page).mode, "all");
-    if (size[1] < 1100) {
-      await filter.click();
-      await sheet.getByRole("radio", { name: "My plans" }).click();
-      await sheet
-        .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
-        .click();
-    } else await page.getByRole("radio", { name: "My plans" }).click();
+    await filter.click();
+    await sheet.getByRole("radio", { name: "My plans" }).click();
+    await sheet
+      .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
+      .click();
     await page
       .getByRole("region", { name: "Days" })
       .getByText("Bye week")
@@ -500,6 +504,7 @@ export async function run(h, size) {
   await page.reload();
   await page.getByText("Rink times unavailable").waitFor();
   await openPlan(page, "game-g1");
+  const link = action(await openBeside(page), "Game details");
   await link.waitFor();
   await shot(t, "calendar-ice-failed");
   assert.equal(await pick.count(), 0);
@@ -579,7 +584,7 @@ async function pendingChanges(h) {
     };
     const plan = await openPlan(page, "game-g1");
     const opened = page.url();
-    await action(plan, "Game details").click();
+    await action(await openBeside(page), "Game details").click();
     await button(page, "Details").click();
     await button(page, "More").click();
     await page.getByRole("menuitem", { name: "Add game" }).click();
