@@ -124,7 +124,7 @@
   }
   /* A mark adds its word to the name: the second line is there before it. */
   .ui-board[data-size="big"] .ui-board__name {
-    min-block-size: 2.2em;
+    min-block-size: 2.35em;
   }
   @media (min-width: 48em) {
     .ui-board[data-size="big"] {
