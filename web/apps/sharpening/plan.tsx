@@ -57,6 +57,7 @@ import { Place } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { zoneLabel } from "../../team/format";
+import { useTourPlan } from "../../tour/context";
 import {
   Button,
   Field,
@@ -127,15 +128,21 @@ const Sheets = () => (
   </>
 );
 
-/** Schedule and Import: one form, for whoever may schedule. */
-export function Plan() {
+/**
+ * Schedule and Import: one form, for whoever may schedule. `quiet` is Front Office's frame:
+ * a plain head, its own address and the calendar beside the fields.
+ */
+export function Plan({ quiet = false }: { quiet?: boolean }) {
   const { pathname } = useLocation();
   const { guild, scheduler } = useWorkspace();
   const search = useSearch({ strict: false });
   // Nothing private is read for somebody who may not schedule.
   const query = useQuery({ ...dashboardQuery(guild), enabled: scheduler });
   const [saved, setSaved] = useState({ count: 0, turn: 0 });
-  const importing = pathname === grindPaths.import;
+  const importing = quiet
+    ? search.view === "import"
+    : pathname === grindPaths.import;
+  const home = quiet ? "/sessions" : grindPaths.sessions;
   const title = importing ? "Import schedule" : "Schedule";
   const { data } = query;
   const refused = accessRefused(query.error);
@@ -144,7 +151,8 @@ export function Plan() {
   if (data && allowed && scheduler)
     return (
       <PlanForm
-        key={`${guild}:${pathname}:${saved.turn}`}
+        key={`${guild}:${pathname}:${importing}:${saved.turn}`}
+        quiet={quiet}
         data={data}
         importing={importing}
         receipt={saved.count}
@@ -174,8 +182,8 @@ export function Plan() {
             !scheduler || allowed ? (
               <Link
                 className={buttonClass({ variant: "secondary" })}
-                to={grindPaths.sessions}
-                search={scopedSearch(search, guild)}
+                to={home}
+                search={scopedSearch(search, guild, { view: undefined })}
               >
                 Sessions
               </Link>
@@ -208,7 +216,9 @@ function PlanForm({
   importing,
   receipt,
   onStay,
+  quiet,
 }: {
+  quiet: boolean;
   data: Dashboard;
   importing: boolean;
   receipt: number;
@@ -305,10 +315,22 @@ function PlanForm({
     field.focus();
     field.setSelectionRange(from, from + text.length);
   }
+  const back = scopedSearch(search, guild, { view: undefined });
+  const other = quiet
+    ? {
+        to: "/sessions" as const,
+        search: scopedSearch(search, guild, {
+          view: importing ? "schedule" : "import",
+        }),
+      }
+    : {
+        to: importing ? grindPaths.schedule : grindPaths.import,
+        search: scopedSearch(search, guild),
+      };
   const leave = () =>
     void navigate({
-      to: grindPaths.sessions,
-      search: scopedSearch(search, guild),
+      to: quiet ? "/sessions" : grindPaths.sessions,
+      search: back,
       replace: true,
     });
 
@@ -358,7 +380,21 @@ function PlanForm({
     }
   }
 
-  useTop("accent");
+  useTop(quiet ? null : "accent");
+  // A scheduler without the list starts on the form; the others come through its button.
+  const steps = [
+    ...(data.schedulingOnly ? [] : ["sessions-schedule"]),
+    "office-schedule-date",
+    "office-schedule-slots",
+    "office-schedule-post",
+    ...(channels.length ? ["office-schedule-channel"] : []),
+  ];
+  useTourPlan(
+    "officeSessions",
+    quiet && !importing
+      ? { subject: `${zone}:${!data.schedulingOnly}:${receipt}`, steps }
+      : undefined,
+  );
   const start = read?.plan?.dates[0]?.startsAt;
   const timed = input.time ? split12(clockOf(input.time)) : undefined;
   const dated = isDay(input.date);
@@ -403,41 +439,56 @@ function PlanForm({
       <Place
         id={importing ? "Import schedule" : "Schedule"}
         title={importing ? "Import schedule" : "Schedule"}
-        paint="accent"
+        paint={quiet ? "snow" : "accent"}
+        low={quiet}
         sign={importing ? <Upload /> : <CalendarPlus />}
-        fact={fact || undefined}
+        fact={(!quiet && fact) || undefined}
         wide
+        action={
+          quiet && (
+            <Link className={buttonClass({ variant: "secondary" })} {...other}>
+              {importing ? (
+                <CalendarPlus size={18} aria-hidden />
+              ) : (
+                <Upload size={18} aria-hidden />
+              )}
+              {importing ? "Schedule" : "Import"}
+            </Link>
+          )
+        }
         poster={
-          <div className="grind-plan__face">
-            <p
-              key={big.join()}
-              className="grind-plan__big"
-              style={{ "--em": breadth(...big) } as CSSProperties}
-            >
-              {big[0]}
-              {big[1] && <small>{big[1]}</small>}
-            </p>
-            {!importing && (
-              <ol
-                className="grind-sessions__rack grind-plan__rack"
-                aria-hidden="true"
-                style={{ "--places": slots } as CSSProperties}
+          quiet ? undefined : (
+            <div className="grind-plan__face">
+              <p
+                key={big.join()}
+                className="grind-plan__big"
+                style={{ "--em": breadth(...big) } as CSSProperties}
               >
-                {Array.from({ length: slots }, (_, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
-                  <li key={index} data-open>
-                    <i />
-                    <time>
-                      {start && minutes
-                        ? split12(clock(start + index * minutes * 60, zone))
-                            .hour12
-                        : index + 1}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
+                {big[0]}
+                {big[1] && <small>{big[1]}</small>}
+              </p>
+              {!importing && (
+                <ol
+                  className="grind-sessions__rack grind-plan__rack"
+                  aria-hidden="true"
+                  style={{ "--places": slots } as CSSProperties}
+                >
+                  {Array.from({ length: slots }, (_, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
+                    <li key={index} data-open>
+                      <i />
+                      <time>
+                        {start && minutes
+                          ? split12(clock(start + index * minutes * 60, zone))
+                              .hour12
+                          : index + 1}
+                      </time>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )
         }
       >
         {receipt > 0 && (
@@ -481,6 +532,7 @@ function PlanForm({
                 </div>
                 <div className="grind-plan__rest">
                   <Post
+                    tour={quiet}
                     input={input}
                     update={update}
                     channels={channels}
@@ -529,7 +581,10 @@ function PlanForm({
                   onPick={pick}
                 />
                 <div className="grind-plan__rest" data-tour="grind-dates">
-                  <div className="grind-plan__two">
+                  <div
+                    className="grind-plan__two"
+                    data-tour={quiet ? "office-schedule-date" : undefined}
+                  >
                     <DateField
                       label="Day"
                       name="date"
@@ -550,20 +605,22 @@ function PlanForm({
                       disabled={busy}
                     />
                   </div>
-                  <Count
-                    label="Slots"
-                    name="slots"
-                    value={input.slots}
-                    onChange={(value) => update({ slots: value })}
-                    min={1}
-                    max={settings.maxSlots}
-                    after={
-                      read?.plan?.dates[0]?.endsAt &&
-                      `Ends ${clock(read.plan.dates[0].endsAt, zone)}`
-                    }
-                    disabled={busy}
-                    error={problem("slots")}
-                  />
+                  <div data-tour={quiet ? "office-schedule-slots" : undefined}>
+                    <Count
+                      label="Slots"
+                      name="slots"
+                      value={input.slots}
+                      onChange={(value) => update({ slots: value })}
+                      min={1}
+                      max={settings.maxSlots}
+                      after={
+                        read?.plan?.dates[0]?.endsAt &&
+                        `Ends ${clock(read.plan.dates[0].endsAt, zone)}`
+                      }
+                      disabled={busy}
+                      error={problem("slots")}
+                    />
+                  </div>
                   <Rhythm
                     form={repeat}
                     date={dated ? input.date : ""}
@@ -576,6 +633,7 @@ function PlanForm({
                   />
                   <h2>Post</h2>
                   <Post
+                    tour={quiet}
                     input={input}
                     update={update}
                     channels={channels}
@@ -650,11 +708,18 @@ function PlanForm({
                 <p>{summary}</p>
               )}
               <div>
-                {data.schedulingOnly ? (
+                {quiet && !data.schedulingOnly ? (
                   <Link
                     className={buttonClass({ variant: "secondary" })}
-                    to={importing ? grindPaths.schedule : grindPaths.import}
-                    search={scopedSearch(search, guild)}
+                    to="/sessions"
+                    search={back}
+                  >
+                    Cancel
+                  </Link>
+                ) : !quiet && data.schedulingOnly ? (
+                  <Link
+                    className={buttonClass({ variant: "secondary" })}
+                    {...other}
                   >
                     {importing ? "Schedule" : "Import"}
                   </Link>
@@ -698,12 +763,14 @@ type Update = (next: Partial<ScheduleInput>) => void;
 type Problem = (field: PlanField) => string | undefined;
 
 function Post({
+  tour,
   input,
   update,
   channels,
   problem,
   busy,
 }: {
+  tour: boolean;
   input: ScheduleInput;
   update: Update;
   channels: Dashboard["channels"];
@@ -712,39 +779,47 @@ function Post({
 }) {
   return (
     <div className="grind-plan__post" data-tour="grind-announcement">
-      <Field label="Channel" error={problem("channelId")}>
-        <Options
-          name="channelId"
-          value={input.channelId}
-          onChange={(event) => update({ channelId: event.currentTarget.value })}
-          options={[
-            ...(input.channelId ? [] : [{ id: "", name: "Choose a channel" }]),
-            ...channels.map((item) => ({ ...item, name: `#${item.name}` })),
-          ]}
-          disabled={busy}
-        />
-      </Field>
-      <Field
-        label="Post"
-        suffix="days before"
-        className="grind-plan__before"
-        error={problem("daysBefore")}
-      >
-        <input
-          name="daysBefore"
-          inputMode="numeric"
-          autoComplete="off"
-          value={input.daysBefore}
-          onChange={(event) =>
-            update({
-              daysBefore: event.currentTarget.value
-                .replace(/\D/g, "")
-                .slice(0, 3),
-            })
-          }
-          disabled={busy}
-        />
-      </Field>
+      <div data-tour={tour ? "office-schedule-channel" : undefined}>
+        <Field label="Channel" error={problem("channelId")}>
+          <Options
+            name="channelId"
+            value={input.channelId}
+            onChange={(event) =>
+              update({ channelId: event.currentTarget.value })
+            }
+            options={[
+              ...(input.channelId
+                ? []
+                : [{ id: "", name: "Choose a channel" }]),
+              ...channels.map((item) => ({ ...item, name: `#${item.name}` })),
+            ]}
+            disabled={busy}
+          />
+        </Field>
+      </div>
+      <div data-tour={tour ? "office-schedule-post" : undefined}>
+        <Field
+          label="Post"
+          suffix="days before"
+          className="grind-plan__before"
+          error={problem("daysBefore")}
+        >
+          <input
+            name="daysBefore"
+            inputMode="numeric"
+            autoComplete="off"
+            value={input.daysBefore}
+            onChange={(event) =>
+              update({
+                daysBefore: event.currentTarget.value
+                  .replace(/\D/g, "")
+                  .slice(0, 3),
+              })
+            }
+            disabled={busy}
+          />
+        </Field>
+      </div>
     </div>
   );
 }
