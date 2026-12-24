@@ -248,80 +248,80 @@
       grid-area: count;
     }
   }
-  .office-session-side {
+  .office-sessions__side {
     display: grid;
     gap: 16px;
     min-inline-size: 0;
   }
-  .office-session-side :is(p, h3, ul) {
+  .office-sessions__side :is(p, h3, ul) {
     margin: 0;
     padding: 0;
   }
-  .office-session-side h3 {
+  .office-sessions__side h3 {
     font-size: var(--text-lg);
   }
-  .office-session-side__head {
+  .office-sessions__side-head {
     display: flex;
     justify-content: space-between;
     gap: 12px;
   }
-  .office-session-side__head > div {
+  .office-sessions__side-head > div {
     display: grid;
     gap: 4px;
   }
-  .office-session-side__head .office-session-side__clock {
+  .office-sessions__side-head .office-sessions__side-clock {
     font-size: 2.5rem;
   }
-  .office-session-side__head > p {
+  .office-sessions__side-head > p {
     display: grid;
     justify-items: end;
     align-content: start;
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .office-session-side__head b {
+  .office-sessions__side-head b {
     color: var(--ink);
     font-size: var(--text-lg);
   }
-  .office-session-side__facts {
+  .office-sessions__side-facts {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 40px;
     list-style: none;
     font-weight: 600;
   }
-  .office-session-side__facts li {
+  .office-sessions__side-facts li {
     display: flex;
     align-items: center;
     gap: 8px;
   }
-  .office-session-side section {
+  .office-sessions__side section {
     display: grid;
     gap: 8px;
   }
-  .office-session-side__post {
+  .office-sessions__side-post {
     display: flex;
     align-items: center;
     gap: 12px;
     padding-block-end: 10px;
     border-block-end: 1px solid var(--rule);
   }
-  .office-session-side__post p {
+  .office-sessions__side-post p {
     display: grid;
     flex: 1;
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
-  .office-session-side__post small {
+  .office-sessions__side-post small {
     color: var(--muted);
   }
-  .office-session-side__post small[data-tone="failed"] {
+  .office-sessions__side-post small[data-tone="failed"] {
     color: var(--danger);
   }
-  .office-session-side__post small[data-tone="retrying"] {
+  .office-sessions__side-post small[data-tone="retrying"] {
     color: var(--warning);
   }
-  .office-session-side__move {
+  .office-sessions__side-move {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;

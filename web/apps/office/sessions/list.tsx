@@ -17,7 +17,13 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { postFailedIn } from "../../../../src/copy";
-import { clock, gameDateTime, gameDay } from "../../../../src/core/game-clock";
+import {
+  clock,
+  gameDateTime,
+  gameDay,
+  monthOf,
+  weekdayOf,
+} from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import {
   sessionEditBase,
@@ -75,15 +81,11 @@ function Day({
   zone: string;
 }) {
   const at = gameDateTime(seconds, zone);
-  const word = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-US", { ...options, timeZone: zone }).format(
-      seconds * 1000,
-    );
   return (
     <>
-      <span>{word({ weekday: "short" })}</span> <b>{at.day}</b>{" "}
+      <span>{weekdayOf(at)}</span> <b>{at.day}</b>{" "}
       <small>
-        {word({ month: "short" })}
+        {monthOf(at)}
         {at.year !== gameDateTime(now, zone).year && ` ${at.year}`}
       </small>
     </>

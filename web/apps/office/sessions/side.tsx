@@ -79,12 +79,12 @@ export function SessionSide({
         </Link>
       }
     >
-      <div className="office-session-side">
-        <div className="office-session-side__head">
+      <div className="office-sessions__side">
+        <div className="office-sessions__side-head">
           <div>
             <strong>{gameDay(session.startsAt, now, zone)}</strong>
             <Clock
-              className="office-session-side__clock"
+              className="office-sessions__side-clock"
               time={time}
               suffix={suffix as "AM" | "PM" | undefined}
             />
@@ -101,7 +101,7 @@ export function SessionSide({
         {session.capacity > 0 && (
           <Rack session={session} zone={zone} plate={32} history={null} />
         )}
-        <ul className="office-session-side__facts">
+        <ul className="office-sessions__side-facts">
           {!!session.slotMinutes && (
             <>
               <li>
@@ -117,7 +117,7 @@ export function SessionSide({
         </ul>
         <section aria-label="Post">
           <h3>Post</h3>
-          <div className="office-session-side__post">
+          <div className="office-sessions__side-post">
             <Megaphone size={20} aria-hidden />
             <p>
               <strong>
@@ -140,7 +140,7 @@ export function SessionSide({
             )}
           </div>
           {(delivery === "failed" || (free && movable)) && (
-            <div className="office-session-side__move">
+            <div className="office-sessions__side-move">
               {delivery === "failed" && (
                 <Button disabled={busy} onClick={onRepost}>
                   Repost
