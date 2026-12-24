@@ -340,15 +340,15 @@ export default async function ({ browser, origin, output }) {
             /^Answer by 9:03\sPM$/,
             // Next says both on one line; the calendar writes the puck drop its
             // way, as it does for any game.
-            ...(path === "/"
+            ...(path === ""
               ? [
                   /^Your time: answer by Fri 12:03\sAM\sEST, puck drop Fri 12:33\sAM\sEST$/,
                 ]
               : [
-                  /^Answer by Fri 12:03\sAM EST$/,
+                  /^Answer by Fri 12:03\sAM\sEST$/,
                   path === "/schedule"
-                    ? /^12:33\sAM ET$/
-                    : /^Puck drop Fri 12:33\sAM EST$/,
+                    ? /^12:33\sAM\sET$/
+                    : /^Puck drop Fri 12:33\sAM\sEST$/,
                 ]),
           ])
             await page.getByText(words).waitFor();

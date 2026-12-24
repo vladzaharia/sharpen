@@ -21,7 +21,9 @@ it("says when to arrive, and only when the drive has a time", () => {
     },
   } as unknown as Parameters<typeof placeFacts>[0];
   const words = (arrive?: number) =>
-    placeFacts(night, { arrive, jersey: false }).map(({ text }) => String(text).replace(/\s/gu, " "));
+    placeFacts(night, { arrive, jersey: false }).map(({ text }) =>
+      String(text).replace(/\s/gu, " "),
+    );
   expect(words(Date.parse("2026-12-17T20:45:00-08:00") / 1000)).toContain(
     "Arrive 8:45 PM",
   );

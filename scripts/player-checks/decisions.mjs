@@ -188,7 +188,7 @@ export default async function decisions({ browser, origin, output }) {
       .click();
   };
   await goto();
-  await page.getByRole("link", { name: "Game", exact: true }).first().click();
+  await page.getByRole("link", { name: "Game details" }).first().click();
   await page.waitForURL(`${playerUrl(origin, "/games/g1")}&origin=home`);
   await checkNoteLayout(page);
   const pending = Promise.withResolvers();
@@ -312,7 +312,7 @@ export default async function decisions({ browser, origin, output }) {
   const held = await onScreen();
   await choice("In").click();
   await settled("In");
-  await page.getByText(/Waitlist, 3rd/).waitFor();
+  await page.getByText(/3rd on the skater waitlist/).waitFor();
   await button("Running late").waitFor();
   await settle(page);
   // To the half pixel: rounding each box apart turns a sub-pixel settle into a move.
@@ -327,7 +327,7 @@ export default async function decisions({ browser, origin, output }) {
   row.waitlist.place = 1;
   state.now += 21;
   await page.clock.fastForward(21000);
-  await page.getByText(/Waitlist, 1st/).waitFor();
+  await page.getByText(/1st on the skater waitlist/).waitFor();
   row.waitlist = null;
   row.spot = null;
   state.now += 21;

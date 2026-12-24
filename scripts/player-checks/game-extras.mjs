@@ -153,7 +153,7 @@ async function practiceEnd({ browser, origin, output }) {
     await page.goto(playerUrl(origin));
     const hero = page.getByRole("region", { name: "Next", exact: true });
     await hero.getByText("On the ice", { exact: true }).waitFor();
-    await page.getByRole("link", { name: "Game", exact: true }).click();
+    await page.getByRole("link", { name: "Practice", exact: true }).click();
     await page.getByRole("button", { name: /Lineup$/ }).click();
     await page.getByRole("heading", { name: "Line 1", exact: true }).waitFor();
     const next = page.waitForRequest(`${api}/games/g1?*`);
@@ -508,7 +508,7 @@ export default async function check({ browser, origin, output }) {
     // Next: the announcement of the game and what comes after it.
     await onNext.dot.click();
     await onNext.shows(notice.text);
-    assert.match(await onNext.said.textContent(), /Sam Ortiz · 11:59\s*AM PT/);
+    assert.match(await onNext.said.textContent(), /Sam Ortiz · 11:59\s*AM\sPT/);
     await onNext.sheet.getByText("1 more", { exact: true }).waitFor();
     await onNext.sheet.getByText("Team breakfast").first().waitFor();
     assert.match(await onNext.sheet.textContent(), /11:35\s*PM/);
@@ -533,7 +533,7 @@ export default async function check({ browser, origin, output }) {
     await openDetails();
     await news.shows(notice.text);
     await noLeaks(sheet);
-    assert.match(await sheet.textContent(), /Fri 12:30–1:45\s*AM EST/);
+    assert.match(await sheet.textContent(), /Fri 12:30–1:45\s*AM\sEST/);
     await shot("game");
     await news.dismiss.click();
     await news.shows("Bring dark jerseys.");
