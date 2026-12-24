@@ -17,7 +17,8 @@ export type Finding = {
   setSort: (sort: string) => void;
   picks: Pick[];
   narrow: number;
-  clear: () => void;
+  /** Everything off but the order, and `query` where the words stay. */
+  clear: (query?: string) => void;
 };
 
 /** Search, filters, order and count, over one list. */
@@ -74,7 +75,7 @@ export function Find({
             <Button
               variant="quiet"
               className="hone-library__clear"
-              onClick={clear}
+              onClick={() => clear()}
             >
               Clear
             </Button>
@@ -94,7 +95,7 @@ export function Find({
             {none ??
               (words ? `No ${item} by that name` : `No ${item} like that`)}
           </p>
-          <Button variant="primary" onClick={clear}>
+          <Button variant="primary" onClick={() => clear()}>
             {none ? `All ${item}s` : narrow ? "Clear filters" : "Clear search"}
           </Button>
           {!none && closest}
@@ -102,9 +103,9 @@ export function Find({
       )}
       {filtering && (
         <FilterTask
-          {...{ count, total, clear }}
-          picks={picks}
-          narrowed={!!words || narrow > 0}
+          {...{ count, total, picks }}
+          clear={() => clear(query)}
+          narrowed={narrow > 0}
           onClose={() => filter(false)}
         />
       )}

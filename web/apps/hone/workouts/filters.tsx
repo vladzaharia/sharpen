@@ -105,8 +105,15 @@ export function FiltersTask({
       paint="plus"
       {...{ total, picks }}
       count={plural(total, kind.slice(0, -1))}
-      narrowed={used(filters, role) > 0 || !!filters.query}
-      clear={() => filter({ role, max: LONGEST, sort: filters.sort })}
+      narrowed={used(filters, role) > 0}
+      clear={() =>
+        filter({
+          role,
+          max: LONGEST,
+          sort: filters.sort,
+          query: filters.query,
+        })
+      }
       onClose={close}
     />
   );

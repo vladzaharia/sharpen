@@ -250,7 +250,7 @@ function Sessions(props: View) {
             pick("Length", "duration", TIMES),
           ],
           narrow,
-          clear: () => setSessions({ sort: f.sort }),
+          clear: (query) => setSessions({ sort: f.sort, query }),
         }}
         chips={
           <>
@@ -418,7 +418,7 @@ function Skills(props: View) {
             },
           ],
           narrow,
-          clear: () => setSkills({ sort: f.sort, role: f.role }),
+          clear: (query) => setSkills({ sort: f.sort, role: f.role, query }),
         }}
         closest={
           <Closest>
@@ -558,7 +558,8 @@ function Drills(props: View) {
           setSort: (sort) => patch({ sort }),
           picks,
           narrow,
-          clear: () => setDrills({ ...allDrills, sort: f.sort }),
+          clear: (query = "") =>
+            setDrills({ ...allDrills, sort: f.sort, query }),
         }}
         none={
           f.collection === "Saved" && !editor.state.favorites.length

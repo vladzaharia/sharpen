@@ -95,7 +95,6 @@ export function ExercisePage({ x, ...room }: Room & { x: Exercise }) {
               </Action>
               <SaveAction
                 saved={saved}
-                aria-pressed={saved}
                 disabled={busy}
                 onClick={() => void change(saved ? "unsave" : "save", x.id)}
               />

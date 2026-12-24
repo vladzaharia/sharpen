@@ -470,7 +470,9 @@
     min-block-size: 72px;
     gap: 10px;
   }
-  .hone-library__side .hone-library__row b,
+  .hone-library__side .hone-library__row b {
+    font-size: 1rem;
+  }
   .hone-library__side .hone-library__small {
     --w: 84px;
     block-size: 58px;

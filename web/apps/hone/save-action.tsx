@@ -13,6 +13,7 @@ export const SaveAction = ({
 }) => (
   <Action
     sign={<Bookmark fill={saved ? "currentColor" : "none"} />}
+    aria-pressed={saved}
     disabled={disabled}
     onClick={onClick}
   >

@@ -10,6 +10,7 @@ import {
   gameDateTime,
   monthAndYear,
   monthOf,
+  today,
   weekdayOf,
 } from "../../../src/core/game-clock";
 
@@ -21,7 +22,14 @@ export const lengthWords = (seconds: number) =>
 
 export const LogDay = ({ at }: { at: number }) => {
   const date = gameDateTime(at);
-  return <DayBlock weekday={weekdayOf(date)} date={date.day} />;
+  return (
+    <>
+      <DayBlock weekday={weekdayOf(date)} date={date.day} />
+      <span className="sr-only">
+        {monthOf(date)} {date.year}
+      </span>
+    </>
+  );
 };
 
 export type Run = {
@@ -155,7 +163,7 @@ export function LogRuns({ runs }: { runs: Run[] }) {
   );
 }
 
-/** The rows, with a month over each part once they reach past one month. */
+/** The rows, each month under its name; this month alone needs none. */
 export function LogMonths<T>({
   label,
   entries,
@@ -169,6 +177,8 @@ export function LogMonths<T>({
   /** A list item. */
   row: (entry: T) => ReactNode;
 }) {
+  const now = monthAndYear(today());
+  const year = now.split(" ")[1];
   const months = new Map<string, T[]>();
   for (const entry of entries) {
     const month = monthAndYear(gameDateTime(at(entry)));
@@ -176,7 +186,9 @@ export function LogMonths<T>({
   }
   return [...months].map(([month, list]) => (
     <section className="hone-log__month" key={month}>
-      {months.size > 1 && <h2>{month.split(" ")[0]}</h2>}
+      {(months.size > 1 || month !== now) && (
+        <h2>{month.replace(` ${year}`, "")}</h2>
+      )}
       <ul className="hone-log__rows" aria-label={label}>
         {list.map(row)}
       </ul>
