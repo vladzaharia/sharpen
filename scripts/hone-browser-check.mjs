@@ -646,7 +646,8 @@ async function savedSession(t, traffic) {
   await button(page, "Start session").waitFor();
   const named = await page
     .getByRole("list", { name: "Session plan", exact: true })
-    .getByRole("button")
+    // The first button of a row is its handle.
+    .locator('button[aria-label$=" min"]')
     .first()
     .getAttribute("aria-label");
   const first = named?.replace(/, \d+ min$/, "");

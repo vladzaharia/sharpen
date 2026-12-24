@@ -132,7 +132,7 @@ export function checkPlan(capture) {
           (w.change.op === "strength" || w.change.op === "workout") &&
           w.change.move,
       ),
-      ["copy", "earlier", "remove", "add", "start", "check", "stop", "copy"],
+      ["copy", "later", "remove", "add", "start", "check", "stop", "copy"],
     );
     assert.deepEqual(t.errors, []);
   };
