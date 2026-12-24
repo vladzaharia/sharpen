@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { accountPanel, openAccount } from "./account-controls.mjs";
 import { fixtureMedia } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
+import { emptyStride } from "./empty-team-fixture.mjs";
+import { mockAccount } from "./my-sign-in-check.mjs";
 import {
+  guildId,
   mockPlayer,
   playerUrl,
   setTextScale,
@@ -171,7 +174,96 @@ async function comeBack(context, page, time) {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
+/** My apps with three apps on it, on a day whose holiday says so. */
+async function myApps(page) {
+  await emptyStride(page, origin);
+  await mockAccount(page, origin);
+  const server = {
+    guildId,
+    name: "Ice Owls",
+    icon: null,
+    context: "",
+    today: false,
+    identity: { name: "Hollander", number: "24" },
+  };
+  const app = (id, name, route) => ({
+    id,
+    name,
+    route,
+    embedded: "browser",
+    servers: [server],
+  });
+  await page.route(`${origin}/api/apps`, (route) =>
+    route.fulfill({
+      json: {
+        apps: [
+          app("player", "Stride", "/apps/player"),
+          app("gameday", "Rally", "/apps/gameday"),
+          app("staff", "Grind", "/apps/staff"),
+        ],
+        dashboard: [],
+      },
+    }),
+  );
+}
+
+/** With everything scrolled to its end, the page's last control stands whole
+ * above the notice; the room it was given goes with the notice. */
+async function clearsNotice(mock, url, last) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 667 },
+    timezoneId: "America/Los_Angeles",
+  });
+  await context.clearCookies({ name: "sharpen_holiday" });
+  await context.clock.install({ time: holidays });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  await mock(page);
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  const said = page.locator(".toast-viewport .toast");
+  await said.waitFor();
+  const row = page.locator(last).last();
+  await row.waitFor();
+  await page.waitForLoadState("networkidle");
+  await page.waitForFunction(
+    (selector) => {
+      for (const node of document.querySelectorAll("*"))
+        if (node.scrollHeight > node.clientHeight)
+          node.scrollTop = node.scrollHeight;
+      const control = [...document.querySelectorAll(selector)].at(-1);
+      const notice = document.querySelector(".toast-viewport");
+      const box = control.getBoundingClientRect();
+      return (
+        box.height > 0 &&
+        box.bottom <= notice.getBoundingClientRect().top + 1 &&
+        box.top >= 0
+      );
+    },
+    last,
+    { timeout: 3000 },
+  );
+  await said.locator(".toast-title").click();
+  await said.waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () => !document.documentElement.style.getPropertyValue("--toast"),
+  );
+  await context.close();
+}
+
 async function checks(name) {
+  await parts.run(`${name}: the notice keeps no row out of reach`, async () => {
+    await clearsNotice(
+      myApps,
+      new URL(`/apps?from=app&guild=${guildId}`, origin).href,
+      ".shell-door a[href]",
+    );
+    await clearsNotice(
+      (page) => mockPlayer(page, origin, { now: holidays / 1000 }),
+      playerUrl(origin, "/schedule"),
+      "main a[href], main button",
+    );
+  });
+
   await parts.run(`${name}: a holiday turned off stays off`, async () => {
     const { context, page } = await open(first, { told: true });
     assert.deepEqual(await dress(page), { worn: undefined, day: undefined });

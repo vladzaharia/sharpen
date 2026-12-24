@@ -314,7 +314,7 @@
         var(--nav, 0px) +
         env(safe-area-inset-bottom, 0px) +
         40px +
-        var(--toast, 0px)
+        var(--frame-notice, var(--toast, 0px))
       );
   }
   .ui-frame__page[data-wide] {

@@ -568,6 +568,28 @@
       );
     }
   }
+  /* A receipt stands at the foot of a phone: whatever scrolls has its room at the
+     end, so the last row and button can be scrolled clear of it. */
+  @media (max-width: 47.99em) {
+    .shell-shell__main {
+      --frame-notice: 0px;
+    }
+    /* The roll gives the room itself, under the bar that stays at its foot. */
+    .shell-shell__main:not(:has(.rally-roll.rally-day))::after {
+      content: "";
+      display: block;
+      block-size: var(--toast, 0px);
+    }
+    .shell-shell__page .shell-side__rest {
+      padding-block-end: calc(40px + var(--toast, 0px));
+      scroll-padding-block-end: var(--toast, 0px);
+    }
+    .shell-shell__page
+      .shell-everything[data-view="page"]
+      .shell-everything__list {
+      padding-block-end: calc(var(--covered) + 32px + var(--toast, 0px));
+    }
+  }
   @keyframes shell-update-in {
     from {
       opacity: 0;
