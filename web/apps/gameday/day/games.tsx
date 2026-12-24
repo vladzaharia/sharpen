@@ -10,17 +10,9 @@ import {
   Plate,
   RowList,
 } from "../../../../packages/ui/src";
-import {
-  EVENT_ADD,
-  EVENT_CANCELLED_BADGE,
-  EVENT_EDIT,
-  EVENT_TO_SEND,
-  NO_REPLY,
-  SYNC_CHECKING,
-} from "../../../../src/copy";
+import { EVENT_ADD, NO_REPLY, SYNC_CHECKING } from "../../../../src/copy";
 import { noReplyCount } from "../../../../src/core/answers";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
-import { Sign } from "../../../shell/sign";
 import { clock } from "../../../team/format";
 import { InFlight } from "../../../ui";
 import type { Home } from "../data";
@@ -33,6 +25,7 @@ import {
 } from "../game-actions";
 import { gameOutcome, lineupWords, skatersWords } from "../game-facts";
 import { rallyPlaceLink } from "../game-links";
+import { TeamEventLink, TeamEventRow } from "../team-event-row";
 import { SyncNowItem, useSyncNow } from "../team-ops";
 import { useDay } from "./context";
 import { TheirCrest, useGameLink } from "./parts";
@@ -86,7 +79,13 @@ function WrapUp({ id }: { id: string }) {
   );
 }
 
-const CELLS = { lead: true, badge: true, action: true, last: true };
+const CELLS = {
+  lead: true,
+  fact: true,
+  badge: true,
+  action: true,
+  last: true,
+};
 /** The team's games: coming up, called off and played, with what a Captain does about each. */
 export function GamesPane() {
   const { home, guild, online, now, zone } = useDay();
@@ -155,33 +154,13 @@ export function GamesPane() {
           <RowList label="Games" cells={CELLS}>
             {coming.map((item) => {
               if ("row" in item) {
-                const { event, pending } = item.row;
+                const { event } = item.row;
                 return (
-                  <ListRow
+                  <TeamEventRow
                     key={event.id}
-                    lead={<Sign of="event" />}
-                    name={event.title}
-                    meta={[when(event.startsAt), event.place]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    badge={
-                      pending ? (
-                        <Badge>{EVENT_TO_SEND}</Badge>
-                      ) : event.cancelled ? (
-                        <Badge>{EVENT_CANCELLED_BADGE}</Badge>
-                      ) : undefined
-                    }
-                    menu={
-                      event.cancelled ? undefined : (
-                        <IconButton
-                          disabled={pending}
-                          label={`${EVENT_EDIT} ${event.title}`}
-                          onClick={() => events.edit(event.id)}
-                        >
-                          <Pencil size={18} aria-hidden />
-                        </IconButton>
-                      )
-                    }
+                    row={item.row}
+                    zone={zone}
+                    open={<TeamEventLink guild={guild} event={event} />}
                   />
                 );
               }

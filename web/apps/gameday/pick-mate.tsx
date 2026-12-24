@@ -40,7 +40,7 @@ export function PickMate({
           {found.map((who) => (
             <ListRow
               key={who.personId}
-              lead={<Plate number={who.numeral} size={38} />}
+              lead={<Plate number={who.numeral} />}
               name={who.name}
               meta={
                 POSITION_NAMES[who.positions[0] as keyof typeof POSITION_NAMES]

@@ -572,7 +572,6 @@ function Turns({
                   letter={markLetter(
                     people.find(({ id }) => id === one.personId)?.mark,
                   )}
-                  size={38}
                 />
               }
               name={one.name}

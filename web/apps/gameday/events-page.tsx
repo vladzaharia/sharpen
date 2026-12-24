@@ -24,9 +24,7 @@ import {
   AddButton,
   Badge,
   Band,
-  DayBlock,
   Group,
-  ListRow,
   Poster,
   RowList,
   Sweater,
@@ -53,6 +51,7 @@ import { dayLabel } from "../../team/format";
 import { Button, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay } from "../calendar/dates";
+import { hereFact } from "../calendar/here";
 import {
   type EventRow,
   type ListedEvent,
@@ -66,6 +65,7 @@ import type { ViewProps } from "./gameday";
 import { usePlayers } from "./players-read";
 import { REPLY_GROUPS, ReplyGroups } from "./reply-tiles";
 import { halves, seating } from "./suspension-words";
+import { TeamEventRow } from "./team-event-row";
 import { RallyTells } from "./tells";
 
 type Colors = NonNullable<ViewProps["team"]["jerseyColors"]>["home"];
@@ -330,37 +330,17 @@ export function EventsPage({ team, guild, today }: ViewProps) {
           label={name}
           cells={{ lead: true, fact: true, badge: true, last: true }}
         >
-          {items.map(({ event, pending }) => (
-            <ListRow
-              key={event.id}
-              name={event.title}
-              meta={[shortTime(event.startsAt, zone), event.place]
-                .filter(Boolean)
-                .join(", ")}
-              lead={
-                <DayBlock
-                  weekday={dayLabel(
-                    event.startsAt,
-                    Date.now() / 1000,
-                    zone,
-                  ).slice(0, 3)}
-                  date={Number(calendarDay(event.startsAt, zone).slice(8))}
-                />
-              }
-              fact={
-                event.counts
-                  ? `${event.counts.in} ${went ? "went" : "in"}`
-                  : undefined
-              }
-              badge={
-                pending ? (
-                  <Badge>{EVENT_TO_SEND}</Badge>
-                ) : event.cancelled ? (
-                  <Badge>{EVENT_CANCELLED_BADGE}</Badge>
-                ) : undefined
-              }
+          {items.map((row) => (
+            <TeamEventRow
+              key={row.event.id}
+              row={row}
+              zone={zone}
+              went={went}
               open={
-                <button type="button" onClick={() => chosen.open(event.id)} />
+                <button
+                  type="button"
+                  onClick={() => chosen.open(row.event.id)}
+                />
               }
             />
           ))}
@@ -455,6 +435,13 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       sign: <Clock3 aria-hidden />,
       text: `Until ${shortTime(event.endsAt, zone)}`,
     },
+    ...(off ? [] : hereFact(event.startsAt, zone)).map(
+      ({ icon: Sign, text }) => ({
+        key: "here",
+        sign: <Sign aria-hidden />,
+        text,
+      }),
+    ),
   ].filter((fact) => !!fact && typeof fact === "object");
   const others = rows.filter((row) => row !== shown);
   const roster = players.data?.groups.flatMap((group) => group.players);
