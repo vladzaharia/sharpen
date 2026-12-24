@@ -8,6 +8,7 @@ import {
 import { Download, Plus, Upload } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { Breakdown, Group } from "../packages/ui/src";
+import { Slab } from "../packages/ui/src/slab";
 import { CYCLES_LEFT, counted, HOLLOW_CHANGE_PASSES } from "../src/copy";
 import { gameDateTime } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
@@ -49,7 +50,8 @@ import {
   WorkPlayer,
   WorkStyles,
 } from "./sharpening";
-import { Segmented } from "./team/segmented";
+import { Place } from "./shell/place";
+import { Sign } from "./shell/sign";
 import { useTourPlan } from "./tour/context";
 import {
   Button,
@@ -212,14 +214,16 @@ function SharpeningReports({ data }: { data: Dashboard }) {
   const content = (
     <div className="stack">
       <div className="spread report-controls">
-        <Segmented label="Group by" hideLabel>
-          <Button aria-pressed={!byPerson} onClick={() => setByPerson(false)}>
-            By hollow
-          </Button>
-          <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
-            By person
-          </Button>
-        </Segmented>
+        <Slab
+          label="Group by"
+          views
+          options={[
+            { value: "hollow", label: "By hollow" },
+            { value: "people", label: "By person" },
+          ]}
+          value={byPerson ? "people" : "hollow"}
+          onChange={(value) => setByPerson(value === "people")}
+        />
         <strong aria-live="polite">
           {byPerson
             ? counted(served, "person served", "people served")
@@ -278,10 +282,17 @@ function SharpeningReports({ data }: { data: Dashboard }) {
     </div>
   );
   return (
-    <>
-      <PageHeading title="Reports">{downloadButton}</PageHeading>
+    <Place
+      id="/sessions?reports"
+      title="Reports"
+      paint="snow"
+      low
+      sign={<Sign of="numbers" />}
+      action={downloadButton}
+      wide
+    >
       {content}
-    </>
+    </Place>
   );
 }
 

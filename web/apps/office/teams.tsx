@@ -5,8 +5,9 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
+import { Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { AddButton, Badge, DataTable } from "../../../packages/ui/src";
+import { AddButton, Badge, DataTable, Fault } from "../../../packages/ui/src";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
@@ -535,28 +536,34 @@ function TeamList({
       {data.manager && <ModuleOffSwitch id="team" />}
       {data.teams.length === 0 && <Empty>No teams</Empty>}
       {!data.channels && data.teams.length > 0 && (
-        <Failure error="Unable to load channels." retry={retry} />
+        <Failure error="Couldn’t load channels." retry={retry} />
       )}
-      {(manager || suggestions > 0) && (
+      {suggestions > 0 && (
+        <ul className="office-teams__jobs">
+          <Fault
+            sign={<Sparkles />}
+            name={plural(suggestions, "suggestion")}
+            action={
+              <Button
+                aria-expanded={suggesting}
+                onClick={() => setDialog({ kind: "suggestions" })}
+              >
+                Review
+              </Button>
+            }
+          />
+        </ul>
+      )}
+      {manager && (
         <div className="office-teams__links">
-          {manager && (
-            <Link
-              className="button"
-              to="/settings/$section"
-              params={{ section: "roles" }}
-              search={route}
-            >
-              Captains and alternates
-            </Link>
-          )}
-          {suggestions > 0 && (
-            <Button
-              aria-expanded={suggesting}
-              onClick={() => setDialog({ kind: "suggestions" })}
-            >
-              {plural(suggestions, "suggestion")}
-            </Button>
-          )}
+          <Link
+            className="button"
+            to="/settings/$section"
+            params={{ section: "roles" }}
+            search={route}
+          >
+            Captains and alternates
+          </Link>
         </div>
       )}
       {data.teams.length > 0 && (

@@ -1,12 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  DataTable,
-  Empty,
-  Failure,
-  Pending,
-  Plate,
-} from "../../../packages/ui/src";
+import { DataTable, Empty, Pending, Plate } from "../../../packages/ui/src";
 import { gamesLeft, MANAGERS_ONLY, SUSPENSIONS } from "../../../src/copy";
+import { QueryFailure } from "../../dashboard";
 import { RosterStyles } from "../../office-roster";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
@@ -53,7 +48,10 @@ export function SuspensionsPage() {
         <Empty>{MANAGERS_ONLY}</Empty>
       ) : !rows ? (
         query.isError ? (
-          <Failure error={query.error} retry={() => void query.refetch()} />
+          <QueryFailure
+            error={query.error}
+            retry={() => void query.refetch()}
+          />
         ) : (
           <Pending />
         )

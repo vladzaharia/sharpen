@@ -9,19 +9,15 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect } from "react";
-import {
-  Button,
-  Empty,
-  Failure,
-  IconButton,
-  Pending,
-} from "../../../packages/ui/src";
+import { Button, Empty, IconButton, Pending } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { MANAGERS_ONLY } from "../../../src/copy";
 import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
 import { Crest, emojiCrest } from "../../brand";
 import { profileQuery } from "../../client";
+import { QueryFailure } from "../../dashboard";
 import { syncOverview } from "../../office-home";
 import { priority } from "../../office-sync";
 import { useSessionClock } from "../../session-clock";
@@ -53,14 +49,14 @@ export function SyncHistory() {
   if (!officeAccess(scope).server)
     return (
       <Place id="office-sync" title="Sync history" paint="snow" low>
-        <Empty>Manager access required</Empty>
+        <Empty>{MANAGERS_ONLY}</Empty>
       </Place>
     );
   if (query.data) return <History history={query.data} />;
   return (
     <LeaguePlace at="history" offered={offered}>
       {query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <QueryFailure error={query.error} retry={() => void query.refetch()} />
       ) : (
         <Pending />
       )}

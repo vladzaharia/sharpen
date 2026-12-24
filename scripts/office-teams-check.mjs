@@ -372,7 +372,7 @@ export async function checkTeamEditors({
     links[0].roles = [];
     links[0].channelId = null;
     await go();
-    await button(page, "2 suggestions").click();
+    await button(page, "Review").click();
     const offers = dialog("Suggestions");
     await assertLayerFits(offers, "Suggestions");
     await screenshot("team-suggestions");
@@ -400,7 +400,7 @@ export async function checkTeamEditors({
     await page.keyboard.press("Enter");
     await offers.getByText("No suggestions", { exact: true }).waitFor();
     await button(offers, "Close").and(page.locator(":focus")).waitFor();
-    assert.equal(await button(page, "1 suggestion").count(), 0);
+    assert.equal(await button(page, "Review").count(), 0);
     await close(offers);
     data.suggestions = left;
     await go();

@@ -1,6 +1,7 @@
 import { User } from "lucide-react";
 import { useState } from "react";
 import {
+  AddButton,
   Button,
   Empty,
   Failure,
@@ -178,13 +179,13 @@ export function TeamDiscipline({
       busy={action.busy}
       footer={
         data.manager && (
-          <Button
+          <AddButton
             className="office-discipline__wide"
             disabled={action.busy || members.length === 0}
             onClick={() => edit({})}
           >
             Suspend a player
-          </Button>
+          </AddButton>
         )
       }
     >

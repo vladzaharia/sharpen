@@ -107,7 +107,9 @@ function Opponent({
           </span>
         </Link>
         <small>
-          {!practice && game.home === 0 && <span className="office-games__road">{AWAY}</span>}
+          {!practice && game.home === 0 && (
+            <span className="office-games__road">{AWAY}</span>
+          )}
           {marksOf(game).map((mark) => (
             <b key={mark.word} data-tone={mark.tone}>
               {mark.word}

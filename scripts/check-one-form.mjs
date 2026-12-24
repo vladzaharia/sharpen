@@ -338,7 +338,6 @@ export const WAITING = {
     "web/apps/hone/lesson/lesson.tsx": 1,
     "web/apps/hone/practice/setup.tsx": 1,
     "web/list.tsx": 1,
-    "web/operations.tsx": 1,
     "web/positions.tsx": 1,
     "web/team/game-form.tsx": 1,
   },
