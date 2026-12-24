@@ -34,7 +34,12 @@ function When({
 }) {
   const words = (at: number) => {
     if (part === "time") return <b>{clock(at, timeZone)}</b>;
-    return <b>{dayOf(at, now, timeZone).words}</b>;
+    const { words, year } = dayOf(at, now, timeZone);
+    return (
+      <>
+        <b>{words}</b> {year && <small>{year}</small>}
+      </>
+    );
   };
   const key = (at: number) =>
     part === "time" ? clock(at, timeZone) : dayOf(at, now, timeZone).date;

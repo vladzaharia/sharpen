@@ -108,7 +108,7 @@
     font-weight: 700;
   }
   .office-games__when-cell small {
-    display: inline;
+    display: block;
   }
   .office-games__when-cell small,
   .office-games__when-cell s,
@@ -257,11 +257,8 @@
     .office-games__arena {
       display: none;
     }
-    .office-games__when-cell small {
-      display: block;
-    }
     .office-games__table thead th:first-child {
-      inline-size: 62px;
+      inline-size: 5.25rem;
     }
     .office-games__table[data-played] thead th:last-child {
       inline-size: min(6.75rem, 40%);

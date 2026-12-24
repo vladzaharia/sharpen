@@ -40,7 +40,6 @@ import {
   dayLabel,
   dayOfDate,
   gameDateTime,
-  monthAndYear,
   monthDay,
   monthOf,
 } from "../../../src/core/game-clock";
@@ -971,6 +970,8 @@ function Calendar({
     const date = localDay(session.startsAt, zone);
     held.set(date, (held.get(date) ?? 0) + 1);
   }
+  const year =
+    last.slice(0, 4) === today.slice(0, 4) ? "" : ` ${last.slice(0, 4)}`;
   const inside = (date: string) => date >= first && date <= last;
   const stop =
     at && inside(at)
@@ -1005,8 +1006,8 @@ function Calendar({
       <div className="grind-plan__month">
         <b aria-live="polite">
           {first.slice(0, 7) === last.slice(0, 7)
-            ? monthAndYear(first)
-            : `${monthOf(first)} to ${monthOf(last)} ${last.slice(0, 4)}`}
+            ? `${monthOf(first, true)}${year}`
+            : `${monthOf(first)} to ${monthOf(last)}${year}`}
         </b>
         <IconButton
           label="Earlier"
