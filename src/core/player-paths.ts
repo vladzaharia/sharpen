@@ -35,7 +35,8 @@ export const playerSides = [
 
 /** Where an address that opened My profile beside a page leads now, else undefined. */
 export function movedProfile(full: string) {
-  const url = new URL(full, "https://sharpen.invalid");
+  // Joined, not resolved: a path that begins with two slashes is a path, not a host.
+  const url = new URL(`https://sharpen.invalid${full}`);
   const { pathname: path, searchParams: query } = url;
   const stride =
     path === playerPaths.home || path.startsWith(`${playerPaths.home}/`);
