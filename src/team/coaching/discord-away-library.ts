@@ -5,11 +5,13 @@ import {
 } from "@discordjs/builders";
 import { counted } from "../../copy";
 import { pick, press } from "../../discord/parts";
+import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import type { Exercise } from "../../training/away/catalog";
 import { exerciseLabel } from "../../training/away/positions";
 import { workouts } from "../../training/away/presets";
 import {
+  activeSheet,
   equipmentLabel,
   matchesWorkout,
   routine,
@@ -176,7 +178,7 @@ export function browse(
     lines: [
       count,
       active
-        ? `**${active.paused === undefined ? "In progress" : "Paused"}** · ${counted(active.done, "set")} completed`
+        ? `**${active.paused === undefined ? "In progress" : "Paused"}:** ${escapeMarkdown(activeSheet(active)?.name ?? "Workout")}, ${active.done ? `${counted(active.done, "set")} done` : "no sets done"}`
         : "",
       ...named,
     ],
@@ -209,7 +211,7 @@ export function browse(
 function menu(c: Training, role: Role) {
   const other = role === "skater" ? "goalie" : "skater";
   return panel(c, {
-    title: "Exercises, skills and your own",
+    title: `${positionName(role)} exercises`,
     body: [
       pick(c.id("away-also"), "More on this list", [
         choice(`All ${role} exercises`, "away-moves", `${role}.0`),
