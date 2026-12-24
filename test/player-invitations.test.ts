@@ -554,6 +554,39 @@ async function markAttendance(personId: Person, status: Attendance | null) {
   ).toMatchObject({ result: { saved: true } });
 }
 
+it("tells a sub the line of the open seat from the published lineup, and nothing from a draft", async () => {
+  const response = await workshop().gamedaySubAction(actors.alternate, {
+    requestId: crypto.randomUUID(),
+    team: "t1",
+    game: gameId,
+    action: "ask-start",
+    kind: "skater",
+    position: "C",
+    mode: "all",
+    personIds: ["first"],
+  });
+  expect(response).toMatchObject({ result: { current: { state: "asking" } } });
+  const lineup = (state: string, slots: string[]) =>
+    db((sql) => {
+      sql.exec(
+        "INSERT OR REPLACE INTO rosters (game_id, state, published_slots, updated_at) VALUES (?, ?, ?, 0)",
+        gameId,
+        state,
+        JSON.stringify(slots.map((slot) => ({ slot, personId: null }))),
+      );
+    });
+  const line = async () => {
+    const guest = (await detail("first"))?.game.guest;
+    return guest?.state === "asked" ? (guest.line ?? null) : "not asked";
+  };
+  await lineup("draft", ["L2C"]);
+  expect(await line()).toBeNull();
+  await lineup("published", ["L2C", "L1W1", "P1L"]);
+  expect(await line()).toBe("line 2");
+  await lineup("published", ["L1C", "L2C"]);
+  expect(await line()).toBeNull();
+});
+
 it("keeps the published bench available at puck drop until the game ends", async () => {
   const game = await publishedGame();
   const publication = game.roster?.published;

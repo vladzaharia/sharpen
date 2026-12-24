@@ -978,9 +978,18 @@ describe("player actions", () => {
     for (const who of ["player", "captain"] as const)
       await act(who, { action: "answer", gameId: id, status: "in" });
     expect((await detail(id)).duties[0]).toMatchObject({ mayTake: true });
-    const take = { action: "take-duty", gameId: id, duty: "beer" };
+    const take = {
+      action: "take-duty",
+      gameId: id,
+      duty: "beer",
+      version: (await detail(id)).duties[0]?.version,
+      // Named in the body, and ignored: the taker is whoever is signed in.
+      personId: "captain",
+    };
     const out = await Promise.all([act("player", take), act("captain", take)]);
     expect(out.filter((one) => "error" in one)).toHaveLength(1);
+    const winner = "error" in (out[0] as object) ? "captain" : "player";
+    expect((await detail(id)).duties[0]?.personId).toBe(winner);
     expect((await detail(id)).duties[0]).toMatchObject({ mayTake: false });
     expect(await refusal("stranger", take)).toMatch(
       /Profile not found|Game not found/,

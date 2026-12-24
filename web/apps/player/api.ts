@@ -250,7 +250,7 @@ export type Actions = {
     result: { passed: true };
   };
   "take-duty": {
-    body: { gameId: string; duty: string };
+    body: { gameId: string; duty: string; version: number };
     result: { taken: true };
   };
   "event-answer": {

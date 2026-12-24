@@ -45,7 +45,7 @@ vi.hoisted(() => {
 });
 
 const ROW =
-  "id rink room.label room.source room.reportedAt room.revision room.canReport jersey teamId teamName opponent opponentLogo kind home startsAt endsAt timeZone state previousStartsAt reconfirm place duties spot clash teamLogo teamColor opponentTeamLogo opponentColor mine.status mine.late mine.runningLate.at mine.runningLate.minutes mine.leavesEarly mine.note mine.away mine.version waitlist.place waitlist.seat clashWith.id clashWith.name clashWith.startsAt clashWith.out result.score result.unofficial result.goalsFor result.goalsAgainst result.decidedIn result.forfeit dutyCount.covered dutyCount.total myLine.goalie myLine.goals myLine.assists myLine.points myLine.pim myLine.saves myLine.goalsAgainst guest.state guest.seat guest.position guest.askId guest.until guest.closesAt guest.turnEnded".split(
+  "id rink room.label room.source room.reportedAt room.revision room.canReport jersey teamId teamName opponent opponentLogo kind home startsAt endsAt timeZone state previousStartsAt reconfirm place duties spot clash teamLogo teamColor opponentTeamLogo opponentColor mine.status mine.late mine.runningLate.at mine.runningLate.minutes mine.leavesEarly mine.note mine.away mine.version waitlist.place waitlist.seat clashWith.id clashWith.name clashWith.startsAt clashWith.out result.score result.unofficial result.goalsFor result.goalsAgainst result.decidedIn result.forfeit dutyCount.covered dutyCount.total myLine.goalie myLine.goals myLine.assists myLine.points myLine.pim myLine.saves myLine.goalsAgainst guest.state guest.seat guest.position guest.askId guest.until guest.closesAt guest.turnEnded guest.line".split(
     " ",
   );
 const EVENT =
@@ -55,7 +55,7 @@ const EVENT =
 const under = (path: string, fields: string[]) =>
   fields.map((field) => `${path}.${field}`);
 const ASK = [
-  ..."seat position askId until closesAt turnEnded".split(" "),
+  ..."seat position askId line until closesAt turnEnded".split(" "),
   ...under("game", ROW),
 ];
 const ICE = [
@@ -158,7 +158,7 @@ const ALLOWED = {
   ],
   game: [
     ...COMMON,
-    ..."statsFor runningLate lockerRoom jersey rink room.label room.source room.reportedAt room.revision room.canReport duties.duty duties.personId duties.mine duties.mayPass duties.mayTake duties.holder".split(
+    ..."statsFor runningLate lockerRoom jersey rink room.label room.source room.reportedAt room.revision room.canReport duties.duty duties.personId duties.mine duties.mayPass duties.mayTake duties.version duties.holder".split(
       " ",
     ),
     ...under("game", [...ROW, ...MVP]),
@@ -456,6 +456,7 @@ const row = {
     seat: "skater",
     position: "C",
     askId: "a",
+    line: "line 2",
     until: 1,
     closesAt: 1,
     turnEnded: false,
@@ -710,6 +711,7 @@ const FULL = {
         mine: false,
         mayPass: true,
         mayTake: true,
+        version: 1,
       },
     ],
     sharpening: offer,

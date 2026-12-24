@@ -40,6 +40,7 @@ export type DutyRow = {
   mine: boolean;
   mayPass: boolean;
   mayTake?: boolean;
+  version?: number;
 };
 
 /** Who brings what. Until the puck drops my own can be passed on and an open one taken. */
@@ -54,12 +55,12 @@ export function Duties({
 }) {
   const { busy, write } = useWrite();
   const [passing, setPassing] = useState<string | null>(null);
-  const take = async (duty: string) => {
+  const take = async (duty: string, version: number) => {
     // A refusal means somebody else moved first: show who has it.
     const outcome = await write(
       duty,
       "take-duty",
-      { gameId, duty },
+      { gameId, duty, version },
       { recheck: true },
     );
     if (outcome.ok) outcome.notify(`${dutyName(duty)} is yours.`);
@@ -73,7 +74,7 @@ export function Duties({
       }
     >
       <RowList label="Duties" cells={{ lead: true, action: true }}>
-        {rows.map(({ duty, holder, mine, mayPass, mayTake }) => (
+        {rows.map(({ duty, holder, mine, mayPass, mayTake, version }) => (
           <ListRow
             key={duty}
             item={duty}
@@ -99,7 +100,7 @@ export function Duties({
                 <Button
                   aria-label={`Take ${dutyName(duty).toLowerCase()}`}
                   disabled={busy !== null}
-                  onClick={() => void take(duty)}
+                  onClick={() => void take(duty, version ?? 0)}
                 >
                   Take
                 </Button>

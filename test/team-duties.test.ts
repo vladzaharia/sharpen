@@ -20,6 +20,7 @@ import {
   dutyNoticeId,
   dutyOptIns,
   dutyTurns,
+  dutyVersion,
   gameDuties,
   nextUp,
   saveDefaultDuties,
@@ -504,21 +505,45 @@ describe("duties", () => {
   it("a player who is in takes an open duty once, and the first of two keeps it", async () => {
     await seed();
     await inServer(({ sql }) => {
-      saveDutyOptIns(sql, "ann", "blue", [], NOW);
-      saveDutyOptIns(sql, "bob", "blue", [], NOW);
-      saveDutyOptIns(sql, "cy", "blue", [], NOW);
-      for (const id of ["ann", "bob"]) say(sql, id, "in");
+      for (const id of ["ann", "bob", "cy"])
+        saveDutyOptIns(sql, id, "blue", [], NOW);
+      saveGameSettings(sql, "blue", { max_skaters: 2 });
+      for (const id of ["ann", "bob", "cy"]) say(sql, id, "in");
+      say(sql, "dee", "out");
       const take = (who: string, duty: Duty = "beer", now = NOW) =>
-        fails(() => takeDuty(sql, who, "g1", duty, now));
-      expect(take("dee")).toBe("Only a player who is in can hold a duty.");
+        fails(() =>
+          takeDuty(sql, as(who), "g1", duty, dutyVersion(sql, "g1", duty), now),
+        );
+      const shown = dutyVersion(sql, "g1", "beer");
+      // cy waits for a spot, dee is Out.
+      for (const who of ["cy", "dee"])
+        expect(take(who)).toBe("Only a player who is in can hold a duty.");
+      expect(
+        fails(() =>
+          takeDuty(
+            sql,
+            { ...as("ann"), onTeam: () => false },
+            "g1",
+            "beer",
+            shown,
+            NOW,
+          ),
+        ),
+      ).toBe("Only this team's players can take its duties.");
       expect(take("ann", "pucks")).toBe("That duty is not on for this team.");
       expect(take("ann", "beer", GAME)).toBe("This game has started.");
+      expect(
+        fails(() => takeDuty(sql, as("ann"), "g1", "beer", shown + 1, NOW)),
+      ).toBe("This duty changed. Look again.");
       expect(holder(sql)).toBeNull();
       expect(take("ann")).toBe("");
-      expect(take("ann")).toBe("");
+      // The same press again, with what was shown before it.
+      takeDuty(sql, as("ann"), "g1", "beer", shown, NOW);
       expect(take("bob")).toBe("ann already has beer.");
       expect(holder(sql)).toBe("ann");
-      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
+      expect(notices(sql)).toEqual([noticeFor(shown + 1, "ann")]);
+      sql.exec("UPDATE game_duties SET person_id = NULL, skipped = 1");
+      expect(take("bob")).toBe("Nobody brings beer to this game.");
     });
   });
 
@@ -618,7 +643,7 @@ describe("duties", () => {
       settleDuties(sql, NOW + 60);
       assignDuties(sql, "g1", NOW + 61);
       expect(holder(sql)).toBe("ann");
-      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
+      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
       expect(
         sql.exec("SELECT set_by FROM game_duties WHERE game_id = 'g1'").one()
           .set_by,
@@ -635,7 +660,7 @@ describe("duties", () => {
       requestReconfirm(sql, "g1");
       settleDuties(sql, NOW + 60);
       expect(holder(sql)).toBe("ann");
-      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
+      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
       say(sql, "ann", "in", NOW + 70);
       expect(holder(sql)).toBe("ann");
       say(sql, "ann", "out", NOW + 80);
@@ -736,7 +761,7 @@ describe("duties", () => {
       runTeamSweeps({ storage }, NOW + 80);
       runTeamSweeps({ storage }, NOW + 90);
       expect(holder(sql)).toBe("ann");
-      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
+      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
       expect(
         sql.exec("SELECT version FROM game_duties WHERE game_id = 'g1'").one()
           .version,

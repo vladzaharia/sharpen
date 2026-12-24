@@ -764,33 +764,42 @@ export function setDuty(
   give(sql, game, duty, personId, who.personId, now);
 }
 
+/** Which change of a game's duty was shown; 0 for one nobody has touched. */
+export const dutyVersion = (sql: Sql, gameId: string, duty: Duty): number =>
+  heldRows(sql, gameId).find((row) => row.duty === duty)?.version ?? 0;
+
 /**
- * A player who is in takes an open duty for themselves, as a Captain giving it to them would. The first of two takes it
- * and the second is told who has it; pressing it again changes nothing.
+ * A player takes an open duty for themselves. It takes no person id: the taker is whoever is asking. Everything is
+ * checked in the transaction of the write; of two at once the first gets it, and pressing again changes nothing.
  */
 export function takeDuty(
   sql: Sql,
-  personId: string,
+  who: Answerer,
   gameId: string,
   duty: Duty,
+  version: number,
   now: number,
 ) {
   const game = findGame(sql, gameId);
+  if (!who.onTeam(game.team_id, who.personId))
+    throw new InputError("Only this team's players can take its duties.");
   if (!open(game, now)) throw new InputError("This game has started.");
   if (!dutiesOn(sql, game.team_id).includes(duty))
     throw new InputError("That duty is not on for this team.");
-  if (!seated(sql, gameId).has(personId))
+  if (!seated(sql, gameId).has(who.personId))
     throw new InputError("Only a player who is in can hold a duty.");
   const row = heldRows(sql, gameId).find((r) => r.duty === duty);
   const thing = DUTY_NAMES[duty].toLowerCase();
   if (row?.skipped)
     throw new InputError(`Nobody brings ${thing} to this game.`);
-  if (row?.person_id === personId) return;
+  if (row?.person_id === who.personId) return;
   if (row?.person_id)
     throw new InputError(
       `${namesOf(sql, [row.person_id]).get(row.person_id) ?? "Player"} already has ${thing}.`,
     );
-  give(sql, game, duty, personId, personId, now);
+  if ((row?.version ?? 0) !== version)
+    throw new InputError("This duty changed. Look again.");
+  give(sql, game, duty, who.personId, who.personId, now);
 }
 
 /** The holder gives a duty up for this game: the next in the rotation takes it, and the holder keeps their place in line. Pressing it again changes nothing. */
