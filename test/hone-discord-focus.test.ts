@@ -1146,10 +1146,8 @@ describe("The review's own picture", () => {
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_granted=0");
     });
-    const hub = await click(personal);
-    expect(JSON.stringify([hub.text, hub.controls])).not.toMatch(
-      /Hone\+|[Rr]eview|[Cc]lip/,
-    );
+    const home = await shown(await workshop().handle(press(personal)));
+    expect(JSON.stringify(home)).not.toMatch(/Hone\+|[Rr]eview|[Cc]lip/);
   });
 });
 

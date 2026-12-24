@@ -1,4 +1,9 @@
+import { env } from "cloudflare:test";
+import still from "../../public/rink-cards/kirkland.jpg?inline";
+import type { Env } from "../../src/env";
+import { stillsPath } from "../../src/team/coaching/resources";
 import { categories } from "../../src/training/practice";
+import { guildId } from "../helpers";
 import { clock, stored } from "./bench";
 import { club, PEOPLE } from "./club";
 import type { Scene } from "./scene";
@@ -185,6 +190,45 @@ const plusHome = async (bench: Bench) => {
   });
   return home(bench);
 };
+/** Thursday's game on film: one clip of Moreau, with its still. */
+const reviewed = async (bench: Bench) => {
+  const picture = Uint8Array.from(atob(still.split(",")[1] ?? ""), (c) =>
+    c.charCodeAt(0),
+  );
+  const game = clock("2026-12-17T21:00");
+  await bench.inServer(async (_, sql) => {
+    sql.exec(
+      "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at) VALUES ('thursday', 'ice-owls', ?1, ?1 + 4500, 'America/Los_Angeles', '2026-12-17', '21:00', 'Northshore', 'manual', 'final', 0, 0)",
+      game,
+    );
+    sql.exec(
+      "INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active) VALUES ('film','ice-owls','thursday','thursday','own','game','staff','complete',?1,?1,?1,?1+4500,'ice-owls',json_array('name','northshore'),'Ice Owls','Northshore','home','{}','{}',1)",
+      game,
+    );
+    sql.exec(
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES('film',?,'Moreau',0)",
+      Number(PEOPLE.Moreau.number),
+    );
+    sql.exec(
+      "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires,stills) VALUES('one','film','one','rink',720,732,724,95,?,?)",
+      game + 864000,
+      JSON.stringify([[724, "l", 0, picture.length]]),
+    );
+    sql.exec(
+      "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) VALUES('one','home','support',1,0.95,?,724)",
+      Number(PEOPLE.Moreau.number),
+    );
+  });
+  await (env as unknown as Env).HONE_FILM.put(
+    stillsPath(guildId, "ice-owls", "film", "one"),
+    picture,
+  );
+};
+const myReview = async (bench: Bench) => {
+  await reviewed(bench);
+  await plusHome(bench);
+  return more(bench, "review");
+};
 /** A goalie's home: the view is chosen with Hone+. */
 const inNet = async (bench: Bench) => {
   await bench.inServer((_, sql) => {
@@ -208,6 +252,7 @@ const loggedSkate = async (bench: Bench) => {
 const scenes: Scene[] = [
   scene("Hone+", plusHome),
   scene("More from Hone+", plusHome),
+  scene("My review", myReview),
   scene("Hone+ in the row: A goalie", inNet, club(FRIDAY)),
   scene("No ice coming", home, club(FRIDAY)),
   scene("Set", async (bench) => {
