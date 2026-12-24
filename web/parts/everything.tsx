@@ -58,6 +58,7 @@ function Screen() {
     bar: { next: "/", main },
     here: placeOf(place, entries),
     pane: null,
+    views: null,
     quiet: null,
     openEverything: show,
   };

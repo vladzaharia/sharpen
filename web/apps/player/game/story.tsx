@@ -63,6 +63,7 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
   const [stopped, setStopped] = useState(unseen);
   const [pressed, setPressed] = useState(false);
   const [played, setPlayed] = useState(Number.POSITIVE_INFINITY);
+  const opening = useRef<Animation>(undefined);
   /** The page that was just left, while it flies off. */
   const left = useRef<Node>(undefined);
   const page = pages[at] ?? pages[0];
@@ -80,7 +81,7 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
     if (!story) return;
     if (!story.open) story.showModal();
     story.focus({ preventScroll: true });
-    if (!unseen()) rise(story);
+    if (!unseen()) opening.current = rise(story);
     // The page under the story does not scroll while it is open.
     const root = document.documentElement;
     const overflow = root.style.overflow;
@@ -154,6 +155,8 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
     for (const moving of dialog.current?.getAnimations({ subtree: true }) ??
       []) {
       if (moving instanceof CSSTransition) continue;
+      // The story itself always opens: half open, its buttons cannot be pressed.
+      if (moving === opening.current) continue;
       if (!running && moving.playState === "running") moving.pause();
       if (running && moving.playState === "paused") moving.play();
     }

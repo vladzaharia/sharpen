@@ -24,7 +24,6 @@ export const MEANINGS = {
   feeds: "link",
   film: "film",
   filter: "sliders-horizontal",
-  findIce: "compass",
   findings: "eye",
   focus: "target",
   games: "swords",

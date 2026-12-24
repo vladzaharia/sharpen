@@ -56,13 +56,7 @@ export function SeasonRecord({
 }) {
   const record = recordOf(games);
   if (!record)
-    return (
-      <Poster
-        lede={team}
-        lines={games.length ? ["No score", "yet"] : ["No games", "yet"]}
-        cap={0.2}
-      />
-    );
+    return <Poster lede={team} lines={["No score", "yet"]} cap={0.2} />;
   const aside =
     games.length < READ_AT_ONCE
       ? runWords(games)

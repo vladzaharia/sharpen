@@ -1,5 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
+import type { Paint } from "../../../packages/ui/src/paint";
 import { SEASON } from "../../../src/copy";
 import type { SeasonLinks } from "../../parts/season/links";
 import {
@@ -46,14 +47,23 @@ export function useSeasonTabs(
 
 export function SeasonTabs({
   value,
+  paint,
   line,
   action,
 }: {
   value: RallySeasonView;
+  paint?: Paint;
   line?: ReactNode;
   action?: ReactNode;
 }) {
-  return <SeasonSwitch {...useSeasonTabs(value)} line={line} action={action} />;
+  return (
+    <SeasonSwitch
+      {...useSeasonTabs(value)}
+      paint={paint}
+      line={line}
+      action={action}
+    />
+  );
 }
 
 function Game({

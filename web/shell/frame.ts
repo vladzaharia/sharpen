@@ -20,6 +20,8 @@ export type Frame = {
   here: Entry | undefined;
   /** The third pane from 1100 px, null below. */
   pane: HTMLElement | null;
+  /** Across the page and its pane from 1100 px, where the views of a page stand; null below. */
+  views: HTMLElement | null;
   /** Where "Details" goes among the quiet actions below 1100 px, null when the page has none. */
   quiet: HTMLElement | null;
   /** Opens Everything; on a phone its page, wider it moves the focus to the search. */

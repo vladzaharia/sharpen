@@ -114,6 +114,7 @@ export function Shell({
   const root = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   const [aside, setAside] = useState<HTMLElement | null>(null);
+  const [views, setViews] = useState<HTMLElement | null>(null);
   const [quiet, setQuiet] = useState<HTMLElement | null>(null);
   const [top, setTop] = useState<Field | null>(null);
   const [lit, setLit] = useState<Field | null>(null);
@@ -202,6 +203,7 @@ export function Shell({
       bar,
       here,
       pane: three ? aside : null,
+      views: three ? views : null,
       quiet,
       openEverything: show,
     }),
@@ -215,6 +217,7 @@ export function Shell({
       here,
       three,
       aside,
+      views,
       quiet,
       show,
     ],
@@ -318,9 +321,11 @@ export function Shell({
                   head={side && stripAt("side")}
                 />
               </div>
+              <div ref={setViews} className="shell-shell__views" inert={open} />
               <main
                 ref={main}
                 className="shell-shell__main"
+                data-scrolled={scrolled || undefined}
                 // The page scrolls by itself from 1100 px, and the arrow keys have to reach it.
                 tabIndex={three ? 0 : -1}
                 data-scroll-restoration-id="main"

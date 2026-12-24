@@ -1,0 +1,49 @@
+@layer screens {
+  /* A view with nothing in it. The words climb into room of their own, so they never lie over
+     the views above them. */
+  .parts-season-none {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: start;
+    gap: 24px;
+  }
+  .parts-season-none > .ui-poster {
+    justify-self: stretch;
+    margin-block-start: var(--rise);
+  }
+  /* Where the page's field brings no edge of its own. */
+  .parts-season-none:where(.stride-season__hero > *) {
+    flex: 1;
+    padding: 0 var(--pad-r) calc(var(--rise) + 20px) var(--pad);
+  }
+  .parts-season-none__on {
+    display: flex;
+    align-self: start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .parts-season-none > .ui-sweater {
+    justify-self: center;
+    inline-size: min(62cqi, 34dvh);
+  }
+  @media (min-width: 68.75em) {
+    .parts-season-none:where(.stride-season__hero > *) {
+      margin-block-start: -8px;
+    }
+    .parts-season-none[data-art] {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      column-gap: 48px;
+    }
+    .parts-season-none[data-art] > .ui-poster {
+      /* The sweater stands beside: a theme's drawing would end in mid-air. */
+      --th-day: none;
+    }
+    .parts-season-none > .ui-sweater {
+      grid-area: 1 / 2 / 3 / 3;
+      align-self: center;
+      inline-size: min(100%, 62dvh);
+    }
+  }
+}

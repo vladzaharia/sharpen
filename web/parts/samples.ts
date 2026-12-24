@@ -72,7 +72,6 @@ export const samples: Partial<
         ["icon:car", "Tonight's trip", "Leave 8:30 PM", "travel times drive"],
         ["icon:package", "Pack my bag", "9 to pack", "gear list"],
         ["icon:map", "Iceplex", "Rink 2, Room 3", "rink guide locker room"],
-        ["icon:compass", "Find ice", "1 goalie spot", "drop in stick and puck"],
       ],
       training: [
         ["icon:route", "Drills", "Staggered entry", "practice skill"],
