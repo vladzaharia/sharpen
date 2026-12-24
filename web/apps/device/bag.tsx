@@ -36,6 +36,7 @@ import { Task } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { usePageChange, usePageDefaults } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { GoalieMask, Skate } from "../calendar/signs";
 import { ROW } from "../player/rows";
 import styles from "./bag.css?url";
 import { Slats, useBag, usePack } from "./bag-pack";
@@ -230,8 +231,17 @@ function BagStage(props: Shown) {
   const next = partsOf(plan).includes(after) ? waiting(plan, after) : undefined;
   const blocked =
     !!command.pending || (phone.native && phone.checkedAt !== snapshot.at);
+  const bag = useBag(plan, agenda);
   const actions = (
     <Actions>
+      {kind === "bag" && (
+        <Action
+          sign={bag.goalie ? <Skate /> : <GoalieMask />}
+          onClick={bag.swap}
+        >
+          {bag.goalie ? "Skater bag" : "Goalie bag"}
+        </Action>
+      )}
       {gameId && <OpenGame id={gameId} />}
       {plan.place && phone.supports("directions") && (
         <Action
@@ -282,7 +292,7 @@ function BagStage(props: Shown) {
               opened={line}
             >
               {kind === "bag" ? (
-                <Packing {...props} toTrip={toTrip} actions={actions}>
+                <Packing {...props} bag={bag} toTrip={toTrip} actions={actions}>
                   {unsure}
                 </Packing>
               ) : (
@@ -335,18 +345,18 @@ function BagStage(props: Shown) {
 }
 
 function Packing({
+  bag,
   plan,
-  agenda,
   now,
   toTrip,
   actions,
   children,
 }: Shown & {
+  bag: ReturnType<typeof useBag>;
   toTrip: () => void;
   actions: ReactNode;
   children: ReactNode;
 }) {
-  const bag = useBag(plan, agenda);
   const { pull, pack, moment } = usePack(bag);
   const { left } = bag;
   const leave =
