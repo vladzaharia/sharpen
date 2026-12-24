@@ -1,5 +1,6 @@
 // The next post as Discord will get it, for the page that sets it. It calls the builders
 // that the sending calls, stores nothing and sends nothing.
+import { KIND_NAMES } from "./copy";
 import type { Core } from "./core/module";
 import { webUrl } from "./discord-layout";
 import { InputError } from "./errors";
@@ -17,11 +18,12 @@ import { arenaMessage } from "./stick-puck/render";
 import { publishAt, weekStarts } from "./stick-puck/schedule";
 import { kindChannel, spSettings } from "./stick-puck/settings";
 import { skatingOf } from "./stick-puck/times";
+import { SESSION_KINDS } from "./stick-puck/types";
 import type { CardGame } from "./team/card";
 import { gameDayMessage, nudgeMessage } from "./team/dm-messages";
 import { type GameRow, gamePosts } from "./team/games";
-import { cardUrl } from "./team/nudges";
-import { cardOpensAt, gameTicket, quietTimes } from "./team/posts";
+import { cardUrl, gameDayDueAt, nudgeDueAt } from "./team/nudges";
+import { candidates, cardOpensAt, gameTicket, quietTimes } from "./team/posts";
 import { teamRoom } from "./team/rink/room";
 import { publishedSpot, readRoster } from "./team/roster";
 import { gameSettings } from "./team/settings";
@@ -277,12 +279,14 @@ type Built = {
   at: number;
   channelId: string | null;
   zone: string;
+  /** The zone the post's own times are written in, where it is not `zone`. */
+  wordsZone?: string;
   sample?: true;
 };
 type ExampleGame = GameRow & CardGame & { locker_room: string };
 
-const NEXT_GAME =
-  "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.status = 'scheduled' AND games.archived_at IS NULL AND teams.archived_at IS NULL AND games.starts_at > ?";
+const GAME_BY_ID =
+  "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?";
 
 /** A game's post: of the team asked for, or the next of any team. */
 function gameExample(
@@ -295,25 +299,27 @@ function gameExample(
   const team = typed.team;
   if (team && !sql.exec("SELECT 1 FROM teams WHERE id = ?", team).toArray()[0])
     throw bad();
-  const game = sql
-    .exec<ExampleGame>(
-      `${NEXT_GAME}${team ? " AND games.team_id = ?" : ""} ORDER BY games.starts_at LIMIT 1`,
-      ...(team ? [now, team] : [now]),
-    )
-    .toArray()[0];
   const time = quietTimes(core);
-  if (!game || !time) return null;
+  if (!time) return null;
+  // The sender's own list. A card or lineup post also needs somewhere to go; a DM does not.
+  const posted = typed.kind === "card" || typed.kind === "lineup";
+  const next = candidates(core, now)
+    .filter((one) => !team || one.team_id === team)
+    .filter((one) => !posted || one.planned || one.channel_id)
+    .sort((a, b) => a.starts_at - b.starts_at)[0];
+  if (!next) return null;
+  const game = sql.exec<ExampleGame>(GAME_BY_ID, next.id).one();
   const settings = gameSettings(sql, game.team_id);
-  const planned = gamePosts(sql, game, time);
-  const post = (key: string) => planned.find((one) => one.key === key);
-  // A stored card stands for the planned Who's in post.
-  const channelId = (post("card") ?? post("whos-in"))?.channelId ?? null;
   if (typed.kind === "card" || typed.kind === "lineup") {
     if (
       typed.kind === "lineup" &&
       readRoster(sql, game.id)?.state !== "published"
     )
       return null;
+    // A stored card stands where it went; else the team's channel of today.
+    const stored = gamePosts(sql, game, time).find((one) => one.key === "card");
+    const channelId = stored?.channelId ?? next.channel_id;
+    if (!channelId) return null;
     const at = Math.max(now, cardOpensAt(sql, game, time));
     const message = gameTicket(core, game, at, Boolean(settings.ping_role));
     return message && { message, at, channelId, zone: time.timeZone };
@@ -321,8 +327,8 @@ function gameExample(
   const room = teamRoom(sql, game.id, now);
   if (!room || !guildId) return null;
   if (typed.kind === "nudge") {
-    if (!settings.nudge) return null;
-    const at = Math.max(now, game.starts_at - settings.nudge_minutes * 60);
+    const at = nudgeDueAt(sql, game, time, now);
+    if (at === undefined) return null;
     return {
       message: nudgeMessage(game, guildId, null, room),
       at,
@@ -330,8 +336,8 @@ function gameExample(
       zone: time.timeZone,
     };
   }
-  const when = settings.gameday;
-  if (when === "off") return null;
+  const at = gameDayDueAt(sql, game, time, now);
+  if (at === undefined) return null;
   const published = readRoster(sql, game.id)?.state === "published";
   const going = sql
     .exec<{ person_id: string }>(
@@ -341,7 +347,6 @@ function gameExample(
     .toArray()[0];
   // With the lineup out, the words are one player's own; nobody in means nobody is sent it.
   if (published && !going) return null;
-  const at = Math.max(now, post("game-day")?.at ?? game.starts_at - 3 * 3600);
   return {
     message: gameDayMessage(
       game,
@@ -424,12 +429,11 @@ function weekExample(
   if (!settings.area) return none;
   const pack = PACKS[settings.area];
   const rinks = followedRinks(pack, settings);
-  const rink = rinks[0];
-  if (!rink) return none;
-  const stick = kindChannel(core, "stick-puck");
-  const dropIn = kindChannel(core, "drop-in");
-  const kind = !stick && dropIn ? "drop-in" : "stick-puck";
-  const channelId = kind === "drop-in" ? dropIn : stick;
+  // A week goes to the channel of its kind; without one the sender posts none.
+  const kinds = SESSION_KINDS.flatMap((kind) => {
+    const channelId = kindChannel(core, kind);
+    return channelId ? [{ kind, channelId }] : [];
+  });
   const day = typed.postDay ?? settings.postDay;
   const hour = typed.postHour ?? settings.postHour;
   const weeks = weekStarts(now * 1000, pack).map((monday) => ({
@@ -437,35 +441,53 @@ function weekExample(
     at: Math.floor(publishAt(monday, day, hour, zone) / 1000),
   }));
   const coming = weeks.filter((week) => week.at > now);
-  const out = coming.map((week) => ({
-    key: week.monday,
-    label: rink.name,
-    at: week.at,
-    channelId,
-    messageId: null,
-  }));
   // The weeks still to go out, then the week now on: a week is read only shortly before.
-  for (const week of [...coming, ...weeks.filter((one) => one.at <= now)]) {
-    const at = Math.max(now, week.at);
-    // One post per arena: the first followed one with times still ahead.
-    const arena = rinks
-      .map((one) =>
-        arenaWeekOf(core, pack.id, week.monday, one.id, at * 1000, kind),
-      )
-      .find((one) => one?.sessions.some((session) => session.startsAt > at));
-    if (arena)
-      return {
-        built: {
-          message: arenaMessage(arena, skatingOf(core, arena)),
-          at,
+  const found = [...coming, ...weeks.filter((one) => one.at <= now)].flatMap(
+    (week) =>
+      kinds.flatMap(({ kind, channelId }) => {
+        const at = Math.max(now, week.at);
+        // One post per arena: the first followed one with times still ahead.
+        const arena = rinks
+          .map((one) =>
+            arenaWeekOf(core, pack.id, week.monday, one.id, at * 1000, kind),
+          )
+          .find((one) =>
+            one?.sessions.some((session) => session.startsAt > at),
+          );
+        return arena ? [{ week, at, kind, channelId, arena }] : [];
+      }),
+  );
+  // A week is read only shortly before, so a coming one is listed for every channel with a post to show.
+  const out = coming.flatMap((week) =>
+    kinds.flatMap(({ kind, channelId }) => {
+      const post = found.find((one) => one.kind === kind);
+      if (!post) return [];
+      const { name } = post.arena.rink;
+      return [
+        {
+          key: `${kind}:${week.monday}`,
+          label: kinds.length > 1 ? `${KIND_NAMES[kind]}, ${name}` : name,
+          at: week.at,
           channelId,
-          zone: pack.timeZone,
-          sample: week === coming[0] ? undefined : true,
+          messageId: null,
         },
-        out: out.map((one) => ({ ...one, label: arena.rink.name })),
-      };
-  }
-  return { built: null, out };
+      ];
+    }),
+  );
+  const first = found[0];
+  if (!first) return { built: null, out };
+  const { week, at, channelId, arena } = first;
+  return {
+    built: {
+      message: arenaMessage(arena, skatingOf(core, arena)),
+      at,
+      channelId,
+      zone,
+      wordsZone: pack.timeZone,
+      sample: week === coming[0] ? undefined : true,
+    },
+    out,
+  };
 }
 
 const base64 = (bytes: Uint8Array) => {
@@ -520,7 +542,11 @@ export async function postExample(
     parts: exampleParts(
       built.message,
       // Discord counts from when it is read; the post is first read when it arrives.
-      { role: roleNames(sources.core), now: built.at, zone: built.zone },
+      {
+        role: roleNames(sources.core),
+        now: built.at,
+        zone: built.wordsZone ?? built.zone,
+      },
       picture,
     ),
     at: built.at,

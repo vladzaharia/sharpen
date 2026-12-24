@@ -7,7 +7,7 @@ import { saveSpSettings } from "../src/stick-puck/settings";
 import { saveGameSettings } from "../src/team/settings";
 import { admin, guildId, namespace, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { fakeDrawing } from "./support/drawing";
 import { brokenMode } from "./team-stub";
 
@@ -52,11 +52,17 @@ const turn = (module: string, on: boolean) =>
   });
 
 const seedGame = () =>
-  inServer((sql) => {
+  runInDurableObject(workshop(), (_, state) => {
+    const { sql } = state.storage;
+    recordVerified(state.storage, [CHANNEL]);
     sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
       teamRoleId,
+    );
+    sql.exec(
+      `UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'`,
+      CHANNEL,
     );
     sql.exec(
       `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
@@ -283,6 +289,130 @@ describe("the next post as an example", () => {
       const answer = await read({ example });
       expect([answer.post, answer.out], example).toEqual([null, []]);
     }
+  });
+
+  /** The reminder's and the game-day DM's example for a game at `time` on Dec 12, read on `today`. */
+  const timed = async (
+    time: string,
+    gameday: "noon" | "3h",
+    today?: string,
+  ) => {
+    await seedGame();
+    const starts = Date.parse(`2026-12-12T${time}:00-08:00`) / 1000;
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, local_time = ? WHERE id = 'g1'",
+        starts,
+        starts + 3600,
+        time,
+      );
+      saveGameSettings(sql, "t1", { gameday, nudge: true, nudge_minutes: 600 });
+    });
+    if (today) vi.setSystemTime(new Date(today));
+    const at = async (example: string) => {
+      const found = (await read({ example })).post?.at;
+      return found === undefined ? undefined : new Date(found * 1000);
+    };
+    return { game: await at("reminder"), nudge: await at("nudge") };
+  };
+
+  it("sends a 10:00 game's noon message three hours before, as the sender does", async () => {
+    if (brokenMode) return onlySessions();
+    expect((await timed("10:00", "noon")).game).toEqual(
+      new Date("2026-12-12T16:00:00Z"),
+    );
+  });
+
+  it("keeps reminders out of quiet hours", async () => {
+    if (brokenMode) return onlySessions();
+    // Ten hours before 12:00 is 2:00, inside 22:00 to 8:00.
+    const { nudge } = await timed("12:00", "noon");
+    expect(nudge).toEqual(new Date("2026-12-12T16:00:00Z"));
+  });
+
+  it("has no time once quiet hours have taken what was left before a game", async () => {
+    if (brokenMode) return onlySessions();
+    // 7:00 before an 8:30 game: quiet hours end too late, and the evening before is gone.
+    const late = await timed("08:30", "noon", "2026-12-12T15:00:00Z");
+    expect(late).toEqual({ game: undefined, nudge: undefined });
+  });
+
+  it.each([
+    [
+      "a season that has not started",
+      "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '2' WHERE id = 'g1'",
+    ],
+    [
+      "a game whose time is in doubt",
+      "UPDATE games SET time_issue = 'ambiguous' WHERE id = 'g1'",
+    ],
+  ])("has nothing for %s", async (_, change) => {
+    if (brokenMode) return onlySessions();
+    await seedGame();
+    await inServer((sql) => sql.exec(change));
+    for (const example of ["card", "lineup", "reminder", "nudge"])
+      expect((await read({ example })).post, example).toBeNull();
+  });
+
+  it("has no card for a team with nowhere to post, and still its reminders", async () => {
+    if (brokenMode) return onlySessions();
+    await seedGame();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE teams SET channel_id = NULL, channel_confirmed_at = NULL",
+      ),
+    );
+    expect((await read({ example: "card" })).post).toBeNull();
+    expect((await read({ example: "reminder" })).post).not.toBeNull();
+  });
+
+  it("answers the week in the server's zone, and nothing with no channel", async () => {
+    if (brokenMode) return onlySessions();
+    await seedWeek();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { timeZone: "America/New_York" },
+    });
+    expect((await read({ example: "week" })).timeZone).toBe("America/New_York");
+    await inServer((sql) =>
+      sql.exec("UPDATE sp_settings SET channel_id = NULL"),
+    );
+    const none = await read({ example: "week" });
+    expect([none.post, none.out]).toEqual([null, []]);
+  });
+
+  it("lists a week for each kind that has a channel and a post", async () => {
+    if (brokenMode) return onlySessions();
+    await seedWeek();
+    const one = await read({ example: "week" });
+    expect(one.out.map((row) => row.key)).toEqual([
+      "stick-puck:2026-12-14",
+      "stick-puck:2026-12-21",
+    ]);
+    const other = "100000000000000778";
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE sp_settings SET drop_in_channel_id = ?",
+        other,
+      );
+      const sessions = [
+        ...arenaWeek("kraken", 0).sessions,
+        ...dropInWeek("kraken", 0).sessions,
+      ];
+      state.storage.sql.exec(
+        "UPDATE sp_weeks SET version = 'w2', snapshot = json_set(snapshot, '$.version', 'w2', '$.sessions', json(?))",
+        JSON.stringify(sessions),
+      );
+      recordVerified(state.storage, [other]);
+    });
+    const both = await read({ example: "week" });
+    expect(both.out.map((row) => [row.key, row.channelId])).toEqual([
+      ["stick-puck:2026-12-14", CHANNEL],
+      ["drop-in:2026-12-14", other],
+      ["stick-puck:2026-12-21", CHANNEL],
+      ["drop-in:2026-12-21", other],
+    ]);
   });
 
   it("refuses a team of another server", async () => {
