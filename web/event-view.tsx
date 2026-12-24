@@ -23,6 +23,7 @@ import {
   sessionReview,
 } from "../src/sharpening/work";
 import { useWorkProfile } from "./apps/sharpening/player-query";
+import { SessionPage } from "./apps/sharpening/session-page";
 import {
   GrindPlans,
   RosterTours,
@@ -58,7 +59,7 @@ import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
 
 export function EventView() {
   const { eventId } = useParams({ from: "/events/$eventId" });
-  return <Session eventId={eventId} />;
+  return <SessionPage eventId={eventId} quiet />;
 }
 export function Session({ eventId }: { eventId: string }) {
   const grind = useLocation({ select: (l) => isGrindPath(l.pathname) });
@@ -154,6 +155,15 @@ export type SessionParts = {
     onSelect: (id: string) => void;
   }) => ReactNode;
   Side: (props: { review: ReturnType<typeof sessionReview> }) => ReactNode;
+  /** The page's own way to record a reservation. */
+  Player?: (props: {
+    event: EventRoster;
+    player: string;
+    name: string;
+    close: () => void;
+    error: Error | null;
+    retry: () => void;
+  }) => ReactNode;
 };
 
 export function SessionWork({
@@ -427,7 +437,7 @@ export function SessionWork({
             tabIndex={-1}
           >
             <h2 className="sr-only">Skates</h2>
-            {OFFERS_LIVE && event.offers.sent > 0 && (
+            {!page?.Player && OFFERS_LIVE && event.offers.sent > 0 && (
               <div className="muted">
                 Offers: {event.offers.sent} sent, {event.offers.reserved}{" "}
                 reserved, {event.offers.open} open
@@ -458,30 +468,48 @@ export function SessionWork({
             {!page && <FactsRow items={facts} />}
           </section>
           <div className="session-work__side">
-            {player && !removed && inline !== undefined && (
-              <div
-                ref={editor}
-                className="session-work__editor"
-                tabIndex={inline ? -1 : undefined}
-              >
-                <SessionPlayer
+            {page?.Player &&
+              player &&
+              booking &&
+              !removed &&
+              event.status !== "cancelled" && (
+                <page.Player
                   key={player}
                   event={event}
+                  player={player}
+                  name={booking.name}
+                  close={close}
                   error={error}
                   retry={retry}
-                  id={player}
-                  inline={inline}
-                  close={close}
-                  setBusy={setBusy}
-                  filtered={
-                    Boolean(filter.term.trim()) || filter.review !== "all"
-                  }
-                  next={
-                    pending ? () => selectPlayer(pending.user_id) : undefined
-                  }
                 />
-              </div>
-            )}
+              )}
+            {!(page?.Player && booking && event.status !== "cancelled") &&
+              player &&
+              !removed &&
+              inline !== undefined && (
+                <div
+                  ref={editor}
+                  className="session-work__editor"
+                  tabIndex={inline ? -1 : undefined}
+                >
+                  <SessionPlayer
+                    key={player}
+                    event={event}
+                    error={error}
+                    retry={retry}
+                    id={player}
+                    inline={inline}
+                    close={close}
+                    setBusy={setBusy}
+                    filtered={
+                      Boolean(filter.term.trim()) || filter.review !== "all"
+                    }
+                    next={
+                      pending ? () => selectPlayer(pending.user_id) : undefined
+                    }
+                  />
+                </div>
+              )}
             {page ? (
               <page.Side review={review} />
             ) : (

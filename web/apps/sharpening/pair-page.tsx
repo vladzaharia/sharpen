@@ -22,6 +22,7 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
+import { Slab } from "../../../packages/ui/src/slab";
 import { passes as passesWord, WALK_IN } from "../../../src/copy";
 import { awayZone, clock } from "../../../src/core/game-clock";
 import { clubCrest } from "../../brand";
@@ -61,6 +62,8 @@ export type Ways = {
   onNext?: () => void;
   /** Takes a waiting Walk-in off the list. */
   onRemove?: () => Promise<unknown>;
+  /** Front Office's volume: the outcome is chosen first, then Complete. */
+  quiet?: boolean;
 };
 
 export const saidOf = (outcome: "sharpened" | "skipped") =>
@@ -86,6 +89,7 @@ export function PairPage({
   onClose,
   onDone,
   onRemove,
+  quiet,
 }: Ways & {
   work: WorkRead;
   context: ProfileContext;
@@ -143,8 +147,14 @@ export function PairPage({
       ? ` ${awayZone(seconds, zone, Temporal.Now.timeZoneId())}`
       : "");
   const asked = !work.edited && known && !trouble;
+  const [outcome, setOutcome] = useState<"sharpened" | "skipped">("sharpened");
+  const skipping = outcome === "skipped";
   const finish = () =>
-    work.changed ? setLayer("changed") : work.record(false);
+    skipping
+      ? work.record(true)
+      : work.changed
+        ? setLayer("changed")
+        : work.record(false);
   return (
     <Task
       title={name}
@@ -161,10 +171,12 @@ export function PairPage({
             busy={busy}
             blocked={noSignal}
             onBack={onClose}
-            label="Sharpened"
+            label={quiet ? "Complete" : "Sharpened"}
             wide
             tour="grind-complete"
-            disabled={locked || !work.valid || !ready || !work.hollow}
+            disabled={
+              locked || (!skipping && (!work.valid || !ready || !work.hollow))
+            }
             onPress={finish}
           />
         </>
@@ -220,14 +232,32 @@ export function PairPage({
         />
         {lastNote && <Jot>{lastNote}</Jot>}
       </div>
-      <section className="grind-pair__group" data-tour="grind-requested">
+      {quiet && booking && (
+        <Slab
+          label="Outcome"
+          options={[
+            { value: "sharpened", label: "Sharpened" },
+            { value: "skipped", label: "Not sharpened" },
+          ]}
+          value={outcome}
+          onChange={setOutcome}
+        />
+      )}
+      <section
+        className="grind-pair__group"
+        data-tour="grind-requested"
+        hidden={skipping}
+      >
         <HollowTiles
           catalog={hollows}
           rings={context.equipment?.rings}
           work={work}
         />
       </section>
-      <section className="grind-pair__group grind-pair__group--passes">
+      <section
+        className="grind-pair__group grind-pair__group--passes"
+        hidden={skipping}
+      >
         <PassStep work={work} />
       </section>
       <Holes work={work} context={context} name={name} zone={zone} />
@@ -252,7 +282,7 @@ export function PairPage({
         >
           Front Office
         </Way>
-        {booking && (
+        {booking && !quiet && (
           <Action
             sign={<X aria-hidden />}
             data-tour="grind-outcome"

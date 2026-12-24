@@ -4849,10 +4849,9 @@ try {
         assert.ok(await active.isVisible(), "The active shift left Upcoming");
         await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
         await page.getByRole("heading", { name: shift.description }).waitFor();
-        assert.ok(
-          await page.getByRole("link", { name: "Open in Grind" }).isVisible(),
-          "The active shift lost Open in Grind",
-        );
+        await page.getByRole("button", { name: "More actions" }).click();
+        await page.getByRole("menuitem", { name: "Open in Grind" }).waitFor();
+        await page.keyboard.press("Escape");
       }
       // The device is already on Dec 15. The club has one minute left on Dec 14.
       const midnight = appealDay.add({ days: 1 }).epochMilliseconds;

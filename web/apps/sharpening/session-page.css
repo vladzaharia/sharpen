@@ -164,4 +164,55 @@
       padding-inline-end: 120px;
     }
   }
+
+  /* Front Office: the same page at its calm volume. */
+  [data-volume="calm"] .grind-session-page__scan {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-inline-size: 360px;
+    margin-block-start: 14px;
+  }
+  [data-volume="calm"] .grind-session-page__facts {
+    font-weight: 550;
+  }
+  [data-volume="calm"] .grind-session-page__list b {
+    font-size: var(--t-body);
+  }
+  [data-volume="calm"] .grind-session-page__list li:has(.button--primary) time {
+    color: var(--accent);
+  }
+  [data-volume="calm"] .grind-session-page__open {
+    padding: 0;
+  }
+  /* The side area takes the page's width: the rows answer to what is left. */
+  [data-volume="calm"] .grind-session-page.session-work {
+    container-type: inline-size;
+  }
+  @container (max-width: 759.98px) {
+    [data-volume="calm"] .grind-session-page .session-work__columns,
+    [data-volume="calm"] .grind-session-page__bar {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container (max-width: 519.98px) {
+    [data-volume="calm"] .grind-session-page__list li {
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+    }
+    [data-volume="calm"] .grind-session-page__list b {
+      grid-area: 1 / 3;
+      justify-self: end;
+    }
+    [data-volume="calm"] .grind-session-page__list .button {
+      grid-area: 2 / 3;
+    }
+    [data-volume="calm"] .grind-session-page__list li:not(:has(b)) .button {
+      grid-area: 1 / 3 / span 2;
+    }
+    [data-volume="calm"] .grind-session-page__list time {
+      grid-area: 2 / 2;
+      align-self: start;
+      font-size: var(--t-small);
+    }
+  }
 }

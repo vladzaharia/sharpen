@@ -26,6 +26,7 @@ export function PairWork({
   late = false,
   stop,
   onDenied,
+  quiet,
   ...ways
 }: Ways & {
   player: string;
@@ -52,6 +53,7 @@ export function PairWork({
     late ? "correct" : "receipt",
   );
   const [own, setOwn] = useState<PairSet>({});
+  const [fresh, setFresh] = useState(false);
   const denied =
     (context && !work.authorized) ||
     (read.error instanceof ApiError && [401, 403].includes(read.error.status));
@@ -108,6 +110,11 @@ export function PairWork({
       <PairPage
         key={`${selected?.slot}:${page}`}
         {...ways}
+        onDone={(...done) => {
+          setFresh(true);
+          ways.onDone(...done);
+        }}
+        quiet={quiet}
         work={work}
         context={context}
         player={player}
@@ -153,6 +160,8 @@ export function PairWork({
     );
   return (
     <ReceiptTask
+      quiet={quiet}
+      fresh={quiet && fresh}
       {...shown}
       note={note}
       tour={{ player, event: event?.id, slot: work.booking?.slot }}

@@ -82,10 +82,13 @@ export function Rack({
   session,
   zone,
   plate = 40,
+  history = grindPaths.history,
 }: {
   session: Session;
   zone: string;
   plate?: number;
+  /** Where a pair opens; Front Office passes null for its own session page. */
+  history?: typeof grindPaths.history | null;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -105,9 +108,10 @@ export function Rack({
         >
           {peg.booking ? (
             <Link
-              to={grindPaths.history}
+              to={history ?? "/events/$eventId"}
+              params={history ? {} : { eventId: session.id }}
               search={scopedSearch(search, guild, {
-                event: session.id,
+                ...(history ? { event: session.id } : {}),
                 reservation: peg.booking.user_id,
               })}
             >
