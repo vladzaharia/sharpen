@@ -92,6 +92,7 @@ const teamHistory = [
 ];
 
 export const leagueBase = {
+  now: pinned,
   seasons: [
     {
       id: "78",
@@ -245,7 +246,9 @@ const discipline = {
   reviews: [],
   standing: {},
   record: [],
+  penalties: [],
   warnings: [],
+  dismissed: [],
   games: {},
 };
 
@@ -1237,6 +1240,47 @@ const overview = {
     })),
 };
 
+/** The next post of a kind, in the shape the settings read answers with. */
+function postExample(kind) {
+  const at = pinned + 86400;
+  const words = {
+    session: [
+      "**Before practice**",
+      "Mon Dec 21 at 6:00 PM \u00b7 8 slots",
+      "Reserve",
+    ],
+    week: [
+      "**Stick and puck this week**",
+      "Sun Dec 20 at 10:15 AM \u00b7 Kirkland, Rink 1",
+      "I\u2019m going",
+    ],
+  }[kind] ?? [
+    "**Ice Owls vs Northshore**",
+    "Thu Dec 24 at 9:30 PM \u00b7 Kirkland, Rink 1",
+    "In",
+  ];
+  const [title, when, button] = words;
+  return {
+    timeZone,
+    guildId,
+    post: {
+      at,
+      channelId: settingsChannels[0].id,
+      parts: [
+        {
+          type: "box",
+          parts: [
+            { type: "text", text: title },
+            { type: "text", text: when },
+            { type: "buttons", buttons: [{ label: button, style: 1 }] },
+          ],
+        },
+      ],
+    },
+    out: [],
+  };
+}
+
 /** Keep the page's grants, app list and API reads together. An unexpected read fails the capture.
  * `tell` may change an answer: it gets the path, the answer and the search. */
 export async function installAdmin(
@@ -1446,6 +1490,7 @@ export async function installAdmin(
             messages: messagesFixture,
           },
           "/api/team/discipline": discipline,
+          "/api/team/suspensions": { suspended: [] },
           "/api/team/players": playerDirectory,
           "/api/team/league": leagueBase,
           "/api/team/league-source": {
@@ -1477,6 +1522,7 @@ export async function installAdmin(
             events,
           },
           "/api/label": { guildId },
+          "/api/sharpening-counts": { toGo: null, requests: 0 },
           "/api/labels": {
             ...common,
             labels,
@@ -1501,6 +1547,8 @@ export async function installAdmin(
     const id = searchParams.get("id");
     if (route.request().method() === "GET") {
       if (pathname === "/api/settings") {
+        const kind = searchParams.get("example");
+        if (kind) return send(postExample(kind));
         if (home && searchParams.get("home") === "1") return send(home);
         if (manager && searchParams.get("sync") === "1") return send(sync);
       }
@@ -1514,7 +1562,7 @@ export async function installAdmin(
           ...playerDirectory,
           players: players.filter((player) => player.suggestions.length),
         });
-      if (pathname === "/api/profile" && (!id || operator)) {
+      if (pathname === "/api/profile" && (!id || operator || manager)) {
         const profile = id ? profiles.find((p) => p.discord_id === id) : viewer;
         if (profile)
           return send({

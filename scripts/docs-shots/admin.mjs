@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { grindPaths } from "../../web/routes.ts";
-import { accountTrigger } from "../account-controls.mjs";
 import { chromium } from "../browsers.mjs";
-import { openOfficeGroup } from "../office-navigation.mjs";
 import { chooseTour, mockTours } from "../tours/harness.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
 import {
@@ -27,6 +25,13 @@ export const pageTitle = (page, name) =>
 export const openMenu = async (page, name, choice) => {
   await button(page, name).click();
   await item(page, choice).waitFor();
+};
+
+/** The task at the side: a column on a wide screen, a sheet on a phone. */
+export const panel = {
+  selector: ':is(aside[aria-label="Details"], [role=dialog]):visible',
+  pad: 0,
+  fit: true,
 };
 
 /** One fresh login per photo. Wait for the intended action after redirects. */
@@ -79,7 +84,12 @@ export async function capturePages(kinds, screens) {
         }
         await setup?.(page, kind);
         await page.goto(url.href, { waitUntil: "domcontentloaded" });
-        if (role !== "operator") await accountTrigger(page).waitFor();
+        // A sheet hides the header from the accessibility tree on a phone.
+        if (role !== "operator")
+          await page
+            .getByRole("button", { name: /^My account/, includeHidden: true })
+            .first()
+            .waitFor({ state: "attached" });
         await ready?.(page, kind);
         await act?.(page, kind);
         await page.evaluate(async () => {
@@ -108,17 +118,18 @@ export async function capturePages(kinds, screens) {
   }
 }
 
-const onShift = (page) => text(page, "3 of 5 reviewed").waitFor();
+const onShift = (page) => button(page, /^Sharpened/).waitFor();
 const benchPhone = (p) => p.setViewportSize({ width: 390, height: 910 });
 const reportsPhone = (p, kind) =>
   kind === "phone" && p.setViewportSize({ width: 390, height: 1000 });
 async function changeHollow(page) {
-  await button(page, /Hollander .*jersey 24/).click();
-  await page.getByRole("combobox", { name: "Actual hollow" }).click();
-  await page.getByRole("option", { name: '5/8"', exact: true }).click();
-  await page.getByRole("spinbutton", { name: "Passes per blade" }).fill("13");
-  await text(page, "26 cycles").waitFor();
-  await page.getByRole("spinbutton", { name: "Passes per blade" }).blur();
+  await button(page, "Hollow").click();
+  await dialog(page, "Hollow")
+    .getByRole("button", { name: "5/8″", exact: true })
+    .click();
+  await button(page, "One pass more").click();
+  await button(page, "One pass more").click();
+  await button(page, "Sharpened at 5/8″").waitFor();
 }
 const benchTour = {
   path: "/apps/sharpening",
@@ -133,10 +144,7 @@ const benchTour = {
       "grindReceipt",
     ]);
   },
-  ready: async (p) => {
-    await onShift(p);
-    await button(p, "Scan label").waitFor();
-  },
+  ready: onShift,
 };
 
 const screens = [
@@ -178,7 +186,7 @@ const screens = [
   {
     name: "overview",
     path: "/dashboard",
-    ready: (p) => text(p, "This week").waitFor(),
+    ready: (p) => p.getByRole("heading", { name: "This week" }).waitFor(),
     photo: { fit: true },
   },
   {
@@ -186,8 +194,11 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "This week").waitFor(),
-    act: (p) => openOfficeGroup(p, "Server"),
+    ready: (p) => p.getByRole("heading", { name: "This week" }).waitFor(),
+    act: async (p) => {
+      await button(p, "Everything").click();
+      await p.getByRole("link", { name: "Rules" }).waitFor();
+    },
   },
   {
     name: "teams",
@@ -207,11 +218,8 @@ const screens = [
     name: "team",
     path: `/teams/${team.id}`,
     role: "manager",
-    ready: (p) => pageTitle(p, team.name).waitFor(),
-    act: async (p, kind) => {
-      if (kind === "phone") await openMenu(p, "Team actions", "History");
-    },
-    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
+    ready: (p) => button(p, "Name, logo and jerseys").waitFor(),
+    photo: (_, kind) => (kind === "phone" ? {} : { fit: true }),
   },
   {
     name: "players",
@@ -220,7 +228,10 @@ const screens = [
     ready: (p) => button(p, "Reed").waitFor(),
     act: async (p) => {
       await button(p, "Add player").click();
-      await p.getByLabel("Number", { exact: true }).waitFor();
+      await p.getByRole("radio", { name: "Ice Owls" }).check({ force: true });
+      await p.getByLabel("Name", { exact: true }).fill("Goldberg");
+      await p.getByLabel("Number", { exact: true }).fill("33");
+      await p.getByLabel("Number", { exact: true }).blur();
     },
     photo: { fit: true },
   },
@@ -234,7 +245,7 @@ const screens = [
     name: "games",
     path: "/games",
     role: "manager",
-    ready: (p) => text(p, "December 2026").waitFor(),
+    ready: (p) => p.getByRole("table", { name: "Games" }).waitFor(),
     photo: { fit: true },
   },
   {
@@ -242,20 +253,25 @@ const screens = [
     path: "/games/g-next",
     role: "manager",
     setup: (p, kind) =>
-      kind === "phone" && p.setViewportSize({ width: 390, height: 960 }),
-    ready: (p) => p.locator(".game-hero").waitFor(),
+      p.setViewportSize(
+        kind === "phone"
+          ? { width: 390, height: 1140 }
+          : { width: 1440, height: 1000 },
+      ),
+    ready: (p) => button(p, "Lineup").waitFor(),
     act: async (p, kind) => {
-      if (kind === "phone") await button(p, "Lineup").click();
-      await p.locator(".game-lineup").waitFor();
+      if (kind === "desktop") return;
+      await button(p, "Lineup").click();
+      await p.getByRole("list", { name: "Goalies" }).waitFor();
     },
-    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
+    photo: (_, kind) => (kind === "phone" ? {} : { fit: true }),
   },
   {
     name: "league",
     path: "/league",
     role: "manager",
     ready: (p) => button(p, "Update all").waitFor(),
-    act: (p) => openMenu(p, "More actions", "Upload"),
+    act: (p) => openMenu(p, "More", "Add from a file"),
     photo: { fit: true },
   },
   {
@@ -270,7 +286,7 @@ const screens = [
     name: "sync",
     path: "/sync-history",
     act: async (p) => {
-      await p.getByRole("link", { name: /Barn Owls · Schedule/ }).click();
+      await button(p, "Barn Owls").click();
       await p.getByRole("list", { name: "Attempts" }).waitFor();
     },
     photo: { fit: true },
@@ -315,7 +331,10 @@ const screens = [
     name: "requests",
     path: "/requests",
     role: "sharpener",
-    ready: (p) => button(p, "Fulfill").first().waitFor(),
+    ready: (p) =>
+      button(p, /^Offer /)
+        .first()
+        .waitFor(),
     photo: { fit: true },
   },
   {
@@ -337,18 +356,10 @@ const screens = [
     path: "/apps/sharpening",
     setup: (p, kind) =>
       kind === "desktop"
-        ? p.setViewportSize({ width: 1440, height: 1220 })
+        ? p.setViewportSize({ width: 1440, height: 1080 })
         : benchPhone(p),
     role: "sharpener",
     ready: onShift,
-    photo: (_, kind) => (kind === "desktop" ? { full: true } : {}),
-    act: async (p, kind) => {
-      await button(p, "Scan label").waitFor();
-      if (kind === "desktop") {
-        await button(p, /Hollander .*jersey 24/).click();
-        await button(p, "Complete reservation").waitFor();
-      }
-    },
   },
   {
     name: "scan-result",
@@ -358,29 +369,16 @@ const screens = [
     act: changeHollow,
   },
   {
-    name: "scan-confirm",
-    path: "/apps/sharpening",
-    role: "sharpener",
-    only: "phone",
-    ready: onShift,
-    act: async (p) => {
-      await changeHollow(p);
-      await button(p, "Complete reservation").click();
-      await button(p, "Confirm 13 passes").waitFor();
-    },
-    photo: { selector: ".modal--confirm", pad: 0 },
-  },
-  {
     name: "grind-schedule",
     path: grindPaths.schedule,
     only: "desktop",
     act: async (p) => {
       await p.getByLabel("Name players see").fill("Before the Winter Classic");
-      await p.getByLabel("Date", { exact: true }).fill("2026-12-27");
-      await p.getByLabel("Time (PT)", { exact: true }).fill("18:30");
-      await p.getByRole("spinbutton", { name: "Slots" }).fill("6");
-      await p.getByRole("spinbutton", { name: "Slots" }).blur();
-      await text(p, "Bookings close").waitFor();
+      await p.getByLabel("Day", { exact: true }).fill("2026-12-27");
+      await p.getByLabel("Time PT", { exact: true }).fill("18:30");
+      const slots = p.getByRole("textbox", { name: "Slots" });
+      await slots.fill("6");
+      await slots.blur();
     },
     photo: { fit: true },
   },
@@ -388,15 +386,14 @@ const screens = [
     name: "grind-sessions",
     path: grindPaths.sessions,
     only: "phone",
-    ready: (p) => button(p, /Before Northshore, Dec 17/).waitFor(),
+    ready: (p) => p.getByRole("heading", { name: "Sessions" }).waitFor(),
   },
   {
     name: "grind-walk-in",
     path: grindPaths.walkIn,
     role: "sharpener",
     only: "phone",
-    ready: (p) => button(p, "Scan image").waitFor(),
-    photo: { fit: true },
+    ready: (p) => button(p, "By name").waitFor(),
   },
   {
     name: "grind-hollows",
@@ -411,7 +408,7 @@ const screens = [
     setup: reportsPhone,
     role: "sharpener",
     only: "phone",
-    ready: (p) => button(p, "By person").waitFor(),
+    ready: (p) => p.getByRole("radio", { name: "By person" }).waitFor(),
   },
   {
     name: "open-label",
@@ -419,15 +416,8 @@ const screens = [
     setup: (p) => p.setViewportSize({ width: 430, height: 932 }),
     role: "sharpener",
     only: "phone",
-    act: async (p) => {
-      await p.getByRole("radio", { name: "Event" }).check();
-      await p.getByRole("combobox", { name: "Event" }).selectOption(shift.id);
-      await p.getByRole("combobox", { name: "Event" }).blur();
-      await p
-        .getByRole("button", { name: "Open label", disabled: false })
-        .waitFor();
-    },
-    photo: { fit: true },
+    ready: (p) =>
+      p.getByRole("button", { name: "Open label", disabled: false }).waitFor(),
   },
   {
     name: "enter-code",
@@ -435,7 +425,8 @@ const screens = [
     role: "sharpener",
     only: "phone",
     act: async (p) => {
-      await button(p, "Enter code").click();
+      await button(p, "Code").click();
+      await item(p, "Enter code").click();
       // Leave focus on the code field, the sheet’s own initial focus target.
       await dialog(p, "Enter code")
         .getByRole("textbox", { name: "Label code or URL" })
