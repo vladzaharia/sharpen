@@ -527,7 +527,7 @@ export async function run(h, size) {
       "Game details",
       "Edit game",
       "Cancel game",
-      "",
+      "More",
     ]);
     await own.getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Add game" }).click();

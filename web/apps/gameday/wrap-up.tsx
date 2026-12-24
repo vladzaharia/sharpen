@@ -651,7 +651,7 @@ export function WrapUp(props: ScreenProps) {
   if (roll.closed)
     return (
       <BenchPage props={props} title="Wrap-up" paint="steel" full>
-        <ShutBlock props={props} name="Wrap up" opens={props.time.opens} />
+        <ShutBlock props={props} name="Wrap-up" opens={props.time.opens} />
       </BenchPage>
     );
   const team = paintOf(props);
@@ -848,7 +848,7 @@ export function WrapUp(props: ScreenProps) {
         }
       >
         <Stack
-          label="Wrap up"
+          label="Wrap-up"
           open={open}
           onOpen={(id) => setOpen(id as Job | null)}
         >
