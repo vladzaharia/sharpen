@@ -13,6 +13,10 @@
     display: flex;
     gap: 8px;
   }
+  .office-sessions__head > * {
+    flex: none;
+    white-space: nowrap;
+  }
   .office-sessions__phone {
     display: none;
   }
