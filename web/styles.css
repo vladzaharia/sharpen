@@ -456,6 +456,10 @@
       padding: 1.25rem 1.25rem 5rem;
     }
   }
+  /* A heading with no header above it still starts under the clock. */
+  #root > .page-heading:first-child {
+    padding-block-start: var(--safe-top);
+  }
   @media (max-width: 600px) {
     .page {
       padding: 1rem 0.9rem 5rem;

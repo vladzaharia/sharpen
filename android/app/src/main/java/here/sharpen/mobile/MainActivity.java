@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,8 +30,18 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.view.WindowCompat;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /** Each product owns one browsing history and its own private cookie and web storage. */
@@ -101,6 +112,8 @@ public class MainActivity extends ComponentActivity {
     private int navigation;
     private String calendarLink;
     private boolean signingIn;
+    /** Whether the page last said the paint under the clock is light. */
+    private boolean lightTop;
     private final Runnable timeout = () -> {
         if (web != null) web.stopLoading();
         problem(R.string.cant_open);
@@ -118,6 +131,16 @@ public class MainActivity extends ComponentActivity {
         frame.addView(progress, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         recovery = getLayoutInflater().inflate(R.layout.recovery, frame, false);
+        type(R.id.problem, 800);
+        type(R.id.retry, 700);
+        type(R.id.home, 700);
+        // The offline plan card stands in the same place, in the same type.
+        type(R.id.game_title, 800);
+        type(R.id.game_start, 700);
+        type(R.id.directions, 700);
+        type(R.id.game_place, 500);
+        type(R.id.game_details, 500);
+        type(R.id.game_updated, 500);
         recovery.setVisibility(View.GONE);
         recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
@@ -163,7 +186,7 @@ public class MainActivity extends ComponentActivity {
     private void createWebView() {
         web = new WebView(this);
         web.setId(R.id.web);
-        web.setBackgroundColor(getColor(R.color.canvas));
+        web.setBackgroundColor(getColor(R.color.ground));
         web.setSaveEnabled(false);
         WebSettings settings = web.getSettings();
         // Only the product's main frame can request a validated device action.
@@ -182,9 +205,53 @@ public class MainActivity extends ComponentActivity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(client());
         device.bind(web);
+        bindTopEdge();
         WebClient.guardServiceWorkers(routes);
         frame.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** The web pages' heading typeface, so this page reads like the one that follows. */
+    private void type(int id, int weight) {
+        ((TextView) recovery.findViewById(id)).setTypeface(new Typeface.Builder(getAssets(), "archivo.ttf")
+                .setFontVariationSettings("'wght' " + weight + ", 'wdth' 88").build());
+    }
+
+    /** Keeps what scrolls under the clock readable, and its signs light or dark to match. */
+    private void bindTopEdge() {
+        // Without the script nothing keeps the clock readable, so the page stays below it.
+        frame.reachesTop &= WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
+        if (!frame.reachesTop) return;
+        // Only the product's own origins get the script and its way back.
+        Set<String> ours = new HashSet<>(Arrays.asList(Routes.publicUrl(routes.host, ""),
+                Routes.publicUrl(Routes.AUTH, "")));
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try (InputStream script = getAssets().open("top-edge.js")) {
+                ByteArrayOutputStream text = new ByteArrayOutputStream();
+                byte[] part = new byte[4096];
+                for (int read = script.read(part); read > 0; read = script.read(part)) text.write(part, 0, read);
+                WebViewCompat.addDocumentStartJavaScript(web, text.toString("UTF-8"), ours);
+            } catch (IOException missing) {
+                throw new IllegalStateException(missing);
+            }
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "sharpenTop", ours, (view, message, source, main, reply) -> {
+                if (!main || view != web || message.getType() != WebMessageCompat.TYPE_STRING) return;
+                // A hidden page is kept for later: a loading one shows its colour when it arrives.
+                lightTop = "light".equals(message.getData());
+                dressClock();
+            });
+        }
+    }
+
+    private void dressClock() {
+        darkClock(lightTop && web != null && web.getVisibility() == View.VISIBLE);
+    }
+
+    private void darkClock(boolean dark) {
+        WindowCompat.getInsetsController(getWindow(), frame).setAppearanceLightStatusBars(dark);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -431,6 +498,8 @@ public class MainActivity extends ComponentActivity {
         recovery.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         web.setVisibility(View.INVISIBLE);
+        lightTop = false;
+        darkClock(false);
         frame.removeCallbacks(timeout);
         frame.postDelayed(timeout, 30000);
     }
@@ -480,6 +549,7 @@ public class MainActivity extends ComponentActivity {
         frame.removeCallbacks(timeout);
         progress.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
+        dressClock();
     }
 
     void problem(int message) {
@@ -516,6 +586,7 @@ public class MainActivity extends ComponentActivity {
         reason.setText(getString(message, getString(R.string.app_name)));
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
+        darkClock(false);
         recovery.setVisibility(View.VISIBLE);
         if (app) offline.load(calendarLink == null ? failed : calendarLink);
         else offline.hide();
@@ -552,6 +623,8 @@ public class MainActivity extends ComponentActivity {
         super.onConfigurationChanged(next);
         // Keep the actual document, form state, JS history and focus through a fold or resize.
         frame.requestApplyInsets();
+        // The edge-to-edge setup dresses the bars again after this.
+        frame.post(this::dressClock);
         if (web != null) {
             web.requestLayout();
             web.invalidate();
