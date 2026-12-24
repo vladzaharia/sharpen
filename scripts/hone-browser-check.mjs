@@ -2241,6 +2241,7 @@ async function skatingReview(t, traffic) {
   await watch.waitFor();
   await button(page, "Team findings").click();
   await heading(page, "Team findings");
+  await unfold(page, "Team observations");
   await page.getByText("The defender closes on the wall.").waitFor();
   await teamNotes.getByText("3 examples").waitFor();
   await teamNotes.getByRole("combobox").click();

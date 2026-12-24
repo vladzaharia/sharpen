@@ -171,7 +171,9 @@ export function ReviewSurface(props: ReviewProps) {
       key={
         props.reports
           ? `reviews-${props.data.team}-${props.player ?? ""}`
-          : scope
+          : props.start === "team"
+            ? `team-${props.data.team}`
+            : scope
       }
       {...props}
       scope={scope}
@@ -410,7 +412,6 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
   const whole =
     allowed &&
     (page.name === "prep" ||
-      page.name === "team" ||
       page.name === "scouting" ||
       page.name === "opponent" ||
       page.name === "meeting" ||
@@ -435,20 +436,24 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         </fieldset>
       </div>
     );
+  // The reviews of one player and the findings of the team stand in one frame.
+  const framed = allowed && (personal || page.name === "team");
   return (
     <div
       className={
-        personal && allowed
-          ? "hone-review hone-reviews"
-          : "app-content hone-review"
+        framed ? "hone-review hone-reviews" : "app-content hone-review"
       }
       ref={root}
       tabIndex={-1}
     >
       <link rel="stylesheet" href={styles} precedence="hone-review" />
       <fieldset className="hr-content" disabled={props.busy}>
-        {personal && allowed ? (
-          <PageBack onBack={back} disabled={props.busy}>
+        {framed ? (
+          <PageBack
+            onBack={back}
+            disabled={props.busy}
+            listed={personal ? undefined : pages?.fromHome}
+          >
             <IconButton label="Back" variant="quiet" onClick={back}>
               <ChevronLeft size={22} aria-hidden />
             </IconButton>
