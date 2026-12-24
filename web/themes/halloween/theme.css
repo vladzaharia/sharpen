@@ -155,7 +155,8 @@
   position: absolute;
   inset: calc(120px + var(--yoke-h, 90px) * 0.7) 0 var(--th-edge-h) 0;
   background:
-    var(--hw-corner) 100% 0 / min(46%, 250px) auto no-repeat,
+    /* The name hides the bar, so the post stands outside the picture too. */
+    var(--hw-corner) right -10px top 0 / min(46%, 250px) auto no-repeat,
     var(--hw-moon) 50% 45% / auto min(64%, 340px) no-repeat;
   pointer-events: none;
 }
@@ -165,7 +166,8 @@
   [data-worn="halloween"]
     .home-apps__page:not([aria-busy]):has(.home-apps__join)
     .home-cloth__cut::before {
-    background: var(--hw-corner) 100% 0 / min(46%, 250px) auto no-repeat;
+    background:
+      var(--hw-corner) right -10px top 0 / min(46%, 250px) auto no-repeat;
   }
   [data-worn="halloween"]
     .home-apps__page:not([aria-busy]):has(.home-apps__join)
