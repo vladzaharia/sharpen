@@ -28,6 +28,7 @@ import { GameDetailsLink } from "../game-link";
 import { NoteModal } from "../game-reply";
 import type { GameJob } from "../jobs";
 import { Late, lateNow, useReturnFocus } from "../late";
+import { lateBy } from "../trip";
 import {
   ANSWER_WORDS,
   clock,
@@ -164,10 +165,13 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     return tonight(job)
       ? { lede: "In or out?", lines: [time] }
       : { lede: "In or out?", lines: [day] };
-  const leave = home.tripOf(game)?.leave;
+  const leave = home.tripOf(row)?.leave;
   if (leave)
     return {
-      lede: leaveWords(leave, home.now),
+      // The hour under it has already moved by what I said.
+      lede: lateBy(row)
+        ? `Leave, ${runningLateWords(lateBy(row))}`
+        : leaveWords(leave, home.now),
       lines: [timeParts(leave, timeZone).time],
     };
   return {
@@ -250,7 +254,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const back = useReturnFocus();
   const answer = game.guest ? "in" : row.mine?.status;
   const out = answer === "out";
-  const trip = home.tripOf(game);
+  const trip = home.tripOf(row);
   const goalie = !out && !!hero?.lineup?.label.startsWith("G");
   const seat =
     home.me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
