@@ -31,6 +31,7 @@ import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.view.WindowCompat;
+import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayOutputStream;
@@ -237,7 +238,7 @@ public class MainActivity extends ComponentActivity {
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "sharpenTop", ours, (view, message, source, main, reply) -> {
-                if (!main || view != web) return;
+                if (!main || view != web || message.getType() != WebMessageCompat.TYPE_STRING) return;
                 // A hidden page is kept for later: a loading one shows its colour when it arrives.
                 lightTop = "light".equals(message.getData());
                 dressClock();
