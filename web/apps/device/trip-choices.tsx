@@ -138,7 +138,7 @@ export function Choices({
         />
         <div>
           <Switch
-            label="Block travel as busy"
+            label="Block travel and changing as busy"
             checked={prefs.protect}
             onCheckedChange={(protect) => change({ ...prefs, protect })}
           />

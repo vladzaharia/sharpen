@@ -517,7 +517,9 @@ async function calendars(t) {
   assert.ok(await all.isChecked());
   await filters.getByRole("checkbox", { name: "Purple Team" }).click();
   await filters.getByRole("checkbox", { name: "Team events" }).click();
-  await filters.getByRole("switch", { name: "Block travel as busy" }).click();
+  await filters
+    .getByRole("switch", { name: "Block travel and changing as busy" })
+    .click();
   const preview = filters.locator('dl[aria-label="Busy blocks"]');
   await preview.waitFor();
   const intervals = await preview
