@@ -1,5 +1,6 @@
 /** One sign for each thing, the same in every app: the menu, the page's header and its row name what
- * they mean here, never the icon. A new meaning takes an icon that no other one has. */
+ * they mean here, never the icon. A new meaning takes an icon that no other one has,
+ * except the pairs that meanings.test.ts names. */
 export const MEANINGS = {
   account: "key-round",
   announcement: "megaphone",

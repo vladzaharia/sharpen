@@ -1,5 +1,4 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { UserPlus } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { AddButton, Poster, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
@@ -89,10 +88,9 @@ export function usePlayerLink(open: (id: string) => void) {
 
 export function AddFirst({ onAdd }: { onAdd: () => void }) {
   return (
-    <button type="button" aria-haspopup="dialog" onClick={onAdd}>
-      <UserPlus aria-hidden />
+    <AddButton aria-haspopup="dialog" onClick={onAdd}>
       {PLAYER_ADD}
-    </button>
+    </AddButton>
   );
 }
 

@@ -4,7 +4,6 @@ import {
   dayLabel,
   dayOfDate,
   gameDateTime,
-  gameDay,
   monthOf,
   weekdayOf,
 } from "../../../src/core/game-clock";
@@ -76,7 +75,6 @@ export function wanted(session: Session) {
     .sort((a, b) => b.pairs - a.pairs);
 }
 
-export { gameDay as dayWord };
 /** "Sat Dec 19", with the year when it is another one. */
 export const dayName = (seconds: number, now: number, zone: string) =>
   dayLabel(seconds, now, zone);

@@ -423,11 +423,9 @@ export function SharpenForm({
     setConfirming(false);
     write.reset();
   }
+  const recordedZone = context.timeZone ?? DEFAULT_SETTINGS.timeZone;
   const recordedAt = latest
-    ? clock(
-        latest.completedAt / 1000,
-        context.timeZone ?? DEFAULT_SETTINGS.timeZone,
-      )
+    ? `${clock(latest.completedAt / 1000, recordedZone)} ${awayZone(latest.completedAt / 1000, recordedZone, Temporal.Now.timeZoneId()) ?? ""}`.trimEnd()
     : "";
   const notSharpened = booking && (!correcting || reversing) && (
     <Button
@@ -810,8 +808,7 @@ export function PlayerWorkSheet({
       ));
   const detail = [
     booking && arrival !== undefined
-      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${awayZone(arrival, zone, Temporal.Now.timeZoneId()) ?? ""}`.trimEnd() +
-        ``
+      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${awayZone(arrival, zone, Temporal.Now.timeZoneId()) ?? ""}`.trimEnd()
       : `${WALK_IN} · ${target.kind === "adhoc" ? "No session" : (eventName ?? receipt?.description ?? "Session")}`,
     !session && booking && booking.description,
     profile.team_name,

@@ -81,7 +81,6 @@ export const OFFER_SETTING_LABELS = {
 /** A ring this server does not offer. */
 export const NOT_ON_OFFER = "Not on offer";
 
-/** The one name for sharpening outside a session. */
 /** One name for each place: the menu, the page's title and its tab say the same. */
 export const SEASON = "Season";
 export const UPCOMING = "Upcoming";
@@ -107,6 +106,7 @@ export const TEAM_FINDINGS = "Team findings";
 /** The one word that keeps what was typed, in a pane and in the bar of a page. */
 export const SAVE = "Save";
 export const MANAGERS_ONLY = "Managers only";
+/** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
 export const ADD_WALK_IN = "Add Walk-in";
 /** What a sharpener writes on a pair, and who reads it. */

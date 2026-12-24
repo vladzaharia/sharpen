@@ -43,7 +43,7 @@ import {
   postFailedIn,
   WALK_IN,
 } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { clock, gameDay } from "../../../src/core/game-clock";
 import {
   sessionEditBase,
   sessionStatus,
@@ -75,7 +75,6 @@ import { StockGate } from "./rings-page";
 import {
   byMonth,
   changedSession,
-  dayWord,
   laterHeading,
   matching,
   nextSession,
@@ -393,7 +392,7 @@ function Directory({ data }: { data: Dashboard }) {
               key={session.id}
               tone="error"
               sign={<Megaphone size={20} />}
-              name={`${dayWord(session.startsAt, now, zone)} isn’t posted`}
+              name={`${gameDay(session.startsAt, now, zone)} isn’t posted`}
               since={refusal(session) || trouble(session)}
               action={
                 <>
@@ -639,7 +638,7 @@ function Ahead({
           paint="accent"
           sign={next ? <CalendarClock /> : <CalendarDays />}
           name={next?.description ?? "Sessions"}
-          fact={next && dayWord(next.startsAt, now, zone)}
+          fact={next && gameDay(next.startsAt, now, zone)}
           heading={next ? "p" : "h1"}
           headingId={next ? undefined : "shell-heading"}
         >

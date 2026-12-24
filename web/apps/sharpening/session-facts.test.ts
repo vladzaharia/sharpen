@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { gameDay } from "../../../src/core/game-clock";
 import {
   byMonth,
   cancels,
   changedSession,
-  dayWord,
   laterHeading,
   matching,
   nextSession,
@@ -91,10 +91,10 @@ describe("sessions", () => {
   });
 
   it("names the day in the server's zone", () => {
-    expect(dayWord(tonight.startsAt, now, zone)).toBe("Tonight");
-    expect(dayWord(at("2026-12-18T20:00:00Z"), now, zone)).toBe("Tomorrow");
-    expect(dayWord(later.startsAt, now, zone)).toBe("Sat Dec 19");
-    expect(dayWord(last.startsAt, now, zone)).toBe("Sat Jan 2, 2027");
+    expect(gameDay(tonight.startsAt, now, zone)).toBe("Tonight");
+    expect(gameDay(at("2026-12-18T20:00:00Z"), now, zone)).toBe("Tomorrow");
+    expect(gameDay(later.startsAt, now, zone)).toBe("Sat Dec 19");
+    expect(gameDay(last.startsAt, now, zone)).toBe("Sat Jan 2, 2027");
   });
 
   it("finds a session by name, day and channel", () => {

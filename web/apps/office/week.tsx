@@ -9,6 +9,7 @@ import {
   NO_GOALIE,
   SERVER_PAUSED,
   THIS_WEEK,
+  UPCOMING,
 } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
@@ -353,7 +354,7 @@ export function OfficeWeek() {
       )}
       {group.shown && (
         <Group
-          name="Coming up"
+          name={UPCOMING}
           action={
             <>
               {group.games && (
