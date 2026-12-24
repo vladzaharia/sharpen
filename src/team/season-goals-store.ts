@@ -2,9 +2,11 @@
  * A team's season goals as the server keeps them: which season they are for,
  * the games they are counted from, and the writes that set them.
  */
+
 import { namesOf } from "../people/facts";
 import { GamedayRefusal, gamedayTeam } from "./gameday";
 import type { BenchCaller, BenchResult } from "./gameday-bench";
+import { tableExists } from "./games";
 import {
   countGoal,
   GOAL_KINDS,
@@ -179,6 +181,7 @@ export function goalsView(sql: Sql, teamId: string, season: string) {
 
 /** Keeps the game that reached each goal, and drops it when a result is taken back. */
 export function keepReachedGames(sql: Sql) {
+  if (!tableExists(sql, "season_goals")) return;
   const teams = sql
     .exec<{ team_id: string; season: string }>(
       "SELECT DISTINCT team_id, season FROM season_goals WHERE removed_at IS NULL",

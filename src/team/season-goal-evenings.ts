@@ -6,6 +6,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
 import { seated } from "./availability";
+import { tableExists } from "./games";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -25,8 +26,10 @@ const zoneOf = (core: Core) =>
   "America/Los_Angeles";
 
 /** Games still to come with no count for the date they are now on. */
-const uncounted = (sql: Sql, now: number) =>
-  sql
+function uncounted(sql: Sql, now: number) {
+  // A Workshop part-way through its upgrade still wakes.
+  if (!tableExists(sql, "game_evening_counts")) return [];
+  return sql
     .exec<{ id: string; team_id: string; local_date: string }>(
       `SELECT g.id, g.team_id, g.local_date FROM games g
        LEFT JOIN game_evening_counts c ON c.game_id = g.id AND c.local_date = g.local_date
@@ -36,6 +39,7 @@ const uncounted = (sql: Sql, now: number) =>
       now,
     )
     .toArray();
+}
 
 export function countEvenings(core: Core, now: number) {
   const { sql } = core.storage;
