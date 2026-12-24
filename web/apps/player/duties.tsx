@@ -18,6 +18,7 @@ import {
   Sweater,
   type SweaterColors,
 } from "../../../packages/ui/src";
+import { sweaterName } from "../../../packages/ui/src/sweater-name";
 import { DUTY_NAMES } from "../../../src/copy";
 import { useWrite } from "./shared";
 
@@ -90,7 +91,7 @@ export function Duties({
     >
       {places ? (
         <>
-          <ul className="player-crates" aria-label="Duties">
+          <ul className="stride-duties" aria-label="Duties">
             {rows.map(({ duty, holder, mine, mayTake, version, number }) => {
               const drawn = (
                 <>
@@ -99,7 +100,7 @@ export function Duties({
                   {holder ? (
                     <Sweater
                       number={number}
-                      name={holder.split(" ").at(-1)}
+                      name={sweaterName(holder)}
                       colors={colors}
                     />
                   ) : (
@@ -119,7 +120,7 @@ export function Duties({
                   {mayTake ? (
                     <button
                       type="button"
-                      className="player-crate"
+                      className="stride-duties__crate"
                       aria-label={`Take ${lower(duty)}`}
                       disabled={busy !== null}
                       onClick={() => void take(duty, version ?? 0)}
@@ -127,7 +128,7 @@ export function Duties({
                       {drawn}
                     </button>
                   ) : (
-                    <div className="player-crate">{drawn}</div>
+                    <div className="stride-duties__crate">{drawn}</div>
                   )}
                 </li>
               );
@@ -136,7 +137,7 @@ export function Duties({
           {passable.map(({ duty }) => (
             <Button
               key={duty}
-              className="player-crates__pass"
+              className="stride-duties__pass"
               disabled={busy !== null}
               onClick={() => setPassing(duty)}
             >
