@@ -65,10 +65,28 @@
     --thumb-fill: var(--solid);
     --thumb-ink: var(--block);
   }
-  /* The words stand under their topic, the switch keeps its place. */
+  /* The words stand under their topic. */
   .hone-clips .hone-answer__says > * {
     grid-template-rows: auto auto;
     align-content: start;
+  }
+  /* The switch stands right under the title, the line that explains after it.
+     Both answers share the three rows, so the switch keeps its place. */
+  .hone-clips .hone-answer:has(> .hone-answer__switch) {
+    > .hone-answer__says {
+      display: contents;
+    }
+    > .hone-answer__says > * {
+      grid-area: 1 / 1 / span 3;
+      grid-template-rows: subgrid;
+      row-gap: inherit;
+    }
+    > .hone-answer__says > * > .hone-answer__line {
+      grid-row: 3;
+    }
+    > .hone-answer__switch {
+      grid-area: 2 / 1;
+    }
   }
   /* The ruler under the film plays it: one play button and one timeline. */
   .hone-clips__film .hone-reel__play,
