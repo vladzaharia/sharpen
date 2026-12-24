@@ -44,7 +44,7 @@ import { sampleTime } from "../../../../src/team/coaching/time";
 import { useRinkBrowser } from "../../../rinks/browse";
 import { eventVenue } from "../../../rinks/place";
 import { plural } from "../../../team/format";
-import { CostSheet, type CostSheetProps } from "../cost-sheet";
+import { Choose, CostSheet, type CostSheetProps } from "../cost-sheet";
 import { FilmStill, plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { replayClock } from "../replay/clock";
@@ -77,6 +77,8 @@ type Details = {
   club?: string;
   /** Credits of the one who would pay. */
   left?: number;
+  /** Where the reader may say who pays. */
+  payers?: CostSheetProps["payers"];
   /** Set when the answer was that someone has ordered it before. */
   already?: () => void;
   /** What the last press led to: a refusal, or the wait for it. */
@@ -266,7 +268,8 @@ const paidBy = ({ paid }: IceSession) =>
   paid === "team" ? "Team credits" : "Your credits";
 
 export function Session(props: Details) {
-  const { event, busy, checking, staff, club, left, already, news } = props;
+  const { event, busy, checking, staff, club, left, payers, already, news } =
+    props;
   const now = Date.now() / 1000;
   const { kind } = recording(event);
   const stands = standing(event, staff);
@@ -448,6 +451,10 @@ export function Session(props: Details) {
             <ListRow
               lead={<Coins aria-hidden />}
               name="No credits used"
+              meta={
+                payers &&
+                (payers.value === "team" ? "Team credits" : "My credits")
+              }
               fact={left !== undefined && <b>{left} left</b>}
             />
           )}
@@ -487,29 +494,40 @@ export function Session(props: Details) {
           </ul>
         )}
         {requestable && (
-          <Cost
-            price={
-              <>
-                {price.credits} <small>credits</small>
-              </>
-            }
-            left={
-              checking ? (
-                <InFlight>Checking video</InFlight>
-              ) : (
-                left !== undefined &&
-                (left < price.credits ? (
-                  `${left} left`
+          <div className="hone-ice__fare">
+            <Cost
+              price={
+                <>
+                  {price.credits} <small>credits</small>
+                </>
+              }
+              left={
+                checking ? (
+                  <InFlight>Checking video</InFlight>
                 ) : (
-                  <>
-                    {left}
-                    <ArrowRight aria-label="to" />
-                    {left - price.credits} left
-                  </>
-                ))
-              )
-            }
-          />
+                  !payers &&
+                  left !== undefined &&
+                  (left < price.credits ? (
+                    `${left} left`
+                  ) : (
+                    <>
+                      {left}
+                      <ArrowRight aria-label="to" />
+                      {left - price.credits} left
+                    </>
+                  ))
+                )
+              }
+            />
+            {payers && (
+              <Choose
+                payers={payers}
+                cost={price.credits}
+                spent
+                disabled={busy}
+              />
+            )}
+          </div>
         )}
         <div className="hone-ice__actions">
           {matchable && (

@@ -200,6 +200,29 @@ describe("Open ice film", () => {
     expect(already).toContain("Open session");
     expect(already).not.toMatch(/Analyze|13 left/);
   });
+  it("lets a Captain or Alternate say who pays beside the price", () => {
+    const payers = (team?: number, own?: number) => ({
+      value: "team" as const,
+      team: team === undefined ? undefined : { left: team },
+      own: own === undefined ? undefined : { left: own },
+      choose: vi.fn(),
+    });
+    const offered = { ...ice, kind: "drop-in" as const };
+    const both = markup(offered, false, { payers: payers(84, 3), left: 84 });
+    expect(both).toContain("Team credits, 84 to 69 left");
+    expect(both).toContain("My credits, 12 short");
+    const none = markup(offered, false, { payers: payers(1, 3), left: 1 });
+    expect(none).toContain("Team credits, 14 short");
+    expect(none).toContain("My credits, 12 short");
+    // Not read yet: both can be chosen and neither claims an amount.
+    const unread = markup(offered, false, { payers: payers() });
+    expect(unread.match(/type="radio"/g)).toHaveLength(2);
+    expect(unread).not.toMatch(/\d (left|short)/);
+    const player = markup(offered, false, { left: 40 });
+    expect(player).toMatch(/40.*25 left/);
+    expect(player).not.toMatch(/type="radio"|Team credits/);
+  });
+
   it("puts one state on the poster and in the row", () => {
     const of = (change: Partial<IceSession>, staff = false) =>
       standing({ ...ice, ...change }, staff).lines.join(" ");

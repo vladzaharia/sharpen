@@ -230,6 +230,19 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await details.getByRole("heading", { name: "Drop-in" }).waitFor();
     assert.equal(await row.getAttribute("aria-current"), "true");
     await noPersonal();
+    // Beside the price: whose credits pay and what it leaves. A player is told of no others.
+    const purse = (/** @type {string} */ name) =>
+      details.getByRole("radio", { name, exact: true });
+    if (staff) {
+      await purse("Team credits, 285 to 270 left")
+        .and(page.locator(":checked"))
+        .waitFor();
+      await purse("My credits, 40 to 25 left").waitFor();
+    } else {
+      await details.getByText(/^40\s*25 left$/).waitFor();
+      assert.equal(await details.getByRole("radio").count(), 0);
+    }
+    await capture("review-price");
     await button("Analyze session").click();
     await page.getByRole("dialog", { name: "Drop-in" }).waitFor();
     await dialog.locator(".hone-cost-sheet__cost", { hasText: "15" }).waitFor();
@@ -258,6 +271,9 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await capture("review-own");
       await button("Cancel").click();
       await dialog.waitFor({ state: "hidden" });
+      await purse("My credits, 40 to 25 left")
+        .and(page.locator(":checked"))
+        .waitFor();
       left.player = 3;
       await button("Analyze session").click();
       await radio("My credits, 12 short")
@@ -275,6 +291,24 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     }
     await button("Cancel").click();
     await dialog.waitFor({ state: "hidden" });
+    if (staff) {
+      // Asked beside the price, the dialog opens with the same answer. What one account is short
+      // stands on its own choice.
+      await purse("My credits, 12 short").waitFor();
+      await capture("review-price-short");
+      await details.locator("label", { hasText: "My credits" }).click();
+      await button("Analyze session").click();
+      await radio("My credits, 25 left")
+        .and(page.locator(":checked"))
+        .waitFor();
+      await button("Cancel").click();
+      await dialog.waitFor({ state: "hidden" });
+      await details.locator("label", { hasText: "Team credits" }).click();
+      await purse("Team credits, 285 to 270 left")
+        .and(page.locator(":checked"))
+        .waitFor();
+      posts.splice(1);
+    }
     assert.deepEqual(posts, ["preview"]);
     pending = undefined;
     await button("Analyze session").click();

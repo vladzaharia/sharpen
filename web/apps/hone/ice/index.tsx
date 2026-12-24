@@ -21,9 +21,11 @@ import { PageBack } from "../../../shell/back";
 import { usePane } from "../../../shell/frame";
 import { Place } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { useAccount, useClub } from "../cost-sheet";
+import costStyles from "../cost-sheet.css?url";
 import type { Payer } from "../credit-view";
 import { CREDITS_TAB } from "../credits";
 import { plusPaint } from "../film";
@@ -94,6 +96,17 @@ function Workspace(props: Props) {
   const priced = review && "preview" in review && review.preview.payer;
   const payer = priced || (props.staff ? asked : "player");
   const account = payer === "player" ? own : team;
+  const payers = props.staff
+    ? {
+        value: payer,
+        team,
+        own,
+        choose: (payer: Payer) => {
+          ask(payer);
+          keepPayer(props, payer);
+        },
+      }
+    : undefined;
   // Someone ordered it before: the poster says so, there is nothing to confirm.
   const already = !!review && "preview" in review && review.preview.duplicate;
   const club = useClub(props);
@@ -356,6 +369,7 @@ function Workspace(props: Props) {
               staff={props.staff}
               club={club?.name}
               left={account?.left}
+              payers={payers}
               news={news}
               already={already ? () => show(undefined) : undefined}
               analyze={() => void act("preview")}
@@ -406,19 +420,16 @@ function Workspace(props: Props) {
             }}
             account={account}
             payers={
-              props.staff && priced
-                ? {
-                    value: busy ? asked : priced,
-                    team,
-                    own,
-                    choose: (payer) => {
-                      if (locked.current || payer === priced) return;
-                      ask(payer);
-                      keepPayer(props, payer);
-                      void act("preview", undefined, undefined, payer);
-                    },
-                  }
-                : undefined
+              payers &&
+              priced && {
+                ...payers,
+                value: busy ? asked : priced,
+                choose: (payer) => {
+                  if (locked.current || payer === priced) return;
+                  payers.choose(payer);
+                  void act("preview", undefined, undefined, payer);
+                },
+              }
             }
             club={club}
           />
@@ -431,6 +442,7 @@ function Workspace(props: Props) {
   return (
     <>
       <FilmStyles href={styles} />
+      <Styles href={costStyles} />
       <PageBack onBack={onBack} disabled={busy} />
       <Place
         bare

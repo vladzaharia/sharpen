@@ -474,6 +474,21 @@
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 84%;
   }
+  /* The price, and beside it whose credits pay. */
+  .hone-ice__fare {
+    --on: var(--accent);
+    display: grid;
+    gap: 12px;
+  }
+  .hone-ice__fare > fieldset {
+    inline-size: 100%;
+  }
+  @container (min-width: 40rem) {
+    .hone-ice__fare:has(> fieldset) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 21rem);
+      align-items: end;
+    }
+  }
   .hone-ice__actions {
     display: flex;
     flex-wrap: wrap;
