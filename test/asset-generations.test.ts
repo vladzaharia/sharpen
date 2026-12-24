@@ -9,6 +9,7 @@ import {
   type Generations,
   liveGenerations,
   MANIFEST,
+  MAX_FILES,
 } from "../scripts/asset-generations.ts";
 import { carryInto } from "../scripts/carry-assets.ts";
 
@@ -170,6 +171,23 @@ describe("hashed assets across deploys", () => {
       limits({ files: 2 }),
     );
     expect(attempts).toBe(2);
+  });
+
+  it("carries every file of a build many times today's size", async () => {
+    const names = Array.from(
+      { length: 2500 },
+      (_, index) => `part-${String(index).padStart(8, "0")}.js`,
+    );
+    const live = await liveGenerations(
+      origin,
+      site(
+        { current: names, previous: [] },
+        Object.fromEntries(names.map((name) => [name, "1"])),
+      ),
+      AbortSignal.timeout(20000),
+    );
+    expect(live?.current).toHaveLength(names.length);
+    expect(MAX_FILES).toBeGreaterThan(names.length);
   });
 
   it("stops at the byte cap while reading, and rejects a declared oversize", async () => {
