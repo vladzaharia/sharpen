@@ -37,7 +37,13 @@ export async function run(kinds) {
         belowStart: null,
       };
       g.reviews = [
-        { id: "w1", personId: "p6", name: "Tay", minimum: 2, openEnded: false },
+        {
+          id: "w1",
+          personId: "p6",
+          name: "Jonesy",
+          minimum: 2,
+          openEnded: false,
+        },
       ];
       g.reviewDates = Array.from({ length: 15 }, (_, i) =>
         shared.h.clubDate(pinned - i * 86400),
@@ -75,7 +81,7 @@ export async function run(kinds) {
                 personId: "p5",
                 scope: "game",
                 note: "Spare for tonight",
-                by: "Kim",
+                by: "Hollander",
                 at: pinned - 600,
               },
             ]
@@ -88,18 +94,18 @@ export async function run(kinds) {
           discordName: "rae",
         });
         await go("/g1", "lineup");
-        await shared.h.row({ page }, "Rae").click();
-        const form = dialog(page, "Rae");
+        await shared.h.row({ page }, "Germaine").click();
+        const form = dialog(page, "Germaine");
         await form.getByRole("link", { name: "Discord" }).waitFor();
         if (approved) {
-          await form.getByText(/Approved by Kim/).waitFor();
+          await form.getByText(/Approved by Hollander/).waitFor();
         } else {
           await button(form, "Approve").click();
           await form
             .getByLabel("Note, shown to Captains and Alternates")
             .fill("Spare for tonight");
         }
-        await form.getByRole("heading", { name: "Rae" }).click();
+        await form.getByRole("heading", { name: "Germaine" }).click();
         await shot(name, sheet);
       },
     );
@@ -108,7 +114,10 @@ export async function run(kinds) {
     phone,
     ["publish-forfeit"],
     (s, g) => {
-      s.gate = { hash: "aaaa1111", lines: ["Sam is suspended · game 1 of 2"] };
+      s.gate = {
+        hash: "aaaa1111",
+        lines: ["Dunlop is suspended · game 1 of 2"],
+      };
       g.roster = draft();
       g.people = withSuspended(people);
       g.forfeit = {

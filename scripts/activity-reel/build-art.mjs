@@ -72,7 +72,7 @@ export const STILLS = {
     draw: gallery.lineup,
     title: "Set your lines",
     description:
-      "Six Ice Owls sweaters on the ice: Sam 7, Kim 19 and Moe 12 in front, Bo 8 and Nik 4 behind them, Remy 30 in goal.",
+      "Six Ice Owls sweaters on the ice: Dunlop 7, Hollander 24 and Shoresy 69 in front, Moreau 18 and Dolo 3 behind them, Gaffney 6 in goal.",
   },
   "gallery-sharpening": {
     ...directory,

@@ -113,7 +113,7 @@ const benchPhone = (p) => p.setViewportSize({ width: 390, height: 910 });
 const reportsPhone = (p, kind) =>
   kind === "phone" && p.setViewportSize({ width: 390, height: 1000 });
 async function changeHollow(page) {
-  await button(page, /Kim .*jersey 19/).click();
+  await button(page, /Hollander .*jersey 24/).click();
   await page.getByRole("combobox", { name: "Actual hollow" }).click();
   await page.getByRole("option", { name: '5/8"', exact: true }).click();
   await page.getByRole("spinbutton", { name: "Passes per blade" }).fill("13");
@@ -217,7 +217,7 @@ const screens = [
     name: "players",
     path: "/players",
     role: "manager",
-    ready: (p) => button(p, "Gus").waitFor(),
+    ready: (p) => button(p, "Reed").waitFor(),
     act: async (p) => {
       await button(p, "Add player").click();
       await p.getByLabel("Number", { exact: true }).waitFor();
@@ -306,7 +306,7 @@ const screens = [
       await openMenu(p, "More actions", "Show slot times");
       await item(p, "Show slot times").click();
       if (kind === "desktop") {
-        await button(p, /Rae .*jersey 9/).click();
+        await button(p, /Germaine .*jersey 00/).click();
         await button(p, "Correct outcome").waitFor();
       }
     },
@@ -345,7 +345,7 @@ const screens = [
     act: async (p, kind) => {
       await button(p, "Scan label").waitFor();
       if (kind === "desktop") {
-        await button(p, /Kim .*jersey 19/).click();
+        await button(p, /Hollander .*jersey 24/).click();
         await button(p, "Complete reservation").waitFor();
       }
     },

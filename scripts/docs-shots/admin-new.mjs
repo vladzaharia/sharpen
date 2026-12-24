@@ -40,10 +40,10 @@ const playoffSeason = {
         skaterLimit: { min: 8, max: 20 },
         goalieLimit: { min: 1, max: 3 },
         players: [
-          player("p3", "Moe", "12", 5),
-          player("p4", "Bo", "8", 3),
-          player("p10", "Lu", "27", 4, { exempt: "", short: null }),
-          player("p5", "Rae", "9", 9),
+          player("p3", "Shoresy", "69", 5),
+          player("p4", "Moreau", "18", 3),
+          player("p10", "Conway", "96", 4, { exempt: "", short: null }),
+          player("p5", "Germaine", "00", 9),
         ],
       },
     ],
@@ -102,7 +102,7 @@ const screens = [
       await text(p, shift.description).click();
       await button(p, "Complete").first().click();
       const sheet = dialog(p, "Complete sharpening");
-      await sheet.getByText("Kim", { exact: true }).waitFor();
+      await sheet.getByText("Hollander", { exact: true }).waitFor();
       await choose(p, "Actual hollow", '5/8"');
       const passes = sheet.getByRole("spinbutton", {
         name: "Passes per blade",
@@ -174,15 +174,15 @@ const screens = [
   {
     name: "team-ranks",
     path: `/teams/${team.id}`,
-    act: (p) => openMenu(p, "Change rank: Rae", "Alternate"),
+    act: (p) => openMenu(p, "Change rank: Germaine", "Alternate"),
     photo: async (p) => {
       const row = (name) =>
         p
           .locator(".team-line")
           .filter({ has: text(p, name) })
           .boundingBox();
-      const first = await row("Rae");
-      const last = await row("Nik");
+      const first = await row("Germaine");
+      const last = await row("Dolo");
       return { clip: { ...first, height: last.y + last.height - first.y } };
     },
   },

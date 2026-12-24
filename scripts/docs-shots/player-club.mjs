@@ -33,7 +33,7 @@ export const at = (day, time = "21:30") =>
     timeZone: zone,
   }).epochMilliseconds / 1000;
 
-const team = { ...teams.ice, logo: null };
+const team = { ...teams.ice, logo: "/team-logos/ice-owls.png" };
 const members = [team];
 const lineup = slots.map(({ slot, personId, position }) => {
   const { name, number } = people.find((p) => p.id === personId);
@@ -79,9 +79,9 @@ const whoIsIn = {
       .map((p) => ({
         ...p,
         sub: false,
-        late: p.name === "Jo",
+        late: p.name === "Braden",
         leavesEarly: false,
-        lateMinutes: p.name === "Jo" ? 15 : undefined,
+        lateMinutes: p.name === "Braden" ? 15 : undefined,
         duties: p.mine ? ["beer"] : [],
       })),
   })),
@@ -208,7 +208,13 @@ const details = {
   hero,
   whoIsIn,
   duties: [
-    { duty: "beer", holder: "Kim", personId: "p1", mine: true, mayPass: true },
+    {
+      duty: "beer",
+      holder: "Hollander",
+      personId: "p1",
+      mine: true,
+      mayPass: true,
+    },
   ],
   sharpening: null,
   statsFor: null,
@@ -222,11 +228,11 @@ const details = {
   opponent: {
     name: gameNight.opponent,
     skaters: [
-      line("Dane", 9, 8, 5),
-      line("Mo", 7, 3, 6),
-      line("Lee", 8, 0, 7),
-      line("Fitz", 9, 4, 2),
-      line("Roy", 6, 2, 3),
+      line("Rozanov", 9, 8, 5),
+      line("Hunter", 7, 3, 6),
+      line("Pike", 8, 0, 7),
+      line("Haas", 9, 4, 2),
+      line("Marlow", 6, 2, 3),
     ],
   },
 };
@@ -416,7 +422,7 @@ const schedule = {
           label: "7",
           source: "team",
           canReport: true,
-          reportedBy: "Nik",
+          reportedBy: "Dolo",
           reportedAt: pinned - 120,
           revision: "first",
         },
@@ -445,17 +451,17 @@ const half = hollows[0];
 export const kim = {
   gameDay: true,
   personId: "p1",
-  name: "Kim",
-  numeral: "19",
+  name: "Hollander",
+  numeral: "24",
   positions: ["C", "W"],
   phone: null,
   phoneSource: null,
   prefs: { subRequests: "any", subPositions: ["C", "W"], reminders: "gameday" },
-  teams: [{ ...team, role: "captain", numeral: "19" }],
+  teams: [{ ...team, role: "captain", numeral: "24" }],
   registration: {
     ...registration,
-    name: "Kim",
-    memberships: [{ ...team, numeral: "19" }],
+    name: "Hollander",
+    memberships: [{ ...team, numeral: "24" }],
     teams: [],
     hollows,
   },
@@ -485,9 +491,9 @@ export const kim = {
 };
 const remy = {
   ...kim,
-  name: "Remy",
+  name: "Gaffney",
   personId: "p30",
-  numeral: "30",
+  numeral: "6",
   gameDay: undefined,
   teams: [],
   stats: [],
@@ -497,8 +503,8 @@ const remy = {
   prefs: { ...kim.prefs, subPositions: ["G"] },
   registration: {
     ...registration,
-    name: "Remy",
-    number: "30",
+    name: "Gaffney",
+    number: "6",
     teamId: null,
     teams: [teams.barn, team],
     hollows,
@@ -591,11 +597,13 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
     me = {},
     rules,
   } = scenario;
-  const now = finished
-    ? at("2026-12-17", "22:55")
-    : sub
-      ? at("2026-12-17", "20:52")
-      : pinned;
+  const now = scenario.now
+    ? scenario.now
+    : finished
+      ? at("2026-12-17", "22:55")
+      : sub
+        ? at("2026-12-17", "20:52")
+        : pinned;
   const context = await browser.newContext({
     ...contextOptions(kind),
     ...(scenario.trips && { userAgent: userAgent("Stride", "iOS") }),
@@ -726,7 +734,11 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
     const base = { csrf: "csrf", guildId, now, timeZone: zone };
     const currentGame = unread
       ? { ...hero, announcements: [{ ...notice, dismissed: false }] }
-      : { ...hero, game: tonight };
+      : {
+          ...hero,
+          game: tonight,
+          ...(scenario.quiet && { announcements: [] }),
+        };
     await page.route(`${origin}/api/**`, async (route) => {
       const request = route.request();
       const { pathname, searchParams: query } = new URL(request.url());
@@ -769,7 +781,14 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
             },
           });
         case "/api/player":
-          return send({ ...home, hero: currentGame });
+          return send({
+            ...home,
+            hero: currentGame,
+            // Nothing waits on the reader, so the bell is clear.
+            ...(scenario.quiet && {
+              stream: home.stream.filter((item) => item.kind !== "unanswered"),
+            }),
+          });
         case "/api/player/games":
           return send(list);
         case "/api/player/games/o3":
