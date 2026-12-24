@@ -5,6 +5,7 @@ import {
   LEAGUE_NOT_OFFERED,
   LEAGUE_UNREADABLE,
 } from "../../copy";
+import { clock } from "../../core/game-clock";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
@@ -1351,12 +1352,6 @@ export async function syncNowStatus(
   return core.league.feed(link.provider).status(core.league.guildId);
 }
 
-const clock = (ms: number, timeZone: string) => {
-  const time =
-    Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(timeZone);
-  return `${time.hour % 12 || 12}:${String(time.minute).padStart(2, "0")}`;
-};
-
 /**
  * Sync Now for one team (5.5): the jobs its source takes for a sync, past
  * the page TTL. A 15-minute cooldown, at most 6
@@ -1391,7 +1386,7 @@ export function syncNow(
   const today = stored?.day === day ? stored : { day, count: 0, at: 0 };
   if (stored && nowMs - stored.at < SYNC_COOLDOWN * 1000)
     throw new InputError(
-      `Synced at ${clock(stored.at, timeZone)}. Try again after ${clock(stored.at + SYNC_COOLDOWN * 1000, timeZone)}.`,
+      `Synced at ${clock(stored.at / 1000, timeZone, "context")}. Try again after ${clock(stored.at / 1000 + SYNC_COOLDOWN, timeZone, "context")}.`,
     );
   if (today.count >= SYNC_PER_DAY)
     throw new InputError(

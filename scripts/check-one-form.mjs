@@ -44,17 +44,57 @@ const stringOf = (node) =>
 
 /** What makes a `toLocaleString` a date and not a number. */
 const DATE_PARTS = /^(month|day|weekday|year|hour|minute|dateStyle|timeStyle)$/;
+const MONTH =
+  /^(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)$/;
+const DATE_NAME = /^(at|date|day|time|when|now)$|(At|Date|Day|Time)$/;
+const unwrapped = (node) =>
+  /^TS(As|Satisfies)Expression$/.test(node?.type)
+    ? unwrapped(node.expression)
+    : node;
+
 function datesIn({ nodes }) {
   const asked = new Set(
     nodes
       .filter((node) => nameOf(node.property) === "resolvedOptions")
       .map((node) => node.object),
   );
+  const declared = new Map(
+    nodes
+      .filter((node) => node.type === "VariableDeclarator" && node.id.name)
+      .map((node) => [node.id.name, unwrapped(node.init)]),
+  );
+  const newDate = (node) =>
+    node?.type === "NewExpression" && node.callee.name === "Date";
+  const aDate = (node) =>
+    newDate(node) ||
+    newDate(declared.get(node.name)) ||
+    DATE_NAME.test(nameOf(node.property ?? node));
   return starts(nodes, (node) => {
     if (node.type === "ConditionalExpression")
       return (
         stringOf(node.consequent) === "AM" && stringOf(node.alternate) === "PM"
       );
+    // Intl taken apart, month names written out, and a clock built by hand.
+    if (node.type === "VariableDeclarator")
+      return (
+        node.init?.name === "Intl" &&
+        !!node.id.properties?.some(
+          (one) => nameOf(one.key) === "DateTimeFormat",
+        )
+      );
+    if (node.type === "ArrayExpression")
+      return (
+        node.elements.filter((one) => MONTH.test(stringOf(one))).length >= 3
+      );
+    // A twelve-hour clock. A duration and a stored "18:30" are not this.
+    if (node.type === "TemplateLiteral") {
+      const inside = [...walk(node.expressions)];
+      return (
+        node.quasis.some((one) => one.value.raw.startsWith(":")) &&
+        inside.some((one) => nameOf(one.property) === "padStart") &&
+        inside.some((one) => one.operator === "%" && one.right.value === 12)
+      );
+    }
     if (node.type !== "CallExpression" && node.type !== "NewExpression")
       return false;
     const { callee } = node;
@@ -65,11 +105,11 @@ function datesIn({ nodes }) {
     if (method === "toLocaleDateString" || method === "toLocaleTimeString")
       return true;
     if (method !== "toLocaleString") return false;
-    return (
-      !node.arguments.length ||
-      !!node.arguments[1]?.properties?.some((one) =>
-        DATE_PARTS.test(nameOf(one.key)),
-      )
+    if (!node.arguments.length) return aDate(callee.object);
+    const given = unwrapped(node.arguments[1]);
+    const options = given?.name ? declared.get(given.name) : given;
+    return !!options?.properties?.some((one) =>
+      DATE_PARTS.test(nameOf(one.key)),
     );
   });
 }
@@ -77,14 +117,29 @@ function datesIn({ nodes }) {
 const LAYER = /^(Sheet|Modal)$/;
 /** Every way a page can take hold of a layer: an import, a re-export, a member of
  * a namespace or of an awaited module, and a key taken out of one. */
-const layersIn = ({ nodes }) =>
-  starts(
+function layersIn({ nodes }) {
+  // Only our own parts are layers: an icon or a type of the same name is not.
+  const skipped = new Set(
+    nodes
+      .filter(
+        (node) =>
+          node.source &&
+          (node.importKind === "type" ||
+            node.exportKind === "type" ||
+            !/^(\.|@sharpen\/ui)/.test(node.source.value)),
+      )
+      .flatMap((node) => node.specifiers ?? []),
+  );
+  return starts(
     nodes,
     (node) =>
       (node.type === "ImportSpecifier" &&
+        !skipped.has(node) &&
         node.importKind !== "type" &&
         LAYER.test(nameOf(node.imported))) ||
-      (node.type === "ExportSpecifier" && LAYER.test(nameOf(node.local))) ||
+      (node.type === "ExportSpecifier" &&
+        !skipped.has(node) &&
+        LAYER.test(nameOf(node.local))) ||
       ((node.type === "MemberExpression" ||
         node.type === "JSXMemberExpression") &&
         LAYER.test(nameOf(node.property))) ||
@@ -97,6 +152,7 @@ const layersIn = ({ nodes }) =>
         node.value.name === nameOf(node.key) &&
         node.shorthand),
   );
+}
 
 /** A menu entry is `add(group, sign, …)`, an object with a group and a sign, or
  * any sign in a file of places. */
@@ -187,13 +243,14 @@ export const RULES = {
   segmented: {
     say: "a value in a form is Segmented from packages/ui, not web/team/segmented.tsx",
     find: ({ nodes }) =>
-      starts(nodes, (node) => /\/segmented$/.test(node.source?.value)),
+      starts(nodes, (node) => /\/segmented(\.tsx?)?$/.test(node.source?.value)),
   },
 };
 
 /** Files that still break a rule, with how often, until their hand has been. */
 export const WAITING = {
   dates: {
+    "web/parts/chart.tsx": 1,
     "web/apps/calendar/dates.ts": 3,
     "web/apps/calendar/find-ice-page.tsx": 2,
     "web/apps/calendar/ice-board.ts": 1,

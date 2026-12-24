@@ -20,6 +20,14 @@ const PLANTED = {
     "at.toLocaleString()",
     'at.toLocaleString(undefined, { hour: "numeric" })',
     'at.toLocaleString(LOCALE, { dateStyle: "medium" })',
+    "new Date(n).toLocaleString()",
+    "const d = new Date(n);\nd.toLocaleString();",
+    "game.startsAt.toLocaleString()",
+    'const PARTS = { month: "short" } as const;\nat.toLocaleString("en-US", PARTS);',
+    "const { DateTimeFormat } = Intl;",
+    'const MONTHS = ["Jan", "Feb", "Mar"];',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: planted code
+    'const clock = `${hour % 12 || 12}:${String(minute).padStart(2, "0")}`;',
   ],
   layers: [
     'import { Button, Modal } from "../../ui";',
@@ -46,9 +54,18 @@ const PLANTED = {
     '<>\n<Slab label="Games" views value={a} onChange={(v) => go(v)} />\n<Slab\n  label="Side"\n  onChange={(v) => go(v)}\n  views\n/>\n</>',
     "<>\n<Slab views />\n<Slab disabled={n > 1} views />\n</>",
   ],
-  segmented: ['import { Segmented } from "../../team/segmented";'],
+  segmented: [
+    'import { Segmented } from "../../team/segmented";',
+    'import { Segmented } from "../../team/segmented.tsx";',
+  ],
 };
 const CLEAN = [
+  "count.toLocaleString()",
+  'const NAMES = ["May", "June"];',
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: planted code
+  'const left = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;',
+  'import { Sheet } from "lucide-react";',
+  'import type { Modal } from "../../ui";',
   "const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;",
   'total.toLocaleString("en-US")',
   'import { ConfirmDialog, SheetTitle } from "../../ui";',
