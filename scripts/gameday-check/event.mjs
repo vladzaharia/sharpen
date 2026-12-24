@@ -169,9 +169,8 @@ export async function run(h, size) {
     .waitFor();
 
   // The empty form, then the times the zone refuses.
-  const header = t.page
-    .locator(".ui-group__head")
-    .filter({ has: t.page.getByRole("heading", { name: "Games" }) });
+  // By its place: on a sheet headed "Games" the list does not say it again.
+  const header = t.page.locator(".rally-day__own > .ui-group__head");
   // Below the desktop the list stands in a sheet, which grows upward with a row: the head is
   // measured inside it.
   const placed = async () => {

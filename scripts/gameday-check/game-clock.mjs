@@ -497,7 +497,13 @@ export async function run(h, size) {
     t.server.revision++;
     await t.advance(11_000);
     await p.getByText("Accepted", { exact: true }).waitFor();
-    await sheet.getByRole("link", { name: "Review lineup" }).click();
+    await sheet
+      .getByRole("button", { name: "Put Remy in and update" })
+      .waitFor();
+    // Left unpressed: the lineup and Roll call offer the same place.
+    await sheet.getByRole("button", { name: "Close" }).first().click();
+    await sheet.waitFor({ state: "hidden" });
+    await goTo(p, "Lineup");
     // The open goal offers the one who said yes.
     const place = p.getByRole("button", { name: "Place Remy in goal" });
     const goal = p.getByRole("button", { name: "Goal is open", exact: true });
