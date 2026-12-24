@@ -221,7 +221,10 @@
 
 /* A field in another paint has no drawing to keep the small words clear of. */
 [data-worn="fourth"]
-  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress=""]) {
+  .ui-stack__block[data-form="open"]:not(
+    [data-paint="accent"],
+    [data-dress=""]
+  ) {
   --th-poster-rim: none;
 }
 
