@@ -67,12 +67,20 @@ export const beyondWords = (to: number, zone: string) => [
 export const onBoard = (day: string, days: readonly string[]) =>
   day >= (days[0] as string) && day <= (days.at(-1) as string);
 
+const hoursOf = new Map<string, number>();
+
 /** The clock's hours after the midnight of a day. One in the morning after it is 25. */
 export function hourOf(day: string, ms: number, zone: string) {
+  const key = `${day} ${ms} ${zone}`;
+  const known = hoursOf.get(key);
+  if (known !== undefined) return known;
   const at =
     Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone);
   const { days } = Temporal.PlainDate.from(day).until(at.toPlainDate());
-  return days * 24 + at.hour + at.minute / 60;
+  const hour = days * 24 + at.hour + at.minute / 60;
+  if (hoursOf.size > 4000) hoursOf.clear();
+  hoursOf.set(key, hour);
+  return hour;
 }
 
 /** 17 is "5 PM", 20.5 is "8:30 PM", 25 is "1 AM". */

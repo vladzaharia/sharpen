@@ -31,8 +31,17 @@ export function tripBoard(
     : start;
 }
 
-const word = (date: Date, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", options).format(date);
+/** A board asks for the same few words of every plan: one formatter for each. */
+const formats = new Map<string, Intl.DateTimeFormat>();
+function word(date: Date, options: Intl.DateTimeFormatOptions) {
+  const key = JSON.stringify(options);
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", options);
+    formats.set(key, format);
+  }
+  return format.format(date);
+}
 
 /** "Kraken at Mighty Ducks, Fri 11, 8:30 PM" */
 export function markLabel(name: string, startsAt: number, timeZone: string) {

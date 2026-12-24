@@ -149,44 +149,65 @@ export function useIceFinder({
         },
       ];
     });
-  const skates = look(filter);
-  const fitting = skates.filter(({ fits }) => fits);
-  const listing = fitting.map(({ session, range, key, day }) => ({
-    day,
-    item: {
-      key,
-      kind: session.kind,
-      startsAt: session.startsAt,
-      endsAt: session.endsAt,
-      rinkId: session.rinkId,
-      canPick: true,
-      look: iceLook(session, now, zone, reader),
-      body: (
-        <IceDay
-          session={session}
-          now={now}
-          timeZone={zone}
-          serverClock={ice?.serverClock}
-          found={{
-            trip: { leave: range.start / 1000, back: range.end / 1000 },
-            onDone: () => setTaken(session.key),
-          }}
-        />
-      ),
-    } satisfies CalendarItem,
-  }));
-  const byDay = new Map<string, CalendarItem[]>();
-  for (const { day, item } of listing)
-    byDay.set(day, [...(byDay.get(day) ?? []), item]);
+  // The list is made again only for what it reads, not for every render of the page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `look` and `filter` are made on each render from these.
+  const { skates, fitting, listing, byDay } = useMemo(() => {
+    const skates = look(filter);
+    const fitting = skates.filter(({ fits }) => fits);
+    const listing = fitting.map(({ session, range, key, day }) => ({
+      day,
+      item: {
+        key,
+        kind: session.kind,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        rinkId: session.rinkId,
+        canPick: true,
+        look: iceLook(session, now, zone, reader),
+        body: (
+          <IceDay
+            session={session}
+            now={now}
+            timeZone={zone}
+            serverClock={ice?.serverClock}
+            found={{
+              trip: { leave: range.start / 1000, back: range.end / 1000 },
+              onDone: () => setTaken(session.key),
+            }}
+          />
+        ),
+      } satisfies CalendarItem,
+    }));
+    const byDay = new Map<string, CalendarItem[]>();
+    for (const { day, item } of listing)
+      byDay.set(day, [...(byDay.get(day) ?? []), item]);
+    return { skates, fitting, listing, byDay };
+  }, [
+    JSON.stringify(filter),
+    found.pending,
+    found.skates,
+    trip,
+    days,
+    zone,
+    now,
+    busy,
+    hours,
+    bounds,
+    reader,
+    ice?.serverClock,
+  ]);
 
   const signs = new Map(plans.map((plan) => [plan.startsAt, plan.look]));
+  // Found once, not by looking through every skate for every plan.
+  const picked = new Set(
+    skates.flatMap((s) => (s.own ? [s.session.startsAt * 1000] : [])),
+  );
   /** What the board says: my own plans block the time, and ice is a plate in its trip. */
-  const marks = (day: string): Mark[] => [
+  const marksOf = (day: string): Mark[] => [
     ...(snapshot?.plans ?? []).flatMap((plan): Mark[] => {
       if (dayOf(plan.start) !== day || plan.cancelled) return [];
       // A skate that was picked here has its plate already.
-      if (skates.some((s) => s.own && s.session.startsAt * 1000 === plan.start))
-        return [];
+      if (picked.has(plan.start)) return [];
       return [
         {
           key: plan.id,
@@ -219,6 +240,19 @@ export function useIceFinder({
     }),
   ];
 
+  // The seven days of the board, kept while nothing that they show has changed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `marksOf` reads these; the plans give it their signs.
+  const kept = useMemo(
+    () => new Map(boardDays(first).map((day) => [day, marksOf(day)])),
+    [
+      first,
+      skates,
+      snapshot,
+      taken,
+      zone,
+      plans.map((plan) => `${plan.key} ${plan.startsAt}`).join(),
+    ],
+  );
   const any = () => {
     setHours(anyHours);
     setTrip(undefined);
@@ -276,7 +310,7 @@ export function useIceFinder({
         .length,
     visible: month ? listing.filter(({ day }) => day === first) : listing,
     byDay,
-    marks,
+    marks: (day: string) => kept.get(day) ?? marksOf(day),
     /** The way there and back of the plans that the phone knows, by their start. */
     trips: new Map(
       (snapshot?.plans ?? []).map((plan) => [plan.start / 1000, plan]),

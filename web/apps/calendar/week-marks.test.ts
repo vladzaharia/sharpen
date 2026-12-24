@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CalendarItem } from "./model";
 import { boardDays, markLabel, planMark, tripBoard } from "./week-marks";
 
@@ -14,6 +14,23 @@ const item = (startsAt: string, endsAt?: string) =>
   }) as unknown as CalendarItem;
 
 describe("the week board", () => {
+  it("names 150 plates of a zone with a handful of formatters", () => {
+    const Real = Intl.DateTimeFormat;
+    const made = vi.spyOn(Intl, "DateTimeFormat");
+    // biome-ignore lint/complexity/useArrowFunction: it is called with `new`.
+    made.mockImplementation(function (locale, options) {
+      return new Real(locale, options);
+    } as typeof Intl.DateTimeFormat);
+    for (let n = 0; n < 150; n++)
+      planMark(
+        { ...item("2026-12-11T20:30"), key: `game-${n}` },
+        "2026-12-11",
+        "America/Halifax",
+      );
+    expect(made.mock.calls.length).toBeLessThanOrEqual(3);
+    made.mockRestore();
+  });
+
   it("shows seven days across the end of a month", () => {
     expect(boardDays("2026-12-28")).toEqual([
       "2026-12-28",

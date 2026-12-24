@@ -87,7 +87,11 @@ export function WeekBoard({
     <Flag
       end={end}
       hours={value}
-      set={(hour) => set(moveEnd(value, end, hour))}
+      set={(hour) => {
+        // A drag asks on each move of the pointer; only a new hour is news.
+        const next = moveEnd(value, end, hour);
+        if (next.from !== value.from || next.to !== value.to) set(next);
+      }}
       at={(x) => {
         const box = track.current?.getBoundingClientRect();
         return box?.width
