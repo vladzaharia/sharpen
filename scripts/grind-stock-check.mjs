@@ -309,4 +309,32 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   assert.equal(writes.at(-1).expectedCreatedAt, first.created_at);
   assert.equal(writes.at(-1).outcome, "dismissed");
   assert.deepEqual(dashboard.hollows, stock);
+
+  // One press answers everyone waiting for a hollow, each through their own answer.
+  const pair = [1, 2].map((n) => ({
+    ...last,
+    user_id: `${last.user_id.slice(0, -1)}${n}`,
+    name: `Alex ${n}`,
+    created_at: last.created_at + n,
+  }));
+  dashboard.requests = [...pair];
+  await page.reload();
+  await by("button", "Tell 2 players").click();
+  const all = by("dialog", "Mark 2 requests done?");
+  await all.getByText("2 players get a message that it is done.").waitFor();
+  action((route) => {
+    dashboard.requests = [];
+    return route.fulfill({ json: { saved: true, applied: 2 } });
+  });
+  const sentBefore = writes.length;
+  await by("button", "Mark done", all).dblclick();
+  await all.waitFor({ state: "hidden" });
+  assert.equal(writes.length, sentBefore + 1);
+  assert.deepEqual(
+    writes.at(-1).asked,
+    pair.map((request) => ({
+      userId: request.user_id,
+      createdAt: request.created_at,
+    })),
+  );
 }

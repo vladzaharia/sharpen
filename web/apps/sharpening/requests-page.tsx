@@ -45,7 +45,12 @@ const TITLE = "Hollow requests";
 const KEPT = 200;
 const PAGE = 50;
 
-type Decision = { request: HollowRequest; outcome: "resolved" | "dismissed" };
+type Decision = {
+  request: HollowRequest;
+  /** Everyone else one press answers, when it answers more than one. */
+  rest?: HollowRequest[];
+  outcome: "resolved" | "dismissed";
+};
 
 export function Requests() {
   const { guild } = useWorkspace();
@@ -84,10 +89,16 @@ function Asked({ data }: { data: Dashboard }) {
           run: () => stock({ kind: "offer", add: ring.id }),
         };
   const act = (wish: Wish) => {
-    const oldest = wish.requests[0];
+    const [oldest, ...others] = wish.requests;
     return wish.open && oldest ? (
-      <Button onClick={() => decide({ request: oldest, outcome: "resolved" })}>
-        Tell {oldest.name}
+      <Button
+        onClick={() =>
+          decide({ request: oldest, rest: others, outcome: "resolved" })
+        }
+      >
+        {others.length
+          ? `Tell ${wish.requests.length} players`
+          : `Tell ${oldest.name}`}
       </Button>
     ) : (
       <Button aria-haspopup="dialog" onClick={opening(wish).run}>
@@ -345,6 +356,10 @@ function Worn({ request }: { request: HollowRequest }) {
   ) : null;
 }
 
+/** The request was answered or changed somewhere else first. */
+const gone = (error: unknown) =>
+  error instanceof ApiError && error.field === "expectedCreatedAt";
+
 function Decide({
   data,
   decision,
@@ -358,17 +373,19 @@ function Decide({
 }) {
   const { request, outcome } = decision;
   const dismiss = outcome === "dismissed";
+  const asked = [request, ...(decision.rest ?? [])];
+  const many = asked.length > 1;
   const refresh = useDashboardRefresh(close);
-  const stale =
-    !resolve.isPending &&
-    ((resolve.error instanceof ApiError &&
-      resolve.error.field === "expectedCreatedAt") ||
-      !data.requests.some(
-        (item) =>
-          same(item, request) &&
-          item.created_at === request.created_at &&
-          item.note === request.note,
-      ));
+  /** Still waiting as they were shown. */
+  const waiting = asked.filter((one) =>
+    data.requests.some(
+      (item) =>
+        same(item, one) &&
+        item.created_at === one.created_at &&
+        item.note === one.note,
+    ),
+  );
+  const stale = !resolve.isPending && (gone(resolve.error) || !waiting.length);
   const open = available(
     data.hollows.find((ring) => ring.id === request.hollow_id),
   );
@@ -377,23 +394,43 @@ function Decide({
     if (stale) return void refresh();
     if (resolve.isPending) return;
     try {
-      await resolve.mutateAsync({
-        action: "request-resolve",
-        outcome,
-        userId: request.user_id,
-        hollow: request.hollow_id,
-        expectedCreatedAt: request.created_at,
-      });
-      toast(dismiss ? "Request dismissed." : "Request done.");
+      let answered = 1;
+      if (many) {
+        const result = await resolve.mutateAsync({
+          action: "request-resolve",
+          hollow: request.hollow_id,
+          asked: asked.map((one) => ({
+            userId: one.user_id,
+            createdAt: one.created_at,
+          })),
+        });
+        answered = (result as { applied: number }).applied;
+      } else
+        await resolve.mutateAsync({
+          action: "request-resolve",
+          outcome,
+          userId: request.user_id,
+          hollow: request.hollow_id,
+          expectedCreatedAt: request.created_at,
+        });
+      toast(
+        dismiss
+          ? "Request dismissed."
+          : answered > 1
+            ? `${answered} requests done.`
+            : "Request done.",
+      );
       close();
     } catch {}
   }
   return (
     <ConfirmDialog
       title={
-        dismiss
-          ? `Dismiss ${request.name}’s request?`
-          : `Mark ${request.name}’s request done?`
+        many
+          ? `Mark ${asked.length} requests done?`
+          : dismiss
+            ? `Dismiss ${request.name}’s request?`
+            : `Mark ${request.name}’s request done?`
       }
       confirm={stale ? "Refresh" : dismiss ? "Dismiss" : "Mark done"}
       cancel="Keep it"
@@ -410,23 +447,28 @@ function Decide({
         )}
         <li>
           <Send size={20} aria-hidden />
-          {request.name} gets a message that it is{" "}
-          {dismiss ? "dismissed" : "done"}.
+          {many ? `${asked.length} players get` : `${request.name} gets`} a
+          message that it is {dismiss ? "dismissed" : "done"}.
         </li>
       </ul>
-      <div className="grind-requests-page__record">
-        <Drawn id={request.hollow_id} small />
-        <p>
-          <strong>
-            <Worn request={request} />
-            {request.name}
-          </strong>
-          <span>
-            {cut}, asked {day(request.created_at, data.settings.timeZone)}
-          </span>
-          {request.note && <span>{request.note}</span>}
-        </p>
-      </div>
+      {asked.map((one) => (
+        <div
+          key={`${one.user_id}:${one.created_at}`}
+          className="grind-requests-page__record"
+        >
+          <Drawn id={one.hollow_id} small />
+          <p>
+            <strong>
+              <Worn request={one} />
+              {one.name}
+            </strong>
+            <span>
+              {cut}, asked {day(one.created_at, data.settings.timeZone)}
+            </span>
+            {one.note && <span>{one.note}</span>}
+          </p>
+        </div>
+      ))}
       {(stale || resolve.error) && (
         <Refusal>
           {stale

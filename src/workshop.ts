@@ -8952,11 +8952,38 @@ export class Workshop extends DurableObject<Env> {
     this.dirtyPanels();
   }
   /** Takes one request off the list and tells its player; false when it is no longer there as it was seen. */
+  /** Marks done each request shown that still stands; one made since stays open. */
+  private answerAsked(asked: unknown, hollow: string): number {
+    const shown = (Array.isArray(asked) ? asked : []).map((one: unknown) => {
+      const { userId, createdAt } = (one ?? {}) as Record<string, unknown>;
+      if (!isSnowflake(userId) || !Number.isSafeInteger(createdAt))
+        throw new InputError("Request not found.");
+      return { userId, createdAt: createdAt as number };
+    });
+    if (!shown.length || shown.length > 200)
+      throw new InputError("Request not found.");
+    let answered = 0;
+    for (const { userId, createdAt } of shown) {
+      // Someone who left the server is answered without a message.
+      const left = this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM members WHERE id = ? AND left_at IS NOT NULL",
+          userId,
+        )
+        .toArray().length;
+      if (this.answerRequest(userId, hollow, "resolved", createdAt, left > 0))
+        answered++;
+    }
+    if (!answered)
+      throw new InputError("The request changed.", "expectedCreatedAt");
+    return answered;
+  }
   private answerRequest(
     userId: string,
     hollow: string,
     outcome: "resolved" | "dismissed",
     createdAt?: number,
+    silent = false,
   ): boolean {
     const request = this.ctx.storage.sql
       .exec<{ created_at: number }>(
@@ -8968,6 +8995,7 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!request) return false;
+    if (silent) return true;
     this.notify(
       `request-${outcome}:${hollow}:${userId}:${request.created_at}`,
       userId,
@@ -11299,10 +11327,15 @@ export class Workshop extends DurableObject<Env> {
       this.queuePanel(channelId);
     } else if (payload.action === "request-resolve") {
       const hollow = String(payload.hollow);
-      if (
-        !isSnowflake(payload.userId) ||
-        !HOLLOW_CATALOG.some((entry) => entry.id === hollow)
-      )
+      if (!HOLLOW_CATALOG.some((entry) => entry.id === hollow))
+        throw new InputError("Request not found.");
+      // One press answers exactly the requests that were on the screen.
+      if (payload.asked !== undefined)
+        return {
+          saved: true,
+          applied: this.answerAsked(payload.asked, hollow),
+        };
+      if (!isSnowflake(payload.userId))
         throw new InputError("Request not found.");
       const expected = payload.expectedCreatedAt;
       if (expected !== undefined && !Number.isSafeInteger(expected))
