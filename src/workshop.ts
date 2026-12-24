@@ -1839,17 +1839,25 @@ export class Workshop extends DurableObject<Env> {
   ) {
     const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator && !this.managerReads(actor)) this.operator(actor);
-    return this.directoryPage(query, offset, operator, false, number);
+    const manager = this.managerReads(actor);
+    return this.directoryPage(query, offset, operator, manager, false, number);
   }
   async registeredDirectory(actor: Actor, query = "", offset = 0) {
     const { allowed } = this.officeScope(actor);
     if (!allowed.people) return null;
-    return this.directoryPage(query, offset, allowed.sharpening, true);
+    return this.directoryPage(
+      query,
+      offset,
+      allowed.sharpening,
+      this.managerReads(actor),
+      true,
+    );
   }
   private directoryPage(
     query: string,
     offset: number,
     operator: boolean,
+    manager: boolean,
     registered: boolean,
     number?: string,
   ) {
@@ -1860,6 +1868,8 @@ export class Workshop extends DurableObject<Env> {
         operator ? "sharpening" : "identity",
         registered,
         number,
+        // As the People list: only a manager is told what a team or a league knows.
+        manager,
       ),
       sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };

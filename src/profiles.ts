@@ -497,15 +497,19 @@ export class Profiles {
       )
       .one().total;
   }
-  private wearing(number: string) {
-    return [
-      ...numbersOf(this.sql, undefined, undefined, { teamOn: this.teamOn() }),
-    ].flatMap(([id, worn]) => (sameNumber(worn, number) ? [id] : []));
+  private wearing(number: string, teamOn: boolean) {
+    return [...numbersOf(this.sql, undefined, undefined, { teamOn })].flatMap(
+      ([id, worn]) => (sameNumber(worn, number) ? [id] : []),
+    );
   }
   /** Who a typed search finds by any spelling of their name or by the number they wear. */
-  private matching(names: Map<string, string[]>, query: string) {
+  private matching(
+    names: Map<string, string[]>,
+    query: string,
+    teamOn: boolean,
+  ) {
     const worn = numbersOf(this.sql, undefined, undefined, {
-      teamOn: this.teamOn(),
+      teamOn,
     });
     return [...names].flatMap(([id, spellings]) =>
       [...spellings, worn.get(id) ?? ""].some((value) =>
@@ -521,6 +525,7 @@ export class Profiles {
     detail: ProfileDetail = "sharpening",
     registered = false,
     number?: string,
+    teamOn = this.teamOn(),
   ) {
     const found = number
       ? "people.id IN (SELECT value FROM json_each(?))"
@@ -528,11 +533,14 @@ export class Profiles {
     const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
       WHERE ${registered ? `${registeredProfile} AND` : ""}
       ${found}`;
-    const names = spellingsOf(this.sql, undefined, { teamOn: this.teamOn() });
+    const names = spellingsOf(this.sql, undefined, { teamOn });
     const typed = query.slice(0, 100);
     const terms = number
-      ? [JSON.stringify(this.wearing(number.slice(0, 100)))]
-      : [typed, JSON.stringify(this.matching(names, typed.toLowerCase()))];
+      ? [JSON.stringify(this.wearing(number.slice(0, 100), teamOn))]
+      : [
+          typed,
+          JSON.stringify(this.matching(names, typed.toLowerCase(), teamOn)),
+        ];
     const shown = JSON.stringify(
       Object.fromEntries([...names].map(([id, [name]]) => [id, name])),
     );
@@ -549,7 +557,7 @@ export class Profiles {
     const teams = this.teams();
     return {
       teams,
-      profiles: this.profilesOf(rows, detail, teams),
+      profiles: this.profilesOf(rows, detail, teams, teamOn),
       total: this.sql
         .exec<{ total: number }>(
           `SELECT COUNT(*) AS total ${matches}`,
@@ -574,9 +582,9 @@ export class Profiles {
     rows: ProfileRow[],
     detail: ProfileDetail,
     teams: Team[],
+    teamOn = this.teamOn(),
   ): Profile[] {
     const ids = rows.map((row) => row.person_id);
-    const teamOn = this.teamOn();
     const worn = numbersOf(this.sql, ids, undefined, { teamOn });
     const called = namesOf(this.sql, ids, { teamOn });
     return rows.map((row) => {
