@@ -136,7 +136,10 @@ export const gameDay = (
   now: number,
   timeZone = DEFAULT_TIMEZONE,
 ) => nearDay(seconds, now, timeZone) ?? dayLabel(seconds, now, timeZone);
-/** "Tonight", "Today", "Tomorrow", "Sun" while only one can be meant, else "Wed 23". */
+/** How near a day must be for "Wed 27" to mean only one day. */
+const ONE_MONTH = 27;
+/** "Tonight", "Today", "Tomorrow", "Sun" within the week to come, "Wed 23"
+ * while fewer than 27 days away either way, else "Jan 27". */
 export function dayWord(
   seconds: number,
   now: number,
@@ -145,9 +148,10 @@ export function dayWord(
   const near = nearDay(seconds, now, timeZone);
   if (near) return near;
   const days = daysAway(seconds, now, timeZone);
-  return days > 0 && days < 7
-    ? weekdayOf(gameDateTime(seconds, timeZone))
-    : shortDay(seconds, timeZone);
+  if (days > 0 && days < 7) return weekdayOf(gameDateTime(seconds, timeZone));
+  return Math.abs(days) < ONE_MONTH
+    ? shortDay(seconds, timeZone)
+    : monthDay(seconds, now, timeZone);
 }
 
 /** A mark of a time in plain text keeps an ordinary space, on a screen AM and
@@ -182,19 +186,26 @@ export function range(
   format: Format = "screen",
 ) {
   const [start, end] = [from, to].map((one) => clock(one, timeZone, format));
-  return `${start?.slice(-2) === end?.slice(-2) ? start?.slice(0, -3) : start}–${end}`;
+  const sameHalf =
+    start?.slice(-2) === end?.slice(-2) && daysAway(to, from, timeZone) === 0;
+  return `${sameHalf ? start?.slice(0, -3) : start}–${end}`;
 }
-/** "Until 8:00 PM", with the weekday when it ends on another day. */
-export const until = (
+/** "Until 8:00 PM", with the weekday when it ends on another day of the week
+ * around now, and the date past that. */
+export function until(
   seconds: number,
   now: number,
   timeZone = DEFAULT_TIMEZONE,
-) =>
-  `Until ${
-    daysAway(seconds, now, timeZone) === 0
+) {
+  const days = daysAway(seconds, now, timeZone);
+  const day =
+    days === 0
       ? ""
-      : `${weekdayOf(gameDateTime(seconds, timeZone))} `
-  }${clock(seconds, timeZone)}`;
+      : Math.abs(days) < 7
+        ? `${weekdayOf(gameDateTime(seconds, timeZone))} `
+        : `${monthDay(seconds, now, timeZone)}, `;
+  return `Until ${day}${clock(seconds, timeZone)}`;
+}
 /** "Sat Dec 26, 7:15 PM", with the year when `now` stands in another one. */
 export const dayAndTime = (
   seconds: number,
@@ -204,7 +215,7 @@ export const dayAndTime = (
 ) => `${dayLabel(seconds, now, timeZone)}, ${clock(seconds, timeZone, format)}`;
 
 /** When something was done: "Today 3:45 PM", "Mon 3:45 PM" within the week,
- * then "Dec 14, 3:45 PM". */
+ * then "Dec 14, 3:45 PM". A planned time of the next day is "Tomorrow". */
 export function moment(
   seconds: number,
   now: number,
@@ -213,6 +224,7 @@ export function moment(
   const ago = -daysAway(seconds, now, timeZone);
   const time = clock(seconds, timeZone);
   if (ago === 0) return `Today ${time}`;
+  if (ago === -1) return `Tomorrow ${time}`;
   return ago > 0 && ago < 7
     ? `${weekdayOf(gameDateTime(seconds, timeZone))} ${time}`
     : `${monthDay(seconds, now, timeZone)}, ${time}`;
@@ -220,7 +232,7 @@ export function moment(
 
 /** "19 min", "1 h 15 min", "2 h". */
 export function length(minutes: number) {
-  const whole = Math.round(minutes);
+  const whole = Math.max(0, Math.round(minutes));
   const [hours, rest] = [Math.floor(whole / 60), whole % 60];
   return (
     [hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ") ||

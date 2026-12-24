@@ -37,22 +37,33 @@ describe("the one form of dates and times", () => {
     expect(clockParts(game, NY)).toEqual({ time: "10:15", suffix: "PM" });
   });
   it("names the day in its own zone, on both sides of midnight", () => {
-    expect(dayLabel(game, LA)).toBe("Sat Dec 26");
-    expect(dayLabel(at("2026-12-26T23:59:59-08:00"), LA)).toBe("Sat Dec 26");
-    expect(dayLabel(at("2026-12-26T23:59:59-08:00"), NY)).toBe("Sun Dec 27");
-    expect(dayLabel(at("2026-12-27T00:00:00-08:00"), LA)).toBe("Sun Dec 27");
+    expect(dayLabel(game, null, LA)).toBe("Sat Dec 26");
+    const late = at("2026-12-26T23:59:59-08:00");
+    expect(dayLabel(late, null, LA)).toBe("Sat Dec 26");
+    expect(dayLabel(late, null, NY)).toBe("Sun Dec 27");
+    expect(dayLabel(at("2026-12-27T00:00:00-08:00"), null, LA)).toBe(
+      "Sun Dec 27",
+    );
   });
   it("adds the year only when it is another one", () => {
     const now = at("2027-01-02T12:00:00-08:00");
-    expect(dayLabel(game, LA, now)).toBe("Sat Dec 26, 2026");
-    expect(plain(dayAndTime(game, LA, game))).toBe("Sat Dec 26, 7:15 PM");
-    expect(plain(dayAndTime(game, LA, now))).toBe("Sat Dec 26, 2026, 7:15 PM");
-    expect(dateLabel("2026-12-26")).toBe("Dec 26");
+    expect(dayLabel(game, now, LA)).toBe("Sat Dec 26, 2026");
+    expect(plain(dayAndTime(game, game, LA))).toBe("Sat Dec 26, 7:15 PM");
+    expect(plain(dayAndTime(game, now, LA))).toBe("Sat Dec 26, 2026, 7:15 PM");
+    expect(dateLabel("2026-12-26", null)).toBe("Dec 26");
     expect(dayOfDate("2026-12-26", "2026-01-01")).toBe("Sat Dec 26");
     // It is already 2027 in New York.
     const eve = at("2026-12-31T22:00:00-08:00");
-    expect(dayLabel(eve, LA, eve)).toBe("Thu Dec 31");
-    expect(dayLabel(game, NY, eve)).toBe("Sat Dec 26, 2026");
+    expect(dayLabel(eve, eve, LA)).toBe("Thu Dec 31");
+    expect(dayLabel(game, eve, NY)).toBe("Sat Dec 26, 2026");
+  });
+  it("writes nothing for a broken date", () => {
+    for (const broken of ["", "2026-13-40", "soon"]) {
+      expect(dateLabel(broken, "2026-12-01")).toBe("");
+      expect(dayOfDate(broken, null)).toBe("");
+      expect(dateRange(broken, "2026-12-01", null)).toBe("");
+    }
+    expect(dateLabel("2026-12-26", "")).toBe("Dec 26");
   });
   it("joins two dates", () => {
     expect(dateRange("2026-12-14", "2026-12-20", "2026-12-01")).toBe(
@@ -77,6 +88,24 @@ describe("the one form of dates and times", () => {
     expect(dayWord(game, now - 7 * 86_400, LA)).toBe("Sat 26");
     expect(dayWord(game, now + 3 * 86_400, LA)).toBe("Sat 26");
   });
+  it("keeps the month once a number alone could mean two days", () => {
+    const now = at("2026-12-23T12:00:00-08:00");
+    const away = (days: number) => dayWord(now + days * 86_400, now, LA);
+    expect([6, 7, 26, 27, 40].map(away)).toEqual([
+      "Tue",
+      "Wed 30",
+      "Mon 18",
+      "Jan 19, 2027",
+      "Feb 1, 2027",
+    ]);
+    expect([-6, -7, -26, -27, -40].map(away)).toEqual([
+      "Thu 17",
+      "Wed 16",
+      "Fri 27",
+      "Nov 26",
+      "Nov 13",
+    ]);
+  });
   it("says from when, and until when", () => {
     expect(plain(range(game, game + 4500, LA))).toBe("7:15–8:30 PM");
     expect(plain(range(at("2026-12-26T11:00:00-08:00"), game, LA))).toBe(
@@ -84,6 +113,10 @@ describe("the one form of dates and times", () => {
     );
     expect(plain(until(game, game - 60, LA))).toBe("Until 7:15 PM");
     expect(plain(until(game + 6 * 3600, game, LA))).toBe("Until Sun 1:15 AM");
+    expect(plain(until(game + 7 * 86_400, game, LA))).toBe(
+      "Until Jan 2, 2027, 7:15 PM",
+    );
+    expect(plain(range(game, game + 86_400, LA))).toBe("7:15 PM–7:15 PM");
   });
   it("says when a thing was done", () => {
     expect(plain(moment(game, game + 60, LA))).toBe("Today 7:15 PM");
@@ -95,6 +128,9 @@ describe("the one form of dates and times", () => {
       plain(moment(game, at("2026-12-30T19:15:00-08:00") + 3 * 86_400, LA)),
     ).toBe("Dec 26, 2026, 7:15 PM");
   });
+  it("says that a planned time is tomorrow", () => {
+    expect(plain(moment(game, game - 86_400, LA))).toBe("Tomorrow 7:15 PM");
+  });
   it("writes a length in hours and minutes", () => {
     expect([19, 75, 120, 0].map(length)).toEqual([
       "19 min",
@@ -102,6 +138,7 @@ describe("the one form of dates and times", () => {
       "2 h",
       "0 min",
     ]);
+    expect(length(-65)).toBe("0 min");
   });
   it("names the zone only when it is not the reader's", () => {
     expect(awayZone(game, LA, LA)).toBeNull();
