@@ -4,17 +4,13 @@ import { describe, expect, it } from "vitest";
  * Example people are the cast of src/review/cast.ts. These names stood for them
  * before, and none of them comes back into the words listed below.
  */
-const OLD_NAMES = [
-  ..."Kim Sam Moe Bo Rae Tay Nik Ola Gus Lu Jo Jin Mel Ren Ali Pat Dee Sol".split(
-    " ",
-  ),
-  ..."Remy Cole Dana Ravi Mika Pia Otto Priya Grace Robin Rowan Vic Dot".split(
-    " ",
-  ),
-  ..."Jules Lou Alex Jordan Ortiz Diaz Chen Allen Shah Liu Boucher Mo Max".split(
-    " ",
-  ),
-];
+const OLD_NAMES = `
+  Kim Sam Moe Bo Rae Tay Nik Ola Gus Lu Jo Jin Mel Ren Ali Pat Dee Sol Remy Cole
+  Dana Ravi Mika Pia Otto Priya Grace Robin Rowan Vic Dot Jules Lou Alex Jordan
+  Ortiz Diaz Chen Allen Shah Liu Boucher Mo Max
+`
+  .trim()
+  .split(/\s+/);
 const OLD = new RegExp(`\\b(?:${OLD_NAMES.join("|")})\\b`, "g");
 
 /**
@@ -23,18 +19,21 @@ const OLD = new RegExp(`\\b(?:${OLD_NAMES.join("|")})\\b`, "g");
  */
 const KEPT: { file: RegExp; text: RegExp; why: string }[] = [];
 
+const raw = { eager: true, query: "?raw", import: "default" } as const;
+
 /** Every place words about example people are written. Add a folder here. */
-const WORDS = import.meta.glob<string>(
-  [
-    "../web/docs/pages/**/*.{html,md}",
-    "../web/docs/development/**/*.{html,md,ts,tsx}",
-    "../web/parts/**/*.{html,ts,tsx}",
-    "../scripts/parts/**/*.mjs",
-    "../assets/activity/*.md",
+const WORDS = Object.fromEntries(
+  Object.entries<string>({
+    ...import.meta.glob<string>("../web/docs/pages/**/*.{html,md}", raw),
+    ...import.meta.glob<string>(
+      "../web/docs/development/**/*.{html,md,ts,tsx}",
+      raw,
+    ),
+    ...import.meta.glob<string>("../web/parts/**/*.{html,ts,tsx}", raw),
+    ...import.meta.glob<string>("../scripts/parts/**/*.mjs", raw),
+    ...import.meta.glob<string>("../assets/activity/*.md", raw),
     // Tests that only need any name keep theirs.
-    "!../**/*.test.{ts,tsx}",
-  ],
-  { eager: true, query: "?raw", import: "default" },
+  }).filter(([file]) => !/\.test\.tsx?$/.test(file)),
 );
 
 const found = (file: string, source: string) => {
