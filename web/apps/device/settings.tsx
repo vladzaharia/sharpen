@@ -20,7 +20,7 @@ import { Drive } from "./drive";
 import { Tags } from "./kit";
 import { menu, type PreferencePage, useCommand } from "./phone";
 import { PhoneOptions } from "./phone-options";
-import { canEstimate, firstTrip, savedDrive, upcoming } from "./plans";
+import { canEstimate, namedPlan, savedDrive, upcoming } from "./plans";
 import { usePreference } from "./preference";
 import { Filters, TravelForm } from "./preferences";
 import { PlanPicker } from "./timeline";
@@ -82,10 +82,7 @@ export default function PhoneSettings({
     (p) => page !== "drive" || canEstimate(p, snapshot?.at ?? 0),
   );
   // A plan with no drive left to time is still there: only a gone one changed.
-  const lost = !!selected && !ahead.some((p) => p.id === selected);
-  const plan = lost
-    ? undefined
-    : (options.find((p) => p.id === selected) ?? firstTrip(options));
+  const { lost, missed, plan } = namedPlan(ahead, options, selected);
   const said = useChangedWords(
     lost ? selected : undefined,
     lost ? snapshot?.plans.find((p) => p.id === selected) : undefined,
@@ -220,11 +217,13 @@ export default function PhoneSettings({
             ) : null}
             {page === "trips" || page === "schedule" || page === "drive" ? (
               <>
-                {(changed || (lost && options.length > 0)) && (
+                {(changed || missed || (lost && options.length > 0)) && (
                   <Empty>
                     {changed
                       ? changedLine(changed)
-                      : "That plan changed. Choose another."}
+                      : missed
+                        ? "No drive left to time for this trip."
+                        : "That plan changed. Choose another."}
                   </Empty>
                 )}
                 {options.length > 0 ? (
@@ -240,7 +239,7 @@ export default function PhoneSettings({
                       }}
                     />
                   </>
-                ) : changed ? null : (
+                ) : changed || missed ? null : (
                   <Empty>
                     {page === "drive"
                       ? "No upcoming trips with a rink."
