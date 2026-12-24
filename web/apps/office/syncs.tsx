@@ -46,7 +46,8 @@ export function SyncHistory() {
       </Place>
     );
   // The overview says whether this is League's tab or a page of its own: no name until it has.
-  if (overview.isPending) return <Pending />;
+  // Waited for once: a refusal is an answer too, and what stands below asks again by itself.
+  if (overview.isLoading && !overview.isFetched) return <Pending />;
   if (query.data) return <History history={query.data} />;
   return (
     <LeaguePlace at="history" offered={offered}>
@@ -63,7 +64,6 @@ function History({ history }: { history: SyncSource[] }) {
   const scope = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const query = useSyncHistory();
   const league = useLeague();
   const data =
     league.query.data?.guildId === scope.guild ? league.query.data : undefined;

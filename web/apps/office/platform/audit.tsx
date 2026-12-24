@@ -168,7 +168,9 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
                       <span>{on}</span>
                     </span>
                     <span className="platform-by">
-                      {entry.operatorName ?? "Unknown operator"}
+                      {/* A name can change and be shared: the ID says who it was. */}
+                      {entry.operatorName && <b>{entry.operatorName}</b>}
+                      {entry.operatorId}
                     </span>
                   </a>
                 </li>

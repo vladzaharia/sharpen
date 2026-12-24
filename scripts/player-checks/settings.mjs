@@ -754,7 +754,12 @@ export default async function ({ browser, origin, output }) {
   );
   // Nothing folded away is reached by Tab.
   await choice(page, "Sub requests", "Off").focus();
-  await page.keyboard.press("Tab");
+  // Safari on a Mac steps over buttons unless Option is held.
+  await page.keyboard.press(
+    process.env.SHARPEN_BROWSER === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab",
+  );
   assert.equal(
     await page.evaluate(
       () => document.activeElement.closest("[data-part]")?.dataset.part,

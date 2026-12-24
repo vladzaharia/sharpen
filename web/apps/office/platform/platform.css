@@ -322,6 +322,11 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
+  .office-platform .platform-by > b {
+    display: block;
+    color: var(--ink);
+    font-weight: 650;
+  }
   .office-platform .platform-did {
     font-weight: 650;
   }

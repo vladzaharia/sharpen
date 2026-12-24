@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Button,
   Failure,
@@ -199,7 +200,7 @@ export function PersonMenuItems({
                   run(rankWrite(team.id, personId as string, next))
                 }
               >
-                {{ player: "None", alternate: "A", captain: "C" }[next]}
+                {RANK_NAME[next]}
                 {rank === next && <Check aria-hidden size={16} />}
               </MenuItem>
             ))}
@@ -281,6 +282,11 @@ export function PersonPane({
     setIntent(next);
   };
   const close = () => ask();
+  // The question goes first: one that is still busy would hold the side open.
+  const done = () => {
+    flushSync(() => setIntent(undefined));
+    onClose();
+  };
   const stale = error instanceof ApiError && error.field === "matches";
   const confirmProps = { busy, error, disabled: stale, onClose: close };
   const name = playerName(row);

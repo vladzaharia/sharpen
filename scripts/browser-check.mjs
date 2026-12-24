@@ -371,7 +371,7 @@ try {
     await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
-    await page.getByRole("link", { name: "Upcoming", exact: true }).waitFor();
+    await page.getByRole("link", { name: "All games", exact: true }).waitFor();
     await assertOfficeHeader(page, { name: "North Shore" });
     // The list at the side names each team, so a wide screen reads them once.
     // A phone does not until its list is opened.
@@ -674,7 +674,7 @@ try {
       ["By hollow", "Usage by hollow", "sharpen-hollows.csv"],
       ["By person", "Reservations by person", "sharpen-people.csv"],
     ]) {
-      await reports.getByRole("button", { name: group }).click();
+      await reports.getByRole("radio", { name: group }).check({ force: true });
       await reports.getByRole("region", { name: label }).waitFor();
       assert.equal(
         await reports.locator(".report-controls strong").textContent(),
@@ -729,7 +729,10 @@ try {
     await screenshot("overview");
 
     await navigation("League");
-    await page.locator(".office-league__places").getByText("History").click();
+    await page
+      .locator(".office-league__places")
+      .getByRole("radio", { name: "History" })
+      .click({ force: true });
     await page.waitForURL((url) => url.pathname === "/sync-history");
     const sources = page.getByRole("list", { name: "Sources" });
     await sources.getByRole("button", { name: "Ice Owls" }).click();

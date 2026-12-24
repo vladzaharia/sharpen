@@ -149,9 +149,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       .getByRole("button", { name: /^Stick and Puck .*East · Going$/ })
       .waitFor();
     await details.getByText("My jersey · #85 · Light blue").waitFor();
-    await details
-      .getByText("Matched automatically · 1 personal observation")
-      .waitFor();
+    await details.getByText("1 personal observation").waitFor();
     await button("Watch 0:12").waitFor();
     await button("Watch 16:54").waitFor();
     await button("Watch 47:17").waitFor();

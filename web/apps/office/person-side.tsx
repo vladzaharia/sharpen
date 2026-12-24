@@ -138,8 +138,8 @@ export function PersonSide({ rest, onClose }: SideProps) {
       title={gone ? "Person not found" : (known?.name ?? "Person")}
       onClose={onClose}
     >
+      {/* A refused record is said here too: a name alone would be an empty side. */}
       {!gone &&
-        !known &&
         (failed ? (
           <Failure
             error={failed}
@@ -149,7 +149,7 @@ export function PersonSide({ rest, onClose }: SideProps) {
             }}
           />
         ) : (
-          <Pending />
+          !known && <Pending />
         ))}
     </OfficePane>
   );
