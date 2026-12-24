@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Bookmark,
+  Check,
   ClipboardList,
   Dumbbell,
   Layers,
@@ -37,6 +38,7 @@ import { Beside } from "./beside";
 import type { Look } from "./context";
 import type { LeadDrill } from "./drill";
 import { ACTION, inAction, LaterAction } from "./parts";
+import { markSeen } from "./seen";
 
 /** A workout left in the middle keeps its way back. */
 function ResumeWorkout({ team }: { team: string }) {
@@ -79,6 +81,14 @@ export function ownReview(film: Film) {
     ? game
     : undefined;
 }
+/** Takes this film off Next. A newer session's film comes up by itself. */
+function seeFilm({ data, session }: Film) {
+  markSeen(data.team, session.date);
+  toast("Off the list", "success", {
+    undo: () => markSeen(data.team, null),
+  });
+}
+
 const monthDay = (date: string) => dateLabel(date.slice(0, 10), today());
 
 export function filmLook({ session }: Film): Look {
@@ -159,6 +169,9 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
               {inAction(<ClipboardList aria-hidden />, REVIEWS)}
             </HoneLink>
           )}
+          <Action sign={<Check aria-hidden />} onClick={() => seeFilm(film)}>
+            Seen it
+          </Action>
           {film.data.practice?.strength?.active && (
             <ResumeWorkout team={film.data.team} />
           )}

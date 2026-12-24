@@ -27,12 +27,16 @@ export function forgetCalendarChecks(storage: Store, scope?: string) {
 /** Where Next keeps the team it asks for first, one key for each person. */
 export const STRIDE_TEAM = "sharpen-stride-team:";
 
+/** Where Next keeps the film a person marked seen. Forgotten with the teams. */
+export const STRIDE_SEEN = "sharpen-stride-seen:";
+
 export function forgetStrideTeams(
   storage: Pick<Storage, "length" | "key" | "removeItem">,
 ) {
   for (let i = storage.length - 1; i >= 0; i--) {
     const key = storage.key(i);
-    if (key?.startsWith(STRIDE_TEAM)) storage.removeItem(key);
+    if (key?.startsWith(STRIDE_TEAM) || key?.startsWith(STRIDE_SEEN))
+      storage.removeItem(key);
   }
 }
 

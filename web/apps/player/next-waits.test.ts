@@ -28,6 +28,7 @@ import {
   useWaited,
   waitForTraining,
 } from "./next/opening";
+import { markSeen } from "./next/seen";
 import type { LastOf } from "./next/stage";
 import { useDrillLast } from "./next-basic";
 import { useFilmLast } from "./next-plus";
@@ -253,6 +254,7 @@ describe("the order the reads land in", () => {
     expect(drawnTraining(drill, film, newer, "t")).toBe(newer);
     expect(drawnTraining(film, undefined, drill, "t")).toBe(film);
     expect(drawnTraining(film, null, drill, "t")).toBeUndefined();
+    expect(drawnTraining(film, null, drill, "t", true)).toBe(drill);
   });
 });
 
@@ -354,6 +356,29 @@ describe("what was drawn stays", () => {
     server.answer = fail(503);
     await page.again();
     expect(page.seen.now).toBeNull();
+  });
+
+  it("takes a film marked seen off, back on Undo, and shows a newer one", async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+      removeItem: (key: string) => kept.delete(key),
+    });
+    let date = "2030-01-06";
+    server.answer = () => ({ ...hub, film: { session: { date } } });
+    const page = await mount(() => useFilmLast("t", "p", false), null);
+    expect(page.seen.now).not.toBeNull();
+    markSeen("t", date);
+    await page.render(null);
+    expect(page.seen.now).toBeNull();
+    markSeen("t", null);
+    await page.render(null);
+    expect(page.seen.now).not.toBeNull();
+    markSeen("t", date);
+    date = "2030-01-13";
+    await page.again();
+    expect(page.seen.now).not.toBeNull();
   });
 
   it("drops the film when Hone+ is gone", async () => {

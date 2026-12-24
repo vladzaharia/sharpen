@@ -7,9 +7,10 @@ import { honeQuery } from "../hone/data";
 import { useCurrentFilmAccess } from "../hone/entry";
 import { lastJob } from "./jobs";
 import type { Training } from "./next/opening";
+import { useSeenFilm } from "./next/seen";
 import { FilmBody, filmLook, latestFilm } from "./next/training";
 
-/** What waits last in Next of a team with Hone+: its latest film. Before there is film, the drill does. */
+/** What waits last in Next of a team with Hone+: its latest film. Before there is film, and once it is marked seen, the drill does. */
 export function useFilmLast(
   team: string | undefined,
   person: string,
@@ -23,12 +24,17 @@ export function useFilmLast(
     enabled: false,
   });
   const kept = useRef<Training>(null);
+  const seen = useSeenFilm(team);
   if (!team) return null;
   if (data === undefined) return undefined;
   // A read that only failed takes nothing back: refused access and a lost Hone+ do.
   if (!data && error && !refused(error))
     return kept.current?.job.team === team ? kept.current : null;
   const film = latestFilm(data, person, goalie);
+  if (film && seen !== null && film.session.date === seen) {
+    kept.current = null;
+    return null;
+  }
   kept.current = film
     ? {
         job: lastJob("film", team),
