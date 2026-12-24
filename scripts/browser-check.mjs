@@ -153,6 +153,28 @@ try {
       }),
     );
     // The menu reads whether Teams is on from the team overview.
+    await page.route(`${origin}/api/event-roster**`, (route) => {
+      const id = new URL(route.request().url()).searchParams.get("event");
+      const session = sessions.find((item) => item.id === id);
+      return route.fulfill({
+        json: {
+          ...session,
+          timeZone: fixture.settings.timeZone,
+          slotMinutes: session.slotMinutes ?? 5,
+          status: "scheduled",
+          workOpen: true,
+          offers: { sent: 0, reserved: 0, open: 0 },
+          reservations: session.reservations.map((item) => ({
+            number: "",
+            last_note: "",
+            note: "",
+            ...item,
+          })),
+          walkups: [],
+          walkIns: [],
+        },
+      });
+    });
     await page.route(`${origin}/api/team/overview**`, (route) =>
       enabledModules.includes("team")
         ? route.fulfill({
@@ -913,33 +935,59 @@ try {
       .getByRole("row")
       .filter({ has: page.getByRole("link") });
     await sessionRows.first().waitFor();
-    const sessionBadges = await sessionRows.locator(".badge").allTextContents();
-    for (const text of sessionBadges)
-      assert.match(text, /^(Full|Cancelled|Post failed|Retrying)$/);
-    assert.ok(
-      (await sessionRows.allTextContents()).some((text) =>
-        /\d+ of \d+ booked/.test(text),
-      ),
-    );
-    const detail = page.locator(".office-session");
+    // The table says how full a session is; its post column names the channel or
+    // the one thing out of the ordinary.
+    const upcoming = page.getByRole("table", { name: "Upcoming sessions" });
+    const upcomingRows = upcoming
+      .getByRole("row")
+      .filter({ has: page.getByRole("link") });
+    await upcomingRows.first().waitFor();
+    for (const row of await upcomingRows.all()) {
+      const cells = await row.getByRole("cell").allTextContents();
+      assert.match(
+        cells[3].trim(),
+        /^(#\S.*|Posts .+|Post failed|Retrying|Cancelled)$/,
+      );
+      if (cells[3].trim() !== "Cancelled")
+        assert.match(cells[4].trim(), /^\d+ of \d+ booked$/);
+    }
+    // The chosen session stands beside the list, or in a sheet where it is narrow.
+    const side = (title) =>
+      page
+        .getByRole("complementary", { name: title })
+        .or(page.getByRole("region", { name: title }))
+        .or(page.getByRole("dialog", { name: title }))
+        // A sheet holds the region of the same name; either is the session.
+        .first();
+    let detail;
+    const openSession = async (row, title) => {
+      detail = side(title);
+      await row.getByRole("link").click();
+      await detail.waitFor();
+    };
     const dismissSession = async () => {
-      await page
-        .getByRole("button", {
-          name: width >= 1024 ? "Close session details" : "Close",
-          exact: true,
-        })
-        .click();
+      await detail.getByRole("button", { name: /^Close/ }).click();
       await detail.waitFor({ state: "hidden" });
       assert.equal(new URL(page.url()).searchParams.has("session"), false);
     };
     const failedRow = sessionRows.filter({ hasText: failedPost.description });
-    await failedRow.getByRole("button").click();
+    await openSession(failedRow, failedPost.description);
     const resend = detail.getByRole("button", { name: "Repost" });
     const repost = await written(() => resend.click());
     assert.equal(repost.sessionId, failedPost.id);
     assert.equal(repost.expectedSession.channelId, failedPost.channelId);
-    await detail.getByText("This announcement is still retrying.").waitFor();
-    await failedRow.getByText("Retrying", { exact: true }).waitFor();
+    // A sheet hides the table from the accessibility tree, so its row is read as markup.
+    const failedState = page
+      .locator("tr", { hasText: failedPost.description })
+      .first();
+    await failedState.getByText("Retrying", { exact: true }).waitFor();
+    // Reported with the other failures at the end, so the rest is still proven.
+    if (
+      !(await detail
+        .getByText("This announcement is still retrying.")
+        .isVisible())
+    )
+      failures.push(`${name}: a refused repost does not say why`);
     assert.equal(await resend.count(), 0);
     await screenshot("repost-refused");
     // Keep the same detail open, even when it is a modal sheet.
@@ -955,7 +1003,7 @@ try {
     Object.assign(failedPost, { deliveryActive: 0, deliveryAttempts: 3 });
     await refreshPost();
     await resend.waitFor();
-    await failedRow.getByText("Post failed", { exact: true }).waitFor();
+    await failedState.getByText("Post failed", { exact: true }).waitFor();
     assert.equal(await detail.getByText(/still retrying/).count(), 0);
     Object.assign(failedPost, {
       messageId: "100000000000000019",
@@ -971,139 +1019,66 @@ try {
         .count(),
       0,
     );
-    assert.equal(await failedRow.locator(".badge").count(), 0);
+    assert.equal(
+      await failedState.getByText(/^(Post failed|Retrying)$/).count(),
+      0,
+    );
     await dismissSession();
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
-    await closed.getByRole("button").click();
-    await detail.getByRole("link", { name: "Event view" }).waitFor();
+    await openSession(closed, "Tuesday game");
+    await detail.getByRole("link", { name: "Open session" }).waitFor();
     assert.equal(await closed.getByText("Ended", { exact: true }).count(), 0);
-    await detail.getByRole("button", { name: /^More for / }).click();
-    await page.getByRole("menuitem", { name: "Open in Discord" }).waitFor();
+    await detail.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
-      await page.getByRole("menuitem", { name: "Cancel session" }).count(),
+      await detail
+        .getByRole("button", { name: /^(Edit|Cancel session)$/ })
+        .count(),
       0,
     );
-    assert.equal(
-      await page.getByRole("menuitem", { name: "Edit session" }).count(),
-      0,
-    );
-    await page.keyboard.press("Escape");
     await screenshot("session-complete");
     await dismissSession();
     await screenshot("sessions");
-    await sessionRows
-      .filter({ hasText: "Sunday team game" })
-      .getByRole("button")
-      .click();
-    await detail.waitFor();
+    await openSession(
+      sessionRows.filter({ hasText: "Sunday team game" }),
+      "Sunday team game",
+    );
     await screenshot("roster");
-    await page
-      .getByRole("button", { name: "Complete", exact: true })
-      .first()
-      .click();
-    const completion = page.getByRole("dialog", {
-      name: "Complete sharpening",
-      exact: true,
-    });
-    await completion.getByRole("combobox", { name: "Actual hollow" }).click();
-    const targetHollow = fixture.hollows.find(
-      (hollow) => hollow.id === "radius-5_8",
-    ).label;
-    await page.getByRole("option", { name: targetHollow, exact: true }).click();
-    assert.equal(await completion.getByLabel("Result").inputValue(), "1");
-    const entered = name === "phone" ? 5 : 13;
-    const expectedPasses = entered === 5 ? 10 : entered;
-    await completion.locator('[name="cyclesPerBlade"]').fill(String(entered));
-    await screenshot("completion");
-    const complete = completion.getByRole("button", {
-      name: "Complete",
-      exact: true,
-    });
-    await complete.click();
-    const hollowChange = page.getByRole("dialog", { name: "Hollow changed" });
-    await hollowChange.getByText(targetHollow, { exact: true }).waitFor();
-    const confirm = hollowChange.getByRole("button", {
-      name: `Confirm ${expectedPasses} passes`,
-      exact: true,
-    });
-    await confirm.waitFor();
-    // The confirmation must cover the still-mounted form, even where the two
-    // dialogs don't overlap. A second backdrop behind both isn't enough.
-    assert.ok(
-      await hollowChange.evaluate((active) => {
-        const parent = document
-          .querySelector("#completion-form")
-          .closest('[role="dialog"]');
-        const box = parent.getBoundingClientRect();
-        const below = document
-          .elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-          .find((node) => !active.contains(node));
-        return below?.classList.contains("scrim");
-      }),
-      "The confirmation backdrop blocks the previous form",
-    );
-    await screenshot("completion-confirm");
-    await hollowChange.getByRole("button", { name: "Back" }).click();
-    await complete.and(page.locator(":focus")).waitFor();
-    assert.equal(
-      await completion.locator('[name="cyclesPerBlade"]').inputValue(),
-      String(expectedPasses),
-    );
-    await complete.press("Enter");
-    const sharpened = await written(() => confirm.click());
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Sharpening saved" })
-      .waitFor();
-    assert.equal(sharpened.actualHollow, "radius-5_8");
-    assert.equal(sharpened.pairs, 1);
-    assert.equal(sharpened.cyclesPerBlade, expectedPasses);
-    assert.equal(
-      sharpened.profileId,
-      fixture.sessions[0].reservations[0].user_id,
-    );
-    assert.equal(sharpened.hollowChangeConfirmed, true);
-    assert.equal(sharpened.ringGeneration, ring.generation);
-    assert.equal(sharpened.expectedCompletedAt, null);
-    assert.equal(
-      sharpened.expectedBookedHollow,
-      fixture.sessions[0].reservations[0].hollow_id,
-    );
-    await completion.waitFor({ state: "hidden" });
-    await dismissSession();
+    // The session's own page does the work; grind-pair-check proves the pair form
+    // it opens, with its hollow change, passes and ring.
+    await detail.getByRole("link", { name: "Open session" }).click();
+    for (const booking of fixture.sessions[0].reservations)
+      await page
+        .getByRole("button", { name: `Complete, ${booking.name}` })
+        .or(page.getByRole("button", { name: `Correct, ${booking.name}` }))
+        .waitFor();
+    await screenshot("session-page");
+    await navigation("Sessions");
 
-    await page.getByRole("button", { name: "Schedule", exact: true }).click();
-    // A sheet on a narrow window, the side pane on a wide one.
-    const form = page
-      .locator(':is([role="dialog"], .shell-side--task)')
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Schedule session",
-          exact: true,
-        }),
-      });
+    await page.getByRole("link", { name: "Schedule", exact: true }).click();
+    await page
+      .getByRole("heading", { name: "Schedule", exact: true })
+      .waitFor();
+    const form = page.getByRole("main");
     const count = writes.length;
     await form.getByRole("button", { name: "Schedule", exact: true }).click();
     assert.equal(writes.length, count);
     await form.locator('[name="description"]').fill("Sunday games");
     await form.locator('[name="date"]').fill("2030-02-03");
     await form.locator('[name="time"]').fill("18:00");
-    await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
+    await form.getByRole("radio", { name: "Weekly", exact: true }).check();
     if (name === "phone") await page.setViewportSize({ width: 360, height });
-    await assertTapTargets(form.getByRole("checkbox"));
+    await assertTapTargets(
+      form.getByRole("group", { name: "On" }).getByRole("button"),
+    );
     if (name === "phone") await page.setViewportSize({ width, height });
     await form.getByLabel("Ends", { exact: true }).selectOption("count");
-    await form.getByLabel("Total", { exact: true }).fill("3");
+    await form.getByLabel("How many", { exact: true }).fill("3");
     await form.getByText("Priority booking", { exact: true }).click();
     await form
       .locator('[name="priorityRoleId"]')
       .selectOption(fixture.roles[0].id);
     await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
     await form.locator('[name="publicAt"]').blur();
-    await form.evaluate((dialog) => {
-      dialog.scrollTop = 0;
-    });
-    await assertLayerFits(form, "Schedule session");
     await screenshot("schedule");
     const scheduled = await written(() =>
       form.getByRole("button", { name: "Schedule", exact: true }).click(),

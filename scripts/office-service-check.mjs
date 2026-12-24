@@ -183,7 +183,9 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     assert.equal(writes.length, 2);
     const cancel = await menu("Cancel session");
     await by("radio", "This and following", cancel).check();
-    await cancel.getByRole("button", { name: /^Cancel (\d+ )?sessions?$/ }).tap();
+    await cancel
+      .getByRole("button", { name: /^Cancel (\d+ )?sessions?$/ })
+      .tap();
     await closeTask();
     await detail.getByText("Cancelled", { exact: true }).waitFor();
     assert.equal(writes[2].scope, "following");
