@@ -665,22 +665,20 @@ export class Profiles {
     const teamOn = this.teamOn();
     for (const teamId of teamIds) {
       const others = this.sql
-        .exec<{ id: string; name: string }>(
-          "SELECT id, name FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL",
+        .exec<{ id: string }>(
+          "SELECT id FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL",
           teamId,
           JSON.stringify(members(teamId)),
           personId,
         )
         .toArray();
-      const worn = numbersOf(
-        this.sql,
-        others.map((row) => row.id),
-        teamId,
-        { teamOn },
-      );
+      const ids = others.map((row) => row.id);
+      const worn = numbersOf(this.sql, ids, teamId, { teamOn });
+      const called = namesOf(this.sql, ids, { teamOn });
       for (const row of others) {
         const number = worn.get(row.id);
-        if (number) taken.set(numberKey(number), row.name);
+        if (number)
+          taken.set(numberKey(number), called.get(row.id) ?? "Player");
       }
     }
     if (!teamOn) return taken;
@@ -689,7 +687,11 @@ export class Profiles {
       currentRoster(this.sql, personId).map((r) => r.player_ref),
     );
     for (const row of currentRoster(this.sql))
-      if (teamIds.includes(row.team_id) && !mine.has(row.player_ref))
+      if (
+        teamIds.includes(row.team_id) &&
+        !mine.has(row.player_ref) &&
+        !taken.has(numberKey(row.roster_number))
+      )
         taken.set(numberKey(row.roster_number), row.name);
     return taken;
   }

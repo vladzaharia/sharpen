@@ -431,6 +431,11 @@ describe("A linked player's name", () => {
       expect(found("fox")).toEqual([fox]);
       // The number the row shows, not the one stored.
       expect(found("2")).toEqual([owen]);
+      const holders = profiles.numbersTaken("new", ["tA"], () => [
+        "fox",
+        "owen",
+      ]);
+      expect([...holders.values()]).toEqual(["silver_fox", "Owen Own"]);
     });
   });
 
