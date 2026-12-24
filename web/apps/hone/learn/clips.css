@@ -80,6 +80,7 @@
       grid-area: 1 / 1 / span 3;
       grid-template-rows: subgrid;
       row-gap: inherit;
+      align-items: start;
     }
     > .hone-answer__says > * > .hone-answer__line {
       grid-row: 3;
@@ -645,6 +646,13 @@
     .hone-clips__cuts svg {
       inline-size: 13px;
       block-size: 13px;
+    }
+  }
+  @media (max-width: 68.74em) {
+    /* A short answer is held to the drawn size, so that the longer one takes
+       about the same room and the switch stands close under both. */
+    .hone-clips__say .ui-poster[data-capped]:not([data-lines="2"]) {
+      --tall: 0.08;
     }
   }
   @media (min-width: 68.75em) {
