@@ -880,6 +880,7 @@ const profileFor = (name) => {
   return {
     discord_id: id,
     discord_name: name,
+    name,
     avatar: null,
     person: { ...jersey(name), id: name, team_id: team.id, team_override: "" },
     registered_at: pinnedMs - 80 * day * 1000,

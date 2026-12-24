@@ -10,6 +10,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
   const person = {
     discord_id: "100000000000000093",
     discord_name: "Sam",
+    name: "Sam Chen",
     person: { name: "Sam Chen", number: "00" },
     team_name: "Blue Ice",
     team: null,
