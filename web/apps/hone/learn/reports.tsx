@@ -167,6 +167,7 @@ function SingleFinding({ f, selection }: { f: Finding; selection: Selection }) {
               {games.map((g) => (
                 <ListRow
                   key={g.id}
+                  item={g.id}
                   lead={<strong className="hl-timestamp">{count(g)}</strong>}
                   name={g.title}
                   meta={[when(g.at), g.unclear ? `${g.unclear} unclear` : ""]

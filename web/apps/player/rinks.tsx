@@ -297,6 +297,7 @@ function Here({
             {plans.slice(0, 3).map((plan) => (
               <ListRow
                 key={plan.key}
+                item={plan.key}
                 name={plan.name}
                 meta={[
                   day(plan.startsAt, plan.zone),
@@ -350,6 +351,7 @@ function Here({
               {ice.rows.slice(0, 3).map((one) => (
                 <ListRow
                   key={one.key}
+                  item={one.key}
                   name={one.kindName}
                   meta={[
                     day(one.startsAt, ice.zone),

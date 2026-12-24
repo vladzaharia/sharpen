@@ -65,6 +65,7 @@ export function Duties({
         {rows.map(({ duty, holder, mine, mayPass }) => (
           <ListRow
             key={duty}
+            item={duty}
             lead={dutySign(duty)}
             name={
               mine

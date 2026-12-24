@@ -327,6 +327,7 @@ export function Replies({
                   {rows.map((row) => (
                     <ListRow
                       key={row.personId}
+                      item={row.personId}
                       lead={
                         <Plate
                           number={row.numeral}
@@ -441,6 +442,7 @@ export function aheadRow(
     const look = gameLook(game, now);
     const { word, bar } = waiting(look);
     return {
+      item: game.id,
       bar,
       startsAt: game.startsAt,
       timeZone: game.timeZone,
@@ -460,6 +462,7 @@ export function aheadRow(
     const look = iceLook(session, now, timeZone);
     const { word, bar } = waiting(look);
     return {
+      item: session.key,
       bar,
       startsAt: row.startsAt,
       timeZone,
@@ -478,6 +481,7 @@ export function aheadRow(
   const look = eventLook(row.event, now);
   const { word, bar } = waiting(look);
   return {
+    item: row.event.id,
     bar,
     startsAt: row.startsAt,
     timeZone: zone,

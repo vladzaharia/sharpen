@@ -27,6 +27,17 @@ import { readTeams } from "./teams-data";
 
 export type TeamDraft = ReturnType<typeof useTeamDraft>;
 
+/** The emojis a team can pick: what Discord lists, and the team's own logos even when it does not list them. */
+export const emojiChoices = (
+  listed: readonly Choice[],
+  ...own: (Choice | undefined)[]
+) => {
+  const choices = new Map<string, Choice>();
+  for (const emoji of [...listed, ...own])
+    if (emoji && !choices.has(emoji.id)) choices.set(emoji.id, emoji);
+  return [...choices.values()];
+};
+
 /** The fields of one team, its logo and what someone else saved meanwhile. */
 export function useTeamDraft(
   team: Team | undefined,
@@ -90,6 +101,13 @@ export function useTeamDraft(
       : stored.emojiId
         ? { id: stored.emojiId, name: stored.emojiName ?? "team" }
         : undefined;
+  const emojis = emojiChoices(
+    data.emojis,
+    stored?.emojiId
+      ? { id: stored.emojiId, name: stored.emojiName ?? "team" }
+      : undefined,
+    activeLogo,
+  );
   const removed = !!team && !current;
   const stale =
     !!team && (!latest || conflict || !sameTeam(latest, expectedTeam));
@@ -210,7 +228,7 @@ export function useTeamDraft(
   }
 
   async function changeLogo(value: string) {
-    const emoji = data.emojis.find((item) => item.id === value);
+    const emoji = emojis.find((item) => item.id === value);
     setLogo(emoji);
     setEmojiEdited(true);
     setAdopted(undefined);
@@ -319,6 +337,7 @@ export function useTeamDraft(
     current,
     directory,
     emojiEdited,
+    emojis,
     fileError,
     hasLeague,
     hasUpload,

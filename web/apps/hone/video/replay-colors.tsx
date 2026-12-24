@@ -126,6 +126,7 @@ export function ReplayColors({
           return (
             <ListRow
               key={row.id}
+              item={row.id}
               className="hv-job"
               name={row.title || "Game"}
               meta={

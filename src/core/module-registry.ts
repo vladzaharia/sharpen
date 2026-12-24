@@ -481,6 +481,7 @@ const CALLS: Record<string, Owner> = {
     "serverBrand",
     "signInIdentity",
     "timeZone",
+    "guildLists",
     "profile",
     "profileDirectory",
     "registeredDirectory",

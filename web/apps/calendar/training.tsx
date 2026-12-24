@@ -47,6 +47,7 @@ export function TrainingLink({
   ) => (
     <ListRow
       key={team.id}
+      item={team.id}
       lead={lead}
       name={name}
       open={

@@ -278,6 +278,7 @@ export function PairPage({
             {recent(profile.history).map((item) => (
               <ListRow
                 key={item.id}
+                item={item.id}
                 lead={<CalendarClock aria-hidden />}
                 name={dayOf(item.created_at, zone)}
                 meta={

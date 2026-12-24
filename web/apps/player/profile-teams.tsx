@@ -1,3 +1,4 @@
+import { wearOf } from "../../../packages/ui/src/wear";
 import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { Crest, clubCrest } from "../../brand";
 import { Button } from "../../ui";
@@ -30,7 +31,11 @@ export function PlayerTeams({
               : null;
           const facts = [role, number].filter(Boolean).join(" · ");
           return (
-            <li className="profile-team" key={team.id}>
+            <li
+              className="profile-team"
+              key={team.id}
+              data-wear={wearOf(team.id)}
+            >
               <Crest team={clubCrest(team)} size={32} decorative />
               <div>
                 <b>{team.name}</b>

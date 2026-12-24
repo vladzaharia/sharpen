@@ -49,6 +49,27 @@
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
+  /* A special theme hangs each item's own thing from its seam, in a room of
+     its own before the words. A list marked plain has none: plates on a rack, drawings, the menu. */
+  @media screen and (forced-colors: none) {
+    li[data-wear]:is(:root[data-worn]:not([data-volume="calm"]) *):not(
+      [data-plain] *
+    ) {
+      border-inline-start: var(--th-hang-w, 0) solid transparent;
+      background-image: var(--th-hang, none);
+      background-origin: border-box;
+      background-position: 0 0;
+      background-repeat: no-repeat;
+      background-size: var(--th-hang-w, 0) auto;
+    }
+    li[data-wear]
+      + li[data-wear]:is(:root[data-worn]:not([data-volume="calm"]) *):not(
+        [data-plain] *
+      ) {
+      border-block-start: var(--th-row-rule, 1px solid var(--rule));
+    }
+  }
+
   .list-row__check,
   .list-row__lead,
   .list-row__last {

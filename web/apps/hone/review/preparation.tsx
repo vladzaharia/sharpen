@@ -139,6 +139,7 @@ export function opponentCues({ surface, name, subject, brief }: Props) {
           return (
             <ListRow
               key={key}
+              item={key}
               name={t.name}
               meta={
                 <>
