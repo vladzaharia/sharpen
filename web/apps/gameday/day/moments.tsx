@@ -29,6 +29,7 @@ import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
 import { gameOutcome, skatersWords } from "../game-facts";
 import { inGoal, openGoal, skatersIn } from "../jobs";
+import { lineupBlocked } from "../lineup-send";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { Faceoff } from "./glyphs";
 import { TonightLine } from "./line";
@@ -79,13 +80,12 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
   const goalie = placement.kind === "goalie";
   const from = placement.slot;
   const place = goalie && goal && from?.startsWith("UN") ? goal.slot : null;
-  const blocked =
-    !online ||
-    !time.lineupOpen ||
-    ops.some(
-      ({ payload }) => (payload as { action: string }).action === "roster-move",
-    ) ||
-    conflicts.some(({ kind }) => kind === "roster" || kind === "answer");
+  const blocked = lineupBlocked({
+    online,
+    lineupOpen: time.lineupOpen,
+    ops,
+    conflicts,
+  });
   const person = game.people.find(({ id }) => id === placement.personId);
   const sweater = (
     <Sweater

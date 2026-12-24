@@ -75,6 +75,7 @@ import {
   volatileWarning,
 } from "./ops";
 import { RallyPage } from "./page";
+import { useSendInOrder } from "./lineup-send";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll";
 import { Settings } from "./settings";
@@ -455,6 +456,7 @@ export function OpenGame({
     [offline.ops, id],
   );
   const heldHere = ops.some((op) => op.opId === offline.held);
+  const sendInOrder = useSendInOrder(guild);
   const send = useCallback(
     async (payload: Payload, options?: { settle?: boolean }) => {
       let opId: string;
@@ -588,28 +590,6 @@ export function OpenGame({
     [shownConflicts, offline.held, offline.sending],
   );
 
-  /** Rebuild, Publish and Update go out in turn behind every change queued before them. */
-  const sendInOrder = useCallback(
-    async (payload: RosterPayload | GamePayload) => {
-      settle.flush();
-      try {
-        return await queue.send(
-          stampMark(
-            payload,
-            client.getQueryData<Game>(gameKey(guild, payload.gameId)),
-            queue.ops(),
-          ),
-        );
-      } catch (error) {
-        const ask = anywayOf(payload as Payload, error);
-        if (!ask) throw error;
-        setAnyway(ask);
-        return undefined;
-      }
-    },
-    [client, guild, queue, settle, setAnyway],
-  );
-
   const signIn = signInUrl(pathname + searchStr);
   const count = ops.length;
   const props: ScreenProps = {
@@ -646,7 +626,11 @@ export function OpenGame({
       {anyway && (
         <AnywayDialog
           ask={anyway}
-          forfeit={game.forfeit}
+          // A put-in from the finder can ask about a later game than the one under it.
+          forfeit={
+            client.getQueryData<Game>(gameKey(guild, anyway.payload.gameId))
+              ?.forfeit ?? null
+          }
           onClose={() => setAnyway(null)}
           onConfirm={(payload) => {
             setAnyway(null);

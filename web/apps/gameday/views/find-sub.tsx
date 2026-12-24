@@ -6,7 +6,7 @@ import { subWindowOpen } from "../../../../src/core/sub-window";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Task } from "../../../shell/side";
 import { useTourPlan } from "../../../tour/context";
-import { Empty, Failure, Pending } from "../../../ui";
+import { Empty, Failure, Pending, toast } from "../../../ui";
 import { usePageChange } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
@@ -14,8 +14,15 @@ import { PutIn } from "../day/put-in";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure, ToHome, useToNext } from "../home";
 import { openGoal, placementChanges } from "../jobs";
+import {
+  lineupBlocked,
+  lineupConflicted,
+  useSendInOrder,
+} from "../lineup-send";
+import type { Game, RosterPayload } from "../ops";
 import { PickMate } from "../pick-mate";
 import { useRallyQueues } from "../queues";
+import { useGameTime } from "../steps";
 import {
   askWindow,
   HeldNotice,
@@ -360,45 +367,57 @@ export function FindSubPanel({
 }
 
 /** An accepted goalie goes in from here as from Next; anyone else, by the lineup. */
-function AcceptedAct({
-  guild,
-  gameId,
-  personId,
-  children,
-}: {
+function AcceptedAct(props: {
   guild: string;
   gameId: string;
   personId: string;
   children: ReactNode;
 }) {
+  const game = useGameRead(props.guild, props.gameId).data;
+  return game ? <PutInAct {...props} game={game} /> : props.children;
+}
+
+function PutInAct({
+  guild,
+  game,
+  personId,
+  children,
+}: {
+  guild: string;
+  game: Game;
+  personId: string;
+  children: ReactNode;
+}) {
   const online = useOnline();
-  const game = useGameRead(guild, gameId).data;
-  const { queue, ops } = useRallyQueues().game.offline;
-  const placement =
-    game &&
-    placementChanges(game).find((change) => change.personId === personId);
-  const goal = game && openGoal(game);
-  if (
-    !game ||
-    placement?.kind !== "goalie" ||
-    !placement.slot?.startsWith("UN") ||
-    !goal
-  )
-    return children;
-  return (
+  const { lineupOpen } = useGameTime(game);
+  const { offline, conflicts } = useRallyQueues().game;
+  const sendInOrder = useSendInOrder(guild);
+  const placement = placementChanges(game).find(
+    (change) => change.personId === personId,
+  );
+  const goal = openGoal(game);
+  const offered =
+    placement?.kind === "goalie" &&
+    placement.slot?.startsWith("UN") &&
+    goal &&
+    !lineupConflicted(conflicts, game.id);
+  return offered ? (
     <PutIn
       game={game}
       person={placement}
       to={goal.slot}
-      send={(payload) => queue.send(payload)}
-      blocked={
-        !online ||
-        ops.some(
-          ({ payload }) =>
-            (payload as { action: string }).action === "roster-move",
-        )
-      }
+      send={sendInOrder}
+      blocked={lineupBlocked({
+        online,
+        lineupOpen,
+        ops: offline.ops.filter(
+          ({ payload }) => (payload as { gameId?: string }).gameId === game.id,
+        ),
+        conflicts: [],
+      })}
     />
+  ) : (
+    children
   );
 }
 
