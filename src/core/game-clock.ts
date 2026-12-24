@@ -135,13 +135,13 @@ export const daysAway = (seconds: number, now: number, timeZone: string) =>
 const nearDay = (seconds: number, now: number, timeZone: string) => {
   const days = daysAway(seconds, now, timeZone);
   const small = gameDateTime(seconds, timeZone).hour < LATE_NIGHT;
+  // Whoever looks in the small hours is still in the night before.
+  const up = gameDateTime(now, timeZone).hour >= LATE_NIGHT;
   if (days === 0)
     // In the morning, last night's small hours are today's.
-    return small && gameDateTime(now, timeZone).hour >= LATE_NIGHT
-      ? "Today"
-      : nightWord(seconds, timeZone);
+    return small && up ? "Today" : nightWord(seconds, timeZone);
   // 12:15 AM is still tonight for whoever looks the evening before.
-  return days === 1 ? (small ? "Tonight" : "Tomorrow") : undefined;
+  return days === 1 ? (small && up ? "Tonight" : "Tomorrow") : undefined;
 };
 /** "Tonight" from 5 PM until 5 AM, "Today", "Tomorrow", else "Sat Dec 26". */
 export const gameDay = (
