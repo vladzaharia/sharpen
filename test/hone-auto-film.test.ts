@@ -178,6 +178,74 @@ it("names only players the official sheet gives with the same number", () =>
     ).toEqual([{ person_id: "t-a", number: 9, goalie: 0 }]);
   }));
 
+it("names neither of two who wear one number", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec(
+      "UPDATE league_roster SET roster_number='9' WHERE player_ref='ref-t-b'",
+    );
+    sheet(sql, "a", "9");
+    sheet(sql, "b", "9");
+    expect(order(storage)?.dispatch).toBeDefined();
+    expect(rows(sql, "SELECT person_id FROM hone_numbers")).toEqual([]);
+  }));
+
+it("names nobody for a number an unlinked sheet line also wears", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    sheet(sql, "stranger", "9");
+    sheet(sql, "b", "31");
+    order(storage);
+    expect(rows(sql, "SELECT person_id FROM hone_numbers")).toEqual([
+      { person_id: "t-b" },
+    ]);
+  }));
+
+it("names a goalie from the sheet as a goalie", () =>
+  run((storage) => {
+    const { sql } = storage;
+    // The seeded lineup seats him as a skater, which would settle nothing.
+    sql.exec("DELETE FROM rosters");
+    sheet(sql, "b", "31", 1);
+    order(storage);
+    expect(rows(sql, "SELECT person_id,goalie FROM hone_numbers")).toEqual([
+      { person_id: "t-b", goalie: 1 },
+    ]);
+  }));
+
+it("orders for each of two teams on one server, one review at a time", () =>
+  run(async (storage) => {
+    const { sql } = storage;
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('u',1,1,1)",
+    );
+    seedGame(sql, "u", "away-night", 3, {});
+    sql.exec(
+      `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
+      opponent='Team t',opponent_team_id='t',starts_at=?,ends_at=? WHERE id='away-night'`,
+      now - 29 * HOUR,
+      now - 28 * HOUR,
+    );
+    const policy = JSON.parse(runtime.HONE_VIDEO_POLICY as string);
+    const { core, started } = served(storage, {
+      ...runtime,
+      HONE_VIDEO_POLICY: JSON.stringify([
+        ...policy,
+        { ...policy[0], teamId: "u" },
+      ]),
+    });
+    await runAutoFilm(core, now);
+    await runAutoFilm(core, now);
+    expect(started).toHaveLength(1);
+    sql.exec("UPDATE hone_jobs SET state='complete'");
+    await runAutoFilm(core, now);
+    expect(started).toHaveLength(2);
+    expect(rows(sql, "SELECT team_id FROM hone_jobs ORDER BY team_id")).toEqual(
+      [{ team_id: "t" }, { team_id: "u" }],
+    );
+  }));
+
 it("waits a day for the official sheet, then orders without jerseys", () =>
   run((storage) => {
     const { sql } = storage;
@@ -926,11 +994,11 @@ it("is ordered by the server's alarm, which comes back for a later game", () =>
     storage.sql.exec("DELETE FROM hone_film_auto");
     const ends = Math.floor(Date.now() / 1000) - HOUR;
     storage.sql.exec("UPDATE games SET ends_at=?", ends);
+    // Run what the team's other work has due, which would wake at once.
+    await instance.alarm();
     await storage.deleteAlarm();
     await (instance as unknown as { schedule(): Promise<void> }).schedule();
-    expect(await storage.getAlarm()).toBeLessThanOrEqual(
-      (ends + 2 * HOUR) * 1000,
-    );
+    expect(await storage.getAlarm()).toBe((ends + 2 * HOUR) * 1000);
   }));
 
 it("backs off alone when it fails, leaving the team's other work on time", () =>
@@ -943,7 +1011,23 @@ it("backs off alone when it fails, leaving the team's other work on time", () =>
       ([key]) => key,
     );
     expect(keys).toEqual(["module-backoff:film:order"]);
-    expect(await storage.getAlarm()).not.toBeNull();
+    const backoff = storage.kv.get<{ until: number }>(
+      "module-backoff:film:order",
+    );
+    expect(backoff?.until).toBeGreaterThan(Date.now());
+    expect(await storage.getAlarm()).toBeGreaterThanOrEqual(
+      backoff?.until ?? 0,
+    );
+  }));
+
+it("orders nothing from the alarm of a review server", () =>
+  runInDurableObject(workshop(), async (instance, { storage }) => {
+    const started = live(instance, storage.sql);
+    Object.defineProperty(instance, "review", { get: () => true });
+    await instance.alarm();
+    expect(started).toEqual([]);
+    expect(auto(storage.sql)).toEqual([]);
+    expect(storage.kv.get("film-ran")).toBeUndefined();
   }));
 
 it("keeps a runner's alarm when the reply to its claim is lost", () =>
