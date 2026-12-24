@@ -218,6 +218,7 @@ export default async function ({ browser, origin, output }) {
   await newcomer(browser, origin);
   await movedUnseen(browser, origin);
   await waitlistNews(browser, origin);
+  await movedAndWaiting(browser, origin);
   await nobody(browser, origin);
   await rinkPressable(browser, origin);
   await forcedColorsCountdown(browser, origin);
@@ -405,7 +406,7 @@ async function otherJobs(browser, origin) {
   await done;
   assert.equal(state.actions.at(-1).reply, "accept");
 
-  await main.getByRole("button", { name: /New time, still in/ }).click();
+  await main.getByRole("button", { name: /New time, in or out/ }).click();
   done = actionDone(page, (action) => action.action === "still-in");
   await main.getByText("Confirm I’m in", { exact: true }).first().click();
   await done;
@@ -513,6 +514,47 @@ async function movedMaybe(browser, origin) {
     );
     await context.close();
   }
+}
+
+/**
+ * A moved time says AM or PM, a waitlist is never In, and a duty stays on Next
+ * however much else there is to say about the game.
+ */
+async function movedAndWaiting(browser, origin) {
+  const moved = states.find(([name]) => name === "moved")[1];
+  const late = await open(browser, origin, 390, moved);
+  await late.main.getByRole("group", { name: /^Your answer for/ }).waitFor();
+  const bare = /\b\d{1,2}:\d{2}\b(?!\s?[AP]M)/g;
+  const words = await late.main.innerText();
+  assert.deepEqual(words.match(bare), null, "a time without AM or PM");
+  await late.context.close();
+
+  const full = await open(browser, origin, 390, {
+    edit: (home) => {
+      Object.assign(home.hero.game, {
+        waitlist: { place: 2, seat: "skater" },
+        reconfirm: true,
+        previousStartsAt: home.hero.game.startsAt - 1500,
+      });
+      home.hero.game.duties = ["beer", "pucks"];
+    },
+  });
+  for (const duty of ["beer", "pucks"])
+    await full.main.getByText(`You’re on ${duty}`, { exact: true }).waitFor();
+  await full.context.close();
+
+  const waiting = states.find(([name]) => name === "waitlist")[1];
+  const next = await open(browser, origin, 390, waiting);
+  for (const path of ["/", "/games"]) {
+    if (path !== "/") await next.page.goto(playerUrl(origin, path));
+    await next.main
+      .getByText(/^In (when|with) |on the skater waitlist/)
+      .first()
+      .waitFor();
+    assert.ok(await next.main.locator("[data-waiting]").count(), path);
+    assert.equal(await next.main.getByText(/still In/).count(), 0, path);
+  }
+  await next.context.close();
 }
 
 /** Who goes on before me by name, and the move up told once. */
