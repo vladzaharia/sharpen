@@ -148,13 +148,28 @@
     block-size: 24px;
     color: var(--muted);
   }
+  /* The room a row without a state has above and below. */
   .office-games__who {
+    padding-block: 6px;
     white-space: normal;
     text-wrap: balance;
   }
+  /* The link's touch height must not push the state away from the name. */
+  .ui-data-table tbody .office-games__who a {
+    position: relative;
+    min-block-size: 0;
+  }
+  .ui-data-table tbody .office-games__who a::after {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(50% - 22px);
+    block-size: max(44px, 100%);
+    content: "";
+  }
+  /* The state goes under the name, flush with it, unless the column has room
+     for it beside the name. Every row does the same. */
   .office-games__who small {
-    display: inline;
-    margin-inline-start: 6px;
+    display: block;
     color: var(--muted);
     font-size: var(--t-small);
   }
@@ -162,6 +177,9 @@
     color: var(--muted);
     content: ", ";
     font-weight: 500;
+  }
+  .office-games__who small > b {
+    white-space: nowrap;
   }
   .office-games__who small > b,
   .office-games__score b {
@@ -202,6 +220,37 @@
     color: var(--muted);
     overflow-wrap: anywhere;
   }
+  /* With the rink in its own column the opponent still gets a name's width. */
+  @container office-games (inline-size > 53.75em) {
+    .office-games__who {
+      min-inline-size: 9.5rem;
+    }
+  }
+
+  /* Room beside the name for the longest state. A long name wraps and the
+     state stays beside its first line. */
+  @container office-games (inline-size >= 64em) {
+    .office-games__table[data-teams] thead th:nth-child(3) {
+      inline-size: 20%;
+    }
+    .office-games__table[data-teams] thead th:nth-child(4),
+    .office-games__table:not([data-teams]) thead th:nth-child(3) {
+      inline-size: 16rem;
+    }
+    .office-games__who > span {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .office-games__who a {
+      min-inline-size: 0;
+    }
+    .office-games__who small {
+      flex: none;
+      white-space: nowrap;
+    }
+  }
+
   /* Every column wants this much. Below it the team and the rink go under the
      game. In em, so that larger text folds sooner. */
   @container office-games (inline-size <= 53.75em) {
@@ -234,10 +283,6 @@
       color: var(--muted);
       font-weight: 500;
       content: ", ";
-    }
-    .office-games__who small {
-      display: block;
-      margin-inline-start: 0;
     }
     .office-games__table thead th:first-child {
       inline-size: 96px;
