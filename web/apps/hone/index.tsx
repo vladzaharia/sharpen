@@ -108,7 +108,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const { visit, navigate, select, back, pane, origin, nested } =
-    useHoneHistory(guild, team);
+    useHoneHistory(guild, team, query.data?.practice.self?.id);
   const {
     page,
     at,
