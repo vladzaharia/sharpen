@@ -701,45 +701,6 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .calendar-schedule__times {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px 22px;
-    margin: 0;
-  }
-  .calendar-schedule__times > div {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 3px;
-  }
-  .calendar-schedule__times dt {
-    font-size: var(--t-small);
-    font-weight: 600;
-  }
-  .calendar-schedule__times dd {
-    margin: 0;
-    font: 850 var(--t-title) / 0.95 var(--heading);
-    font-stretch: 78%;
-    font-variant-numeric: tabular-nums;
-  }
-  .calendar-schedule__board {
-    --tall: 220px;
-    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
-  }
-  .calendar-schedule__board .ui-score-entry__half {
-    --crest: min(17cqi, 72px);
-    --wide: min(17cqi, 76px);
-  }
-  .calendar-schedule__late {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .calendar-schedule__late > p {
-    margin: 0;
-  }
-
   /* What stands beside the days */
   .calendar-schedule__pane {
     display: grid;
@@ -886,13 +847,6 @@
     }
   }
 
-  /* Two games: the way out of each, side by side. */
-  .calendar-schedule__two {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-top: 8px;
-  }
   /* What is opened under a week that stays takes its rows while it does not fit. */
   .calendar-schedule[data-folded] .calendar-week-board__full {
     display: none;
