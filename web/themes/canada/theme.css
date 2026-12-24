@@ -95,13 +95,56 @@
   --th-cloth-ink: #000;
 }
 
-/* The leaf starts behind the last digit, on the phone too, and the edge of the
-   page crops it. It is no taller than the number: red carries no small words. */
+/* The leaf is larger than its room: it rises past the top of the number and the
+   field's right edge crops it. */
 [data-worn="canada"] .ui-poster__text:not([data-measure])::before {
-  inset-block: -12% -2%;
-  inline-size: calc(var(--room) + var(--out) + 0.55em);
-  background-position: 0 50%;
+  inset-block: -0.55em -2%;
+  inline-size: 1.5em;
+  background-position: calc(100% + 0.32em) 100%;
   background-size: auto 100%;
+}
+/* Small words that the leaf reaches stand above it, on a rim of the field. */
+[data-worn="canada"]:not([data-volume="working"], [data-volume="calm"])
+  .ui-stack__block[data-form="open"]
+  :is(.ui-poster__lede, .ui-poster__aside, .ui-strip__press, .ui-strip__fact) {
+  z-index: 1;
+  filter: var(--th-poster-rim);
+}
+[data-worn="canada"] .ui-stack__block[data-form="open"] .ui-poster__lede {
+  position: relative;
+}
+
+/* Rally's Next is painted in no accent, so it asks for the same leaf itself. */
+[data-worn="canada"]:not([data-volume="working"], [data-volume="calm"])
+  .shell-next__jobs
+  .ui-stack__block[data-form="open"]:not(
+    [data-paint="accent"],
+    [data-paint="trouble"],
+    [data-dress],
+    [data-quiet]
+  )
+  .ui-poster__text:not([data-measure]) {
+  & .ui-poster__line {
+    filter: var(--th-poster-rim);
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -0.55em calc(var(--pad-r, 0px) * -1) -2% auto;
+    background: var(--th-day) calc(100% + 0.32em) 100% / auto 100% no-repeat;
+    pointer-events: none;
+  }
+}
+
+/* The sweater of the door, My apps and sign-in is filled by the leaf, under the
+   yoke and behind the lock or the number. */
+[data-worn="canada"] :is(.auth-cloth, .home-apps__cut)::before {
+  content: "";
+  position: absolute;
+  inset: calc(170px + var(--yoke-h, 90px) * 0.7) 0 var(--th-edge-h) 70px;
+  background: var(--th-day) 62% 40% / cover no-repeat;
+  pointer-events: none;
 }
 
 /* A waiting strip is held by bars, never twice the same. */

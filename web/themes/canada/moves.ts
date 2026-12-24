@@ -6,6 +6,9 @@ const HALF =
 const RIGHT =
   "M0 -2000L332 -1348A65 65 0 0 0 423 -1321L750 -1510L546 -458A65 65 0 0 0 657 -401L1080 -855L1185 -608A65 65 0 0 0 1258 -570L1800 -685L1614 -113A65 65 0 0 0 1648 -34L1860 65L919 827A65 65 0 0 0 899 900L1015 1220L156 1069A95 95 0 0 0 45 1167L90 2030L0 2030L-9 2030L-9 1000L46 1000L14 -1560L-9 -1560L-9 -2000zM88.69 344.64L1497.04 121.26L1502.96 154.74L103.31 427.36zM76.82 -362.81L892.43 -812.95L907.57 -787.05L115.18 -297.19zM102.61 892.58L862.61 1050.23L857.39 1079.77L89.39 967.42z";
 
+const WHOLE =
+  "M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348zM46 1000L14 -1560L-14 -1560L-46 1000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42zM88.69 344.64L1497.04 121.26L1502.96 154.74L103.31 427.36zM76.82 -362.81L892.43 -812.95L907.57 -787.05L115.18 -297.19zM102.61 892.58L862.61 1050.23L857.39 1079.77L89.39 967.42z";
+
 const bright = () => document.documentElement.dataset.wornScheme === "light";
 const tone = () =>
   bright()
@@ -31,7 +34,8 @@ function meet(tools: Tools, at: Spot, box: Element, total: number) {
   const far = tools.width * 1.05 + 40;
   for (const side of [-1, 1]) {
     const half = tools.part({ position: "absolute", inset: "0" }, box);
-    const axis = (y: number) => f(at.x + (at.y - y) * tools.tan);
+    // Each field reaches a pixel past the stem, so no hairline shows between them.
+    const axis = (y: number) => f(at.x - side + (at.y - y) * tools.tan);
     const edge = side * tools.width * 3;
     tools.draw(
       full(
@@ -53,6 +57,20 @@ function meet(tools: Tools, at: Spot, box: Element, total: number) {
       { duration: total, fill: "both" },
     );
   }
+  // Once they have met, one whole leaf stands over them: the stem has no seam.
+  const whole = tools.part({ position: "absolute", inset: "0" }, box);
+  tools.draw(
+    full(
+      tools,
+      `<path fill="${t.field}" d="M-20 -20H${tools.width + 20}V${tools.height + 20}H-20z"/><path fill="${t.red}" fill-rule="evenodd" transform="translate(${f(at.x)} ${f(at.y)}) rotate(4) scale(${at.s})" d="${WHOLE}"/>`,
+    ),
+    whole,
+  );
+  tools.play(whole, [{ opacity: 0 }, { opacity: 1 }], {
+    duration: 1,
+    delay: total,
+    fill: "both",
+  });
 }
 
 /** Big letters on the cut, in one color, with a rim of the field. */
