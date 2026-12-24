@@ -66,6 +66,7 @@ const OFFICE: Record<string, string> = {
   "/setup": "Setup",
   "/platform": "Servers",
   "/platform/accounts": "Accounts",
+  "/platform/apps": "App versions",
   "/platform/audit": "Audit",
   "/platform/promotion": "Promotions",
   "/platform/reports": "Complaints",

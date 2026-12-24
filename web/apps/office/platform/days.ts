@@ -1,3 +1,4 @@
+import type { AppVersion } from "../../../../src/core/app-versions";
 import {
   clock as clockOf,
   dayLabel,
@@ -15,3 +16,13 @@ export const day = (at: number) =>
     : dayLabel(at / 1000, now(), DEFAULT_TIMEZONE);
 /** "Today 3:45 PM", "Mon 3:45 PM", then the date. */
 export const lately = (at: number) => moment(at / 1000, now());
+
+export const newestWords = ({ system, newest, seenAt, typed }: AppVersion) => {
+  if (newest === null)
+    return system === "iOS"
+      ? `Open the newest one on your iPhone while signed in`
+      : "Newest build unavailable";
+  return seenAt
+    ? `Newest build ${newest}, ${typed ? "entered" : "seen"} ${day(seenAt)}`
+    : `Newest build ${newest}`;
+};

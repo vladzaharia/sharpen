@@ -11,6 +11,15 @@ import { appDocument } from "./app-install";
 import { accessUnavailable, loginSession, validJsonWrite } from "./auth";
 import { base64url } from "./bytes";
 import { ACCESS_ERRORS, CANNOT_REMOVE } from "./copy";
+import {
+  APP_IDS,
+  type AppVersion,
+  isBuild,
+  isDay,
+  type Minimum,
+  SYSTEM_IDS,
+} from "./core/app-versions";
+import { forgetMinimums } from "./core/oldest-build";
 import { readCursor } from "./core/platform";
 import { platformOperators } from "./core/platform-operators";
 import { isReviewGuild } from "./core/review-scope";
@@ -25,12 +34,12 @@ import {
   type FilmReservation,
   isFilmApproval,
 } from "./platform-film";
-import { promotion } from "./promotion";
+import { promotion, releasedBuild } from "./promotion";
 import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
-  /^\/platform(?:\/promotion|\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20}(?:\/credits)?)?$/;
+  /^\/platform(?:\/promotion|\/apps|\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20}(?:\/credits)?)?$/;
 const ACCOUNT =
   /^\/api\/platform\/accounts\/(\d{17,20})(\/sign-out|\/remove)?$/;
 const SEARCH_LIMIT = 100;
@@ -131,6 +140,104 @@ const refused = (message: string) =>
   Response.json({ error: message }, { status: 400 });
 const typeName = "Type the server name.";
 
+const APP_WRITES = new Set(["/api/platform/apps", "/api/platform/apps/newest"]);
+const APP_REFUSED = {
+  changed: "This changed since you opened it. Look again.",
+  unknown: "No build is known for this app yet.",
+  "too-new": "Choose a build no higher than the newest one.",
+  "below-minimum": "A minimum is set or planned above that build.",
+};
+
+/** Each app on each system: its minimum and the newest build known to exist. */
+async function appVersions(env: Env): Promise<AppVersion[]> {
+  const [{ minimums, seen }, released] = await Promise.all([
+    env.WORKSHOPS.getByName("member-directory").platformAppVersions(),
+    Promise.all(APP_IDS.map((app) => releasedBuild(app))),
+  ]);
+  return APP_IDS.flatMap((app, index) =>
+    SYSTEM_IDS.map((system) => {
+      const row = minimums.find(
+        (item) => item.app === app && item.system === system,
+      );
+      const last = system === "iOS" && seen.find((item) => item.app === app);
+      return {
+        app,
+        system,
+        minimum: row
+          ? { build: row.build, day: row.day, held: row.held }
+          : null,
+        newest:
+          system === "iOS"
+            ? last
+              ? last.build
+              : null
+            : (released[index] ?? null),
+        seenAt: last ? last.seen_at : null,
+        typed: Boolean(last && last.typed),
+      };
+    }),
+  );
+}
+
+/** A minimum as a page sends it; undefined for anything else. */
+function asMinimum(value: unknown): Minimum | null | undefined {
+  if (value === null) return null;
+  if (!value || typeof value !== "object") return;
+  const { build, day, held } = value as Record<string, unknown>;
+  return isBuild(build) &&
+    (day === null || isDay(day)) &&
+    (held === undefined || held === null || isBuild(held))
+    ? { build, day, held }
+    : undefined;
+}
+
+async function appWrite(
+  env: Env,
+  path: string,
+  operatorId: string,
+  body: Record<string, unknown> | null,
+) {
+  const stale = () =>
+    Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+  const app = APP_IDS.find((id) => id === body?.app);
+  if (!body || !app) return stale();
+  const directory = env.WORKSHOPS.getByName("member-directory");
+  let result: "saved" | "changed" | "unknown" | "too-new" | "below-minimum";
+  if (path === "/api/platform/apps/newest") {
+    const { build, seen } = body;
+    if (!isBuild(build) || (seen !== null && !isBuild(seen)))
+      return refused("Enter a whole number.");
+    result = await directory.platformCorrectBuild({
+      operatorId,
+      app,
+      build,
+      seen,
+    });
+  } else {
+    const system = SYSTEM_IDS.find((id) => id === body.system);
+    const to = asMinimum(body.to);
+    const seen = asMinimum(body.seen);
+    if (!system || seen === undefined) return stale();
+    if (to === undefined) return refused("Enter a whole number.");
+    result = await directory.platformSetMinimum({
+      operatorId,
+      app,
+      system,
+      to,
+      seen,
+      released: to && system === "Android" ? await releasedBuild(app) : null,
+    });
+  }
+  if (result === "saved") {
+    forgetMinimums();
+    return json({ saved: true });
+  }
+  return Response.json(
+    { error: APP_REFUSED[result] },
+    { status: result === "changed" ? 409 : 400 },
+  );
+}
+
 /**
  * `/platform` pages and `/api/platform/*`. Null leaves the request to the ordinary routes, which
  * answer a path nobody serves. Everyone who is not an operator gets exactly that answer.
@@ -176,6 +283,11 @@ export async function platformRoute(
         ...(await directory.platformServers(after)),
       });
     }
+    if (url.pathname === "/api/platform/apps")
+      return Response.json(
+        { csrf: session.csrf, apps: await appVersions(env) },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
     if (url.pathname === "/api/platform/audit") {
       const audit = await directory.platformAudit();
       const ids = audit.flatMap((row) =>
@@ -267,6 +379,16 @@ export async function platformRoute(
       leagueUse(env, server.id),
     ]);
     return json({ csrf: session.csrf, server, live, league });
+  }
+  if (request.method === "POST" && APP_WRITES.has(url.pathname)) {
+    if (!(await validJsonWrite(request, env, session.csrf)))
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+    return appWrite(
+      env,
+      url.pathname,
+      session.id,
+      await jsonObject(request, 1024).catch(() => null),
+    );
   }
   const accountWrite = ACCOUNT.exec(url.pathname);
   if (request.method === "POST" && accountWrite?.[2] === "/remove") {

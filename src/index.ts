@@ -39,6 +39,7 @@ import {
   renewedCookies,
   type SignedIn,
 } from "./accounts/session";
+import { appGate } from "./app-gate";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps } from "./apps";
 import {
@@ -479,6 +480,8 @@ async function route(
       : incoming;
   // Cookie renewals the read records for the copy go out with the response to the HEAD.
   if (request !== incoming) carryRenewals(request, incoming);
+  const gated = await appGate(request, env, url);
+  if (gated) return gated;
   // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&

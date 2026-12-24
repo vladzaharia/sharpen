@@ -4,18 +4,20 @@ import { APP_NAMES } from "./app-names.ts";
 /** Shared navigation hint only. Sign-in always verifies a separate one-time proof. */
 export function nativeClient(userAgent: string) {
   const match =
-    /(?: SharpenAuth\/2)? SharpenNative\/1 (iOS|Android) (Stride|Rally)(?: (direct|fdroid|play))?$/.exec(
+    /(?: SharpenBuild\/([1-9]\d{0,8}))?(?: SharpenAuth\/2)? SharpenNative\/1 (iOS|Android) (Stride|Rally)(?: (direct|fdroid|play))?$/.exec(
       userAgent,
     );
   if (!match) return null;
-  const [, platform, product, channel] = match;
+  const [, build, platform, product, channel] = match;
   if (!platform || !product || (platform === "Android") !== Boolean(channel))
     return null;
   return {
     platform,
     product,
     channel,
-    multipleMethods: match[0].startsWith(" SharpenAuth/2 "),
+    multipleMethods: match[0].includes(" SharpenAuth/2 "),
+    /** Which build of the app this is; null where the app does not say. */
+    build: build ? Number(build) : null,
   };
 }
 
