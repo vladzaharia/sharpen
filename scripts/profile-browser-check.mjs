@@ -3457,7 +3457,7 @@ try {
       await page
         .getByRole("heading", { name: "Spring 2030", exact: true })
         .waitFor();
-      assert.equal(await currentDestination(page), "League");
+      assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(
         await page
           .getByRole("checkbox", { name: "Start next season automatically" })
