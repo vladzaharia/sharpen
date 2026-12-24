@@ -184,7 +184,8 @@ export async function previewPicture(
 }
 
 /**
- * The picture of a spec: from the table by its key, else drawn and kept. A club
+ * The picture of a spec: from the table by its key, else drawn and kept, except
+ * a clip's. A club
  * whose logo cannot be read is drawn without one, under the key of that picture,
  * so the logo appears once it can be read.
  */
@@ -210,12 +211,14 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
   const bytes = await guarded(core, key, now, () =>
     painter.draw(drawing, logos),
   );
-  sql.exec(
-    "INSERT OR REPLACE INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
-    key,
-    bytes,
-    now,
-  );
+  // A clip shows people on film: nothing of it outlives the film.
+  if (drawing.face !== "clip")
+    sql.exec(
+      "INSERT OR REPLACE INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
+      key,
+      bytes,
+      now,
+    );
   forget(sql, now);
   return { key, bytes, cached: false };
 }
