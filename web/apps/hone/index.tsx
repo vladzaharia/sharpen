@@ -621,7 +621,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page !== "video" &&
       page !== "replays" &&
       page !== "scrimmages" &&
-      (staff || page === "prep" || page === "review" || page === "team")
+      (staff ||
+        page === "prep" ||
+        page === "review" ||
+        page === "team" ||
+        (page === "players" && !player))
     ) {
       const selected =
         visit.film !== undefined

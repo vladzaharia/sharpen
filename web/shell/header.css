@@ -313,4 +313,15 @@
       border: 1px solid CanvasText;
     }
   }
+  /* A finding's words lie on their own paint beside the film, up under the header. */
+  @media (min-width: 68.75em) {
+    .shell-header:where(
+        :root:has(.hone-finding__wing[data-paint="accent"]) *
+      )[data-view="ground"]
+      .shell-header__side--right.shell-header__side--right {
+      --ink: var(--on-accent);
+      --block: var(--accent);
+      --focus: var(--on-accent);
+    }
+  }
 }

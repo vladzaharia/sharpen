@@ -456,7 +456,7 @@ export function checkCoaching(capture) {
       true,
     );
     if (!staff) {
-      await button("Team findings").click();
+      await button("Team reviews").click();
       await heading("Reviews");
       await select("Footage").waitFor();
       await back(title);

@@ -15,7 +15,7 @@ import { MyPrep } from "../prep-mine";
 import { Meeting, Opponent, Scouting } from "../prep-scout";
 import { Match, Matchups } from "../prep-versus";
 import { TEAM } from "./band";
-import { Film } from "./findings";
+import { Film } from "./finding";
 import { JerseyDispute } from "./jersey-dispute";
 import {
   type Page,
@@ -26,7 +26,8 @@ import {
   reviewScope,
   type Surface,
 } from "./model";
-import { PlayerReview, Players } from "./personal";
+import { PlayerReview } from "./personal";
+import { ForCaptains, Players } from "./players";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
 import { Team } from "./team";
@@ -320,14 +321,14 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         ...(teamDate
           ? [
               {
-                name: "Team findings",
+                name: "Team reviews",
                 go: () => open({ name: "team", game: teamDate }),
               },
             ]
           : team && visit
             ? [
                 {
-                  name: team === "recordings" ? "Team film" : "Team findings",
+                  name: team === "recordings" ? "Team film" : "Team reviews",
                   go: () =>
                     visit({ page: "findings", filters: { subject: team } }),
                 },
@@ -436,8 +437,10 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         </fieldset>
       </div>
     );
-  // The reviews of one player and the findings of the team stand in one frame.
-  const framed = allowed && (personal || page.name === "team");
+  // Reviews, team findings, the players and one finding stand in one frame.
+  const framed =
+    page.name === "players" ||
+    (allowed && (personal || page.name === "team" || page.name === "film"));
   return (
     <div
       className={
@@ -478,6 +481,8 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         )}
         {allowed ? (
           screen(page, surface, clip)
+        ) : page.name === "players" && data.hone && data.plus ? (
+          <ForCaptains surface={surface} />
         ) : (
           <Empty>Review unavailable</Empty>
         )}

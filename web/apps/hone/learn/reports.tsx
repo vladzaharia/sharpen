@@ -55,7 +55,7 @@ export function ReviewLink({ props, subject, date }: Selection) {
         variant="quiet"
         onClick={() => go("team", date?.id)}
       >
-        Team findings
+        Reviews
         <ArrowRight size={16} aria-hidden />
       </Button>
     );

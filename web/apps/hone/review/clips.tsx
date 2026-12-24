@@ -17,6 +17,7 @@ import {
 } from "react";
 import {
   Button,
+  Crest,
   Failure,
   Field,
   IconButton,
@@ -416,21 +417,11 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
                     expand(open ? undefined : row.id);
                   }}
                 >
-                  <span>
-                    <span className="hr-spread">
-                      <strong>
-                        {clubDay(row.at)} · {row.title}
-                      </strong>
-                      <span>{row.seen ? count(row) : "No clear view"}</span>
-                    </span>
-                    {row.seen > 0 && (
-                      <meter
-                        aria-hidden="true"
-                        min={0}
-                        max={row.seen}
-                        value={row.hits}
-                      />
-                    )}
+                  <span className="hr-game__date">{clubDay(row.at)}</span>
+                  <Crest team={{ name: row.title }} size={28} decorative />
+                  <strong>{row.title}</strong>
+                  <span className="hr-game__count">
+                    {row.seen ? count(row) : "No clear view"}
                   </span>
                   <ChevronDown size={18} aria-hidden />
                 </button>
