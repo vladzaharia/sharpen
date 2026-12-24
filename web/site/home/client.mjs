@@ -3,12 +3,27 @@
 // Owls, a made-up team, and nothing is sent.
 import { celly } from "../../../packages/ui/src/celly.ts";
 import { feel, feelThrough } from "../../../packages/ui/src/feel.ts";
+import { ICE_OWLS, player, SUB_GOALIES } from "../../../src/review/cast.ts";
 import { ask, enlarge, light, roll, signal, slab, tell } from "./controls.mjs";
 import { $, $$, move, node, root, say, still } from "./dom.mjs";
 import { grinder, LIFT } from "./grind.mjs";
 import { digits, emoji, glyph, icon, sweater } from "./parts.mjs";
 import { rink } from "./rink.mjs";
 import { loud, scene, settle } from "./scene.mjs";
+
+const DUNLOP = player(ICE_OWLS, "Dunlop").name;
+const HOLLANDER = player(ICE_OWLS, "Hollander").name;
+const SHORESY = player(ICE_OWLS, "Shoresy").name;
+const MOREAU = player(ICE_OWLS, "Moreau").name;
+const GERMAINE = player(ICE_OWLS, "Germaine").name;
+const JONESY = player(ICE_OWLS, "Jonesy").name;
+const DOLO = player(ICE_OWLS, "Dolo").name;
+const HITCH = player(ICE_OWLS, "Hitch").name;
+const REED = player(ICE_OWLS, "Reed").name;
+const CONWAY = player(ICE_OWLS, "Conway").name;
+const BRADEN = player(ICE_OWLS, "Braden").name;
+const GOLDBERG = player(ICE_OWLS, "Goldberg").name;
+const { name: GAFFNEY, number: SUB_NUMBER } = player(SUB_GOALIES, "Gaffney");
 
 const OWLS = ["#7fd6f7", "#f3f7f8", "#12304f"];
 const TOUCH = {
@@ -65,7 +80,7 @@ function answer(value, by = "press") {
   say(
     "count-said",
     value
-      ? `Lu is ${value === "maybe" ? "a maybe" : value}. ${skaters} skaters and 1 goalie.`
+      ? `${CONWAY} is ${value === "maybe" ? "a maybe" : value}. ${skaters} skaters and 1 goalie.`
       : "",
   );
   if (by === "press") {
@@ -99,20 +114,20 @@ const DAYS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"];
 const FIRST = 10;
 /** Who answered on which day. */
 const CENTERS = [
-  ["Kim", 0],
-  ["Rae", 1],
+  [HOLLANDER, 0],
+  [GERMAINE, 1],
 ];
 const WINGS = [
-  ["Sam", 1],
-  ["Bo", 2],
-  ["Moe", 3],
-  ["Tay", 5],
+  [DUNLOP, 1],
+  [MOREAU, 2],
+  [SHORESY, 3],
+  [JONESY, 5],
 ];
 const DEFENSE = [
-  ["Nik", 0],
-  ["Ola", 1],
-  ["Gus", 3],
-  ["Jo", 6],
+  [DOLO, 0],
+  [HITCH, 1],
+  [REED, 3],
+  [BRADEN, 6],
 ];
 const names = (list, on) =>
   list.filter(([, day]) => day <= on).map(([name]) => name);
@@ -135,9 +150,9 @@ const group = (art, word, people) =>
 function replies() {
   const known = day >= 6;
   const isIn = known && lu === "in";
-  // Tay is a maybe for two days, Lu only once everybody else has answered.
+  // Jonesy is a maybe for two days, Conway only once everybody else has answered.
   const maybe =
-    day >= 3 && day < 5 ? ["Tay"] : known && lu === "maybe" ? ["Lu"] : [];
+    day >= 3 && day < 5 ? [JONESY] : known && lu === "maybe" ? [CONWAY] : [];
   const out = known && lu === "out" ? 1 : 0;
   const total = skatersOn(day) + (isIn ? 1 : 0);
   return [
@@ -146,12 +161,12 @@ function replies() {
       `<b>Skaters ${total} of 12</b>${day >= 1 ? ", 1 goalie" : ""}`,
       "is-in",
     ],
-    ...(day >= 1 ? group("pos_g", "Goalie", ["Dee"]) : []),
+    ...(day >= 1 ? group("pos_g", "Goalie", [GOLDBERG]) : []),
     ...group("radius", "Centers", names(CENTERS, day)),
     ...group("hockey-stick", "Wings", names(WINGS, day)),
     ...group("pos_d", "Defense", [
       ...names(DEFENSE, day),
-      ...(isIn ? ["Lu"] : []),
+      ...(isIn ? [CONWAY] : []),
     ]),
     [
       "people",
@@ -160,12 +175,12 @@ function replies() {
   ];
 }
 const lineup = () => [
-  ["lineup_published", "Line 1 <b>Sam, Kim, Moe</b>"],
-  ["lineup_published", "Line 2 <b>Bo, Rae, Tay</b>"],
-  ["pos_d", "Pair 1 <b>Nik, Ola</b>"],
-  ["pos_d", `Pair 2 <b>Gus, ${lu === "in" ? "Lu" : "Jo"}</b>`],
-  ["pos_g", "Goal <b>Dee</b>"],
-  ...(lu === "in" ? [["roster_spare", "Spare <b>Jo</b>"]] : []),
+  ["lineup_published", `Line 1 <b>${DUNLOP}, ${HOLLANDER}, ${SHORESY}</b>`],
+  ["lineup_published", `Line 2 <b>${MOREAU}, ${GERMAINE}, ${JONESY}</b>`],
+  ["pos_d", `Pair 1 <b>${DOLO}, ${HITCH}</b>`],
+  ["pos_d", `Pair 2 <b>${REED}, ${lu === "in" ? CONWAY : BRADEN}</b>`],
+  ["pos_g", `Goal <b>${GOLDBERG}</b>`],
+  ...(lu === "in" ? [["roster_spare", `Spare <b>${BRADEN}</b>`]] : []),
 ];
 function card() {
   $("h3", post).textContent =
@@ -234,7 +249,7 @@ const bench = scene("bench", {
         ],
         { duration: 900 },
       );
-      // Lu has not answered, and Dee is the goalie.
+      // Conway has not answered, and Goldberg is the goalie.
       count(
         hooks
           .slice(0, i + 1)
@@ -491,7 +506,7 @@ const detail = $("#plan-detail");
 const going = new Map();
 let water = false;
 const jobs = () =>
-  `<ul class="jobs"><li>${glyph("puck")}Pucks <b>Nik</b></li><li>${icon("beer")}Beer <b>Bo</b></li><li>${icon("glass-water")}Water ${water ? '<b data-taken tabindex="-1">Lu</b>' : '<button class="btn demo" type="button" data-water>Take it</button>'}</li></ul>`;
+  `<ul class="jobs"><li>${glyph("puck")}Pucks <b>${DOLO}</b></li><li>${icon("beer")}Beer <b>${MOREAU}</b></li><li>${icon("glass-water")}Water ${water ? '<b data-taken tabindex="-1">${CONWAY}</b>' : '<button class="btn demo" type="button" data-water>Take it</button>'}</li></ul>`;
 const spots = (what) =>
   `<div class="slab demo" role="group" aria-label="Going to ${what} as" style="--n:2"><span class="slab__thumb" aria-hidden="true"><i></i></span><button type="button" data-value="skater">Skater</button><button type="button" data-value="goalie">Goalie</button></div>`;
 function show(i) {
@@ -533,10 +548,10 @@ detail.addEventListener("click", (event) => {
     $("[data-taken], [data-water]", detail).focus({ preventScroll: true });
   };
   take(true);
-  tell("Water is on Lu", () => take(false));
+  tell(`Water is on ${CONWAY}`, () => take(false));
 });
 
-/* ---------- where Lu plays ---------- */
+/* ---------- where Conway plays ---------- */
 const PLACE = { C: "Center", W: "Wing", D: "Defense", G: "Goalie" };
 const STAND = { C: [50, 24], W: [22, 31], D: [69, 60], G: [50, 82] };
 const RANKS = ["1st", "2nd", "3rd"];
@@ -584,7 +599,7 @@ $("#goalie-pick").addEventListener("click", () => {
   inGoal = true;
   stand();
   feel("light");
-  tell("Lu plays goalie", () => {
+  tell(`${CONWAY} plays goalie`, () => {
     inGoal = false;
     stand();
   });
@@ -639,8 +654,8 @@ const line2 = $("#line2");
 const posted = $("#posted");
 const swap = $("#swap");
 const publish = $("#publish");
-const SAM = [7, "Sam"];
-const BO = [8, "Bo"];
+const SAM = [player(ICE_OWLS, "Dunlop").number, DUNLOP];
+const BO = [player(ICE_OWLS, "Moreau").number, MOREAU];
 let swapped = false;
 let out = false;
 const shirt = ([n, name]) => `${sweater("ice-owls", "dark", n)}<b>${name}</b>`;
@@ -682,7 +697,7 @@ function lines(moving) {
   publish.hidden = out;
   posted.hidden = !out;
   posted.innerHTML = out
-    ? `<span>${icon("hash")}ice-owls</span><b>${wing[1]}, Kim, Moe</b>`
+    ? `<span>${icon("hash")}ice-owls</span><b>${wing[1]}, ${HOLLANDER}, ${SHORESY}</b>`
     : "";
 }
 swap.addEventListener("click", () => {
@@ -708,9 +723,12 @@ publish.addEventListener("click", () => {
 
 /* ---------- goalie out ---------- */
 const BEATS = [
-  ["Try Remy’s reply", "The Ice Owls’ net is empty"],
-  ["Put Remy in goal", "Remy, number 30, beside the net"],
-  ["Start over", "Remy, number 30, in the net"],
+  [`Try ${GAFFNEY}’s reply`, "The Ice Owls’ net is empty"],
+  [
+    `Put ${GAFFNEY} in goal`,
+    `${GAFFNEY}, number ${SUB_NUMBER}, beside the net`,
+  ],
+  ["Start over", `${GAFFNEY}, number ${SUB_NUMBER}, in the net`],
 ];
 const net = $("#net");
 const next = $("#next-goalie");

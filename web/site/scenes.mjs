@@ -16,7 +16,7 @@ export const rinkStyles = [sharedRinkStyles, source("rinkside/quiet.css")].join(
 export const playback = source("playback.js");
 
 // The original motion studies share their drawings with the homepage.
-export function rinkArt(key, { name = "Lu", icon } = {}) {
+export function rinkArt(key, { name = "Conway", icon } = {}) {
   const drawing = source(`rinkside/${key}.html`);
   if (key === "bin")
     return drawing.replace(
@@ -37,27 +37,27 @@ export function rinkArt(key, { name = "Lu", icon } = {}) {
 const change = (before, after) =>
   `<span class="change"><span class="was">${before}</span><span class="now">${after}</span></span>`;
 const roster = [
-  [19, "Kim"],
-  [9, "Rae"],
-  [27, "Lu"],
-  [7, "Sam"],
-  [88, "Moe"],
-  [12, "Bo"],
-  [44, "Tay"],
-  [14, "Jo"],
-  [4, "Nik"],
-  [2, "Ola"],
-  [55, "Gus"],
-  [31, "Dee"],
+  [24, "Hollander"],
+  ["00", "Germaine"],
+  [96, "Conway"],
+  [7, "Dunlop"],
+  [69, "Shoresy"],
+  [18, "Moreau"],
+  [74, "Jonesy"],
+  [10, "Braden"],
+  [3, "Dolo"],
+  [14, "Hitch"],
+  [44, "Reed"],
+  [33, "Goldberg"],
 ];
 const dial = Array.from(
   { length: 12 },
   (_, i) => `<i style="--i:${i}"></i>`,
 ).join("");
 const wings = [
-  [7, "Sam"],
-  [19, "Kim"],
-  [88, "Moe"],
+  [7, "Dunlop"],
+  [24, "Hollander"],
+  [69, "Shoresy"],
 ];
 
 export const scenes = [
@@ -68,13 +68,13 @@ export const scenes = [
       title: "Stop chasing your team for answers",
       copy: "One card in Discord keeps the count for game night. When your goalie taps In, the whole bench knows.",
       description:
-        "Eleven skaters sit on the bench. Goalie Dee pushes through the gate and takes the last seat as the board changes to twelve in.",
+        "Eleven skaters sit on the bench. Goalie Goldberg pushes through the gate and takes the last seat as the board changes to twelve in.",
     },
     sheet: {
       title: "Who’s dressing Thursday?",
-      copy: "Eleven skaters have answered. Dee takes the last spot in net. Everyone can see the same count in Discord.",
+      copy: "Eleven skaters have answered. Goldberg takes the last spot in net. Everyone can see the same count in Discord.",
       description:
-        "The Ice Owls roster changes from eleven to twelve when number 31 Dee is added and circled.",
+        "The Ice Owls roster changes from eleven to twelve when number 33 Goldberg is added and circled.",
       art: `<div class="paper-head"><b>Ice Owls</b><span>Attendance</span></div>
         <div class="roll-call"><div class="big-count">${change("11", "12")}<small>players in</small></div>
         <div class="names">${roster.map(([n, name], i) => `<span class="${i === 11 ? "last-name late" : ""}"><b>${n}</b> ${name}</span>`).join("")}</div></div>
@@ -88,15 +88,15 @@ export const scenes = [
       title: "Nudges by DM",
       copy: "Two days out, players who picked Maybe or haven’t answered get a private reminder when reminders are on. A Captain can send it sooner.",
       description:
-        "Lu’s phone rocks on the shelf. A Thursday reminder slides in, a finger taps In and the game reply changes from Maybe.",
+        "Conway’s phone rocks on the shelf. A Thursday reminder slides in, a finger taps In and the game reply changes from Maybe.",
     },
     sheet: {
       title: "Get the last answer",
-      copy: "Lu was a Maybe. One private reminder gives him the same three replies as the game card. His answer updates the headcount.",
+      copy: "Conway was a Maybe. One private reminder gives them the same three replies as the game card. Their answer updates the headcount.",
       description:
-        "Lu’s reply slip for Thursday changes from Maybe to In. The mark travels across the slip and lands beside In.",
+        "Conway’s reply slip for Thursday changes from Maybe to In. The mark travels across the slip and lands beside In.",
       art: `<div class="paper-head"><b>Reply slip</b><span>Thu · 9:30 PM</span></div>
-        <div class="reply-person"><span class="player-no">27</span><b>Lu</b><span>vs Northshore</span></div>
+        <div class="reply-person"><span class="player-no">96</span><b>Conway</b><span>vs Northshore</span></div>
         <div class="ballot"><span>In</span><span>Maybe</span><span>Out</span><i class="pencil-ring"></i></div>
         <div class="paper-foot"><span>Private reminder</span><b>${change("Awaiting reply", "Answer saved")}</b></div>`,
     },
@@ -106,9 +106,9 @@ export const scenes = [
     name: "Quiet hours",
     rinkside: {
       title: "Quiet hours",
-      copy: "A Captain asks for replies after 10 PM. The Ice Owls’ quiet hours hold Lu’s reminder until 8 AM.",
+      copy: "A Captain asks for replies after 10 PM. The Ice Owls’ quiet hours hold Conway’s reminder until 8 AM.",
       description:
-        "Lu’s Discord thread is quiet at 7:59 AM. At 8 AM a private game reminder arrives with his current reply, Maybe.",
+        "Conway’s Discord thread is quiet at 7:59 AM. At 8 AM a private game reminder arrives with their current reply, Maybe.",
     },
     sheet: {
       title: "Let the room sleep",
@@ -127,15 +127,15 @@ export const scenes = [
       title: "Game day",
       copy: "At noon, players who are In get the rink, room and jersey by DM. Once the lineup is published, they get their spot too.",
       description:
-        "The illustration shows a Rink 2 sign. The door marked Room 3 swings open to reveal Sam’s teal number 7 sweater.",
+        "The illustration shows a Rink 2 sign. The door marked Room 3 swings open to reveal Dunlop’s teal number 7 sweater.",
     },
     sheet: {
-      title: "Give Sam the room number",
-      copy: "Rink, room, sweater. Sam gets the details at noon. His line assignment follows when the Captains publish it.",
+      title: "Give Dunlop the room number",
+      copy: "Rink, room, sweater. Dunlop gets the details at noon. Their line assignment follows when the Captains publish it.",
       description:
-        "Sam’s game-day ticket unfolds to show Iceplex, Rink 2, locker room 3 and his dark number 7 jersey.",
+        "Dunlop’s game-day ticket unfolds to show Iceplex, Rink 2, locker room 3 and their dark number 7 jersey.",
       art: `<div class="paper-head"><b>Game-day pass</b><span>Thu, Dec 17</span></div>
-        <div class="admit"><div><span>Iceplex</span><b>Rink 2</b><small>Sam · Dark jersey 7</small></div>
+        <div class="admit"><div><span>Iceplex</span><b>Rink 2</b><small>Dunlop · Dark jersey 7</small></div>
         <div class="ticket-stub"><span>Room</span><b>3</b></div></div>`,
     },
   },
@@ -146,13 +146,13 @@ export const scenes = [
       title: "Puck drop",
       copy: "Captains can schedule the lineup to publish before warmups. By the opening draw, everyone knows their line.",
       description:
-        "The puck drops between two centers. Kim pulls it to the defenseman, who sends it up the boards to a winger.",
+        "The puck drops between two centers. Hollander pulls it to the defenseman, who sends it up the boards to a winger.",
     },
     sheet: {
       title: "Put the first line on paper",
-      copy: "The Captains set a publish time. Sam and Moe take the wings with Kim at center, and their teammates can see the line before puck drop.",
+      copy: "The Captains set a publish time. Dunlop and Shoresy take the wings with Hollander at center, and their teammates can see the line before puck drop.",
       description:
-        "Three magnets move onto a coach’s rink diagram. The published first line is 7 Sam, 19 Kim and 88 Moe.",
+        "Three magnets move onto a coach’s rink diagram. The published first line is 7 Dunlop, 24 Hollander and 69 Shoresy.",
       art: `<div class="paper-head"><b>Line 1</b><span>Ice Owls</span></div>
         <div class="tactics"><div class="ice-circle"></div>${wings.map(([n, name], i) => `<div class="magnet magnet-${i + 1}"><b>${n}</b><span>${name}</span></div>`).join("")}</div>
         <div class="paper-foot"><span>Opening draw</span><b class="late">Lineup published</b></div>`,
@@ -165,17 +165,17 @@ export const scenes = [
       title: "Goalie out",
       copy: "If the last goalie drops out within 72 hours of the game, the Captains get a private alert with the player’s name.",
       description:
-        "Warmup pucks slide into an empty net. A private Captain alert names the missing goalie, number 31 Dee.",
+        "Warmup pucks slide into an empty net. A private Captain alert names the missing goalie, number 33 Goldberg.",
     },
     sheet: {
       title: "Fill a late scratch",
-      copy: "Tay drops out after the lineup goes up. A Captain moves Jo off the spare list and into the open wing spot. Jo gets the new assignment by DM.",
+      copy: "Jonesy drops out after the lineup goes up. A Captain moves Braden off the spare list and into the open wing spot. Braden gets the new assignment by DM.",
       description:
-        "Tay is crossed off the line sheet. Number 14 Jo moves from spare to wing on line two after the Captain makes the change.",
+        "Jonesy is crossed off the line sheet. Number 10 Braden moves from spare to wing on line two after the Captain makes the change.",
       art: `<div class="paper-head"><b>Line change</b><span>Captain’s sheet</span></div>
-        <div class="scratch-list"><div><span>Line 2 · Wing</span><b class="crossed">44 Tay</b></div>
-        <div><span>Spare</span><b class="moved-player">14 Jo</b></div></div>
-        <div class="paper-foot"><span>Jo’s DM</span><b class="late">Line 2 · Wing</b></div>`,
+        <div class="scratch-list"><div><span>Line 2 · Wing</span><b class="crossed">74 Jonesy</b></div>
+        <div><span>Spare</span><b class="moved-player">10 Braden</b></div></div>
+        <div class="paper-foot"><span>Braden’s DM</span><b class="late">Line 2 · Wing</b></div>`,
     },
   },
   {
@@ -204,14 +204,14 @@ export const scenes = [
       title: "Skate sharpening",
       copy: "Book a slot and pick your hollow in Stride or Discord. At the rink, the sharpener scans your label in Grind and logs the passes.",
       description:
-        "The wheel spins up under Jo’s skate, travels along the blade and back four times, then parks. Each completed pass lights one mark.",
+        "The wheel spins up under Braden’s skate, travels along the blade and back four times, then parks. Each completed pass lights one mark.",
     },
     sheet: {
       title: "Hand the right pair back",
-      copy: "Jo books a half-inch hollow. The sharpener scans the skate label and records the passes after finishing the pair.",
+      copy: "Braden books a half-inch hollow. The sharpener scans the skate label and records the passes after finishing the pair.",
       description:
-        "Jo’s skate work ticket shows a half-inch radius and four passes per blade. The operator marks the pair sharpened.",
-      art: `<div class="paper-head"><b>Work ticket</b><span>Jo · 14</span></div>
+        "Braden’s skate work ticket shows a half-inch radius and four passes per blade. The operator marks the pair sharpened.",
+      art: `<div class="paper-head"><b>Work ticket</b><span>Braden · 14</span></div>
         <div class="work-spec"><div><b>½″</b><span>Radius hollow</span></div><div><b>4</b><span>Passes per blade</span></div></div>
         <div class="paper-foot"><span>One pair</span><b class="ink-stamp">Sharpened</b></div>`,
     },
