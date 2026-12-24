@@ -1295,7 +1295,7 @@ describe("Focus examples", () => {
     expect.assert(expected);
     expect(preview.text).toContain(`**New:** ${expected.drills.length} drills`);
     expect(await plan()).toEqual(before);
-    const back = await click(preview.id("Back"));
+    const back = await click(preview.id("Keep my plan"));
     expect(back.text).toBe(session.text);
     expect(await plan()).toEqual(before);
     const confirm = await click(back.id("Use this plan"));
@@ -1334,7 +1334,7 @@ describe("Focus examples", () => {
     for (const button of [
       choice.id("OnIce session"),
       session.id("Use this plan"),
-      preview.id("Back"),
+      preview.id("Keep my plan"),
       preview.id("Replace it"),
     ])
       expect((await click(button)).text).toContain("Session unavailable");

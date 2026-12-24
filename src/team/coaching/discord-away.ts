@@ -580,9 +580,10 @@ export function awayAction(c: Training, action: string) {
               press("replaceplan", c.id("away-replace", c.arg), {
                 label: "Replace it",
               }),
+              press("keepplan", c.id("away-show", key)),
             ),
           ],
-          back: c.id("away-show", key),
+          back: "",
         });
       c.change({ op: "strength", move: "copy", key }, c.stamp(key));
       return myPlan(c, `${proposed.title} is your off-ice plan`);

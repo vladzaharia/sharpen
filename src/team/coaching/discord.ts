@@ -329,7 +329,7 @@ export function training(
       focusAction(c, action) ??
       awayAction(c, action) ??
       learnAction(c, action) ??
-      libraryAction(c, action) ??
+      libraryAction(c, action, picker) ??
       planAction(c, action) ??
       reviewAction(c, action) ??
       scrimmageAction(c, action);

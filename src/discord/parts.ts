@@ -205,6 +205,7 @@ export const ACTIONS = {
   start: ["Start", "main"],
   usesession: ["Use this plan", "main"],
   replaceplan: ["Replace it", "danger"],
+  keepplan: ["Keep my plan", "plain"],
   sharesession: ["Share", "plain"],
   forget: ["Remove from log", "danger"],
   copysession: ["Copy plan", "main"],

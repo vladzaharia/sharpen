@@ -356,11 +356,8 @@ describe("Private training in Discord", () => {
     const next = await click(profile.id("Next"), me);
     expect(next.id("Training")).toBe("tm:me:-:train");
     // From a public message the reply is a new private one, not an edit.
-    const reply = await workshop().handle(
-      press(next.id("Training"), me, undefined, 0),
-    );
-    expect(reply).toMatchObject({ type: 5 });
-    const first = view(await shown(reply));
+    const first = await click(next.id("Training"), me, undefined, 0);
+    expect(first.type).toBe(4);
     expect(first.has("My review")).toBe(false);
     expect(first.has("Group ice")).toBe(false);
     expect((await click(staff, actor(userId, [role], "8"))).text).toContain(
@@ -641,12 +638,12 @@ describe("Practice sessions in Discord", () => {
     expect(share.type).toBe(9);
     const detail = await choose(await sessionsFrom(named), menu, me, "9");
     const drill = await choose(detail, "View a drill", me, "7.1g");
-    expect((await click(drill.id("Back"))).text).toBe(detail.text);
+    expect((await click(drill.id("Keep my plan"))).text).toBe(detail.text);
     const bypass = detail.id("Use this plan").replace("-replace:", "-use:");
     expect((await click(bypass)).text).toContain("plan changed");
     const confirm = await click(detail.id("Use this plan"));
     expect(confirm.text).toContain("clears your player choices");
-    expect((await click(confirm.id("Back"))).text).toBe(detail.text);
+    expect((await click(confirm.id("Keep my plan"))).text).toBe(detail.text);
     expect((await state()).plan?.participants).toHaveLength(2);
     expect((await state(peer)).shared).toEqual([]);
     await shareWith(share, [peer]);
@@ -3047,7 +3044,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     );
     const confirm = await click(goalie.id("Add to my plan"));
     expect(confirm.text).toContain("Replace your off-ice plan?");
-    await click(confirm.id("Back"));
+    await click(confirm.id("Keep my plan"));
     expect((await state()).strength?.plan).toEqual(ids);
     await click(confirm.id("Replace it"));
     expect((await state()).strength?.plan).not.toEqual(ids);

@@ -137,8 +137,13 @@ function preset(c: Training, action: string) {
         `**New:** ${counted(drills.length, "drill")}, ${counted(minutes, "minute")}`,
         plan.participants.length ? "This clears your player choices." : "",
       ],
-      body: [some(press("replaceplan", c.id("use", token("use"))))],
-      back: c.id("session", `${index}${tail}`),
+      body: [
+        some(
+          press("replaceplan", c.id("use", token("use"))),
+          press("keepplan", c.id("session", `${index}${tail}`)),
+        ),
+      ],
+      back: "",
     });
   }
   const next = plan ? "replace" : "use";
@@ -198,10 +203,10 @@ function form(c: Training, build: boolean) {
           })),
         ),
       ),
-      new LabelBuilder().setLabel("Focus").setStringSelectMenuComponent(
+      new LabelBuilder().setLabel("Work on").setStringSelectMenuComponent(
         select(
           "focus",
-          "Focus",
+          "Work on",
           focus.map((label, i) => ({
             label,
             value: String(i),

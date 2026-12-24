@@ -40,6 +40,7 @@ import {
   validSetup,
 } from "../../training/summary";
 import { check, select, type Training } from "./discord-controls";
+import { home } from "./discord-home";
 import { logDrill } from "./discord-sessions";
 
 export const groups = [1, 2, 3].flatMap((people) =>
@@ -389,6 +390,8 @@ const ways = (c: Training, back: string, planned: boolean): Buttons => {
   const first = press("back", back);
   const next = press("next", idOf(c.context, "next"));
   const plan = () => press(c.staff ? "groupplan" : "myplan", c.id("plan"));
+  // A question carries its own way back beside its answer.
+  if (!back) return [next];
   if (!planned) return [first, next];
   // Where Back would lead to the plan too, the plan's own name stands alone.
   return back === c.id("plan") ? [plan(), next] : [first, plan(), next];
@@ -557,7 +560,11 @@ function cameFrom(c: Training, from: string) {
   return c.id();
 }
 
-export function libraryAction(c: Training, action: string) {
+export function libraryAction(
+  c: Training,
+  action: string,
+  picker: object[] = [],
+) {
   if (action === "search") return search(c);
   if (["library", "saved", "find", "surprise"].includes(action))
     return library(c, action);
@@ -613,6 +620,8 @@ export function libraryAction(c: Training, action: string) {
       drills: action === "add" ? [...ids, i] : ids.filter((id) => id !== i),
     });
   }
+  if (from === "h" && (action === "add" || action === "remove"))
+    return home(c, picker, receipt(c, action));
   const part = action === "part" && isPart(c.value) ? c.value : "how";
   return lesson(c, i, x, from, part, receipt(c, action));
 }

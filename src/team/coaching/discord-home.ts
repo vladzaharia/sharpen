@@ -71,18 +71,18 @@ function suggested(c: Training, offset: number) {
   return all[(day + offset) % all.length];
 }
 
-/** "Sat 12:30 PM", in the club's time. */
-const iceTime = (at: number) =>
+/** "Sat 12:30 PM", in the club's time; "Saturday, 12:30 PM" spelled out. */
+const iceTime = (at: number, weekday: "short" | "long" = "short") =>
   new Intl.DateTimeFormat("en-US", {
     timeZone: DEFAULT_TIMEZONE,
-    weekday: "short",
+    weekday,
     hour: "numeric",
     minute: "2-digit",
   })
     .format(at * 1000)
-    .replace(",", "");
+    .replace(",", weekday === "short" ? "" : ",");
 
-export function home(c: Training, picker: object[]) {
+export function home(c: Training, picker: object[], done?: string) {
   const offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0;
   const one = suggested(c, offset);
   const { next, practice } = c.data;
@@ -123,16 +123,46 @@ export function home(c: Training, picker: object[]) {
       : []),
     ...([reviewButton(c), ...c.switchReviews()].filter(Boolean) as Button[]),
   ];
+  // With several teams, say whose screen this is.
+  const whose = picker.length
+    ? [text(`**${escapeMarkdown(c.data.name)}**`)]
+    : [];
+  const rest = [
+    pick(c.id("more"), "More training", more),
+    ...(extra.length ? [row(extra.slice(0, 4) as unknown as Buttons)] : []),
+  ];
+  const ways = tabs("training", (to) =>
+    to === "training" ? c.id() : idOf(c.context, to),
+  );
+  if (!next)
+    return answerTo(
+      c.context,
+      view({
+        body: [
+          ...(picker as never[]),
+          ...whose,
+          text("### No ice on your calendar"),
+          row([
+            // The Calendar tab below has the plain id, and ids are unique.
+            press("calendar", `${idOf(c.context, "calendar")}:find`, {
+              label: "Find ice",
+            }),
+          ]),
+          ...rest,
+        ],
+        ways,
+        done,
+      }),
+    );
   const buttons: Button[] = [];
   if (one) {
     const value = drillValue(one.i, one.x);
     // Offered only where the drill goes into the plan as it stands.
+    // "_h" brings the answer back to this screen.
     if (!plan?.drills.length)
       buttons.push(
-        press("addplan", c.id("add", c.stamp(value)), {
-          label: next
-            ? `Set for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`
-            : undefined,
+        press("addplan", c.id("add", c.stamp(`${value}_h`)), {
+          label: `Set for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`,
           look: "main",
         }),
       );
@@ -142,35 +172,35 @@ export function home(c: Training, picker: object[]) {
     }) as { url: string };
     buttons.push(
       press("howto", url),
-      press("anotherdrill", c.id("another", offset + 1)),
+      done
+        ? press("undo", c.id("remove", c.stamp(`${value}_h`)))
+        : press("anotherdrill", c.id("another", offset + 1)),
     );
   }
+  const set = done?.startsWith("Set for");
   return answerTo(
     c.context,
     view({
       ...(one && { picture: drawn(c, one.x) }),
       body: [
         ...(picker as never[]),
-        // With several teams, say whose drill this is.
-        ...(picker.length ? [text(`**${escapeMarkdown(c.data.name)}**`)] : []),
+        ...whose,
         text(
-          one
-            ? `### ${next ? `${iceTime(next.startsAt)}: ` : ""}${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
-                one.x.players,
-                levels[ratingFor(one.x).difficulty]?.toLowerCase(),
-              ].join(", ")}`
-            : "### No drill yet",
+          !one
+            ? "### No drill yet"
+            : set
+              ? `### ${escapeMarkdown(one.x.title)}. ${iceTime(next.startsAt, "long")}`
+              : `### ${iceTime(next.startsAt)}: ${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
+                  one.x.players,
+                  levels[ratingFor(one.x).difficulty]?.toLowerCase(),
+                ].join(", ")}`,
         ),
-        ...(next
-          ? [text(`${textEmoji("game")} ${escapeMarkdown(next.title)}`)]
-          : []),
+        text(`${textEmoji("game")} ${escapeMarkdown(next.title)}`),
         ...(buttons.length ? [row(buttons as unknown as Buttons)] : []),
-        pick(c.id("more"), "More training", more),
-        ...(extra.length ? [row(extra.slice(0, 4) as unknown as Buttons)] : []),
+        ...rest,
       ],
-      ways: tabs("training", (to) =>
-        to === "training" ? c.id() : idOf(c.context, to),
-      ),
+      ways,
+      done,
     }),
   );
 }
