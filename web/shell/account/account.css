@@ -906,9 +906,9 @@
   }
 
   .shell-account__stripe:where([data-volume="calm"] *):is(
-      [aria-pressed="true"],
-      [data-on]
-    ) {
+    [aria-pressed="true"],
+    [data-on]
+  ) {
     background: var(--raised);
     box-shadow: inset 3px 0 var(--accent);
     color: var(--snow);

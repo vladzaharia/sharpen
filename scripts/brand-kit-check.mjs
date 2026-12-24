@@ -672,9 +672,7 @@ try {
       await tab
         .locator("[data-section=sport]")
         .screenshot({ path: path.join(output, "contrast.png") });
-    const userMark = tab
-      .locator(".jersey-disc--me")
-      .first();
+    const userMark = tab.locator(".jersey-disc--me").first();
     const face = (plate) =>
       plate
         .locator("path")

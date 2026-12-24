@@ -1,5 +1,7 @@
 import { renderToStaticMarkup as html } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { Room } from "../shell/account/context";
+import { SweaterHead } from "../shell/account/sweater-head";
 import {
   Crest,
   deadlineMinutes,
@@ -13,8 +15,6 @@ import {
   SessionHero,
   TacticalRink,
 } from "./index";
-import { Room } from "../shell/account/context";
-import { SweaterHead } from "../shell/account/sweater-head";
 
 const start = Date.UTC(2026, 11, 13, 5, 30) / 1000;
 const game = {
