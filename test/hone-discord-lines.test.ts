@@ -243,9 +243,8 @@ describe("Private Discord lineup decisions", () => {
       "\\#0 Sam, \\#8 Sam",
       "Manual review only",
       "Clear outlets before the pass",
-      "3 of 4 retrievals with the support skater visible",
+      "3 of 4 retrievals",
       "2 games",
-      "1 unclear, excluded",
     ])
       expect(page.text).toContain(fact);
     expect(page.text).not.toContain("4 of 5");
@@ -361,8 +360,8 @@ describe("Private Discord lineup decisions", () => {
     });
     const page = await open();
     expect(page.text).toContain("Scouting only");
-    expect(page.text).toContain("Two forecheckers on 9 of 12 reviewed exits");
-    expect(page.text).toContain("3 games · 1 unclear, excluded");
+    expect(page.text).toContain("Two forecheckers on 9 of 12 exits");
+    expect(page.text).toContain("3 games");
     expect(page.text).not.toMatch(/Manual review|ranking|Sam/);
     expect(page.links.map(target)).toEqual(
       ["press2", "press1"].map((detail) => ({
@@ -434,9 +433,7 @@ describe("Private Discord lineup decisions", () => {
     expect(page.text).toContain("Manual review only");
     expect(page.text).toContain("After swap · Pair 1 · Jamie Park, \\#8 Sam");
     expect(page.text).not.toContain("\\#0 Sam");
-    expect(page.text).toContain(
-      "4 of 4 retrievals with a passing option in view",
-    );
+    expect(page.text).toContain("4 of 4 retrievals");
     expect(page.drill?.options).toMatchObject([{ value: "1.2s" }]);
     expect(page.links.map(target)).toEqual([
       {
@@ -454,17 +451,11 @@ describe("Private Discord lineup decisions", () => {
       await db(exchange);
     const page = await open(alternate);
     expect(page.text).toContain("Current · Pair 1 · \\#0 Sam, \\#8 Sam");
-    expect(page.text).toContain(
-      "3 of 4 retrievals with the support skater visible",
-    );
+    expect(page.text).toContain("3 of 4 retrievals");
     expect(page.text).toContain("After swap · Pair 1 · Jamie Park, \\#8 Sam");
-    expect(page.text).toContain(
-      "4 of 4 retrievals with a passing option in view",
-    );
+    expect(page.text).toContain("4 of 4 retrievals");
     expect(page.text).toContain("After swap · Pair 2 · \\#0 Sam, Bea");
-    expect(page.text).toContain(
-      "0 of 4 visible shot attempts with the goal in view · 2 games · 1 unclear, excluded",
-    );
+    expect(page.text).toContain("0 of 4 shot attempts · 2 games");
     expect(JSON.stringify(page.controls)).not.toContain(privateClip);
     expect(page.links.slice(0, -1).map(target)).toEqual(
       [
@@ -504,9 +495,7 @@ describe("Private Discord lineup decisions", () => {
     await evictDurableObject(workshop());
     const corrected = await open();
     expect(corrected.text).toContain("After swap · Pair 1");
-    expect(corrected.text).not.toMatch(
-      /After swap · Pair 2|visible shot attempts/,
-    );
+    expect(corrected.text).not.toMatch(/After swap · Pair 2|shot attempts/);
     expect(JSON.stringify(corrected.controls)).not.toContain(companion);
   });
 
@@ -555,7 +544,7 @@ describe("Private Discord lineup decisions", () => {
     const page = await open();
     expect(page.text).toContain("More even rotation");
     expect(page.text).toContain("After swap · Pair 2 · \\#0 Sam, Bea");
-    expect(page.text).toContain("0 of 4 visible shot attempts");
+    expect(page.text).toContain("0 of 4 shot attempts");
     expect(page.drill?.options).toMatchObject([{ value: "6.2s" }]);
     const marker = page.links[0];
     expect.assert(marker);
@@ -571,12 +560,12 @@ describe("Private Discord lineup decisions", () => {
     expect.assert(draft && evidence);
     evidence.group = [];
     const expired = projected(data);
-    expect(expired.lines.join("\n")).toContain("0 of 4 visible shot attempts");
+    expect(expired.lines.join("\n")).toContain("0 of 4 shot attempts");
     expect(JSON.stringify(expired.controls)).not.toContain(companion);
     draft.alternative = null;
     const removed = projected(data);
     expect(removed.lines.join("\n")).not.toMatch(
-      /Manual review|After swap|visible shot attempts/,
+      /Manual review|After swap|shot attempts/,
     );
     expect(removed.controls.some((b) => b.url || b.type === 3)).toBe(false);
   });
@@ -606,7 +595,7 @@ describe("Private Discord lineup decisions", () => {
     ]) {
       const denied = projected({ ...data, ...other });
       expect(denied.lines.join("\n")).not.toMatch(
-        /After swap|Sam|Manual review|visible shot attempts/,
+        /After swap|Sam|Manual review|shot attempts/,
       );
       expect(denied.controls.some((b) => b.url || b.type === 3)).toBe(false);
     }
@@ -661,10 +650,10 @@ describe("Private Discord lineup decisions", () => {
     const { lines, controls } = projected(data);
     const body = lines.join("\n");
     expect(body).toContain("3 of 4 retrievals");
-    expect(body).toContain("4 of 4 retrievals with a passing option");
-    expect(body).toContain("4 of 4 retrievals with the support skater visible");
+    expect(body).toContain("4 of 4 retrievals");
+    expect(body).toContain("4 of 4 retrievals");
     expect(body).toContain("After swap · Pair 2 · \\#0 Sam, Bea");
-    expect(body).toContain("0 of 4 visible shot attempts");
+    expect(body).toContain("0 of 4 shot attempts");
     expect(body).toContain("Scouting only");
     expect(body).toContain("2 more results");
     expect(controls.some((c) => c.placeholder === "Practice a drill")).toBe(
@@ -707,7 +696,7 @@ describe("Private Discord lineup decisions", () => {
     });
     const page = await open();
     expect(page.text).toContain("Scouting only");
-    expect(page.text).toContain("Two forecheckers on 12 of 12 reviewed exits");
+    expect(page.text).toContain("Two forecheckers on 12 of 12 exits");
     expect(page.links.map(target)).toEqual([
       { team: "t", section: "example", game: first, detail: "scout4" },
     ]);

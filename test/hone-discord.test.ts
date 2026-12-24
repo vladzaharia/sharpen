@@ -1217,10 +1217,10 @@ describe("Private scouting", () => {
     const page = await click(`${staff}-scout`, alternate);
     const past = await choose(page, "Choose a game", captain, keyOf("past"));
     expect(past.text).toContain("1 of 2");
-    expect(past.text).toContain("1 unclear, excluded");
+    expect(past.text).not.toContain("excluded");
     expect(past.text).toContain("No matching clips · 1 other look");
     expect(page.control("Choose a game").options?.[1]?.description).toContain(
-      "1 of 2 · 1 unclear · No matching clips · 1 other look",
+      "1 of 2 · No matching clips · 1 other look",
     );
     await db((sql) => {
       sql.exec("UPDATE hone_clips SET expires=0");
