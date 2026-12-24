@@ -96,6 +96,31 @@ export type RankDetail = {
   effective: Rank | null;
 };
 
+/**
+ * The one rule for the rank in force, over facts the caller has read: it needs an
+ * account and a place on the team. `held` is undefined without an account.
+ */
+export function rankInForce(
+  settings: RankRoles,
+  set: Rank | null,
+  held: readonly string[] | undefined,
+  byRole: boolean,
+  onTeam: boolean,
+): { fromRoles: Rank | null; effective: Rank | null } {
+  const holds = (id: string) => Boolean(id) && !!held?.includes(id);
+  const fromRoles: Rank | null = !byRole
+    ? null
+    : holds(settings.captainRoleId)
+      ? "captain"
+      : holds(settings.alternateRoleId)
+        ? "alternate"
+        : "player";
+  return {
+    fromRoles,
+    effective: held && onTeam ? (set ?? fromRoles ?? "player") : null,
+  };
+}
+
 /** Every step of design 4.4 for one member, kept apart so a screen can show the override beside the role default. */
 export function rankDetail(
   sql: Sql,
@@ -107,21 +132,17 @@ export function rankDetail(
 ): RankDetail {
   const who = standing(sql, personId, teamId, roles, leagueRoster);
   const set = override(sql, teamId, personId) ?? null;
-  const holds = (id: string) => Boolean(id) && who.roles.includes(id);
-  const fromRoles: Rank | null = !who.byRole
-    ? null
-    : holds(settings.captainRoleId)
-      ? "captain"
-      : holds(settings.alternateRoleId)
-        ? "alternate"
-        : "player";
   return {
     account: who.account,
     onTeam: who.onTeam,
     override: set,
-    fromRoles,
-    effective:
-      who.account && who.onTeam ? (set ?? fromRoles ?? "player") : null,
+    ...rankInForce(
+      settings,
+      set,
+      who.account ? who.roles : undefined,
+      who.byRole,
+      who.onTeam,
+    ),
   };
 }
 

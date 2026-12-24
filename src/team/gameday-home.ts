@@ -40,7 +40,7 @@ import {
   skaterRanksByPerson,
   teamPlayerKinds,
 } from "./positions";
-import { effectiveRank, type Rank, type RankRoles } from "./ranks";
+import { effectiveRank, type Rank, type RankRoles, rankInForce } from "./ranks";
 import { restorable } from "./restorable";
 import { scheduleRooms, type TeamRoom, teamRooms } from "./rink/room";
 import {
@@ -846,19 +846,15 @@ export function gamedayPlayers(
           .map((row) => [row.person_id, row.rank])
       : [],
   );
-  const rankOf = (personId: string): Rank | null => {
-    if (!onTeamByRole(personId)) return null;
-    const held = accounts.get(personId)?.roles ?? [];
-    const holds = (role: string) => Boolean(role) && held.includes(role);
-    return (
-      overrides.get(personId) ??
-      (holds(roles.captainRoleId)
-        ? "captain"
-        : holds(roles.alternateRoleId)
-          ? "alternate"
-          : "player")
-    );
-  };
+  // Everybody listed here is on the team, by a role, by hand or by the league.
+  const rankOf = (personId: string) =>
+    rankInForce(
+      roles,
+      overrides.get(personId) ?? null,
+      accounts.get(personId)?.roles,
+      onTeamByRole(personId),
+      true,
+    ).effective;
   const suspended = new Set(
     sql
       .exec<{ person_id: string; team_id: string | null }>(

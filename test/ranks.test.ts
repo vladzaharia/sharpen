@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
+import { gamedayPlayers } from "../src/team/gameday-home";
+import { personFacts } from "../src/team/list-people";
 import {
   effectiveRank,
   requestMemberSync,
@@ -229,4 +231,38 @@ describe("background audience staleness", () => {
       requestMemberSync({ get: () => undefined, put() {} }, now, now),
     ).toBe(false);
   });
+});
+
+describe("the letter a list shows", () => {
+  it("shows Rally the letter of a player added by hand", () =>
+    inServer(({ sql, blue, member }) => {
+      const person = member("1", []);
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, 'm', 0)",
+        blue,
+        person,
+      );
+      setOverride(sql, admin, blue, person, "captain", "admin");
+      const listed = gamedayPlayers(
+        sql,
+        { manager: true, rank: () => null },
+        blue,
+        settings,
+      );
+      expect(listed.groups.flatMap((group) => group.players)).toMatchObject([
+        { personId: person, rank: "captain" },
+      ]);
+    }));
+
+  it("drops the office letter of someone who left the team", () =>
+    inServer(({ sql, blue, member }) => {
+      const person = member("1", ["b"]);
+      setOverride(sql, admin, blue, person, "captain", "admin");
+      const letters = () =>
+        personFacts(sql, settings, 0, [{ personId: person, teams: [blue] }])[0]
+          ?.letters;
+      expect(letters()).toEqual({ [blue]: "C" });
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = ?", person);
+      expect(letters()).toEqual({});
+    }));
 });
