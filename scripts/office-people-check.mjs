@@ -259,6 +259,12 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await heading("Jane Doe").waitFor({ state: "detached" });
     assert.ok(await focused(named("Jane Doe")), "focus is back on the row");
     await screenshot("phone-list");
+    assert.ok(
+      await button("Actions for Jane Doe").evaluate(
+        (element) => element.getBoundingClientRect().right <= innerWidth,
+      ),
+      "the row's menu button is inside a phone's window",
+    );
 
     broken = true;
     await page.goto(`${origin}/people?guild=${guildId}`);
