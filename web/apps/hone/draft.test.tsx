@@ -298,7 +298,7 @@ describe("staff lineup evidence", () => {
     expect(html).toContain("Manual review only");
     expect(html).toContain("Line 1 · #9 Sam, #2 Sam");
     expect(html).toContain("<h4>Controlled exits</h4>");
-    expect(html).toContain("3 of 4 exit attempts");
+    expect(html).toContain("3 of 4 breakouts under two forecheckers");
     expect(html).toContain("2 games");
     expect(html).toContain("Example 0:37");
     expect(html).toContain("Contrast 1:02");
@@ -470,7 +470,7 @@ describe("staff lineup evidence", () => {
     });
     const { html, links } = render(d, g);
     expect(html).toContain("Pair 1 · 2 skaters");
-    expect(html).toContain("0 of 4 exit attempts");
+    expect(html).toContain("0 of 4 breakouts under one forechecker");
     expect(html).toContain("Contrast 0:08");
     expect(html).not.toMatch(/Pair 1 · #9 Sam|Example/);
     expect(links).toEqual([

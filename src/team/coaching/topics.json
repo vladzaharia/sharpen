@@ -390,7 +390,10 @@
   "press1": {
     "name": "Exits against one",
     "scheme": "press1",
-    "unit": ["exit attempt", "exit attempts"],
+    "unit": [
+      "breakout under one forechecker",
+      "breakouts under one forechecker"
+    ],
     "action": "If the checker stays wide, carry into the middle. Keep low support available.",
     "wrong": "Never got out",
     "right": "Take the middle",
@@ -403,7 +406,10 @@
   "press2": {
     "name": "Exits against two",
     "scheme": "press2",
-    "unit": ["exit attempt", "exit attempts"],
+    "unit": [
+      "breakout under two forecheckers",
+      "breakouts under two forecheckers"
+    ],
     "action": "Get low in support. When the second checker closes the middle, show a target on the wall.",
     "wrong": "No way out",
     "right": "Get to the wall",
