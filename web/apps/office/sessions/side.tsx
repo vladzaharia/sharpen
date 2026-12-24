@@ -52,6 +52,10 @@ export function SessionSide({
   const ends =
     session.startsAt + session.capacity * (session.slotMinutes ?? 0) * 60;
   const posted = session.publishAt && gameDay(session.publishAt, now, zone);
+  const posts =
+    posted && session.publishAt && session.publishAt > now
+      ? `Posts ${posted.replace(/^(Today|Tonight|Tomorrow)/, (word) => word.toLowerCase())} ${clock(session.publishAt, zone)}`
+      : undefined;
   const state = session.cancelled
     ? "Cancelled"
     : delivery === "failed"
@@ -60,9 +64,7 @@ export function SessionSide({
         ? "Retrying"
         : link
           ? posted && `Posted ${posted}`
-          : posted && session.publishAt && session.publishAt > now
-            ? `Posts ${posted}`
-            : undefined;
+          : posts;
   return (
     <Task
       title={session.description}

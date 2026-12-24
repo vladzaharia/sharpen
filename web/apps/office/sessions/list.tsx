@@ -33,6 +33,7 @@ import {
 } from "../../../../src/session-state";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { type Dashboard, dashboardQuery } from "../../../client";
+import { QueryContent } from "../../../dashboard";
 import { useSessionClock } from "../../../session-clock";
 import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
@@ -251,6 +252,10 @@ export function SessionList({ data }: { data: Dashboard }) {
             /^(Today|Tonight|Tomorrow)/,
             (word) => word.toLowerCase(),
           )}
+          <span className="office-sessions__hour">
+            {" "}
+            {clock(session.publishAt, zone)}
+          </span>
         </span>
       );
     const name = channel(session)?.name;
@@ -308,9 +313,10 @@ export function SessionList({ data }: { data: Dashboard }) {
             </td>
             {past ? (
               <td className="office-sessions__done">
-                {session.cancelled && !sharpened(session) ? (
+                {session.cancelled && (
                   <span className="office-sessions__note">Cancelled</span>
-                ) : (
+                )}
+                {(!session.cancelled || sharpened(session) > 0) && (
                   <>
                     <Ticks
                       places={session.reservations.length}
@@ -607,6 +613,24 @@ export function ListPage() {
     refetchOnWindowFocus: "always",
   });
   const { pathname } = useLocation();
-  if (!query.data) return <Pending page key={pathname} />;
-  return <SessionList key={guild} data={query.data} />;
+  if (query.isPending) return <Pending page key={pathname} />;
+  const content = (
+    <QueryContent query={query}>
+      {(data) => <SessionList key={guild} data={data} />}
+    </QueryContent>
+  );
+  if (query.data) return content;
+  // Nothing to list: the page keeps its head above what went wrong.
+  return (
+    <Place
+      id="office-sessions"
+      title="Sessions"
+      paint="snow"
+      low
+      wide
+      sign={<Sign of="sessions" />}
+    >
+      {content}
+    </Place>
+  );
 }

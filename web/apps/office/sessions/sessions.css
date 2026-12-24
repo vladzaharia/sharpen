@@ -176,6 +176,19 @@
       column-gap: 8px;
       padding-inline: 8px;
     }
+    .office-sessions__hour,
+    .office-sessions__done .office-sessions__note ~ .office-sessions__ticks {
+      display: none;
+    }
+    /* The column is too narrow for both on one line. */
+    .office-sessions__table
+      td.office-sessions__done:has(.office-sessions__note) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      font-size: var(--text-sm);
+      line-height: 1.3;
+    }
   }
   @container office-sessions (inline-size < 590px) {
     .office-sessions h2.office-sessions__phone {
@@ -246,6 +259,14 @@
     }
     .office-sessions__table tbody td .office-sessions__note {
       grid-area: count;
+    }
+    /* Cancelled after some were done: the word sits under the count. */
+    .office-sessions__table
+      tbody
+      td.office-sessions__done:has(.office-sessions__ticks)
+      .office-sessions__note {
+      grid-area: post;
+      justify-self: end;
     }
   }
   .office-sessions__side {
