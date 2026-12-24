@@ -9,6 +9,7 @@ import {
   Notice,
   Options,
   RadioGroup,
+  Sweater,
 } from "../../../../packages/ui/src";
 import {
   shirtColors,
@@ -18,9 +19,12 @@ import type {
   ScrimmageChange,
   ScrimmageHistory,
 } from "../../../../src/team/coaching/scrimmage-types";
+import { filmFacts } from "../../../../src/team/film-facts";
 import { Task } from "../../../shell/side";
 import { dateLabel, plural } from "../../../team/format";
 import { label } from "../practice/session";
+import { clothOf } from "./cloth";
+import { Figures } from "./person";
 
 type Props = {
   history: ScrimmageHistory;
@@ -180,6 +184,7 @@ export function LinkJersey(props: Props) {
 
 function Picker({
   target,
+  history,
   busy,
   date,
   number,
@@ -197,6 +202,9 @@ function Picker({
   const locked = useRef(false);
   const form = useId();
   const pending = busy || saving;
+  const skater = history.sessions
+    .find((s) => s.date === date)
+    ?.skaters.find((s) => s.number === number);
   const trigger = target.owner
     ? `Unlink ${target.name || "player"}`
     : "Link player";
@@ -275,10 +283,12 @@ function Picker({
       {opened && review && (
         <Task
           title={`${sweater ? "Sweater" : "Jersey"} #${number}`}
+          paint="plus"
+          fact={dateLabel(date)}
           busy={pending}
           onClose={close}
           footer={
-            <div className="hone-scrim__duo">
+            <>
               <Button size="big" disabled={pending} onClick={close}>
                 Cancel
               </Button>
@@ -297,7 +307,7 @@ function Picker({
                     ? "Remove link"
                     : "Link jersey"}
               </Button>
-            </div>
+            </>
           }
         >
           {expired || review.stale ? (
@@ -313,6 +323,23 @@ function Picker({
                 void save();
               }}
             >
+              {skater && (
+                <div className="hone-scrim__both">
+                  <Figures
+                    items={[
+                      { label: "On the ice", value: filmFacts(skater).ice },
+                      {
+                        label: skater.shifts === 1 ? "Shift" : "Shifts",
+                        value: skater.shifts,
+                      },
+                    ]}
+                  />
+                  <Sweater
+                    number={String(number)}
+                    colors={clothOf(opened.sweater?.color)}
+                  />
+                </div>
+              )}
               {!opened.owner && (
                 <Field label="Player">
                   <Options

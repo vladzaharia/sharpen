@@ -680,6 +680,11 @@
     flex: 1 1 9rem;
   }
   .hone-scrim__form {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
+    --focus: var(--hone);
     display: grid;
     gap: 18px;
   }
