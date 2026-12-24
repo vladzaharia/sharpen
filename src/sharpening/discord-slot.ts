@@ -229,8 +229,9 @@ export const offerTail = (
   hollow: string | null,
   zone: string,
   to: { reserve: string; no: string },
+  now = nowSeconds(),
 ): Parts => {
-  const when = `${dayAndTime(config.startsAt, nowSeconds(), zone)}, ${free} ${free === 1 ? "slot" : "slots"} left`;
+  const when = `${dayAndTime(config.startsAt, now, zone)}, ${free} ${free === 1 ? "slot" : "slots"} left`;
   return tail(
     "Sharpen before the game?",
     hollow
