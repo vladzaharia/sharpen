@@ -137,7 +137,7 @@ public class ShellTest {
         });
     }
 
-    @Test public void onlyThePageReachesUnderTheClockAndTheKeyboardStillShortensIt() {
+    @Test public void onlyThePageReachesUnderTheSystemBarsAndTheKeyboardStillShortensIt() {
         scenario.onActivity(activity -> {
             SafeFrame frame = new SafeFrame(activity);
             View page = new View(activity);
@@ -155,7 +155,8 @@ public class ShellTest {
                         View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
                 frame.layout(0, 0, 1080, 2400);
                 assertEquals(0, page.getTop());
-                assertEquals(2400 - Math.max(60, keyboard), page.getBottom());
+                assertEquals(2400 - keyboard, page.getBottom());
+                assertEquals(2400 - Math.max(60, keyboard), cover.getBottom());
                 assertEquals(120, cover.getTop());
             }
             frame.reachesTop = false;
@@ -164,6 +165,7 @@ public class ShellTest {
                     View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
             frame.layout(0, 0, 1080, 2400);
             assertEquals(120, page.getTop());
+            assertEquals(2340, page.getBottom());
         });
     }
 

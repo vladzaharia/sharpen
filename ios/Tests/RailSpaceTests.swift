@@ -86,7 +86,7 @@ final class RailSpaceTests: XCTestCase {
             XCTAssertFalse(view.keyboardLayoutGuide.followsUndockedKeyboard)
             let safe = view.safeAreaLayoutGuide.layoutFrame
             XCTAssertEqual(web.frame.minY, view.bounds.minY)
-            XCTAssertEqual(web.frame.maxY, safe.maxY)
+            XCTAssertEqual(web.frame.maxY, view.bounds.maxY)
             XCTAssertEqual(web.frame.minX, safe.minX)
             XCTAssertEqual(web.frame.width, safe.width)
         }

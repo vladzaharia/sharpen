@@ -56,7 +56,7 @@ struct RailSpace: Equatable {
     }
 }
 
-/// Every product and every OS starts with safe-area constraints. Expand only
+/// Every product and every OS starts with safe-area constraints at its sides. Expand only
 /// when both UIKit and the current document have room for the app navigation.
 @MainActor
 final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
@@ -89,7 +89,9 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
         web.scrollView.delegate = self
         // The guide stays in this window's coordinates through a fold.
         keyboard.followsUndockedKeyboard = false
-        keyboard.usesBottomSafeArea = true
+        // The page reaches the bottom edge and keeps its own room above the home
+        // indicator. A docked keyboard still ends the web view.
+        keyboard.usesBottomSafeArea = false
         bottom.isActive = true
         NSLayoutConstraint.activate(safe)
     }
@@ -122,7 +124,6 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
     private func extend(_ requested: Bool) {
         guard expanded != requested else { return }
         expanded = requested
-        view.keyboardLayoutGuide.usesBottomSafeArea = !requested
         NSLayoutConstraint.deactivate(requested ? safe : full)
         NSLayoutConstraint.activate(requested ? full : safe)
     }

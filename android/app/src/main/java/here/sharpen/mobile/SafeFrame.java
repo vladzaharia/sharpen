@@ -24,9 +24,11 @@ final class SafeFrame extends FrameLayout {
     private final Consumer<WindowLayoutInfo> layout = this::layoutChanged;
     private WindowSpace bars = new WindowSpace(0, 0, 0, 0);
     private WindowSpace.Hinge hinge;
-    /** Whether this WebView tells its page how much of it lies under the clock. */
+    /** Whether this WebView tells its page how much of it lies under the system bars. */
     boolean reachesTop;
     private int underClock;
+    private int underBar;
+    private boolean typing;
 
     public SafeFrame(Context context) {
         super(context);
@@ -39,13 +41,15 @@ final class SafeFrame extends FrameLayout {
             Insets area = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             bars = new WindowSpace(area.left, area.top, area.right, area.bottom);
+            typing = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0;
             requestLayout();
-            // The page is told of the strip it covers above this rectangle and of nothing
-            // else, so no other inset is applied a second time.
-            Insets top = Insets.of(0, underClock, 0, 0);
-            return underClock == 0 ? WindowInsetsCompat.CONSUMED : new WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.statusBars(), top)
-                    .build();
+            // The page is told of the strips it covers above and below this rectangle and of
+            // nothing else, so no other inset is applied a second time.
+            return underClock == 0 && underBar == 0 ? WindowInsetsCompat.CONSUMED
+                    : new WindowInsetsCompat.Builder()
+                            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, underClock, 0, 0))
+                            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, underBar))
+                            .build();
         });
     }
 
@@ -93,13 +97,20 @@ final class SafeFrame extends FrameLayout {
                 hinge, getLayoutDirection() == View.LAYOUT_DIRECTION_RTL,
                 getResources().getDisplayMetrics().density);
         setPadding(space.left(), space.top(), space.right(), space.bottom());
-        // The page alone reaches up under the clock. A pane that starts lower, as below a
-        // fold, has no clock over it, and native views stay clear of it.
+        // The page alone reaches under the clock and the navigation bar. A pane that ends
+        // short of an edge, as at a fold, has neither over it, and native views stay clear
+        // of both. A keyboard shortens the page.
         View web = findViewById(R.id.web);
-        int under = reachesTop && web != null && space.top() == bars.top() ? space.top() : 0;
-        if (web != null) ((LayoutParams) web.getLayoutParams()).topMargin = -under;
-        if (under != underClock) {
+        boolean reaches = reachesTop && web != null;
+        int under = reaches && space.top() == bars.top() ? space.top() : 0;
+        int below = reaches && !typing && space.bottom() == bars.bottom() ? space.bottom() : 0;
+        if (web != null) {
+            ((LayoutParams) web.getLayoutParams()).topMargin = -under;
+            ((LayoutParams) web.getLayoutParams()).bottomMargin = -below;
+        }
+        if (under != underClock || below != underBar) {
             underClock = under;
+            underBar = below;
             post(this::requestApplyInsets);
         }
         super.onMeasure(width, height);
