@@ -404,7 +404,8 @@ function managerEntries(context: PeopleContext): Entry[] {
       state,
       registeredAt: p.registered_at,
       known: {
-        discord: account ? (p.member ?? "") : null,
+        // Somebody who left the server has no sign beside the word that says so.
+        discord: account && !gone ? (p.member ?? "") : null,
         league,
         missing: unlinked ? (account ? "league" : "discord") : null,
       },
