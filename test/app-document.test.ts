@@ -19,7 +19,7 @@ it("sends the app's page with the name of the place in its banner", async () => 
   );
   const home = await appDocument(
     env,
-    new Request("https://sharpen.here/apps?from=app&side=profile"),
+    new Request("https://sharpen.here/apps?from=app&side=account"),
     "launcher",
   );
   expect(await home.text()).toMatch(/ data-beside(="")?>My apps<\/span>/);

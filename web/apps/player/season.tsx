@@ -21,7 +21,7 @@ import {
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
 import { playerPaths } from "../../routes";
-import { SideLink, useSide } from "../../shell/area";
+import { useSide } from "../../shell/area";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { dayWord } from "./next/words";
 import { ALL_TEAMS } from "./preferred-team";
@@ -195,10 +195,10 @@ function Ready({
           !inTeam &&
           !season.season &&
           !((fresh && (!person.personId || !line)) || lone) && (
-            <SideLink side="profile">
+            <Link to={playerPaths.me} search={clubSearch(place.guild)}>
               <SquarePen aria-hidden />{" "}
               {person.registered ? "Edit" : "Register"}
-            </SideLink>
+            </Link>
           )
         }
       >

@@ -22,7 +22,6 @@ import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { clubCrest } from "../../brand";
 import { playerPaths } from "../../routes";
-import { SideLink } from "../../shell/area";
 import { Next } from "../../shell/next";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
@@ -224,9 +223,13 @@ function Teamless({
         <FindIce main sign={<Compass aria-hidden />} />
         <Actions>
           <CalendarLink />
-          <SideLink className={ACTION} side="profile">
+          <Link
+            className={ACTION}
+            to={playerPaths.me}
+            search={clubSearch(scope.guild)}
+          >
             {inAction(<UserRound aria-hidden />, "My profile")}
-          </SideLink>
+          </Link>
           <RinkGuide team={ice} />
           <DetailsPlace />
         </Actions>

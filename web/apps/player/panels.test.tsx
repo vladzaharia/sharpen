@@ -78,10 +78,13 @@ vi.mock("../../use-page-search", async (original) => ({
 vi.mock("../device/device.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./settings.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("../hone/hub/home.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./profile-sheet.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./register.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./season.css?url", () => ({ default: "/sheet.css" }));
 
 import { StageContext } from "../../shell/stage";
 import { HonePage } from "./hone";
-import { ProfileSheet } from "./profile-sheet";
+import { MyProfile } from "./profile-sheet";
 import { SettingsSide } from "./settings";
 
 const paused = {
@@ -113,10 +116,12 @@ beforeEach(() => {
   state.query = paused;
 });
 
-describe("a side opened without a signal", () => {
-  it("says so in My profile, with Try again", () => {
+describe("opened without a signal", () => {
+  it("says so on My profile, with Try again", () => {
     const html = renderToStaticMarkup(
-      <ProfileSheet onClose={() => undefined} />,
+      <QueryClientProvider client={new QueryClient()}>
+        <MyProfile />
+      </QueryClientProvider>,
     );
     expect(html).toContain("Try again");
   });
@@ -147,7 +152,7 @@ describe("the sides of Settings", () => {
     };
     const html = side("credits");
     expect(html).toContain("No profile yet");
-    expect(html).toContain('data-side="profile"');
+    expect(html).toContain(">Open my profile</a>");
   });
   it("has no way to Settings in a club without the team module", () => {
     expect(side("account")).toContain("stride-settings__back");

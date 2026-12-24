@@ -1,3 +1,4 @@
+import { HOME_ME } from "./core/player-paths.ts";
 import { CANONICAL_ORIGIN } from "./origin.ts";
 
 /** The public subdomain and internal root of each app. Single-host environments serve the same paths on one origin. */
@@ -114,7 +115,7 @@ export function ownerOf(full: string): HostRole {
     return new URL(full, `https://${APEX}`).searchParams.get("id")
       ? "admin"
       : "player";
-  if (path === HOST_ROOT.home) return "home";
+  if (path === HOST_ROOT.home || path === HOME_ME) return "home";
   if (path === HOST_ROOT.auth) return "auth";
   if (path === HOST_ROOT.go) return "go";
   if (

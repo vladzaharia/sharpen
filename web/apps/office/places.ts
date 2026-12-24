@@ -193,9 +193,7 @@ export function officePlaces(
     group: "team",
     sign: signFor("profile"),
     name: MY_PROFILE,
-    to: embedded
-      ? link("/profile")
-      : link("/apps", { from: "app", side: "profile" }),
+    to: embedded ? link("/profile") : link("/apps/me"),
   };
   return {
     entries,

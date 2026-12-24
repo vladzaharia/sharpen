@@ -1,6 +1,7 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
+  useLocation,
   useNavigate,
   useRouter,
   useSearch,
@@ -34,6 +35,7 @@ import {
   interfaceMarkPath,
 } from "../../../src/core/app-names";
 import { directAppPath, pickServer } from "../../../src/core/app-selection";
+import { HOME_ME } from "../../../src/core/player-paths";
 import { hostMode, publicUrl } from "../../../src/hosts";
 import { isSnowflake } from "../../../src/protocol";
 import {
@@ -46,6 +48,7 @@ import {
 import { accountHref } from "../../hosts";
 import { offlineOf } from "../../offline/attached";
 import { useSignal } from "../../offline/signal";
+import type { Search } from "../../router";
 import account from "../../shell/account/account.css?url";
 import accountBlock from "../../shell/account/block.css?url";
 import { HomeAccount } from "../../shell/account/home";
@@ -59,7 +62,6 @@ import door from "../../shell/door.css?url";
 import { leave } from "../../shell/history";
 import { useArrival } from "../../shell/place";
 import place from "../../shell/place.css?url";
-import type { Leaving } from "../../shell/side";
 import signalStyle from "../../shell/signal.css?url";
 import { Styles } from "../../shell/styles";
 import { announceHoliday, useProductTheme } from "../../theme";
@@ -77,14 +79,8 @@ import apps from "./apps.css?url";
 import { Cloth } from "./cloth";
 import { factOf } from "./facts";
 import { backKit, keepCloth } from "./kit";
-import {
-  HomeSideContext,
-  homeSide,
-  homeSides,
-  noSides,
-  preloadAccount,
-  preloadProfile,
-} from "./sides";
+import { HomeProfile } from "./me";
+import { homeSide, homeSides, noSides, preloadAccount } from "./sides";
 import { Back } from "./sweater";
 
 type State = "loading" | "apps" | "none" | "unavailable" | "error" | "wait";
@@ -100,14 +96,20 @@ const POSTERS: Partial<
   wait: { lines: ["Your apps", "didn’t load"], cap: 0.27 },
 };
 
+const meSearch = (guild: string) => (now: Search) =>
+  scopedSearch(now, guild, { side: undefined });
+
 export function MyApps() {
   const search = useSearch({ strict: false });
   const router = useRouter();
   const navigate = useNavigate();
   const { list, allowed, clubs, error, outlines } = useAppDirectory();
   const requested = embedded ? undefined : search.guild;
+  // My profile is its own page in this frame: nobody is sent on from it.
+  const mine = useLocation({ select: ({ pathname }) => pathname === HOME_ME });
+  const here = mine ? HOME_ME : "/apps";
   const target =
-    list && search.from !== "app"
+    !mine && list && search.from !== "app"
       ? directAppPath(allowed, rememberedServer(), requested, embedded)
       : undefined;
   useEffect(() => {
@@ -121,14 +123,18 @@ export function MyApps() {
   const signedOut = !embedded && status === 401;
   useEffect(() => {
     if (!signedOut) return;
-    const path = location.pathname === PINNED_HOME ? PINNED_HOME : "/apps";
+    const path =
+      location.pathname === PINNED_HOME
+        ? PINNED_HOME
+        : location.pathname === HOME_ME
+          ? HOME_ME
+          : "/apps";
     leave(signInUrl(path + location.search), "replace");
   }, [signedOut]);
 
   const selected = pickServer(clubs, rememberedServer(), requested);
   const guild = selected?.guildId;
   const refresh = useMembershipRefresh("apps", !!list && !guild);
-  const identity = selected?.identity;
   const signal = useSignal();
   const strip = useKeptStrip(signal);
   const outline =
@@ -182,19 +188,15 @@ export function MyApps() {
   const sided = state !== "error" && state !== "wait";
   const sides = state === "apps" || state === "loading" ? homeSides : noSides;
   const beside = Object.hasOwn(sides, side) && sided;
-  const leaving = useRef<Leaving>(null);
   const go = (id: string) => {
     rememberServer(id);
     void navigate({
-      to: "/apps",
+      to: here,
       search: scopedSearch(search, id, { from: "app" }),
       replace: true,
       resetScroll: false,
     });
   };
-  // What is typed beside is asked about before the server changes under it.
-  const choose = (id: string) =>
-    leaving.current ? leaving.current(() => go(id)) : go(id);
   const client = useQueryClient();
   const guest = selected && homeProfile(selected) === "register";
   const handoff = useHandoff();
@@ -228,15 +230,15 @@ export function MyApps() {
                 key={clubs.map(({ guildId }) => guildId).join(":")}
                 selected={selected}
                 servers={clubs}
-                onChange={choose}
+                onChange={go}
               />
             )
           )
         }
         actions={
           <>
-            {state === "apps" && !guest && (
-              <Link {...homeSide("profile", guild ?? "")} {...preloadProfile}>
+            {state === "apps" && !guest && !mine && (
+              <Link to={HOME_ME} search={meSearch(guild ?? "")}>
                 <UserRound size={20} strokeWidth={2.3} aria-hidden />
                 {MY_PROFILE}
               </Link>
@@ -288,38 +290,36 @@ export function MyApps() {
                 selected={selected}
                 requested={requested}
                 sided={sided}
-                onSelect={choose}
+                onSelect={go}
               />
             )}
           </div>
         )}
         {sharing?.dialog}
-        <Page
-          state={state}
-          said={said}
-          club={selected}
-          outline={outline}
-          guest={!!guest}
-          requested={requested}
-          choice={clubs.length > 0}
-          installUrl={list?.installUrl}
-          retry={refresh}
-        />
-        {/* Nothing is dropped from the address before the list has answered. */}
-        {state !== "loading" && sided && (
-          <HomeSideContext.Provider
-            value={{
-              guild: guild ?? "",
-              title: guest ? "Register" : MY_PROFILE,
-              fact: clubs.length > 1 ? selected?.name : undefined,
-              leaving,
-              saved: () =>
-                void client.invalidateQueries({ queryKey: ["apps"] }),
-            }}
-          >
-            <SideArea sides={sides} />
-          </HomeSideContext.Provider>
+        {mine && state === "apps" ? (
+          <HomeProfile
+            guild={guild ?? ""}
+            saved={() => void client.invalidateQueries({ queryKey: ["apps"] })}
+          />
+        ) : mine && state === "loading" ? (
+          <p role="status" className="sr-only">
+            Loading {MY_PROFILE}
+          </p>
+        ) : (
+          <Page
+            state={state}
+            said={said}
+            club={selected}
+            outline={outline}
+            guest={!!guest}
+            requested={requested}
+            choice={clubs.length > 0}
+            installUrl={list?.installUrl}
+            retry={refresh}
+          />
         )}
+        {/* Nothing is dropped from the address before the list has answered. */}
+        {state !== "loading" && sided && <SideArea sides={sides} />}
       </Door>
     </div>
   );
@@ -443,8 +443,8 @@ function Page({
         )}
         {guest && club && (
           <Link
-            {...homeSide("profile", club.guildId)}
-            {...preloadProfile}
+            to={HOME_ME}
+            search={meSearch(club.guildId)}
             className={buttonClass(
               { variant: "primary", size: "big" },
               "home-apps__join",

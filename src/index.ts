@@ -93,7 +93,7 @@ import {
   stepOf,
 } from "./core/module-registry";
 import { stepEntries } from "./core/onboarding";
-import { playerPaths } from "./core/player-paths";
+import { HOME_ME, movedProfile, playerPaths } from "./core/player-paths";
 import {
   isSectionId,
   SECTION_REGISTRY,
@@ -392,6 +392,20 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     return role === "auth" ? null : there("auth", "/", 301);
   if (["/terms", "/privacy", "/bot"].includes(url.pathname))
     return role === "apex" ? null : there("apex", url.pathname, 301);
+  // Old addresses of My profile reach its page in one hop, from whichever host is asked.
+  const moved =
+    path === "/profile" && !url.searchParams.has("id")
+      ? (role === "player" ? playerPaths.me : HOME_ME) + url.search
+      : movedProfile(path + url.search);
+  if (moved) {
+    const to = ownerOf(moved);
+    // Apps pinned on the apex keep their own origin.
+    const pinned = role === "apex" && legacyAppRole(url.pathname) === to;
+    return Response.redirect(
+      pinned ? `${url.origin}${moved}` : publicUrl(moved, url.origin),
+      302,
+    );
+  }
   // A host's own long form goes to its root.
   if (
     (role === "admin" && url.pathname === "/dashboard") ||
@@ -402,16 +416,6 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   const owner = ownerOf(path + url.search);
   const page = path === "/apps" || owner === "admin" || dashboardPage(path);
   if (!page) return null;
-  // One's own profile asked off Stride opens beside Home: installed Stride claims its own address.
-  if (path === "/profile" && owner === "player" && role !== "player") {
-    const query = new URLSearchParams(url.search);
-    query.set("from", "app");
-    query.set("side", "profile");
-    return Response.redirect(
-      publicUrl(`/apps?${query}`, url.origin),
-      role === "apex" ? 301 : 302,
-    );
-  }
   if (owner === role) return null;
   // Apps pinned on the apex keep their old paths; the client decides what to show.
   if (role === "apex" && legacyAppRole(path)) return null;

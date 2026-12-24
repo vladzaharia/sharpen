@@ -1,16 +1,32 @@
 @layer screens {
   /* The person's own sweater, on their team's colour, cut at the slope of the head above. */
+  /* What is shown, and what can be changed: side by side where there is room. */
+  .stride-profile-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    align-items: start;
+  }
+  @media (min-width: 1100px) {
+    .stride-profile-sheet:has(.stride-profile-sheet__who) {
+      grid-template-columns: minmax(0, 1fr) 24rem;
+    }
+  }
+  .stride-profile-sheet__who,
+  .stride-profile-sheet__changes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    container-type: inline-size;
+  }
+  /* The person's own sweater, on their team's colour. */
   .stride-profile-sheet__head {
     --slope: 26px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 14px 20px;
-    margin-block: calc(var(--rise, 0px) * -1 - 14px) 0;
-    margin-inline: calc(var(--layer-start, 18px) * -1)
-      calc(var(--layer-end, 18px) * -1);
-    padding-block: calc(var(--rise, 0px) + 10px) calc(var(--slope) + 8px);
-    padding-inline: var(--layer-start, 18px) var(--layer-end, 18px);
+    padding: 18px 18px calc(var(--slope) + 8px);
     background: var(--paint);
     color: var(--ink);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--slope)), 0 100%);
@@ -47,12 +63,5 @@
   }
   .stride-profile-sheet__positions h2 {
     margin-block: 0 10px;
-  }
-  .stride-profile-sheet > .layer-body > .shell-side__slot,
-  .stride-profile-sheet .shell-side__slot {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
-    align-content: start;
   }
 }

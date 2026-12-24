@@ -1,15 +1,12 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
-import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
+import { BLOCKED_PEOPLE } from "../../../src/copy";
 import { embedded, framed } from "../../client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { type Sides, sidePart } from "../../shell/area";
 import { isPlace, tripsSide } from "../device/preference";
 
-const profile = sidePart(
-  async () => (await import("./profile-sheet")).ProfileSheet,
-);
 const rink = sidePart(async () => (await import("./rinks")).RinkBeside);
 const settings = sidePart(
   async () => (await import("./settings")).SettingsSide,
@@ -39,27 +36,9 @@ export function useSidePage(to: (search: Search) => Search) {
   return null;
 }
 
-/** Without the team module My profile is a page, so a side that asks for it goes there. */
-function ProfilePlace() {
-  const navigate = useNavigate();
-  useLayoutEffect(() => {
-    void navigate({
-      to: playerPaths.profile,
-      search: (search: Search) => ({ ...search, side: undefined }),
-      replace: true,
-    });
-  }, [navigate]);
-  return null;
-}
-
 /** What opens beside a page of Stride. */
 export function strideSides(team: boolean): Sides {
   return {
-    profile: {
-      title: MY_PROFILE,
-      paint: "steel",
-      Side: team ? profile : ProfilePlace,
-    },
     ...(team && {
       settings: {
         title: "Settings",

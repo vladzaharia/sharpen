@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Ban,
@@ -9,20 +9,14 @@ import {
   KeyRound,
   UserRound,
 } from "lucide-react";
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useState,
-} from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded, framed } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
+import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
 import { Task } from "../../shell/side";
@@ -43,6 +37,7 @@ import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
+import { clubSearch } from "./shared";
 import { useReturnFocus } from "./side-return";
 import { fromSettings, useSidePage } from "./sides";
 
@@ -73,7 +68,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
         <ListRow
           name={MY_PROFILE}
           lead={<UserRound size={21} aria-hidden />}
-          open={<SideLink side="profile" replace />}
+          open={<Link to={playerPaths.me} search={clubSearch(guild)} replace />}
         />
       )}
       {phone && me && (
@@ -235,12 +230,13 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
       ) : (
         <>
           <h2>{me.personId ? "No team yet" : "No profile yet"}</h2>
-          <SideLink
-            side="profile"
+          <Link
+            to={playerPaths.me}
+            search={clubSearch(guild)}
             className="button button--primary stride-settings__wide"
           >
             Open my profile
-          </SideLink>
+          </Link>
         </>
       );
   // Trips without a phone show the settings themselves.
@@ -274,12 +270,13 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     ) : (
       <>
         <h2>No profile yet</h2>
-        <SideLink
-          side="profile"
+        <Link
+          to={playerPaths.me}
+          search={clubSearch(guild)}
           className="button button--primary stride-settings__wide"
         >
           Open my profile
-        </SideLink>
+        </Link>
         <div className="stride-settings__part">
           <More />
         </div>

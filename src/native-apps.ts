@@ -1,5 +1,6 @@
 import { DELETE_ACCOUNT } from "./core/app-head";
 import { nativeClient } from "./core/native-client";
+import { HOME_ME, movedProfile, playerPaths } from "./core/player-paths.ts";
 import { hostRole, originOf, ownerOf, publicUrl } from "./hosts";
 import certificates from "./native-certificates.json" with { type: "json" };
 import { CANONICAL_ORIGIN } from "./origin";
@@ -38,6 +39,13 @@ export function nativeDestination(app: NativeApp, path: string | null) {
   const { root, role } = products[app];
   const parsed = new URL(path, CANONICAL_ORIGIN);
   if (parsed.searchParams.has("legacyInstall")) return null;
+  // My profile, at any address it has had, is a page of Stride's own.
+  const own =
+    parsed.pathname === HOME_ME ||
+    (parsed.pathname === "/profile" && !parsed.searchParams.has("id"))
+      ? playerPaths.me + parsed.search
+      : movedProfile(path)?.replace(HOME_ME, playerPaths.me);
+  if (own && app === "stride") return own;
   if (parsed.pathname === "/go" || parsed.pathname === "/apps") {
     const scope = new URLSearchParams();
     for (const name of ["guild", "sig"]) {

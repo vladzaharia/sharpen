@@ -1,11 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { KeyRound, UserRound } from "lucide-react";
 import { MY_PROFILE } from "../../../src/copy";
-import {
-  homeSide,
-  preloadAccount,
-  preloadProfile,
-} from "../../apps/home/sides";
+import { HOME_ME } from "../../../src/core/player-paths";
+import { homeSide, preloadAccount } from "../../apps/home/sides";
+import { scopedSearch } from "../../workspace";
 import type { Server } from "../apps";
 import { AccountCenter } from "./center";
 import { ClubRack } from "./choices";
@@ -61,8 +59,8 @@ export function HomeAccount({
       {profile === "register" && (
         <Link
           className="shell-account__stripe"
-          {...homeSide("profile", guild)}
-          {...preloadProfile}
+          to={HOME_ME}
+          search={(now) => scopedSearch(now, guild, { side: undefined })}
           {...fromAccount}
           data-paint="accent"
         >
@@ -83,8 +81,8 @@ export function HomeAccount({
         {profile === "profile" && (
           <Link
             className={door}
-            {...homeSide("profile", guild)}
-            {...preloadProfile}
+            to={HOME_ME}
+            search={(now) => scopedSearch(now, guild, { side: undefined })}
             {...fromAccount}
           >
             <DoorFace sign={<UserRound />} name={MY_PROFILE} />

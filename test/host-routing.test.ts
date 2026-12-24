@@ -232,11 +232,36 @@ describe("redirect table", () => {
       301,
       "admin game",
     ],
+    // My profile's old addresses, one hop each
+    [
+      "https://stride.sharpen.here/profile?guild=1",
+      "https://stride.sharpen.here/apps/player/me?guild=1",
+      302,
+      "player profile",
+    ],
+    [
+      "https://stride.sharpen.here/apps/player/schedule?guild=1&side=profile",
+      "https://stride.sharpen.here/apps/player/me?guild=1",
+      302,
+      "profile beside Stride",
+    ],
+    [
+      "https://home.sharpen.here/?from=app&guild=1&side=profile",
+      "https://home.sharpen.here/apps/me?guild=1",
+      302,
+      "profile beside Home",
+    ],
+    [
+      "https://home.sharpen.here/apps?side=profile",
+      "https://home.sharpen.here/apps/me",
+      302,
+      "profile beside Home, long form",
+    ],
     // profile and labels
     [
       "https://sharpen.here/profile",
-      "https://home.sharpen.here/?from=app&side=profile",
-      301,
+      "https://home.sharpen.here/apps/me",
+      302,
       "apex profile",
     ],
     [
