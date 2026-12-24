@@ -73,13 +73,6 @@
       )
   ):not([data-quiet])
   .ui-poster__text:not([data-measure]) {
-  --fits: min(
-    var(--by-width),
-    var(--most),
-    (99.6cqi - 90px) /
-    var(--run, var(--sum))
-  );
-
   &::before {
     content: "";
     position: absolute;

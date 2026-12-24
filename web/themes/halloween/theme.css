@@ -94,26 +94,6 @@
     drop-shadow(0 var(--hw-rim) 0 var(--block))
     drop-shadow(0 calc(var(--hw-rim) * -1) 0 var(--block));
 }
-/* The big word gives up a little of its size so the moon stands clear of its
-   last digit. */
-[data-worn="halloween"]:not([data-volume="working"], [data-volume="calm"])
-  :is(
-    .ui-stack__block[data-form="open"][data-paint="accent"],
-    .shell-next__jobs
-      .ui-stack__block[data-form="open"]:not(
-        [data-paint="trouble"],
-        [data-dress]
-      )
-  ):not([data-quiet])
-  .ui-poster__text:not([data-measure]) {
-  --fits: min(
-    var(--by-width),
-    var(--most),
-    (99.6cqi - 90px) /
-    var(--run, var(--sum))
-  );
-}
-
 [data-worn="halloween"]:not([data-volume="working"], [data-volume="calm"])
   .shell-next__jobs
   .ui-stack__block[data-form="open"]:not(
@@ -226,7 +206,7 @@
 
 /* A field in another paint has no drawing to keep the small words clear of. */
 [data-worn="halloween"]
-  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress]) {
+  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress=""]) {
   --th-poster-rim: none;
 }
 

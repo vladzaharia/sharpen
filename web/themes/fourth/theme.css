@@ -80,31 +80,21 @@
   background-position: center;
   background-size: contain;
 }
-/* The number gives up a little of its size, so the burst opens beside it. */
-[data-worn="fourth"]:not([data-volume="working"], [data-volume="calm"])
-  :is(
-    .ui-stack__block[data-form="open"][data-paint="accent"],
-    .shell-next__jobs
-      .ui-stack__block[data-form="open"]:not(
-        [data-paint="trouble"],
-        [data-dress]
-      )
-  ):not([data-quiet])
-  .ui-poster__text:not(
-    [data-measure],
-    :has(.ui-poster__line ~ .ui-poster__line)
-  ) {
-  --fits: min(
-    var(--by-width),
-    var(--most),
-    (99.6cqi - 90px) /
-    var(--run, var(--sum))
-  );
-}
-/* A sentence of two lines has no burst: none stands beside words. */
+/* With no line above the words and only one of them, the burst keeps to their
+   height and stays clear of the clock. */
 [data-worn="fourth"]
-  .ui-poster__text:has(.ui-poster__line ~ .ui-poster__line)::before {
-  display: none;
+  .ui-poster:not(:has(.ui-poster__lede, .ui-poster__line ~ .ui-poster__line))
+  .ui-poster__text:not([data-measure])::before {
+  inset: 0 calc(-4px - var(--pad-r, 0px)) 0 auto;
+  inline-size: 1.2em;
+  block-size: auto;
+}
+/* Beside words of two lines the burst stands low at the edge of the page. */
+[data-worn="fourth"]
+  .ui-poster__text:has(.ui-poster__line ~ .ui-poster__line):not(
+    [data-measure]
+  )::before {
+  inset: auto calc(-4px - var(--pad-r, 0px)) -0.25em auto;
 }
 /* Small words that a stroke would reach stand on a rim of the field. */
 [data-worn="fourth"]:not([data-volume="working"], [data-volume="calm"])
@@ -231,7 +221,7 @@
 
 /* A field in another paint has no drawing to keep the small words clear of. */
 [data-worn="fourth"]
-  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress]) {
+  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress=""]) {
   --th-poster-rim: none;
 }
 

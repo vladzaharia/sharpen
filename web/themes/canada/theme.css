@@ -113,10 +113,7 @@
     .shell-next__jobs
       .ui-stack__block[data-form="open"]:not([data-paint="trouble"])
   ):not([data-quiet], :has(.rally-day__call > svg))
-  .ui-poster__text:not(
-    [data-measure],
-    :has(.ui-poster__line ~ .ui-poster__line)
-  ) {
+  .ui-poster__text:not([data-measure]) {
   --fits: min(
     var(--by-width),
     var(--most),
@@ -150,13 +147,20 @@
     --ca-edge: 26px;
   }
 }
-/* None beside words of two lines, nor on a field with a sweater or drawing of its own. */
+/* With no line above the words and only one of them, the crest keeps to their
+   height and stays clear of the clock. */
 [data-worn="canada"]
-  :is(
-    .ui-poster__text:has(.ui-poster__line ~ .ui-poster__line),
-    .ui-stack__block:has(.stride-game-after__sweater, .rally-day__call > svg)
-      .ui-poster__text
-  )::before {
+  .ui-poster:not(:has(.ui-poster__lede, .ui-poster__line ~ .ui-poster__line))
+  .ui-poster__text:not([data-measure])::before {
+  inset-block: 0 -4%;
+  block-size: auto;
+  aspect-ratio: auto;
+  background-position: 100% 100%;
+}
+/* None on a field with a sweater or drawing of its own. */
+[data-worn="canada"]
+  .ui-stack__block:has(.stride-game-after__sweater, .rally-day__call > svg)
+  .ui-poster__text::before {
   display: none;
 }
 /* Small words that the crest reaches stand above it, on a rim of the field. */
@@ -172,7 +176,7 @@
 
 /* A field in another paint has no drawing to keep the small words clear of. */
 [data-worn="canada"]
-  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress]) {
+  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress=""]) {
   --th-poster-rim: none;
 }
 
