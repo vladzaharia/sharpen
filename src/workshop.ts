@@ -6794,7 +6794,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           error instanceof DiscordError &&
           error.status === 403 &&
-          !/:gdedit:|^undone:/.test(notice.id)
+          !/:gdedit:|^undone:|^final:edit:/.test(notice.id)
         )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",

@@ -367,8 +367,7 @@ const team = () =>
       names,
     );
     sql.exec(
-      "UPDATE games SET status='final', goals_for=3,goals_against=2,decided_in='OT',result='W',result_source='league',final_at=? WHERE id=?",
-      game.ends_at,
+      "UPDATE games SET status='final', goals_for=3,goals_against=2,decided_in='OT',result='W',result_source='league' WHERE id=?",
       id,
     );
     const result = guideMessage(

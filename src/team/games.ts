@@ -92,7 +92,6 @@ export type GameRow = {
   time_issue: string | null;
   roll_call_confirmed_by: string | null;
   roll_call_confirmed_at: number | null;
-  final_at: number | null;
   revision: number;
   gameday_revision: number;
   created_at: number;
@@ -207,15 +206,8 @@ function stopUnposted(sql: Sql, gameId: string) {
 
 export const CALLED_OFF = ["cancelled", "postponed"];
 
-const DAY = 86400;
 export const isFinalStatus = (status: string) =>
   status === "final" || status === "forfeit";
-/**
- * When a game became final, recorded once: now, unless the game ended more than a day before anyone learned its
- * result (an import of past games, a late link), when it is the game's own end.
- */
-export const finalAt = (now: number, endsAt: number) =>
-  endsAt + DAY < now ? endsAt : now;
 
 /** What a subscriber to a game change is told. `before` is the row as it was. */
 export type GameChange = {
@@ -281,14 +273,6 @@ export function onChanged(
 ) {
   const game = one(sql, gameId);
   if (!game) return;
-  if (isFinalStatus(game.status) && game.final_at === null) {
-    game.final_at = finalAt(now, game.ends_at);
-    sql.exec(
-      "UPDATE games SET final_at = ? WHERE id = ?",
-      game.final_at,
-      gameId,
-    );
-  }
   // A game that becomes final, stops being final or changes its result changes what the lineup model learns.
   if (
     (isFinalStatus(game.status) || isFinalStatus(before.status)) &&

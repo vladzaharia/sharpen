@@ -42,7 +42,13 @@ import {
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
-import { askCaptains, askWakes } from "./ticket/captain";
+import {
+  askCaptains,
+  askWakes,
+  finalEdit,
+  finalReady,
+  finalSent,
+} from "./ticket/captain";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
@@ -135,7 +141,11 @@ export const teamModule: Module = {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:final-asks", async () => {
-      askCaptains(core, Math.floor(Date.now() / 1000));
+      await askCaptains(
+        core,
+        Math.floor(Date.now() / 1000),
+        core.env?.DISCORD_BOT_TOKEN,
+      );
     });
     await runModuleStep(core.storage, "team", "tick:lineups", async () => {
       const now = Math.floor(Date.now() / 1000);
@@ -188,27 +198,32 @@ export const teamModule: Module = {
     });
   },
   noticeReady: (core, noticeId) =>
-    noticeId.startsWith("ca:")
-      ? alertNoticeReady(core, noticeId)
-      : noticeId.startsWith("sub:")
-        ? subNoticeReady(core, noticeId)
-        : isDisciplineNotice(noticeId)
-          ? disciplineNoticeReady(core, noticeId)
-          : noticeReady(core, noticeId),
+    noticeId.startsWith("final:")
+      ? finalReady(core, noticeId)
+      : noticeId.startsWith("ca:")
+        ? alertNoticeReady(core, noticeId)
+        : noticeId.startsWith("sub:")
+          ? subNoticeReady(core, noticeId)
+          : isDisciplineNotice(noticeId)
+            ? disciplineNoticeReady(core, noticeId)
+            : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
   },
   noticeSent: (core, noticeId, userId, sent) =>
-    noticeId.startsWith("sub:")
-      ? recordSubAskSent(
-          core.storage.sql,
-          noticeId,
-          userId,
-          Math.floor(Date.now() / 1000),
-        )
-      : recordGameDayDm(core, noticeId, userId, sent),
-  noticeEdit: (core, noticeId) => gameDayEditTarget(core, noticeId),
+    noticeId.startsWith("final:")
+      ? finalSent(core, noticeId, sent)
+      : noticeId.startsWith("sub:")
+        ? recordSubAskSent(
+            core.storage.sql,
+            noticeId,
+            userId,
+            Math.floor(Date.now() / 1000),
+          )
+        : recordGameDayDm(core, noticeId, userId, sent),
+  noticeEdit: (core, noticeId) =>
+    finalEdit(core, noticeId) ?? gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => {
     scoutResponse(core, jobId, response);
     return leagueJobResponse(core, jobId, response);

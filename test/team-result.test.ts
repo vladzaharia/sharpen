@@ -29,7 +29,13 @@ import {
   setMvp,
 } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
-import { askCaptains } from "../src/team/ticket/captain";
+import {
+  askCaptains,
+  askWakes,
+  finalEdit,
+  finalReady,
+  finalSent,
+} from "../src/team/ticket/captain";
 import { finalTicket } from "../src/team/ticket/final";
 import { channelId, guildId, interaction, nextId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -112,11 +118,10 @@ beforeEach(async () => {
       "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'p', 'l', 's', 'mine', 't', 0)",
     );
     sql.exec(
-      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, decided_in, result, result_source, provider, league_ref, game_ref, final_at, created_at, updated_at)
-       VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'final', 3, 2, 'OT', 'W', 'league', 'p', 'l', 'gr', ?, 0, 0)`,
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, decided_in, result, result_source, provider, league_ref, game_ref, created_at, updated_at)
+       VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'final', 3, 2, 'OT', 'W', 'league', 'p', 'l', 'gr', 0, 0)`,
       NOW - 5 * HOUR,
       NOW - 3 * HOUR,
-      NOW,
     );
     const goal = (
       seq: number,
@@ -326,7 +331,7 @@ describe("one post for a final", () => {
       );
     expect(await left()).toEqual([]);
     const step = TEAM_SCHEMA_MIGRATIONS.find(
-      (m) => m.name === "team-0082-one-final-post",
+      (m) => m.name === "team-0083-one-final-post",
     );
     await runInDurableObject(workshop(), (_, state) => {
       for (const [id, message] of [
@@ -539,10 +544,10 @@ describe("Enter Result and MVP", () => {
 
 describe("what a final asks of the Captain", () => {
   const CA = "100000000000000001";
-  const ask = () =>
-    inServer((core, sql) => {
+  const ask = (at = NOW) =>
+    inServer(async (core, sql) => {
       core.storage.kv.put("guild-id", guildId);
-      askCaptains(core, NOW);
+      await askCaptains(core, at);
       return sql
         .exec<{ user_id: string; message: string }>(
           "SELECT user_id, message FROM notices ORDER BY id",
@@ -617,12 +622,151 @@ describe("what a final asks of the Captain", () => {
     expect(notices).toContain("Keep 4–2");
     const replies = (
       await Promise.all([
-        press(CA, "r1:result-use"),
-        press(CA, "r1:result-keep"),
+        press(CA, "r1:result-use:4-3-4-2"),
+        press(CA, "r1:result-keep:4-3-4-2"),
       ])
     ).map(text);
     expect(
       replies.filter((one) => one.includes("Already decided")),
     ).toHaveLength(1);
+  });
+
+  it("asks again the next morning, loudly, when the score is still not in", async () => {
+    await unplayed();
+    const rings = () =>
+      inServer((_, sql) =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+          .toArray()
+          .map((one) => one.id.split(":")[1]),
+      );
+    await ask();
+    expect(await rings()).toEqual(["score"]);
+    await ask(NOW + 86400);
+    expect(await rings()).toContain("again");
+  });
+
+  it("edits a question somebody else answered to say who and what", async () => {
+    await unplayed();
+    await ask();
+    const id = `final:score:g1:${CA}`;
+    await inServer(async (core, sql) => {
+      finalSent(core, id, { channelId: "1", messageId: "2" });
+      enterResult(sql, captain, NOW, {
+        gameId: "g1",
+        goalsFor: "4",
+        goalsAgainst: "2",
+      });
+      expect(finalReady(core, id)).toBe("drop");
+      await askCaptains(core, NOW);
+      expect(finalEdit(core, `final:edit:${id}`)).toMatchObject({
+        messageId: "2",
+      });
+      const [edit] = sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id = ?",
+          `final:edit:${id}`,
+        )
+        .toArray();
+      expect(edit?.message).toContain("entered 4–2");
+    });
+  });
+
+  it("names the league's goal only where it can be no other", async () => {
+    const held = (id: string, ours: number) =>
+      inServer(async (core, sql) => {
+        sql.exec("DELETE FROM league_review");
+        sql.exec("DELETE FROM notices");
+        sql.exec(
+          "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES (?, 'g1', 't1', 'result', 'game:g1', '', ?, 0, 0)",
+          id,
+          JSON.stringify({
+            league: { for: 3, against: ours + 1 },
+            yours: { for: 3, against: ours },
+          }),
+        );
+        core.storage.kv.put("guild-id", guildId);
+        await askCaptains(core, NOW);
+        return text(sql.exec("SELECT message FROM notices").toArray());
+      });
+    expect(await held("r1", 0)).toContain("Wolves, second period, 5:00");
+    expect(await held("r2", 2)).not.toContain("Not on ours");
+  });
+
+  const disputed = async () => {
+    await unplayed();
+    await inServer((_, sql) => {
+      enterResult(sql, captain, NOW, {
+        gameId: "g1",
+        goalsFor: "4",
+        goalsAgainst: "2",
+      });
+      sql.exec(
+        "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES ('r1', 'g1', 't1', 'result', 'game:g1', '', ?, 0, 0)",
+        JSON.stringify({
+          league: { for: 4, against: 3, decidedIn: "REG", result: "W" },
+          yours: { for: 4, against: 2, decidedIn: "REG", result: "W" },
+        }),
+      );
+    });
+  };
+
+  it("saves no score but the one the button named", async () => {
+    await disputed();
+    const use = /r1:result-use:[\d-]+/.exec(text(await ask()))?.[0] ?? "";
+    expect(use).toBe("r1:result-use:4-3-4-2");
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE league_review SET detail = json_set(detail, '$.league.for', 9)",
+      ),
+    );
+    expect(text(await press(CA, use))).toContain("That changed. Look again.");
+    await inServer((_, sql) => {
+      expect(
+        sql.exec("SELECT goals_for FROM games WHERE id = 'g1'").one(),
+      ).toEqual({ goals_for: 4 });
+    });
+  });
+
+  it("opens no score form for somebody whose letter is gone", async () => {
+    await unplayed();
+    await ask();
+    await inServer((_, sql) =>
+      sql.exec("DELETE FROM team_rank_overrides WHERE person_id = 'ann'"),
+    );
+    const reply = text(await press(CA, "g1:score"));
+    expect(reply).toContain("Only a Captain or Alternate can.");
+    expect(reply).not.toContain("score-submit");
+  });
+
+  it("writes the MVP's name as a name", async () => {
+    await ask();
+    await inServer((_, sql) =>
+      sql.exec("UPDATE people SET name = '**Bo**' WHERE id = 'bo'"),
+    );
+    const reply = text(await press(CA, "g1:mvp-pick", ["bo"]));
+    expect(reply).toContain("is MVP");
+    expect(reply).not.toContain("**Bo**");
+  });
+
+  it("looks no further ahead than the next game to end", async () => {
+    await unplayed();
+    await inServer((core, sql) => {
+      for (const [id, days] of [
+        ["g2", 1],
+        ["g3", 2],
+      ] as const)
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+           VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-02', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+          id,
+          NOW + days * 86400,
+          NOW + days * 86400 + 3600,
+        );
+      const far = (NOW + 2 * 86400) * 1000;
+      const wakes = askWakes(core, NOW);
+      expect(wakes.length).toBeGreaterThan(0);
+      expect(wakes.filter((at) => at >= far)).toEqual([]);
+    });
   });
 });

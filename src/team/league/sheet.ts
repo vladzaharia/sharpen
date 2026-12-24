@@ -700,6 +700,60 @@ function applyAttendance(
   }
 }
 
+/** A league sheet whose score is not the one a Captain entered is held as the schedule's would be (5.8). */
+function askScore(
+  run: Run,
+  game: SheetGame,
+  sheet: LeagueSheetRecord,
+  side: Side,
+) {
+  const [entered] = run.sql
+    .exec<{
+      goals_for: number;
+      goals_against: number;
+      decided_in: string | null;
+      result: string | null;
+    }>(
+      "SELECT goals_for, goals_against, decided_in, result FROM games WHERE id = ? AND result_source = 'ca'",
+      game.id,
+    )
+    .toArray();
+  if (!entered || !sheet.score) return;
+  const goalsFor = sheet.score[side];
+  const goalsAgainst = sheet.score[side === "home" ? "away" : "home"];
+  if (goalsFor === entered.goals_for && goalsAgainst === entered.goals_against)
+    return;
+  const overtime = sheet.goals.some((goal) => goal.period === "OT");
+  review(
+    run,
+    {
+      kind: "result",
+      subject: `game:${game.id}`,
+      gameId: game.id,
+      teamId: game.team_id,
+    },
+    {
+      for: goalsFor,
+      against: goalsAgainst,
+      decidedIn: overtime ? "OT" : "REG",
+      result:
+        goalsFor > goalsAgainst
+          ? "W"
+          : goalsFor === goalsAgainst
+            ? "T"
+            : overtime
+              ? "OTL"
+              : "L",
+    },
+    {
+      for: entered.goals_for,
+      against: entered.goals_against,
+      decidedIn: entered.decided_in,
+      result: entered.result,
+    },
+  );
+}
+
 /**
  * Applies a sheet to one team's game in the caller's transaction. A league sheet replaces an upload it equals and is
  * held as one `sheet` review row when it differs (5.8); names that match no one, or more than one, become `dressed`
@@ -733,6 +787,7 @@ export function applySheet(
   }
   // An incomplete sheet changes nothing (5.7): what is stored stays until the whole sheet is in.
   if (!sheet.complete) return result;
+  if (source === "league" && !decided) askScore(run, game, sheet, refs.side);
   if (source === "league" && !decided) {
     const open = openRow(sql, "sheet", game.id, "");
     if (uploadedBy(sql, game, refs.ours) || open) {

@@ -20,12 +20,11 @@ const played =
     bench.inServer((_, sql) => {
       const [ours, theirs] = score;
       sql.exec(
-        "UPDATE games SET status = 'final', goals_for = ?, goals_against = ?, decided_in = ?, result = ?, result_source = 'league', final_at = ? WHERE id = 'northshore'",
+        "UPDATE games SET status = 'final', goals_for = ?, goals_against = ?, decided_in = ?, result = ?, result_source = 'league' WHERE id = 'northshore'",
         ours,
         theirs,
         decided ?? null,
         ours > theirs ? "W" : "L",
-        Math.floor(Date.now() / 1000),
       );
       const line = (
         person: Person,
@@ -84,7 +83,76 @@ const final = (title: string, result: Result): Scene => ({
   ),
 });
 
+/** A question the Captain got by direct message, as it stands. */
+const question = (
+  title: string,
+  words: string,
+  when: string,
+  ...adds: ((bench: Bench) => Promise<unknown>)[]
+): Scene => ({
+  page: "01",
+  title,
+  ...stored(
+    club(
+      "2026-12-10T09:00",
+      game(),
+      crests,
+      (bench) => bench.alarm(),
+      ...adds,
+      async (bench) => {
+        bench.at(when);
+        await bench.alarm();
+      },
+    ),
+    async (bench) =>
+      bench.out.findLast((out) =>
+        JSON.stringify(out.message ?? "").includes(words),
+      ) as Out,
+  ),
+});
+
+/** The league's score for a game a Captain entered, held for him to settle. */
+const another = (bench: Bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "UPDATE games SET result_source = 'ca', result_by = 'Hollander' WHERE id = 'northshore'",
+    );
+    sql.exec(
+      "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES ('r1', 'northshore', 'ice-owls', 'result', 'game:northshore', '', ?, 0, 0)",
+      JSON.stringify({
+        league: { for: 4, against: 3, decidedIn: "REG", result: "W" },
+        yours: { for: 4, against: 2, decidedIn: "REG", result: "W" },
+      }),
+    );
+  });
+
 export default [
+  question("The score has not come in", "how did it end", "2026-12-17T23:15"),
+  question(
+    "The MVP",
+    "Who was the MVP?",
+    "2026-12-17T23:40",
+    async (bench) => bench.at("2026-12-17T23:35"),
+    played({
+      score: [4, 2],
+      lines: {
+        Moreau: [2, 0, 0],
+        Germaine: [1, 2, 0],
+        Dolo: [1, 0, 0],
+        Jonesy: [0, 1, 0],
+        Hollander: [0, 1, 0],
+      },
+      keeper: [27, 29],
+    }),
+  ),
+  question(
+    "The sheet says something else",
+    "Which one?",
+    "2026-12-18T09:00",
+    async (bench) => bench.at("2026-12-17T23:35"),
+    played({ score: [4, 2] }),
+    another,
+  ),
   final("With the sheet and the MVP", {
     score: [4, 2],
     lines: {

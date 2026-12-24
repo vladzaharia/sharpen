@@ -34,7 +34,6 @@ type ResultGame = CardGame & {
   result_source: string | null;
   game_ref: string | null;
   updated_at: number;
-  final_at: number | null;
 };
 
 const isFinal = (game: Pick<CardGame, "status">) =>

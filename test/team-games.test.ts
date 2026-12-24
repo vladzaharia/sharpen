@@ -1303,53 +1303,6 @@ describe("games page data", () => {
     }));
 });
 
-describe("team-0020 final_at backfill", () => {
-  it("dates a game that was already final a day back, so the deploy posts nothing", async () => {
-    const stub = namespace().getByName(`team-games-backfill-${sequence++}`);
-    await runInDurableObject(stub, async (_, state) => {
-      const sql = state.storage.sql;
-      const at = Math.floor(Date.now() / 1000);
-      // The object has migrated on creation; step it back to before team-0020.
-      sql.exec("ALTER TABLE games DROP COLUMN final_at");
-      sql.exec("DELETE FROM _migrations WHERE name = 'team-0020-final-at'");
-      expect(
-        sql
-          .exec(
-            "SELECT 1 FROM pragma_table_info('games') WHERE name = 'final_at'",
-          )
-          .toArray(),
-      ).toHaveLength(0);
-      sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
-      sql.exec(
-        "UPDATE teams SET channel_id = '100000000000000040', channel_confirmed_at = 1 WHERE id = 't1'",
-      );
-      const insert = (id: string, status: string, endsAt: number) =>
-        sql.exec(
-          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
-           VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', ?, 0, 0)`,
-          id,
-          endsAt - 3600,
-          endsAt,
-          status,
-        );
-      insert("recent", "final", at - 3600);
-      insert("old", "forfeit", at - 30 * 86400);
-      insert("later", "scheduled", at + 86400);
-      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
-      const finalAt = (id: string) =>
-        sql
-          .exec<{ final_at: number | null }>(
-            "SELECT final_at FROM games WHERE id = ?",
-            id,
-          )
-          .one().final_at;
-      expect(finalAt("recent")).toBeLessThanOrEqual(at - 86400);
-      expect(finalAt("old")).toBe(at - 30 * 86400);
-      expect(finalAt("later")).toBeNull();
-    });
-  });
-});
-
 describe("who a change tells", () => {
   it("counts the players in or maybe and says whether the card is out, by the rule the change uses", () =>
     inServer(({ sql, blue }) => {
