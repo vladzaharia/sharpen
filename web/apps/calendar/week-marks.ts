@@ -68,12 +68,14 @@ export function planMark(
   timeZone: string,
   trip?: { leave?: number; back?: number },
 ): Mark {
-  const hour = (seconds: number) => hourOf(day, seconds * 1000, timeZone);
+  // Where the plan is, as its row says it.
+  const zone = item.timeZone ?? timeZone;
+  const hour = (seconds: number) => hourOf(day, seconds * 1000, zone);
   const start = hour(item.startsAt);
   const end = Math.max(start + 0.25, hour(item.endsAt ?? item.startsAt + HOUR));
   return {
     key: item.key,
-    label: markLabel(item.look.name, item.startsAt, timeZone),
+    label: markLabel(item.look.name, item.startsAt, zone),
     sign: item.look.sign,
     from: Math.min(start, trip?.leave ? hour(trip.leave / 1000) : start),
     to: Math.max(end, trip?.back ? hour(trip.back / 1000) : end),

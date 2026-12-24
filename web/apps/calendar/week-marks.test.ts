@@ -59,6 +59,17 @@ describe("the week board", () => {
     });
   });
 
+  it("stands a plan of another zone at its own hour there", () => {
+    // 8 PM Eastern, which is 5 PM where the reader is.
+    const away = {
+      ...item("2026-12-11T17:00:00", "2026-12-11T18:30:00"),
+      timeZone: "America/New_York",
+    };
+    const mark = planMark(away, "2026-12-11", zone);
+    expect(mark.label).toBe("Mighty Ducks, Fri 11, 8:00 PM");
+    expect(mark).toMatchObject({ from: 20, to: 21.5 });
+  });
+
   it("gives an hour to what has no end, past midnight too", () => {
     expect(
       planMark(item("2026-12-11T23:30:00"), "2026-12-11", zone),
