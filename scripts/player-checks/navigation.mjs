@@ -322,11 +322,10 @@ async function teamShortcuts(browser, origin, output) {
   await settingsSheet.waitFor();
   await page.keyboard.press("Escape");
   await settingsSheet.waitFor({ state: "hidden" });
-  // Shut, it leaves the person on the account it was opened from.
-  await panel
-    .getByRole("link", { name: "Settings", exact: true })
-    .and(page.locator(":focus"))
-    .waitFor();
+  // The account closed when Settings opened. Shut, they leave the person on its button.
+  assert.equal(await panel.isVisible(), false);
+  await accountTrigger(page).and(page.locator(":focus")).waitFor();
+  await openAccount(page);
   const theme = panel.getByRole("button", { name: "Theme", exact: true });
   await theme.click();
   const picker = panel.getByRole("radiogroup", { name: "Theme" });
