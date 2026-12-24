@@ -34,10 +34,12 @@ import {
   linkEmailTitle,
   linkProviderTitle,
   OPEN_WHERE_ASKED,
+  PAGE_OUT_OF_DATE,
   PASSWORD_LABEL,
   PASSWORD_WRONG,
   PROVIDER_TAKEN,
   providerNotLinked,
+  RELOAD,
   SCAN_STICKER,
   SEND_AGAIN,
   SIGN_IN,
@@ -633,7 +635,15 @@ export type EmailLinkPage =
   | { kind: "in-app" }
   | { kind: "elsewhere"; next: string }
   | { kind: "expired" }
-  | { kind: "not-linked" };
+  | { kind: "not-linked" }
+  /** A step the server no longer takes. An app's sheet has nowhere to go on to. */
+  | {
+      kind: "out-of-date";
+      status: 400 | 403;
+      next?: string;
+      email?: string;
+      sheet?: boolean;
+    };
 export function emailLinkPage(
   page: EmailLinkPage,
   origin: string,
@@ -669,6 +679,11 @@ export function emailLinkPage(
       lines: UNKNOWN_EMAIL_LINES,
       emblem: { sign: "mail" },
     },
+    "out-of-date": {
+      heading: PAGE_OUT_OF_DATE,
+      lines: ["This page is", "out of date"],
+      emblem: "clock",
+    },
   }[page.kind] as { heading: string; lines: string[]; emblem: Emblem };
   const signIn = publicUrl("/signin", origin);
   const linkAction =
@@ -684,11 +699,21 @@ export function emailLinkPage(
             ? again(SIGN_IN_HERE)
             : page.kind === "not-linked"
               ? `<p class="auth-why">${OPEN_WHERE_ASKED}</p>`
-              : "";
+              : page.kind === "out-of-date" && !page.sheet
+                ? page.email
+                  ? // The typed address goes along, so one press asks for its code.
+                    `${addressLine(page.email)}<form class="stack sign-in-form" method="post" action="${escapeHtml(signIn)}"><input type="hidden" name="next" value="${escapeHtml(page.next ?? DEFAULT_RETURN)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(page.email)}"><button type="submit" class="button button--primary">${CONTINUE}</button></form>`
+                  : again(RELOAD, page.next)
+                : "";
   return shell({
     title: heading,
     ...appearance,
-    status: page.kind === "expired" ? 400 : 200,
+    status:
+      page.kind === "out-of-date"
+        ? page.status
+        : page.kind === "expired"
+          ? 400
+          : 200,
     themeAction: signIn,
     app: app ?? undefined,
     stage: { step: "say", lines, emblem },
