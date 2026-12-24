@@ -118,7 +118,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
           el.getAttribute("title"),
         );
       const panels =
-        "html,.app-page,.hone-ice,.hi-details,.hi-sessions,[role=dialog]";
+        "html,.app-page,.hone-ice,.hone-ice__details,.hone-ice__sessions,[role=dialog]";
       const wide = Array.from(document.querySelectorAll(panels)).filter(
         (n) => n.scrollWidth > n.clientWidth + 1,
       );

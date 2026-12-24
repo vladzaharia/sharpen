@@ -424,8 +424,8 @@ describe("Open ice film", () => {
         select={vi.fn()}
       />,
     );
-    expect(html).toMatch(/<ol.*aria-label="Mine"/);
-    expect(html).toMatch(/<ol.*aria-label="Sun Jan 6/);
+    expect(html).toMatch(/<ul.*aria-label="Mine"/);
+    expect(html).toMatch(/<ul.*aria-label="Sun Jan 6/);
     expect(html.indexOf("Drop-in")).toBeLessThan(
       html.indexOf("Stick and Puck"),
     );

@@ -165,7 +165,7 @@ async function openIce(h, t, staff) {
   const role = staff ? "rally" : "stride";
   await h.shot(t, `calendar-open-${role}`);
   await offer.click();
-  const details = page.locator(".hi-details");
+  const details = page.locator(".hone-ice__details");
   const rink = details.locator(".rink-place-link");
   await rink.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("detail"), id);

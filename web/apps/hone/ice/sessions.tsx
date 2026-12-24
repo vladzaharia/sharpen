@@ -16,9 +16,14 @@ import {
   gameDateTime,
 } from "../../../../src/core/game-clock";
 import type { IceSession } from "../../../../src/team/coaching/ice-api";
-import { recording, rowState, shelves, went } from "./model";
+import { eventVenue } from "../../../rinks/place";
+import { shortRink } from "../../../rinks/short";
+import { recording, rowState, shelves } from "./model";
 
 const SHOWN = 24;
+
+const rinkOf = ({ venue: rink, surface }: IceSession) =>
+  shortRink(eventVenue({ rink, surface }), rink, surface);
 
 export function Sessions({
   events,
@@ -45,6 +50,7 @@ export function Sessions({
   const matches = events.filter((event) => {
     const text = [
       recording(event).label,
+      rinkOf(event),
       event.replay && "Replay",
       rowState(event),
     ]
@@ -57,10 +63,10 @@ export function Sessions({
   const more = matches.length - mine.length > room;
 
   const row = (event: IceSession, own: boolean) => {
-    const { label, kind, rink } = recording(event);
+    const { label, kind } = recording(event);
+    const rink = rinkOf(event);
     const time = clock(event.startsAt);
     const state = rowState(event);
-    const word = state ?? went(event, now);
     return (
       <ListRow
         key={event.id}
@@ -75,12 +81,12 @@ export function Sessions({
         name={own ? kind : time}
         meta={own ? `${time}, ${rink}` : `${kind}, ${rink}`}
         fact={
-          word && (
+          state && (
             <span
-              className="hi-word"
+              className="hone-ice__word"
               data-failed={state === "Failed" ? "" : undefined}
             >
-              {word}
+              {state}
             </span>
           )
         }
@@ -98,8 +104,8 @@ export function Sessions({
   };
 
   return (
-    <div className="hi-sessions">
-      <div className="hi-find">
+    <div className="hone-ice__sessions">
+      <div className="hone-ice__find">
         <SearchField
           label="Search sessions"
           hideLabel
@@ -118,7 +124,7 @@ export function Sessions({
       </div>
       {mine.length > 0 && (
         <Group name="Mine">
-          <RowList ordered label="Mine" cells={{ lead: true, fact: true }}>
+          <RowList label="Mine" cells={{ lead: true, fact: true }}>
             {mine.map((event) => row(event, true))}
           </RowList>
         </Group>
@@ -129,7 +135,7 @@ export function Sessions({
         return (
           shown.length > 0 && (
             <Group key={day} name={day}>
-              <RowList ordered label={day}>
+              <RowList label={day}>
                 {shown.map((event) => row(event, false))}
               </RowList>
             </Group>

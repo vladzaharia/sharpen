@@ -21,12 +21,12 @@ import { PageBack } from "../../../shell/back";
 import { usePane } from "../../../shell/frame";
 import { Place } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
-import { Styles } from "../../../shell/styles";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { useAccount, useClub } from "../cost-sheet";
 import { CREDITS_TAB } from "../credits";
 import { plusPaint } from "../film";
+import { FilmStyles } from "../film/styles";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
 import {
@@ -285,10 +285,16 @@ function Workspace(props: Props) {
     />
   );
 
+  const news = error ? (
+    <Notice tone="error">{error.message}</Notice>
+  ) : (
+    stage === "watch" && <InFlight>Opening replay</InFlight>
+  );
+
   function content() {
     if (query.error)
       return (
-        <div className="hi-alone">
+        <div className="hone-ice__alone">
           <Failure
             error={failure(query.error, "Couldn’t load open ice.")}
             retry={again}
@@ -297,13 +303,13 @@ function Workspace(props: Props) {
       );
     if (!events)
       return (
-        <div className="hi-alone">
+        <div className="hone-ice__alone">
           <Pending />
         </div>
       );
     if (!events.length)
       return (
-        <div className="hi-alone">
+        <div className="hone-ice__alone">
           <Empty
             action={
               <Button disabled={query.isFetching} onClick={again}>
@@ -318,20 +324,11 @@ function Workspace(props: Props) {
     return (
       <>
         <section
-          className="hi-details"
+          className="hone-ice__details"
           ref={details}
           tabIndex={-1}
           aria-label="Session details"
         >
-          {(error || stage === "watch") && (
-            <div className="hi-news">
-              {error ? (
-                <Notice tone="error">{error.message}</Notice>
-              ) : (
-                <InFlight>Opening replay</InFlight>
-              )}
-            </div>
-          )}
           {event ? (
             <Session
               key={JSON.stringify([event.id, event.replay, event.version])}
@@ -341,6 +338,7 @@ function Workspace(props: Props) {
               staff={props.staff}
               club={club?.name}
               left={account?.left}
+              news={news}
               already={already ? () => show(undefined) : undefined}
               analyze={() => void act("preview")}
               camera={() => props.camera(event.id)}
@@ -354,7 +352,8 @@ function Workspace(props: Props) {
               }}
             />
           ) : (
-            <div className="hi-alone">
+            <div className="hone-ice__alone">
+              {news}
               <Empty>Session unavailable</Empty>
             </div>
           )}
@@ -398,7 +397,7 @@ function Workspace(props: Props) {
   const plain = state === "failed" || state === "held";
   return (
     <>
-      <Styles href={styles} />
+      <FilmStyles href={styles} />
       <PageBack onBack={onBack} disabled={busy} />
       <Place
         bare
@@ -409,7 +408,7 @@ function Workspace(props: Props) {
       >
         <div className="hone-ice">{content()}</div>
       </Place>
-      {pane && (
+      {pane && !query.error && events?.length !== 0 && (
         <Touches of="hone.ice" title="Open ice" paint={plusPaint} beside>
           {list || <Pending />}
         </Touches>

@@ -9,7 +9,13 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Band,
   Button,
@@ -55,7 +61,7 @@ import {
   standing,
   went,
 } from "./model";
-import { Sheet } from "./sheet";
+import { IceSheet } from "./sheet";
 
 const COACHING_SEEN =
   "Only you, your Captain and Alternates see your coaching.";
@@ -73,6 +79,8 @@ type Details = {
   left?: number;
   /** Set when the answer was that someone has ordered it before. */
   already?: () => void;
+  /** What the last press led to: a refusal, or the wait for it. */
+  news?: ReactNode;
   analyze: () => void;
   camera: () => void;
   match: (print: IcePrint) => void;
@@ -112,7 +120,7 @@ function Picture({
     jerseys(event)[0]?.at ??
     0;
   return (
-    <div className="hi-picture" data-look={look}>
+    <div className="hone-ice__picture" data-look={look}>
       {event.replay ? (
         <FilmStill
           film={{ id: event.replay }}
@@ -124,7 +132,7 @@ function Picture({
           {minutes}
         </FilmStill>
       ) : (
-        <Sheet>{minutes}</Sheet>
+        <IceSheet>{minutes}</IceSheet>
       )}
     </div>
   );
@@ -145,7 +153,7 @@ function Rail({
   choose: (print: IcePrint) => void;
 }) {
   return (
-    <div className="hi-rail">
+    <div className="hone-ice__rail">
       <fieldset
         disabled={busy}
         style={{ "--count": prints.length } as CSSProperties}
@@ -187,7 +195,7 @@ function Jumps({
   const { replay } = event;
   if (!replay) return null;
   return (
-    <ul className="hi-jumps" aria-label={jerseyName(print)}>
+    <ul className="hone-ice__jumps" aria-label={jerseyName(print)}>
       {iceJumps(print, event.endsAt - event.startsAt).map((at) => (
         <li key={at}>
           <button
@@ -243,7 +251,7 @@ function Figures({ event, staff }: Pick<Details, "event" | "staff">) {
   ].filter(([, value]) => value !== undefined && value !== false);
   if (!figures.length) return null;
   return (
-    <dl className="hi-figures">
+    <dl className="hone-ice__figures">
       {figures.map(([name, value]) => (
         <div key={String(name)}>
           <dt>{name}</dt>
@@ -255,7 +263,7 @@ function Figures({ event, staff }: Pick<Details, "event" | "staff">) {
 }
 
 export function Session(props: Details) {
-  const { event, busy, checking, staff, club, left, already } = props;
+  const { event, busy, checking, staff, club, left, already, news } = props;
   const now = Date.now() / 1000;
   const { kind } = recording(event);
   const stands = standing(event, staff);
@@ -278,10 +286,29 @@ export function Session(props: Details) {
 
   const day = shortDay(event.startsAt);
   const watch = event.replay && !already;
+  const sweaters = shown && (
+    <>
+      <Rail
+        prints={prints}
+        chosen={chosen ?? (asks ? undefined : mine)}
+        busy={busy}
+        label={mine || !matchable ? "Jersey to watch" : "Jersey"}
+        choose={(print) => choose(jerseyKey(print))}
+      />
+      {chosen && !chosen.mine && (
+        <div className="hone-ice__chosen">
+          <p className="hone-ice__when">
+            <b>{jerseyName(chosen)}</b>
+          </p>
+          <Jumps {...props} print={chosen} />
+        </div>
+      )}
+    </>
+  );
   return (
-    <div className="hi-poster" data-state={state}>
+    <div className="hone-ice__poster" data-state={state}>
       {trouble ? (
-        <div className="hi-trouble">
+        <div className="hone-ice__trouble">
           <h2>{kind}</h2>
           <span>{day}</span>
         </div>
@@ -291,12 +318,12 @@ export function Session(props: Details) {
           sign={<PlusMark />}
           name={kind}
           heading="h2"
-          action={<span className="hi-day">{day}</span>}
+          action={<span className="hone-ice__day">{day}</span>}
         />
       )}
       {!asks && <Picture event={event} state={state} />}
-      <div className="hi-body">
-        <div className="hi-state" key={lines.join()}>
+      <div className="hone-ice__body">
+        <div className="hone-ice__state" key={lines.join()}>
           <Poster
             lines={lines}
             cap={caps[stands.state]}
@@ -304,12 +331,13 @@ export function Session(props: Details) {
           />
         </div>
         {state === "done" && highlights[0] && (
-          <p className="hi-topic">
+          <p className="hone-ice__topic">
             {highlights[0].name}
             {!highlights[0].example && <span>Session</span>}
           </p>
         )}
-        <p className="hi-when">
+        {asks && sweaters}
+        <p className="hone-ice__when">
           <b>{dayAndTime(event.startsAt, now)}</b>
           {attended && (
             <span>
@@ -318,28 +346,10 @@ export function Session(props: Details) {
             </span>
           )}
         </p>
-        {!already && event.reviewed !== undefined && (
+        {!already && !!event.reviewed && (
           <Figures event={event} staff={staff} />
         )}
-        {shown && (
-          <>
-            <Rail
-              prints={prints}
-              chosen={chosen ?? (asks ? undefined : mine)}
-              busy={busy}
-              label={mine || !matchable ? "Jersey to watch" : "Jersey"}
-              choose={(print) => choose(jerseyKey(print))}
-            />
-            {chosen && !chosen.mine && (
-              <div className="hi-chosen">
-                <p className="hi-when">
-                  <b>{jerseyName(chosen)}</b>
-                </p>
-                <Jumps {...props} print={chosen} />
-              </div>
-            )}
-          </>
-        )}
+        {!asks && sweaters}
         {highlights.length > 0 && (
           <Group name="Session review">
             <RowList
@@ -384,7 +394,7 @@ export function Session(props: Details) {
         )}
         {mine && (
           <Group name="My jersey">
-            <div className="hi-mine">
+            <div className="hone-ice__mine">
               <Sweater
                 number={String(mine.number)}
                 colors={jerseyCloth(mine)}
@@ -409,8 +419,11 @@ export function Session(props: Details) {
             <Jumps {...props} print={mine} />
           </Group>
         )}
-        <RowList label="Session" cells={{ lead: true, last: true }}>
-          <Where event={event} busy={busy} />
+        <RowList
+          label="Session"
+          cells={{ lead: true, fact: !!already, last: true }}
+        >
+          {!already && <Where event={event} busy={busy} />}
           {!asks && prints.length > (mine ? 1 : 0) && (
             <ListRow
               lead={<Shirt aria-hidden />}
@@ -426,16 +439,28 @@ export function Session(props: Details) {
             />
           )}
           {already && (
-            <ListRow lead={<Coins aria-hidden />} name="No credits used" />
+            <ListRow
+              lead={<Coins aria-hidden />}
+              name="No credits used"
+              fact={left !== undefined && <b>{left} left</b>}
+            />
           )}
         </RowList>
-        {event.replay && event.prints && !prints.length && !already && (
-          <p className="hi-none">No clear jersey matches</p>
-        )}
+        {event.replay &&
+          event.prints &&
+          !prints.length &&
+          !already &&
+          state !== "unclear" && (
+            <p className="hone-ice__none">No clear jersey matches</p>
+          )}
       </div>
-      <Foot className="hi-foot" data-priced={requestable ? "" : undefined}>
+      <Foot
+        className="hone-ice__foot"
+        data-priced={requestable ? "" : undefined}
+      >
+        {news}
         {requestable && (
-          <ul className="hi-seen">
+          <ul className="hone-ice__seen">
             <li>
               <Users aria-hidden />
               Everyone on {club ?? "your team"} sees the recording and the
@@ -448,7 +473,7 @@ export function Session(props: Details) {
           </ul>
         )}
         {matchable && (
-          <ul className="hi-seen">
+          <ul className="hone-ice__seen">
             <li>
               <Eye aria-hidden />
               {staff ? PLAYER_SEEN : COACHING_SEEN}
@@ -480,54 +505,58 @@ export function Session(props: Details) {
             }
           />
         )}
-        {matchable && (
-          <Button
-            variant="primary"
-            disabled={busy || !chosen || !!chosen.taken}
-            aria-haspopup="dialog"
-            onClick={() => chosen && !chosen.taken && props.match(chosen)}
-          >
-            Match my jersey
-          </Button>
-        )}
-        {requestable && (
-          <Button
-            variant="primary"
-            aria-haspopup="dialog"
-            aria-label="Analyze session"
-            disabled={busy}
-            onClick={props.analyze}
-          >
-            {event.status ? "Analyze session again" : ANALYZE}
-          </Button>
-        )}
-        {already && (
-          <Button variant="primary" onClick={already}>
-            Open session
-          </Button>
-        )}
-        {event.goalieCamera && !already && (
-          <Button
-            variant={requestable || matchable || watch ? undefined : "primary"}
-            disabled={busy}
-            onClick={props.camera}
-          >
-            <Upload aria-hidden />
-            {event.goalieCamera === "upload"
-              ? UPLOAD_GOALIE_CLIP
-              : "Goalie clips"}
-          </Button>
-        )}
-        {watch && (
-          <Button
-            variant={matchable || requestable ? undefined : "primary"}
-            disabled={busy}
-            onClick={() => props.play()}
-          >
-            <Play aria-hidden />
-            Watch replay
-          </Button>
-        )}
+        <div className="hone-ice__actions">
+          {matchable && (
+            <Button
+              variant="primary"
+              disabled={busy || !chosen || !!chosen.taken}
+              aria-haspopup="dialog"
+              onClick={() => chosen && !chosen.taken && props.match(chosen)}
+            >
+              Match my jersey
+            </Button>
+          )}
+          {requestable && (
+            <Button
+              variant="primary"
+              aria-haspopup="dialog"
+              aria-label="Analyze session"
+              disabled={busy}
+              onClick={props.analyze}
+            >
+              {event.status ? "Analyze session again" : ANALYZE}
+            </Button>
+          )}
+          {already && (
+            <Button variant="primary" onClick={already}>
+              Open session
+            </Button>
+          )}
+          {event.goalieCamera && !already && (
+            <Button
+              variant={
+                requestable || matchable || watch ? undefined : "primary"
+              }
+              disabled={busy}
+              onClick={props.camera}
+            >
+              <Upload aria-hidden />
+              {event.goalieCamera === "upload"
+                ? UPLOAD_GOALIE_CLIP
+                : "Goalie clips"}
+            </Button>
+          )}
+          {watch && (
+            <Button
+              variant={matchable || requestable ? undefined : "primary"}
+              disabled={busy}
+              onClick={() => props.play()}
+            >
+              <Play aria-hidden />
+              Watch replay
+            </Button>
+          )}
+        </div>
       </Foot>
     </div>
   );
@@ -602,7 +631,7 @@ export function Confirm({
       }
     >
       {print && (
-        <div className="hi-confirm">
+        <div className="hone-ice__confirm">
           <Sweater number={String(print.number)} colors={jerseyCloth(print)} />
           <strong>{jerseyName(print)}</strong>
         </div>
