@@ -175,12 +175,12 @@ const sundayStarts = nextGame(7);
 const slotSeconds = 5 * 60;
 const profile = {
   discord_id: "100000000000000004",
-  discord_name: "Alex S",
+  discord_name: "Shoresy",
   avatar: avatarHash,
   person: {
     id: "431ea52a-0001-4000-8000-000000000001",
-    name: "Alex Skater",
-    number: "87",
+    name: "Shoresy",
+    number: "69",
     team_id: team.id,
     team_override: "",
   },
@@ -362,7 +362,7 @@ try {
     const jordanId = "100000000000000099";
     const walkIn = {
       user_id: "100000000000000096",
-      name: "Morgan Li",
+      name: "Boodram",
       number: "00",
       avatar: null,
       hollow_id: "radius-1_2",
@@ -387,13 +387,13 @@ try {
     const jordan = {
       ...profileFixture,
       discord_id: jordanId,
-      discord_name: "Jordan",
+      discord_name: "Miigwan",
       avatar: null,
       person: {
         ...profileFixture.person,
         id: "431ea52a-0001-4000-8000-000000000099",
-        name: "Jordan Reed",
-        number: "12",
+        name: "Reed",
+        number: "44",
       },
       preferred_hollow: "fire-1_2",
       current_hollow: "fire-1_2",
@@ -403,12 +403,12 @@ try {
     const sam = {
       ...jordan,
       discord_id: "100000000000000097",
-      discord_name: "Sam",
+      discord_name: "Dolo",
       person: {
         ...jordan.person,
         id: "431ea52a-0001-4000-8000-000000000097",
-        name: "Sam Chen",
-        number: "31",
+        name: "Germaine",
+        number: "00",
       },
       preferred_hollow: "radius-1_2",
       current_hollow: "radius-1_2",
@@ -442,7 +442,7 @@ try {
     ];
     let positions = { kind: "skater", ranking: { C: 1, W: 2, D: 3 } };
     let playersEmpty = false;
-    // Jamie H's account merged into the league player Jamie Holt, until Unlink.
+    // Holt's account merged into the league player Holt, until Unlink.
     let playersMerged = false;
     await fixtureMedia(page);
     // A league logo is a different image from a team logo, so a crest that borrows the other's shows.
@@ -647,7 +647,7 @@ try {
       }
       if (
         u.pathname === "/api/profiles" &&
-        u.searchParams.get("q") === "Sam Chen"
+        u.searchParams.get("q") === "Germaine"
       )
         return route.fulfill({
           json: {
@@ -657,7 +657,7 @@ try {
               sam,
               {
                 ...jordan,
-                discord_name: "Sam on defence",
+                discord_name: "Dolo on defence",
                 person: { ...sam.person, number: "00" },
               },
             ],
@@ -869,11 +869,11 @@ try {
                       matchReview: { matches: reviewMatches, revision: "r1" },
                       strong: {
                         count: 2,
-                        teams: [{ id: "blue", name: "Blue Team", count: 2 }],
+                        teams: [{ id: "blue", name: "Ice Owls", count: 2 }],
                       },
                       players: [...playersFixture.players, ...handAdded]
                         .map((p) =>
-                          p.name === "Jane Doe"
+                          p.name === "Banks"
                             ? {
                                 ...p,
                                 suspended: true,
@@ -892,12 +892,12 @@ try {
                                   status: null,
                                   discord: {
                                     id: "100000000000000407",
-                                    name: "Jamie H",
+                                    name: "Holt",
                                     avatar: null,
                                   },
                                   merge: {
                                     discordId: "100000000000000407",
-                                    name: "Jamie H",
+                                    name: "Holt",
                                   },
                                   history: [
                                     {
@@ -1375,9 +1375,9 @@ try {
                 invalid: 1,
                 imported,
                 rows: [
-                  { line: 4, name: "Jordan Pike", reason: "No match" },
-                  { line: 7, name: "Sam Ilves", reason: "More than one match" },
-                  { line: 9, name: "Alex Rowe", reason: "Rank used twice" },
+                  { line: 4, name: "Boone", reason: "No match" },
+                  { line: 7, name: "Averman", reason: "More than one match" },
+                  { line: 9, name: "Marlow", reason: "Rank used twice" },
                 ],
               },
             },
@@ -1453,7 +1453,7 @@ try {
             status: null,
             positions: payload.kind === "goalie" ? "Goalie" : "C, W, D",
             claims: [],
-            removable: [{ id: payload.teamId, name: "Blue Team" }],
+            removable: [{ id: payload.teamId, name: "Ice Owls" }],
           });
           return route.fulfill({
             json: { saved: true, message: `${payload.name.trim()} added` },
@@ -1986,10 +1986,10 @@ try {
         assert.equal(addCheck.action, "thread-check");
         unadded = [];
         // A team without a channel whose thread lives in the Captains channel: both badges, one Check again.
-        unadded2 = ["Kim"];
+        unadded2 = ["Hollander"];
         await page.goto(`${origin}/teams?guild=${guildId}`);
         const bothRow = teamRow(team2.name);
-        await bothRow.getByText("Can't add Kim").waitFor();
+        await bothRow.getByText("Can't add Hollander").waitFor();
         assert.equal(await bothRow.getByText("No channel").count(), 1);
         await screenshot("teams-no-channel-cant-add");
         await bothRow
@@ -2178,14 +2178,14 @@ try {
           await page.reload();
           await openMembers();
           await teamPane
-            .getByRole("button", { name: "Change rank: Nadia Okafor" })
+            .getByRole("button", { name: "Change rank: Benes" })
             .click();
           teamState = status;
           await written(() => page.getByRole("menuitem").first().click());
           const problem = page.locator(".failure");
           await problem.getByText("Access changed.").waitFor();
           assert.equal(
-            await page.getByText("Nadia Okafor", { exact: true }).count(),
+            await page.getByText("Benes", { exact: true }).count(),
             0,
           );
           assert.equal(await members.count(), 0);
@@ -2215,7 +2215,7 @@ try {
           await teamPane.getByRole("button", { name: /Change rank/ }).count(),
           0,
         );
-        await members.getByRole("link", { name: "Jordan Reed" }).click();
+        await members.getByRole("link", { name: "Reed" }).click();
         await page.waitForURL(
           (url) =>
             url.pathname === "/profile" &&
@@ -2223,7 +2223,7 @@ try {
             url.searchParams.get("guild") === guildId,
         );
         await page
-          .getByRole("heading", { name: "Jordan Reed", exact: true })
+          .getByRole("heading", { name: "Reed", exact: true })
           .first()
           .waitFor();
         await page.goBack();
@@ -2285,7 +2285,7 @@ try {
         // The rank menu, then the page with no members, while loading and when the read fails.
         await openMembers();
         const rank = page.getByRole("button", {
-          name: "Change rank: Nadia Okafor",
+          name: "Change rank: Benes",
         });
         await rank.click();
         await page.getByRole("menuitem", { name: "Use roles" }).waitFor();
@@ -2364,7 +2364,7 @@ try {
         await screenshot("team-discipline");
         const held = disciplinePane
           .locator(".office-discipline__change")
-          .filter({ hasText: "Grace Liu" });
+          .filter({ hasText: "Ziigwan" });
         await held.getByText("2 games").waitFor();
         await held.getByText("3 games").waitFor();
         await held.scrollIntoViewIfNeeded();
@@ -2372,7 +2372,7 @@ try {
         const deciding = await written(async () => {
           await held.getByRole("button", { name: "Use league" }).click();
           const confirm = page.getByRole("dialog", {
-            name: "Use league for Grace Liu?",
+            name: "Use league for Ziigwan?",
           });
           await confirm.waitFor();
           // Whose value is which, before it is taken.
@@ -2387,15 +2387,15 @@ try {
         assert.equal(deciding.action, "susp-review");
         assert.equal(deciding.reviewId, "r1");
         assert.equal(deciding.decision, "apply");
-        await record.getByRole("button", { name: "Grace Liu" }).click();
+        await record.getByRole("button", { name: "Ziigwan" }).click();
         // The pane says she sits out while games are owed.
-        const sheet = paneNamed(/^Grace Liu( sits out)?$/);
+        const sheet = paneNamed(/^Ziigwan( sits out)?$/);
         await sheet.getByText("Games served").waitFor();
         await sheet.getByText("Appeal by Dec 14").waitFor();
         await screenshot("team-discipline-sheet");
         await sheet.getByRole("button", { name: /^Record an appeal/ }).click();
         const appeal = page.getByRole("dialog", {
-          name: "Record Grace Liu’s appeal?",
+          name: "Record Ziigwan’s appeal?",
         });
         await appeal.getByText("Appeal by Dec 14").waitFor();
         await screenshot("team-discipline-record-appeal");
@@ -2410,7 +2410,7 @@ try {
         assert.equal(appealed.expectedVersion, 2);
         await sheet.getByRole("button", { name: "Lift suspension" }).click();
         const liftAsk = page.getByRole("dialog", {
-          name: "Let Grace Liu play?",
+          name: "Let Ziigwan play?",
         });
         await liftAsk.waitFor();
         await screenshot("team-discipline-lift");
@@ -2426,9 +2426,7 @@ try {
         await page.waitForURL((url) => !url.searchParams.has("part"));
         await openMembers();
         // A member with no rank can be set to any of the three, Player included.
-        await page
-          .getByRole("button", { name: "Change rank: Tess Wu" })
-          .click();
+        await page.getByRole("button", { name: "Change rank: Wu" }).click();
         await page.getByRole("menuitem").first().waitFor();
         assert.deepEqual(await page.getByRole("menuitem").allTextContents(), [
           "Captain",
@@ -2437,7 +2435,7 @@ try {
         ]);
         await page.keyboard.press("Escape");
         await page
-          .getByRole("button", { name: "Change rank: Grace Liu" })
+          .getByRole("button", { name: "Change rank: Ziigwan" })
           .click();
         const rankSet = await written(() =>
           page.getByRole("menuitem", { name: "Captain" }).click(),
@@ -2445,9 +2443,7 @@ try {
         assert.equal(rankSet.action, "rank-set");
         assert.equal(rankSet.personId, "p4");
         assert.equal(rankSet.rank, "captain");
-        await page
-          .getByRole("button", { name: "Change rank: Nadia Okafor" })
-          .click();
+        await page.getByRole("button", { name: "Change rank: Benes" }).click();
         const rankUse = await written(() =>
           page.getByRole("menuitem", { name: "Use roles" }).click(),
         );
@@ -2511,7 +2507,7 @@ try {
       await players.waitFor();
       const teamChips = page.getByRole("group", { name: "Show" });
       for (const [to, id] of [
-        [/^Blue Team/, "blue"],
+        [/^Ice Owls/, "blue"],
         [/^All/, null],
       ]) {
         await teamChips.getByRole("button", { name: to }).click();
@@ -2597,7 +2593,7 @@ try {
         await asked.waitFor({ state: "detached" });
         assert.equal(await typed.inputValue(), "Kept Name");
         await players
-          .getByRole("button", { name: "Jane Doe", exact: true })
+          .getByRole("button", { name: "Banks", exact: true })
           .click();
         await asked
           .getByRole("button", { name: "Discard", exact: true })
@@ -2609,7 +2605,7 @@ try {
       assert.equal(await playerRows.count(), 1);
       assert.equal(await selectPlayers.isChecked(), false);
       await players
-        .getByRole("button", { name: "Jane Doe", exact: true })
+        .getByRole("button", { name: "Banks", exact: true })
         .waitFor();
       await playerSearch.fill("No matching player");
       await page.getByRole("button", { name: "Clear filters" }).click();
@@ -2621,7 +2617,7 @@ try {
       const matches = acceptDialog.getByRole("list", { name: "Matches" });
       // Team and evidence stand on one line under each name.
       assert.equal(
-        await matches.getByText(/^Blue Team · Kraken Blue\. Same /).count(),
+        await matches.getByText(/^Ice Owls · Kraken Blue\. Same /).count(),
         2,
       );
       for (const row of reviewMatches) {
@@ -2788,7 +2784,7 @@ try {
       await importDialog
         .getByRole("button", { name: "Import 3", exact: true })
         .waitFor();
-      await importDialog.getByText("Jordan Pike").waitFor();
+      await importDialog.getByText("Boone").waitFor();
       await screenshot("players-import-preview");
       const imported = await written(() =>
         importDialog.getByRole("button", { name: "Import" }).click(),
@@ -2797,15 +2793,15 @@ try {
       assert.equal(imported.action, "positions-import");
       assert.equal(imported.dryRun, false);
       for (const [name, shot] of [
-        ["Theodore Brandt", "players-suggested"],
-        ["Mika Rowan", "players-conflict"],
-        ["Jane Doe", "players-matched"],
-        ["Sam Ilves", "players-unlinked"],
+        ["Dean Portman", "players-suggested"],
+        ["Hunter", "players-conflict"],
+        ["Banks", "players-matched"],
+        ["Averman", "players-unlinked"],
       ]) {
         await players.getByRole("button", { name }).first().click();
         const player = task(name);
         await player.waitFor();
-        if (name === "Jane Doe") {
+        if (name === "Banks") {
           // Either side of midnight on the server, two days there and one for the device.
           await player
             .getByRole("radio", { name: "Account", exact: true })
@@ -2818,7 +2814,7 @@ try {
         }
         await screenshot(shot);
         // Escape steps out of the record first, then closes the player.
-        if (name === "Jane Doe") {
+        if (name === "Banks") {
           await page.keyboard.press("Escape");
           await player
             .getByRole("radio", { name: "Account", exact: true })
@@ -2829,8 +2825,8 @@ try {
       }
       // Link account on a league-only player: the Merge profiles choice, then Unlink.
       const openJamie = () =>
-        players.getByRole("button", { name: "Jamie Holt" }).first().click();
-      const sheet = task("Jamie Holt");
+        players.getByRole("button", { name: "Holt" }).first().click();
+      const sheet = task("Holt");
       const accountPart = async (of) => {
         await of.waitFor();
         await of.getByRole("radio", { name: "Account", exact: true }).check();
@@ -2846,24 +2842,24 @@ try {
       await openJamie();
       await accountPart(sheet);
       await sheet.getByRole("button", { name: "Link account" }).click();
-      await pickAccount("Jamie H");
+      await pickAccount("Holt");
       const mergeDialog = task("Merge profiles");
       await mergeDialog.waitFor();
       assert.equal(await mergeDialog.locator("fieldset").count(), 2);
       assert.equal(
         await mergeDialog
-          .getByRole("radio", { name: "Jamie H", exact: true })
+          .getByRole("radio", { name: "Holt", exact: true })
           .isChecked(),
         true,
       );
       assert.equal(
         await mergeDialog
-          .getByRole("radio", { name: "Red Team", exact: true })
+          .getByRole("radio", { name: "Barn Owls", exact: true })
           .isChecked(),
         true,
       );
       await mergeDialog
-        .getByRole("radio", { name: "Jamie Holt", exact: true })
+        .getByRole("radio", { name: "Holt", exact: true })
         .check();
       await screenshot("players-merge");
       const merged = await written(() =>
@@ -2888,17 +2884,17 @@ try {
         0,
       );
       await sheet.getByRole("button", { name: "Record history" }).click();
-      const record = task("Jamie Holt's record");
-      await record.getByText("Merged with Jamie H", { exact: true }).waitFor();
+      const record = task("Holt's record");
+      await record.getByText("Merged with Holt", { exact: true }).waitFor();
       await screenshot("players-merged");
       await record
         .getByRole("button", { name: "Undo merge", exact: true })
         .click();
       const unlinkDialog = page.getByRole("dialog", {
-        name: "Undo merge with Jamie H?",
+        name: "Undo merge with Holt?",
       });
       await unlinkDialog
-        .getByText("Jamie H gets back their own answers and lineup spots.")
+        .getByText("Holt gets back their own answers and lineup spots.")
         .waitFor();
       await screenshot("players-account-unlink");
       const unlinked = await written(() =>
@@ -2921,7 +2917,7 @@ try {
       // Add player: the field errors, Add anyway, the saved row, then Remove from team with its confirmation.
       handAdded = [];
       const janes = await players
-        .getByRole("button", { name: "Jane Doe" })
+        .getByRole("button", { name: "Banks" })
         .count();
       await page
         .getByRole("button", { name: "Add player", exact: true })
@@ -2937,7 +2933,7 @@ try {
       );
       await addDialog
         .getByRole("group", { name: "Team" })
-        .getByRole("radio", { name: "Blue Team", exact: true })
+        .getByRole("radio", { name: "Ice Owls", exact: true })
         .click();
       await written(() =>
         addDialog
@@ -2957,20 +2953,20 @@ try {
           .getByRole("button", { name: "Add player", exact: true })
           .click(),
       );
-      await addDialog.getByText("Cara Lind has number 12.").waitFor();
+      await addDialog.getByText("Marden has number 12.").waitFor();
       await addDialog
         .getByLabel("Number", { exact: true })
         .and(page.locator(":focus"))
         .waitFor();
       await screenshot("players-add-jersey-error");
       await addDialog.getByLabel("Number", { exact: true }).fill("");
-      await addDialog.getByLabel("Name", { exact: true }).fill("Jane Doe");
+      await addDialog.getByLabel("Name", { exact: true }).fill("Banks");
       await written(() =>
         addDialog
           .getByRole("button", { name: "Add player", exact: true })
           .click(),
       );
-      await addDialog.getByText("Jane Doe is already on the team.").waitFor();
+      await addDialog.getByText("Banks is already on the team.").waitFor();
       await screenshot("players-add-anyway");
       const overridePlayer = addDialog.getByRole("button", {
         name: "Add anyway",
@@ -2992,21 +2988,21 @@ try {
       assert.equal(anyway.confirm, true);
       await addDialog.waitFor({ state: "detached" });
       await players
-        .getByRole("button", { name: "Jane Doe", exact: true })
+        .getByRole("button", { name: "Banks", exact: true })
         .last()
         .waitFor();
       await screenshot("players-added");
       await players
-        .getByRole("button", { name: "Jane Doe", exact: true })
+        .getByRole("button", { name: "Banks", exact: true })
         .last()
         .click();
-      const handSheet = task("Jane Doe");
+      const handSheet = task("Banks");
       await handSheet.waitFor();
       await handSheet
         .getByRole("button", { name: "Remove from team", exact: true })
         .click();
       const removeDialog = page.getByRole("dialog", {
-        name: "Remove Jane Doe from the team?",
+        name: "Remove Banks from the team?",
       });
       await removeDialog.waitFor();
       await screenshot("players-remove-confirm");
@@ -3018,27 +3014,27 @@ try {
       assert.equal(removed.action, "player-remove");
       await removeDialog.waitFor({ state: "detached" });
       await players
-        .getByRole("button", { name: "Jane Doe" })
+        .getByRole("button", { name: "Banks" })
         .nth(janes)
         .waitFor({ state: "detached" });
       await screenshot("players-removed");
       // Link account on a league-only row asks first, naming the link it replaces.
-      await players.getByRole("button", { name: "Sam Ilves" }).first().click();
-      const leagueSheet = task("Sam Ilves");
+      await players.getByRole("button", { name: "Averman" }).first().click();
+      const leagueSheet = task("Averman");
       await accountPart(leagueSheet);
       const writesBefore = writes.length;
       await leagueSheet.getByRole("button", { name: "Link account" }).click();
-      await pickAccount("Rae Holm");
+      await pickAccount("Youngblood");
       const linkDialog = page.getByRole("dialog", {
-        name: "Link Rae Holm to Sam Ilves?",
+        name: "Link Youngblood to Averman?",
       });
-      await linkDialog.getByText("Replaces Rae Holm.").waitFor();
+      await linkDialog.getByText("Replaces Youngblood.").waitFor();
       assert.equal(writes.length, writesBefore);
       await screenshot("players-link-confirm");
       await linkDialog.getByRole("button", { name: "Back" }).click();
       await linkDialog.waitFor({ state: "detached" });
       assert.equal(writes.length, writesBefore);
-      await pickAccount("Rae Holm");
+      await pickAccount("Youngblood");
       const relink = await written(() =>
         linkDialog.getByRole("button", { name: "Link", exact: true }).click(),
       );
@@ -3129,7 +3125,7 @@ try {
       };
       await page.goto(`${origin}/league?guild=${guildId}`);
       await updateNow("Ice Owls").waitFor();
-      assert.equal(await updateNow("Blue Team").count(), 0);
+      assert.equal(await updateNow("Ice Owls").count(), 0);
       leagueState = leagueStates.healthy;
       // Loading, no league connected, and a failed read.
       let release = () => {};
@@ -3171,7 +3167,7 @@ try {
       await page.goto(`${origin}/league?guild=${guildId}`);
       await teams.waitFor();
       assert.equal(await updateNow("Ice Owls").isDisabled(), true);
-      assert.equal(await updateNow("Blue Team").isEnabled(), true);
+      assert.equal(await updateNow("Ice Owls").isEnabled(), true);
       // The device is an hour ahead. Resuming after the server's wait reopens the same action.
       await page.evaluate(() => {
         const advanced = Date.now() + 901000;
@@ -3364,7 +3360,7 @@ try {
         summary: "1 game added, 2 games not added",
         warnings: [
           "Sun, Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
-          "Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
+          "Sun, Nov 3, 1:30 AM vs Pine Fog Hawks: That time doesn't exist or happens twice. Add it by hand.",
         ],
         moves: [
           "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
@@ -3383,7 +3379,7 @@ try {
         3,
       );
       await uploadDialog
-        .getByText("Sun, Nov 3, 1:30 AM vs Pine Hawks", { exact: true })
+        .getByText("Sun, Nov 3, 1:30 AM vs Pine Fog Hawks", { exact: true })
         .waitFor();
       await screenshot("league-upload-rows");
       assert.equal(uploads.at(-1).check, true);
@@ -3456,7 +3452,7 @@ try {
       );
       await lanes.first().waitFor();
       assert.equal(await lanes.count(), 3);
-      await setupRowOf("Blue Team")
+      await setupRowOf("Ice Owls")
         .getByText("Harbor Blue?", { exact: true })
         .waitFor();
       const missingRow = setupRowOf("Purple Team");
@@ -3466,10 +3462,10 @@ try {
         .waitFor();
       assert.equal(await missingRow.getByText("None").count(), 0);
       assert.equal(
-        await setupRowOf("Red Team").getByText("Not linked").count(),
+        await setupRowOf("Barn Owls").getByText("Not linked").count(),
         0,
       );
-      await setupRowOf("Blue Team")
+      await setupRowOf("Ice Owls")
         .getByRole("button", { name: "2 overlaps", exact: true })
         .waitFor();
       await screenshot("season-not-started");
@@ -4011,10 +4007,10 @@ try {
       const labelSearch = page.getByRole("searchbox", {
         name: "Search labels",
       });
-      await labelSearch.fill("Alex");
+      await labelSearch.fill("Wu");
       await page.waitForURL(
         (url) =>
-          url.searchParams.get("q") === "Alex" &&
+          url.searchParams.get("q") === "Wu" &&
           url.searchParams.get("state") === "assigned",
       );
       await codeLink(labels[0].code).waitFor();
@@ -4063,7 +4059,7 @@ try {
       await editor
         .getByRole("searchbox", { name: "Player", exact: true })
         .fill("87");
-      await editor.getByRole("button", { name: /Alex Skater/ }).click();
+      await editor.getByRole("button", { name: /Shoresy/ }).click();
       await editor
         .getByRole("textbox", { name: "Label name", exact: true })
         .fill("Right skate");
@@ -4260,7 +4256,7 @@ try {
         await header.getByRole("button", { name: "Menu" }).count(),
         0,
       );
-      for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
+      for (const name of ["Games", "Players", "Ice Owls", "Dashboard"])
         assert.equal(
           await header.getByRole("link", { name, exact: true }).count(),
           0,
@@ -4385,7 +4381,7 @@ try {
       await page
         .getByRole("heading", { name: "People", exact: true })
         .waitFor({ timeout: 8000 });
-      await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
+      await page.getByRole("link", { name: /Reed/ }).waitFor();
       for (const name of ["Sync members"])
         assert.equal(
           await page.getByRole("button", { name }).count(),
@@ -4393,12 +4389,10 @@ try {
           `${device} manager sees ${name}`,
         );
       await screenshot("manager-people");
-      await page.getByRole("link", { name: /Jordan Reed/ }).click();
+      await page.getByRole("link", { name: /Reed/ }).click();
       // A wide screen has the person at the side; a narrow one over the list.
       const pane = device === "desktop" ? "region" : "dialog";
-      await page
-        .getByRole(pane, { name: "Jordan Reed", exact: true })
-        .waitFor();
+      await page.getByRole(pane, { name: "Reed", exact: true }).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Edit profile" }).count(),
         0,
@@ -4421,7 +4415,7 @@ try {
         exact: true,
       });
       const phoneModal = page.getByRole(pane, {
-        name: "Jordan Reed's phone",
+        name: "Reed's phone",
         exact: true,
       });
       if (device === "phone") {
@@ -4811,10 +4805,10 @@ try {
         const view = self
           ? list
           : page
-              .getByRole("dialog", { name: /^Grace Liu/ })
-              .or(page.getByRole("region", { name: /^Grace Liu/ }));
+              .getByRole("dialog", { name: /^Ziigwan/ })
+              .or(page.getByRole("region", { name: /^Ziigwan/ }));
         if (!self) {
-          await list.getByRole("button", { name: "Grace Liu" }).click();
+          await list.getByRole("button", { name: "Ziigwan" }).click();
           await view.getByText("Appeal by Dec 14").waitFor();
         }
         clubClock.now += 60;

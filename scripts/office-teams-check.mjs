@@ -17,7 +17,7 @@ export async function checkTeamEditors({
   const teams = [first, second];
   const roles = [
     ...teams.map((t) => ({ name: t.name, id: t.role_ids[0], color: null })),
-    { name: "Owls subs", id: "100000000000000502", color: null },
+    { name: "Wolves subs", id: "100000000000000502", color: null },
   ];
   const channels = ["ice-owls", "fog-hawks", "owls-news", "general"].map(
     (name, i) => ({
@@ -132,7 +132,7 @@ export async function checkTeamEditors({
   const role = dialog("Ice Owls roles"),
     channel = dialog("Ice Owls channel");
   // The pane is titled by the team's saved name, which the stale read changes.
-  const edit = page.getByRole("dialog", { name: /^Edit (Ice|Harbor) Owls$/ }),
+  const edit = page.getByRole("dialog", { name: /^Edit (Ice|Harbor) Wolves$/ }),
     add = dialog("Add team");
   const close = async (layer) => {
     await page.keyboard.press("Escape");
@@ -220,7 +220,7 @@ export async function checkTeamEditors({
 
     await menu(first.name, "Edit team");
     const draft = edit.getByRole("textbox", { name: "Name" });
-    await draft.fill("New Owls");
+    await draft.fill("New Wolves");
     await edit.getByRole("combobox", { name: "Emoji" }).click();
     await page.getByRole("option", { name: "ice_owls" }).click();
     refusal = stale;
@@ -228,14 +228,14 @@ export async function checkTeamEditors({
     await edit.getByText("Unable to refresh this team.").waitFor();
     assert.equal(writes.at(-1).expectedTeam.name, "Ice Owls");
     assert.equal(writes.at(-1).logoEmojiId, team.logo_emoji_id);
-    assert.equal(await draft.inputValue(), "New Owls");
+    assert.equal(await draft.inputValue(), "New Wolves");
     assert.ok(await button(edit, "Save").isDisabled());
     readError = undefined;
     await button(edit, "Try again").click();
     await edit.getByRole("cell", { name: "Harbor Owls" }).waitFor();
     await screenshot("team-stale");
     await button(edit, "Keep mine").click();
-    assert.equal(await draft.inputValue(), "New Owls");
+    assert.equal(await draft.inputValue(), "New Wolves");
     assert.equal(
       await edit.locator("input[type=color]").inputValue(),
       "#123456",
@@ -250,7 +250,7 @@ export async function checkTeamEditors({
     delay = undefined;
     assert.equal(writes.length, 3);
     const saved = writes.at(-1);
-    assert.equal(saved.name, "New Owls");
+    assert.equal(saved.name, "New Wolves");
     assert.equal(saved.logoEmojiId, team.logo_emoji_id);
     assert.equal(saved.logoEmojiName, "ice_owls");
     assert.deepEqual(saved.expectedTeam, {
@@ -312,9 +312,9 @@ export async function checkTeamEditors({
     const roleSearch = role.getByRole("searchbox");
     await roleSearch.fill("nobody");
     await button(role, "Clear search").click();
-    const subs = role.getByRole("checkbox", { name: "@Owls subs" });
+    const subs = role.getByRole("checkbox", { name: "@Wolves subs" });
     await subs.check();
-    refusal = "Changed by Jordan just now.";
+    refusal = "Changed by Miigwan just now.";
     await button(role, "Save").click();
     await button(role, "Keep mine").waitFor();
     assert.ok(await subs.isChecked());
@@ -381,8 +381,8 @@ export async function checkTeamEditors({
     assert.equal(applied.strongOnly, undefined);
     await page.getByText("Accepted 1 of 2. Other links changed.").waitFor();
     await menu(first.name, "Link roles");
-    await button(role, "Dismiss @Owls subs").click();
-    await button(role, "Dismiss @Owls subs").waitFor({ state: "hidden" });
+    await button(role, "Dismiss @Wolves subs").click();
+    await button(role, "Dismiss @Wolves subs").waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).kind, "team-role");
     await close(role);
     first.role_ids = [roles[0].id];

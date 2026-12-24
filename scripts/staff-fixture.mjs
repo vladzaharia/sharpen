@@ -21,7 +21,7 @@ export function staffProfile(route, enabledModules, grants = administrator) {
       hollows: [],
       profile: {
         discord_id: "100000000000000010",
-        discord_name: "Vlad",
+        discord_name: "Bombay",
         person: null,
         registered_at: null,
         avatar: null,

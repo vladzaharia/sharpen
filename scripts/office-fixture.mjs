@@ -94,7 +94,7 @@ export const leagueBase = {
   paused: false,
   uploadTeams: [
     { id: team.id, name: team.name },
-    { id: "t-blue", name: "Blue Team" },
+    { id: "t-blue", name: "Ice Owls" },
     { id: "t-new", name: "New Team" },
   ],
   teams: [
@@ -110,7 +110,7 @@ export const leagueBase = {
     },
     {
       id: "t-blue",
-      name: "Blue Team",
+      name: "Ice Owls",
       leagueTeam: "Blue Line",
       season: "Fall 2026",
       lastSync: nowSeconds - 7200,
@@ -131,7 +131,7 @@ export const leagueBase = {
     },
     {
       at: nowSeconds - 7200,
-      team: "Blue Team",
+      team: "Ice Owls",
       trigger: "Sync now",
       outcome: "applied",
       changes: 0,
@@ -273,7 +273,7 @@ export const seasonBase = {
   teams: [
     {
       id: "t-blue",
-      name: "Blue Team",
+      name: "Ice Owls",
       previous: "Harbor Blue",
       current: null,
       suggestion: "Harbor Blue",
@@ -289,7 +289,7 @@ export const seasonBase = {
     },
     {
       id: "t-red",
-      name: "Red Team",
+      name: "Barn Owls",
       previous: "Harbor Red",
       current: "Harbor Red",
       suggestion: null,
@@ -299,7 +299,7 @@ export const seasonBase = {
   schedule: [
     {
       teamId: "t-blue",
-      name: "Blue Team",
+      name: "Ice Owls",
       games: 13,
       first: 1898204400,
       last: 1902272400,
@@ -307,7 +307,7 @@ export const seasonBase = {
     },
     {
       teamId: "t-red",
-      name: "Red Team",
+      name: "Barn Owls",
       games: 13,
       first: 1898290800,
       last: 1902358800,
@@ -394,7 +394,7 @@ export const playoffSeason = (players) => ({
     teams: [
       {
         teamId: "t-blue",
-        name: "Blue Team",
+        name: "Ice Owls",
         minimumGames: 8,
         forfeits: 0,
         forfeitRisk: 3,
@@ -422,18 +422,18 @@ export const member = (id, name, number, rank, extra = {}) => ({
   ...extra,
 });
 export const teamMembers = [
-  member("p1", "Jordan Reed", "12", "captain", {
+  member("p1", "Reed", "44", "captain", {
     discordId: "100000000000000099",
   }),
-  member("p2", "Priya Shah", "4", "alternate"),
-  member("p3", "Nadia Okafor", "9", "alternate", {
+  member("p2", "Nat", "4", "alternate"),
+  member("p3", "Benes", "9", "alternate", {
     override: "alternate",
     fromRoles: "player",
   }),
-  member("p4", "Grace Liu", "31", "player"),
-  member("p8", "Tess Wu", "12", null),
+  member("p4", "Ziigwan", "31", "player"),
+  member("p8", "Wu", "16", null),
   member("p5", "Mia Tran", "6", null, { eligible: false, reason: "role" }),
-  member("p6", "Sol Park", "16", null, {
+  member("p6", "Michaels", "19", null, {
     discordId: null,
     eligible: false,
     reason: "account",
@@ -458,7 +458,7 @@ export const disciplineFixture = {
     {
       id: "s1",
       personId: "p4",
-      name: "Grace Liu",
+      name: "Ziigwan",
       teamId: team.id,
       leagueTeam: null,
       source: "league",
@@ -510,14 +510,14 @@ export const disciplineFixture = {
   record: [
     {
       personId: "p4",
-      name: "Grace Liu",
+      name: "Ziigwan",
       threePenalty: 2,
       majors: 1,
       likely: false,
     },
     {
       personId: "p2",
-      name: "Priya Shah",
+      name: "Nat",
       threePenalty: 1,
       majors: 0,
       likely: true,
@@ -527,7 +527,7 @@ export const disciplineFixture = {
     {
       id: "e1",
       personId: "p2",
-      name: "Priya Shah",
+      name: "Nat",
       kind: "three-penalty",
       gameId: "g1",
       teamId: team.id,
@@ -595,7 +595,7 @@ export const teamHistory = [
     id: 2,
     at: 1900000100000,
     who: "Operator",
-    what: "Nadia Okafor set to Alternate",
+    what: "Benes set to Alternate",
   },
   { id: 1, at: 1900000000000, who: "Operator", what: "Roles changed" },
 ];
@@ -706,18 +706,18 @@ export const gamesFixture = [
 // A game later today, outside the games list.
 export const todayGame = gameRow("g-today", 0, { time: "23:30" });
 export const people = [
-  ["p1", "Rae Park", "9", "W", "in"],
-  ["p2", "Kim Lee", "19", "C", "in"],
-  ["p3", "Lu Chen", "27", "W", "in"],
-  ["p4", "Moe Diaz", "88", "W", "in"],
-  ["p5", "Sam Roe", "7", "C", "in"],
-  ["p6", "Nik Voss", "4", "D", "in"],
-  ["p7", "Ola Berg", "2", "D", "in"],
-  ["p8", "Vic Hart", "17", "G", "in"],
-  ["p9", "Bo Reyes", "12", "W", "maybe"],
+  ["p1", "Sutton", "9", "W", "in"],
+  ["p2", "Hollander", "24", "C", "in"],
+  ["p3", "Charlebois", "5", "W", "in"],
+  ["p4", "Upton", "12", "W", "in"],
+  ["p5", "Tyler", "56", "C", "in"],
+  ["p6", "Hitch", "14", "D", "in"],
+  ["p7", "Oliver", "27", "D", "in"],
+  ["p8", "Huff", "4", "G", "in"],
+  ["p9", "Campbell", "17", "W", "maybe"],
   ["p10", "Tom Fry", "23", "D", "out"],
-  ["p11", "Jo Kim", "14", "W", "waiting"],
-  ["p12", "Dee Wolfe", "100", "C", "none"],
+  ["p11", "Braden", "10", "W", "waiting"],
+  ["p12", "Fish", "100", "C", "none"],
   ["p13", "Pip Moss", "6", "D", "none"],
   ["p14", "Cal Ward", "31", "G", "waiting"],
   ["p15", "Sid Park", "55", null, "in"],
@@ -864,11 +864,8 @@ export const gameDetail = (id) => {
       // A called-off game keeps a stale sheet in the fixture: the page must not show it.
       ...(id === "g-old" || id === "g-cancelled"
         ? {
-            mvp: "Jane Doe",
-            goals: [
-              "1st period 5:12 Jane Doe (Sam Roe)",
-              "Overtime 2:01 Sam Roe",
-            ],
+            mvp: "Banks",
+            goals: ["1st period 5:12 Banks (Tyler)", "Overtime 2:01 Tyler"],
           }
         : { mvp: null, goals: [] }),
     },
@@ -998,7 +995,7 @@ export async function officeReads(page) {
       suspended: [
         {
           personId: "pa",
-          name: "Jane Doe",
+          name: "Banks",
           teamId: "red",
           team: "Red",
           openEnded: false,

@@ -148,7 +148,7 @@ export async function checkGameDates({
           team_id: other ? team2.id : team.id,
           season_ref: other ? "s2" : "s1",
           rink: other ? "Studio" : "Arena",
-          opponent: i === 0 || i === 309 ? "Orcas" : `Owls ${i}`,
+          opponent: i === 0 || i === 309 ? "Orcas" : `Wolves ${i}`,
           opponent_team_id: null,
         },
       );
@@ -200,7 +200,7 @@ export async function checkGameDates({
     await page.route(pattern, calendar);
     try {
       await page.goto(list);
-      await page.getByText("Owls 303", { exact: false }).waitFor();
+      await page.getByText("Wolves 303", { exact: false }).waitFor();
       assert.equal(reads.at(-1).calendar, "1");
       assert.equal(await rows.count(), 7);
       await past.click();
@@ -249,7 +249,7 @@ export async function checkGameDates({
       await search.fill("studio");
       await page.getByText("No games", { exact: true }).waitFor();
       await pick("Season", "All seasons");
-      await page.getByText("Owls 310", { exact: false }).waitFor();
+      await page.getByText("Wolves 310", { exact: false }).waitFor();
       await teamChip(team2).click();
       await rows.first().waitFor();
       assert.equal(reads.at(-1).team, team2.id);
@@ -388,7 +388,7 @@ export async function checkGameRights({
     const shown = (name) => page.getByRole("radio", { name, exact: true });
     await shown("Goalie").click();
     await page.waitForURL((url) => url.searchParams.get("line") === "1");
-    await page.locator('[data-place="G"]').getByText("Vic Hart").waitFor();
+    await page.locator('[data-place="G"]').getByText("Huff").waitFor();
     await screenshot("game-goalie");
     await page.goBack();
     await line("Lineup").waitFor();

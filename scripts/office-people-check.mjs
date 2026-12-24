@@ -32,14 +32,14 @@ const clubs = [
 function member(i, operator) {
   const name =
     [
-      "Alex Skater",
-      "Bo Lewis",
-      "Cameron",
-      "Dee Martin",
-      "Grace Liu",
-      "Jo Park",
-      "Kim Lee",
-      "Lu Chen",
+      "Shoresy",
+      "Schmidt",
+      "Vries",
+      "Goody",
+      "Ziigwan",
+      "Dunlop",
+      "Hollander",
+      "Charlebois",
       "María-José Gunnarsson-Schönberger García",
     ][i] ?? `Taylor ${i}`;
   const team = clubs[i % 2];
@@ -244,7 +244,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     assert.ok(await choice("Registered").isChecked());
     assert.equal(await count.textContent(), "102");
     assert.equal(await rows.getByRole("link").count(), 100);
-    assert.equal(await rows.getByText("Cameron").count(), 0);
+    assert.equal(await rows.getByText("Vries").count(), 0);
     assert.equal(requests.at(-1).get("registered"), "1");
     await screenshot("registered");
     await search.fill("ice");
@@ -362,9 +362,9 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       .all())
       await toast.click();
     await screenshot("manager");
-    await search.fill("Alex");
-    await page.waitForURL((url) => url.searchParams.get("q") === "Alex");
-    const profile = rows.getByRole("link", { name: /Alex Skater/ });
+    await search.fill("Wu");
+    await page.waitForURL((url) => url.searchParams.get("q") === "Wu");
+    const profile = rows.getByRole("link", { name: /Shoresy/ });
     await profile.focus();
     assert.equal(await count.textContent(), "1");
     assert.ok(
@@ -372,9 +372,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     );
     await page.keyboard.press("Enter");
     // Beside the list, which stays where it was.
-    await page
-      .getByRole("heading", { name: "Alex Skater", exact: true })
-      .waitFor();
+    await page.getByRole("heading", { name: "Shoresy", exact: true }).waitFor();
     assert.equal(
       new URL(page.url()).searchParams.get("player"),
       member(0, false).discord_id,
@@ -382,7 +380,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     assert.deepEqual(failures, []);
     await page.goBack();
     await rows.waitFor();
-    assert.equal(await search.inputValue(), "Alex");
+    assert.equal(await search.inputValue(), "Wu");
     assert.ok(await choice("Registered").isChecked());
     for (const status of [400, 403]) {
       error = status;
@@ -414,9 +412,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await page.goto(
       `${origin}/profile?guild=${guildId}&id=${member(0, false).discord_id}`,
     );
-    await page
-      .getByRole("heading", { name: "Alex Skater", exact: true })
-      .waitFor();
+    await page.getByRole("heading", { name: "Shoresy", exact: true }).waitFor();
     await page.waitForLoadState("networkidle");
     assert.equal(
       await page.getByRole("heading", { name: "Sign-in methods" }).count(),
@@ -430,7 +426,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     // A delayed search must not replace the menu the user just opened.
     await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
     await page.clock.pauseAt(new Date("2030-01-02T00:01:00Z"));
-    await search.fill("Alex");
+    await search.fill("Wu");
     const menu = await openStaffActions(page);
     await page.clock.runFor(300);
     assert.ok(await menu.isVisible());
@@ -438,9 +434,9 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await page.clock.resume();
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
-    await page.waitForURL((url) => url.searchParams.get("q") === "Alex");
-    await rows.getByRole("link", { name: /Alex Skater/ }).waitFor();
-    assert.equal(await search.inputValue(), "Alex");
+    await page.waitForURL((url) => url.searchParams.get("q") === "Wu");
+    await rows.getByRole("link", { name: /Shoresy/ }).waitFor();
+    assert.equal(await search.inputValue(), "Wu");
     assert.deepEqual(failures, []);
   } finally {
     hold?.resolve();

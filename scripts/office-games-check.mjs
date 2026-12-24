@@ -227,13 +227,13 @@ const parts = {
 
     await page.goto(at("/games/g-old"));
     const old = pane(page, "Fog Hawks");
-    await old.getByText("MVP Jane Doe", { exact: true }).waitFor();
+    await old.getByText("MVP Banks", { exact: true }).waitFor();
     assert.equal(await old.getByText("Unofficial").count(), 0);
     assert.equal(await exact(old, "button", "Edit result").count(), 0);
     assert.equal(await page.title(), "Fog Hawks vs Ice Owls · Front Office");
     await screenshot("game-result");
     await old.getByRole("button", { name: /^Goals/ }).click();
-    await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
+    await page.getByText("1st period 5:12 Banks (Tyler)").waitFor();
 
     await page.goto(at("/games/g-next"));
     const next = pane(page, "Fog Hawks");
@@ -260,7 +260,7 @@ const parts = {
     const off = pane(page, "Wolves");
     await off.getByText("Cancelled", { exact: true }).waitFor();
     assert.equal(await off.getByText("Cancelled", { exact: true }).count(), 1);
-    assert.equal(await off.getByText("MVP Jane Doe").count(), 0);
+    assert.equal(await off.getByText("MVP Banks").count(), 0);
     assert.equal(await off.getByRole("button", { name: /^Goals/ }).count(), 0);
   },
 
@@ -284,7 +284,7 @@ const parts = {
         "No reply",
       ],
     );
-    for (const name of ["Rae Park", "Jo Kim", "Dee Wolfe", "Sid Park"])
+    for (const name of ["Sutton", "Braden", "Fish", "Sid Park"])
       await who.getByText(name).waitFor();
     assert.equal(await who.getByText("Suspended", { exact: true }).count(), 1);
     await screenshot("game-whos-in");
@@ -305,12 +305,12 @@ const parts = {
       .waitFor();
     await screenshot("game-line-two");
     await line("Line 1").check();
-    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+    await rink.locator('[data-place="C"]').getByText("Hollander").waitFor();
     // Back leaves the step, not one line choice; forward returns to the line.
     await page.goBack();
     await game.getByRole("button", { name: "Lineup", exact: true }).waitFor();
     await page.goForward();
-    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+    await rink.locator('[data-place="C"]').getByText("Hollander").waitFor();
 
     await page.goto(at("/games/g-held"));
     const held = pane(page, "Orcas");
