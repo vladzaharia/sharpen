@@ -98,8 +98,8 @@ export const states: States = {
   ),
   "Without a number": () => (
     <div className="actions">
-      <Avatar name="Robin Vale" />
-      <Avatar name="Li" size={44} />
+      <Avatar name="Shane Hollander" />
+      <Avatar name="Wu" size={44} />
       <Avatar name="" />
       <Crest team={{ name: "Ice Owls" }} size={40} decorative />
       <Crest

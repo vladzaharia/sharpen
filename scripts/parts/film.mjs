@@ -309,7 +309,7 @@ async function movesTheFlagOnly(page) {
   await strip.getByRole("button", { name: "Play", exact: true }).click();
   await past(1);
   // Taken once it plays: starting and stopping draw the button again.
-  const name = await strip.getByText("Nik has it").elementHandle();
+  const name = await strip.getByText("Dolo has it").elementHandle();
   const props = await name.evaluateHandle(
     (node) => node[Object.keys(node).find((k) => k.startsWith("__reactProps"))],
   );
@@ -334,11 +334,13 @@ async function showsPictures(page) {
       .getByRole("group", { name: label, exact: true })
       .getByRole("button", { name, exact: true });
   const row = (name) => page.getByRole("link", { name }).locator("img");
-  await page.getByRole("link", { name: "Beat Foxes" }).scrollIntoViewIfNeeded();
-  await row("Beat Bears").waitFor();
-  await row("Beat Hawks").waitFor();
-  assert.equal(await row("Beat Owls").count(), 0);
-  assert.equal(await row("Beat Foxes").count(), 0);
+  await page
+    .getByRole("link", { name: "Beat Barn Owls" })
+    .scrollIntoViewIfNeeded();
+  await row("Beat Lakers").waitFor();
+  await row("Beat Fog Hawks").waitFor();
+  assert.equal(await row("Beat Northshore").count(), 0);
+  assert.equal(await row("Beat Barn Owls").count(), 0);
   await moment("After", "The assist").scrollIntoViewIfNeeded();
   for (const name of ["Before", "Decision", "After"])
     await moment(name, "The assist").locator("img").waitFor();
