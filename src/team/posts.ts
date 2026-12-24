@@ -191,7 +191,13 @@ export function cardOpensAt(
 
 /** The zone and quiet hours of a server with Teams on; undefined while it is off. */
 export function quietTimes(core: Core): QuietTimes | undefined {
-  if (!moduleOn(modulesOf(core.storage), "team")) return undefined;
+  return moduleOn(modulesOf(core.storage), "team")
+    ? storedQuietTimes(core)
+    : undefined;
+}
+
+/** The stored zone and quiet hours, on or off: what turning Teams on will keep to. */
+function storedQuietTimes(core: Core): QuietTimes {
   const settings = settingsOf(core);
   return {
     timeZone: settings?.timeZone ?? DEFAULT_TIMEZONE,
@@ -320,7 +326,7 @@ export type TurnOnCounts = {
   teams: number;
   posts: number;
   channels: number;
-  /** Posts whose open time has already passed. */
+  /** Posts the planner sends the moment Teams is on. */
   now: number;
 };
 
@@ -329,14 +335,29 @@ export function turnOnCounts(core: Core, now: number): TurnOnCounts {
   const all = candidates(core, now);
   const teams = new Set(all.map((game) => game.team_id));
   const posting = all.filter((game) => game.channel_id);
-  const zone = quietTimes(core)?.timeZone ?? DEFAULT_TIMEZONE;
+  const time = storedQuietTimes(core);
+  const { sql } = core.storage;
+  // A card planned before keeps its row: it goes again only while unsent.
+  const held = new Set(
+    sql
+      .exec<{ id: string }>(
+        "SELECT id FROM posts WHERE kind = ? AND (message_id IS NOT NULL OR last_error IS NOT NULL OR publish_at > ?)",
+        KIND,
+        now * 1000,
+      )
+      .toArray()
+      .map((post) => post.id),
+  );
   return {
     games: all.length,
     teams: teams.size,
     posts: posting.length,
     channels: new Set(posting.map((game) => game.channel_id)).size,
-    now: posting.filter((game) => openAt(core.storage.sql, game, zone) <= now)
-      .length,
+    now: posting.filter((game) =>
+      game.planned
+        ? !held.has(cardPostId(game.id))
+        : cardOpensAt(sql, game, time, now) <= now,
+    ).length,
   };
 }
 

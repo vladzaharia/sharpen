@@ -3,6 +3,13 @@
   "paused": false,
   "panelChannelId": null,
   "setupModules": [],
+  "setupLeft": {},
+  "facts": {
+    "league": { "off": false, "name": null, "linked": 0 },
+    "failedSync": null,
+    "rulebooks": 0,
+    "plusTeams": []
+  },
   "access": {
     "tier": "administrator",
     "administrator": true,

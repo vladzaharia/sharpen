@@ -139,6 +139,9 @@ export function SideLink({
         )
           return;
         event.preventDefault();
+        // Safari leaves a pressed link unfocused, and what opens gives the
+        // focus back to what has it.
+        event.currentTarget.focus({ preventScroll: true });
         if (replace) own.replace(side);
         else own.open(side);
       }}

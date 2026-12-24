@@ -1,5 +1,19 @@
 /* The calendar paints to the edges, as it does for a player: it is the page's own child. */
 @layer screens {
+  /* Few days share the height of the screen. */
+  .rally-calendar.old-page--own:has(> .gd-home > .calendar-schedule) {
+    box-sizing: border-box;
+    grid-template-rows: minmax(0, 1fr);
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav, 0px) -
+      var(--safe-bottom, 0px)
+    );
+  }
+  .rally-calendar > .gd-home:has(> .calendar-schedule) {
+    display: flex;
+    flex-direction: column;
+  }
   .rally-calendar.old-page--own > .gd-home:has(> .cal) {
     display: contents;
   }

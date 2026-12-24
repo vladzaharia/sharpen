@@ -251,7 +251,11 @@ try {
           },
         }),
       );
-      await page.route(`${origin}/api/team/overview**`, (r) =>
+      // The next game of each team, which the list of teams reads.
+      await page.route(`${origin}/api/team/overview-games**`, (r) =>
+        r.fulfill({ json: { teams: [], games: [], last: [] } }),
+      );
+      await page.route(`${origin}/api/team/overview?**`, (r) =>
         enabled.includes("team")
           ? r.fulfill({
               json: { manager: true, players: true, games: true, teams: [] },
@@ -460,7 +464,12 @@ try {
       );
       await page.route(`${origin}/api/settings**`, async (route) => {
         if (route.request().method() !== "POST")
-          return route.fulfill({ json: read() });
+          // The office counts failed imports beside the page: a list of its own.
+          return route.fulfill({
+            json: new URL(route.request().url()).searchParams.has("sync")
+              ? []
+              : read(),
+          });
         const payload = route.request().postDataJSON();
         writes.push(payload);
         if (behaviour.revoke) {
@@ -560,26 +569,30 @@ try {
         const cursors = await page.evaluate(() =>
           [
             ...document.querySelectorAll(
-              "main a[href], main button:not([disabled])",
+              'main a[href], main button:not([disabled], [aria-disabled="true"])',
             ),
           ]
             .filter((node) => node.getClientRects().length)
             .filter((node) => getComputedStyle(node).cursor !== "pointer")
-            .map((node) => node.textContent?.trim().slice(0, 30)),
+            .map(
+              (node) =>
+                node.textContent?.trim().slice(0, 30) ||
+                node.outerHTML.slice(0, 160),
+            ),
         );
         assert.deepEqual(cursors, [], `${label} ${name} ${size}: pointer`);
       };
-      /** The page's one Save. */
+      /** The Save of the bar, which stands only while something is not saved. */
       const save = page
-        .locator("main")
-        .getByRole("button", { name: "Save", exact: true });
-      /** One group of the page's single panel; a page with one group has no group heading. */
+        .locator(".office-form__save")
+        .getByRole("button", { name: /^(Save|Try again)$/ });
+      /** One group of the page's form; a page with one group has no group heading. */
       const panel = (name) =>
         name
-          ? page.locator(".settings-group", {
+          ? page.locator(".office-form__group", {
               has: page.getByRole("heading", { name, exact: true }),
             })
-          : page.locator(".settings-groups");
+          : page.locator(".office-form");
       const open = async (path) => {
         await page.goto(
           `${origin}/settings${path}${path.includes("?") ? "&" : "?"}guild=${guild}`,
@@ -588,7 +601,9 @@ try {
         await page.locator("main").filter({ visible: true }).waitFor();
       };
       const pick = async (scope, name, option) => {
-        const row = scope.getByRole("button", { name });
+        const row = scope
+          .locator("button.office-form__choose")
+          .and(page.getByRole("button", { name }));
         if (await row.count()) {
           await row.click();
           const dialog = page.getByRole("dialog", { name });
@@ -596,6 +611,15 @@ try {
           await radio.check();
           await dialog.getByRole("button", { name: "Done" }).click();
           await dialog.waitFor({ state: "hidden" });
+          return;
+        }
+        // A few short choices stand side by side as radios.
+        const side = scope
+          .getByRole("radiogroup", { name, exact: true })
+          .or(scope.getByRole("group", { name, exact: true }))
+          .getByRole("radio", { name: option, exact: true });
+        if (await side.count()) {
+          await side.check();
           return;
         }
         await scope.getByRole("combobox", { name }).click();
@@ -639,6 +663,29 @@ try {
       }
     }
 
+    // A setting somebody may read but not change.
+    const locked = async (scope, id, label, value) => {
+      const row = scope.locator(`[data-row="${id}"]`);
+      await row.waitFor();
+      assert.equal(
+        await row.locator("input, select, button, [role=combobox]").count(),
+        0,
+      );
+      // The unit is said once, with the value.
+      assert.equal(
+        await row.locator(".office-form__row-name").innerText(),
+        label,
+      );
+      assert.equal(
+        (await row.locator(".office-form__row-control").innerText()).trim(),
+        value,
+      );
+    };
+    // What the index offers: the name on each of its rows, in order.
+    const indexRows = async (page) => {
+      await page.locator("a.office-settings__row").first().waitFor();
+      return page.locator("a.office-settings__row strong").allInnerTexts();
+    };
     await scenario(
       "rulebooks-empty",
       { tier: "manager" },
@@ -683,8 +730,8 @@ try {
         await layout("empty");
         await shot("empty");
         await add.click();
-        const dialog = page.getByRole("dialog", { name: "Add team" });
-        await pick(dialog, "Name", "Ice Owls · North · Winter");
+        const dialog = task(page, "Add team");
+        await pick(dialog, "Team", "Ice Owls · North · Winter");
         assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
         await shot("add");
         await page.keyboard.press("Escape");
@@ -693,6 +740,23 @@ try {
       },
     );
 
+    await scenario(
+      "rulebooks-manager",
+      { tier: "manager" },
+      async ({ page, open, shot }) => {
+        await open("/teams?part=rulebooks");
+        const book = page.getByRole("switch", {
+          name: "Kraken Hockey League",
+          exact: true,
+        });
+        await book.waitFor();
+        assert.ok(await book.isDisabled());
+        await page
+          .getByText("Administrators only", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await shot("locked");
+      },
+    );
     await scenario(
       "rulebooks",
       {},
@@ -728,10 +792,11 @@ try {
           );
         }
         await dialog.getByRole("button", { name: "Save" }).click();
-        const kraken = page
-          .getByRole("row")
-          .filter({ has: book("Kraken Hockey League") });
-        await kraken.getByText("Used by Blue Liners").waitFor();
+        await page
+          .getByRole("listitem")
+          .filter({ has: change })
+          .getByText("Plays by: Kraken Hockey League")
+          .waitFor();
         await assertTapTargets(change);
         assert.ok(await book("Kraken Hockey League").isChecked());
         assert.ok(await book("Kraken Hockey League").isDisabled());
@@ -742,9 +807,9 @@ try {
         await page
           .getByRole("switch", { name: "USA Hockey", checked: true })
           .waitFor();
-        for (const [type, field, option] of [
-          ["league", "League", "Kraken Hockey League"],
-          ["rulebook", "Rulebook", "USA Hockey"],
+        for (const [type, option] of [
+          ["league", "Kraken Hockey League"],
+          ["rulebook", "USA Hockey"],
         ]) {
           await open(
             `/teams?part=${type === "rulebook" ? "rulebooks" : "league"}`,
@@ -757,18 +822,15 @@ try {
                   : "Change default league",
             })
             .click();
-          const modal =
-            type === "rulebook"
-              ? task(page, "Server default")
-              : page.getByRole("dialog");
+          const modal = task(page, "Server default");
           if (type === "rulebook") {
             await modal.getByRole("checkbox", { name: option }).check();
             await modal
               .getByRole("checkbox", { name: "Kraken Hockey League" })
               .check();
-            await modal.getByText("Governs").waitFor();
+            await modal.getByText("Comes first").waitFor();
             await shot("combined");
-          } else await pick(modal, field, option);
+          } else await modal.getByRole("radio", { name: option }).check();
           await modal.getByRole("button", { name: "Save" }).click();
           await modal.waitFor({ state: "hidden" });
         }
@@ -800,15 +862,14 @@ try {
         league,
       } = t;
       await open("");
-      await page
-        .getByRole("heading", { name: "Modules", exact: true })
-        .first()
-        .waitFor();
+      // Each module stands over its own places with its switch.
+      for (const name of MODULES.map((id) => MODULE_NAMES[id]))
+        await page.getByRole("switch", { name, exact: true }).waitFor();
       await shot("overview");
       await layout("overview");
       // Team management comes before Sharpening in the menu.
       const headings = await page
-        .locator(".settings-menu ul")
+        .locator(".office-settings__group")
         .evaluateAll((groups) =>
           groups.map((group) => group.getAttribute("aria-label")),
         );
@@ -819,22 +880,29 @@ try {
         `${size}: group order ${headings.join(", ")}`,
       );
 
+      // Each role is a row; its choice opens beside the list and saves alone.
       await open("/roles");
-      for (const name of ["Ranks", "Sharpening roles"])
-        await panel(name).waitFor();
+      const row = (label) =>
+        page.getByRole("button", { name: new RegExp(`^${label}`) });
+      await row("Captains").waitFor();
       await shot("roles");
       await layout("roles");
-      assert.equal(await save.count(), 1);
-      assert.equal(await save.isDisabled(), true);
-      await pick(panel("Ranks"), "Captain", "Operators");
-      await pick(panel("Sharpening roles"), "Organizer", "Team");
-      let saved = await written(() => save.click());
-      assert.equal(saved.section, "roles");
-      assert.deepEqual(saved.values, {
-        captainRoleId: "100000000000000501",
-        organizerRoleId: "100000000000000500",
-      });
-      assert.equal(writes.length, 1);
+      let saved;
+      for (const [label, option, field, value] of [
+        ["Captains", "@Operators", "captainRoleId", "100000000000000501"],
+        ["Organizers", "@Team", "organizerRoleId", "100000000000000500"],
+      ]) {
+        await row(label).click();
+        const choice = task(page, label);
+        await choice.getByLabel(option, { exact: true }).check();
+        saved = await written(() =>
+          choice.getByRole("button", { name: "Save" }).click(),
+        );
+        assert.equal(saved.section, "roles");
+        assert.deepEqual(saved.values, { [field]: value });
+        await choice.waitFor({ state: "hidden" });
+      }
+      assert.equal(writes.length, 2);
 
       await open("/channels");
       for (const name of ["Server", "Teams"]) await panel(name).waitFor();
@@ -846,7 +914,7 @@ try {
           .count(),
         1,
       );
-      assert.equal(await save.count(), 1);
+      assert.equal(await save.count(), 0);
       await pick(panel("Teams"), "Captains", "captains");
       await pick(panel("Server"), "Announcements", "rink-alerts");
       saved = await written(() => save.click());
@@ -869,27 +937,30 @@ try {
       const teams = panel();
       await teams.waitFor();
       await page.getByRole("heading", { name: "League and rinks" }).waitFor();
-      assert.equal(await teams.getByLabel("Skater maximum").count(), 0);
+      assert.equal(
+        await teams
+          .getByRole("spinbutton", { name: "Skater maximum", exact: true })
+          .count(),
+        0,
+      );
       assert.equal(
         await teams.getByText("Messages", { exact: true }).count(),
         0,
       );
       await shot("teams");
       await layout("teams");
-      await pick(teams, "League", "Schedule only");
+      await teams.getByRole("radio", { name: "Schedule only" }).check();
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, { fetchScope: "schedule" });
       // Each team's league source is chosen in a dialog; stopping asks first.
-      const leagues = page.locator(".settings-leagues");
+      const leagues = page.locator(".office-league__group");
       await leagues.waitFor();
       await shot("league-list");
       await layout("league-list");
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
         .click();
-      const dialog = page.getByRole("dialog", {
-        name: /^(Blue Liners|Rink Rats)$/,
-      });
+      const dialog = task(page, /^(Blue Liners|Rink Rats)$/);
       await dialog.getByRole("heading", { name: "Blue Liners" }).waitFor();
       // The team's rink schedule: look it up, link one found, remove it after asking.
       await dialog.getByText("Rink schedule", { exact: true }).waitFor();
@@ -968,7 +1039,7 @@ try {
         .waitFor();
       // With one team still on a league the Fetch choice stays; with none it goes.
       assert.equal(
-        await teams.getByRole("combobox", { name: "League" }).count(),
+        await teams.getByRole("radio", { name: "Schedule only" }).count(),
         1,
       );
       await leagues
@@ -983,7 +1054,7 @@ try {
       await reload();
       await leagues.waitFor();
       assert.equal(
-        await teams.getByRole("combobox", { name: "League" }).count(),
+        await teams.getByRole("radio", { name: "Schedule only" }).count(),
         0,
       );
       // The calendar link: only an administrator on an allowed server is offered it, and only its host is shown.
@@ -1009,19 +1080,10 @@ try {
         .click();
       await pick(dialog, "League", calendarName);
       await dialog.getByLabel("Calendar link").waitFor();
-      // The note keeps its space until a host is saved, then shows.
-      const seen = dialog.getByText("Only administrators see the host");
-      assert.equal(await seen.isHidden(), true);
-      assert.ok((await seen.boundingBox()) !== null);
-      assert.equal(await dialog.getByLabel("Time zone").isDisabled(), true);
-      assert.equal(
-        await dialog.getByLabel("Time zone").inputValue(),
-        "America/Los_Angeles",
-      );
-      assert.equal(
-        await dialog.getByRole("button", { name: "Replace" }).isDisabled(),
-        true,
-      );
+      // Who sees the value stands under the field.
+      await dialog.getByText("Only administrators see the host").waitFor();
+      // The zone is chosen once a link is held.
+      assert.equal(await dialog.getByText("Time zone").count(), 0);
       await shot("calendar-link-empty");
       await layout("calendar-link-empty");
       const calendarUrl = "https://calendar.example.test/t-private-token.ics";
@@ -1041,20 +1103,21 @@ try {
       );
       assert.equal((await page.content()).includes("t-private-token"), false);
       await dialog.getByRole("button", { name: "Replace" }).waitFor();
-      await dialog.getByLabel("Time zone").waitFor();
+      const zone = dialog.getByRole("combobox", { name: "Time zone" });
+      await zone.waitFor();
       await dialog.getByText("Only administrators see the host").waitFor();
       await shot("calendar-link-saved");
       await layout("calendar-link-saved");
-      await written(() =>
-        dialog.getByLabel("Time zone").selectOption("America/New_York"),
-      );
+      await written(async () => {
+        await zone.click();
+        await page.getByRole("option", { name: /^New York ·/ }).click();
+      });
       assert.deepEqual(withoutId(writes.at(-1).link), {
         teamId: "t2",
         zone: "America/New_York",
       });
       // A link that could not be read says what to do, in the note's place.
       league.links[0].failure = "type";
-      await dialog.getByLabel("Time zone").waitFor();
       await dialog.getByRole("button", { name: "Close" }).click();
       await dialog.waitFor({ state: "hidden" });
       await reload();
@@ -1073,9 +1136,7 @@ try {
       await layout("calendar-link-failed");
       await dialog.getByRole("button", { name: "Replace" }).click();
       assert.equal(await dialog.getByLabel("Calendar link").inputValue(), "");
-      await dialog
-        .getByRole("button", { name: "Cancel replacement" })
-        .waitFor();
+      await dialog.getByRole("button", { name: "Keep the old link" }).waitFor();
       await shot("calendar-link-replacing");
       await layout("calendar-link-replacing");
       await page.keyboard.press("Escape");
@@ -1116,8 +1177,14 @@ try {
       await page.getByRole("heading", { name: "Messages", level: 1 }).waitFor();
       await shot("messages");
       await layout("messages");
-      await pick(teams, "Players get the Who's in card", "3 days before");
-      saved = await written(() => save.click());
+      // Each choice saves as it is made.
+      saved = await written(() =>
+        page
+          .locator(".office-messages__row")
+          .filter({ hasText: "Players get the Who's in card" })
+          .getByRole("radio", { name: "3 days", exact: true })
+          .check(),
+      );
       assert.deepEqual(saved.values, { messages: { open_days: 3 } });
       assert.equal(saved.base.messages.open_days, 7);
       await open("/teams?part=defaults");
@@ -1125,11 +1192,23 @@ try {
       await shot("defaults");
       await layout("defaults");
       // The maximums and the duties that are on show and save with the page.
-      assert.equal(await teams.getByLabel("Skater maximum").inputValue(), "12");
-      assert.equal(await teams.getByLabel("Goalie maximum").inputValue(), "2");
+      assert.equal(
+        await teams
+          .getByRole("spinbutton", { name: "Skater maximum", exact: true })
+          .inputValue(),
+        "12",
+      );
+      assert.equal(
+        await teams
+          .getByRole("spinbutton", { name: "Goalie maximum", exact: true })
+          .inputValue(),
+        "2",
+      );
       assert.equal(await teams.getByLabel("Beer").isChecked(), true);
       assert.equal(await teams.getByLabel("Laundry").isChecked(), false);
-      await teams.getByLabel("Skater maximum").fill("14");
+      await teams
+        .getByRole("spinbutton", { name: "Skater maximum", exact: true })
+        .fill("14");
       await teams.getByLabel("Laundry").check();
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, {
@@ -1141,15 +1220,10 @@ try {
       await page.getByRole("heading", { name: "Bookings" }).waitFor();
       await shot("sharpening");
       await layout("sharpening");
-      assert.equal(await save.count(), 1);
-      assert.equal(await save.isDisabled(), true);
-      const place = await save.boundingBox();
-      const first = await panel().boundingBox();
-      assert.ok(
-        place.y + place.height <= first.y,
-        "Save beside the title comes before the form",
-      );
-      await panel().getByLabel("Maximum slots").fill("12");
+      assert.equal(await save.count(), 0);
+      await panel()
+        .getByRole("spinbutton", { name: "Maximum slots", exact: true })
+        .fill("12");
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, { maxSlots: 12 });
       assert.deepEqual(Object.keys(saved.base), ["maxSlots"]);
@@ -1157,16 +1231,22 @@ try {
       await page.getByRole("button", { name: "Post service panel" }).waitFor();
       await shot("session-posts");
       await layout("session-posts");
-      await panel().getByLabel("Post", { exact: true }).fill("2");
+      await panel()
+        .getByRole("spinbutton", { name: "Post", exact: true })
+        .fill("2");
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, { announcementDaysBefore: 2 });
       assert.deepEqual(Object.keys(saved.base), ["announcementDaysBefore"]);
       await open("/sharpening?part=equipment");
-      await panel("Equipment pool").waitFor();
+      await page.getByRole("heading", { name: "Equipment pool" }).waitFor();
       await shot("equipment");
       await layout("equipment");
-      await panel().getByLabel("Passes", { exact: true }).fill("5");
-      await panel().getByLabel("Low at or below").fill("25");
+      await panel()
+        .getByRole("spinbutton", { name: "Passes", exact: true })
+        .fill("5");
+      await panel()
+        .getByRole("spinbutton", { name: "Low at or below", exact: true })
+        .fill("25");
       assert.equal(await save.isDisabled(), false);
       const before = writes.length;
       saved = await written(() => save.click());
@@ -1177,11 +1257,17 @@ try {
         "lowRingPercent",
       ]);
       assert.equal(writes.length, before + 1);
-      await page.getByText("Equipment saved.").waitFor();
-      assert.equal(await save.isDisabled(), true);
+      await page.getByText("Equipment saved", { exact: true }).waitFor();
+      await save.waitFor({ state: "hidden" });
       // The equipment pool follows in the same press: the section first, then the pool.
-      await panel().getByLabel("Passes", { exact: true }).fill("6");
-      await pick(panel("Equipment pool"), "Source", "Rink B");
+      await panel()
+        .getByRole("spinbutton", { name: "Passes", exact: true })
+        .fill("6");
+      await pick(
+        page.locator(".office-form .settings-group"),
+        "Source",
+        "Rink B",
+      );
       const count = writes.length;
       await Promise.all([
         page.waitForResponse(
@@ -1202,10 +1288,9 @@ try {
       await ice.waitFor();
       await shot("ice-times");
       await layout("ice-times");
-      assert.equal(await save.count(), 1);
-      assert.equal(await save.isDisabled(), true);
+      assert.equal(await save.count(), 0);
       await pick(ice, "Post time (Pacific Time)", "8 PM");
-      await pick(ice, "Post day", "Friday");
+      await ice.getByRole("radio", { name: /^Fri/ }).check();
       await ice.getByLabel("Drop in · Youth", { exact: true }).check();
       saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
@@ -1214,15 +1299,22 @@ try {
         postDay: 5,
         postHour: 20,
       });
-      await page.getByText("Weekly posts saved.").waitFor();
-      await save.waitFor();
-      assert.equal(await save.isDisabled(), true);
+      await page.getByText("Weekly posts saved", { exact: true }).waitFor();
+      await save.waitFor({ state: "hidden" });
 
       await open("/offers");
       const offers = panel();
       await offers.waitFor();
       await shot("offers");
       await layout("offers");
+      // Save stands only once something has changed.
+      assert.equal(await save.count(), 0);
+      await offers
+        .getByRole("spinbutton", {
+          name: "Offers beyond free slots",
+          exact: true,
+        })
+        .fill("2");
       if (size === "phone" || size === "narrow") {
         await page.evaluate(() => {
           document.documentElement.style.fontSize = "200%";
@@ -1249,19 +1341,22 @@ try {
         await save.evaluate((button) =>
           button.scrollIntoView({ block: "nearest", behavior: "instant" }),
         );
-        const last = await save.boundingBox();
-        const header = await page.getByRole("banner").boundingBox();
-        const bar = await page.locator(".shell-bar").boundingBox();
         assert.ok(
-          last.y >= header.y + header.height && last.y + last.height <= bar.y,
-          "Save clears the header and the bottom bar",
+          await save.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+            const at = document.elementFromPoint(
+              box.x + box.width / 2,
+              box.y + box.height / 2,
+            );
+            return button.contains(at) && box.bottom <= window.innerHeight;
+          }),
+          "Nothing covers Save",
         );
         await shot("offers-zoom");
         await page.evaluate(() =>
           document.documentElement.style.removeProperty("font-size"),
         );
       }
-      await offers.getByLabel("Offers beyond free slots").fill("2");
       saved = await written(() => save.click());
       assert.equal(saved.section, "offers");
       assert.deepEqual(saved.values, { offerExtra: 2 });
@@ -1298,7 +1393,7 @@ try {
         "drop-in:female",
         "drop-in:named:mh's chill",
       ]);
-      await page.getByText("Weekly posts saved.").waitFor();
+      await page.getByText("Weekly posts saved", { exact: true }).waitFor();
       await reload();
       await ice.waitFor();
       assert.equal(
@@ -1317,7 +1412,7 @@ try {
       await pick(ice, "Stick and Puck channel", "None");
       saved = await written(() => save.click());
       assert.equal(saved.values.channelId, "");
-      await page.getByText("Weekly posts saved.").waitFor();
+      await page.getByText("Weekly posts saved", { exact: true }).waitFor();
       await shot("cleared");
       await layout("ice-times cleared");
       await open("/ice-times?part=rinks");
@@ -1341,7 +1436,7 @@ try {
       );
       assert.equal(saved.values.area, "");
       assert.equal("groups" in saved.values, false);
-      await page.getByText("Area and rinks saved.").waitFor();
+      await page.getByText("Area and rinks saved", { exact: true }).waitFor();
     });
 
     // Rinks: all are followed and one is unticked, saved and kept; a grouped area ticks a region with its rinks beneath.
@@ -1361,7 +1456,7 @@ try {
         saved.values.follow,
         SEATTLE_RINKS.slice(1).map(([value]) => value),
       );
-      await page.getByText("Area and rinks saved.").waitFor();
+      await page.getByText("Area and rinks saved", { exact: true }).waitFor();
       await reload();
       await ice.waitFor();
       assert.equal(await kraken.isChecked(), false);
@@ -1406,7 +1501,7 @@ try {
       await shot("rinks-grouped-edited");
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values.follow, ["region:north", "region:east"]);
-      await page.getByText("Area and rinks saved.").waitFor();
+      await page.getByText("Area and rinks saved", { exact: true }).waitFor();
       await reload();
       await ice.waitFor();
       assert.equal(await region.isChecked(), true);
@@ -1432,11 +1527,26 @@ try {
       const field = time.getByLabel("Quiet hours from");
       await field.fill("23:30");
       behaviour.fail = true;
+      // With the keys away the bar stands where the press will find it.
+      await field.blur();
+      await page.waitForFunction(
+        () => !document.documentElement.hasAttribute("data-keys"),
+      );
       const before = await save.boundingBox();
       await written(() => save.click());
-      await page.getByText("Discord did not answer. Try again.").waitFor();
-      // The failure does not move Save.
-      assert.deepEqual(await save.boundingBox(), before);
+      // The server's words for a fault of its own are not shown: the bar says what it means.
+      await page
+        .getByRole("alert")
+        .getByText("Not saved. Your changes are still here.", { exact: true })
+        .waitFor();
+      // The failure does not move Save: "Try again" takes the room "Save" had.
+      const after = await save.boundingBox();
+      assert.deepEqual(
+        [after.x, after.width, after.height],
+        [before.x, before.width, before.height],
+      );
+      // The page may settle by a part of a pixel as the button takes the focus.
+      assert.ok(Math.abs(after.y - before.y) <= 1, `${after.y} ${before.y}`);
       assert.equal(await field.inputValue(), "23:30");
       await shot("failed-save");
       await layout("failed-save");
@@ -1455,15 +1565,16 @@ try {
       await field.fill("23:30");
       behaviour.stale = ["team.quietStart", "21:00"];
       await written(() => save.click());
-      await page
-        .getByText("Quiet hours from changed while you were editing.")
-        .waitFor();
-      await page.getByText("Saved · 21:00").waitFor();
-      await page.getByText("Your choice · 23:30").waitFor();
+      const clash = page.getByRole("alert").filter({
+        hasText: "Quiet hours from: somebody else just set 9:00 PM",
+      });
+      await clash.waitFor();
+      // Both values are offered by name.
+      await clash.getByRole("button", { name: "Use 9:00 PM" }).waitFor();
       assert.equal(await save.isDisabled(), true);
       assert.equal(await field.inputValue(), "23:30");
       await shot("stale-save");
-      await page.getByRole("button", { name: "Keep mine" }).click();
+      await clash.getByRole("button", { name: "Keep 11:30 PM" }).click();
       // Saving again goes against the values another editor left.
       const saved = await written(() => save.click());
       assert.deepEqual(saved.base, { quietStart: "21:00" });
@@ -1486,23 +1597,22 @@ try {
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values, { alertsChannelId: "100000000000000004" });
       assert.deepEqual(saved.base, { alertsChannelId: GONE });
-      await page.getByText("Unknown channel").waitFor({ state: "hidden" });
+      await page.getByText("Channels saved", { exact: true }).waitFor();
+      assert.equal(await page.getByText("Unknown channel").count(), 0);
     });
 
-    // A manager sees the administrator's fields disabled, with their labels.
+    // A manager reads the administrator's fields under their labels, with nothing to change them.
     await scenario("manager", { tier: "manager" }, async (t) => {
       const { panel, open, shot, layout } = t;
       await open("/sharpening");
       const bookings = panel();
-      await bookings.waitFor();
-      const slots = bookings.getByLabel("Maximum slots");
-      assert.equal(await slots.isDisabled(), true);
+      await locked(bookings, "maxSlots", "Maximum slots", "20");
+      await locked(bookings, "slotMinutes", "Slot length", "5 min");
+      await t.page
+        .getByText("Only an administrator can change this", { exact: true })
+        .waitFor();
       await open("/sharpening?part=posts");
-      const posts = panel();
-      assert.equal(
-        await posts.getByLabel("Post", { exact: true }).isDisabled(),
-        true,
-      );
+      await locked(panel(), "announcementDaysBefore", "Post", "3 days before");
       assert.equal(
         await t.page
           .getByRole("button", { name: "Post service panel" })
@@ -1514,7 +1624,7 @@ try {
       await open("/time");
       const time = panel();
       await time.waitFor();
-      assert.equal(await time.getByLabel("Club time").isDisabled(), true);
+      await locked(time, "timeZone", "Time zone", "Pacific time");
       assert.equal(
         await time.getByLabel("Quiet hours from").isDisabled(),
         false,
@@ -1528,7 +1638,7 @@ try {
         await open("/sharpening?part=posts");
         const posts = page.locator("main");
         await posts.getByRole("button", { name: "Post service panel" }).click();
-        const modal = page.getByRole("dialog", { name: "Post service panel" });
+        const modal = task(page, "Post service panel");
         const submit = modal.getByRole("button", { name: "Post and pin" });
         await submit.waitFor();
         assert.equal(
@@ -1536,7 +1646,8 @@ try {
           CHANNELS[0].id,
         );
         await modal.getByLabel("Channel").selectOption(CHANNELS[2].id);
-        await modal.getByRole("button", { name: "Cancel" }).click();
+        await modal.getByRole("button", { name: "Close", exact: true }).click();
+        await modal.waitFor({ state: "hidden" });
         assert.equal(writes.length, 0);
         await posts.getByRole("button", { name: "Post service panel" }).click();
         assert.equal(
@@ -1559,24 +1670,23 @@ try {
       await page.getByRole("heading", { name: "Roles", exact: true }).waitFor();
       await page.getByText("Managers", { exact: true }).waitFor();
       assert.equal(await page.getByText("Organizers").count(), 0);
-      const menu = page.locator("nav.settings-menu");
-      assert.equal(
-        await menu
-          .locator("a", { hasText: /Bookings|Session posts|Equipment/ })
-          .count(),
-        0,
-      );
-      assert.equal(await menu.locator("a", { hasText: "Offers" }).count(), 0);
-      assert.equal(
-        await menu.locator("a", { hasText: "League and rinks" }).count(),
-        1,
-      );
       await shot("module-off");
       await layout("module-off");
       await open("");
       await page
         .getByRole("switch", { name: "Sharpening", checked: false })
         .waitFor();
+      const rows = await indexRows(page);
+      assert.deepEqual(
+        rows.filter((name) =>
+          /Bookings|Session posts|Equipment|Offers/.test(name),
+        ),
+        [],
+      );
+      assert.equal(
+        rows.filter((name) => name === "League and rinks").length,
+        1,
+      );
     });
 
     // A sharpener sees the Sharpening posts fields only, lands on the first, and saves one.
@@ -1585,7 +1695,6 @@ try {
       await open("");
       await page.waitForURL((url) => url.pathname.startsWith("/settings/"));
       assert.equal(await page.getByText("Choose a section").count(), 0);
-      const menu = page.locator("nav.settings-menu");
       for (const source of [
         null,
         "/channels",
@@ -1599,19 +1708,21 @@ try {
             url.searchParams.get("part") === "posts",
         );
         await page.getByRole("heading", { name: "Session posts" }).waitFor();
-        assert.equal(await menu.count(), 0);
-        assert.equal(
-          await page
-            .getByRole("button", {
-              name: "Sessions",
-              disabled: true,
-              exact: true,
-            })
-            .count(),
-          1,
+        // No index of settings for them: this page is all there is.
+        assert.equal(await page.locator("a.office-settings__row").count(), 0);
+        await locked(
+          panel(),
+          "announcementChannelId",
+          "Sessions",
+          "#team-games",
         );
-        assert.equal(await panel().getByLabel("Time zone").isDisabled(), true);
-        assert.equal(await panel().getByLabel("Maximum slots").count(), 0);
+        await locked(panel(), "timeZone", "Time zone", "Pacific time");
+        assert.equal(
+          await panel()
+            .getByRole("spinbutton", { name: "Maximum slots", exact: true })
+            .count(),
+          0,
+        );
       }
       const posts = panel();
       await posts.waitFor();
@@ -1624,13 +1735,17 @@ try {
       );
       assert.equal(
         await posts
-          .locator("input:not(:disabled), [role=combobox]:not([disabled])")
+          .locator(
+            "input:not(:disabled), [role=combobox]:not([disabled]), button.office-form__choose:not(:disabled)",
+          )
           .count(),
         1,
       );
       await shot("posts");
       await layout("posts");
-      await posts.getByLabel("Post", { exact: true }).fill("4");
+      await posts
+        .getByRole("spinbutton", { name: "Post", exact: true })
+        .fill("4");
       assert.equal(await save.count(), 1);
       const saved = await written(() => save.click());
       assert.equal(saved.section, "sharpening");
@@ -1650,14 +1765,12 @@ try {
         await control.waitFor();
         assert.equal(await control.isChecked(), false);
         assert.equal(await page.getByRole("switch").count(), 3);
-        assert.deepEqual(
-          await page
-            .locator("nav.settings-menu a")
-            .evaluateAll((nodes) =>
-              nodes.map((node) => node.getAttribute("aria-label")),
-            ),
-          ["Roles", "Channels", "Time zone"],
-        );
+        assert.deepEqual(await indexRows(page), [
+          "Roles",
+          "Channels",
+          "Time zone",
+          "Sync history",
+        ]);
         await shot("zero");
         await layout("zero");
         await control.press("Space");
@@ -1665,15 +1778,15 @@ try {
         await enable.waitFor();
         await assertLayerFits(enable, "enable");
         // The dialog deliberately removes the source control from the accessibility tree.
-        const switches = page.locator(".settings-switches");
-        const teams = switches.getByLabel("Teams", { exact: true });
+        const switches = page.locator(".office-settings");
+        const teams = switches.locator('input[role="switch"][name="team"]');
         assert.equal(await teams.isChecked(), false);
         await page.keyboard.press("Escape");
         await enable.waitFor({ state: "hidden" });
         await control.and(page.locator(":focus")).waitFor();
         assert.equal(writes.length, 0);
         behaviour.reject = true;
-        await switches.getByText("Teams", { exact: true }).click();
+        await control.click();
         await enable.getByRole("button", { name: "Turn on" }).click();
         await enable.getByText("Teams could not be enabled.").waitFor();
         await shot("rejected");
@@ -1717,79 +1830,97 @@ try {
       },
     );
 
+    // A role is chosen in the pane beside the list and saved there; unsaved picks are asked about.
     await scenario(
       "roles",
       {},
-      async ({ page, open, save, written, shot, layout, writes }) => {
+      async ({ page, open, written, shot, layout, writes }) => {
         await open("/roles");
-        const button = page.getByRole("button", {
-          name: "Managers",
-          exact: true,
-        });
-        await button.press("Enter");
-        const dialog = page.getByRole("dialog", { name: "Managers" });
-        await dialog
+        const row = page
+          .locator("button.office-roles__row")
+          .filter({ has: page.getByText("Managers", { exact: true }) });
+        const pane = page.locator(".office-pane");
+        const save = pane.getByRole("button", { name: "Save", exact: true });
+        const team = pane.getByRole("checkbox", { name: "@Team" });
+        const operators = pane.getByRole("checkbox", { name: "@Operators" });
+        const discard = page.getByRole("dialog", { name: "Discard changes?" });
+        await row.press("Enter");
+        await pane
           .getByRole("checkbox", { name: "@Operators", checked: true })
           .waitFor();
-        const filter = dialog.getByRole("searchbox", { name: "Search roles" });
+        const filter = pane.getByRole("searchbox", { name: "Search roles" });
         await filter.fill("no match");
-        await dialog.getByText("No matches.").waitFor();
-        await dialog.getByRole("button", { name: "Clear search" }).click();
+        await pane.getByText("No matching roles").waitFor();
+        await pane.locator("button", { hasText: "Clear search" }).click();
         await filter.fill("TEAM");
-        await dialog.getByRole("checkbox", { name: "@Team" }).check();
+        await team.check();
         await shot("find");
         await page.keyboard.press("Escape");
-        await dialog.waitFor({ state: "hidden" });
-        assert.equal(await save.isDisabled(), true);
+        await discard.getByRole("button", { name: "Discard" }).click();
+        await pane.waitFor({ state: "hidden" });
         assert.equal(writes.length, 0);
-        await button.press("Space");
-        await dialog
+        await row.press("Space");
+        await pane
           .getByRole("checkbox", { name: "@Team", checked: false })
           .check();
         await shot("multiple");
         await layout("multiple");
-        await dialog.getByRole("button", { name: "Done" }).click();
-        await page
-          .locator("main")
-          .getByRole("link", { name: "Settings", exact: true })
-          .click();
-        const discard = page.getByRole("dialog", { name: "Discard changes?" });
+        // Going back with picks not saved asks, and staying keeps them.
+        await page.goBack();
         await discard.getByRole("button", { name: "Cancel" }).click();
+        assert.equal(await team.isChecked(), true);
+        // So does a place beside the page, which a sheet covers.
+        if (!(await page.locator(".shell-side--sheet").count())) {
+          await page
+            .locator(".shell-everything a")
+            .filter({ has: page.getByText("People", { exact: true }) })
+            .click();
+          await discard.getByRole("button", { name: "Cancel" }).click();
+          assert.equal(await team.isChecked(), true);
+          assert.equal(new URL(page.url()).pathname, "/settings/roles");
+        }
         assert.equal(await save.isEnabled(), true);
         const first = await written(() => save.click());
         assert.deepEqual(first.values.managerRoleIds.sort(), [
           "100000000000000500",
           "100000000000000501",
         ]);
-        await page.getByText("Roles saved.").waitFor();
-        await button.click();
-        await dialog.getByRole("checkbox", { name: "@Team" }).uncheck();
-        await dialog.getByRole("checkbox", { name: "@Operators" }).uncheck();
-        await dialog.getByRole("button", { name: "Done" }).click();
-        await button.getByText("Administrators only").waitFor();
+        await page.getByText(/^Managers: /).waitFor();
+        await pane.waitFor({ state: "hidden" });
+        await row.click();
+        await team.uncheck();
+        await operators.uncheck();
         const second = await written(() => save.click());
         assert.deepEqual(second.values, { managerRoleIds: [] });
+        await row.getByText("Administrators only").waitFor();
       },
     );
 
     await scenario("routing", {}, async ({ page, open, shot, writes }) => {
       await open("");
       await page
-        .getByRole("main")
-        .getByRole("link", { name: "Channels", exact: true })
+        .locator("a.office-settings__row")
+        .filter({ has: page.getByText("Channels", { exact: true }) })
         .click();
       // The settings index also has Weekly posts. Wait until we have
       // entered Channels before checking its own links and active rail.
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
-      assert.equal(await page.locator(".settings-rail [data-tour]").count(), 0);
+      // The places beside the page carry none of the page's tour stops.
+      assert.equal(
+        await page.locator('.shell-everything [data-tour^="office-"]').count(),
+        0,
+      );
       const weekly = page
         .getByRole("main")
-        .getByRole("link", { name: "Weekly posts", exact: true })
+        .locator("a")
+        .filter({ has: page.getByText("Weekly posts", { exact: true }) })
         .last();
       await weekly.waitFor();
       if (!compact)
         assert.equal(
-          await page.locator(".settings-rail [aria-current=page]").count(),
+          await page
+            .locator('.shell-everything a[aria-current="page"]:visible')
+            .count(),
           1,
         );
       await weekly.click();
@@ -1859,12 +1990,14 @@ try {
           true,
         );
         await open("/sharpening?part=equipment");
-        await panel("Equipment pool").waitFor();
+        await page.getByRole("heading", { name: "Equipment pool" }).waitFor();
         assert.equal(
           await panel().getByRole("combobox", { name: "Source" }).isEnabled(),
           false,
         );
-        await panel().getByLabel("Passes", { exact: true }).fill("8");
+        await panel()
+          .getByRole("spinbutton", { name: "Passes", exact: true })
+          .fill("8");
         assert.equal(writes.length, 0);
         const result = await written(() => save.click());
         assert.deepEqual(result.values, { cyclesPerBlade: 8 });
@@ -1881,18 +2014,31 @@ try {
         behaviour.revoke = true;
         await save.click();
         await page.locator('[data-tour="office-access-limited"]').waitFor();
-        const row = page.getByRole("button", {
-          name: "Announcements",
-          disabled: true,
-        });
-        await row.getByText("None").waitFor();
-        assert.equal(await save.isDisabled(), true);
+        await panel("Server")
+          .getByText("Only an administrator can change this", {
+            exact: true,
+          })
+          .waitFor({ timeout: 5000 });
+        await locked(
+          panel("Server"),
+          "announcementsChannelId",
+          "Announcements",
+          "None",
+        );
+        // What may no longer be changed is said, and there is nothing to save.
+        await page.getByText("Not saved", { exact: true }).waitFor();
+        await page.getByText("#rink-alerts", { exact: true }).waitFor();
+        assert.equal(await save.count(), 0);
         assert.equal(
           await page.getByRole("button", { name: "Game posts" }).isEnabled(),
           true,
         );
         assert.equal(
-          await page.getByRole("link", { name: "Weekly posts" }).count(),
+          await page
+            .getByRole("main")
+            .locator("a")
+            .filter({ has: page.getByText("Weekly posts", { exact: true }) })
+            .count(),
           0,
         );
         assert.equal(writes.length, 1);
@@ -2001,7 +2147,7 @@ try {
         gate.resolve();
       }
       await page
-        .getByText("Time zone saved.", { exact: true })
+        .getByText("Time zone saved", { exact: true })
         .first()
         .waitFor();
       assert.equal(

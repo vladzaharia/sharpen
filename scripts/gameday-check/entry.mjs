@@ -152,8 +152,12 @@ export async function run(h, size) {
     );
     await t.page.goto(url("/g1"));
     await t.page.getByRole("region", { name: "Cancelled" }).first().waitFor();
-    await t.page.getByRole("button", { name: "Details" }).click();
-    await t.page.getByRole("link", { name: "Change game" }).waitFor();
+    // The called-off game keeps its own way to another one.
+    await t.page
+      .getByRole("region", { name: "Cancelled" })
+      .first()
+      .getByRole("link", { name: "Calendar" })
+      .waitFor();
     await shot(t, "game-cancelled");
     await t.context.close();
   }

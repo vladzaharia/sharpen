@@ -29,6 +29,10 @@ export function isGrindPath(path: string): path is GrindPath {
   );
 }
 
+/** Every address of Grind, one that leads nowhere too. */
+export const inGrind = (path: string) =>
+  path === routePaths.scan || path.startsWith(`${routePaths.scan}/`);
+
 export { playerPaths } from "../src/core/player-paths.ts";
 
 /** The rink guides inside Rally. Stride's are in `playerPaths`. */

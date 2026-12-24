@@ -1,0 +1,85 @@
+@layer screens {
+  .office-roles__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-roles__rows > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-roles__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 16px;
+    inline-size: 100%;
+    min-block-size: 52px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .office-roles__row > b {
+    flex: 0 1 11em;
+    font-weight: 600;
+  }
+  .office-roles__row:is(button) {
+    cursor: pointer;
+  }
+  .office-roles__row:is(button):hover b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .office-roles__rows > li[data-open] > .office-roles__row {
+    background: var(--raised);
+  }
+  .office-roles__row > span {
+    flex: 1 1 8em;
+    min-inline-size: 0;
+  }
+  .office-roles__row > span[data-unset] {
+    color: var(--muted);
+  }
+  .office-roles__choices label {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 52px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .office-roles__choices label + label {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-roles__choices label:has(input:disabled) {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .office-roles__choices input {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0;
+  }
+}
+@layer screens {
+  .office-roles__choices {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+}
+@layer screens {
+  .office-roles__choices input:not(:checked, :disabled) {
+    appearance: none;
+    border: 2px solid var(--muted);
+    border-radius: 4px;
+  }
+  .office-roles__choices input[type="radio"]:not(:checked, :disabled) {
+    border-radius: 50%;
+  }
+}

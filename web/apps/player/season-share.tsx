@@ -1,10 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
+import { bestAt, figureOf, type SeasonGame } from "../../parts/season/log";
 import { playerPaths } from "../../routes";
 import { useWorkspace } from "../../workspace";
 import type { MyTeam, PlayerMe, StatsLine } from "./api";
 import { scoreOf } from "./next/words";
 import { useSteps } from "./season-best";
-import { bestAt, figureOf, type SeasonGame } from "./season-log";
 import { SharePane } from "./share-pane";
 import { clubSearch, dateShort, ownTeam } from "./shared";
 

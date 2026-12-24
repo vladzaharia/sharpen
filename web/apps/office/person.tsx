@@ -1,0 +1,998 @@
+import { useQueries } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Ban,
+  CircleDot,
+  ExternalLink,
+  EyeOff,
+  Link2,
+  List,
+  MessageCircle,
+  Shield,
+  ShieldAlert,
+  Trophy,
+  UserMinus,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { useState } from "react";
+import {
+  Button,
+  Failure,
+  Pending,
+  Segmented,
+  Switch,
+} from "../../../packages/ui/src";
+import {
+  JOIN_RECORDS,
+  linkAccountReplaces,
+  linkAccountTitle,
+  OPEN_IN_DISCORD,
+  PLAYER_REMOVE,
+  REMOVE_PLAYER_NOTE,
+  removePlayerTitle,
+  UNDO_MERGE,
+  UNLINK_LEAGUE,
+  undoMergeBody,
+  undoMergeTitle,
+} from "../../../src/copy";
+import { jerseySettings } from "../../../src/core/jerseys";
+import type { PlayerRow, Status } from "../../../src/team/players";
+import { ApiError } from "../../client";
+import { TeamCrest } from "../../office-roster";
+import { type BadgeState, ConfirmDialog, StatusBadge } from "../../ui";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import {
+  HistoryPane,
+  hasHistory,
+  LeaguePane,
+  LinkAccountPane,
+  Loses,
+  MergePane,
+} from "./links";
+import { OfficePane, type PaneRow, PaneRows } from "./parts/office-pane";
+import {
+  hollowFacts,
+  LabelsRow,
+  type Person,
+  PersonCard,
+  PersonStyles,
+  ProfileTask,
+  type ProfileTaskKind,
+  profileRows,
+  usePersonProfile,
+} from "./parts/person-profile";
+import { letterOf, rankWrite, showsUseRoles } from "./person-rank";
+import { playerFacts } from "./player-facts";
+import {
+  chipText,
+  leagueKey,
+  type PlayersView,
+  playerName,
+  reasons,
+  suggestionRefs,
+} from "./players-list";
+import { teamQuery } from "./team-data";
+
+type Suggestion = PlayerRow["suggestions"][number];
+type LeaguePlayer = PlayerRow["links"][number];
+type TeamRef = PlayersView["teams"][number];
+type Account = PlayersView["accounts"][number];
+
+/** Only exceptions and outcomes get a badge; Review and League only are the ordinary states of a row. */
+const STATUS_BADGE: Partial<Record<Status, BadgeState>> = {
+  conflict: "conflict",
+  "not-on-league": "not-on-league",
+  ignored: "ignored",
+};
+/** Keep the league spelling or number only when it differs from the jersey and title. */
+function leagueIdentity(
+  row: PlayerRow,
+  player: Pick<LeaguePlayer, "name" | "number" | "leagueTeam">,
+) {
+  return chipText({
+    ...player,
+    name: player.name === row.name ? "" : player.name,
+    number: player.number === row.number ? "" : player.number,
+  });
+}
+
+type Intent =
+  | { kind: "move"; suggestion: Suggestion }
+  | { kind: "unlink"; player: LeaguePlayer }
+  | { kind: "remove"; team: Pick<TeamRef, "id" | "name"> }
+  | { kind: "undo" | "add" | "league" | "history" }
+  | { kind: "account"; chosen?: string }
+  | { kind: "merge" | "link"; account: Account };
+
+type Part = "team" | "skates" | "account";
+type Rank = "player" | "alternate" | "captain";
+const RANK_NAME: Record<Rank, string> = {
+  player: "None",
+  alternate: "Alternate",
+  captain: "Captain",
+};
+
+/** The person's membership of each team they are on, or were on with a saved rank. */
+function useRanks(personId: string | null, teamIds: readonly string[]) {
+  const scope = useWorkspace();
+  const { guild, manager } = scope;
+  const reads = useQueries({
+    queries: teamIds.map((id) => ({
+      ...teamQuery(guild, id),
+      enabled: manager && !!personId,
+    })),
+  });
+  return {
+    pending: manager && !!personId && reads.some((read) => read.isPending),
+    failed: reads.find((read) => read.isError),
+    teams: reads.flatMap((read) => {
+      const member = read.data?.members.find((m) => m.personId === personId);
+      return read.data && member
+        ? [
+            {
+              team: read.data.team,
+              member,
+              editable: scope.administrator && read.data.administrator,
+            },
+          ]
+        : [];
+    }),
+  };
+}
+
+/** One player of the list, beside it. */
+export function PersonPane({
+  row,
+  data,
+  teams,
+  busy,
+  error,
+  reset,
+  run,
+  onJoin,
+  onClose,
+}: {
+  row: PlayerRow;
+  data: PlayersView;
+  teams: Map<string, TeamRef>;
+  busy: boolean;
+  error: Error | null;
+  reset: () => void;
+  run: (payload: object, done?: () => void) => void;
+  onJoin: () => void;
+  onClose: () => void;
+}) {
+  const [intent, setIntent] = useState<Intent>();
+  const { guild } = useWorkspace();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const person = usePersonProfile(row.discord?.id);
+  const [task, setTask] = useState<ProfileTaskKind>();
+  const [chosenPart, setPart] = useState<Part>("team");
+  const [clearing, setClearing] = useState<{ team: string; rank: string }>();
+  const on = [...new Set([...row.teams, ...row.leagueTeams])];
+  const ranks = useRanks(row.personId, on.length ? on : [...teams.keys()]);
+  const ask = (next?: Intent) => {
+    reset();
+    setIntent(next);
+  };
+  const close = () => ask();
+  const stale = error instanceof ApiError && error.field === "matches";
+  const confirmProps = { busy, error, disabled: stale, onClose: close };
+  const name = playerName(row);
+  const playing = playerFacts(row, data.timeZone);
+  const { personId, discord } = row;
+  const leagueOnly = !personId;
+  const target = row.links[0]?.ref;
+  const membership = [...new Set([...row.teams, ...row.leagueTeams])]
+    .map((id) => teams.get(id)?.name)
+    .filter(Boolean)
+    .join(", ");
+  const accounts = data.accounts.filter((a) => a.personId !== personId);
+  const otherPlayer = (other: { personId: string; name: string }) => {
+    const player =
+      data.players.find((item) => item.personId === other.personId) ??
+      accounts.find((item) => item.personId === other.personId);
+    const who = [other.name, player?.number].filter(Boolean).join(" ");
+    return [who, player?.team].filter(Boolean).join(", ");
+  };
+  const linkAccount = (discordId: string) => {
+    const account = accounts.find((a) => a.discordId === discordId);
+    if (account) ask({ kind: personId ? "merge" : "link", account });
+  };
+  const linking = intent?.kind === "link" ? intent.account : undefined;
+  const candidateIds = row.candidates.map((item) => item.personId);
+  const add = () =>
+    run(
+      {
+        action: "player-add",
+        targetRef: target,
+        expectedCandidates: candidateIds,
+      },
+      onClose,
+    );
+  const passOver = row.candidates
+    .filter((item) => item.personId !== linking?.personId)
+    .map(otherPlayer);
+  const replacing =
+    linking && target ? linking.leagueLinks[leagueKey(target)] : undefined;
+  const previous =
+    linking && target ? linking.leagueLinkRefs?.[leagueKey(target)] : undefined;
+  const previousLink = (s: Suggestion) =>
+    row.links.find(
+      (link) => leagueKey(link.ref) === leagueKey(s.ref) && link.ref !== s.ref,
+    );
+  const item = (s: Suggestion) => ({
+    personId,
+    targetRef: s.ref,
+    expectedSuggestions: suggestionRefs(row),
+  });
+  const link = (s: Suggestion, move: boolean) =>
+    run(
+      {
+        action: "player-link",
+        items: [item(s)],
+        expectedCandidates: [
+          personId,
+          ...s.others.map((item) => item.personId),
+        ],
+        ...(move ? { move: true } : {}),
+        expectedLink: {
+          holderId: s.holder?.personId ?? null,
+          previous: previousLink(s)?.ref ?? null,
+          accountId: discord?.id ?? null,
+        },
+      },
+      onClose,
+    );
+  const decide = (s: Suggestion) => {
+    const moving = s.holder || previousLink(s);
+    return (
+      <>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            run({ action: "player-dismiss", items: [item(s)] }, onClose)
+          }
+        >
+          {s.claim ? "Decline" : "Dismiss"}
+        </Button>
+        <Button
+          variant={row.suggestions.length === 1 ? "primary" : "secondary"}
+          disabled={busy}
+          onClick={() =>
+            moving || s.others.length
+              ? ask({ kind: "move", suggestion: s })
+              : link(s, false)
+          }
+        >
+          {moving ? "Move link" : s.claim ? "Accept" : "Confirm"}
+        </Button>
+      </>
+    );
+  };
+  const single = row.suggestions.length === 1 ? row.suggestions[0] : undefined;
+  const flag = (keep: boolean) =>
+    run(
+      {
+        action: "player-ignore",
+        subjects: [personId ? `person:${personId}` : `league:${target}`],
+        ...(keep ? { flag: "non-league" } : {}),
+        clear: keep ? row.keep : row.status === "ignored",
+      },
+      onClose,
+    );
+  const moving = intent?.kind === "move" ? intent.suggestion : undefined;
+  const replaces = moving && !!(moving.holder || previousLink(moving));
+  const stands = intent?.kind;
+  if (stands === "league" || stands === "unlink")
+    return (
+      <>
+        <LeaguePane
+          row={row}
+          teams={teams}
+          timeZone={data.timeZone}
+          busy={busy}
+          onUnlink={(player) => ask({ kind: "unlink", player })}
+          onClose={close}
+        />
+        {intent?.kind === "unlink" && (
+          <ConfirmDialog
+            {...confirmProps}
+            onClose={() => ask({ kind: "league" })}
+            title={`${UNLINK_LEAGUE} ${name} from the league?`}
+            confirm={UNLINK_LEAGUE}
+            tone="danger"
+            onConfirm={() =>
+              run(
+                {
+                  action: "player-unlink",
+                  personId,
+                  targetRef: intent.player.ref,
+                },
+                onClose,
+              )
+            }
+          >
+            <p>{chipText(intent.player)}</p>
+          </ConfirmDialog>
+        )}
+      </>
+    );
+  if (stands === "history" || stands === "undo")
+    return (
+      <>
+        <HistoryPane
+          row={row}
+          timeZone={data.timeZone}
+          busy={busy}
+          onUndo={() => ask({ kind: "undo" })}
+          onClose={close}
+        />
+        {stands === "undo" && row.merge && (
+          <ConfirmDialog
+            {...confirmProps}
+            onClose={() => ask({ kind: "history" })}
+            title={undoMergeTitle(row.merge.name || "the account")}
+            confirm={UNDO_MERGE}
+            cancel="Keep merged"
+            onConfirm={() =>
+              run(
+                {
+                  action: "player-account-unlink",
+                  discordId: row.merge?.discordId,
+                },
+                onClose,
+              )
+            }
+          >
+            <p>{undoMergeBody(row.merge.name || "The account")}</p>
+          </ConfirmDialog>
+        )}
+      </>
+    );
+  if (intent?.kind === "merge" && personId)
+    return (
+      <MergePane
+        account={intent.account}
+        row={row}
+        busy={busy}
+        error={error}
+        onClose={() =>
+          ask({ kind: "account", chosen: intent.account.discordId })
+        }
+        onMerge={(fields) =>
+          run(
+            {
+              action: "player-merge",
+              personId,
+              discordId: intent.account.discordId,
+              fields,
+            },
+            onClose,
+          )
+        }
+      />
+    );
+  if (stands === "account" || stands === "link")
+    return (
+      <>
+        <LinkAccountPane
+          accounts={accounts}
+          initial={intent?.kind === "account" ? intent.chosen : undefined}
+          busy={busy}
+          onPick={linkAccount}
+          onClose={close}
+        />
+        {linking && target && (
+          <ConfirmDialog
+            {...confirmProps}
+            onClose={() => ask({ kind: "account", chosen: linking.discordId })}
+            title={linkAccountTitle(linking.name || "the account", name)}
+            confirm="Link"
+            cancel="Back"
+            onConfirm={() =>
+              run(
+                {
+                  action: "player-link",
+                  items: [{ personId: linking.personId, targetRef: target }],
+                  expectedCandidates: candidateIds,
+                  ...(replacing ? { move: true } : {}),
+                  expectedLink: {
+                    holderId: null,
+                    previous: previous ?? null,
+                    accountId: linking.discordId,
+                  },
+                },
+                onClose,
+              )
+            }
+          >
+            <Loses
+              lines={[
+                ...(replacing ? [linkAccountReplaces(replacing)] : []),
+                ...(passOver.length > 0
+                  ? [`Passes over ${passOver.join(", ")}.`]
+                  : []),
+              ]}
+            />
+          </ConfirmDialog>
+        )}
+      </>
+    );
+  if (task)
+    return (
+      <ProfileTask
+        task={task}
+        person={person}
+        name={name}
+        onClose={() => setTask(undefined)}
+      />
+    );
+  const rows = profileRows(person, (next) => {
+    reset();
+    setTask(next);
+  });
+  const facts = [
+    ...(row.positions ? [{ label: "Plays", value: row.positions }] : []),
+    ...hollowFacts(person).filter((fact) => fact.label === "Hollow"),
+  ];
+  const badges: BadgeState[] = [
+    ...(row.status && STATUS_BADGE[row.status]
+      ? [STATUS_BADGE[row.status] as BadgeState]
+      : []),
+    ...(row.suspended
+      ? (["suspended"] as const)
+      : row.likely
+        ? (["likely-suspension"] as const)
+        : []),
+  ];
+  const skating = person.sharpening && rows.skates.length > 0;
+  const part = chosenPart === "skates" && !skating ? "team" : chosenPart;
+  const claim = row.suggestions.some((s) => s.claim);
+  const kitTeam = ranks.teams[0]?.team;
+  const press = (next: Intent) => (busy ? undefined : () => ask(next));
+
+  const suggestionRows = (s: Suggestion): PaneRow[] => [
+    {
+      key: "match",
+      sign: (
+        <TeamCrest
+          team={s.teamId ? teams.get(s.teamId) : undefined}
+          displayName={s.leagueTeam}
+        />
+      ),
+      name: leagueIdentity(row, s) || chipText(s),
+      under: [reasons(s.evidence)],
+      end: s.claim ? "Claimed" : undefined,
+    },
+    ...(s.holder
+      ? [{ key: "holder", name: "Linked to", end: otherPlayer(s.holder) }]
+      : []),
+    ...(s.others.length
+      ? [
+          {
+            key: "others",
+            name: "Also suggested",
+            end: s.others.map(otherPlayer).join(", "),
+          },
+        ]
+      : []),
+    ...(previousLink(s)
+      ? [{ key: "previous", name: "Replaces", end: previousLink(s)?.name }]
+      : []),
+    ...(s.url
+      ? [
+          {
+            key: "profile",
+            sign: <ExternalLink aria-hidden size={18} />,
+            name: "League profile",
+            href: s.url,
+          },
+        ]
+      : []),
+  ];
+
+  const letterRows: PaneRow[] = ranks.teams.flatMap(
+    ({ team, member, editable }) => {
+      const several = ranks.teams.length > 1;
+      const label = several ? `Letter, ${team.name}` : "Letter";
+      const rank = (member.rank ?? "player") as Rank;
+      const lettered = rank !== "player";
+      const set = editable && member.eligible && !member.inactive;
+      const end = set ? (
+        <Segmented
+          key={team.id}
+          label={label}
+          hideLabel
+          value={rank}
+          disabled={busy}
+          options={[
+            { value: "player", label: "None" },
+            { value: "alternate", label: "A" },
+            { value: "captain", label: "C" },
+          ]}
+          onValueChange={(next) =>
+            run(rankWrite(team.id, personId as string, next))
+          }
+        />
+      ) : lettered ? (
+        RANK_NAME[rank]
+      ) : !member.eligible ? (
+        member.reason === "account" ? (
+          "No Discord account"
+        ) : (
+          `No ${team.name} role`
+        )
+      ) : (
+        "None"
+      );
+      const out: PaneRow[] = [];
+      if (!member.inactive)
+        out.push({
+          key: `letter:${team.id}`,
+          sign: <Shield aria-hidden size={18} />,
+          name: label,
+          end,
+        });
+      if (editable && showsUseRoles(member) && !member.inactive)
+        out.push({
+          key: `roles:${team.id}`,
+          name: "Use roles",
+          under: [`Discord roles say ${RANK_NAME[member.fromRoles as Rank]}`],
+          onPress: busy
+            ? undefined
+            : () => run(rankWrite(team.id, personId as string)),
+        });
+      return out;
+    },
+  );
+  const former = ranks.teams.filter(
+    ({ member }) =>
+      member.inactive && !!member.rank && member.rank !== "player",
+  );
+
+  const teamRows: PaneRow[] = [
+    ...letterRows,
+    ...rows.identity,
+    ...(row.positions
+      ? [{ key: "positions", name: "Positions", end: row.positions }]
+      : []),
+    ...(personId && (row.status === "not-on-league" || row.keep)
+      ? [
+          {
+            key: "keep",
+            name: "Keep on team",
+            end: (
+              <Switch
+                label="Keep on team"
+                hideLabel
+                checked={row.keep}
+                disabled={busy}
+                onCheckedChange={() => flag(true)}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(personId || target
+      ? [
+          {
+            key: "ignore",
+            sign:
+              row.status === "ignored" ? (
+                <Ban aria-hidden size={18} />
+              ) : (
+                <EyeOff aria-hidden size={18} />
+              ),
+            name: row.status === "ignored" ? "Unhide" : "Hide",
+            onPress: busy ? undefined : () => flag(false),
+          },
+        ]
+      : []),
+    ...row.removable.map((team) => ({
+      key: `remove:${team.id}`,
+      sign: <UserMinus aria-hidden size={18} />,
+      name: PLAYER_REMOVE,
+      under: row.removable.length > 1 ? [team.name] : undefined,
+      danger: true,
+      onPress: press({ kind: "remove", team }),
+    })),
+  ];
+
+  const accountRows: PaneRow[] = [
+    ...(discord
+      ? [
+          {
+            key: "discord",
+            sign: <MessageCircle aria-hidden size={18} />,
+            name: OPEN_IN_DISCORD,
+            end: discord.name,
+            href: `https://discord.com/users/${discord.id}`,
+          },
+        ]
+      : accounts.length > 0
+        ? [
+            {
+              key: "account",
+              sign: <Link2 aria-hidden size={18} />,
+              name: "Link account",
+              onPress: press({ kind: "account" }),
+            },
+          ]
+        : []),
+    ...(row.links.length > 0
+      ? [
+          {
+            key: "league",
+            sign: <Trophy aria-hidden size={18} />,
+            name: "League",
+            end: row.links
+              .map((link) => leagueIdentity(row, link) || chipText(link))
+              .join(", "),
+            onPress: press({ kind: "league" }),
+          },
+        ]
+      : []),
+    ...(row.candidates.length > 0
+      ? [
+          {
+            key: "candidates",
+            sign: <UserPlus aria-hidden size={18} />,
+            name: "Possible matches",
+            end: row.candidates.map((item) => item.name).join(", "),
+          },
+        ]
+      : []),
+    ...(personId
+      ? [
+          {
+            key: "join",
+            sign: <Users aria-hidden size={18} />,
+            name: JOIN_RECORDS,
+            onPress: busy ? undefined : onJoin,
+          },
+        ]
+      : []),
+    ...(hasHistory(row)
+      ? [
+          {
+            key: "history",
+            sign: <List aria-hidden size={18} />,
+            name: "Record history",
+            onPress: press({ kind: "history" }),
+          },
+        ]
+      : []),
+  ];
+
+  const parts = [
+    { value: "team", label: "Team" },
+    ...(skating ? [{ value: "skates", label: "Skates" }] : []),
+    { value: "account", label: "Account" },
+  ];
+  return (
+    <>
+      <OfficePane
+        title={claim ? `${name} wants in` : name}
+        fact={membership || "No team"}
+        onClose={onClose}
+        busy={busy}
+        unsaved={false}
+        refusal={!intent && error ? error.message : undefined}
+        className="office-person-pane"
+        footer={
+          single ? (
+            decide(single)
+          ) : leagueOnly && target ? (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() =>
+                row.candidates.length ? ask({ kind: "add" }) : add()
+              }
+            >
+              Add as player
+            </Button>
+          ) : undefined
+        }
+      >
+        <PersonStyles />
+        <PersonCard
+          name={name}
+          colors={kitTeam && jerseySettings(kitTeam)?.jerseyColors.home}
+          number={row.number ?? ""}
+          letter={letterOf(ranks.teams)}
+          facts={facts}
+        />
+        {badges.length > 0 && (
+          <p className="office-person-pane__badges">
+            {badges.map((state) => (
+              <StatusBadge key={state} status={state} />
+            ))}
+          </p>
+        )}
+        {personId && row.teams[0] && (row.suspended || row.likely) && (
+          <PaneRows
+            label="Discipline"
+            rows={[
+              {
+                key: "discipline",
+                sign: <ShieldAlert aria-hidden size={20} />,
+                name: row.suspended ? "Suspension" : "Likely suspension",
+                onPress: () =>
+                  void navigate({
+                    to: "/teams/$teamId",
+                    params: { teamId: row.teams[0] as string },
+                    search: scopedSearch(search, guild, {
+                      part: "discipline",
+                      player: personId,
+                    }),
+                  }),
+              },
+            ]}
+          />
+        )}
+        {former.map(({ team, member, editable }) => (
+          <div className="office-person-pane__alert" key={team.id}>
+            <p>
+              Not on {team.name}. Still saved as{" "}
+              {RANK_NAME[member.rank as Rank]}
+            </p>
+            {editable && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  reset();
+                  setClearing({ team: team.id, rank: member.rank ?? "" });
+                }}
+              >
+                Clear rank
+              </Button>
+            )}
+          </div>
+        ))}
+        {playing.length > 0 && (
+          <dl className="roster-facts">
+            {playing.map(([term, value]) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {row.suggestions.length > 0 && (
+          <section data-tour="office-match-evidence">
+            <h3 className="office-pane__group">
+              {row.suggestions.length === 1
+                ? "Suggested link"
+                : "Suggested links"}
+            </h3>
+            {row.suggestions.map((s) => (
+              <div key={s.ref}>
+                <PaneRows
+                  label={leagueIdentity(row, s) || chipText(s)}
+                  rows={suggestionRows(s)}
+                />
+                {!single && (
+                  <div className="office-person-pane__decide">{decide(s)}</div>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+        {(person.data || personId || accountRows.length > 0) && (
+          <>
+            <Segmented
+              label="Part"
+              hideLabel
+              value={part}
+              options={parts}
+              onValueChange={(next) => setPart(next as Part)}
+            />
+            {part === "team" && (
+              <>
+                {ranks.pending && <Pending />}
+                {ranks.failed && (
+                  <Failure
+                    error={ranks.failed.error}
+                    retry={() => void ranks.failed?.refetch()}
+                  />
+                )}
+                <PaneRows label="Team" rows={teamRows} />
+              </>
+            )}
+            {part === "skates" && (
+              <SkatesPart
+                person={person}
+                rows={rows.skates}
+                sharpen={() => setTask("sharpen")}
+              />
+            )}
+            {part === "account" && (
+              <PaneRows label="Account" rows={accountRows} />
+            )}
+          </>
+        )}
+        {person.read.isError && discord && (
+          <Failure
+            error={person.read.error}
+            retry={() => void person.read.refetch()}
+          />
+        )}
+      </OfficePane>
+      {intent?.kind === "add" && (
+        <ConfirmDialog
+          {...confirmProps}
+          title={`Add ${name} as a separate player?`}
+          confirm="Add as player"
+          cancel="Back"
+          onConfirm={add}
+        >
+          <Loses lines={[`Passes over ${passOver.join(", ")}.`]} />
+        </ConfirmDialog>
+      )}
+      {intent?.kind === "remove" && personId && (
+        <ConfirmDialog
+          {...confirmProps}
+          title={removePlayerTitle(name)}
+          confirm={PLAYER_REMOVE}
+          tone="danger"
+          onConfirm={() =>
+            run(
+              { action: "player-remove", personId, teamId: intent.team.id },
+              onClose,
+            )
+          }
+        >
+          <strong>{intent.team.name}</strong>
+          <p>{REMOVE_PLAYER_NOTE}</p>
+        </ConfirmDialog>
+      )}
+      {moving && (
+        <ConfirmDialog
+          {...confirmProps}
+          title={`${replaces ? "Move" : "Link"} ${chipText(moving)}?`}
+          confirm={replaces ? "Move link" : "Confirm"}
+          cancel={replaces ? "Keep current" : "Cancel"}
+          onConfirm={() => link(moving, !!replaces)}
+        >
+          <dl className="roster-facts">
+            {moving.holder && (
+              <div>
+                <dt>From</dt>
+                <dd>{otherPlayer(moving.holder)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>To</dt>
+              <dd>
+                {name}
+                {row.number ? ` ${row.number}` : ""}
+              </dd>
+            </div>
+            {moving.others.length > 0 && (
+              <div>
+                <dt>Passes over</dt>
+                <dd>{moving.others.map(otherPlayer).join(", ")}</dd>
+              </div>
+            )}
+            {previousLink(moving) && (
+              <div>
+                <dt>Replaces</dt>
+                <dd>{previousLink(moving)?.name}</dd>
+              </div>
+            )}
+          </dl>
+        </ConfirmDialog>
+      )}
+      {clearing && (
+        <ConfirmDialog
+          {...confirmProps}
+          onClose={() => setClearing(undefined)}
+          title={`Clear ${name}'s rank?`}
+          confirm="Clear rank"
+          cancel="Keep it"
+          onConfirm={() =>
+            run(rankWrite(clearing.team, personId as string), () =>
+              setClearing(undefined),
+            )
+          }
+        >
+          {null}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+function SkatesPart({
+  person,
+  rows,
+  sharpen,
+}: {
+  person: Person;
+  rows: readonly PaneRow[];
+  sharpen: () => void;
+}) {
+  return (
+    <>
+      <PaneRows
+        label="Skates"
+        rows={[
+          {
+            key: "sharpen",
+            sign: <CircleDot aria-hidden size={18} />,
+            name: "Sharpen",
+            onPress: sharpen,
+          },
+          ...rows,
+        ]}
+      />
+      <LabelsRow person={person} />
+    </>
+  );
+}
+
+/** One person beside the People list: their profile, as the office may read it. */
+export function ProfilePane({
+  discordId,
+  onClose,
+}: {
+  discordId: string;
+  onClose: () => void;
+}) {
+  const person = usePersonProfile(discordId);
+  const [task, setTask] = useState<ProfileTaskKind>();
+  const { data, read } = person;
+  const profile = data?.profile;
+  const name = profile?.person.name || profile?.discord_name || "Profile";
+  if (task)
+    return (
+      <ProfileTask
+        task={task}
+        person={person}
+        name={name}
+        onClose={() => setTask(undefined)}
+      />
+    );
+  const rows = profileRows(person, setTask);
+  const team =
+    profile?.person.team_override || profile?.team?.name || profile?.team_name;
+  return (
+    <OfficePane
+      title={name}
+      fact={profile ? team || "No team" : undefined}
+      onClose={onClose}
+      className="office-person-pane"
+      footer={
+        person.operator && person.sharpening ? (
+          <Button variant="primary" onClick={() => setTask("sharpen")}>
+            Sharpen
+          </Button>
+        ) : undefined
+      }
+    >
+      <PersonStyles />
+      {read.isPending ? (
+        <Pending />
+      ) : read.isError ? (
+        <Failure error={read.error} retry={() => void read.refetch()} />
+      ) : !profile ? (
+        <p>Profile unavailable.</p>
+      ) : (
+        <>
+          <PersonCard
+            name={name}
+            number={profile.person.number}
+            facts={hollowFacts(person)}
+          />
+          <PaneRows label="Profile" rows={[...rows.identity, ...rows.skates]} />
+          <LabelsRow person={person} />
+        </>
+      )}
+    </OfficePane>
+  );
+}

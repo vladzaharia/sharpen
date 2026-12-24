@@ -591,7 +591,10 @@ export default async function ({ browser, origin, output }) {
   await phone.fill("");
 
   // The Test DM queues one DM and says so.
-  const testDm = page.getByRole("button", { name: "Test DM", exact: true });
+  const testDm = page.getByRole("button", {
+    name: "Send me a test DM",
+    exact: true,
+  });
   await testDm.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${output}/settings-test-dm-390.png` });
   // The server accepted the first press, but the connection dropped before the receipt.

@@ -1,0 +1,46 @@
+@layer screens {
+  /* The attempts of one source, in the pane. */
+  .office-attempts {
+    & > p {
+      margin: 0;
+    }
+    & > ul {
+      margin: 0;
+      padding: 0;
+      border-block-start: 1px solid var(--rule);
+      list-style: none;
+    }
+    & > ul > li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-block-size: 46px;
+      padding-block: 8px;
+      border-block-end: 1px solid var(--rule);
+    }
+    & > ul > li > span:first-child {
+      display: grid;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    & b {
+      font-weight: 550;
+      font-variant-numeric: tabular-nums;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+  }
+  .office-attempts__outcome {
+    color: var(--danger);
+    font-weight: 650;
+    &[data-tone="warning"] {
+      color: var(--warning);
+    }
+  }
+  .office-attempts > ul > li > :last-child:not(:first-child) {
+    flex: none;
+  }
+}

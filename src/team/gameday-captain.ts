@@ -267,6 +267,7 @@ function review(
       {
         decision,
         reason: typeof payload.target === "string" ? payload.target : undefined,
+        version: payload.version,
         games: payload.games,
         openEnded: payload.openEnded === true,
         date: payload.date,

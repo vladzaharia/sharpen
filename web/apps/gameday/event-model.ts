@@ -1,6 +1,10 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   EVENT_BAD_DATE,
+  EVENT_DATE_MISSING,
   EVENT_END_AFTER,
+  EVENT_TIME_MISSING,
+  EVENT_TITLE_MISSING,
   eventTimeFold,
   eventTimeGap,
 } from "../../../src/copy";
@@ -8,6 +12,10 @@ import { gameDateTime } from "../../../src/core/game-clock";
 import type { EventGame, TeamEvent } from "../../../src/team/events";
 import type { Op } from "../queue-store";
 import { startOf } from "./entry-model";
+
+/** "Tonight" is for the evening. */
+export const todayWord = (at: number, zone: string) =>
+  gameDateTime(at, zone).hour < 17 ? "Today" : "Tonight";
 
 export type Fields = {
   title: string;
@@ -27,7 +35,7 @@ export type EventPayload =
   | ({ action: "event-edit" } & Existing & (Fields | Link))
   | ({ action: "event-cancel" } & Existing);
 export type Saved =
-  | { kind: "saved" | "queued" }
+  | { kind: "saved" | "queued"; id?: string }
   | { kind: "refused"; message: string; field?: string }
   | { kind: "conflict"; current: TeamEvent; by: string | null };
 export type EventReply = {
@@ -61,6 +69,32 @@ export function afterGame(endsAt: number, zone: string): Fields {
   const start = endsAt + 15 * 60;
   return { title: "", place: "", ...localFields(start, start + 3600, zone) };
 }
+
+/** A new event stands on the coming Saturday evening until someone moves it. */
+export function comingEvening(today: string, day?: string): Fields {
+  const from = Temporal.PlainDate.from(today);
+  const date =
+    day ?? from.add({ days: (6 - from.dayOfWeek + 7) % 7 || 7 }).toString();
+  return {
+    title: "",
+    place: "",
+    date,
+    start: "18:00",
+    endDate: date,
+    end: "20:00",
+  };
+}
+
+/** Who is on the team and has not answered. */
+export const noReply = <P extends { personId: string }>(
+  players: P[],
+  answers: { personId: string }[],
+) => {
+  const said = new Set(answers.map(({ personId }) => personId));
+  return players.filter(({ personId }) => !said.has(personId));
+};
+
+export type Fault = { message: string; field?: string };
 
 type Times =
   | { ok: true; startsAt: number; endsAt: number }
@@ -105,6 +139,23 @@ export function eventTimes(
     startsAt: start.at,
     endsAt: end.at,
   };
+}
+
+/** Everything a person has to put right before the event can be saved. */
+export function eventFaults(fields: Fields, zone: string): Fault[] {
+  const faults: Fault[] = [];
+  const need = (value: string | undefined, field: string, message: string) => {
+    if (!value?.trim()) faults.push({ field, message });
+  };
+  need(fields.title, "title", EVENT_TITLE_MISSING);
+  const titled = faults.length;
+  need(fields.date, "date", EVENT_DATE_MISSING);
+  need(fields.start, "start", EVENT_TIME_MISSING);
+  need(fields.endDate ?? fields.date, "endDate", EVENT_DATE_MISSING);
+  need(fields.end, "end", EVENT_TIME_MISSING);
+  if (faults.length > titled) return faults;
+  const times = eventTimes(fields, zone);
+  return times.ok ? faults : [...faults, times];
 }
 
 /** A link-only change must keep the exact times, details and answers on the

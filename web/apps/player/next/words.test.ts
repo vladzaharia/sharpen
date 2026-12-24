@@ -5,6 +5,7 @@ import {
   dayWord,
   finalLine,
   finalWords,
+  leaveWords,
   leftWords,
   timeParts,
 } from "./words";
@@ -76,4 +77,9 @@ it("parts two blocks of one paint", () => {
   });
   expect(apart("steel", "steel")).toBe("snow");
   expect(apart("accent", "steel")).toBe("accent");
+});
+
+it("says when to set off, and now once it is time", () => {
+  expect(leaveWords(3600, 600)).toBe(`Leave in ${leftWords(3000)}`);
+  expect(leaveWords(600, 600)).toBe("Leave now");
 });

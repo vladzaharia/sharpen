@@ -185,6 +185,49 @@ function reserve(layer?: HTMLElement, height = 0) {
   if (height) layer?.style.setProperty("--receipt", `${height}px`);
 }
 
+const MAIN = "main .button--primary";
+
+/** Lifts the receipt until no main button is under it. */
+function clearOfMain(viewport: HTMLElement, rest: DOMRect, from: number) {
+  let bottom = from;
+  const buttons = [...document.querySelectorAll(MAIN)]
+    .map((button) => button.getBoundingClientRect())
+    .filter(
+      (box) => box.height && box.left < rest.right && box.right > rest.left,
+    )
+    .sort((a, b) => b.bottom - a.bottom);
+  for (const box of buttons)
+    if (box.top < bottom && box.bottom > bottom - rest.height) bottom = box.top;
+  if (bottom === from || bottom < rest.height) return;
+  viewport.style.insetBlockEnd = `${Math.max(0, innerHeight - bottom)}px`;
+}
+
+/** Calls `again` when the page under the receipt draws or scrolls. */
+function watchPage(viewport: HTMLElement, again: () => void) {
+  let frame = 0;
+  const soon = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      again();
+    });
+  };
+  const drawn = new MutationObserver((changes) => {
+    if (changes.some(({ target }) => !viewport.contains(target))) soon();
+  });
+  drawn.observe(document.body, { childList: true, subtree: true });
+  // Larger text or a late picture moves the button without drawing anything new.
+  const sized = new ResizeObserver(soon);
+  const main = document.querySelector("main");
+  if (main) sized.observe(main);
+  window.addEventListener("scroll", soon, { capture: true, passive: true });
+  return () => {
+    drawn.disconnect();
+    sized.disconnect();
+    window.removeEventListener("scroll", soon, { capture: true });
+    cancelAnimationFrame(frame);
+  };
+}
+
 /** One place for every receipt. With a sheet or dialog in that place it stands
  * right on top of it, or above its buttons where there is no room. */
 function seat(viewport: HTMLElement) {
@@ -247,6 +290,8 @@ function seat(viewport: HTMLElement) {
     bottom = dock.top;
     viewport.style.insetBlockEnd = `${Math.max(0, innerHeight - bottom)}px`;
   }
+  // Nor does it lie over the page's main button: it stands above that one too.
+  if (!layer) clearOfMain(viewport, rest, bottom);
   // Snow on snow would be lost.
   const under = document
     .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)
@@ -330,6 +375,29 @@ function ToastRegion() {
     return () => document.removeEventListener("keydown", onKey);
   }, [current, undo]);
 
+  // A press anywhere else sends away what was only said. Ahead of the press's own
+  // handlers, so that what they say next is a new receipt. A failure waits to be closed,
+  // and what offers something to press stands its whole time.
+  const said =
+    current &&
+    current.type !== "error" &&
+    !current.data?.undo &&
+    !current.data?.action
+      ? current.id
+      : undefined;
+  useEffect(() => {
+    if (!said) return;
+    const onPress = (event: MouseEvent) => {
+      if (
+        event.isTrusted &&
+        !(event.target as Element).closest?.(".toast-viewport")
+      )
+        toastManager.close(said);
+    };
+    document.addEventListener("click", onPress, true);
+    return () => document.removeEventListener("click", onPress, true);
+  }, [said]);
+
   const [arrive] = useState(() => (node: HTMLDivElement | null) => {
     const viewport = node && viewportOf(node);
     if (!node || !viewport) return;
@@ -347,8 +415,10 @@ function ToastRegion() {
     );
     const unwatch = watchLayers(() => flip([node], place));
     window.addEventListener("resize", place);
+    const unsee = watchPage(viewport, place);
     return () => {
       unwatch();
+      unsee();
       window.removeEventListener("resize", place);
       if (!viewport.querySelector(".toast")) {
         room(0);

@@ -10,6 +10,8 @@ export type GoalRow = {
   numeral?: string;
   mine?: true;
   assists: string[];
+  /** The assists' numbers in the same order, empty where the sheet has none. */
+  assistNumerals?: string[];
 };
 
 /** A goal against us: when it fell, and how many of ours stood before it. */
@@ -47,12 +49,16 @@ export function teamGoals(sheet: Sheet | null, viewer?: string): GoalRow[] {
     .map((goal) => {
       const scorer = player(goal.scorer);
       const numeral = scorer?.number.trim();
+      const numerals = goal.assists.map(
+        (ref) => player(ref)?.number.trim() ?? "",
+      );
       return {
         ...when(goal),
         scorer: name(goal.scorer),
         ...(numeral && { numeral }),
         ...(viewer && viewer === scorer?.personId && { mine: true }),
         assists: goal.assists.map(name),
+        ...(numerals.some(Boolean) && { assistNumerals: numerals }),
       };
     });
 }

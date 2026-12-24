@@ -307,7 +307,8 @@ export async function run(h, size) {
     await p.getByText(award ? "6 of 6 played" : "0 of 6 played").waitFor();
     assert.equal(await button(p, "Save MVP").count(), 0);
     await next.click();
-    await p.getByRole("heading", { name: /Blue Team vs Hawks/ }).waitFor();
+    // The next game opens on its own step, which names the other side under its crest.
+    await p.getByRole("main").getByText("Hawks", { exact: true }).waitFor();
     const where = new URL(p.url());
     assert.equal(where.pathname, "/apps/gameday/g2");
     assert.equal(where.searchParams.get("team"), "t1");

@@ -173,6 +173,9 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
   });
   const standing = {
     in: 0,
+    skaters: 0,
+    skatersOf: 1,
+    goalie: null,
     noReply: 1,
     lineup: null,
     lineupEnabled: true,

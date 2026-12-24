@@ -17,6 +17,7 @@ import {
   type NamedPaint,
   type Neutrals,
   paints,
+  rink,
   type Sizes,
   type SpringName,
   scrim,
@@ -267,6 +268,17 @@ const nightRule = () =>
     "--accent": themed("paint", paints.accent.paint),
     "--focus": "var(--accent)",
   });
+/** In a calm app the menu lies on the page's own dark ground. */
+const calmNightRule = () =>
+  rule(
+    `[data-volume="calm"] ${night}`,
+    Object.fromEntries(
+      (["ground", "surface", "raised"] as const).map((name) => [
+        `--${name}`,
+        volumes.calm.neutrals[name],
+      ]),
+    ),
+  );
 
 export function tokenStyles() {
   const { base, side, three, clear } = frame;
@@ -299,6 +311,12 @@ export function tokenStyles() {
         "--ice-red": iceRed,
         ...Object.fromEntries(
           Object.entries(fixed).map(([name, color]) => [`--${name}`, color]),
+        ),
+        ...Object.fromEntries(
+          Object.entries(rink).map(([name, color]) => [
+            `--rink-${name}`,
+            color,
+          ]),
         ),
         "--shadow-overlay": shadows.overlay,
         "--shadow-sheet": shadows.sheet,
@@ -357,6 +375,7 @@ export function tokenStyles() {
       volumeRules("working"),
       volumeRules("calm"),
       nightRule(),
+      calmNightRule(),
       // A team's paint is a fill. As words on the black of the navigation it is lifted until it reads.
       block(
         "@supports (color: oklch(from red l c h))",

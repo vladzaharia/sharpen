@@ -249,8 +249,11 @@ export async function assertToastClear(page, label) {
 export async function assertToastStable(page, label, show) {
   const footer = () =>
     page.evaluate(() => {
-      const dialog = document.querySelector("[role=dialog]");
-      const part = dialog?.querySelector(".layer-footer") ?? dialog;
+      // On a wide screen the same task stands in the pane beside its list.
+      const dialog =
+        document.querySelector("[role=dialog]") ??
+        document.querySelector(".shell-side--task");
+      const part = dialog?.querySelector(".layer-footer, footer") ?? dialog;
       const { x, y, width, height } = part.getBoundingClientRect();
       return { x, y, width, height };
     });

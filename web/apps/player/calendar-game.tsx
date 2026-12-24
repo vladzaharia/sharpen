@@ -56,6 +56,7 @@ import { GameDetailsLink } from "./game-link";
 import { NoteModal } from "./game-reply";
 import {
   ACTION,
+  askedWho,
   DirectionsAction,
   inAction,
   placeFacts,
@@ -83,7 +84,7 @@ import {
   subSeat,
   useAnswerer,
 } from "./shared";
-import { SubAnswer, Until, useReplying } from "./sub-answer";
+import { AskLede, SubAnswer, useReplying } from "./sub-answer";
 import { useTripOf } from "./trip";
 
 const PLACE = {
@@ -228,6 +229,7 @@ function Guest({ row, now, near }: Props) {
   const { guest, startsAt, timeZone } = row;
   const askId = guest?.state === "asked" ? guest.askId : undefined;
   const replying = useReplying(askId);
+  const trip = useTripOf()(row);
   const ended =
     endedFor(gone, askId) ??
     (guest && !replying && inviteOver(guest, now) ? "closed" : null);
@@ -258,11 +260,7 @@ function Guest({ row, now, near }: Props) {
     <>
       {asked ? (
         <Poster
-          lede={
-            !asked.turnEnded && (
-              <Until ask={{ ...asked, game: row }} now={now} />
-            )
-          }
+          lede={<AskLede ask={{ ...asked, game: row }} now={now} />}
           lines={SUB_ASKED}
           width={0.6}
           aside={untilWords(row.startsAt, row.endsAt, timeZone)}
@@ -281,7 +279,8 @@ function Guest({ row, now, near }: Props) {
       <Facts
         items={[
           ...(seat ? spotFact({ ...row, spot: row.spot ?? seat }) : []),
-          ...placeFacts({ game: row }, PLACE),
+          ...placeFacts({ game: row }, { ...PLACE, arrive: trip?.arrive }),
+          ...(asked ? askedWho(asked) : []),
           ...(asked?.turnEnded
             ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
             : []),

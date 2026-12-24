@@ -5,6 +5,7 @@ import { apart, timeParts } from "../player/next/words";
 import { awayZone } from "./dates";
 import type { CalendarItem } from "./model";
 import { IceGuide } from "./row";
+import { waitsOf } from "./waits";
 import { dayParts, dayWords, shortPlace } from "./words";
 
 /** The plans of the days in their order. Two stripes that touch never have the same paint. */
@@ -86,6 +87,7 @@ function dayBlock(
       id={item.key}
       paint={paint}
       pinned={before}
+      bar={waitsOf(look)}
       line={more}
       tour={guided ? "player-ice-time" : undefined}
       shut={{

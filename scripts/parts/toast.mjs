@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
 export async function check({ page }) {
-  const toast = page.locator(".toast");
+  // One on its way out is a picture only: nothing reads it, nothing presses it.
+  const leaving = page.locator(".toast-viewport[data-leaving]");
+  const toast = page.locator(".toast-viewport:not([data-leaving]) .toast");
   const undo = button(page, "Say undo");
   // The keys take it back, and it is said.
   await undo.press("Enter");
@@ -40,4 +42,5 @@ export async function check({ page }) {
   await page.getByRole("alert").waitFor();
   await button(page, "Dismiss").click();
   await toast.waitFor({ state: "detached" });
+  await leaving.first().waitFor({ state: "detached" });
 }

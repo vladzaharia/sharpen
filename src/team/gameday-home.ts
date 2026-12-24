@@ -74,6 +74,10 @@ type PersonRef = { id: string; name: string; number: string };
 export type GameStanding = {
   /** Players who answered In. */
   in: number;
+  /** Those of them who are not in goal. A Maybe is not one. */
+  skaters: number;
+  /** The skaters who could play: the team's, or more when subs came on top. */
+  skatersOf: number;
   /** Team members with no answer. */
   noReply: number;
   /** The lineup: none yet, a draft, or published. */
@@ -81,6 +85,8 @@ export type GameStanding = {
   lineupEnabled?: boolean;
   /** A goalie is in the lineup, or answered In when there is no lineup. */
   hasGoalie: boolean;
+  /** The goalie who said In: the one in the lineup before another. */
+  goalie: string | null;
   /** Who a nudge would reach now: the same people the Nudge button messages. */
   nudge: { count: number; people: PersonRef[] };
   /** How many duties the team has on for this game, so Home reserves their panel before it is read. */
@@ -145,7 +151,7 @@ export type GamedayHome = {
   record: string | null;
 };
 
-function seasonRecord(sql: Sql, teamId: string): string | null {
+export function seasonRecord(sql: Sql, teamId: string): string | null {
   const season = currentSeason(sql, teamId);
   const row = sql
     .exec<{ games: number; wins: number; ties: number }>(
@@ -249,16 +255,40 @@ function standingFacts(
   // Playing, as the card counts: a suspended player and a waiting one are not In here.
   const playing = seated(sql, gameId);
   const roster = readRoster(sql, gameId);
+  const goalies = goaliesIn(sql, gameId, playing, context.kinds, answers);
+  const inGoal = roster?.slots.flatMap(({ slot, personId }) =>
+    slotKind(slot) === "goal" && personId ? [personId] : [],
+  );
+  // A skater who stands in for the night is the goalie, not a skater.
+  const nets = new Set([
+    ...goalies,
+    ...(inGoal ?? []).filter((id) => playing.has(id)),
+  ]);
+  const skaters = playing.size - nets.size;
+  const team = context.members.filter(
+    (id) => context.kinds.get(id) !== "goalie" && !nets.has(id),
+  );
   return {
     in: playing.size,
+    skaters,
+    skatersOf: Math.max(
+      skaters,
+      team.length - suspendedAmong(sql, gameId, team).size,
+    ),
     noReply: context.members.filter((id) => !answered.has(id)).length,
     lineup: roster?.state ?? null,
     ...(!roster && !context.lineupEnabled ? { lineupEnabled: false } : {}),
-    hasGoalie: roster
-      ? roster.slots.some((s) => slotKind(s.slot) === "goal" && s.personId)
-      : goaliesIn(sql, gameId, playing, context.kinds, answers).length > 0,
+    hasGoalie: inGoal ? inGoal.length > 0 : goalies.length > 0,
+    goalieId:
+      inGoal?.find((id) => playing.has(id)) ??
+      (inGoal?.length ? null : (goalies[0] ?? null)),
   };
 }
+
+const countsOnly = ({
+  goalieId: _,
+  ...counts
+}: ReturnType<typeof standingFacts>) => counts;
 
 function standing(
   sql: Sql,
@@ -267,8 +297,10 @@ function standing(
 ): GameStanding {
   const reach = context.reach.get(gameId) ?? [];
   const duties = gameDuties(sql, gameId);
+  const { goalieId, ...facts } = standingFacts(sql, gameId, context);
   return {
-    ...standingFacts(sql, gameId, context),
+    ...facts,
+    goalie: goalieId && (peopleOf(sql, [goalieId]).get(goalieId)?.name ?? null),
     duties: duties.length,
     openDuties: duties.filter((duty) => !duty.personId).length,
     nudge: {
@@ -538,7 +570,7 @@ export function gamedayCalendar(
           }),
         standing: live
           ? {
-              ...standingFacts(sql, row.id, context),
+              ...countsOnly(standingFacts(sql, row.id, context)),
               nudgeCount: nudgeReach(sql, row.id, now, caller.discordId).filter(
                 (person) => person !== self,
               ).length,

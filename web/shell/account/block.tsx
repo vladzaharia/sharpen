@@ -467,7 +467,14 @@ export function BlockedPeople({ guild }: { guild: string }) {
         ? new Error("Blocked people did not load")
         : unread;
   const failure = failed && (
-    <Failure error={failed} retry={() => void refetch()} />
+    <Failure
+      error={
+        failed instanceof ApiError && failed.status >= 500
+          ? new Error("Couldn’t load blocked people.")
+          : failed
+      }
+      retry={() => void refetch()}
+    />
   );
   const list = data && players && (
     <div className="shell-block" ref={root} tabIndex={-1}>

@@ -666,7 +666,7 @@ export default async function check({ browser, origin, output }) {
     await openDetails();
     denied = true;
     await drinks(sheet, "In").click();
-    await page.getByText("This game is no longer available.").waitFor();
+    await page.getByRole("heading", { name: "Game not found" }).waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
     assert.doesNotMatch(
       await page.locator("body").textContent(),

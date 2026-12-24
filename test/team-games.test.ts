@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
@@ -15,15 +15,18 @@ import {
   readGame,
   restoreGame,
   retryGamePost,
+  toldBy,
   type Who,
 } from "../src/team/games";
 import { leagueDay } from "../src/team/league/feed";
+import { leagueView } from "../src/team/league/page";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../src/team/limits";
 import { teamMessages } from "../src/team/messages";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
 import { planResultPosts } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { seasonView } from "../src/team/season";
 import {
   clearGameSettings,
   gameOverrides,
@@ -220,6 +223,39 @@ describe("manual games", () => {
       expect(add({ force: true })).toBe("");
     }));
 
+  it("keeps the locker room and the dress time on the side that typed them", () =>
+    inServer(({ sql, blue, red }) => {
+      addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        ...game,
+        opponentTeamId: red,
+        lockerRoom: "5",
+        dressMinutes: 45,
+      });
+      const of = (team: string) =>
+        sql
+          .exec(
+            "SELECT locker_room, locker_by, dress_minutes FROM games WHERE team_id = ?",
+            team,
+          )
+          .one();
+      expect(of(blue)).toEqual({
+        locker_room: "5",
+        locker_by: "person",
+        dress_minutes: 45,
+      });
+      expect(of(red)).toMatchObject({ locker_room: "", dress_minutes: null });
+      expect(
+        fails(() =>
+          addGame(sql, manager, ZONE, NOW, {
+            teamId: blue,
+            ...game,
+            date: "2027-02-12",
+            dressMinutes: 181,
+          }),
+        ),
+      ).toMatch(/0 to 180/);
+    }));
   it("pairs a game against a server team and keeps the length", () =>
     inServer(({ sql, blue, red }) => {
       const made = addGame(sql, manager, ZONE, NOW, {
@@ -970,6 +1006,85 @@ describe("retrying a failed post", () => {
 });
 
 describe("games page data", () => {
+  it("sends each hand-added game with the season games it runs into, as counted", () =>
+    inServer(({ sql, blue }) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, started_at, discovered_at) VALUES ('league', 'north', '7', 'North', 1, 1)",
+      );
+      const insert = (id: string, source: string, at: number) =>
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, provider, league_ref, season_ref, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, '2027-01-01', '18:00', '', ?, ?, ?, ?, 0, 0)`,
+          id,
+          blue,
+          at,
+          at + 3600,
+          ZONE,
+          source,
+          ...(source === "league"
+            ? ["league", "north", "7"]
+            : [null, null, null]),
+        );
+      insert("listed", "league", NOW + 7200);
+      insert("over", "manual", NOW + 9000);
+      insert("clear", "manual", NOW + 90000);
+      insert("listed-past", "league", NOW - 7200);
+      insert("played", "manual", NOW - 7200);
+      insert("listed-archived", "league", NOW + 180000);
+      insert("put-away", "manual", NOW + 180000);
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = 'put-away'");
+      insert("listed-gone", "league", NOW + 270000);
+      insert("against-archived", "manual", NOW + 270000);
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = 'listed-gone'");
+      const view = seasonView(sql, "league:north:7", NOW, false);
+      expect(view?.schedule[0]?.overlaps).toBe(1);
+      expect(view?.clashes).toMatchObject([
+        { teamId: blue, own: { id: "over" }, league: [{ id: "listed" }] },
+      ]);
+    }));
+
+  it("keeps only games without a goalie when asked, past the first page", () =>
+    inServer(({ core, sql, blue }) => {
+      for (let i = 0; i < 301; i++)
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, rink, opponent, kind, source, time_by, rink_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, '2027-01-01', '18:00', '', 'Narwhals', 'game', 'manual', 'person', 'person', ?, ?)`,
+          `many-${i}`,
+          blue,
+          NOW + 3600 * (i + 1),
+          NOW + 3600 * (i + 2),
+          ZONE,
+          NOW,
+          NOW,
+        );
+      for (const id of ["g", "s"])
+        sql.exec(
+          "INSERT INTO people (id, name, number, origin) VALUES (?, ?, '', 'manual')",
+          id,
+          id,
+        );
+      sql.exec(
+        "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('g', '', 'goalie', 'self', 'm', 1)",
+      );
+      // A skater answers for the first and the last game, a goalie for one between.
+      for (const [game, person] of [
+        ["many-0", "s"],
+        ["many-1", "g"],
+        ["many-300", "s"],
+      ])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, guest, reconfirm) VALUES (?, ?, 'in', 'web', ?, 1, 1, 0, 0)",
+          game,
+          person,
+          person,
+        );
+      const view = gamesView(core, manager, NOW, {
+        calendar: { page: 1, q: "", goalie: true },
+      });
+      expect(view.page).toMatchObject({ lacking: 2, upcoming: 2, pages: 1 });
+      expect(view.games.map((item) => item.id)).toEqual(["many-0", "many-300"]);
+    }));
+
   const time = {
     timeZone: ZONE,
     team: { quietStart: "22:00", quietEnd: "07:00" },
@@ -1032,6 +1147,7 @@ describe("games page data", () => {
       const calendar = { page: 1, q: "" };
       const upcoming = gamesView(core, manager, NOW, { calendar });
       expect(upcoming.page).toEqual({
+        lacking: 0,
         number: 1,
         pages: 7,
         upcoming: 340,
@@ -1264,4 +1380,111 @@ describe("team-0020 final_at backfill", () => {
       );
     });
   });
+});
+
+describe("who a change tells", () => {
+  it("counts the players in or maybe and says whether the card is out, by the rule the change uses", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const read = () =>
+        toldBy(sql, made.id, NOW, { startsAt: NOW + 30 * 86400 });
+      expect(read()).toEqual({ players: 0, channel: false });
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, 'blue-role', 'test', 0)",
+        blue,
+      );
+      for (const [person, status] of [
+        ["one", "in"],
+        ["two", "maybe"],
+        ["three", "out"],
+      ]) {
+        sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", person, person);
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+          `d-${person}`,
+          person,
+          JSON.stringify(["blue-role"]),
+        );
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, ?, ?, 'web', ?, 0, 0)",
+          made.id,
+          person,
+          status,
+          person,
+        );
+      }
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, message_id) VALUES (?, 'game-card', 'c', 1, 1, 1, 'team', 'posted')",
+        `game:${made.id}:card`,
+      );
+      expect(read()).toEqual({ players: 2, channel: true });
+      const queued = () => sql.exec("SELECT id FROM notices").toArray().length;
+      const before = queued();
+      editGame(sql, manager, NOW + 5, made.id, { time: "21:00" });
+      expect(queued() - before).toBe(2);
+    }));
+
+  /** A game of Blue Team with one player who is in. */
+  const answered = (sql: SqlStorage, blue: string) => {
+    const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, 'blue-role', 'test', 0)",
+      blue,
+    );
+    sql.exec("INSERT INTO people (id, name) VALUES ('one', 'one')");
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('d-one', 'one', ?)",
+      JSON.stringify(["blue-role"]),
+    );
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'one', 'in', 'web', 'one', 0, 0)",
+      made.id,
+    );
+    return made;
+  };
+
+  it("judges a move of a started game by the new start, and a cancellation by the old one", () =>
+    inServer(({ core, sql, blue }) => {
+      core.storage.kv.put("settings", { timeZone: ZONE });
+      const made = answered(sql, blue);
+      const late = made.starts_at + 600;
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(late * 1000);
+      const read = readGame(sql, manager, made.id);
+      vi.useRealTimers();
+      expect(read.told.players).toBe(1);
+      expect(read.toldCancel.players).toBe(0);
+      const queued = () => sql.exec("SELECT id FROM notices").toArray().length;
+      const before = queued();
+      editGame(sql, manager, late, made.id, { time: "21:00" });
+      expect(queued() - before).toBe(1);
+    }));
+
+  it("tells nobody of a held league change to a game that stays called off", () =>
+    inServer(({ core, sql, blue }) => {
+      const made = answered(sql, blue);
+      const held = (id: string, field: string, value: string, key: string) =>
+        sql.exec(
+          "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES (?, ?, ?, 'edited', ?, ?, ?, 1, 1)",
+          id,
+          made.id,
+          blue,
+          id,
+          field,
+          JSON.stringify({ league: value, yours: "x", key }),
+        );
+      const later = made.starts_at + 3600;
+      held("time", "time", "2026-12-20 20:00", String(later));
+      held("status", "status", "cancelled", "cancelled");
+      const tells = () =>
+        Object.fromEntries(
+          leagueView(core as Core, null, true, NOW).held.map((row) => [
+            row.id,
+            row.tells?.players,
+          ]),
+        );
+      expect(tells()).toEqual({ time: 1, status: 1 });
+      cancelGame(sql, manager, NOW + 1, made.id);
+      expect(tells()).toEqual({ time: 0, status: 0 });
+    }));
 });

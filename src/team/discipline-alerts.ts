@@ -44,6 +44,7 @@ import {
   DISC_UNLINKED,
   DISC_UNTIL_LEAGUE,
   DISC_UNTIL_LEAGUE_UP,
+  DISC_WARNING_CHANGED_HERE,
   DISC_YESTERDAY,
   discAppealBy,
   discAppealDue,
@@ -68,6 +69,8 @@ import {
   type SuspensionRow,
   todayIn,
 } from "./discipline";
+import { penaltiesOf } from "./discipline-record";
+import { disciplineRows } from "./discipline-rows";
 import { decideWarning, type Warning, warningById } from "./discipline-warning";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
@@ -490,8 +493,9 @@ export function detectDiscipline(core: Core, now: number) {
       game_id: string;
       minimum: number | null;
       open_ended: number;
+      version: number;
     }>(
-      "SELECT id, person_id, team_id, game_id, minimum, open_ended FROM discipline_events WHERE warning = 'open'",
+      "SELECT id, person_id, team_id, game_id, minimum, open_ended, version FROM discipline_events WHERE warning = 'open'",
     )
     .toArray()) {
     want("suspension", `warn:${event.id}`);
@@ -508,6 +512,8 @@ export function detectDiscipline(core: Core, now: number) {
           : []),
         `${textEmoji("league_decides")} ${DISC_LEAGUE_DECIDES}${event.minimum ? ` · ${discLikelyGames(event.minimum, event.open_ended === 1)}` : ""}`,
       ],
+      // Its Dismiss answers the warning as the message shows it.
+      seen: event.version,
       mention: false,
       now,
     });
@@ -747,9 +753,11 @@ const warningOf = (core: Core, alert: { detail: string }) => {
           team_id: string;
           minimum: number | null;
           warning: string;
+          basis: string;
+          version: number;
           decided_by: string | null;
         }>(
-          "SELECT id, person_id, team_id, minimum, warning, decided_by FROM discipline_events WHERE id = ?",
+          "SELECT id, person_id, team_id, minimum, warning, basis, version, decided_by FROM discipline_events WHERE id = ?",
           id.slice(5),
         )
         .toArray()[0]
@@ -773,6 +781,41 @@ export const disciplineAlert: TeamHandler = (context) => {
   const now = Math.floor(Date.now() / 1000);
   const warning = warningOf(core, alert);
   seedRules(core.storage);
+  // A Dismiss from the message as it was, or from before versions, shows the warning as it is now.
+  const moved = () => {
+    if (warning?.warning !== "open" || target.arg === String(warning.version))
+      return;
+    const detail = JSON.parse(alert.detail) as {
+      title: string;
+      lines: string[];
+      key: string;
+    };
+    return privateMessage(
+      richMessage(
+        DISC_WARNING_CHANGED_HERE,
+        [
+          detail.title,
+          ...detail.lines,
+          ...penaltiesOf(sql, warning.basis).map((p) =>
+            escapeMarkdown(p.infraction),
+          ),
+        ],
+        [
+          {
+            type: 1,
+            components: disciplineRows(
+              detail.key,
+              target.subject,
+              context.dm,
+              warning.version,
+            ),
+          },
+        ],
+        [],
+        GREY,
+      ),
+    );
+  };
   const closed = () =>
     says(
       warning?.decided_by && warning.decided_by !== seat.who.actorId
@@ -784,15 +827,16 @@ export const disciplineAlert: TeamHandler = (context) => {
     if (warning?.warning !== "open")
       return privateReply(closed(), refusalRows(context.dm));
     return action === "dismiss"
-      ? modal(
-          `tm:alert:${target.subject}:dismiss-submit`,
-          DISC_DISMISS,
-          select(
-            DISC_REASON,
-            "reason",
-            MARKS.map(([value, label]) => ({ label, value })),
-          ),
-        )
+      ? (moved() ??
+          modal(
+            `tm:alert:${target.subject}:dismiss-submit:${warning.version}`,
+            DISC_DISMISS,
+            select(
+              DISC_REASON,
+              "reason",
+              MARKS.map(([value, label]) => ({ label, value })),
+            ),
+          ))
       : addModal(target.subject, warning.minimum, todayIn(now, zone));
   }
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
@@ -803,11 +847,13 @@ export const disciplineAlert: TeamHandler = (context) => {
           throw new InputError(`${CHOOSE_REASON}.`);
         if (warning?.warning !== "open")
           return privateReply(closed(), refusalRows(context.dm));
+        const changed = moved();
+        if (changed) return changed;
         decideWarning(
           core,
           { sql, who: seat.who, personId: seat.personId, now, zone },
           warningById(core, warning.id) as Warning,
-          { decision: "keep", reason },
+          { decision: "keep", reason, version: warning.version },
         );
         return confirmed(DISC_DISMISSED, context.dm);
       }
