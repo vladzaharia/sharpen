@@ -8,7 +8,8 @@ import {
 } from "../../../../src/team/coaching/scrimmage-resources";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { dayLabel } from "../../../team/format";
+import { clubDay } from "../club-zone";
+
 import { currentFocus } from "../learning";
 import { replayClock } from "../replay/clock";
 import type { Props } from "./types";
@@ -93,7 +94,7 @@ export function Example({
       </div>
       <Panel className="hl-session">
         <h3>
-          {date !== undefined && <>{dayLabel(date, Date.now() / 1000)} · </>}
+          {date !== undefined && <>{clubDay(date)} · </>}
           {card.title}
         </h3>
         {card.scene && <p>{card.scene.read}</p>}

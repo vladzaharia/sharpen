@@ -14,7 +14,8 @@ import {
   type skatingReview,
 } from "../../../../src/team/coaching/skating-review";
 import { filmClock } from "../../../../src/team/film-facts";
-import { dayLabel } from "../../../team/format";
+import { clubDay } from "../club-zone";
+
 import { replayClock } from "../replay/clock";
 import { SkateFilm, skatingVisit } from "../skating";
 import { Drill } from "./findings";
@@ -113,18 +114,13 @@ export function CompareShifts({
       <div className="hr-shift-list">
         {[...perDate].map(([day, items]) => (
           <div className="hr-shift-row" key={day}>
-            <strong>
-              {dayLabel(
-                (items[0] ?? first).session.startsAt,
-                Date.now() / 1000,
-              )}
-            </strong>
+            <strong>{clubDay((items[0] ?? first).session.startsAt)}</strong>
             <div className="hr-shift-actions">
               {items.map((e) => (
                 <Button
                   key={e.route.shift}
                   disabled={surface.busy}
-                  aria-label={`Watch ${dayLabel(e.session.startsAt, Date.now() / 1000)} · Shift ${e.route.shift} · ${replayClock(e.route.at)}`}
+                  aria-label={`Watch ${clubDay(e.session.startsAt)} · Shift ${e.route.shift} · ${replayClock(e.route.at)}`}
                   onClick={() => surface.visit?.(skatingVisit(e))}
                 >
                   {replayClock(e.route.at)}

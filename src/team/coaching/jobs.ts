@@ -888,10 +888,17 @@ export async function deliverReserved(core: Core) {
       now - 60,
     )
     .toArray();
+  // One start that throws must not hold back the others.
+  let failure: unknown;
   for (const r of pending) {
     const ticket = { guildId, ...r };
-    await runner(core.env, ticket).start(ticket);
+    try {
+      await runner(core.env, ticket).start(ticket);
+    } catch (error) {
+      failure ??= error;
+    }
   }
+  if (failure) throw failure;
 }
 
 export function sources(job: Dispatch) {

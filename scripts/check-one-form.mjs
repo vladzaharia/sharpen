@@ -205,7 +205,12 @@ export const RULES = {
     // The task and the yes-or-no are what the layers are for.
     // The profile's editor is a short choice (a number, positions) that Front
     // Office shares and that sends the focus, which a task cannot take.
-    allowed: ["web/shell/side.tsx", "web/profile-form.tsx"],
+    // A running session covers the whole window, the side pane too: what it opens lies over it.
+    allowed: [
+      "web/shell/side.tsx",
+      "web/profile-form.tsx",
+      "web/apps/hone/runner.tsx",
+    ],
     find: layersIn,
   },
   signs: {
@@ -296,9 +301,6 @@ export const WAITING = {
     "web/apps/hone/draft.tsx": 1,
     "web/apps/hone/focus/chooser.tsx": 1,
     "web/apps/hone/ice/session.tsx": 1,
-    "web/apps/hone/practice/planner.tsx": 1,
-    "web/apps/hone/practice/skate.tsx": 1,
-    "web/apps/hone/scrimmages/link.tsx": 1,
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,
     "web/apps/shell.tsx": 1,
@@ -310,12 +312,10 @@ export const WAITING = {
   },
   words: {
     "web/apps/hone/away/editor.tsx": 1,
-    "web/apps/hone/practice/setup.tsx": 1,
   },
   segmented: {
     "web/apps/hone/away/editor.tsx": 1,
     "web/apps/hone/lesson/lesson.tsx": 1,
-    "web/apps/hone/practice/setup.tsx": 1,
     "web/list.tsx": 1,
     "web/positions.tsx": 1,
   },

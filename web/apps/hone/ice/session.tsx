@@ -1,326 +1,608 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowRight,
+  Check,
+  Coins,
+  Eye,
+  MapPin,
+  Play,
+  Shirt,
+  Upload,
+  Users,
+} from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Band,
   Button,
-  Empty,
-  Field,
+  Cost,
+  Foot,
+  Group,
   InFlight,
   ListRow,
   Modal,
   Notice,
+  Poster,
   RowList,
-  SearchField,
+  Sweater,
 } from "../../../../packages/ui/src";
-import { ANALYZE, GOING, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
+import { ANALYZE, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
+import { dayAndTime, length, shortDay } from "../../../../src/core/game-clock";
+import { gameSheet } from "../../../../src/core/rink-guides";
+import { features } from "../../../../src/credits/catalog";
 import {
   type IcePrint,
   type IceSession,
   iceHighlights,
   iceJumps,
 } from "../../../../src/team/coaching/ice-api";
-import { RinkPlace } from "../../../rinks/place";
+import { sampleTime } from "../../../../src/team/coaching/time";
+import { useRinkBrowser } from "../../../rinks/browse";
+import { eventVenue } from "../../../rinks/place";
 import { plural } from "../../../team/format";
-import { CostSheet, type CostSheetProps } from "../cost-sheet";
+import { Choose, CostSheet, type CostSheetProps } from "../cost-sheet";
+import { FilmStill, plusPaint } from "../film";
+import { PlusMark } from "../mark";
 import { replayClock } from "../replay/clock";
-import { outcome } from "../video/status";
 import {
   approval,
   canStart,
+  jerseyCloth,
   jerseyKey,
   jerseyName,
   jerseys,
   type Review,
   recording,
-  reviewSummary,
+  type Standing,
+  standing,
+  went,
 } from "./model";
+import { IceSheet } from "./sheet";
 
-export function Sessions({
-  events,
-  selected,
-  busy,
-  select,
-}: {
-  events: IceSession[];
-  selected?: string;
-  busy: boolean;
-  select: (id: string) => void;
-}) {
-  const [filter, search] = useState("");
-  const [all, expand] = useState(false);
-  const rows = useMemo(
-    () =>
-      events.map((event) => ({
-        event,
-        ...recording(event),
-      })),
-    [events],
-  );
-  const words = filter
-    .trim()
-    .toLowerCase()
-    .split(/[\s&-]+/);
-  const matches = rows.filter(({ label, event }) => {
-    const text = (label + (event.replay ? " Replay" : "")).toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
-  const visible = all ? matches : matches.slice(0, 24);
-  return (
-    <section className="hi-sessions">
-      <div className="hi-line">
-        <h2>Sessions</h2>
-        {(events.length > 6 || filter) && (
-          <SearchField
-            label="Search sessions"
-            hideLabel
-            placeholder="Search sessions"
-            value={filter}
-            disabled={busy}
-            onChange={(e) => search(e.currentTarget.value)}
-          />
-        )}
-      </div>
-      {matches.length ? (
-        <RowList ordered label="Sessions">
-          {visible.map(({ event, label, kind, time, rink }) => (
-            <ListRow
-              key={event.id}
-              item={event.id}
-              name={
-                <span className="hi-line">
-                  <span>{kind}</span>
-                  {event.going && <span className="hi-going">{GOING}</span>}
-                </span>
-              }
-              meta={
-                <>
-                  <span>{time}</span>
-                  <span>{rink}</span>
-                  {(event.replay || event.status) && (
-                    <span className="hi-state">
-                      {event.replay && "Replay"}
-                      {event.status && outcome(event.status)}
-                    </span>
-                  )}
-                </>
-              }
-              open={
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={label}
-                  aria-current={event.id === selected || undefined}
-                  onClick={() => select(event.id)}
-                />
-              }
-            />
-          ))}
-        </RowList>
-      ) : (
-        <Empty
-          action={<Button onClick={() => search("")}>Clear search</Button>}
-        >
-          No matching sessions.
-        </Empty>
-      )}
-      {matches.length > visible.length && (
-        <Button variant="quiet" disabled={busy} onClick={() => expand(true)}>
-          Show all {matches.length} sessions
-        </Button>
-      )}
-    </section>
-  );
-}
+const COACHING_SEEN =
+  "Only you, your Captain and Alternates see your coaching.";
+const PLAYER_SEEN =
+  "Only the matched player, you and Alternates see that player’s coaching.";
 
 type Details = {
   event: IceSession;
   busy: boolean;
   checking: boolean;
+  staff?: boolean;
+  /** The team everyone of which sees the recording. */
+  club?: string;
+  /** Credits of the one who would pay. */
+  left?: number;
+  /** Where the reader may say who pays. */
+  payers?: CostSheetProps["payers"];
+  /** Set when the answer was that someone has ordered it before. */
+  already?: () => void;
+  /** What the last press led to: a refusal, or the wait for it. */
+  news?: ReactNode;
   analyze: () => void;
   camera: () => void;
   match: (print: IcePrint) => void;
   play: (print?: IcePrint, start?: number) => void;
 };
 
-function Jersey({
+/** How large the big line may stand, as a share of the screen's height. */
+const caps: Record<Standing["state"], number> = {
+  new: 0.15,
+  starting: 0.23,
+  reviewing: 0.24,
+  held: 0.24,
+  failed: 0.15,
+  off: 0.2,
+  goalie: 0.26,
+  match: 0.24,
+  done: 0.3,
+  unclear: 0.24,
+};
+
+function Picture({
   event,
-  busy,
-  match,
-  play,
-}: Omit<Details, "analyze" | "checking" | "camera">) {
-  const prints = jerseys(event);
-  const mine = prints.find((p) => p.mine);
-  const [choice, choose] = useState("");
-  if (!prints.length)
-    return event.replay && event.prints ? (
-      <Empty>No clear jersey matches.</Empty>
-    ) : null;
-  const selected = choice ? prints.find((p) => jerseyKey(p) === choice) : mine;
-  const available = prints.some((p) => !p.taken);
+  state,
+}: {
+  event: IceSession;
+  state: Standing["state"] | "already";
+}) {
+  const minutes = length(Math.round((event.endsAt - event.startsAt) / 60));
+  const look = ["starting", "reviewing", "already"].includes(state)
+    ? "read"
+    : ["held", "failed", "off"].includes(state)
+      ? "dim"
+      : undefined;
+  const at =
+    jerseys(event).find((p) => p.mine)?.at ??
+    iceHighlights(event)[0]?.example?.start ??
+    jerseys(event)[0]?.at ??
+    0;
   return (
-    <section className="hi-jersey">
-      {mine && (
-        <>
-          <div className="hi-line">
-            <h3>My jersey · {jerseyName(mine)}</h3>
-            {event.version && (
-              <Button
-                variant="quiet"
-                disabled={busy}
-                aria-haspopup="dialog"
-                onClick={() => match(mine)}
-              >
-                Remove match
-              </Button>
-            )}
-          </div>
-          <p className="hi-info">
-            {[
-              event.personal !== undefined &&
-                plural(event.personal, "personal observation"),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </>
+    <div className="hone-ice__picture" data-look={look}>
+      {event.replay ? (
+        <FilmStill
+          film={{ id: event.replay }}
+          at={at}
+          label="the session"
+          draws
+          bleed
+        >
+          {minutes}
+        </FilmStill>
+      ) : (
+        <IceSheet>{minutes}</IceSheet>
       )}
-      {(!mine || prints.length > 1) && (
-        <Field label={mine || !available ? "Jersey to watch" : "Jersey"}>
-          <select
-            disabled={busy}
-            value={selected ? jerseyKey(selected) : ""}
-            onChange={(e) => choose(e.currentTarget.value)}
-          >
-            {!mine && <option value="">Choose</option>}
-            {prints.map((p) => (
-              <option key={jerseyKey(p)} value={jerseyKey(p)}>
-                {jerseyName(p)}
-                {p.taken ? " · Taken" : ""}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <div className="hi-actions">
-        {!mine && available && event.version && (
-          <Button
-            disabled={busy || !selected || !!selected.taken}
-            aria-haspopup="dialog"
-            onClick={() => selected && !selected.taken && match(selected)}
-          >
-            Match my jersey
-          </Button>
-        )}
-        {selected &&
-          event.replay &&
-          iceJumps(selected, event.endsAt - event.startsAt).map((at) => (
-            <Button
-              key={at}
-              variant="quiet"
-              disabled={busy}
-              onClick={() => play(selected, at)}
-            >
-              Watch {replayClock(at)}
-            </Button>
-          ))}
-      </div>
-    </section>
+    </div>
   );
 }
 
-export function Session(props: Details) {
-  const { event, busy, checking, analyze, play } = props;
-  const { kind, time, rink } = recording(event);
-  const summary = reviewSummary(event);
-  const requestable = canStart(event);
-  const highlights = iceHighlights(event);
+/** The sweaters that were read in the film, on their rail. */
+function Rail({
+  prints,
+  chosen,
+  busy,
+  label,
+  choose,
+}: {
+  prints: IcePrint[];
+  chosen?: IcePrint;
+  busy: boolean;
+  label: string;
+  choose: (print: IcePrint) => void;
+}) {
   return (
-    <>
-      <div className="hi-line">
-        <h2>{kind}</h2>
-        {checking ? (
-          <InFlight>Checking video</InFlight>
-        ) : (
-          event.status && outcome(event.status)
-        )}
-      </div>
-      <p>{time}</p>
-      <p className="hi-info">
-        {busy ? (
-          rink
-        ) : (
-          <RinkPlace rink={event.venue} surface={event.surface}>
-            {rink}
-          </RinkPlace>
-        )}
-        {event.going && ` · ${GOING}`}
-      </p>
-      {summary && <p>{summary}</p>}
-      {!requestable &&
-        !event.replay &&
-        !event.status &&
-        !event.goalieCamera && <p className="hi-info">Analysis unavailable.</p>}
-      <div className="hi-actions">
-        {event.replay && (
-          <Button variant="primary" disabled={busy} onClick={() => play()}>
-            Watch replay
-          </Button>
-        )}
-        {(requestable ||
-          (!event.status && !event.replay && !event.goalieCamera)) && (
-          <Button
-            variant={event.replay ? "secondary" : "primary"}
-            aria-haspopup="dialog"
-            disabled={busy || !requestable}
-            onClick={analyze}
+    <div className="hone-ice__rail">
+      <fieldset
+        disabled={busy}
+        style={{ "--count": prints.length } as CSSProperties}
+      >
+        <legend className="sr-only">{label}</legend>
+        {prints.map((print, index) => (
+          <label
+            key={jerseyKey(print)}
+            data-taken={print.taken ? "" : undefined}
+            style={{ "--i": index } as CSSProperties}
           >
-            Analyze session
-          </Button>
-        )}
-        {event.goalieCamera && (
-          <Button disabled={busy} onClick={props.camera}>
-            {event.goalieCamera === "upload"
-              ? UPLOAD_GOALIE_CLIP
-              : "Goalie clips"}
-          </Button>
-        )}
-      </div>
-      {requestable && (
-        <p className="hi-info">
-          Your team can watch. Only you, your Captain and Alternates see your
-          coaching.
-        </p>
-      )}
-      <Jersey
-        key={JSON.stringify([event.id, event.replay, event.version])}
-        {...props}
+            <input
+              type="radio"
+              name="jersey"
+              value={jerseyKey(print)}
+              checked={!!chosen && jerseyKey(chosen) === jerseyKey(print)}
+              onChange={() => choose(print)}
+            />
+            <Sweater
+              number={String(print.number)}
+              colors={jerseyCloth(print)}
+            />
+            <b>{jerseyName(print)}</b>
+            {print.taken && <small>Taken</small>}
+          </label>
+        ))}
+      </fieldset>
+    </div>
+  );
+}
+
+/** The seconds of the film where this sweater was read. */
+function Jumps({
+  event,
+  print,
+  busy,
+  play,
+}: Pick<Details, "event" | "busy" | "play"> & { print: IcePrint }) {
+  const { replay } = event;
+  if (!replay) return null;
+  return (
+    <ul className="hone-ice__jumps" aria-label={jerseyName(print)}>
+      {iceJumps(print, event.endsAt - event.startsAt).map((at) => (
+        <li key={at}>
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={`Watch ${replayClock(at)}`}
+            onClick={() => play(print, at)}
+          >
+            <FilmStill film={{ id: replay }} at={at} draws follows>
+              {replayClock(at)}
+            </FilmStill>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Where({ event, busy }: Pick<Details, "event" | "busy">) {
+  const browser = useRinkBrowser();
+  const { venue: rink, surface } = event;
+  const guide = eventVenue({ rink, surface });
+  const sheet = guide && gameSheet(guide, rink, surface);
+  return (
+    <ListRow
+      lead={<MapPin aria-hidden />}
+      name={recording(event).rink}
+      meta={guide && "Rink guide"}
+      open={
+        guide && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={busy}
+            onClick={() => browser.show(guide.id, sheet)}
+          />
+        )
+      }
+    />
+  );
+}
+
+function Figures({ event, staff }: Pick<Details, "event" | "staff">) {
+  const { reviewed, reviewedSeconds, observations, personal } = event;
+  const figures = [
+    ["Clips", reviewed],
+    [
+      "Reviewed",
+      reviewedSeconds !== undefined && sampleTime(reviewedSeconds * 1000),
+    ],
+    ["Observations", observations],
+    ["Of you", !staff && jerseys(event).some((p) => p.mine) && personal],
+  ].filter(([, value]) => value !== undefined && value !== false);
+  if (!figures.length) return null;
+  return (
+    <dl className="hone-ice__figures">
+      {figures.map(([name, value]) => (
+        <div key={String(name)}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const paidBy = ({ paid }: IceSession) =>
+  paid === "team" ? "Team credits" : "Your credits";
+
+export function Session(props: Details) {
+  const { event, busy, checking, staff, club, left, payers, already, news } =
+    props;
+  const now = Date.now() / 1000;
+  const { kind } = recording(event);
+  const stands = standing(event, staff);
+  const state = already ? "already" : stands.state;
+  const lines = already ? ["Already", "requested"] : stands.lines;
+  const trouble = state === "held" || state === "failed";
+  const requestable = !already && canStart(event);
+  const prints = already ? [] : jerseys(event);
+  const mine = prints.find((p) => p.mine);
+  const [choice, choose] = useState("");
+  const [rail, open] = useState(false);
+  const chosen = prints.find((p) => jerseyKey(p) === choice);
+  const asks = state === "match";
+  const shown = asks || rail;
+  const matchable =
+    !mine && !!event.version && prints.some((p) => !p.taken) && shown;
+  const highlights = already ? [] : iceHighlights(event);
+  const attended = went(event, now);
+  const price = features[event.kind === "drop-in" ? "dropIn" : "stickPuck"];
+
+  const day = shortDay(event.startsAt);
+  const watch = event.replay && !already;
+  const sweaters = shown && (
+    <>
+      <Rail
+        prints={prints}
+        chosen={chosen ?? (asks ? undefined : mine)}
+        busy={busy}
+        label={mine || !matchable ? "Jersey to watch" : "Jersey"}
+        choose={(print) => choose(jerseyKey(print))}
       />
-      {highlights.length > 0 && (
-        <section className="hi-reads">
-          <h3>Session review</h3>
-          <ul>
-            {highlights.map(({ key, name, total, example }) => (
-              <li key={key} className="hi-line">
-                <div>
-                  <strong>{name}</strong>
-                  <p className="hi-info">
-                    {total}
-                    {example && ` · ${example.total}`}
-                  </p>
-                </div>
-                {example && (
-                  <Button
-                    disabled={busy}
-                    aria-label={`Watch ${replayClock(example.start)} · ${name}`}
-                    onClick={() => play(example.wearer, example.start)}
-                  >
-                    Watch {replayClock(example.start)}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+      {chosen && !chosen.mine && (
+        <div className="hone-ice__chosen">
+          <p className="hone-ice__when">
+            <b>{jerseyName(chosen)}</b>
+          </p>
+          <Jumps {...props} print={chosen} />
+        </div>
       )}
     </>
+  );
+  return (
+    <div className="hone-ice__poster" data-state={state}>
+      {trouble ? (
+        <div className="hone-ice__trouble">
+          <h2>{kind}</h2>
+          <span>{day}</span>
+        </div>
+      ) : (
+        <Band
+          paint={plusPaint}
+          sign={<PlusMark />}
+          name={kind}
+          heading="h2"
+          action={<span className="hone-ice__day">{day}</span>}
+        />
+      )}
+      {!asks && <Picture event={event} state={state} />}
+      <div className="hone-ice__body">
+        <div className="hone-ice__state" key={lines.join()}>
+          <Poster
+            lines={lines}
+            cap={caps[stands.state]}
+            width={lines.length > 1 ? 1 : 0.86}
+          />
+        </div>
+        {state === "done" && highlights[0] && (
+          <p className="hone-ice__topic">
+            {highlights[0].name}
+            {!highlights[0].example && <span>Session</span>}
+          </p>
+        )}
+        {asks && sweaters}
+        <p className="hone-ice__when">
+          <b>{dayAndTime(event.startsAt, now)}</b>
+          {attended && (
+            <span>
+              <Check aria-hidden />
+              {attended}
+            </span>
+          )}
+        </p>
+        {!already && !!event.reviewed && (
+          <Figures event={event} staff={staff} />
+        )}
+        {!asks && sweaters}
+        {highlights.length > 0 && (
+          <Group name="Session review">
+            <RowList
+              label="Session review"
+              cells={{ lead: highlights.some((h) => h.example), fact: true }}
+            >
+              {highlights.map(({ key, name, total, example }) => (
+                <ListRow
+                  key={key}
+                  lead={
+                    example &&
+                    event.replay && (
+                      <FilmStill
+                        film={{ id: event.replay }}
+                        at={example.start}
+                        draws
+                        follows
+                      >
+                        {replayClock(example.start)}
+                      </FilmStill>
+                    )
+                  }
+                  name={name}
+                  meta={example ? total : undefined}
+                  fact={<b>{example?.total ?? total}</b>}
+                  open={
+                    example && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Watch ${replayClock(example.start)} · ${name}`}
+                        onClick={() =>
+                          props.play(example.wearer, example.start)
+                        }
+                      />
+                    )
+                  }
+                />
+              ))}
+            </RowList>
+          </Group>
+        )}
+        {mine && (
+          <Group name="My jersey">
+            <div className="hone-ice__mine">
+              <Sweater
+                number={String(mine.number)}
+                colors={jerseyCloth(mine)}
+              />
+              <div>
+                <b>{jerseyName(mine)}</b>
+                {event.personal !== undefined && (
+                  <span>{plural(event.personal, "personal observation")}</span>
+                )}
+              </div>
+              {event.version && (
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  aria-haspopup="dialog"
+                  onClick={() => props.match(mine)}
+                >
+                  Remove match
+                </Button>
+              )}
+            </div>
+            <Jumps {...props} print={mine} />
+          </Group>
+        )}
+        <RowList
+          label="Session"
+          cells={{ lead: true, fact: !!already, last: true }}
+        >
+          {!already && <Where event={event} busy={busy} />}
+          {!asks && prints.length > (mine ? 1 : 0) && (
+            <ListRow
+              lead={<Shirt aria-hidden />}
+              name={mine ? "Other jerseys" : "What you wore"}
+              open={
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-expanded={rail}
+                  onClick={() => open(!rail)}
+                />
+              }
+            />
+          )}
+          {event.paid && event.status && (
+            <ListRow lead={<Coins aria-hidden />} name={paidBy(event)} />
+          )}
+          {already && (
+            <ListRow
+              lead={<Coins aria-hidden />}
+              name="No credits used"
+              meta={
+                payers &&
+                (payers.value === "team" ? "Team credits" : "My credits")
+              }
+              fact={left !== undefined && <b>{left} left</b>}
+            />
+          )}
+        </RowList>
+        {event.replay &&
+          event.prints &&
+          !prints.length &&
+          !already &&
+          state !== "unclear" && (
+            <p className="hone-ice__none">No clear jersey matches</p>
+          )}
+      </div>
+      <Foot
+        className="hone-ice__foot"
+        data-priced={requestable ? "" : undefined}
+      >
+        {news}
+        {requestable && (
+          <ul className="hone-ice__seen">
+            <li>
+              <Users aria-hidden />
+              Everyone on {club ?? "your team"} sees the recording and the
+              shared review.
+            </li>
+            <li>
+              <Eye aria-hidden />
+              {staff ? PLAYER_SEEN : COACHING_SEEN}
+            </li>
+          </ul>
+        )}
+        {matchable && (
+          <ul className="hone-ice__seen">
+            <li>
+              <Eye aria-hidden />
+              {staff ? PLAYER_SEEN : COACHING_SEEN}
+            </li>
+          </ul>
+        )}
+        {requestable && (
+          <div className="hone-ice__fare">
+            <Cost
+              price={
+                <>
+                  {price.credits} <small>credits</small>
+                </>
+              }
+              left={
+                checking ? (
+                  <InFlight>Checking video</InFlight>
+                ) : (
+                  !payers &&
+                  left !== undefined &&
+                  (left < price.credits ? (
+                    `${left} left`
+                  ) : (
+                    <>
+                      {left}
+                      <ArrowRight aria-label="to" />
+                      {left - price.credits} left
+                    </>
+                  ))
+                )
+              }
+            />
+            {payers && (
+              <Choose
+                payers={payers}
+                cost={price.credits}
+                spent
+                disabled={busy}
+              />
+            )}
+          </div>
+        )}
+        <div className="hone-ice__actions">
+          {matchable && (
+            <Button
+              variant="primary"
+              disabled={busy || !chosen || !!chosen.taken}
+              aria-haspopup="dialog"
+              onClick={() => chosen && !chosen.taken && props.match(chosen)}
+            >
+              Match my jersey
+            </Button>
+          )}
+          {requestable && (
+            <Button
+              variant="primary"
+              aria-haspopup="dialog"
+              aria-label="Analyze session"
+              disabled={busy}
+              onClick={props.analyze}
+            >
+              {event.status ? "Analyze session again" : ANALYZE}
+            </Button>
+          )}
+          {already && (
+            <Button variant="primary" onClick={already}>
+              Open session
+            </Button>
+          )}
+          {event.goalieCamera && !already && (
+            <Button
+              variant={
+                requestable || matchable || watch ? undefined : "primary"
+              }
+              disabled={busy}
+              onClick={props.camera}
+            >
+              <Upload aria-hidden />
+              {event.goalieCamera === "upload"
+                ? UPLOAD_GOALIE_CLIP
+                : "Goalie clips"}
+            </Button>
+          )}
+          {watch && (
+            <Button
+              variant={matchable || requestable ? undefined : "primary"}
+              disabled={busy}
+              onClick={() => props.play()}
+            >
+              <Play aria-hidden />
+              Watch replay
+            </Button>
+          )}
+        </div>
+      </Foot>
+    </div>
+  );
+}
+
+/** Nothing on the calendar was on the ice lately: a bare sheet and the way to one. */
+export function NoSessions({ children }: { children: ReactNode }) {
+  return (
+    <div className="hone-ice__poster" data-state="none">
+      <Band paint={plusPaint} sign={<PlusMark />} name="Open ice" />
+      <div className="hone-ice__picture">
+        <IceSheet />
+      </div>
+      <div className="hone-ice__body">
+        <div className="hone-ice__state">
+          <Poster as="h2" lines={["No recent", "sessions"]} cap={0.26} />
+        </div>
+      </div>
+      <Foot className="hone-ice__foot">
+        <div className="hone-ice__actions">{children}</div>
+      </Foot>
+    </div>
   );
 }
 
@@ -334,7 +616,11 @@ export function Confirm({
   club,
   offline,
   credits,
-}: Pick<CostSheetProps, "account" | "club" | "offline" | "credits"> & {
+  payers,
+}: Pick<
+  CostSheetProps,
+  "account" | "club" | "offline" | "credits" | "payers"
+> & {
   review: Review;
   current?: IceSession;
   busy: boolean;
@@ -345,25 +631,26 @@ export function Confirm({
   const { kind, time, rink } = recording(review.event);
   const preview = "preview" in review ? review.preview : undefined;
   const print = "print" in review ? review.print : undefined;
-  const duplicate = preview?.duplicate;
-  const stale = !duplicate && !approval(review, current);
+  const stale = !approval(review, current);
   const [expired, expire] = useState(false);
   useLayoutEffect(() => {
     if (stale) expire(true);
   }, [stale]);
-  if (preview && !duplicate)
+  if (preview)
     return (
       <CostSheet
         title={kind}
         fact={time}
         cost={preview.credits}
         payer={preview.payer}
+        payers={payers}
         account={account}
         club={club}
         action={ANALYZE}
         busy={busy}
         offline={offline}
-        credits={credits}
+        // The team's page of credits says nothing about a person's own.
+        credits={payers && preview.payer === "player" ? undefined : credits}
         refusal={
           stale || expired ? "Session changed. Open it again." : undefined
         }
@@ -371,11 +658,7 @@ export function Confirm({
         onClose={close}
       />
     );
-  const title = duplicate
-    ? "Already requested"
-    : print?.mine
-      ? "Remove this match?"
-      : "Is this your jersey?";
+  const title = print?.mine ? "Remove this match?" : "Is this your jersey?";
   return (
     <Modal
       title={title}
@@ -383,23 +666,26 @@ export function Confirm({
       busy={busy}
       onClose={close}
       footer={
-        !duplicate && (
-          <>
-            <Button ref={cancel} onClick={close} disabled={busy}>
-              Cancel
-            </Button>
-            <Button
-              variant={print?.mine ? "danger" : "primary"}
-              disabled={busy || stale || expired}
-              onClick={submit}
-            >
-              {print?.mine ? "Remove" : "Match jersey"}
-            </Button>
-          </>
-        )
+        <>
+          <Button ref={cancel} onClick={close} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant={print?.mine ? "danger" : "primary"}
+            disabled={busy || stale || expired}
+            onClick={submit}
+          >
+            {print?.mine ? "Remove" : "Match jersey"}
+          </Button>
+        </>
       }
     >
-      <strong>{print ? jerseyName(print) : kind}</strong>
+      {print && (
+        <div className="hone-ice__confirm">
+          <Sweater number={String(print.number)} colors={jerseyCloth(print)} />
+          <strong>{jerseyName(print)}</strong>
+        </div>
+      )}
       <p>
         {time}
         <br />
@@ -410,8 +696,8 @@ export function Confirm({
       ) : print ? (
         <p>
           {print.mine
-            ? "Remove this session from your personal coaching. The team keeps the replay."
-            : "Only you, your captain and alternates can see your personal coaching."}
+            ? `This session leaves your coaching. ${club?.name ?? "Your team"} keeps the replay.`
+            : COACHING_SEEN}
         </p>
       ) : null}
     </Modal>

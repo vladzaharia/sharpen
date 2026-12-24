@@ -89,30 +89,54 @@ export function clipMap(
     own?.color ??
     read.find(isOwn)?.color ??
     most(read.flatMap(({ color }) => color ?? []));
+  // Lost and found again he has another track. Two on the ice at one time are two
+  // people, so the one read in our color comes first and keeps the name.
+  const same: typeof read = [];
+  for (const one of read
+    .filter(isOwn)
+    .sort((a, b) => Number(b.color === ours) - Number(a.color === ours)))
+    if (!same.some((other) => overlaps(one.runs, other.runs))) same.push(one);
   const skaters = read
     // Without a number and a color it may be a referee.
     .filter(({ number, color }) => number !== undefined || color !== undefined)
-    .map(({ color, ...one }): OnIce => {
-      const mine = isOwn({ ...one, color });
+    .map((one): OnIce => {
+      const { color, ...skater } = one;
       return {
-        ...one,
-        team: mine ? "focus" : color === ours ? "teammate" : "opponent",
+        ...skater,
+        team: same.includes(one)
+          ? "focus"
+          : color === ours
+            ? "teammate"
+            : "opponent",
       };
     });
   if (!skaters.length) return;
-  const length = ({ runs }: OnIce) =>
-    runs.reduce((sum, run) => sum + run.length, 0);
-  const focus = skaters
-    .filter(({ team }) => team === "focus")
-    .sort((a, b) => length(b) - length(a))[0];
+  const tracks = skaters.filter(({ team }) => team === "focus");
+  const focus = tracks[0] && {
+    ...tracks[0],
+    runs: tracks
+      .flatMap(({ runs }) => runs)
+      .sort((a, b) => (a[0]?.[0] ?? 0) - (b[0]?.[0] ?? 0)),
+  };
   // The one the clip is about lies on top.
   return {
-    skaters: skaters.sort(
-      (a, b) => Number(a.team === "focus") - Number(b.team === "focus"),
-    ),
+    skaters: [
+      ...skaters.filter(({ team }) => team !== "focus"),
+      ...(focus ? [focus] : []),
+    ],
     ...(focus && { focus }),
   };
 }
+
+/** Whether two tracks were seen at the same time. */
+const overlaps = (a: Spot[][], b: Spot[][]) =>
+  a.some((x) =>
+    b.some(
+      (y) =>
+        (x[0]?.[0] ?? 0) <= (y.at(-1)?.[0] ?? 0) &&
+        (y[0]?.[0] ?? 0) <= (x.at(-1)?.[0] ?? 0),
+    ),
+  );
 
 /** Where a skater is at a second, and which way he goes. */
 export function placeAt({ runs }: OnIce, seconds: number) {

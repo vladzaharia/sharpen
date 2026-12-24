@@ -286,7 +286,7 @@ function scrimmage(
     rows.push(
       row(
         replay,
-        c.open("Team review", "team", scrimmageKey(s.date)),
+        c.open("Team findings", "team", scrimmageKey(s.date)),
         ...observationButtons(c, s, true),
       ),
     );

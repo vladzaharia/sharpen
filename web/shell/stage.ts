@@ -2,7 +2,12 @@ import { createContext, useContext, useLayoutEffect } from "react";
 import type { Paint } from "../../packages/ui/src/paint";
 import type { Job } from "../../src/shell/jobs";
 
-export type Field = { paint: Paint; quiet?: boolean };
+export type Field = {
+  paint: Paint;
+  quiet?: boolean;
+  /** What lies under the right end on a narrow screen, when that is another field. */
+  far?: Paint;
+};
 
 /** What the frame draws around a page, told by the page itself. */
 export type Stage = {
@@ -25,13 +30,13 @@ export function useStage(): Stage {
 }
 
 /** Colors the header like the field under it. */
-export function useTop(paint: Paint | null, quiet = false) {
+export function useTop(paint: Paint | null, quiet = false, far?: Paint) {
   const { setTop } = useStage();
   // A team's paint is written anew at every render.
-  const key = JSON.stringify(paint);
+  const key = JSON.stringify([paint, far]);
   useLayoutEffect(() => {
-    const own = JSON.parse(key) as Paint | null;
-    setTop(own && { paint: own, quiet });
+    const [own, end] = JSON.parse(key) as [Paint | null, Paint | null];
+    setTop(own && { paint: own, quiet, ...(end && { far: end }) });
     return () => setTop(null);
   }, [key, quiet, setTop]);
 }

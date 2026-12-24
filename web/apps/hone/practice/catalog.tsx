@@ -1,26 +1,12 @@
-import { SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useId } from "react";
-import {
-  Button,
-  Empty,
-  ListRow,
-  RowList,
-  SearchField,
-  SelectField,
-} from "../../../../packages/ui/src";
+import type { ReactNode } from "react";
+import { ListRow, RowList, SelectField } from "../../../../packages/ui/src";
 import type { TRAINING_TITLES } from "../../../../src/copy";
 import {
-  compareTraining,
-  effortLabels,
-  levels,
   matchesRating,
-  matchesWords,
   type Position,
   positionName,
   type Rating,
-  sortOptions,
 } from "../../../../src/training/platform";
-import { plural } from "../../../team/format";
 import { TrainingStats } from "../lesson";
 import styles from "./library.css?url";
 
@@ -93,9 +79,6 @@ export function Choice({
     />
   );
 }
-
-type Item = "exercise" | "drill" | "workout" | "session" | "skill";
-const sortingWithoutTime = sortOptions.filter((o) => o !== "Shortest");
 
 type BaseRow = {
   id: string;

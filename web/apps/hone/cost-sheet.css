@@ -60,6 +60,32 @@
   .hone-cost-sheet[data-short] .hone-cost-sheet__then > small {
     color: var(--edge);
   }
+  .hone-cost-sheet__payers {
+    flex: 1 1 13rem;
+    margin-inline-start: auto;
+    min-inline-size: 0;
+  }
+  .hone-cost-sheet__payer {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding-block: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-cost-sheet__payer > small {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+  }
+  .hone-cost-sheet__payer > small > svg {
+    inline-size: 14px;
+    block-size: 14px;
+    stroke-width: 3;
+  }
+  .hone-cost-sheet__payer > small[data-short] {
+    font-weight: 800;
+  }
   .hone-cost-sheet__tank {
     display: flex;
     gap: 2px;

@@ -395,7 +395,7 @@ describe("Practice from an authorized replay", () => {
     };
     const position = { game: game.id, at: shot.at, read: `${clip.id}/support` };
     const { click, practice, html } = render(position, input);
-    expect(html).toContain("reviewed plays");
+    expect(html).toContain("retrievals");
     expect(html).not.toMatch(
       /Practice from film|Watch highlight|Low sweep shot/,
     );

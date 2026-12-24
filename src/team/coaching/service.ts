@@ -1,7 +1,9 @@
 import { isMutationId, runMutation } from "../../core/ledger";
 import { InputError } from "../../errors";
+import type { Settings } from "../../settings";
 import { sha256Hex } from "../../sha256";
 import { iceEvents } from "../../stick-puck/film-calendar";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { coachingSeat } from "../gameday";
 import type { Who } from "../games";
 import { refreshHone } from "../hone";
@@ -238,6 +240,8 @@ export function coachingPanel(
   );
   // Attach history only to the signed-in Stride response, after calculating
   // coaching feedback from current sessions.
+  data.timeZone =
+    storage.kv.get<Settings>("settings")?.timeZone ?? DEFAULT_TIMEZONE;
   const history = rallyHistory(sql, a);
   if (history) data.practice.rallyHistory = history;
   return data;

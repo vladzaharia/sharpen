@@ -159,9 +159,6 @@
   .ha-add-set .button {
     color: var(--accent);
   }
-  .hone-away .ha-outcome {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
-  }
   .hone-away .hp-fields.ha-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -10,12 +10,14 @@ import {
 import {
   comparisonGames,
   sampleLabel,
+  unitOf,
 } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
 import { relatedSkill } from "../../../../src/training/skills";
 import { summaries } from "../../../../src/training/summary";
-import { dayLabel } from "../../../team/format";
+import { clubDay } from "../club-zone";
+
 import { opportunityFor } from "../learning";
 import { Lesson, References, stopPlayback } from "../lesson";
 import { coachingSetup, drillFor } from "../training-choice";
@@ -85,7 +87,7 @@ export function Examples({
       onClick={() => open({ name: "film", subject, key: finding.key, game })}
     >
       <Play size={16} aria-hidden />
-      History and examples
+      Examples
     </Button>
   );
 }
@@ -123,9 +125,7 @@ export function ReadRows({
               <>
                 {!bench && (
                   <span className="hr-meta">
-                    {topic.denom}
-                    {finding.unclear > 0 &&
-                      ` · ${finding.unclear} unclear, excluded`}
+                    {unitOf(finding.key, finding.seen)}
                   </span>
                 )}
                 {mode === "before" && (
@@ -224,10 +224,7 @@ export function Film({
           ? "Team adjustment"
           : "Next shift";
   const first = finding.games[0];
-  const scope =
-    game && first
-      ? dayLabel(first.at, Date.now() / 1000)
-      : sampleLabel(finding);
+  const scope = game && first ? clubDay(first.at) : sampleLabel(finding);
   const pauseFilm = () => root.current?.querySelector("video")?.pause();
 
   return (
@@ -238,14 +235,11 @@ export function Film({
           <p className="hr-meta">
             {title} · {scope}
           </p>
+          <p className="hr-meta">{unitOf(finding.key, finding.seen)}</p>
         </div>
         <div className="hr-tight">
           <h3>What counts</h3>
           <p>{topic.observed}</p>
-          <p className="hr-meta">
-            Reviewed {topic.denom}
-            {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
-          </p>
         </div>
         {absent ? (
           <p className="hr-rule">

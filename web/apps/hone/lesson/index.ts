@@ -1,4 +1,4 @@
-export { Lesson, SpeedButton, ToggleGroup } from "./lesson";
+export { Lesson, SpeedButton } from "./lesson";
 export { stopPlayback } from "./playback";
 export {
   DrillStats,

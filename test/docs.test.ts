@@ -113,7 +113,7 @@ describe("the guides under /docs", () => {
     }
     expect(rally).toContain(`href="${practice}"`);
     expect(article(practice)).toContain(`href="${plan}#shared"`);
-    expect(article(practice)).toContain("End practice");
+    expect(article(practice)).toContain("End session");
     expect(article(plan)).toContain("Log completed drills");
     expect(article(plan)).toContain(
       'href="/docs/start/shortcuts#save-workout"',

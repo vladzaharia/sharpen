@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { HONE_PLUS } from "../../../src/copy";
+import { FILM_AUTO, HONE_PLUS } from "../../../src/copy";
 import { monthAndYear } from "../../../src/core/game-clock";
+import { filmAutoCost } from "../../../src/credits/catalog";
 import {
   factorKeys,
   factors,
@@ -215,9 +216,11 @@ export function HonePlus({
   guild,
   team,
   on,
+  film,
   busy,
   blocked,
   change,
+  changeFilm,
 }: {
   guild: string;
   team: string;
@@ -225,6 +228,8 @@ export function HonePlus({
   busy: boolean;
   blocked: boolean;
   change: (on: boolean) => void;
+  film: boolean;
+  changeFilm: (on: boolean) => void;
 }) {
   return (
     <div className="office-team__lineups">
@@ -234,6 +239,17 @@ export function HonePlus({
         disabled={busy || blocked}
         onCheckedChange={change}
       />
+      {on && (
+        <div className="office-team__auto">
+          <Switch
+            label={FILM_AUTO}
+            checked={film}
+            disabled={busy || blocked}
+            onCheckedChange={changeFilm}
+          />
+          <small>{filmAutoCost()}</small>
+        </div>
+      )}
       <ExternalLink href={appHref("/docs/hone+/manager")}>
         Hone+ guide
       </ExternalLink>
