@@ -67,18 +67,14 @@ import {
 } from "./players-discord";
 import { personOf } from "./positions";
 import {
-  dmRanks,
-  dmRanksGoalie,
-  dmRanksSkater,
-  dmRanksSubmit,
-  meRanks,
-  meRanksGoalie,
-  meRanksSkater,
-  meRanksSubmit,
+  openRanks,
+  pickRank,
+  ranksGoalie,
+  ranksSubmit,
 } from "./positions-discord";
 import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
-import { dmReminders, dmRemindersSubmit } from "./reminders";
+import { openReminders, saveReminders } from "./reminders";
 import { teamRoom } from "./rink/room";
 import { privatePlaceLine } from "./rink/room-controls";
 import { ROOM_HANDLERS } from "./rink/room-discord";
@@ -89,7 +85,13 @@ import {
   rulesComponent,
 } from "./rules/discord";
 import { scheduleAlert } from "./schedule-alerts";
-import { filmHandler, leadersHandler, statsHandler } from "./stats-discord";
+import {
+  filmHandler,
+  leadersFigure,
+  leadersHandler,
+  seasonTerm,
+  statsHandler,
+} from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 import { people } from "./whos-in";
 
@@ -290,12 +292,13 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...PREFS_HANDLERS,
   ...APPEAL_HANDLERS,
   ...VIEW_HANDLERS,
-  ranks: meRanks,
-  reminders: dmReminders,
-  "reminders-submit": dmRemindersSubmit,
-  "ranks-submit": meRanksSubmit,
-  "ranks-skater": meRanksSkater,
-  "ranks-goalie": meRanksGoalie,
+  ranks: openRanks,
+  "ranks-pick": pickRank,
+  reminders: openReminders,
+  "reminders-submit": saveReminders,
+  "ranks-submit": ranksSubmit,
+  "ranks-skater": openRanks,
+  "ranks-goalie": ranksGoalie,
   team: pickTeam,
   claim: meClaim,
   "not-me": meNotMe,
@@ -304,6 +307,8 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   stats: statsHandler,
   film: filmHandler,
   leaders: leadersHandler,
+  "leaders-figure": leadersFigure,
+  "season-term": seasonTerm,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -316,14 +321,15 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "phone-clear": dmPhoneClear,
   "phone-change": dmPhoneChange,
   "phone-submit": dmPhoneSubmit,
-  ranks: dmRanks,
-  "ranks-submit": dmRanksSubmit,
-  "ranks-skater": dmRanksSkater,
-  "ranks-goalie": dmRanksGoalie,
+  ranks: openRanks,
+  "ranks-pick": pickRank,
+  "ranks-submit": ranksSubmit,
+  "ranks-skater": openRanks,
+  "ranks-goalie": ranksGoalie,
   claim: dmClaim,
   "not-me": dmNotMe,
-  reminders: dmReminders,
-  "reminders-submit": dmRemindersSubmit,
+  reminders: openReminders,
+  "reminders-submit": saveReminders,
   rules: dmRules,
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,

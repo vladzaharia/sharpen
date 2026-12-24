@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  useLocation,
   useNavigate,
   useRouter,
   useSearch,
@@ -37,7 +38,7 @@ import { jerseySettings } from "../../../src/core/jerseys";
 import { appHref, embedded, openOutside, type Teams } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
-import { useOwnProfilePath } from "../../own-profile";
+import { personalLink, useOwnProfilePath } from "../../own-profile";
 import { Styles } from "../../shell/styles";
 import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
@@ -77,6 +78,7 @@ export function TeamPane({
 }) {
   const { guild, manager } = useWorkspace();
   const mine = useOwnProfilePath(guild);
+  const { pathname } = useLocation();
   const search = useSearch({ strict: false });
   const teams = useTeams();
   const query = useQuery(teamQuery(guild, teamId));
@@ -122,8 +124,12 @@ export function TeamPane({
           action={
             <Link
               className="button"
-              to={manager ? "/teams" : mine}
-              search={scopedSearch(search, guild)}
+              {...(manager
+                ? { to: "/teams", search: scopedSearch(search, guild) }
+                : personalLink(guild, pathname, {
+                    to: mine,
+                    search: scopedSearch(search, guild),
+                  }))}
             >
               {manager ? "Teams" : "My profile"}
             </Link>

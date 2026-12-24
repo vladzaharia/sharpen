@@ -45,6 +45,21 @@ export function workOpen(
 ): boolean {
   return !session.cancelled && now < workEndsAt(session);
 }
+type Settled = { completed_at?: number | null };
+/** A session can be cancelled while it takes work, unless every pair on it is settled: that one is over. */
+export function cancellable(
+  session: Parameters<typeof workOpen>[0] & {
+    reservations: readonly Settled[];
+    walkInPairs?: readonly Settled[];
+  },
+  now = Date.now() / 1000,
+): boolean {
+  const pairs = [...session.reservations, ...(session.walkInPairs ?? [])];
+  return (
+    workOpen(session, now) &&
+    !(pairs.length && pairs.every((pair) => pair.completed_at))
+  );
+}
 // One lifecycle for every surface: a started session stays "working" until its work window closes.
 export function sessionLifecycle(
   session: Parameters<typeof workOpen>[0],

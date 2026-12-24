@@ -178,7 +178,7 @@ describe("actual sharpening confirmations", () => {
             .one().response,
       );
       const custom_id = `sharpen:finish-confirm:${submit.id}`;
-      const [detail, row] = JSON.parse(reply).components[0].components;
+      const [detail, row] = JSON.parse(reply).components;
       expect(detail.content).toContain(`${confirmed} passes per blade`);
       expect(row.components).toContainEqual(
         expect.objectContaining({

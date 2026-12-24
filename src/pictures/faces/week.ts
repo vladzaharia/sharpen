@@ -1,4 +1,5 @@
 import {
+  AMBER,
   area,
   band,
   type Club,
@@ -21,29 +22,13 @@ import {
   words,
 } from "../draw";
 import type { WeekPicture } from "../spec";
+import { NET_WIDTH, net } from "./net";
 import { emptySweater, sweater } from "./sweater";
 
-const AMBER = "#ffbd60";
-/** The empty net when nobody is in goal: a frame, its mesh and the bar on the ice behind it,
- * drawn in a box of 140 by 104. */
 const NET_HIGH = 92;
-const NET_SCALE = NET_HIGH / 104;
-const NET_WIDE = 140 * NET_SCALE;
-/** Where its top stands on the strip. */
+const NET_WIDE = NET_HIGH * NET_WIDTH;
+/** Where the empty net's top stands on the strip. */
 const NET_TOP = 304;
-const MESH = `${[28, 49, 70, 91, 112]
-  .map(
-    (x) =>
-      `M${x} 10Q${f1(70 + (x - 70) * 0.94)} 50 ${f1(70 + (x - 70) * 0.9)} 84`,
-  )
-  .join(
-    "",
-  )}${[26, 44, 62].map((y) => `M10 ${y}Q70 ${y + 7} 130 ${y}`).join("")}`;
-/** `more` widens the lines, for the dark rim that holds the cut net on a light ground. */
-const net = (x: number, color: string, more = 0) => {
-  const wide = (v: number) => f1(v + (more * 2) / NET_SCALE);
-  return `<g transform="translate(${f1(x)} ${NET_TOP}) scale(${NET_SCALE.toFixed(4)})" fill="none" stroke="${color}" stroke-linecap="round"><path stroke-width="${wide(10)}" d="M8 101V24Q8 8 24 8H116Q132 8 132 24V101"/><path stroke-width="${wide(6)}" d="M12 99Q30 80 70 80T128 99"/><path stroke-width="${wide(3)}" d="${MESH}"/></g>`;
-};
 const WIDE = 68;
 const LEFT = 56;
 const TOP = 92;
@@ -197,7 +182,9 @@ export function week(
         ? NET_WIDE + 31
         : under;
     body += numbers
-      .map((v, i) => sweater(`s${n}${i}`, us, v, at + i * step, 288, SWEATER))
+      .map((v, i) =>
+        sweater(`s${n}${i}`, us, { number: v }, at + i * step, 288, SWEATER),
+      )
       .reverse()
       .join("");
     taken(at, at + w);
@@ -211,8 +198,8 @@ export function week(
         [x1, NET_TOP - x1 * TAN],
         [x1, HEIGHT],
         [x0, HEIGHT],
-      ) + net(gx, INK, 2);
-    cut += net(gx, "#000");
+      ) + net(gx, NET_TOP, NET_HIGH, INK, 2);
+    cut += net(gx, NET_TOP, NET_HIGH, "#000");
     if (gx < at) hi = Math.min(hi, x0);
     else lo = Math.max(lo, x1 + 2);
   });
@@ -222,8 +209,10 @@ export function week(
     body += emptySweater(
       at,
       288,
+      SWEATER,
       mix(strip, dark ? "#000000" : "#ffffff", 0.16),
       onStrip,
+      "You",
     );
     taken(at, at + SWEATER);
   }

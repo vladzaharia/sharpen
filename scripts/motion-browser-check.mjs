@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
 
 export async function checkHomepageMotion(browser, origin, output) {
   for (const width of [390, 820, 1440]) {
@@ -121,7 +122,10 @@ export async function checkHomepageMotion(browser, origin, output) {
     assert.equal(current.headers()["x-robots-tag"], "noindex");
     await page.locator("#week:target").waitFor();
     await page
-      .getByRole("group", { name: "Lu’s reply", exact: true })
+      .getByRole("group", {
+        name: `${player(ICE_OWLS, "Conway").name}’s reply`,
+        exact: true,
+      })
       .getByRole("button", { name: "In", exact: true })
       .click();
     assert.equal(await page.locator("#count .roll > .vh").textContent(), "11");
@@ -279,7 +283,10 @@ export async function checkGoalieSave(page, reduce) {
   } else {
     await center();
     await paint();
-    assert.equal(await replay.getAttribute("aria-label"), "Replay Remy’s save");
+    assert.equal(
+      await replay.getAttribute("aria-label"),
+      `Replay ${player(SUB_GOALIES, "Gaffney").name}’s save`,
+    );
     await replay.press("Enter");
     // A second replay must cancel the first clock and all its callbacks.
     await replay.press("Enter");

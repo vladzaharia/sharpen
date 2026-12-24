@@ -22,6 +22,9 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
+import { PICTURE_FILE } from "../src/pictures/spec";
+import { redrawn } from "../src/team/ticket/answers";
+
 const NOON = Date.parse("2030-01-01T20:00:00Z");
 const DAY = 86_400;
 const role = "100000000000000031";
@@ -68,7 +71,7 @@ beforeEach(() => {
 });
 
 /** A posted ticket for a game two days away with twelve players; `spots` caps the skaters. */
-async function posted(spots?: number) {
+async function posted(spots?: number, kind = "game") {
   await inServer((core, sql) => {
     core.storage.kv.put("guild-id", guildId);
     core.storage.kv.put("settings", {
@@ -108,6 +111,7 @@ async function posted(spots?: number) {
       at,
       at + 3600,
     );
+    sql.exec("UPDATE games SET kind = ?", kind);
     if (spots !== undefined) {
       sql.exec(
         "INSERT OR IGNORE INTO team_game_settings (team_id) VALUES ('t1')",
@@ -419,16 +423,70 @@ it("a new rink after a new time keeps what the time was", async () => {
     const before = sql
       .exec<GameRow>("SELECT * FROM games WHERE id = 'g1'")
       .one();
-    sql.exec("UPDATE games SET rink = 'North Rink' WHERE id = 'g1'");
+    sql.exec("UPDATE games SET rink = 'Rink 4' WHERE id = 'g1'");
     sql.exec(
-      "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES ('g1', ?, 'league', 'rink', 'South Rink', 'North Rink', 'test')",
+      "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES ('g1', ?, 'league', 'rink', 'Rink 2', 'Rink 4', 'test')",
       Math.floor(Date.now() / 1000) + 1,
     );
     onChanged(sql, "g1", before, Math.floor(Date.now() / 1000));
   });
   await later(SETTLE_MS);
   expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
-  expect(shown()).toContain("North Rink");
+  expect(shown()).toContain("Rink 4");
+});
+
+const rinkChanges = (from: string, to: string) =>
+  inServer((_, sql) => {
+    const before = sql
+      .exec<GameRow>("SELECT * FROM games WHERE id = 'g1'")
+      .one();
+    sql.exec("UPDATE games SET rink = ? WHERE id = 'g1'", to);
+    sql.exec(
+      "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES ('g1', ?, 'league', 'rink', ?, ?, 'test')",
+      Math.floor(Date.now() / 1000),
+      from,
+      to,
+    );
+    onChanged(sql, "g1", before, Math.floor(Date.now() / 1000));
+  });
+
+it("a moved game says that it moved, to when and from when", async () => {
+  await posted();
+  const first = await start();
+  await later(HOUR * 1000);
+  await move(HOUR);
+  expect(shown()).toContain("Moved to ");
+  expect(shown()).toContain("Who was in is still in");
+  expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
+  expect(shown()).not.toContain("In or out?");
+  expect(shown()).not.toMatch(/Moved to [^"\\]*, Rink/);
+  expect(shown().indexOf("Was:**")).toBeLessThan(shown().indexOf("Puck drop"));
+});
+
+it("a new rink is named in the first line, and the old one under it", async () => {
+  await posted();
+  await later(HOUR * 1000);
+  await rinkChanges("Rink 2", "Rink 4");
+  await later(SETTLE_MS);
+  expect(shown()).toContain("Moved to Rink 4: ");
+  expect(shown()).toContain("Was:** Rink 2");
+});
+
+it("an answer does not keep a picture that says the old rink", () => {
+  const picture = (description: string, url: string) => ({
+    components: [{ type: 12, items: [{ media: { url }, description }] }],
+  });
+  const next = {
+    flags: 32768,
+    ...picture("Rink 4", `attachment://${PICTURE_FILE}`),
+  } as never;
+  const kept = "https://cdn.discordapp.com/ticket.png";
+  expect(JSON.stringify(redrawn(next, picture("Rink 4", kept)))).toContain(
+    kept,
+  );
+  expect(JSON.stringify(redrawn(next, picture("Rink 2", kept)))).not.toContain(
+    kept,
+  );
 });
 
 it("a full game that just moved still says every spot is taken", async () => {
@@ -476,7 +534,7 @@ it("a note typed with Out is stored when the spot is given up", async () => {
       } as never),
     ),
   );
-  expect(asked).toContain("Give up your spot?");
+  expect(asked).toContain("Give up your spot? 1 is waiting");
   expect(asked).not.toContain("Flu");
   await press(1, "drop:out");
   expect(
@@ -524,4 +582,11 @@ it("what a ticket reads is found by an index", async () => {
     ),
   );
   for (const plan of plans) expect(plan).toContain("INDEX");
+});
+
+it("a practice is posted without ringing the team", async () => {
+  await posted(undefined, "practice");
+  expect(
+    JSON.parse(ticketPosts()[0]!.body).allowed_mentions.roles ?? [],
+  ).toEqual([]);
 });

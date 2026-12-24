@@ -199,3 +199,17 @@ it("with Sharpening off, Cancel does not speak of taking a slot", async () => {
     "No slot was taken",
   );
 });
+
+it("with Sharpening off, a person never seen before is refused in words", async () => {
+  await registeredHandle(creation());
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.put("server-brand", { name: "Ice Owls", icon: null });
+    state.storage.kv.put("modules", {
+      sharpening: { on: false, at: 0, by: "test" },
+    });
+  });
+  const reply = await workshop().handle(
+    inServer("sharpen:reserve:none", "100000000000000099"),
+  );
+  expect(JSON.stringify(reply)).toContain("closed their sharpening");
+});

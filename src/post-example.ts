@@ -407,7 +407,7 @@ function sessionExample(
         config,
         sources.bookings(config.id),
         at,
-        { zone, game: sessionGame(sql, config, zone) },
+        { zone, ...sessionGame(sql, config, zone) },
         sources.stock(),
       ),
       at,

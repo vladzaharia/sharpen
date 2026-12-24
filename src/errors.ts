@@ -27,6 +27,14 @@ export class DrawnRefusal extends InputError {
     this.rows = drawn.rows;
   }
 }
+/** A day nobody can read, with what the refusal says about the rest of the form. */
+export class UnreadDay extends InputError {
+  readonly facts: { typed: string; kind: "day"; like: string; kept?: string };
+  constructor(field: string, facts: UnreadDay["facts"]) {
+    super(`"${facts.typed.slice(0, 24)}" is not a day`, field);
+    this.facts = facts;
+  }
+}
 /** A local time the clocks jump over: the message for the web, the facts for Discord's words. */
 export class SkippedHour extends InputError {
   readonly facts: { time: string; day: string };

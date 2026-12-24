@@ -21,6 +21,7 @@ const rinks: Rink[] = [
   {
     id: "kraken",
     name: "Kraken Community Iceplex",
+    short: "Iceplex",
     url: "https://apps.daysmartrecreation.com/dash/x/#/online/kraken/calendar",
     source: {
       adapter: "daysmart",

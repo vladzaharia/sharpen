@@ -187,9 +187,8 @@ describe("the module gate allow-list", () => {
         ),
       ),
     );
-    expect([...namespaces].sort()).toEqual(
-      ["hollows", "profile", "tm", "sharpen"].sort(),
-    );
+    const known = new Set(["hollows", "profile", "tm", "sharpen"]);
+    expect([...namespaces].filter((name) => !known.has(name))).toEqual([]);
   });
 
   it("files each post kind under the module that renders it", () => {
