@@ -15,6 +15,8 @@ import type { HoneData, HoneGame } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { motion } from "../../../../src/training/motion";
 import { summaries } from "../../../../src/training/summary";
+import { get } from "../../../client";
+import { honeQuery } from "../data";
 import { filmLink, honeEntry, honeSearch, reviewLink } from "../links";
 import { Film } from "./finding";
 import { ReviewSurface } from "./index";
@@ -32,6 +34,10 @@ import {
 } from "./model";
 import { reportLink } from "./report-model";
 
+vi.mock("../../../client", async (original) => ({
+  ...(await original<object>()),
+  get: vi.fn(async () => ({})),
+}));
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
 vi.mock("../film/still", async (original) => ({
   ...(await original<object>()),
@@ -588,5 +594,24 @@ describe("coaching review", () => {
       expect(motion[topic.scheme]?.avoid).toBeDefined();
       expect(summaries[topic.drill]?.title).toBeTruthy();
     }
+  });
+});
+
+describe("Player coaching opened by a player", () => {
+  it("says it is the Captains' and reads nothing of the team's findings", async () => {
+    const html = render({ start: "players", openVisit: vi.fn() });
+    expect(html).toContain("For Captains");
+    for (const way of ["Reviews", "Reviewed clips", "Drills"])
+      expect(html).toContain(`>${way}<`);
+    expect(html).not.toContain(topics.touch.title);
+    expect(html).not.toContain(other.name);
+    expect(clip).not.toHaveBeenCalled();
+    const query = honeQuery("guild", "club", false);
+    await (query.queryFn as (c: object) => Promise<unknown>)({
+      signal: new AbortController().signal,
+    });
+    expect(vi.mocked(get).mock.calls.map(([url]) => url)).toEqual([
+      "/api/player/hone",
+    ]);
   });
 });
