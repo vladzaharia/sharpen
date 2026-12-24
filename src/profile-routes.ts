@@ -15,9 +15,9 @@ import {
   validJsonWrite,
 } from "./auth";
 import {
-  type ChannelOverwrite,
   canViewChannel,
   channelPermissions,
+  type GuildLists,
   hasPostPermissions,
   installUrl,
   roleFits,
@@ -99,16 +99,15 @@ type GuildRole = {
   permissions: string;
   color: number;
 };
-type GuildChannel = {
-  id: string;
-  name: string;
-  type: number;
-  permission_overwrites?: ChannelOverwrite[];
-};
 const VIEW_CHANNEL = 1n << 10n;
 
 /** Text channels with what the bot can do in each and who can see it. */
-async function readChannels(env: Env, guildId: string, roles: GuildRole[]) {
+async function readChannels(
+  env: Env,
+  guildId: string,
+  roles: Pick<GuildRole, "id" | "permissions">[],
+  listed?: GuildLists["channels"],
+) {
   const botId = env.DISCORD_APPLICATION_ID;
   const [member, channels] = await Promise.all([
     discordRequest<{ roles: string[] }>(
@@ -117,12 +116,13 @@ async function readChannels(env: Env, guildId: string, roles: GuildRole[]) {
       undefined,
       env.DISCORD_BOT_TOKEN,
     ),
-    discordRequest<GuildChannel[]>(
-      "GET",
-      `/guilds/${guildId}/channels`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    ),
+    listed ??
+      discordRequest<GuildLists["channels"]>(
+        "GET",
+        `/guilds/${guildId}/channels`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      ),
   ]);
   return (channels ?? [])
     .filter((channel) => channel.type === 0)
@@ -720,7 +720,7 @@ export async function profileRoute(
       }
       await chargeReads(env, auth.session, TEAM_LIST_UNITS);
       const [
-        roles,
+        lists,
         appEmojis,
         guildEmojis,
         teams,
@@ -729,12 +729,7 @@ export async function profileRoute(
         logoState,
         facts,
       ] = await Promise.all([
-        discordRequest<GuildRole[]>(
-          "GET",
-          `/guilds/${guildId}/roles`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
+        workshop.guildLists(guildId),
         discordRequest<{
           items: { id: string; name: string; animated?: boolean }[];
         }>(
@@ -755,13 +750,17 @@ export async function profileRoute(
         workshop.teamLogos(auth.actor),
         workshop.teamFacts(auth.actor),
       ]);
-      const guildRoles = roles ?? [];
+      const { roles: guildRoles, channels: listed } = lists;
+      if (!guildRoles) return accessUnavailable("lists");
       // A failed channel read leaves the page usable; the link dialog says so.
       // Only a manager links teams, so only a manager sees channel names, which include private ones.
       if (links.manager)
         await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const channels = links.manager
-        ? await readChannels(env, guildId, guildRoles).catch(() => null)
+        ? listed &&
+          (await readChannels(env, guildId, guildRoles, listed).catch(
+            () => null,
+          ))
         : [];
       // Untagged logos from before the server tag stay visible where a team uses them.
       const logos = new Set(teams.map((team) => team.logo_emoji_id));
