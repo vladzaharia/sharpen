@@ -1704,6 +1704,8 @@ export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
 export const DISC_DECIDED = "Already decided";
+/** The refusal of an answer to a league change somebody else answered first. */
+export const CHANGE_DECIDED = `${DISC_DECIDED}.`;
 export const DISC_ALREADY_DISMISSED = "Already dismissed";
 export const DISC_ALREADY_SUSPENSION = "Already a suspension";
 export const DISC_NOT_DISMISSED = "Not dismissed";

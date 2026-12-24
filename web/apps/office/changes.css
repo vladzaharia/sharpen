@@ -175,6 +175,16 @@
     font-size: 1.375rem;
   }
 
+  .office-changes__beaten svg {
+    margin-inline-end: 6px;
+    vertical-align: -0.2em;
+  }
+  /* The answer that was there before this one. */
+  .office-changes__decided li[data-this] {
+    background: var(--surface);
+    box-shadow: inset 3px 0 0 var(--accent);
+    padding-inline-start: 12px;
+  }
   /* Answers already given. */
   .office-changes__decided {
     margin-block-start: 28px;

@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, Trophy } from "lucide-react";
-import { useEffect } from "react";
+import { Ellipsis, Info, Trophy } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   Button,
   Empty,
@@ -15,6 +15,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
+  DISC_DECIDED,
   LEAGUE_NO_TEAM_LINKED,
   LEAGUE_UPDATE_ALL,
   LEAGUE_UPDATE_NOW,
@@ -110,6 +111,11 @@ function League({ data }: { data: LeagueRead }) {
         ? "seasons"
         : "teams";
   const only = at === "teams" && !sync.able && upload.able;
+  const [beaten, setBeaten] = useState<string>();
+  // The notice is about the visit it happened on.
+  useEffect(() => {
+    if (at !== "review") setBeaten(undefined);
+  }, [at]);
   const traced = Boolean(
     useSyncHistory().data?.some(
       (row) =>
@@ -152,8 +158,15 @@ function League({ data }: { data: LeagueRead }) {
     >
       {at === "review" ? (
         <>
-          <ChangeList data={data} />
-          <DecidedList data={data} />
+          {beaten && (
+            <Notice tone="warning">
+              <span className="office-changes__beaten">
+                <Info size={18} aria-hidden /> {DISC_DECIDED}
+              </span>
+            </Notice>
+          )}
+          <ChangeList data={data} onBeaten={setBeaten} />
+          <DecidedList data={data} beaten={beaten} />
         </>
       ) : at === "seasons" ? (
         <SeasonList
