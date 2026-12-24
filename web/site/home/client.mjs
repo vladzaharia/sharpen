@@ -506,7 +506,7 @@ const detail = $("#plan-detail");
 const going = new Map();
 let water = false;
 const jobs = () =>
-  `<ul class="jobs"><li>${glyph("puck")}Pucks <b>${DOLO}</b></li><li>${icon("beer")}Beer <b>${MOREAU}</b></li><li>${icon("glass-water")}Water ${water ? '<b data-taken tabindex="-1">${CONWAY}</b>' : '<button class="btn demo" type="button" data-water>Take it</button>'}</li></ul>`;
+  `<ul class="jobs"><li>${glyph("puck")}Pucks <b>${DOLO}</b></li><li>${icon("beer")}Beer <b>${MOREAU}</b></li><li>${icon("glass-water")}Water ${water ? `<b data-taken tabindex="-1">${CONWAY}</b>` : '<button class="btn demo" type="button" data-water>Take it</button>'}</li></ul>`;
 const spots = (what) =>
   `<div class="slab demo" role="group" aria-label="Going to ${what} as" style="--n:2"><span class="slab__thumb" aria-hidden="true"><i></i></span><button type="button" data-value="skater">Skater</button><button type="button" data-value="goalie">Goalie</button></div>`;
 function show(i) {

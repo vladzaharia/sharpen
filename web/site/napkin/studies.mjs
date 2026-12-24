@@ -72,7 +72,7 @@ function word(name, number) {
     return glyph;
   });
   // A long name is written smaller so it keeps to its own column.
-  const fit = Math.min(1, Math.max(0.6, 68 / x)).toFixed(2);
+  const fit = Math.min(1, Math.max(0.5, 58 / x)).toFixed(2);
   return `<g id="np-name-${name}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" transform="skewX(-6) scale(${fit} ${((1 + Number(fit)) / 2).toFixed(2)})">${glyphs.join("")}</g>`;
 }
 
@@ -160,7 +160,7 @@ function correction(name, x, y, start, step = 0.24, rough = false) {
       }
       const [width, d] = pen[c];
       const placement = rough
-        ? `translate(${offset} ${[-1, 1, 0, -2, 1][letter]}) rotate(${[-5, 4, -4, 5, -2][letter]})`
+        ? `translate(${offset} ${[-1, 1, 0, -2, 1][letter % 5]}) rotate(${[-5, 4, -4, 5, -2][letter % 5]})`
         : `translate(${offset})`;
       const path = `<path class="np-letter" style="--start:${(start + step * letter).toFixed(2)}s" transform="${placement}" d="${d}" pathLength="1"/>`;
       offset += width + 0.8;
@@ -309,7 +309,7 @@ const lineTwo = 209;
 
 function draftPlayer(name, x, y, move = "") {
   const locked = name === "Hollander";
-  const callup = skaters[name] === "27";
+  const callup = name === "Conway";
   const token = `<circle class="np-h-disc${callup ? " np-h-spare-disc" : ""}" cx="19" r="17.5"/>
     <text class="np-h-number" x="19" y="1">${skaters[name]}</text><text class="np-h-name" x="43" y="1">${name}</text>
     ${locked ? '<g transform="translate(25 7)"><circle cx="7" cy="7" r="8" fill="var(--clock-light)"/><use href="#i-lock" x="1.5" y="1.5" width="11" height="11" color="var(--rafters)"/></g>' : ""}`;
