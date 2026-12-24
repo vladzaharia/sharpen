@@ -74,7 +74,7 @@ export const accountMethods = {
 
 /** The signed-in person's own methods, with the email actions only a session that started with Discord may use. Renders nothing for a demo session, nor in another site's frame. */
 export function MySignInMethods() {
-  const read = useQuery(accountMethods);
+  const read = useQuery({ ...accountMethods, enabled: !framed });
   if (framed) return null;
   if (read.isError)
     return (
