@@ -34,6 +34,7 @@ import {
   plannedOption,
   some,
 } from "./discord-library";
+import { picker } from "./discord-plan";
 import type {
   IcePlan,
   PracticeLog,
@@ -101,7 +102,7 @@ const personOf = (c: Training, discordId: string) =>
     .toArray()[0]?.person_id;
 
 /** "Share the plan": whom it is with, which names the players, and a note. */
-function shareForm(c: Training) {
+export function shareForm(c: Training) {
   const plan = c.practice.plan;
   check(plan?.drills.length, "Plan unavailable.");
   const count = places(c, plan);
@@ -111,23 +112,29 @@ function shareForm(c: Training) {
       body: [some(press("adjust", c.id("adjust")))],
       back: c.id("plan"),
     });
-  const named = plan.participants.flatMap(({ id }) => {
-    if (id === c.practice.self?.id) return [];
-    const row = c.sql
-      .exec<{ discord_id: string }>(
-        "SELECT discord_id FROM profiles WHERE person_id=?",
-        id,
-      )
-      .toArray()[0];
-    return row ? [row.discord_id] : [];
-  });
+  // Who is in net is asked before the others are.
+  if (plan.goalie && !plan.participants.length)
+    return picker(c, plan, 0, 0, true);
+  const named = plan.participants
+    .flatMap(({ id }) => {
+      if (id === c.practice.self?.id) return [];
+      const row = c.sql
+        .exec<{ discord_id: string }>(
+          "SELECT discord_id FROM profiles WHERE person_id=?",
+          id,
+        )
+        .toArray()[0];
+      return row ? [row.discord_id] : [];
+    })
+    .slice(0, count);
   const who = new UserSelectMenuBuilder()
     .setCustomId("who")
     .setPlaceholder("Pick a person")
     .setRequired(true)
-    .setMinValues(count)
+    // Discord refuses a form with fewer people filled in than its minimum.
+    .setMinValues(named.length || count)
     .setMaxValues(count);
-  if (named.length) who.setDefaultUsers(named.slice(0, count));
+  if (named.length) who.setDefaultUsers(named);
   const modal = new ModalBuilder()
     .setTitle("Share the plan")
     .setCustomId(c.id("sharing", c.stamp()))
@@ -164,15 +171,17 @@ function share(c: Training) {
     others.length === count && picked.length === count,
     `Choose ${counted(count, "teammate")}.`,
   );
-  // Those already in the plan keep their places.
-  const wanted = c.staff ? others : [self, ...others];
-  const kept = plan.participants.map((p) => p.id);
+  // Those already in the plan keep their places; the others fill the empty
+  // ones, the sharer last, so that nobody else moves into net.
+  const wanted = c.staff ? others : [...others, self];
+  const kept = Array.from({ length: plan.people }, (_, n) => {
+    const id = plan.participants[n]?.id;
+    return id && wanted.includes(id) ? id : undefined;
+  });
+  const rest = wanted.filter((id) => !kept.includes(id));
   c.change({
     op: "share",
-    participants: [
-      ...kept.filter((id) => wanted.includes(id)),
-      ...wanted.filter((id) => !kept.includes(id)),
-    ],
+    participants: kept.flatMap((id) => id ?? rest.shift() ?? []),
     ...(note && { note }),
   });
   return history(c, true, 0, "Plan shared", "p");

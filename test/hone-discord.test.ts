@@ -30,6 +30,7 @@ import {
   workshop,
 } from "./helpers";
 import { partsOf } from "./message-aggregate";
+import { formViolations } from "./message-rules";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -122,6 +123,7 @@ function view(response: object) {
   };
   const { lines, controls } = partsOf(data);
   const items = controls as Control[];
+  if (type === 9) expect(formViolations(data)).toEqual([]);
   if (type !== 9) {
     expect([4, 7]).toContain(type);
     const filmLink = items.some((n) => n.label === "Watch replay");
@@ -948,6 +950,59 @@ describe("Ice plans from Discord", () => {
     );
     expect((await state(peer)).plan).not.toBeNull();
     expect(outbound).not.toHaveBeenCalled();
+  });
+  const whoField = (page: Page) =>
+    (
+      page.data.components as unknown as {
+        component: { default_values?: { id: string }[] };
+      }[]
+    )[0]?.component;
+  const shareOrder = async () =>
+    (await state()).shared[0]?.participants.map((p) => p.id);
+  it("asks who is in net before it shares a goalie plan with nobody named", async () => {
+    await seed();
+    const plan = await build("3g");
+    const net = await click(plan.id("Share"));
+    expect(net.text).toContain("Who is in net?");
+    const share = await choose(net, "Who is in net?", me, "p1");
+    expect(share.data.title).toBe("Share the plan");
+    expect(whoField(share)?.default_values).toHaveLength(1);
+    await shareWith(share, [peer, third]);
+    expect(await shareOrder()).toEqual(["p1", "p2", "p0"]);
+  });
+  it("keeps every named person's place when another one is replaced", async () => {
+    await seed();
+    const plan = await build("3g");
+    const goalie = await choose(plan, "More on this plan", me, "players");
+    const skater = await choose(goalie, "Choose the goalie", me, "p1");
+    const second = await choose(skater, "Choose skater 1", me, "p2");
+    const named = await choose(second, "Choose skater 2", me, "p0");
+    await shareWith(await click(named.id("Share")), [peer, other]);
+    expect(await shareOrder()).toEqual(["p1", "p3", "p0"]);
+  });
+  it.each([
+    ["one named", false],
+    ["a teammate without an account", true],
+  ])("opens the share form for a plan for three with %s", async (_, gone) => {
+    await seed();
+    const plan = await build("3s");
+    const first = await choose(plan, "More on this plan", me, "players");
+    const named = await choose(first, "Choose skater 1", me, "p1");
+    if (gone) {
+      await choose(named, "Choose skater 2", me, "p2");
+      // A player added by hand, who never linked Discord.
+      await db((sql) => {
+        sql.exec("DELETE FROM profiles WHERE person_id='p1'");
+        sql.exec(
+          "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES(?,'p1','test',0)",
+          team,
+        );
+      });
+    }
+    const page = await click(`${personal}-plan`);
+    const share = await click(page.id("Share"));
+    expect(share.data.title).toBe("Share the plan");
+    expect(whoField(share)?.default_values).toHaveLength(1);
   });
   it("lets either staff rank plan for others while keeping personal plans separate, including a roster beyond one select", async () => {
     await seed();

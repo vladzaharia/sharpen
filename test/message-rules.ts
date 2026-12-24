@@ -382,6 +382,36 @@ export function messageViolations(message: unknown): string[] {
   return found;
 }
 
+/** What a form must keep to, or Discord refuses it: unique choices, and filled-in ones between the least and the most. */
+export function formViolations(form: unknown): string[] {
+  const found: string[] = [];
+  for (const { component } of (form as { components?: Node[] }).components ??
+    []) {
+    const field = component as Node | undefined;
+    if (!field) continue;
+    const id = String(field.custom_id);
+    const options = (field.options ?? []) as Node[];
+    const values = options.map((o) => String(o.value));
+    if (new Set(values).size !== values.length)
+      found.push(`form choices with one value twice: ${id}`);
+    const filled = [
+      ...options.filter((o) => o.default).map((o) => String(o.value)),
+      ...((field.default_values ?? []) as Node[]).map((o) => String(o.id)),
+    ];
+    if (!filled.length) continue;
+    const most = Number(
+      field.max_values ?? (field.type === 22 ? options.length : 1),
+    );
+    if (
+      new Set(filled).size !== filled.length ||
+      filled.length < Number(field.min_values ?? 1) ||
+      filled.length > most
+    )
+      found.push(`form filled in outside its least and most: ${id}`);
+  }
+  return found;
+}
+
 /** Replies and edits contain messages. Defers, modals and autocomplete do not. */
 export function interactionMessages(value: unknown): unknown[] {
   if (!value || typeof value !== "object" || !("data" in value)) return [];

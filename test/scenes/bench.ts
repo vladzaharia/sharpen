@@ -6,6 +6,7 @@ import { stickPuckModule } from "../../src/stick-puck/module";
 import { stickPuckTick } from "../../src/stick-puck/tick";
 import { zonedEpoch } from "../../src/stick-puck/time";
 import { due, interaction, nextId, workshop } from "../helpers";
+import { formViolations } from "../message-rules";
 import { checkInteraction, outbound } from "../setup";
 import { swapModule } from "../team-stub";
 import { CHANNELS, type Channel, CLUB, PEOPLE, type Person } from "./club";
@@ -249,7 +250,9 @@ export class Bench {
         }),
       )) as Answer,
     );
-    if (answer.type === 9)
+    if (answer.type === 9) {
+      const broken = formViolations(answer.data);
+      if (broken.length) throw new Error(broken.join("; "));
       this.out.push({
         id: token,
         channel,
@@ -260,7 +263,7 @@ export class Bench {
         time: on?.time ?? seconds(),
         files: on?.files ?? {},
       });
-    else if (answer.type === 5 || answer.type === 6) {
+    } else if (answer.type === 5 || answer.type === 6) {
       // The answer itself comes later, through the token: over the message pressed, or as one of its own.
       this.waiting.set(token, {
         channel,

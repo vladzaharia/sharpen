@@ -25,7 +25,12 @@ import {
   plannedOption,
   some,
 } from "./discord-library";
-import { label, sessionAction, setupLines } from "./discord-sessions";
+import {
+  label,
+  sessionAction,
+  setupLines,
+  shareForm,
+} from "./discord-sessions";
 import { guidedSession } from "./lesson-links";
 import type { IcePlan, IceSetup } from "./practice-api";
 
@@ -318,7 +323,8 @@ function setup(c: Training, build: boolean) {
 function namePlayers(c: Training, action: string) {
   const plan = c.practice.plan;
   check(plan, "Plan unavailable.");
-  const [, rawSlot, rawPage] = c.arg.split(".");
+  // The last part says that Share asked, and goes on to share.
+  const [, rawSlot, rawPage, sharing] = c.arg.split(".");
   // Players opens the first empty place, or the last one when all are named.
   const slot = Number(
     rawSlot ?? Math.min(plan.participants.length, plan.people - 1),
@@ -338,6 +344,7 @@ function namePlayers(c: Training, action: string) {
     }
     c.change({ op: "edit", setup: plan, participants, drills: plan.drills });
     const updated = c.practice.plan;
+    if (sharing) return shareForm(c);
     if (
       action === "unnamed" ||
       !updated ||
@@ -346,10 +353,16 @@ function namePlayers(c: Training, action: string) {
       return planPage(c);
     return picker(c, updated, updated.participants.length, 0);
   }
-  return picker(c, plan, slot, Number(rawPage ?? 0));
+  return picker(c, plan, slot, Number(rawPage ?? 0), !!sharing);
 }
 
-function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
+export function picker(
+  c: Training,
+  plan: IcePlan,
+  slot: number,
+  requested: number,
+  sharing = false,
+) {
   const available = c.practice.roster.filter(
     (p) =>
       (p.id === c.practice.self?.id || p.name.trim() || p.number) &&
@@ -360,8 +373,11 @@ function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
     Math.min(requested, Math.ceil(available.length / 25) - 1),
   );
   const goal = plan.goalie && slot === 0;
+  const tail = sharing ? ".s" : "";
   const title = goal
-    ? "Choose the goalie"
+    ? sharing
+      ? "Who is in net?"
+      : "Choose the goalie"
     : `Choose skater ${slot + 1 - Number(plan.goalie)}`;
   const choices = available.slice(page * 25, page * 25 + 25);
   const slots = [];
@@ -388,7 +404,7 @@ function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
     body: [
       choices.length > 0 &&
         pick(
-          c.id("picked", c.stamp(slot)),
+          c.id("picked", c.stamp(sharing ? `${slot}.0.s` : slot)),
           title,
           choices.map((p) => ({
             label: label(p),
@@ -399,9 +415,15 @@ function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
         ),
       some(
         page > 0 &&
-          press("newer", c.id("players", c.stamp(`${slot}.${page - 1}`))),
+          press(
+            "newer",
+            c.id("players", c.stamp(`${slot}.${page - 1}${tail}`)),
+          ),
         (page + 1) * 25 < available.length &&
-          press("older", c.id("players", c.stamp(`${slot}.${page + 1}`))),
+          press(
+            "older",
+            c.id("players", c.stamp(`${slot}.${page + 1}${tail}`)),
+          ),
       ),
       some(
         ...slots,
