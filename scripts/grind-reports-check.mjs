@@ -124,7 +124,7 @@ export async function checkGrindReports({
   await page.getByText("No reservations or sharpenings").waitFor();
   assert.ok(await exportButton.isDisabled());
 
-  // A scheduler has normal Sessions without any operator-only report read.
+  // Somebody who only schedules gets the schedule, without any operator-only report read.
   permissions({ operator: false, scheduler: true });
   const before = reads();
   await page.goto(office("people"));
@@ -135,7 +135,7 @@ export async function checkGrindReports({
   dashboard.schedulingOnly = true;
   dashboard.sessions = [];
   await by("link", "Sessions", page.locator("main")).click();
-  await by("heading", "Sessions").waitFor();
+  await by("heading", "Schedule").waitFor();
   assert.equal(new URL(page.url()).searchParams.has("view"), false);
   assert.equal(await exportButton.count(), 0);
 }
