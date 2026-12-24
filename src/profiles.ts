@@ -686,22 +686,26 @@ export class Profiles {
     const mine = new Set(
       currentRoster(this.sql, personId).map((r) => r.player_ref),
     );
-    // A linked person is named above, by their own name.
-    const linked = new Set(
+    // A linked person on the roster goes by their own name, not the league's.
+    const linked = new Map(
       this.sql
-        .exec<{ ref: string }>(
-          "SELECT provider || ':' || league_ref || ':' || player_ref AS ref FROM player_league_links WHERE conflict IS NULL",
+        .exec<{ ref: string; person_id: string }>(
+          "SELECT provider || ':' || league_ref || ':' || player_ref AS ref, person_id FROM player_league_links WHERE conflict IS NULL",
         )
         .toArray()
-        .map((row) => row.ref),
+        .map((row) => [row.ref, row.person_id]),
     );
+    const theirs = namesOf(this.sql, [...linked.values()]);
     for (const row of currentRoster(this.sql))
-      if (
-        teamIds.includes(row.team_id) &&
-        !mine.has(row.player_ref) &&
-        !linked.has(`${row.provider}:${row.league_ref}:${row.player_ref}`)
-      )
-        taken.set(numberKey(row.roster_number), row.name);
+      if (teamIds.includes(row.team_id) && !mine.has(row.player_ref)) {
+        const person = linked.get(
+          `${row.provider}:${row.league_ref}:${row.player_ref}`,
+        );
+        taken.set(
+          numberKey(row.roster_number),
+          (person && theirs.get(person)) || row.name,
+        );
+      }
     return taken;
   }
   register(
