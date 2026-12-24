@@ -49,6 +49,102 @@ describe("a move over the page", () => {
   });
 });
 
+describe("a name somebody typed", () => {
+  const typed = 'Owls <img src=x onerror="1">';
+  const themes = import.meta.glob<{ moves: Moves }>("./themes/*/moves.ts", {
+    eager: true,
+  });
+
+  it("stays text in every theme that shows it", () => {
+    const shows: string[] = [];
+    for (const [file, { moves }] of Object.entries(themes)) {
+      const markup: string[] = [];
+      const made: { textContent: string }[] = [];
+      const element = (): never => {
+        const node = {
+          textContent: "",
+          offsetLeft: 0,
+          get firstElementChild() {
+            return element();
+          },
+          get lastElementChild() {
+            return element();
+          },
+          get children() {
+            return [element(), element(), element(), element()];
+          },
+          animate() {},
+          offsetTop: 0,
+          get parentElement() {
+            return element();
+          },
+          get firstChild() {
+            return { length: 0 };
+          },
+          style: { setProperty() {} },
+          dataset: {},
+          offsetWidth: 10,
+          offsetHeight: 10,
+          append() {},
+          appendChild: <T>(child: T) => child,
+          insertBefore: <T>(child: T) => child,
+          setAttribute() {},
+          remove() {},
+          querySelector: () => element(),
+          querySelectorAll: () => [],
+          getBoundingClientRect: () => ({ width: 10, height: 10 }),
+          insertAdjacentHTML: (_: string, html: string) => markup.push(html),
+          set innerHTML(html: string) {
+            markup.push(html);
+          },
+        };
+        made.push(node);
+        return node as never;
+      };
+      vi.stubGlobal("document", {
+        documentElement: element(),
+        fonts: { ready: Promise.resolve() },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        createElementNS: element,
+        createElement: element,
+        createRange: () => ({
+          selectNodeContents() {},
+          setStart() {},
+          setEnd() {},
+          getClientRects: () => [],
+          getBoundingClientRect: () => ({ width: 10, height: 10 }),
+        }),
+      });
+      vi.stubGlobal("getComputedStyle", () => ({
+        getPropertyValue: () => "",
+      }));
+      for (const occasion of ["on", "in", "goal", "win", "change"] as const)
+        moves[occasion]({
+          width: 390,
+          height: 844,
+          tan: 0.09,
+          from: { x: 0, y: 0, width: 100, height: 40 },
+          wide: false,
+          working: false,
+          settle: "ease",
+          club: typed,
+          final: `Won 5-3 ${typed}`,
+          part: element,
+          draw: (svg) => {
+            markup.push(svg);
+            return element();
+          },
+          play() {},
+        });
+      expect(markup.join(""), file).not.toContain("<img");
+      if (made.some(({ textContent }) => textContent.includes(typed)))
+        shows.push(file);
+    }
+    expect(shows).toContain("./themes/cup/moves.ts");
+  });
+});
+
 describe("the files a theme needs without a signal", () => {
   it("are asked for again when a new worker takes over", async () => {
     const sent: unknown[] = [];
