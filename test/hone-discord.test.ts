@@ -849,7 +849,10 @@ describe("Ice plans from Discord", () => {
     expect((await state(peer)).plan).toBeNull();
     const copied = await click(copy.id("Copy session"), peer);
     expect(copied.text).toContain("Session copied");
-    expect((await state(peer)).plan).toEqual((await state()).plan);
+    expect((await state(peer)).plan).toEqual({
+      ...(await state()).plan,
+      shareId: undefined,
+    });
     const unshare = await click(mine.id("Stop sharing"));
     expect((await state(peer)).shared).toHaveLength(1);
     await click(unshare.id("Stop sharing"));
