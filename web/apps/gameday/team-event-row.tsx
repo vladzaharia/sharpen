@@ -1,4 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
+import { PartyPopper } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Badge, DayBlock, ListRow } from "../../../packages/ui/src";
 import { EVENT_CANCELLED_BADGE, EVENT_TO_SEND } from "../../../src/copy";
@@ -6,6 +7,28 @@ import { clock, dayLabel } from "../../team/format";
 import { scopedSearch } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import type { EventRow } from "./event-model";
+
+/** What an item's row leads with: its day, then whose it is. */
+export function RowLead({
+  at,
+  zone,
+  children,
+}: {
+  at: number;
+  zone: string;
+  /** The sign or the crest. */
+  children: ReactNode;
+}) {
+  return (
+    <span className="rally-lead">
+      <DayBlock
+        weekday={dayLabel(at, Date.now() / 1000, zone).slice(0, 3)}
+        date={Number(calendarDay(at, zone).slice(8))}
+      />
+      <span className="rally-lead__sign">{children}</span>
+    </span>
+  );
+}
 
 /** The one row of a team event, wherever it stands: its day, name, time and place, who is in. */
 export function TeamEventRow({
@@ -38,13 +61,9 @@ export function TeamEventRow({
         </>
       }
       lead={
-        <DayBlock
-          weekday={dayLabel(event.startsAt, Date.now() / 1000, zone).slice(
-            0,
-            3,
-          )}
-          date={Number(calendarDay(event.startsAt, zone).slice(8))}
-        />
+        <RowLead at={event.startsAt} zone={zone}>
+          <PartyPopper aria-hidden />
+        </RowLead>
       }
       fact={
         event.counts ? `${event.counts.in} ${went ? "went" : "in"}` : undefined

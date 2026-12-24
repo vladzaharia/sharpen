@@ -107,7 +107,7 @@ export function AttachEvent({
               <Group name="Link an event">
                 <RowList
                   label="Link an event"
-                  cells={{ lead: true, fact: true, badge: true, action: true }}
+                  cells={{ lead: true, action: true }}
                 >
                   {choices.map((row) => {
                     const { event } = row;
