@@ -323,6 +323,12 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
           await page.waitForTimeout(300);
           ({ found: lines, untested } = await page.evaluate(blocked));
         }
+        // WebKit can say the window's new size before the page scrolls in it. A page that never
+        // scrolls to its last control still fails.
+        for (let asked = 0; untested.length && asked < 15; asked++) {
+          await page.waitForTimeout(300);
+          ({ found: lines, untested } = await page.evaluate(blocked));
+        }
         for (const point of untested)
           unseen.add(
             `${where}: ${point} [${width}x${height}${text > 1 ? " doubled text" : ""}]`,
