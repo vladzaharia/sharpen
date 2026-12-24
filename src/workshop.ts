@@ -5041,7 +5041,6 @@ export class Workshop extends DurableObject<Env> {
       .exec<{
         user_id: string;
         name: string;
-        number: string;
         avatar: string | null;
         hollow_id: string;
         created_at: number;
@@ -10469,8 +10468,18 @@ export class Workshop extends DurableObject<Env> {
         (row) => row.user_id,
       ),
     );
+    const sharpened = listed.flatMap((session) =>
+      session.unreservedWork.map((row) => row.user_id),
+    );
+    const worn = this.numbersWorn(sharpened);
+    const called = this.namesCalled(sharpened);
     const sessions = listed.map((session) => ({
       ...session,
+      unreservedWork: session.unreservedWork.map((row) => ({
+        ...row,
+        name: called.get(row.user_id) ?? row.name,
+        number: worn.get(row.user_id) ?? "",
+      })),
       reservations: session.reservations.map((r) => ({
         ...r,
         name: r.player_name ?? r.user_name ?? r.user_id,
