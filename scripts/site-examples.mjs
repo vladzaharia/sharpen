@@ -5,7 +5,16 @@ import {
   FDROID_URL,
   TESTFLIGHT,
 } from "../src/core/downloads.ts";
+import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
 import { assertReadable } from "./browser-media.mjs";
+
+const owl = (name) => player(ICE_OWLS, name).name;
+const DUNLOP = owl("Dunlop");
+const HOLLANDER = owl("Hollander");
+const SHORESY = owl("Shoresy");
+const MOREAU = owl("Moreau");
+const LATE = owl("Conway");
+const { name: SUB, number: SUB_NUMBER } = player(SUB_GOALIES, "Gaffney");
 
 const footprint = (target) =>
   target.evaluate((node) => [
@@ -59,16 +68,19 @@ const said = (page, text) =>
 const undo = (page) =>
   page.locator(".toast").getByRole("button", { name: "Undo" }).click();
 
-/** Lu’s answer is one answer, on the bench and on the card. */
+/** The late skater’s answer is one answer, on the bench and on the card. */
 export async function checkReplies(page) {
-  const bench = page.getByRole("group", { name: "Lu’s reply", exact: true });
+  const bench = page.getByRole("group", {
+    name: `${LATE}’s reply`,
+    exact: true,
+  });
   const card = page.locator("#card");
   const count = page.locator("#count .roll > .vh");
   const box = await footprint(bench);
   async function verify(reply, skaters) {
     for (const button of [
       bench.getByRole("button", { name: reply, exact: true }),
-      card.getByRole("button", { name: `Lu’s reply: ${reply}`, exact: true }),
+      card.getByRole("button", { name: `${LATE}’s reply: ${reply}`, exact: true }),
     ])
       assert.equal(await button.getAttribute("aria-pressed"), "true", reply);
     assert.equal(
@@ -78,7 +90,7 @@ export async function checkReplies(page) {
     assert.equal(await count.textContent(), String(skaters));
     assert.equal(
       await page.locator("#count-said").textContent(),
-      `Lu is ${reply === "Maybe" ? "a maybe" : reply.toLowerCase()}. ${skaters} skaters and 1 goalie.`,
+      `${LATE} is ${reply === "Maybe" ? "a maybe" : reply.toLowerCase()}. ${skaters} skaters and 1 goalie.`,
     );
     assert.ok(
       await card
@@ -102,7 +114,7 @@ export async function checkReplies(page) {
     ["Maybe", 10],
     ["In", 11],
   ]) {
-    await card.getByRole("button", { name: `Lu’s reply: ${reply}` }).click();
+    await card.getByRole("button", { name: `${LATE}’s reply: ${reply}` }).click();
     await verify(reply, skaters);
   }
 }
@@ -145,8 +157,8 @@ export async function checkPlans(page) {
   }
   await seven.getByRole("button", { name: /Northshore/ }).click();
   await detail.getByRole("button", { name: "Take it" }).click();
-  await said(page, "Water is on Lu");
-  assert.equal(await detail.locator("[data-taken]").textContent(), "Lu");
+  await said(page, `Water is on ${LATE}`);
+  assert.equal(await detail.locator("[data-taken]").textContent(), LATE);
   await undo(page);
   assert.ok(await detail.getByRole("button", { name: "Take it" }).isVisible());
   await seven.getByRole("button", { name: /Drop in/ }).click();
@@ -204,13 +216,13 @@ export async function checkGallery(page) {
   }
 }
 
-/** Lu’s ranks: the two mistakes, a way out, the save, and the goalie. */
+/** The skater’s ranks: the two mistakes, a way out, the save, and the goalie. */
 export async function checkPositions(page) {
   const section = page.locator("#positions");
   const ranks = section.locator("#ranks li");
   const skater = section.getByRole("button", { name: "Skater", exact: true });
   const goalie = section.getByRole("button", { name: "Goalie", exact: true });
-  const dialog = page.getByRole("dialog", { name: "Rank Lu’s positions" });
+  const dialog = page.getByRole("dialog", { name: `Rank ${LATE}’s positions` });
   const error = dialog.getByRole("alert");
   const save = dialog.getByRole("button", { name: "Save" });
   const pick = (place, rank) =>
@@ -242,7 +254,7 @@ export async function checkPositions(page) {
   await said(page, "Positions saved");
   assert.deepEqual(await ranks.allTextContents(), ["Wing1st", "Center2nd"]);
   await goalie.click();
-  await said(page, "Lu plays goalie");
+  await said(page, `${LATE} plays goalie`);
   assert.deepEqual(await ranks.allTextContents(), ["Goalie"]);
   await undo(page);
   assert.deepEqual(await ranks.allTextContents(), ["Wing1st", "Center2nd"]);
@@ -258,11 +270,11 @@ export async function checkLineup(page) {
     name: "Publish lineup",
     exact: true,
   });
-  assert.equal(await left.textContent(), "Sam");
+  assert.equal(await left.textContent(), DUNLOP);
   await press("Swap left wings");
-  assert.equal(await left.textContent(), "Bo");
+  assert.equal(await left.textContent(), MOREAU);
   await press("Swap back");
-  assert.equal(await left.textContent(), "Sam");
+  assert.equal(await left.textContent(), DUNLOP);
   await press("Swap left wings");
   await publish.click();
   assert.ok(await publish.isHidden());
@@ -271,19 +283,19 @@ export async function checkLineup(page) {
       .locator("#posted")
       .innerText()
       .then((text) => text.replaceAll(/\s+/g, " ").trim()),
-    "ice-owls Bo, Kim, Moe",
+    `ice-owls ${MOREAU}, ${HOLLANDER}, ${SHORESY}`,
   );
   await press("Start over");
-  assert.equal(await left.textContent(), "Sam");
+  assert.equal(await left.textContent(), DUNLOP);
   assert.ok(await publish.isVisible());
 }
 
-/** Remy says yes and stands in the net. */
+/** The sub says yes and stands in the net. */
 export async function checkGoalie(page) {
   const net = page.locator("#net");
   for (const [press, picture] of [
-    ["Try Remy’s reply", "Remy, number 30, beside the net"],
-    ["Put Remy in goal", "Remy, number 30, in the net"],
+    [`Try ${SUB}’s reply`, `${SUB}, number ${SUB_NUMBER}, beside the net`],
+    [`Put ${SUB} in goal`, `${SUB}, number ${SUB_NUMBER}, in the net`],
     ["Start over", "The Ice Owls’ net is empty"],
   ]) {
     await page.getByRole("button", { name: press, exact: true }).click();
@@ -291,7 +303,7 @@ export async function checkGoalie(page) {
     assert.equal(await page.locator("#beats [aria-current]").count(), 1);
   }
   await page
-    .getByRole("button", { name: "Try Remy’s reply", exact: true })
+    .getByRole("button", { name: `Try ${SUB}’s reply`, exact: true })
     .waitFor();
 }
 
