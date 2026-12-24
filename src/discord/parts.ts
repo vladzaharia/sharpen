@@ -145,6 +145,7 @@ export const ACTIONS = {
   sessions: ["Other sessions", "plain"],
   slots: ["See the slots", "plain"],
   browse: ["Browse hollows", "plain"],
+  rulelist: ["Browse rules", "plain"],
   askhollow: ["Request a hollow", "plain"],
   requests: ["My requests", "plain"],
   withdraw: ["Withdraw", "plain"],
