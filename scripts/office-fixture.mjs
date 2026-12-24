@@ -1166,6 +1166,25 @@ export async function officeReads(page) {
     "/api/setup": () => ({ offered: false }),
     "/api/tours": () => ({ available: [], progress: {} }),
     "/api/dashboard": () => fixture,
+    "/api/event-roster": (query) => {
+      const session = fixture.sessions.find((s) => s.id === query.get("event"));
+      return {
+        ...session,
+        timeZone: fixture.settings.timeZone,
+        slotMinutes: session?.slotMinutes ?? 5,
+        status: "scheduled",
+        workOpen: true,
+        offers: { sent: 0, reserved: 0, open: 0 },
+        reservations: (session?.reservations ?? []).map((item) => ({
+          number: "",
+          last_note: "",
+          note: "",
+          ...item,
+        })),
+        walkups: [],
+        walkIns: [],
+      };
+    },
     "/api/settings": (query) =>
       (query.has("example")
         ? { ...postExamples[query.get("example")], guildId }
