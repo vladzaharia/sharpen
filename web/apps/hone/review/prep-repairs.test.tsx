@@ -205,3 +205,19 @@ describe("Game prep choices", () => {
     expect(shown(undefined, "one")).toContain("in this game");
   });
 });
+
+describe("Game prep dates", () => {
+  it("are in the team's timezone", () => {
+    const surface = build(["scout1"]);
+    const late = Date.UTC(2026, 11, 8, 6, 30) / 1000;
+    for (const side of surface.data.evidence.scouts)
+      for (const finding of side.findings)
+        for (const played of finding.games) played.at = late;
+    for (const side of surface.data.evidence.scouts) side.last = late;
+    const shown = () =>
+      words(render(<Opponent surface={surface} id="s" game="one" />));
+    expect(shown()).toContain("Dec 7");
+    surface.data.timeZone = "America/New_York";
+    expect(shown()).toContain("Dec 8");
+  });
+});

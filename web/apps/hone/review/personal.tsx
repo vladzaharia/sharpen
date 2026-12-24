@@ -87,7 +87,9 @@ export function GamePicker({
   overall,
   showLabel,
   disabled,
+  zone,
 }: {
+  zone?: string;
   games: DateRow[];
   game?: string;
   change: (id?: string) => void;
@@ -100,11 +102,14 @@ export function GamePicker({
   if (games.length === 1 && games[0] && !all && !overall) {
     return (
       <p className="hr-meta">
-        {games[0].title} · {stamp(games[0].at)}
+        {games[0].title} · {stamp(games[0].at, zone)}
       </p>
     );
   }
-  const when = recordingDates(games.map((g) => g.at));
+  const when = recordingDates(
+    games.map((g) => g.at),
+    zone,
+  );
   if (!all) {
     return (
       <SelectField

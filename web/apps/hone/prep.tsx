@@ -145,19 +145,19 @@ function Sheet({
           game.score ? (
             result(game.score)
           ) : (
-            dayLabel(game.startsAt)
+            dayLabel(game.startsAt, data.timeZone)
           )
         ) : (
           <>
-            {dayLabel(game.startsAt).split(" ")[0]}{" "}
-            <SegmentTime time={clock(game.startsAt)} />
+            {dayLabel(game.startsAt, data.timeZone).split(" ")[0]}{" "}
+            <SegmentTime time={clock(game.startsAt, data.timeZone)} />
           </>
         )
       }
       items={items}
       selected={selected}
       choose={choose}
-      head={counted && <Counted of={counted} />}
+      head={counted && <Counted of={counted} zone={data.timeZone} />}
       counted={Boolean(counted)}
       under={
         played.length > 0 && (
@@ -267,7 +267,7 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
           <ListRow
             name={other.title}
             meta={[
-              dayLabel(other.startsAt),
+              dayLabel(other.startsAt, data.timeZone),
               other.score ? result(other.score) : "",
             ]
               .filter(Boolean)

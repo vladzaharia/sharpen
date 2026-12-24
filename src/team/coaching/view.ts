@@ -70,6 +70,8 @@ export type HoneData = {
   team: string;
   name: string;
   now: number;
+  /** The team's. Every date a person reads is in it. */
+  timeZone?: string;
   hone: boolean;
   plus: boolean;
   practice: PracticeState;

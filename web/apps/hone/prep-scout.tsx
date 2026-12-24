@@ -160,7 +160,13 @@ export function Opponent({
           </button>
         }
         games={
-          <Games games={dates} game={game} change={change} all="All games" />
+          <Games
+            games={dates}
+            game={game}
+            change={change}
+            all="All games"
+            zone={data.timeZone}
+          />
         }
         items={items}
         selected={selected}
@@ -169,7 +175,7 @@ export function Opponent({
         empty={["No clear", "observations"]}
         seen={
           read && (
-            <Seen read={read} own={data.name}>
+            <Seen read={read} own={data.name} zone={data.timeZone}>
               <ByGame
                 read={read}
                 games={side.findings.find((f) => f.key === read.finding.key)}
@@ -213,7 +219,10 @@ export function Opponent({
           <Strip
             paint="black"
             name="Game review"
-            fact={dayLabel(dates.find((d) => d.id === game)?.at ?? side.last)}
+            fact={dayLabel(
+              dates.find((d) => d.id === game)?.at ?? side.last,
+              data.timeZone,
+            )}
             onPress={() => open({ name: "meeting", game })}
           />
         )}
@@ -243,7 +252,10 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
   const { games, game, change, all } = props;
   if (!games.length) return null;
   if (games.length > 3 || !all) return <GamePicker {...props} />;
-  const when = recordingDates(games.map((g) => g.at));
+  const when = recordingDates(
+    games.map((g) => g.at),
+    props.zone,
+  );
   return (
     <Slab
       label="Game"
@@ -252,7 +264,7 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
         { value: "all", label: games.length === 2 ? "Both games" : all },
         ...games.map((g) => ({
           value: g.id,
-          label: dayLabel(g.at),
+          label: dayLabel(g.at, props.zone),
           say: `${when(g.at)}, ${g.title}`,
         })),
       ]}
@@ -273,7 +285,10 @@ function ByGame({
   open(game: string): void;
 }) {
   const rows = (games ?? read.finding).games;
-  const when = recordingDates(rows.map((g) => g.at));
+  const when = recordingDates(
+    rows.map((g) => g.at),
+    data.timeZone,
+  );
   return (
     <>
       <p className="hone-prep__of">{topics[read.finding.key].denom}</p>
@@ -323,7 +338,10 @@ function Opponents({
 }) {
   const scouts = data.evidence?.scouts ?? [];
   const recent = meetings(scouts);
-  const when = recordingDates(recent.map((g) => g.at));
+  const when = recordingDates(
+    recent.map((g) => g.at),
+    data.timeZone,
+  );
   const go = (page: Page) => {
     onClose();
     open(page);
@@ -335,7 +353,7 @@ function Opponents({
           <ListRow
             key={s.id}
             name={s.name}
-            meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last)}`}
+            meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last, data.timeZone)}`}
             open={
               <button
                 type="button"
@@ -439,7 +457,7 @@ export function Meeting({
       paint="snow"
       start="rink"
       name={sides.length > 1 ? "Game review" : `vs ${meeting.title}`}
-      fact={stamp(meeting.at)}
+      fact={stamp(meeting.at, data.timeZone)}
       head={
         sides.length > 1 && (
           <Slab

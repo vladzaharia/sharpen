@@ -236,6 +236,7 @@ export function Match({
             <div className="hone-prep__pick">
               {dates.length > 1 && (
                 <Games
+                  zone={data.timeZone}
                   games={dates}
                   game={game}
                   all="All meetings"
@@ -263,7 +264,9 @@ export function Match({
           selected={page.counter ?? page.key}
           choose={(counter) => select({ ...page, counter })}
           label="How to counter"
-          seen={shown && <Seen read={shown} own={data.name} />}
+          seen={
+            shown && <Seen read={shown} own={data.name} zone={data.timeZone} />
+          }
         />
       )}
       {opponent && (
@@ -304,7 +307,7 @@ export function Match({
               <ListRow
                 key={m.id}
                 name={m.name}
-                meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at)}`}
+                meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at, data.timeZone)}`}
                 open={
                   <button
                     type="button"

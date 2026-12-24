@@ -6,7 +6,13 @@ import { dayLabel } from "../../team/format";
 import { place, type Verdict } from "./prep-words";
 
 /** The open cue of a played game: this game's count, the one before struck. */
-export function Counted({ of: { finding, before } }: { of: Verdict }) {
+export function Counted({
+  of: { finding, before },
+  zone,
+}: {
+  of: Verdict;
+  zone?: string;
+}) {
   return (
     <div className="hone-prep__counted">
       <h2>{topics[finding.key].name}</h2>
@@ -15,7 +21,7 @@ export function Counted({ of: { finding, before } }: { of: Verdict }) {
         {before && (
           <span>
             <span className="sr-only">Before</span> <s>{count(before)}</s>{" "}
-            {dayLabel(before.at)}
+            {dayLabel(before.at, zone)}
           </span>
         )}
         <span className="hone-prep__of">{topics[finding.key].denom}</span>
