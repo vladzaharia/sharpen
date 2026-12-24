@@ -29,6 +29,7 @@ import { Styles } from "../../shell/styles";
 import { useProductTheme } from "../../theme";
 import { Button, useRecoveryFocus } from "../../ui";
 import { ExternalLink } from "../../workspace";
+import { forgetForDeletion } from "../device/privacy";
 import styles from "./stop.css?url";
 
 const SUPPORT = "support@sharpen.here";
@@ -426,7 +427,7 @@ export function Stop({
               >
                 <LogOut aria-hidden /> Sign out
               </button>
-              <a href={appHref(DELETE_ACCOUNT)}>
+              <a href={appHref(DELETE_ACCOUNT)} onClick={forgetForDeletion}>
                 <Trash2 aria-hidden /> Delete account
               </a>
             </div>

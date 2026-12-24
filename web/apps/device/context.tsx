@@ -38,6 +38,8 @@ import {
 import { clearFor } from "./clear-for";
 import { DeviceContext, type Options } from "./phone-state";
 import { refreshAgenda } from "./refresh";
+import { keepNames } from "./trip-names";
+import { noteOn } from "./was-on";
 
 export { type Phone, usePhone } from "./phone-state";
 
@@ -153,6 +155,12 @@ function Schedule({
     () => agenda && { ...planned(agenda, settings), ...(skates && { skates }) },
     [agenda, settings, skates],
   );
+  useEffect(() => {
+    if (agenda) keepNames(scope, agenda.entries, Date.now());
+  }, [scope, agenda]);
+  useEffect(() => {
+    if (native && agenda && status) noteOn(scope, status, Date.now());
+  }, [native, scope, agenda, status]);
   const sequence = useRef(0);
   useEffect(() => {
     if (!native || !snapshot || copied || query.isError || query.isPaused)

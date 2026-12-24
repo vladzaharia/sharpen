@@ -36,6 +36,7 @@ import { Task } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { usePageChange, usePageDefaults } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { GoalieMask, Skate } from "../calendar/signs";
 import { ROW } from "../player/rows";
 import styles from "./bag.css?url";
 import { Slats, useBag, usePack } from "./bag-pack";
@@ -45,6 +46,7 @@ import roadStyles from "./road.css?url";
 import tripStyles from "./trip.css?url";
 import { Alone, CalendarAction } from "./trip-alone";
 import { tripLine, usePaints, useTripGame } from "./trip-game";
+import { Changed } from "./trip-gone";
 import { TripRow } from "./trip-list";
 import { TripPane } from "./trip-night";
 import { OpenGame, OtherTrips } from "./trip-tools";
@@ -135,7 +137,13 @@ export default function BagPage({ kind }: { kind: KitKind }) {
   if (!plan)
     return alone(
       <>
-        <Poster lede="That game changed" lines={["Choose another"]} />
+        <Changed
+          what="game"
+          id={trip}
+          agenda={agenda}
+          left={games.length}
+          now={now}
+        />
         <div className="device-trip__choices">
           <Games games={games} now={now} choose={choose} />
         </div>
@@ -223,8 +231,17 @@ function BagStage(props: Shown) {
   const next = partsOf(plan).includes(after) ? waiting(plan, after) : undefined;
   const blocked =
     !!command.pending || (phone.native && phone.checkedAt !== snapshot.at);
+  const bag = useBag(plan, agenda);
   const actions = (
     <Actions>
+      {kind === "bag" && (
+        <Action
+          sign={bag.goalie ? <Skate /> : <GoalieMask />}
+          onClick={bag.swap}
+        >
+          {bag.goalie ? "Skater bag" : "Goalie bag"}
+        </Action>
+      )}
       {gameId && <OpenGame id={gameId} />}
       {plan.place && phone.supports("directions") && (
         <Action
@@ -275,7 +292,7 @@ function BagStage(props: Shown) {
               opened={line}
             >
               {kind === "bag" ? (
-                <Packing {...props} toTrip={toTrip} actions={actions}>
+                <Packing {...props} bag={bag} toTrip={toTrip} actions={actions}>
                   {unsure}
                 </Packing>
               ) : (
@@ -328,18 +345,18 @@ function BagStage(props: Shown) {
 }
 
 function Packing({
+  bag,
   plan,
-  agenda,
   now,
   toTrip,
   actions,
   children,
 }: Shown & {
+  bag: ReturnType<typeof useBag>;
   toTrip: () => void;
   actions: ReactNode;
   children: ReactNode;
 }) {
-  const bag = useBag(plan, agenda);
   const { pull, pack, moment } = usePack(bag);
   const { left } = bag;
   const leave =

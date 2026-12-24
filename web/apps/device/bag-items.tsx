@@ -49,7 +49,15 @@ type Gear = {
 };
 export type BagItem = Gear & { id: string };
 
-function gearOf(plan: Plan, agenda: Agenda): Gear[] {
+/** Whether the roster has this player in net for the game. */
+export const inNet = (plan: Plan, agenda: Agenda) =>
+  agenda.entries.find((e) => e.plan.id === plan.id)?.role === "goalie";
+
+/** Kept with the ticks while this night's bag is the other one. */
+export const otherBag = (plan: Plan) =>
+  deviceKey(plan.id, plan.start, "other bag");
+
+function gearOf(plan: Plan, agenda: Agenda, goalie: boolean): Gear[] {
   const entry = agenda.entries.find((e) => e.plan.id === plan.id);
   const booking = agenda.entries.find(
     (e) =>
@@ -59,7 +67,6 @@ function gearOf(plan: Plan, agenda: Agenda): Gear[] {
       e.plan.confirmed &&
       !e.plan.cancelled,
   );
-  const goalie = entry?.role === "goalie";
   const jersey = plan.jersey ? jerseyName(plan.jersey) : "Jersey";
   const drop = booking && clock(plan, booking.plan.start);
   return [
@@ -128,10 +135,14 @@ function gearOf(plan: Plan, agenda: Agenda): Gear[] {
 }
 
 /** What goes into the bag for this game, each with the key that its tick is saved under. */
-export function bagItems(plan: Plan, agenda: Agenda): BagItem[] {
+export function bagItems(
+  plan: Plan,
+  agenda: Agenda,
+  goalie = inNet(plan, agenda),
+): BagItem[] {
   const gameId = agenda.entries.find((e) => e.plan.id === plan.id)?.gameId;
   const seen = new Set<string>();
-  return gearOf(plan, agenda)
+  return gearOf(plan, agenda, goalie)
     .filter(({ label }) => !seen.has(label) && seen.add(label))
     .map((gear) => {
       const { label } = gear;

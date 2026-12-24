@@ -1099,7 +1099,7 @@ async function calendarSearch(options) {
     await snap(t, "narrow");
     let hours = await openHours(page);
     await button(hours, "Travel times").click();
-    await button(dialog, "Increase Drive to rink by 5 min").click();
+    await button(dialog, "Increase Drive to the rink by 5 min").click();
     await button(dialog, "Save times").click();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });

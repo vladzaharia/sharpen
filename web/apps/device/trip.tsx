@@ -32,7 +32,8 @@ import roadStyles from "./road.css?url";
 import { nightOf } from "./road-map";
 import styles from "./trip.css?url";
 import { Alone, CalendarAction } from "./trip-alone";
-import { namedGame, useChangedWords } from "./trip-changed";
+import { namedGame } from "./trip-changed";
+import { Changed } from "./trip-gone";
 import { TripRow } from "./trip-list";
 import { WithPhone } from "./trip-night";
 import { SETTING_PAGES, type SettingPage, TripSettings } from "./trip-settings";
@@ -210,6 +211,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
         <>
           <Alone paint="steel" name="Trip">
             <Changed
+              what="plan"
               id={chosen}
               plan={past}
               agenda={agenda}
@@ -293,36 +295,6 @@ export default function TripPage({ phone }: { phone: Phone }) {
   );
 }
 
-/** Which game, and what became of it. Nothing counts down to it. */
-function Changed({
-  id,
-  plan,
-  agenda,
-  left,
-  now,
-}: {
-  id?: string;
-  plan?: Plan;
-  agenda: Agenda;
-  left: number;
-  now: number;
-}) {
-  const said = useChangedWords(id, plan, agenda, now);
-  if (!said)
-    return (
-      <Poster
-        lede="That plan changed"
-        lines={[left ? "Choose another" : "Night off"]}
-      />
-    );
-  return (
-    <Poster
-      lede={said.moved ? `${said.name} is now` : said.name}
-      lines={said.lines}
-      aside={said.aside}
-    />
-  );
-}
 /** The way to the game needs no read, so it stands without a signal too. */
 function Opened({ id, agenda }: { id: string; agenda: Agenda }) {
   const gameId = namedGame(id, agenda);
