@@ -1111,7 +1111,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
         : place
           ? waitlisted(game, place, `tm:game:${game.id}:out`)
           : offer
-            ? answered(find(sql, game.id) as CardGame, change.status)
+            ? answered(find(sql, game.id) as CardGame, change.status, place)
             : moreFor(context, find(sql, game.id) as CardGame, seat),
       i,
     );

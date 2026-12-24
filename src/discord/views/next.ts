@@ -4,7 +4,13 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { counted, sameDayWords, yesWords } from "../../copy";
+import {
+  counted,
+  inWord,
+  sameDayWords,
+  waitlistLine,
+  yesWords,
+} from "../../copy";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
@@ -260,7 +266,7 @@ export function ownPicture(
       ? `${line.pair ? "Pair" : "Line"} ${line.number}`
       : goalie
         ? "In goal"
-        : "You are in",
+        : yesWords(waitlistPlace(sql, game.id, mine.personId), "You are in"),
     room: teamRooms(sql, [game.id], mine.now).get(game.id)?.label ?? undefined,
   });
 }
@@ -284,7 +290,9 @@ function settled(
     ? `You are on ${at.pair ? "Pair" : "Line"} ${at.number}`
     : status === "maybe"
       ? "You are a maybe"
-      : `You are ${status}`;
+      : status === "in"
+        ? yesWords(waitlistPlace(sql, game.id, mine.personId), "You are in")
+        : "You are out";
   return view({
     done,
     mark,
@@ -355,6 +363,15 @@ function played(context: TeamContext, mine: Seat, game: CardGame) {
   const open = next && !mine.answers.has(next.id);
   const said = next && mine.answers.get(next.id)?.status;
   const short = next && weekday(next);
+  const nextSaid =
+    said === "in"
+      ? yesWords(
+          waitlistPlace(sql, next?.id ?? "", mine.personId),
+          "You are in",
+        )
+      : said
+        ? `You are ${said}`
+        : "You have not answered";
   const head = !score
     ? `Played ${full(game)}`
     : goals
@@ -376,11 +393,7 @@ function played(context: TeamContext, mine: Seat, game: CardGame) {
           ),
         ...known(context, mine, game).locker,
         next &&
-          fact(
-            "calendar",
-            "Next game",
-            `${short} ${what(next)}. ${said ? `You are ${said}` : "You have not answered"}`,
-          ),
+          fact("calendar", "Next game", `${short} ${what(next)}. ${nextSaid}`),
       ]),
       ...(open ? [row([answer("in"), answer("maybe"), answer("out")])] : []),
       ...nightRow(context, game),
@@ -423,7 +436,7 @@ function moved(context: TeamContext, mine: Seat, game: CardGame) {
     picture: movedPicture(context.core, game),
     body: [
       text(
-        `### Moved to ${sameDay ? clock(game) : typed(game)}: ${weekday(was)} ${escapeMarkdown(versus(game))}. Still in?`,
+        `### Moved to ${sameDay ? clock(game) : typed(game)}: ${weekday(was)} ${escapeMarkdown(versus(game))}. Still ${maybe ? "maybe" : "in"}?`,
       ),
       ...lines([
         fact("game_moved", "Was", sameDay ? clock(was) : typed(was)),
@@ -496,17 +509,47 @@ const before = (games: CardGame[]) => {
     .add({ days: 1 })
     .toLocaleString("en-US", { month: "short", day: "numeric" });
 };
-const nightsList = (games: CardGame[], emoji: "calendar" | "answer_in") =>
-  text(games.map((game) => fact(emoji, day(game), what(game))).join("\n"));
+const nightsList = (
+  games: CardGame[],
+  emoji: "calendar" | "answer_in",
+  places?: ReadonlyMap<string, number | null>,
+) =>
+  text(
+    games
+      .map((game) => {
+        const place = places?.get(game.id);
+        return place
+          ? fact("waitlist", day(game), `${what(game)}. ${waitlistLine(place)}`)
+          : fact(emoji, day(game), what(game));
+      })
+      .join("\n"),
+  );
 
 /** After In for all: what was answered, and the way to take it back. */
-function allAnswered(context: TeamContext, games: CardGame[]) {
+function allAnswered(
+  context: TeamContext,
+  personId: string,
+  games: CardGame[],
+) {
+  const sql = context.core.storage.sql;
+  const places = new Map(
+    games.map((game) => [game.id, waitlistPlace(sql, game.id, personId)]),
+  );
+  const playing = games.filter((game) => !places.get(game.id)).length;
+  const all = playing === games.length;
+  const count = all ? `all ${playing}` : `${playing} of ${games.length}`;
   return view({
-    done: `In for all ${games.length}`,
-    mark: "answer_in",
+    done: playing
+      ? `In for ${count}`
+      : `On the waitlist for all ${games.length}`,
+    mark: playing ? "answer_in" : "waitlist",
     body: [
-      text(`### You are in for all ${games.length} until ${before(games)}`),
-      nightsList(games, "answer_in"),
+      text(
+        playing
+          ? `### You are in for ${count} until ${before(games)}`
+          : `### You are on the waitlist for all ${games.length} until ${before(games)}`,
+      ),
+      nightsList(games, "answer_in", places),
       row([
         press("undo", idOf(context, "all-undo")),
         press("open", idOf(context, "several"), {
@@ -696,7 +739,7 @@ const answerNext =
       done:
         refused ||
         (game
-          ? `${WORD[status]} on ${weekday(game)} ${clock(game)}`
+          ? `${status === "in" ? inWord(waitlistPlace(context.core.storage.sql, game.id, mine.personId)) : WORD[status]} on ${weekday(game)} ${clock(game)}`
           : undefined),
       mark: refused ? undefined : MARK[status],
       offer,
@@ -726,7 +769,12 @@ const allIn: TeamHandler = (context) => {
   const answered = picked.filter((game) => saved.includes(game.id));
   return answerTo(
     context,
-    underIt(context, allAnswered(context, answered), { offer }, ...answered),
+    underIt(
+      context,
+      allAnswered(context, mine.personId, answered),
+      { offer },
+      ...answered,
+    ),
   );
 };
 
@@ -845,7 +893,7 @@ const oneOf =
       const done =
         refused ||
         (chosen === "in"
-          ? `In on ${weekday(game)} ${clock(game)}`
+          ? `${inWord(waitlistPlace(context.core.storage.sql, game.id, mine.personId))} on ${weekday(game)} ${clock(game)}`
           : `Out on ${weekday(game)}`);
       if (held.length)
         return answerTo(

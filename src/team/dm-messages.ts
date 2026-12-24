@@ -197,7 +197,6 @@ export function queueTestDm(
   });
 }
 
-/** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 /** The answer's emoji and words: a yes that waits for a seat is never "You're in". */
 function stateOf(
   status: Answer,
@@ -207,6 +206,7 @@ function stateOf(
   return [emoji, status === "in" ? yesWords(place, words) : words];
 }
 
+/** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 export function testDmMessage(guildId: string): Message {
   return richMessage(
     TEST_DM,
@@ -577,7 +577,7 @@ export function movedMessage(
   }
   if (notedBy && mine)
     lines.push(
-      `${textEmoji(STATES[mine.status][0])} ${escapeMarkdown(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}. Still in?`,
+      `${textEmoji(STATES[mine.status][0])} ${escapeMarkdown(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}${mine.status === "in" && mine.place ? ` · ${yesWords(mine.place)}` : ""}. Still in?`,
     );
   const button = (action: "still-in" | "in" | "maybe" | "out", label: string) =>
     ({
