@@ -15,6 +15,7 @@ type Paint = "plus" | "steel";
 export type Head = { id: string; title: string };
 export const MINE: Head = { id: "hone.reviews", title: REVIEWS };
 export const TEAM: Head = { id: "hone.team", title: "Team findings" };
+export const CLIPS: Head = { id: "hone.watch", title: "Reviewed clips" };
 
 /** The shell learns the page's name and the color under its header. */
 function Told({ head: { id, title }, paint }: { head: Head; paint: Paint }) {

@@ -33,6 +33,7 @@ import {
 import { reportLink } from "./report-model";
 
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
+vi.mock("../learn/clips.css?url", () => ({ default: "/clips.css" }));
 vi.mock("../film/still", async (original) => ({
   ...(await original<object>()),
   FilmStill: () => null,
