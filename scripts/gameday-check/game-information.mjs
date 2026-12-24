@@ -112,7 +112,8 @@ export async function run(h, size) {
     const said = await facts(page(p));
     for (const fact of [
       /Kraken Community Iceplex/,
-      /^Until \d{1,2}:\d\d [AP]M PT$/,
+      // A game that ends after midnight says the day too.
+      /^Until ([A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M PT$/,
       /^Room 4$/,
       /^Away$/,
       /^Dark jersey$/,
