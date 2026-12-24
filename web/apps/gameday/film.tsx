@@ -96,7 +96,6 @@ function PlayerNotes({
         />
         <Slab
           buttons
-          views
           label="Coaching notes"
           options={PHASE_OPTIONS}
           value={phase}
@@ -305,7 +304,6 @@ export function GameFilm({
         <>
           <Slab
             buttons
-            views
             label="Coaching notes"
             options={PHASE_OPTIONS}
             value={phase}
