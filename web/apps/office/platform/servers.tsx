@@ -418,7 +418,7 @@ function Directory({
     ] as const
   ).flatMap(([value, label]) =>
     count(value) || filter === value
-      ? [{ value, label: `${label} ${count(value)}` }]
+      ? [{ value, label, count: count(value) }]
       : [],
   );
   const faults = filter === "all" && !q ? all.filter(needs) : [];

@@ -478,9 +478,12 @@ function Inventory({ guild }: { guild: string }) {
               ] as const
             ).map(([value, label]) => ({
               value,
-              label: counts
-                ? `${label} ${value !== "all" ? counts[value] : counts.assigned + counts.unassigned + counts.revoked}`
-                : label,
+              label,
+              count:
+                counts &&
+                (value !== "all"
+                  ? counts[value]
+                  : counts.assigned + counts.unassigned + counts.revoked),
             }))}
           />
         )}

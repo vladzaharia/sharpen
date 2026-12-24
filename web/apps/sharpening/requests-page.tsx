@@ -264,11 +264,13 @@ function List({
           value={[hollow]}
           onChange={([value = ""]) => setPicked(value)}
           options={[
-            { value: "", label: `All ${found.length}` },
+            { value: "", label: "All", count: found.length },
             ...wants.map(({ ring }) => ({
               value: ring.id,
               sign: <Drawn id={ring.id} small />,
-              label: `${cutWords(ring.id)} ${found.filter((request) => request.hollow_id === ring.id).length}`,
+              label: cutWords(ring.id),
+              count: found.filter((request) => request.hollow_id === ring.id)
+                .length,
             })),
           ]}
         />

@@ -448,9 +448,13 @@ function Directory({ data }: { data: Dashboard }) {
             })
           }
           options={[
-            { value: "upcoming", label: `Upcoming ${listed.ahead.length}` },
-            { value: "past", label: `Past ${listed.past.length}` },
-            { value: "all", label: `All ${found.length}` },
+            {
+              value: "upcoming",
+              label: "Upcoming",
+              count: listed.ahead.length,
+            },
+            { value: "past", label: "Past", count: listed.past.length },
+            { value: "all", label: "All", count: found.length },
           ]}
         />
         {tools}

@@ -298,9 +298,8 @@ export function LineupPeople({
             .filter(([value]) => value !== "issues" || count(value))
             .map(([value, label]) => ({
               value,
-              label: [label, count(value)]
-                .filter((s) => s !== undefined && s !== null)
-                .join(" "),
+              label,
+              count: count(value) ?? undefined,
             }))}
           value={chip ? [chip] : []}
           onChange={([value]) => update({ show: value })}
