@@ -73,7 +73,7 @@ vi.mock("@tanstack/react-router", async (load) => ({
   },
 }));
 
-const target = { id: "selected", name: "Kim", number: "0" };
+const target = { id: "selected", name: "Hollander", number: "0" };
 const other = { ...target, id: "other" };
 const at = Date.UTC(2030, 0, 7, 2) / 1000;
 function read(key: Metric = "touch"): Finding {
@@ -95,7 +95,7 @@ function read(key: Metric = "touch"): Finding {
       {
         id: "latest",
         at,
-        title: "Bears",
+        title: "Lakers",
         hits: 1,
         seen: 3,
         unclear: 1,
@@ -111,7 +111,7 @@ function recap(role: Recap["role"]): Recap {
     name: target.name,
     number: 0,
     role,
-    title: "Bears",
+    title: "Lakers",
     gameId: "latest",
     startsAt: at,
     seconds: 380,
@@ -136,7 +136,7 @@ function recap(role: Recap["role"]): Recap {
 }
 
 function fixture(rank: "captain" | "alternate" = "captain") {
-  const self = { id: rank, name: "Sam", number: "8" };
+  const self = { id: rank, name: "Dolo", number: "3" };
   const viewer = { discordId: "account", personId: self.id };
   const team: Today["teams"][number] = {
     id: "club",
@@ -276,7 +276,7 @@ describe("Rally player sheet", () => {
         [["workshop", "server", "gameday", "hone", "club"]],
       ]);
       expect(html).toContain("Contact");
-      expect(html).toContain("Bears · Jan 6");
+      expect(html).toContain("Lakers · Jan 6");
       expect(html).toContain(topics.touch.action);
       expect(html).toContain(
         "Wall receptions · <strong>1 of 3</strong> wall passes",

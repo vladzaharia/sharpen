@@ -36,10 +36,10 @@ vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
 vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
 vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 
-const self = { id: "one", name: "Kim", number: "19" };
+const self = { id: "one", name: "Hollander", number: "24" };
 const recent: EvidenceGame = {
   id: "recent",
-  title: "Bears",
+  title: "Lakers",
   at: 1800000000,
   hits: 1,
   seen: 2,
@@ -49,7 +49,7 @@ const recent: EvidenceGame = {
 const older = {
   ...recent,
   id: "old",
-  title: "Hawks",
+  title: "Fog Hawks",
   at: recent.at - 86400,
   clips: [],
   hits: 2,
@@ -342,7 +342,7 @@ describe("personal coaching", () => {
     );
     expect(current).toContain("Jersey 0");
     expect(current).toContain("Blue");
-    expect(current).not.toMatch(/Light blue|Jersey 19/);
+    expect(current).not.toMatch(/Light blue|Jersey 24/);
     for (const html of [
       renderToStaticMarkup(<Players surface={props} game={older.id} />),
       renderToStaticMarkup(
@@ -351,7 +351,7 @@ describe("personal coaching", () => {
     ]) {
       expect(html).toContain("Jersey 7");
       expect(html).toContain("Light blue");
-      expect(html).not.toMatch(/Jersey 0|Jersey 19|Blue|Watch /);
+      expect(html).not.toMatch(/Jersey 0|Jersey 24|Blue|Watch /);
     }
   });
 
@@ -401,7 +401,7 @@ describe("personal coaching", () => {
     expect(html).not.toMatch(/Jersey \d|Red/);
     expect(
       renderToStaticMarkup(<PlayerReview surface={props} game={older.id} />),
-    ).toContain("Jersey 19");
+    ).toContain("Jersey 24");
   });
 
   it("groups the selected game's estimates and official line before the coaching actions", () => {

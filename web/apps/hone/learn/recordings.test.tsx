@@ -656,7 +656,7 @@ describe("Findings and coaching from team film", () => {
       ...r,
       kind: "game",
       gameId: "net",
-      title: "Owls",
+      title: "Wolves",
       role: "goalie" as const,
       number: 12,
       seconds: 1854,

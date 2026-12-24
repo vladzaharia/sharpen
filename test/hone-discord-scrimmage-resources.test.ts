@@ -79,7 +79,7 @@ beforeEach(async () => {
     const { sql, kv } = ctx.storage;
     kv.put("guild-id", guildId);
     seedTeam(sql, team);
-    sql.exec("UPDATE teams SET name='Blue Team'");
+    sql.exec("UPDATE teams SET name='Ice Owls'");
     for (const [i, id] of [userId, captain, alternate, peer].entries()) {
       const person = `${team}-${"abcd"[i]}`;
       sql.exec(

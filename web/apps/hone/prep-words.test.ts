@@ -23,11 +23,11 @@ import {
 import { answerWords } from "./replay/answer-words";
 
 const roster = [
-  { id: "a", name: "Kim Lee", number: "19" },
-  { id: "b", name: "Jo Park", number: "7" },
-  { id: "c", name: "Alex Wu" },
-  { id: "d", name: "Alex Day", number: "4" },
-  { id: "e", name: "Moe Ray", number: "12" },
+  { id: "a", name: "Hollander", number: "24" },
+  { id: "b", name: "Dunlop", number: "7" },
+  { id: "c", name: "Wu" },
+  { id: "d", name: "Wu Day", number: "16" },
+  { id: "e", name: "Upton Ray", number: "12" },
 ];
 const drawn = (labels?: [string, string][]) =>
   ({
@@ -44,11 +44,11 @@ const at = (line: ReturnType<typeof out>) =>
 
 describe("who is out", () => {
   const first: [string, string][] = [
-    ["L1C", "Jo Park"],
-    ["L1W1", "Alex Wu"],
-    ["L1W2", "Kim Lee"],
-    ["P1L", "Moe Ray"],
-    ["P1R", "Alex Day"],
+    ["L1C", "Dunlop"],
+    ["L1W1", "Wu"],
+    ["L1W2", "Hollander"],
+    ["P1L", "Upton Ray"],
+    ["P1R", "Wu Day"],
   ];
   it("stands and is called as the lineup says", () => {
     const line = out(drawn(first), ["a", "b", "c"]);
@@ -60,13 +60,13 @@ describe("who is out", () => {
   });
   it("is called by names when it is not one whole line", () => {
     const five = out(drawn(first), ["a", "b", "c", "d", "e"]);
-    expect(five.name).toBe("Kim · Jo · Alex Wu · Alex Day · Moe");
+    expect(five.name).toBe("Hollander · Dunlop · Wu · Wu Day · Upton");
     expect(at(five)).toEqual({ a: "RW", b: "C", c: "LW", d: "RD", e: "LD" });
-    expect(out(drawn(first), ["a", "b"]).name).toBe("Kim · Jo");
+    expect(out(drawn(first), ["a", "b"]).name).toBe("Hollander · Dunlop");
   });
   it("fills the places in turn without a lineup", () => {
     const line = out(drawn(), ["a", "b", "c"]);
-    expect(line.name).toBe("Kim · Jo · Alex Wu");
+    expect(line.name).toBe("Hollander · Dunlop · Wu");
     expect(at(line)).toEqual({ a: "C", b: "LW", c: "RW" });
     expect(at(out(drawn(), ["a", "b"]))).toEqual({ a: "LD", b: "RD" });
   });
@@ -107,8 +107,8 @@ describe("all lines for one habit", () => {
   it("counts every line that has a name, also one without the habit", () => {
     const line = (...unit: string[]) => ({ kind: "matchup", id: "s", unit });
     expect(open({ kind: "matchup", id: "s" }, "one")).toEqual([
-      ["Kim · Jo", 2, line("a", "b")],
-      ["Alex Day · Moe", undefined, line("d", "e")],
+      ["Hollander · Dunlop", 2, line("a", "b")],
+      ["Wu Day · Upton", undefined, line("d", "e")],
     ]);
     expect(open({ kind: "matchup", id: "s" }, "two")[0]?.[1]).toBeUndefined();
   });
@@ -190,18 +190,18 @@ describe("the bench", () => {
     expect(plates(drawn(), wing)).toEqual([]);
     const [line] = plates(
       drawn([
-        ["L1C", "Jo Park"],
-        ["L1W1", "Alex Wu"],
-        ["L1W2", "Kim Lee"],
-        ["P1L", "Moe Ray"],
+        ["L1C", "Dunlop"],
+        ["L1W1", "Wu"],
+        ["L1W2", "Hollander"],
+        ["P1L", "Upton Ray"],
       ]),
       wing,
     );
     expect(line?.rows.flat().map(({ who, on }) => [who, on])).toEqual([
-      ["Alex Wu", true],
-      ["Jo Park", false],
-      ["Kim Lee", true],
-      ["Moe Ray", false],
+      ["Wu", true],
+      ["Dunlop", false],
+      ["Hollander", true],
+      ["Upton Ray", false],
     ]);
   });
 });
@@ -250,14 +250,14 @@ describe("what every place does about a habit of theirs", () => {
 
   it("names the skaters of the line at each place", () => {
     const data = drawn([
-      ["L1C", "Jo Park"],
-      ["L1W1", "Alex Wu"],
-      ["P1L", "Moe Ray"],
+      ["L1C", "Dunlop"],
+      ["L1W1", "Wu"],
+      ["P1L", "Upton Ray"],
     ]);
     const who = (key: Metric) =>
       jobs(data, [], [], read(key)).map((job) => job.who.map((p) => p.name));
-    expect(who("scout1")).toEqual([["Alex Wu", "Jo Park"], ["Moe Ray"], []]);
-    expect(who("scout4")).toEqual([["Alex Wu"], ["Moe Ray"], []]);
-    expect(who("scout17")).toEqual([["Alex Wu", "Jo Park"], ["Moe Ray"], []]);
+    expect(who("scout1")).toEqual([["Wu", "Dunlop"], ["Upton Ray"], []]);
+    expect(who("scout4")).toEqual([["Wu"], ["Upton Ray"], []]);
+    expect(who("scout17")).toEqual([["Wu", "Dunlop"], ["Upton Ray"], []]);
   });
 });

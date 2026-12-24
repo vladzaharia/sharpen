@@ -118,7 +118,7 @@ function data(extra: Partial<Learning> = {}): HoneData {
       endsAt: latest.startsAt + 3600,
     },
     practice: {
-      self: { id: "me", name: "Sam" },
+      self: { id: "me", name: "Dolo" },
       favorites: [],
       roster: [],
       shared: [],
@@ -485,7 +485,7 @@ describe("Film focus", () => {
       samples: [
         {
           game: `g${i}`,
-          title: "Bears",
+          title: "Lakers",
           startsAt: at + i * week,
           jump: { kind: "replay" as const, id: "f", at: i },
         },
@@ -498,11 +498,11 @@ describe("Film focus", () => {
         role: "goalie",
       }),
     ).toHaveLength(104);
-    expect(examples(cards, { query: "bears 1:43", recording: "g103" })).toEqual(
-      [cards[103]],
-    );
     expect(
-      examples(cards, { query: "bears 1:43", role: "skater" }),
+      examples(cards, { query: "lakers 1:43", recording: "g103" }),
+    ).toEqual([cards[103]]);
+    expect(
+      examples(cards, { query: "lakers 1:43", role: "skater" }),
     ).toHaveLength(0);
     expect(
       examples([team], {

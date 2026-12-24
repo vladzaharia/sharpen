@@ -78,7 +78,7 @@ function record(sql: SqlStorage, game: string) {
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
     home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
     SELECT 'job-'||id,team_id,id,id,'own',kind,'staff','complete',ends_at,ends_at,starts_at,ends_at,
-    team_id,json_array('name','wolves'),'Blue Team','Wolves','home','{}','{}',1 FROM games WHERE id=?`,
+    team_id,json_array('name','wolves'),'Ice Owls','Wolves','home','{}','{}',1 FROM games WHERE id=?`,
     game,
   );
 }

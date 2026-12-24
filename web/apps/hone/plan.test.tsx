@@ -31,12 +31,12 @@ vi.mock("../../shell/side", async (original) => ({
   ),
 }));
 
-const self = { id: "owner", name: "Pat" };
+const self = { id: "owner", name: "Racki" };
 const roster = [
   self,
-  { id: "net", name: "Alex", number: "0" },
-  { id: "a", name: "Sam" },
-  { id: "b", name: "Jo" },
+  { id: "net", name: "Wu", number: "0" },
+  { id: "a", name: "Dolo" },
+  { id: "b", name: "Dunlop" },
 ];
 const group: IcePlan = {
   people: 3,
@@ -242,13 +242,13 @@ describe("Sharing the plan", () => {
     expect(ownShare(draftOf(e.state.plan, true), e)).toBeUndefined();
   });
   it("names who sees it, by the whole name where two share a first", () => {
-    const sam = { id: "a", name: "Sam Reed" };
-    const jo = { id: "b", name: "Jo Park" };
-    expect(sharedWith([sam], false)).toBe("Sam will see it");
-    expect(sharedWith([sam], true)).toBe("Sam sees it");
-    expect(sharedWith([sam, jo], true)).toBe("Sam and Jo see it");
-    expect(sharedWith([sam, { id: "c", name: "Sam Hill" }], true)).toBe(
-      "Sam Reed and Sam Hill see it",
+    const sam = { id: "a", name: "Dolo Reed" };
+    const jo = { id: "b", name: "Dunlop" };
+    expect(sharedWith([sam], false)).toBe("Dolo will see it");
+    expect(sharedWith([sam], true)).toBe("Dolo sees it");
+    expect(sharedWith([sam, jo], true)).toBe("Dolo and Dunlop see it");
+    expect(sharedWith([sam, { id: "c", name: "Dolo Hill" }], true)).toBe(
+      "Dolo Reed and Dolo Hill see it",
     );
   });
 });
@@ -316,7 +316,7 @@ describe("Session history", () => {
         replace
       />,
     );
-    expect(html).toContain("Alex · #0 (G)");
+    expect(html).toContain("Wu · #0 (G)");
     expect(html).toContain("14 min of drills · 4 min for warm-up");
     expect(html.match(/Stop sharing/g)).toHaveLength(1);
     expect(html.match(/Copy to plan/g)).toHaveLength(2);

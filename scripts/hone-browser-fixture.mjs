@@ -508,7 +508,7 @@ export async function mockHone(
   const { page, context, server } = t;
   const team = {
     id: "t1",
-    name: "Blue Team",
+    name: "Ice Owls",
     logo: null,
     color: teamColor,
     ...(theme.startsWith("team-") && { jerseyColors: teamKits }),
@@ -672,9 +672,9 @@ export async function mockHone(
     const games = [
       latest.title,
       "Falcons",
-      "Hawks",
+      "Fog Hawks",
       "Cranes",
-      "Bears",
+      "Lakers",
       "Wolves",
     ].map((title, i) => ({
       ...latest,
@@ -1136,7 +1136,7 @@ export async function mockHone(
       ...(data.draft && {
         draftInsights: data.draft,
         method: "smart",
-        rollCall: { by: "Sam", at: now },
+        rollCall: { by: "Dolo", at: now },
         roster: {
           state: "draft",
           revision: data.draft.revision,
@@ -1187,8 +1187,8 @@ export async function mockHone(
           leagueSuggestions: [
             {
               target: "p:l:123456",
-              name: "Alex Test",
-              numeral: "8",
+              name: "Wu Test",
+              numeral: "16",
               teamName: team.name,
               league: "Test League",
               logo: null,

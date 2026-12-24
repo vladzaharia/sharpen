@@ -65,7 +65,7 @@ function sample(key: Metric, id = "one"): Finding {
   return {
     key,
     ...count,
-    games: [{ id, title: "Bears", at: game.startsAt, ...count, clips: [] }],
+    games: [{ id, title: "Lakers", at: game.startsAt, ...count, clips: [] }],
   };
 }
 
@@ -88,7 +88,7 @@ function build(keys: Metric[]) {
   return {
     data: {
       team: "b",
-      name: "Bears",
+      name: "Lakers",
       now: game.endsAt,
       hone: true,
       plus: true,
@@ -255,10 +255,10 @@ describe("Game prep review", () => {
     const surface = build(["scout1"]);
     const side = surface.data.evidence.scouts[0];
     if (!side) throw Error("Missing club");
-    surface.data.evidence.scouts.push({ ...side, id: "t", name: "Owls" });
+    surface.data.evidence.scouts.push({ ...side, id: "t", name: "Wolves" });
     const shown = (club?: string) =>
       words(render(<Meeting surface={surface} game="one" club={club} />));
-    expect(shown("t")).toContain("Scouting report Owls");
+    expect(shown("t")).toContain("Scouting report Wolves");
     expect(shown("s")).toContain("Scouting report Seals");
   });
 });

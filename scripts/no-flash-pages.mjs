@@ -32,7 +32,7 @@ const dashboard = JSON.parse(
 /** The hub of one team, as Hone's own fixture builds it. */
 const hub = (hone, staff) =>
   honeData(
-    { id: "t1", name: "Blue Team", logo: null, color: "#ffca46", hone },
+    { id: "t1", name: "Ice Owls", logo: null, color: "#ffca46", hone },
     staff,
   );
 
@@ -156,7 +156,7 @@ const rostered = (hone) => ({
 const blocks = {
   "/api/people/blocks": () => ({
     players: [],
-    blocked: [{ id: "block-1", name: "Sam", at: 1 }],
+    blocked: [{ id: "block-1", name: "Dolo", at: 1 }],
   }),
 };
 
@@ -209,8 +209,8 @@ const stridePages = [
       ...blocks,
       "/api/player/players/p3": () => ({
         personId: "p3",
-        name: "Sam Ortiz",
-        numeral: "17",
+        name: "Dolo",
+        numeral: "3",
         kind: "skater",
         positions: ["W"],
         teams: [teams[0]],
@@ -376,7 +376,7 @@ const home = own(
         ? route.fulfill({
             json: {
               apps: [
-                server("player", "Blue Team"),
+                server("player", "Ice Owls"),
                 server("gameday", "Ice Owls"),
                 server("sharpening", "Walk-in"),
               ],
@@ -397,9 +397,9 @@ const homeSide = [
     `${origin}/apps?from=app&guild=${guildId}&side=profile`,
     PINNED_NOW,
     async (page) => {
-      const player = server("player", "Blue Team");
+      const player = server("player", "Ice Owls");
       player.servers[0].guildId = guildId;
-      player.servers[0].identity = { name: "Kim", number: "19" };
+      player.servers[0].identity = { name: "Hollander", number: "24" };
       // It answers `/api/profile` and `/api/player/me` too.
       await mockPlayer(page, origin, { apps: [player] });
     },
@@ -417,9 +417,9 @@ const accountSide = [
     `${origin}/apps?from=app&guild=${guildId}&side=account`,
     PINNED_NOW,
     async (page) => {
-      const player = server("player", "Blue Team");
+      const player = server("player", "Ice Owls");
       player.servers[0].guildId = guildId;
-      player.servers[0].identity = { name: "Kim", number: "19" };
+      player.servers[0].identity = { name: "Hollander", number: "24" };
       await mockPlayer(page, origin, { apps: [player] });
       await mockAccount(page, origin);
     },

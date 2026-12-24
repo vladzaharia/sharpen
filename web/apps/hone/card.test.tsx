@@ -40,7 +40,7 @@ function finding(key: Metric, id = "final"): Finding {
   return {
     key,
     ...stats,
-    games: [{ id, title: "Bears", at: 10, clips: [], ...stats }],
+    games: [{ id, title: "Lakers", at: 10, clips: [], ...stats }],
   };
 }
 
@@ -58,7 +58,7 @@ function fixture() {
     team: [],
     matchups: [],
   };
-  const self = { id: "private", name: "Kim" };
+  const self = { id: "private", name: "Hollander" };
   const data: HubData = {
     team: "ours",
     guildId: "server",
@@ -86,7 +86,7 @@ function fixture() {
     gameId: "final",
     state: "complete",
     level: "own",
-    title: "Bears",
+    title: "Lakers",
     startsAt: 10,
     created: 20,
     clips: 0,
@@ -125,7 +125,7 @@ describe("game coaching links", () => {
       const replay = {
         id: "game-first",
         game: "final",
-        opponent: "Bears",
+        opponent: "Lakers",
         startsAt: 10,
         seconds: 3650,
       };
@@ -176,7 +176,7 @@ describe("game coaching links", () => {
     const { evidence, card, history, job } = fixture();
     evidence.scouts.push({
       id: "bears",
-      name: "Bears",
+      name: "Lakers",
       last: 10,
       played: 2,
       findings: [finding("scout0", "other"), finding("scout1")],
@@ -239,7 +239,7 @@ describe("game coaching links", () => {
           id: "film",
           startsAt: 10,
           seconds: 3600,
-          opponent: "Bears",
+          opponent: "Lakers",
         },
       ];
       const view = card(false);
@@ -286,7 +286,7 @@ describe("game coaching links", () => {
         kind: "scrimmage",
         startsAt: 10,
         seconds: 600,
-        opponent: "Bears",
+        opponent: "Lakers",
       },
     ];
     evidence.team.push(finding("support"));

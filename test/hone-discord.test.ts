@@ -71,7 +71,7 @@ async function seed() {
       alternateRoleId: alternateRole,
     });
     sql.exec(
-      "INSERT INTO teams (id,name) VALUES (?,'Blue Team'),('other','Red Team')",
+      "INSERT INTO teams (id,name) VALUES (?,'Ice Owls'),('other','Barn Owls')",
       team,
     );
     sql.exec(
@@ -405,7 +405,7 @@ describe("Private training in Discord", () => {
     });
     const teams = await click("tm:me:-:train");
     expect((await choose(teams, "Choose a team", me, "other")).text).toContain(
-      "Red Team",
+      "Barn Owls",
     );
     expect((await click(menu, me, "library")).text).toContain("70 drills");
     expect((await click(`${personal}-review`)).text).toContain(
@@ -1223,7 +1223,7 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
     );
   sql.exec(
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
-    VALUES(?,?,'past','past','own',?,'staff','complete',0,0,?,?,?,'Blue Team','Wolves','home','{}','{}',1)`,
+    VALUES(?,?,'past','past','own',?,'staff','complete',0,0,?,?,?,'Ice Owls','Wolves','home','{}','{}',1)`,
     filmJob,
     team,
     kind,
@@ -2023,7 +2023,7 @@ describe("Review and game prep", () => {
     await db((sql) => {
       film(sql);
       sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,kind,source,status,created_at,updated_at)
-      SELECT 'previous',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-31',local_time,'Bears','scrimmage',source,status,0,0 FROM games WHERE id='past'`);
+      SELECT 'previous',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-31',local_time,'Lakers','scrimmage',source,status,0,0 FROM games WHERE id='past'`);
       sql.exec(
         `INSERT INTO game_film(game_id,person_id,report) SELECT 'previous',person_id,json_set(report,'$.url',?) FROM game_film WHERE game_id='past' AND person_id='p0'`,
         chart,
@@ -2034,7 +2034,7 @@ describe("Review and game prep", () => {
     const old = await click(latest.id("Older review"), me, undefined, 0);
     expect(old.has("Shift chart")).toBe(false);
     const review = await click(old.id("My review"));
-    expect(review.text).toContain("Bears");
+    expect(review.text).toContain("Lakers");
     expect(review.has("Shift chart")).toBe(false);
     expect(review.has("Watch replay")).toBe(false);
     expect(review.url("Full review").searchParams.get("game")).toBe("previous");
@@ -2384,7 +2384,7 @@ describe("Player review positions in Discord", () => {
     await db((sql) => {
       film(sql);
       sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,kind,source,status,created_at,updated_at)
-        SELECT 'net',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-30',local_time,'Bears','game',source,status,0,0 FROM games WHERE id='past';
+        SELECT 'net',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-30',local_time,'Lakers','game',source,status,0,0 FROM games WHERE id='past';
         INSERT INTO game_film(game_id,person_id,report)
         SELECT 'net',person_id,json_set(report,'$.role','goalie','$.focus','Net cue') FROM game_film WHERE person_id='p0'`);
       const date = "2029-12-15";

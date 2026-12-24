@@ -16,7 +16,7 @@ vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./runner.css?url", () => ({ default: "/runner.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
-const roster = ["Ari", "Lee", "Jo"].map((name) => ({ id: name, name }));
+const roster = ["Ari", "Amselik", "Dunlop"].map((name) => ({ id: name, name }));
 const editor: Editor = {
   state: {
     revision: 1,
