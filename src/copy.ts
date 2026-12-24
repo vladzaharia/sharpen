@@ -400,6 +400,13 @@ export const ordinal = (n: number) => {
       : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
   return `${n}${suffix}`;
 };
+/** What a yes means: in, or a place on the waitlist. Every message, toast and strip asks this. */
+export const yesWords = (
+  place: number | null | undefined,
+  yes = "You're in",
+) => (place ? `${ordinal(place)} on the waitlist` : yes);
+/** The same yes on a line of a game, where there is room for two words. */
+export const waitlistLine = (place: number) => `Waitlist, ${ordinal(place)}`;
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {

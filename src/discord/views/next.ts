@@ -4,7 +4,7 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { counted, sameDayWords } from "../../copy";
+import { counted, sameDayWords, yesWords } from "../../copy";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
@@ -48,6 +48,7 @@ import { publishedSpot } from "../../team/roster";
 import { currentSeason, gameStats, myStats } from "../../team/stats";
 import { lineFact } from "../../team/ticket/answers";
 import { faceOf } from "../../team/ticket/night";
+import { waitlistPlace } from "../../team/waitlist";
 import { whoIsIn } from "../../team/whos-in";
 import { whoFacts } from "../../team/whos-in-discord";
 import {
@@ -417,6 +418,7 @@ function moved(context: TeamContext, mine: Seat, game: CardGame) {
     local(was.starts_at, game.time_zone).toPlainDate().toString() ===
     local(game.starts_at, game.time_zone).toPlainDate().toString();
   const maybe = mine.answers.get(game.id)?.status === "maybe";
+  const place = waitlistPlace(context.core.storage.sql, game.id, mine.personId);
   return view({
     picture: movedPicture(context.core, game),
     body: [
@@ -425,7 +427,9 @@ function moved(context: TeamContext, mine: Seat, game: CardGame) {
       ),
       ...lines([
         fact("game_moved", "Was", sameDay ? clock(was) : typed(was)),
-        `${textEmoji(maybe ? "answer_maybe" : "answer_in")} You are ${maybe ? "a maybe" : "in"} until you say otherwise`,
+        place && !maybe
+          ? `${textEmoji("answer_in")} ${yesWords(place)}`
+          : `${textEmoji(maybe ? "answer_maybe" : "answer_in")} You are ${maybe ? "a maybe" : "in"} until you say otherwise`,
       ]),
       answersRow(context, game),
     ],

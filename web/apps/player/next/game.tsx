@@ -12,7 +12,11 @@ import {
   Poster,
   WasNow,
 } from "../../../../packages/ui/src";
-import { RUNNING_LATE, runningLateWords } from "../../../../src/copy";
+import {
+  RUNNING_LATE,
+  runningLateWords,
+  waitlistLine,
+} from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { useWorkspace } from "../../../workspace";
@@ -107,7 +111,7 @@ export function gameLook(job: GameJob, home: Home): Look {
       paint,
       shut: {
         sign,
-        name: `Waitlist, ${ordinal(game.waitlist.place)}`,
+        name: waitlistLine(game.waitlist.place),
         fact: `${day} ${time}`,
       },
       opened,

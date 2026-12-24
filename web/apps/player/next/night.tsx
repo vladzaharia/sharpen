@@ -414,7 +414,8 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
     </Group>
   );
 }
-function aheadRow(
+/** A line of Coming up. */
+export function aheadRow(
   row: Ahead,
   timeZone: string,
   now: number,

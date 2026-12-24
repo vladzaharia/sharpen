@@ -3,7 +3,9 @@ import { eventLook } from "../calendar/event-sheet";
 import { waitsOf } from "../calendar/waits";
 import type { PlayerGameRow } from "./api";
 import { endedWords, gameLook, wantsAnswer } from "./calendar-look";
-import { standingWords } from "./shared";
+import { gameLook as strideLook } from "./next/game";
+import { aheadRow } from "./next/night";
+import { changedWords, standingWords } from "./shared";
 
 const NOW = 1_797_300_000;
 const game = (more: Partial<PlayerGameRow> = {}) =>
@@ -84,6 +86,34 @@ describe("my answer on a line of Stride", () => {
     );
     expect(standingWords(game({ mine: mine("in") }))).toBe("In");
     expect(standingWords(game({ mine: mine("out"), waitlist }))).toBe("Out");
+  });
+  const full = game({ mine: mine("in"), waitlist });
+  it("says the waitlist on a line of Coming up", () => {
+    const line = aheadRow(
+      { kind: "game", game: full } as Parameters<typeof aheadRow>[0],
+      full.timeZone,
+      NOW,
+      () => <span />,
+    );
+    expect(line.meta).toContain("Waitlist, 2nd");
+    expect(line.meta).not.toContain("In");
+  });
+  it("says the waitlist on the shut strip", () => {
+    const look = strideLook(
+      { kind: "game", game: full } as Parameters<typeof strideLook>[0],
+      { now: NOW, tripOf: () => undefined, me: {} } as unknown as Parameters<
+        typeof strideLook
+      >[1],
+    );
+    expect(look.shut.fact).toBe("Waitlist, 2nd");
+  });
+  it("says the waitlist in the toast of a changed answer", () => {
+    expect(changedWords(full, full.startsAt)).toBe(
+      "Answers changed. 2nd on the waitlist.",
+    );
+    expect(changedWords(game({ mine: mine("in") }), full.startsAt)).toBe(
+      "Answers changed. You’re In now.",
+    );
   });
 });
 
