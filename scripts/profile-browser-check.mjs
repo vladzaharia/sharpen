@@ -1640,7 +1640,7 @@ try {
     }
     for (const [path, heading] of [
       ["profiles", "People"],
-      ["profile", profile.person.name],
+      ["profile", "My profile"],
       ["teams", "Teams"],
       ["labels", "Labels"],
     ].filter(([path]) => part(PAGE_PARTS[path]))) {
@@ -1659,7 +1659,7 @@ try {
           .getByRole("heading", { name: "My profile", level: 1, exact: true })
           .waitFor();
         assert.equal(phoneRequests.length, 0);
-        const own = page.getByRole("main");
+        const own = page.locator("body");
         const hollow = own.getByRole("button", { name: /^Hollow/ });
         await hollow.waitFor();
         // What a roster holds has no place in a club without one.

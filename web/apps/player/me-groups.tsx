@@ -402,12 +402,13 @@ export function Groups({
   ];
   const kept = keptOf(me.stats);
   const record =
-    suspension.rows.length > 0 ||
-    !!kept?.pim ||
-    !!kept?.of ||
-    !!kept?.played ||
-    !!me.discipline?.threePenalty ||
-    !!me.discipline?.majors;
+    moduleOn(scope, "team") &&
+    (suspension.rows.length > 0 ||
+      !!kept?.pim ||
+      !!kept?.of ||
+      !!kept?.played ||
+      !!me.discipline?.threePenalty ||
+      !!me.discipline?.majors);
   const account = season ? embedded || !framed : !framed;
   // Without the team module no menu of Stride's need be in reach: the skates are led to.
   const skates =
