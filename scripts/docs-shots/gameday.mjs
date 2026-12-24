@@ -30,6 +30,7 @@ export const people = [
 ].map((p, i) => ({
   ...p,
   discordId: `200000000000000${String(i + 1).padStart(3, "0")}`,
+  played: [],
 }));
 const slots = seats.map((seat) =>
   seat.slot === "S1" ? { ...seat, slot: "SP1" } : seat,
@@ -294,7 +295,7 @@ export async function scene(kinds, names, prepare, show, options = {}) {
     const t = await frame(kind, prepare);
     try {
       await show(t);
-    } finally {
+    finally {
       await t.context.close();
     }
   }
@@ -382,12 +383,12 @@ export async function run(kinds) {
     arrived,
     async ({ page, go, shot, kind }) => {
       await go();
-      await page.locator(".gd-duty-name").first().waitFor();
+      await page.getByRole("list", { name: "Duties" }).first().waitFor();
       await page.locator(".tactical-rink").waitFor();
       await button(page, "Block sender").waitFor();
       await shot("home");
       for (const [name, selector] of [
-        ["duties", ".gd-duties"],
+        ["duties", 'role=list[name="Duties"]'],
         ["watch", ".rally-day__leaders"],
       ]) {
         if (!wanted(`captain-${name}-${kind}`)) continue;
@@ -406,7 +407,7 @@ export async function run(kinds) {
   );
   await scene(kinds, ["roll-call"], arrived, async ({ page, go, shot }) => {
     await go("/g1", "roll");
-    await page.locator(".gd-roll").waitFor();
+    await page.getByRole("region", { name: "Roll call" }).first().waitFor();
     await shot("roll-call");
   });
   await scene(kinds, ["wrap-up"], finished, async ({ page, go, shot }) => {
