@@ -5,10 +5,11 @@ import {
   phoneAgenda,
   userAgent,
 } from "../mobile-browser-fixture.mjs";
-import { guildId, origin, pinned, settle } from "./common.mjs";
+import { guildId, origin, pinned } from "./common.mjs";
 import {
   arrived,
   button,
+  details,
   dialog,
   draft,
   finished,
@@ -87,19 +88,19 @@ async function device({ page, go, server, shot }) {
     { gameId: game.id, teamId: game.teamId, dressMinutes: 10, plan },
   ]);
   await installPhone(page, origin, "iOS", agenda, "team");
-  await go("/g1", "lineup");
+  await go();
+  await button(page, "Details").click();
   await button(page, "Follow team").waitFor();
-  await button(page, "Bench sheet").waitFor();
   await shot("mobile-lineup");
   await go("/team/settings");
+  await page.getByText("Trips and alarms", { exact: true }).click();
   await button(page, "Team schedule").waitFor();
-  await button(page, "Add email").waitFor();
   await shot("mobile-settings");
   await button(page, "Team schedule").click();
   const trip = page.getByRole("dialog");
   await button(trip, "Add to calendar").waitFor();
   await button(trip, "Follow team").waitFor();
-  await shot("mobile-trip", sheet);
+  await shot("mobile-trip");
   await page.keyboard.press("Escape");
   await button(page, "Calendar sync").click();
   await button(trip, "Calendar choices").click();
@@ -109,9 +110,7 @@ async function device({ page, go, server, shot }) {
 
 export async function gameTools(phone) {
   await scene(phone, ["dressed"], null, async ({ page, go, shot }) => {
-    await go("/g1", "roll");
-    await button(page, "Options").click();
-    await button(page, "Edit game").click();
+    await button(await details(page, go), "Edit game").click();
     const edit = dialog(page, "Edit game");
     await edit.getByLabel("Dressed before start (min)").fill("10");
     await button(edit, "Save changes").waitFor();
@@ -128,13 +127,7 @@ export async function gameTools(phone) {
   );
   await scene(phone, ["numbered"], numbered, async ({ page, go, shot }) => {
     await go("/g1", "lineup");
-    await page.getByRole("heading", { name: "Line 1" }).waitFor();
-    await settle(page);
-    await page
-      .locator(".gd-steps")
-      .evaluate((el) =>
-        el.scrollIntoView({ block: "start", behavior: "instant" }),
-      );
+    await button(page, "Publish lineup").waitFor();
     await shot("numbered");
   });
   await scene(phone, ["replies"], replies, async ({ page, go, shot }) => {
@@ -145,6 +138,9 @@ export async function gameTools(phone) {
   await scene(phone, ["penalties"], dispute, async ({ page, go, shot }) => {
     await go("/g1", "after");
     const selector = ".penalty-section";
+    await button(page, /Any penalties|^Penalties/)
+      .first()
+      .click();
     await page.locator(".penalty-compare").waitFor();
     await page.locator(selector).scrollIntoViewIfNeeded();
     await shot("penalties", { selector });

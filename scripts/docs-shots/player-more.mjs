@@ -83,7 +83,7 @@ export async function run(browser, kinds) {
     await shot("register", { selector: "[role=dialog]", pad: 0 });
   });
   await open(["profile"], "/profile", {}, async (page, shot) => {
-    await button(page, "Edit").waitFor();
+    await button(page, "Share my card").waitFor();
     await shot("profile");
   });
   const second = { ...teams.barn, role: null, numeral: "91" };
@@ -112,10 +112,10 @@ export async function run(browser, kinds) {
     ],
   };
   await open(["team-stats"], "/profile", { me: both }, async (page, shot) => {
-    await button(page, "All teams").click();
-    const select = dialog(page);
-    await select.getByText("4 games · 1 goal · 2 assists · 3 points").waitFor();
-    await shot("team-stats", { selector: "[role=dialog]", pad: 0 });
+    await button(page, "Season").click();
+    await page.getByText("All teams", { exact: true }).waitFor();
+    await page.waitForTimeout(600);
+    await shot("team-stats");
   });
   const claims = {
     leagueSuggestions: [
@@ -145,8 +145,20 @@ export async function run(browser, kinds) {
     { me: linked },
     async (page, shot) => {
       await button(page, "Request Discord role").waitFor();
-      await focus(page, ".profile-teams");
-      await shot("claim-no-access", { selector: ".profile-teams" });
+      const teamList = page.getByRole("list", { name: "Teams" });
+      await focus(page, 'role=list[name="Teams"]');
+      const heading = await page
+        .getByRole("heading", { name: "Teams", exact: true })
+        .boundingBox();
+      const list = await teamList.boundingBox();
+      await shot("claim-no-access", {
+        clip: {
+          x: 0,
+          y: heading.y - 12,
+          width: 390,
+          height: Math.ceil(list.y + list.height - heading.y) + 24,
+        },
+      });
     },
   );
   const prefs = { ...kim.prefs, subAvailableUntil: at("2026-12-17", "22:00") };
@@ -155,38 +167,30 @@ export async function run(browser, kinds) {
     "/settings",
     { me: { prefs } },
     async (page, shot) => {
-      await page.getByText(/can see your availability\./).waitFor();
-      const panel = await openAccount(page);
-      await panel
-        .getByRole("switch", { name: "Available to sub", checked: true })
+      await button(page, "Send me a test DM").waitFor();
+      await page.getByText("Available to sub").first().click();
+      await page
+        .getByText("Available to sub", { exact: true })
+        .last()
         .waitFor();
-      await shot("availability", {
-        selector: "[role=dialog]",
-        pad: 0,
-      });
+      await page.waitForTimeout(600);
+      await shot("availability");
     },
   );
   await open(["positions"], "/settings", {}, async (page, shot) => {
-    await button(page, "Edit positions").click();
-    await dialog(page).getByRole("combobox", { name: "Center" }).waitFor();
+    await button(page, "Positions").click();
+    await page.getByText("Phone number", { exact: true }).waitFor();
     await shot("positions", { selector: "[role=dialog]", pad: 0 });
   });
   await open(["settings", "test-dm"], "/settings", {}, async (page, shot) => {
-    await button(page, "Edit positions").waitFor();
-    await shot("settings");
     const test = button(page, "Send me a test DM");
     await test.waitFor();
-    const selector = ".settings-panel:has([name=reminders])";
-    await focus(page, selector);
-    await shot("test-dm", { selector });
-    await test.click();
-    await page.getByText("Test DM sent", { exact: true }).waitFor();
+    await shot("settings");
+    await focus(page, "[role=dialog] >> text=Discord reminders");
+    await shot("test-dm", { selector: "[role=dialog]", pad: 0 });
   });
   await open(["rules"], "/rules", { rules }, async (page, shot) => {
-    await page
-      .getByText("Captains and Alternates", { exact: true })
-      .first()
-      .waitFor();
+    await page.getByText("Penalties", { exact: true }).first().waitFor();
     await shot("rules");
   });
 }
