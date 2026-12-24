@@ -85,9 +85,9 @@ async function checkLockerCards(page) {
 async function checkCarpool(page, tab) {
   const carpool = page.locator('fieldset[aria-labelledby="carpool"]');
   const list = carpool.getByRole("list", { name: "Pickup stops" });
-  const check = list.getByRole("checkbox", { name: "Kim Allen" });
-  const open = button(list, "Kim Allen");
-  const change = button(list, "Switch stop for Kim Allen");
+  const check = list.getByRole("checkbox", { name: "Hollander" });
+  const open = button(list, "Hollander");
+  const change = button(list, "Switch stop for Hollander");
   const details = page.getByRole("dialog", { name: "Pickup details" });
   const status = carpool.getByRole("status");
   const row = list.getByRole("listitem").first();
@@ -123,7 +123,7 @@ async function checkCarpool(page, tab) {
   assert(!(await details.isVisible()));
   assert(await check.isChecked());
   await open.click();
-  await details.getByText("Kim Allen").waitFor();
+  await details.getByText("Hollander").waitFor();
   await details.getByText("South gate · 5:15 PM").waitFor();
   await checkLayout(page);
   await button(details, "Close").click();

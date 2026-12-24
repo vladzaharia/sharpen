@@ -6,6 +6,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
+import { inWord, yesWords } from "../../copy";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { InputError, UnreadDay } from "../../errors";
@@ -21,6 +22,7 @@ import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
 import { publishedSpot } from "../../team/roster";
 import { acceptedSpot } from "../../team/sub-seat";
 import { saveTimeAway, takeTimeAwayBack, tripsOf } from "../../team/time-away";
+import { waitlistPlace } from "../../team/waitlist";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { cut, fact, pick, press, row, text, view } from "../parts";
 import { askFirst, nextView, whenAndWear, whoLines } from "./next";
@@ -45,9 +47,12 @@ const MARK = {
 } as const;
 const statusOf = (mine: Seat, game: CardGame) =>
   mine.answers.get(game.id)?.status;
-const stateWord = (mine: Seat, game: CardGame) => {
+const placeOf = (context: TeamContext, mine: Seat, game: CardGame) =>
+  waitlistPlace(context.core.storage.sql, game.id, mine.personId);
+const stateWord = (context: TeamContext, mine: Seat, game: CardGame) => {
   const row = mine.answers.get(game.id);
   if (!row) return "Not answered";
+  if (row.status === "in") return inWord(placeOf(context, mine, game));
   return row.status === "out" && row.source === "away"
     ? "Out, away"
     : MARK[row.status][1];
@@ -93,7 +98,7 @@ function standing(context: TeamContext, mine: Seat, game: CardGame) {
   if (game.id === mine.live?.id) return "Started";
   const seated = subSpot(context, mine, game);
   if (seated) return seated.kind === "goalie" ? "In, in goal" : "In, as a sub";
-  const word = stateWord(mine, game);
+  const word = stateWord(context, mine, game);
   if (statusOf(mine, game) !== "in") return word;
   const line = /^L(\d+)/.exec(
     publishedSpot(context.core.storage.sql, game.id, mine.personId)?.slot ?? "",
@@ -331,9 +336,11 @@ function nightView(
   const status = statusOf(mine, game);
   const practice = game.kind === "practice";
   const own = mine.answers.get(game.id)?.note;
-  const said = status
-    ? `You are ${status === "maybe" ? "a maybe" : status}`
-    : "In or out?";
+  const said = !status
+    ? "In or out?"
+    : status === "in"
+      ? yesWords(placeOf(context, mine, game), "You are in")
+      : `You are ${status === "maybe" ? "a maybe" : status}`;
   const whom = practice ? "" : `${game.opponent ? " " : ", "}${versus(game)}`;
   // Cut before escaping, so that the heading fits and no escape is halved.
   const name = escapeMarkdown(
@@ -422,7 +429,10 @@ const answerNight =
           status,
           ...(context.dm ? { source: "dm" as const } : {}),
         }).offer;
-        done = `${MARK[status][1]} saved`;
+        done =
+          status === "in"
+            ? yesWords(placeOf(context, mine, { id } as CardGame), "In saved")
+            : `${MARK[status][1]} saved`;
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
         done = error.message;

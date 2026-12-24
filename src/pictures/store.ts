@@ -90,6 +90,78 @@ function forget(sql: SqlStorage, now: number) {
   );
 }
 
+/** The spec as it can be drawn now, with the logos of its clubs that can be read. */
+async function ready(core: Core, spec: PictureSpec) {
+  const logos = new Map<string, LogoImage>();
+  if (!("us" in spec.data)) return { drawing: spec, logos };
+  const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
+  for (const side of ["us", "them"] as const) {
+    const club = data[side];
+    if (!club?.logo) continue;
+    const logo = await readyLogo(core, club.logo);
+    if (logo) logos.set(club.logo.hash, logo);
+    else {
+      const { logo: _, ...plain } = club;
+      data[side] = plain;
+    }
+  }
+  return { drawing: { ...spec, data } as PictureSpec, logos };
+}
+
+/**
+ * One drawing under its limit. Written to disk first: a drawing whose end is
+ * never seen, because it takes this object down or outlasts its time, is tried
+ * once more after ten minutes, and from then on once a day.
+ */
+async function guarded(
+  core: Core,
+  key: string,
+  now: number,
+  draw: () => ReturnType<Painter["draw"]>,
+): Promise<Uint8Array> {
+  const mark = `${DRAWING}${key}`;
+  const left = core.storage.kv.get<Mark>(mark);
+  if (left && left.at > now - (left.count > 1 ? UNFINISHED_MS : RETRY_MS))
+    throw new Error("An earlier drawing did not finish");
+  core.storage.kv.put<Mark>(mark, { at: now, count: (left?.count ?? 0) + 1 });
+  await core.storage.sync();
+  let ended = false;
+  try {
+    return await within(
+      Promise.resolve(draw()).finally(() => {
+        ended = true;
+      }),
+      DRAW_MS,
+    );
+  } finally {
+    if (ended) core.storage.kv.delete(mark);
+  }
+}
+
+/** The picture of a spec for a look before it is sent: the kept one, else drawn and not kept. */
+export async function previewPicture(
+  core: Core,
+  spec: PictureSpec,
+  painter: Painter,
+): Promise<Uint8Array> {
+  const kept = async (of: PictureSpec) =>
+    core.storage.sql
+      .exec<{ bytes: ArrayBuffer }>(
+        "SELECT bytes FROM pictures WHERE key = ?",
+        await pictureKey(of),
+      )
+      .toArray()[0];
+  const whole = await kept(spec);
+  if (whole) return new Uint8Array(whole.bytes);
+  const { drawing, logos } = await ready(core, spec);
+  const plain = await kept(drawing);
+  if (plain) return new Uint8Array(plain.bytes);
+  // A mark of its own: a look that does not finish never holds back the send.
+  return guarded(core, `look:${await pictureKey(drawing)}`, Date.now(), () =>
+    painter.draw(drawing, logos),
+  );
+}
+
 /**
  * The picture of a spec: from the table by its key, else drawn and kept. A club
  * whose logo cannot be read is drawn without one, under the key of that picture,
@@ -110,46 +182,13 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
   };
   const whole = kept(await pictureKey(spec));
   if (whole) return whole;
-  const logos = new Map<string, LogoImage>();
-  let drawing = spec;
-  if ("us" in spec.data) {
-    const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
-    for (const side of ["us", "them"] as const) {
-      const club = data[side];
-      if (!club?.logo) continue;
-      const logo = await readyLogo(core, club.logo);
-      if (logo) logos.set(club.logo.hash, logo);
-      else {
-        const { logo: _, ...plain } = club;
-        data[side] = plain;
-      }
-    }
-    drawing = { ...spec, data } as PictureSpec;
-  }
+  const { drawing, logos } = await ready(core, spec);
   const key = await pictureKey(drawing);
   const plain = kept(key);
   if (plain) return plain;
-  // Written to disk first: a drawing whose end is never seen, because it takes
-  // this object down or outlasts its time, is tried once more after ten
-  // minutes, and from then on once a day.
-  const mark = `${DRAWING}${key}`;
-  const left = core.storage.kv.get<Mark>(mark);
-  if (left && left.at > now - (left.count > 1 ? UNFINISHED_MS : RETRY_MS))
-    throw new Error("An earlier drawing did not finish");
-  core.storage.kv.put<Mark>(mark, { at: now, count: (left?.count ?? 0) + 1 });
-  await core.storage.sync();
-  let ended = false;
-  let bytes: Uint8Array;
-  try {
-    bytes = await within(
-      Promise.resolve(painter.draw(drawing, logos)).finally(() => {
-        ended = true;
-      }),
-      DRAW_MS,
-    );
-  } finally {
-    if (ended) core.storage.kv.delete(mark);
-  }
+  const bytes = await guarded(core, key, now, () =>
+    painter.draw(drawing, logos),
+  );
   sql.exec(
     "INSERT OR REPLACE INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
     key,

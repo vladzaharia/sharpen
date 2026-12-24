@@ -565,6 +565,7 @@ describe("a paused server", () => {
     registeredDirectory: "read of registered profiles",
     teams: "read",
     teamFacts: "read",
+    postExample: "read",
     profileTeams: "read",
     teamLogos: "read",
     logoState: "read",

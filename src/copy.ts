@@ -174,6 +174,13 @@ export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
 export const SETTINGS_STALE =
   "Someone changed these settings. Check the new values, then save again.";
+/** What the empty choice of a channel says where an empty channel follows another. */
+export const CHANNEL_FOLLOWS: Record<string, string> = {
+  announcementChannelId: "Same as announcements",
+  gamesChannelId: "Same as announcements",
+  panelChannelId: "Same as session posts",
+};
+
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
 export const ROLE_UNSET = {
   administrators: "Administrators only",
@@ -400,6 +407,16 @@ export const ordinal = (n: number) => {
       : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
   return `${n}${suffix}`;
 };
+/** What a yes means: in, or a place on the waitlist. Every message, toast and strip asks this. */
+export const yesWords = (
+  place: number | null | undefined,
+  yes = "You're in",
+) => (place ? `${ordinal(place)} on the waitlist` : yes);
+/** The same yes on a line of a game, where there is room for two words. */
+export const waitlistLine = (place: number) => `Waitlist, ${ordinal(place)}`;
+/** A yes on such a line: "In", unless it waits for a seat. */
+export const inWord = (place: number | null | undefined) =>
+  place ? waitlistLine(place) : "In";
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {
@@ -589,7 +606,10 @@ export const TOUR_COPY = {
 /** Step text of the real tours, by anchor (settings design 7.3: titles up to 4 words, bodies up to 10). */
 export const TOUR_STEP_COPY = {
   teamsAdd: { title: "Add a team", body: "Link its role and channel." },
-  teamsSetup: { title: "Map roles", body: "Match roles to ranks." },
+  teamsSetup: {
+    title: "Link a team",
+    body: "Each team has its own role and channel.",
+  },
   gamesAdd: {
     title: "Add a game",
     body: "Check the opponent, time and rink before posting.",
@@ -1103,7 +1123,6 @@ export const GAME_STATS = "Game stats";
 export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
-export const STILL_IN = "Still in";
 /** The yes after a game's time moved, on Next and the game. */
 export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";
@@ -1890,6 +1909,14 @@ export const providerRemoved = (label: string) => `${label} removed.`;
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
 export const CLOSE = "Close";
 export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";
+
+/** The names round the next post shown beside what sets it. */
+export const POST_EXAMPLE = {
+  title: "The post",
+  name: "Example of the post",
+  out: "Goes out",
+  sample: "Example",
+};
 
 /** A won game, as the wins screens and a cup's band say it. */
 export const wonScore = (score: string) => `Won ${score}`;

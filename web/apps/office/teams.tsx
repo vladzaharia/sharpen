@@ -31,6 +31,7 @@ import {
   roleGone,
   roleName,
   type Suggestion,
+  suggestionsOf,
   suggestionText,
   teamBadges,
   useLinkAction,
@@ -149,6 +150,7 @@ function TeamList({
   const { guild } = scope;
   const denied = useRosterDenial(guild, "teams");
   const navigate = useNavigate();
+  const { manager } = useWorkspace();
   const adding = search.action === "add-team" && data.manager;
   const dialog: Open | undefined =
     local ?? (adding ? { kind: "edit" } : undefined);
@@ -213,21 +215,7 @@ function TeamList({
           (link) =>
             link.id !== item.teamId && link.channelId === item.targetRef,
         );
-  const strong = data.manager
-    ? data.suggestions.filter(
-        (item) =>
-          item.strong &&
-          !taken(item) &&
-          (item.kind === "team-role"
-            ? !data.rankRoleIds.includes(item.targetRef) &&
-              roleName(data, item.targetRef) &&
-              !data.teams.some((team) => team.role_ids.includes(item.targetRef))
-            : channelName(data, item.targetRef) &&
-              !data.links.some(
-                (link) => link.id === item.teamId && link.channelId,
-              )),
-      )
-    : [];
+  const suggestions = data.manager ? suggestionsOf(data).length : 0;
   const route = scopedSearch(search, guild);
   const close = () => {
     setLocal(undefined);
@@ -247,18 +235,6 @@ function TeamList({
     if (team.id === teamId && !local) next();
     else swap(next);
   };
-  const unlinked = data.teams.filter(
-    (team) => !linkOf(data, team).roles.some((role) => !roleGone(data, role)),
-  );
-  const silent = data.teams.filter((team) => {
-    const link = linkOf(data, team);
-    return !link.channelId && !link.effective;
-  });
-  const linked = (missing: Team[]) =>
-    `${data.teams.length - missing.length} of ${data.teams.length}`;
-  const ranks = [data.setup?.captainRoleId, data.setup?.alternateRoleId]
-    .flatMap((id) => (id && roleName(data, id)) || [])
-    .map((name) => `@${name}`);
   useTourPlan(
     "officeTeam",
     works
@@ -273,7 +249,8 @@ function TeamList({
   const editing = dialog?.kind === "edit";
   // Sent to an administrator only, for the teams that have Hone+.
   const plus = Object.keys(data.honePlus ?? {}).length > 0;
-  const pane = editing || !!teamId;
+  const suggesting = dialog?.kind === "suggestions";
+  const pane = editing || suggesting || !!teamId;
 
   const feed = (teamId: string) => {
     const state = leagueState(
@@ -501,14 +478,14 @@ function TeamList({
                 ) : (
                   orNone()
                 )),
-              data.records?.[team.id] ?? orNone(),
             ]
           : []),
+        ...(league?.length ? [feed(team.id)] : []),
+        ...(works ? [data.records?.[team.id] ?? orNone()] : []),
         roles.length
           ? roles.join(" ")
           : (suggestion(roleSuggestion) ?? orNone()),
         channel() ?? suggestion(channelSuggestion) ?? orNone(),
-        ...(league?.length ? [feed(team.id)] : []),
         ...(plus
           ? [
               data.honePlus?.[team.id] === undefined
@@ -550,89 +527,76 @@ function TeamList({
       {!data.channels && data.teams.length > 0 && (
         <Failure error={new Error("Unable to load channels.")} retry={retry} />
       )}
-      {data.manager && data.teams.length > 0 && (
-        <div className="office-teams__links" data-tour="teams-setup">
-          {strong.length > 0 && (
-            <Button
-              onClick={() =>
-                setDialog({ kind: "accept", items: strong.slice(0, 100) })
-              }
+      {(manager || suggestions > 0) && (
+        <div className="office-teams__links">
+          {manager && (
+            <Link
+              className="button"
+              to="/settings/$section"
+              params={{ section: "roles" }}
+              search={route}
             >
-              {strong.length > 100
-                ? "Review 100 suggested links"
-                : plural(strong.length, "suggested link")}
+              Captains and alternates
+            </Link>
+          )}
+          {suggestions > 0 && (
+            <Button
+              aria-expanded={suggesting}
+              onClick={() => setDialog({ kind: "suggestions" })}
+            >
+              {plural(suggestions, "suggestion")}
             </Button>
           )}
-          {unlinked[0] && (
-            <Button
-              data-tour="office-team-roles"
-              onClick={() =>
-                setDialog({ kind: "roles", team: unlinked[0] as Team })
-              }
-            >
-              Link roles <small>{linked(unlinked)}</small>
-            </Button>
-          )}
-          {silent[0] && (
-            <Button
-              onClick={() =>
-                setDialog({ kind: "channel", team: silent[0] as Team })
-              }
-            >
-              Link channels <small>{linked(silent)}</small>
-            </Button>
-          )}
-          <Link
-            className="button button--secondary"
-            to="/settings/$section"
-            data-tour="office-team-ranks"
-            params={{ section: "roles" }}
-            search={route}
-          >
-            Captains and alternates{" "}
-            {ranks.length > 0 && <small>{ranks.join(" ")}</small>}
-          </Link>
         </div>
       )}
       {data.teams.length > 0 && (
-        <div
-          className="office-teams__table"
-          data-games={works || undefined}
-          data-pane={pane || undefined}
-          data-plus={plus || undefined}
-          data-tour={unlinked[0] ? "office-membership" : "office-team-roles"}
-        >
-          <DataTable
-            label="Teams"
-            columns={[
-              { key: "team", label: "Team" },
-              ...(works
-                ? [
-                    { key: "players", label: "Players", num: true },
-                    { key: "captain", label: "Captain", extra: true },
-                    { key: "alternate", label: "Alternate", extra: true },
-                    { key: "game", label: "Next game", extra: true },
-                    { key: "record", label: "Record", extra: true },
-                  ]
-                : []),
-              { key: "roles", label: "Roles", extra: true },
-              { key: "channel", label: "Channel", extra: true },
-              ...(league?.length
-                ? [{ key: "league", label: "League", extra: true }]
-                : []),
-              ...(plus ? [{ key: "plus", label: "Hone+", extra: true }] : []),
-              { key: "act", label: "" },
-            ]}
-            rows={data.teams.map(row)}
-            onOpen={(id) => {
-              const team = data.teams.find((one) => one.id === id);
-              if (team) open(team);
-            }}
-          />
+        <div data-tour="teams-setup">
+          <div data-tour="office-team-ranks">
+            <div
+              className="office-teams__table"
+              data-games={works || undefined}
+              data-pane={pane || undefined}
+              data-plus={plus || undefined}
+              data-league={!!league?.length || undefined}
+              data-tour="office-team-roles"
+            >
+              <DataTable
+                label="Teams"
+                columns={[
+                  { key: "team", label: "Team" },
+                  ...(works
+                    ? [
+                        { key: "players", label: "Players", num: true },
+                        { key: "captain", label: "Captain", extra: true },
+                        { key: "alternate", label: "Alternate", extra: true },
+                        { key: "game", label: "Next game", extra: true },
+                      ]
+                    : []),
+                  ...(league?.length
+                    ? [{ key: "league", label: "League", extra: true }]
+                    : []),
+                  ...(works
+                    ? [{ key: "record", label: "Record", extra: true }]
+                    : []),
+                  { key: "roles", label: "Roles", extra: true },
+                  { key: "channel", label: "Channel", extra: true },
+                  ...(plus
+                    ? [{ key: "plus", label: "Hone+", extra: true }]
+                    : []),
+                  { key: "act", label: "" },
+                ]}
+                rows={data.teams.map(row)}
+                onOpen={(id) => {
+                  const team = data.teams.find((one) => one.id === id);
+                  if (team) open(team);
+                }}
+              />
+            </div>
+          </div>
         </div>
       )}
       <Held>
-        {teamId && !editing && (
+        {teamId && !editing && !suggesting && (
           <TeamPane
             key={teamId}
             teamId={teamId}
@@ -641,7 +605,13 @@ function TeamList({
         )}
         {dialog && data.manager && (
           <TeamDialog
-            key={"team" in dialog ? dialog.team?.id : "new"}
+            key={
+              "team" in dialog
+                ? dialog.team?.id
+                : suggesting
+                  ? "suggestions"
+                  : "new"
+            }
             data={data}
             dialog={dialog}
             retry={retry}

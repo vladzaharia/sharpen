@@ -16,10 +16,10 @@
     gap: 8px;
     margin-block-end: 12px;
   }
-  .office-teams__links small {
-    color: var(--muted);
-    font-size: inherit;
-    font-weight: 500;
+  .office-teams__answer {
+    display: flex;
+    flex: none;
+    gap: 8px;
   }
   .office-teams__game small {
     color: var(--muted);
@@ -31,9 +31,10 @@
     gap: 10px;
     min-inline-size: 0;
   }
-  /* The name always wins: columns leave before it folds. */
+  /* The name wins: columns leave before it folds. Only a very long one takes a second line. */
   .office-teams__team .office-person__name > * {
-    white-space: nowrap;
+    inline-size: max-content;
+    max-inline-size: 15rem;
   }
   .office-teams__team > :first-child {
     flex: none;
@@ -63,23 +64,31 @@
       display: block;
     }
   }
+  @container data-table (inline-size <= 40rem) {
+    .office-teams__team .office-person__name > * {
+      max-inline-size: 8rem;
+    }
+  }
   /* On a phone the words fold, so that the row's button and menu stay in sight. */
   @container data-table (inline-size < 30rem) {
     .office-teams__table .office-teams__team .office-person__name > * {
-      white-space: normal;
+      inline-size: auto;
+      max-inline-size: none;
       overflow-wrap: anywhere;
     }
   }
   /* Too many columns for a laptop: the roles leave first, then what the team's pane also says. */
   @container data-table (40rem < inline-size < 80rem) {
-    .office-teams__table[data-games] tr > :nth-child(7) {
+    .office-teams__table[data-games]:not([data-league]) tr > :nth-child(7),
+    .office-teams__table[data-games][data-league] tr > :nth-child(8) {
       display: none;
     }
   }
   @container data-table (40rem < inline-size < 62rem) {
     /* Alternate, Record and Hone+. */
     .office-teams__table[data-games] tr > :nth-child(4),
-    .office-teams__table[data-games] tr > :nth-child(6),
+    .office-teams__table[data-games]:not([data-league]) tr > :nth-child(6),
+    .office-teams__table[data-games][data-league] tr > :nth-child(7),
     .office-teams__table[data-games][data-plus] tr > :nth-last-child(2) {
       display: none;
     }

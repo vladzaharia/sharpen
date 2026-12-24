@@ -64,12 +64,12 @@ const FILLED = {
   channelId: CHANNELS[4].id,
   dropInChannelId: CHANNELS[4].id,
 };
-const identity = { name: "Kim", number: "19" };
+const identity = { name: "Hollander", number: "24" };
 const otherClub = {
   guildId: "100000000000000003",
   name: "Harbor Hockey",
   icon: null,
-  identity: { name: "Kim", number: "00" },
+  identity: { name: "Hollander", number: "24" },
   context: "",
   today: false,
 };
@@ -152,7 +152,11 @@ export async function run(kinds) {
         const accountUrl = `${origin}/account?guild=${guildId}`;
         await page.route(accountUrl, async (route) => {
           const account = signedInPage(
-            { id: "100000000000000010", name: "Kim", csrf: "fixture-csrf" },
+            {
+              id: "100000000000000010",
+              name: "Hollander",
+              csrf: "fixture-csrf",
+            },
             origin,
             { guild: guildId, identity, server: club },
           );
@@ -253,13 +257,13 @@ export async function run(kinds) {
           hollows: [],
           profile: {
             id: "100000000000000010",
-            name: "Kim",
+            name: "Hollander",
             discord_id: "100000000000000010",
-            discord_name: "Kim",
+            discord_name: "Hollander",
             person: {
               id: "431ea52a-0001-4000-8000-000000000001",
-              name: "Kim",
-              number: "19",
+              name: "Hollander",
+              number: "24",
               team_id: null,
               team_override: "",
             },

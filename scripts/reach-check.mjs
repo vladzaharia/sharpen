@@ -2,7 +2,7 @@
 // after scrolling to it, its centre and the points near its four corners answer with the control
 // itself. Also: nothing is wider than the window. WebKit and Chromium, five widths, two heights,
 // and doubled text on a phone and a desktop.
-
+import assert from "node:assert/strict";
 import { chromium, webkit } from "./browsers.mjs";
 import {
   emptyRally,
@@ -477,6 +477,11 @@ for (const [engine, type] of engines) {
       (path) => !only || path.includes(only),
     ),
   });
+  // A filter that names no page would pass without having tested anything.
+  assert.ok(
+    jobs.some((job) => job.places.length),
+    `REACH_ONLY matches no page: ${only}`,
+  );
   const found = await Promise.all(
     jobs
       .filter((job) => job.places.length)

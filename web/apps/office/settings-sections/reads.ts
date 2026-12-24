@@ -82,3 +82,50 @@ export function rinkCount(choices: readonly Choice[], chosen: string[]) {
       (chosen.includes(value) || (!!parent && chosen.includes(parent))),
   ).length;
 }
+
+type RinkOption = Choice & { label: string };
+export type AreaRink = { id: string; region?: string; on: boolean };
+
+/** Each rink of an area once, under the name of its region, and whether the list follows it. */
+export function areaRinks(
+  options: readonly RinkOption[],
+  chosen: readonly string[],
+): AreaRink[] {
+  const regions = new Map(options.map(({ value, label }) => [value, label]));
+  return options
+    .filter(({ value }) => value.startsWith("rink:"))
+    .map(({ value, parent }) => ({
+      id: value.slice("rink:".length),
+      region: parent && regions.get(parent),
+      on: chosen.includes(value) || (!!parent && chosen.includes(parent)),
+    }));
+}
+
+/** The number typed in a form when it can be saved; null for a field left empty, else what is stored. */
+export function typedNumber<Stored>(
+  draft: unknown,
+  [min, max]: readonly [number, number],
+  stored: Stored,
+): number | null | Stored {
+  if (draft === null || String(draft ?? "").trim() === "") return null;
+  const value = Number(draft);
+  return Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : stored;
+}
+
+/** Each spot of a bench: taken, free, or taken past the maximum. */
+export const benchSpots = (taken: number, maximum: number | null) =>
+  Array.from({ length: Math.max(taken, maximum ?? 0) }, (_, spot) =>
+    spot >= taken ? "free" : spot >= (maximum ?? taken) ? "over" : "taken",
+  );
+
+/** What the maximum means for the next one who answers In. */
+export function spotWords(taken: number, maximum: number | null) {
+  if (maximum === null) return;
+  const left = maximum - taken;
+  if (left > 0) return `${left} ${left === 1 ? "spot" : "spots"} left`;
+  return left
+    ? "Nobody loses a spot. The next one waits"
+    : "Full. The next one waits";
+}

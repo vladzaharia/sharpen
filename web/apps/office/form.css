@@ -97,10 +97,8 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .office-form__row[data-shape="checks"] {
-    align-items: start;
-  }
-  .office-form__row[data-shape="checks"] > .office-form__row-name {
-    padding-block-start: 11px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
   .office-form__row .field-error {
     font-size: var(--t-small);
@@ -143,6 +141,10 @@
   }
   .office-form__checks .check-row {
     min-block-size: 44px;
+  }
+  .office-form__row[data-shape="checks"] fieldset {
+    flex: 1 1 100%;
+    min-inline-size: 0;
   }
   .office-form__checks-under {
     grid-column: 1 / -1;
@@ -280,15 +282,11 @@
       grid-template-columns: minmax(0, 1fr) auto;
     }
     .office-form__row:is(
-      [data-shape="checks"],
       [data-shape="text"]:not(:has(input[type="time"])),
       [data-row="timeZone"]
     ) {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
-    }
-    .office-form__row[data-shape="checks"] > .office-form__row-name {
-      padding-block-start: 0;
     }
     .office-form__row-suffix {
       display: none;
@@ -302,7 +300,7 @@
     .office-form__row-unit + span {
       text-transform: lowercase;
     }
-    .office-form__checks {
+    .office-form__row[data-row="dutiesOn"] .office-form__checks {
       grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
     }
     .office-form__checks .check-row {
@@ -312,10 +310,21 @@
       flex: 1 0 100%;
     }
   }
+  /* Over its control a name keeps one line, so that "Was" moves nothing. */
+  .office-form__row[data-shape="checks"] > .office-form__row-name {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 10px;
+  }
   @container office-form (inline-size <= 22rem) {
     .office-form__row:not([data-shape="switch"]) {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
+    }
+    .office-form__row:not([data-shape="switch"]) > .office-form__row-name {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: baseline;
+      column-gap: 10px;
     }
     .office-form__save-do {
       flex: 1 0 100%;

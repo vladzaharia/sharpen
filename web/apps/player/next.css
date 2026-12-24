@@ -134,13 +134,6 @@
     font-size: 0.8em;
     clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   }
-  /* Waiting is no yes yet. */
-  .stride-next__answer[data-waiting] .ui-slab[data-answer="yes"] {
-    --thumb-fill: var(--frost);
-  }
-  .stride-next__answer[data-waiting] .ui-slab__sign {
-    display: none;
-  }
   /* What it comes to, under the numeral. */
   .stride-next__say > .ui-climb {
     font: 800 var(--t-lead) / 1.1 var(--heading);

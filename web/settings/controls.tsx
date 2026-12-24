@@ -1,6 +1,7 @@
 import { ChevronRight, Radius, Shield, Snowflake } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
+  CHANNEL_FOLLOWS,
   MODULE_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -98,7 +99,9 @@ function choices({ field, env }: PickerProps) {
   const channel = field.kind === "channel";
   const slot = channel ? undefined : ROLE_REGISTRY[field.slot as RoleSlotId];
   const items = channel ? env.channels : env.roles;
-  const blank = slot ? ROLE_UNSET[slot.unset] : "None";
+  const blank = slot
+    ? ROLE_UNSET[slot.unset]
+    : (channel && CHANNEL_FOLLOWS[field.id]) || "None";
   const name = (id: string) => {
     const item = items.find((item) => item.id === id);
     return item
