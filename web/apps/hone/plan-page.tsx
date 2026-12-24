@@ -1,5 +1,4 @@
 import {
-  ArrowUpDown,
   History,
   Play,
   Plus,
@@ -8,16 +7,15 @@ import {
   SlidersHorizontal,
   TrafficCone,
   Users,
-  X,
 } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties,
+  type ReactNode, useState } from "react";
 import {
   Action,
   Actions,
   Band,
   Button,
   Climb,
-  IconButton,
   Poster,
 } from "../../../packages/ui/src";
 import {
@@ -37,7 +35,7 @@ import css from "./library.css?url";
 import { DimRink, PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut } from "./library-strip";
 import planCss from "./plan.css?url";
-import { OrderTask } from "./plan-order";
+import { PlanRows } from "./plan-rows";
 import { SetupSide, SetupTask } from "./plan-setup";
 import { mayShare, ShareTask } from "./plan-share";
 import {
@@ -121,15 +119,9 @@ export function PlanPage({
   const tight = timed && !empty && free < 0;
   const valid = canSave(plan);
   const choices = empty ? [] : fitting(plan, editor.state);
-  // Never put an order on a plan that has changed under it.
-  const snapshot = JSON.stringify([editor.state.revision, plan]);
-  const [task, open] = useState<{
-    at: "setup" | "order" | "share";
-    of: string;
-  }>();
-  const showing =
-    task?.at === "order" && task.of !== snapshot ? undefined : task?.at;
-  const ask = (at: "setup" | "order" | "share") => open({ at, of: snapshot });
+  const [task, open] = useState<"setup" | "share">();
+  const showing = task;
+  const ask = (at: "setup" | "share") => open(at);
   const close = () => open(undefined);
   const setupOf = { draft: plan, editor, change, build };
   const picks = choices.length > 0 && (
@@ -219,7 +211,9 @@ export function PlanPage({
             <Poster
               as="h1"
               lines={[
-                timed ? `${used} of ${setup.minutes} min` : `${used} min`,
+                timed && used >= setup.minutes
+                  ? `${used} of ${setup.minutes} min`
+                  : `${used} min`,
               ]}
               cap={0.2}
             />
@@ -242,27 +236,41 @@ export function PlanPage({
                 )}
               </div>
             )}
-            <ol
-              className="hone-library__down hone-plan__down"
-              aria-label="Session plan"
-            >
-              {ids.map((i, at) => (
-                <Slice
-                  key={i}
-                  i={i}
-                  at={at}
-                  plan={plan}
-                  actions={actions}
-                  update={update}
-                />
-              ))}
+            <div className="hone-library__down hone-plan__down">
+              <PlanRows
+                label="Session plan"
+                busy={busy}
+                items={ids.map((i) => ({
+                  id: String(i),
+                  i,
+                  label: preview(i, setup)?.title ?? "Drill unavailable",
+                }))}
+                row={({ i }, at) => ({
+                  className: "hone-library__deep",
+                  style: {
+                    "--m": preview(i, setup)?.minutes ?? 4,
+                    "--at": at,
+                  } as CSSProperties,
+                })}
+                order={(next) =>
+                  update({ ...plan, drills: next.map((item) => item.i) })
+                }
+                remove={({ i }) =>
+                  update({ ...plan, drills: ids.filter((id) => id !== i) })
+                }
+              >
+                {({ i }, _, menu) => (
+                  <Slice i={i} plan={plan} actions={actions} menu={menu} />
+                )}
+              </PlanRows>
               {choices.length > 0 && (
-                <li
+                <div
                   className="hone-library__deep hone-plan__free"
                   style={{ "--m": free, "--at": ids.length } as CSSProperties}
                 >
                   <button
                     type="button"
+                    data-add
                     aria-label="Add a drill"
                     disabled={busy}
                     onClick={library}
@@ -274,9 +282,9 @@ export function PlanPage({
                       {free} <small>min</small>
                     </em>
                   </span>
-                </li>
+                </div>
               )}
-            </ol>
+            </div>
             {timed && !tight && (
               <p className="hone-library__rest">
                 Keep 4 min for warm-up, water and resets
@@ -310,15 +318,6 @@ export function PlanPage({
                   Time and people
                 </Action>
               )}
-              {ids.length > 1 && (
-                <Action
-                  sign={<ArrowUpDown />}
-                  disabled={busy}
-                  onClick={() => ask("order")}
-                >
-                  Reorder
-                </Action>
-              )}
               {mayShare(plan, editor) && (
                 <Action
                   sign={<Share2 />}
@@ -348,9 +347,6 @@ export function PlanPage({
       {showing === "setup" && !wide && (
         <SetupTask {...setupOf} onClose={close} />
       )}
-      {showing === "order" && (
-        <OrderTask plan={plan} busy={busy} update={update} onClose={close} />
-      )}
       {showing === "share" && (
         <ShareTask
           title={SHARE_PLAN}
@@ -368,26 +364,21 @@ export function PlanPage({
 
 function Slice({
   i,
-  at,
   plan,
   actions,
-  update,
+  menu,
 }: {
   i: number;
-  at: number;
   plan: Draft;
   actions: PlanActions;
-  update: (draft: Draft) => void;
+  menu: ReactNode;
 }) {
   const x = preview(i, plan.setup);
   const problem = issue(i, plan.setup);
   const goalieOnly =
     x?.selectedGoalie && x.selectedCount > 1 && !x.roles.length;
   return (
-    <li
-      className="hone-library__deep"
-      style={{ "--m": x?.minutes ?? 4, "--at": at } as CSSProperties}
-    >
+    <>
       {x && <DrillStill drill={x} />}
       {x && (
         <button
@@ -409,18 +400,9 @@ function Slice({
             {x.minutes} <small>min</small>
           </em>
         )}
-        <IconButton
-          label={`Remove from plan · ${x?.title ?? "Unavailable drill"}`}
-          variant="quiet"
-          disabled={actions.busy}
-          onClick={() =>
-            update({ ...plan, drills: plan.drills.filter((id) => id !== i) })
-          }
-        >
-          <X aria-hidden />
-        </IconButton>
+        {menu}
       </span>
-    </li>
+    </>
   );
 }
 

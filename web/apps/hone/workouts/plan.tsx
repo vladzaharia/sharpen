@@ -1,16 +1,11 @@
-import { Ellipsis, Plus, Repeat } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Plus, Repeat } from "lucide-react";
 import {
   Action,
   Actions,
   Button,
   Foot,
   Group,
-  IconButton,
-  Menu,
-  MenuItem,
   Poster,
-  Reorder,
   RowList,
 } from "../../../../packages/ui/src";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
@@ -20,6 +15,7 @@ import {
   safety,
 } from "../../../../src/training/away/session";
 import { movementFor } from "../../../../src/training/away/workout";
+import { PlanRows } from "../plan-rows";
 import { both, ofKey, presets, ROW, type Room, short } from "./model";
 import {
   Beside,
@@ -38,21 +34,8 @@ export function Plan({ library, ...room }: Room & { library: () => void }) {
   const plan = state.plan ?? [];
   const key = planKey(plan) ?? "";
   const work = plan.length ? ofKey(key) : undefined;
-  const fact = `${plan.length} of ${planLimit}`;
-  // Where Remove was pressed: its row takes the focus with it.
-  const removed = useRef<{ at: number; length: number }>(null);
-  useEffect(() => {
-    const from = removed.current;
-    if (!from || busy || plan.length >= from.length) return;
-    removed.current = null;
-    const rows = document.querySelectorAll<HTMLElement>(
-      ".hone-workouts__item > button",
-    );
-    (
-      rows[Math.min(from.at, rows.length - 1)] ??
-      document.querySelector<HTMLElement>("[data-add]")
-    )?.focus();
-  }, [busy, plan.length]);
+  const fact =
+    plan.length >= planLimit ? `${planLimit} of ${planLimit}` : undefined;
   if (!work)
     return (
       <Place
@@ -61,7 +44,7 @@ export function Plan({ library, ...room }: Room & { library: () => void }) {
         field={
           <Nobody
             ids={["single-leg-balance", "side-plank", "dead-bug"]}
-            lines={["Nothing", "in it yet"]}
+            lines={["No exercises", "yet"]}
           >
             <Button
               data-add
@@ -148,15 +131,14 @@ export function Plan({ library, ...room }: Room & { library: () => void }) {
     >
       <Beside of="Workout plan" title="In order">
         <Group name="In order">
-          <Reorder
+          <PlanRows
             label="Exercises"
             items={rows}
-            disabled={busy}
-            // The menu of a row holds every move.
-            up={false}
-            onChange={(next) => void reorder(next)}
+            busy={busy}
+            order={(next) => void reorder(next)}
+            remove={({ id }) => void change("remove", id)}
           >
-            {({ id, label, line }, i) => (
+            {({ id, label, line }, _, menu) => (
               <div className="hone-workouts__item">
                 <button type="button" onClick={() => open(id)}>
                   <Pic id={id} />
@@ -168,40 +150,10 @@ export function Plan({ library, ...room }: Room & { library: () => void }) {
                     </small>
                   </span>
                 </button>
-                <Menu
-                  label={`Actions for ${label}`}
-                  trigger={
-                    <IconButton label={`Actions for ${label}`}>
-                      <Ellipsis aria-hidden />
-                    </IconButton>
-                  }
-                >
-                  <MenuItem
-                    disabled={busy || i === 0}
-                    onClick={() => void change("earlier", id)}
-                  >
-                    Move up
-                  </MenuItem>
-                  <MenuItem
-                    disabled={busy || i === rows.length - 1}
-                    onClick={() => void change("later", id)}
-                  >
-                    Move down
-                  </MenuItem>
-                  <MenuItem
-                    destructive
-                    disabled={busy}
-                    onClick={() => {
-                      removed.current = { at: i, length: plan.length };
-                      void change("remove", id);
-                    }}
-                  >
-                    Remove
-                  </MenuItem>
-                </Menu>
+                {menu}
               </div>
             )}
-          </Reorder>
+          </PlanRows>
         </Group>
         <p className="hone-workouts__safe">{safety}</p>
       </Beside>

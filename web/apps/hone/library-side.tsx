@@ -1,12 +1,7 @@
-import {
-  ArrowDown,
-  ArrowUp,
-  Play,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide-react";
+import { Play, SlidersHorizontal } from "lucide-react";
 import { type CSSProperties, type ReactNode, useContext } from "react";
-import { Button, IconButton } from "../../../packages/ui/src";
+import { Button } from "../../../packages/ui/src";
+import { START_SESSION } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { elapsedSeconds } from "../../../src/training/timing";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -16,6 +11,7 @@ import { plural } from "../../team/format";
 import { Ice } from "./lesson/ice";
 import { Cut } from "./library-strip";
 import { drillsOf } from "./library-words";
+import { PlanRows } from "./plan-rows";
 import {
   canSave,
   type Draft,
@@ -84,26 +80,42 @@ export function PlanSide({
   const { setup, participants } = plan;
   const drills = drillsOf(plan.drills, setup);
   const last = editor.staff || !log ? [] : editor.state.log.slice(0, 3);
-  function swap(at: number, to: number) {
-    const next = [...plan.drills];
-    const [drill] = next.splice(at, 1);
-    if (drill !== undefined) next.splice(to, 0, drill);
-    change({ ...plan, drills: next });
-  }
+  const used = duration(plan.drills);
+  const rows = drills.map((drill) => ({
+    id: String(drill.i),
+    label: drill.x.title,
+    drill,
+  }));
+  /** A drill that can no longer be drawn keeps its place at the end. */
+  const ordered = (next: typeof rows) => {
+    const ids = next.map(({ drill }) => drill.i);
+    change({
+      ...plan,
+      drills: [...ids, ...plan.drills.filter((i) => !ids.includes(i))],
+    });
+  };
   return (
     <Touches of="plan" title={name}>
       <div className="hone-library__side">
         <h2>
           {name}{" "}
           <small>
-            {duration(plan.drills)} of {setup.minutes} min
+            {used < setup.minutes
+              ? `${used} min`
+              : `${used} of ${setup.minutes} min`}
           </small>
         </h2>
         <PlanBar plan={plan} />
         {drills.length > 0 && (
-          <ul className="hone-library__rows">
-            {drills.map((drill, at) => (
-              <li key={drill.i} className="hone-library__drl">
+          <PlanRows
+            label={name}
+            items={rows}
+            busy={busy}
+            order={ordered}
+            remove={({ drill }) => toggle(drill)}
+          >
+            {({ drill }, _, menu) => (
+              <div className="hone-library__drl">
                 <button
                   type="button"
                   className="hone-library__row"
@@ -115,31 +127,10 @@ export function PlanSide({
                     <small>{drill.x.minutes} min</small>
                   </span>
                 </button>
-                {drills.length > 1 && (
-                  <IconButton
-                    label={
-                      at
-                        ? `Move ${drill.x.title} up`
-                        : `Move ${drill.x.title} down`
-                    }
-                    variant="quiet"
-                    disabled={busy}
-                    onClick={() => swap(at, at ? at - 1 : 1)}
-                  >
-                    {at ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
-                  </IconButton>
-                )}
-                <IconButton
-                  label={`Remove ${drill.x.title}`}
-                  variant="quiet"
-                  disabled={busy}
-                  onClick={() => toggle(drill)}
-                >
-                  <Trash2 aria-hidden />
-                </IconButton>
-              </li>
-            ))}
-          </ul>
+                {menu}
+              </div>
+            )}
+          </PlanRows>
         )}
         {drills.length > 0 && (
           <Button
@@ -155,7 +146,7 @@ export function PlanSide({
             }
           >
             <Play aria-hidden />
-            Start {name.toLowerCase()}
+            {START_SESSION}
           </Button>
         )}
         <Button disabled={busy} onClick={viewPlan}>

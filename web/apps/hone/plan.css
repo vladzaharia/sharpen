@@ -37,19 +37,23 @@
   .hone-plan .hone-plan__down {
     margin-block-start: calc(var(--up) * -0.2 + 10px);
   }
-  .hone-plan__down > .hone-library__deep {
+  .hone-plan__down .hone-library__deep {
     min-block-size: max(
       calc(148px + var(--up)),
       calc(var(--m) * var(--per) * 1.4 + 50px + var(--up))
     );
   }
-  .hone-plan__down.hone-plan__down > .hone-library__deep > .hone-drills__still {
+  .hone-plan__down.hone-plan__down
+    .hone-library__deep
+    .ui-reorder__item
+    > .hone-drills__still {
     inset: 0 0 48px;
     background: var(--ground);
     inline-size: 100%;
   }
   .hone-plan__down.hone-plan__down
-    > .hone-library__deep
+    .hone-library__deep
+    .ui-reorder__item
     > .hone-drills__still
     > svg {
     inset: calc(var(--up) * 0.5) 0;
@@ -107,6 +111,39 @@
   }
   .hone-plan__foot > b:last-of-type:nth-last-child(2) {
     margin-inline-end: auto;
+  }
+
+  /* A piece of ice is a row of the plan: its handle lies on its corner. */
+  .hone-plan__down .ui-reorder__row.hone-library__deep {
+    display: flex;
+    gap: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .hone-plan__down .ui-reorder__row > .ui-reorder__item {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-self: stretch;
+    inline-size: 100%;
+  }
+  .hone-plan__down .ui-reorder__row > .ui-reorder__item > button {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    inline-size: 100%;
+    border: 0;
+    background: none;
+    outline-offset: -9px;
+  }
+  .hone-plan__down .ui-reorder__row > .ui-reorder__grip {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: var(--up);
+    inset-inline-start: var(--pad);
+    margin: 0;
+    background: var(--ground);
+    color: var(--snow);
   }
 
   /* What is left of the time stands open. */

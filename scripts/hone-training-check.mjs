@@ -84,7 +84,7 @@ export function checkPlan(capture) {
       .getByRole("button", { name: /^Standing calf raise/ })
       .waitFor();
     await edit("Glute bridge", "Remove");
-    await page.getByText("3 of 12", { exact: true }).first().waitFor();
+    await list.getByRole("listitem").nth(3).waitFor({ state: "detached" });
     await button("Add exercises").click();
     await heading("Press a muscle");
     await counted(page, "Exercises", 84);

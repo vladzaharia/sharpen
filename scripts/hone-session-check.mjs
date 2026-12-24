@@ -183,18 +183,8 @@ export function checkSharing(capture) {
       );
     const before = await names();
     assert.ok(before.length > 1);
-    await button("Reorder").click();
-    const order = task("Drill order");
-    assert.equal(
-      await order.getByRole("button", { name: "Apply order" }).isDisabled(),
-      true,
-    );
-    await order
-      .getByRole("button", { name: /^Move .* up$/ })
-      .last()
-      .click();
-    await order.getByRole("button", { name: "Apply order" }).click();
-    await order.waitFor({ state: "detached" });
+    await button(`Actions for ${before.at(-1)}`).click();
+    await page.getByRole("menuitem", { name: "Move up" }).click();
     const after = [...before];
     after.splice(-2, 2, before.at(-1), before.at(-2));
     assert.deepEqual(await names(), after);
@@ -354,13 +344,8 @@ export function checkKeyboard(capture) {
       );
     const before = await names();
     assert.ok(before.length > 1);
-    await press(button("Reorder"));
-    const order = page
-      .getByRole("dialog", { name: "Drill order", exact: true })
-      .or(page.getByRole("region", { name: "Drill order", exact: true }));
-    await press(order.getByRole("button", { name: /^Move .* up$/ }).last());
-    await press(order.getByRole("button", { name: "Apply order" }));
-    await order.waitFor({ state: "detached" });
+    await press(button(`Actions for ${before.at(-1)}`));
+    await press(page.getByRole("menuitem", { name: "Move up" }));
     const after = [...before];
     after.splice(-2, 2, before.at(-1), before.at(-2));
     // The list takes the new order when the save answers.
@@ -368,11 +353,11 @@ export function checkKeyboard(capture) {
       (first) =>
         document
           .querySelector(
-            '[aria-label="Session plan"] li:nth-last-child(2) button',
+            '[aria-label="Session plan"] li:last-child button[aria-label$=" min"]',
           )
           ?.getAttribute("aria-label")
           ?.startsWith(first ?? "-"),
-      after.at(-2),
+      after.at(-1),
     );
     assert.deepEqual(await names(), after);
     await capture(t, `${staff ? "rally" : "stride"}-keyboard-plan`);
