@@ -1,5 +1,6 @@
 import { NO_FIRST_CHOICE, RANK_TWICE } from "../copy";
 import { InputError } from "../errors";
+import { numbersOf, sameNumber } from "../people/facts";
 import { normalizeName, scoreCandidate } from "./league/matching";
 import {
   importMayReplace,
@@ -202,7 +203,11 @@ export function livePool(sql: Sql): Pool[] {
          AND NOT EXISTS (SELECT 1 FROM review_flags WHERE subject = 'person:' || people.id AND flag = 'ignore')`,
     )
     .toArray();
-  const pool: Pool[] = live;
+  const numbers = numbersOf(sql);
+  const pool: Pool[] = live.map((person) => ({
+    ...person,
+    number: numbers.get(person.id) ?? "",
+  }));
   const byId = new Map(pool.map((person) => [person.id, person]));
   const into = new Map(
     sql
@@ -243,11 +248,6 @@ export function indexOf(all: Pool[]): Index {
   }
   return index;
 }
-
-const sameNumber = (a: string, b: string) => {
-  const x = a.replace(/^0+(?=\d)/, "").trim();
-  return x !== "" && x === b.replace(/^0+(?=\d)/, "").trim();
-};
 
 /**
  * The one person a row names. A name is evidence the way the league matching reads it; a Discord name is

@@ -4,6 +4,7 @@ import { moduleOn, modulesOf } from "../../core/module-registry";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
+import { sameNumber } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
 import { raiseAlert, resolveAlert } from "../alerts";
 import { recountGame } from "../discipline";
@@ -1155,7 +1156,7 @@ function matchLocalLines(
     if (!("id" in found)) continue;
     // A shirt number that conflicts with the player's known one is another player.
     const known = pool.find((person) => person.id === found.id)?.number;
-    if (known && p.number && known !== p.number) continue;
+    if (known && p.number && !sameNumber(known, p.number)) continue;
     sql.exec(
       "UPDATE game_player_stats SET person_id = ? WHERE provider = ? AND league_ref = ? AND game_ref = ? AND player_ref = ?",
       found.id,

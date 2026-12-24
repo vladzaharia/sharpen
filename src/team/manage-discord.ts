@@ -255,8 +255,9 @@ const whoOf = (context: TeamContext): Who =>
     context.actor,
   );
 
-function names(sql: Sql, ids: string[]) {
-  const named = people(sql);
+/** A team's own screen says that team's numbers. */
+function names(sql: Sql, ids: string[], teamId?: string) {
+  const named = people(sql, teamId);
   const accounts = new Map(
     sql
       .exec<{ person_id: string; blocked_at: number | null }>(
@@ -390,7 +391,7 @@ function answersTab(
   const rows = answersFor(sql, game.id);
   const members = teamMemberIds(sql, game.team_id);
   const everyone = [...new Set([...members, ...rows.map((r) => r.person_id)])];
-  const label = names(sql, everyone);
+  const label = names(sql, everyone, game.team_id);
   const list = (ids: string[]) =>
     ids.map((id) => label.get(id)?.mark ?? "Player").join(" · ");
   const withStatus = (s: Answer) =>
@@ -530,7 +531,7 @@ function answerForPanel(
 ) {
   const sql = context.core.storage.sql;
   const { title } = header(context.core, game, isOpen(game, nowSeconds()));
-  const who = names(sql, [personId]).get(personId);
+  const who = names(sql, [personId], game.team_id).get(personId);
   const current = answersFor(sql, game.id).find(
     (r) => r.person_id === personId,
   );
@@ -675,6 +676,7 @@ function lineupTab(
   const label = names(
     sql,
     placed.map((s) => s.personId as string),
+    game.team_id,
   );
   const staged = stagedChanges(roster);
   const lines = [status];
@@ -1282,7 +1284,7 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   );
   if (award?.person_id && !choices.includes(award.person_id))
     choices.push(award.person_id);
-  const label = names(sql, choices);
+  const label = names(sql, choices, game.team_id);
   const now = nowSeconds();
   const started = game.starts_at <= now;
   const unmarked = unmarkedLineup(sql, game.id).length;
@@ -1575,7 +1577,8 @@ function seatPanel(
   const { core } = context;
   const sql = core.storage.sql;
   const row = seatRow(sql, game.id, personId);
-  const label = names(sql, [personId]).get(personId)?.text ?? "Player";
+  const label =
+    names(sql, [personId], game.team_id).get(personId)?.text ?? "Player";
   const { title, status } = header(core, game, true);
   const lines = [status];
   if (panel.notice) lines.push(panel.notice);
@@ -1654,12 +1657,12 @@ function dutyPanel(
   )?.personId;
   const version = dutyVersion(sql, game.id, duty);
   const skipped = skippedDuties(sql, game.id).includes(duty);
-  const label = names(sql, [...seated(sql, game.id)]);
+  const label = names(sql, [...seated(sql, game.id)], game.team_id);
   const players = [...label]
     .sort((a, b) => a[1].label.localeCompare(b[1].label))
     .slice(0, MAX_OPTIONS - 1);
   lines.push(
-    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder]).get(holder)?.text ?? "Player") : skipped ? DUTY_SKIPPED : "Open"}`,
+    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder], game.team_id).get(holder)?.text ?? "Player") : skipped ? DUTY_SKIPPED : "Open"}`,
   );
   return richMessage(
     title,
@@ -1963,7 +1966,8 @@ export const answerForHandler =
         });
         core.storage.kv.delete(key);
         const who = target.arg
-          ? (names(sql, [target.arg]).get(target.arg)?.mark ?? "Player")
+          ? (names(sql, [target.arg], checked.game.team_id).get(target.arg)
+              ?.mark ?? "Player")
           : "Player";
         const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
         notice = `${who} ${result.changed ? "marked" : "is already"} ${word}`;

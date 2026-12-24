@@ -13,6 +13,16 @@ import {
 } from "./common.mjs";
 
 export let shared;
+export const playerRow = (page, name) =>
+  page
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name, exact: true });
+/** The game's page with its Details sheet open. */
+export async function details(page, go) {
+  await go("/g1", "game");
+  await button(page, "Details").click();
+  return dialog(page, "Details");
+}
 export const team = {
   ...teams.ice,
   logo: "/team-logos/ice-owls.png",
@@ -30,6 +40,7 @@ export const people = [
 ].map((p, i) => ({
   ...p,
   discordId: `200000000000000${String(i + 1).padStart(3, "0")}`,
+  played: [],
 }));
 const slots = seats.map((seat) =>
   seat.slot === "S1" ? { ...seat, slot: "SP1" } : seat,
@@ -382,36 +393,34 @@ export async function run(kinds) {
     arrived,
     async ({ page, go, shot, kind }) => {
       await go();
-      await page.locator(".gd-duty-name").first().waitFor();
-      await page.locator(".tactical-rink").waitFor();
-      await button(page, "Block sender").waitFor();
+      await page.getByText("Nudge Mendoza").waitFor();
       await shot("home");
-      for (const [name, selector] of [
-        ["duties", ".gd-duties"],
-        ["watch", ".rally-day__leaders"],
-      ]) {
-        if (!wanted(`captain-${name}-${kind}`)) continue;
-        await page
-          .locator(selector)
-          .evaluate((el) => el.scrollIntoView({ block: "center" }));
-        if (kind === "desktop" && name === "duties") {
-          await button(page, "Set Water").click();
-          await dialog(page, "Water")
-            .getByText("They get a message on Discord.")
-            .waitFor();
-          await shot(name, sheet);
-        } else await shot(name, { selector });
+      if (kind === "desktop" || kind === "phone") {
+        if (wanted(`captain-duties-${kind}`)) {
+          await page.getByText("Who has water?").click();
+          await page.waitForTimeout(800);
+          await shot("duties");
+          await go();
+        }
+        if (wanted(`captain-watch-${kind}`)) {
+          await page.getByText("Watch Rozanov").click();
+          await page.waitForTimeout(800);
+          await shot("watch");
+        }
       }
     },
   );
   await scene(kinds, ["roll-call"], arrived, async ({ page, go, shot }) => {
     await go("/g1", "roll");
-    await page.locator(".gd-roll").waitFor();
+    await page.getByText("of 12 here").waitFor();
+    // A shorter phone keeps the controls above the tab bar whole.
+    if (page.viewportSize().width < 500)
+      await page.setViewportSize({ width: 375, height: 812 });
     await shot("roll-call");
   });
   await scene(kinds, ["wrap-up"], finished, async ({ page, go, shot }) => {
     await go("/g1", "after");
-    await button(page, "Choose MVP").waitFor();
+    await button(page, "Save MVP").waitFor();
     await shot("wrap-up");
   });
 }

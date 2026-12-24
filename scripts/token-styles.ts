@@ -13,6 +13,7 @@ import {
   fonts,
   frame,
   iceRed,
+  mapLand,
   media,
   type NamedPaint,
   type Neutrals,
@@ -314,6 +315,7 @@ export function tokenStyles() {
         ),
         "--scrim": scrim,
         "--ice-red": iceRed,
+        "--map-land": mapLand,
         ...Object.fromEntries(
           Object.entries(fixed).map(([name, color]) => [`--${name}`, color]),
         ),

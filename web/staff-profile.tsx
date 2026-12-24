@@ -113,7 +113,7 @@ function OwnProfile({ memberApp }: { memberApp: boolean }) {
 
 function PersonLine({ data }: Pick<View, "data">) {
   const { profile } = data;
-  const name = profile.person.name || profile.discord_name;
+  const name = profile.name;
   const number = profile.person.number;
   const team =
     profile.person.team_override || profile.team?.name || profile.team_name;
@@ -157,7 +157,7 @@ function PersonLine({ data }: Pick<View, "data">) {
 function IdentityFacts({ data }: { data: ProfileContext }) {
   const { profile } = data;
   const alias =
-    profile.discord_name && profile.discord_name !== profile.person.name
+    profile.discord_name && profile.discord_name !== profile.name
       ? profile.discord_name
       : null;
   const registered =
@@ -297,7 +297,7 @@ function ProfileView(props: View) {
             <Layer title="Sharpen" onClose={close} busy={busy} footer={actions}>
               <div className="stack">
                 <WorkPlayer
-                  name={profile.person.name || profile.discord_name}
+                  name={profile.name}
                   number={profile.person.number}
                 />
                 {form}

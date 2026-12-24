@@ -6,6 +6,7 @@ import {
 } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { numbersOf } from "../people/facts";
 import {
   changeAnnouncement,
   gameAnnouncements,
@@ -205,6 +206,7 @@ function dutySeason(
   now: number,
   links?: GamedayLinks,
 ) {
+  const numbers = numbersOf(sql, undefined, team);
   const games = sql
     .exec<GameRow & Record<string, SqlStorageValue>>(
       `SELECT * FROM games WHERE team_id = ? AND starts_at >= ? AND starts_at < ?
@@ -242,7 +244,7 @@ function dutySeason(
         [row.duty]: {
           personId: row.person_id,
           name: nameOrEmpty(sql, row.person_id),
-          number: numeralOf(sql, row.person_id),
+          number: numbers.get(row.person_id) ?? "",
         },
       });
   return shown.map((row) => ({
@@ -287,6 +289,7 @@ export function duties(
   const { team } = open(sql, caller, input.team);
   const game = teamGame(sql, team, input.game);
   const mayEdit = answersOpen(game, now);
+  const numbers = numbersOf(sql, undefined, team);
   const held = new Map(
     gameDuties(sql, game.id).map((row) => [row.duty, row.personId]),
   );
@@ -328,7 +331,7 @@ export function duties(
       .map(({ personId }) => ({
         personId,
         name: nameOrEmpty(sql, personId),
-        number: numeralOf(sql, personId),
+        number: numbers.get(personId) ?? "",
         turns: turns.get(personId)?.turns ?? 0,
         last: turns.get(personId)?.begun ?? null,
       })),
@@ -345,22 +348,14 @@ export function duties(
   };
 }
 
-/** A person's jersey number as stored; "" for none. */
-const numeralOf = (sql: Sql, personId: string) =>
-  sql
-    .exec<{ number: string }>(
-      "SELECT number FROM people WHERE id = ?",
-      personId,
-    )
-    .toArray()[0]?.number ?? "";
-
 /** The sub list as the read and every sub action show it, with the version a save must name. */
 function subListView(sql: Sql, team: string) {
+  const numbers = numbersOf(sql, undefined, team);
   return {
     list: teamSubs(sql, team).map((sub) => ({
       ...sub,
       name: nameOrEmpty(sql, sub.personId),
-      numeral: numeralOf(sql, sub.personId),
+      numeral: numbers.get(sub.personId) ?? "",
     })),
     version: subListVersion(sql, team),
   };
@@ -381,6 +376,7 @@ export function subs(
     input.game === null || input.game === undefined
       ? null
       : teamGame(sql, team, input.game);
+  const numbers = numbersOf(sql, undefined, team);
   const named = <T extends { personId: string }>(row: T) => ({
     ...row,
     name: nameOrEmpty(sql, row.personId),
@@ -396,7 +392,7 @@ export function subs(
   const person = (personId: string) => ({
     personId,
     name: nameOrEmpty(sql, personId),
-    numeral: numeralOf(sql, personId),
+    numeral: numbers.get(personId) ?? "",
     positions: positionsOf(personId),
   });
   const list = teamSubs(sql, team);
@@ -416,7 +412,7 @@ export function subs(
   const addable = profiles.map((row) => ({
     personId: row.person_id,
     name: row.name,
-    numeral: row.number,
+    numeral: numbers.get(row.person_id) ?? "",
     positions: positionsOf(row.person_id),
   }));
   return {
@@ -484,7 +480,7 @@ export function subs(
               ? {
                   personId: roster.accepted,
                   name: nameOrEmpty(sql, roster.accepted),
-                  numeral: numeralOf(sql, roster.accepted),
+                  numeral: numbers.get(roster.accepted) ?? "",
                 }
               : null,
           };

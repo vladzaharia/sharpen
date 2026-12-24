@@ -117,6 +117,7 @@ async function bench(browser, width) {
       profile: {
         discord_id: id,
         discord_name: person.name,
+        name: person.name,
         person: { name: person.name, number: person.number },
         preferred_hollow: person.hollow_id,
         current_hollow: person.current ?? person.hollow_id,

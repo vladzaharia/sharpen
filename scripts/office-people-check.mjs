@@ -46,6 +46,7 @@ function member(i, operator) {
   return {
     discord_id: String(100000000000000101n + BigInt(i)),
     discord_name: name.split(" ")[0],
+    name,
     avatar: i === 0 ? avatarHash : null,
     person: {
       id: `431ea52a-0001-4000-8000-0000000${String(i).padStart(5, "0")}`,

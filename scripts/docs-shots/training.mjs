@@ -89,18 +89,28 @@ async function open(page, staff) {
 }
 
 export async function playerTraining(browser) {
+  // The reader is the Stride guide's own player, who skates with Dunlop.
+  const reader = person("Hollander");
+  const participants = [reader, person("Dunlop")];
+  const planned = { ...pass, participants };
+  const theirs = {
+    ...shared,
+    owner: "Germaine",
+    participants: [reader, ...pair],
+    people: 3,
+  };
   const skate = (
     names,
     visit,
     { goalie = false, kind = "phone", ...state } = {},
   ) => {
-    const self = goalie ? person("Goldberg") : pair[0];
+    const self = goalie ? person("Goldberg") : reader;
     const me = {
       gameDay: false,
       name: self.name,
       numeral: self.number,
       personId: self.id,
-      positions: goalie ? ["G"] : ["W"],
+      positions: goalie ? ["G"] : ["C"],
       teams: [
         {
           ...teams.ice,
@@ -205,7 +215,7 @@ export async function playerTraining(browser) {
         .click();
       await shot("ice-order");
     },
-    { plan: pass },
+    { plan: planned },
   );
   await skate(
     ["ice-shared", "ice-log"],
@@ -220,7 +230,7 @@ export async function playerTraining(browser) {
       await button(page, "Copy to plan").waitFor();
       await shot("ice-shared");
     },
-    { log, shared: [shared] },
+    { log, shared: [theirs] },
   );
   await skate(
     ["ice-goalies", "ice-depth"],

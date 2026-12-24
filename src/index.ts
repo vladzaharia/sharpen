@@ -116,6 +116,7 @@ import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateMessage, privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
+import { fault } from "./fault";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
@@ -1425,7 +1426,13 @@ export default {
       const input =
         error instanceof InputError ||
         (error instanceof Error && error.name === "InputError");
-      console.error(JSON.stringify({ event: "request_failed", input }));
+      console.error(
+        JSON.stringify({
+          event: "request_failed",
+          input,
+          fault: input ? undefined : fault(error),
+        }),
+      );
       response =
         !input &&
         request.method === "GET" &&

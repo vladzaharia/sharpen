@@ -12,6 +12,7 @@ import { directAppPath } from "./core/app-selection";
 import { APPS, type AppId, type AppTeam } from "./core/apps";
 import type { Env } from "./env";
 import { authUrl, publicUrl } from "./hosts";
+import { sameNumber } from "./people/facts";
 import type { PlayerIdentity } from "./player/registration";
 import { isSnowflake } from "./protocol";
 import { sessionWorkshop } from "./review/access";
@@ -131,7 +132,11 @@ export function accountIdentity(
   const first = profiles[0];
   if (!first || !profiles.every((profile) => profile.name === first.name))
     return undefined;
-  const number = profiles.every((profile) => profile.number === first.number)
+  const number = profiles.every(
+    (profile) =>
+      profile.number === first.number ||
+      sameNumber(profile.number, first.number),
+  )
     ? first.number
     : "";
   return {

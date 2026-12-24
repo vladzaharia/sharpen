@@ -119,6 +119,7 @@ async function rink(browser, width) {
   const profileOf = (id) => ({
     discord_id: id,
     discord_name: `${personOf(id).name.split(" ")[0].toLowerCase()}.${personOf(id).number}`,
+    name: personOf(id).name,
     person: { name: personOf(id).name, number: personOf(id).number },
     team_name: state.team[id] ?? null,
     preferred_hollow: state.hollows[id].preferred,
