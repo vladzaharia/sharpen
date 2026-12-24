@@ -1464,7 +1464,7 @@ try {
           .getByRole("heading", { name: "This week", exact: true })
           .waitFor();
         const links = await menuLinks();
-        for (const name of ["Games", "Players", "League sync"])
+        for (const name of ["Games", "Players", "League"])
           assert.equal(
             links.includes(name),
             false,

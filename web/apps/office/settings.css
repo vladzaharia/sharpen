@@ -82,10 +82,6 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .office-settings__what > [data-bad] {
-    color: var(--danger);
-    font-weight: 600;
-  }
   @media (hover: hover) {
     .office-settings__row:hover {
       background: var(--surface);

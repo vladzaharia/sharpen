@@ -43,21 +43,6 @@ export function leagueWords({
   return [name, teams].filter(Boolean).join(", ") || NONE;
 }
 
-/** "Barn Owls failed at 4:48 PM"; the day instead once it is not today. */
-export function failedWords(
-  failed: Facts["failedSync"],
-  timeZone: string,
-  now: number,
-) {
-  if (!failed) return;
-  const at = failed.at / 1000;
-  const when =
-    daysAway(at, now / 1000, timeZone) === 0
-      ? `at ${clock(at, timeZone)}`
-      : dayLabel(at, now / 1000, timeZone);
-  return `${failed.name} failed ${when}`;
-}
-
 export const bookWords = (on: number) => (on ? `${on} on` : NONE);
 
 /** The server's team defaults, from the values this person is given to edit. */

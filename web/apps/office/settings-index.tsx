@@ -11,21 +11,12 @@ import {
   SETTINGS_SERVER,
   WEEKDAY_NAMES,
 } from "../../../src/copy";
-import {
-  MODULE_IDS,
-  type ModuleId,
-  moduleOn,
-} from "../../../src/core/module-registry";
+import { MODULE_IDS, type ModuleId } from "../../../src/core/module-registry";
 import { assigned, type SectionId } from "../../../src/core/sections";
 import { PACKS } from "../../../src/stick-puck/packs/index";
 import { zoneLabel } from "../../../src/zones";
 import type { ManagerSettings } from "../../client";
-import {
-  groupItems,
-  type NavItem,
-  officeNavigation,
-  syncHistory,
-} from "../../navigation";
+import { groupItems, type NavItem, officeNavigation } from "../../navigation";
 import { ownOf, type PageData } from "../../settings/data";
 import { PlaceSign } from "../../shell/sign";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -39,7 +30,6 @@ import {
   bookWords,
   channelNames,
   defaultWords,
-  failedWords,
   leagueWords,
   messageWords,
   offerWords,
@@ -116,15 +106,7 @@ export function settingsDetail(data: ManagerSettings) {
   };
 }
 
-function Row({
-  entry,
-  detail,
-  bad,
-}: {
-  entry: NavItem;
-  detail?: ReactNode;
-  bad?: boolean;
-}) {
+function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const sign = signOf(entry);
@@ -134,7 +116,7 @@ function Row({
       {sign && <PlaceSign sign={sign} name={entry.label} />}
       <span className="office-settings__what">
         <strong>{entry.label}</strong>
-        {detail && <span data-bad={bad || undefined}>{detail}</span>}
+        {detail && <span>{detail}</span>}
       </span>
       <ChevronRight aria-hidden className="office-settings__arrow" />
     </>
@@ -202,11 +184,6 @@ export function SettingsIndex({
       enabledModules.includes(id),
     ),
   });
-  const failed = failedWords(
-    data.facts?.failedSync ?? null,
-    data.settings.timeZone,
-    Date.now(),
-  );
   const unfinished =
     data.access.administrator && !data.paused ? (data.setupModules ?? []) : [];
   /** "2 steps left" for a module, or nothing when none are. */
@@ -230,10 +207,6 @@ export function SettingsIndex({
     const entries: NavItem[] = groups
       .filter((group) => group.heading === heading)
       .flatMap((group) => group.entries);
-    // The history of every import: with the teams, and still there without them.
-    const home = moduleOn(data, "team") && !data.teamModule.broken;
-    if (home ? module === "team" : !module)
-      entries.splice(module ? 1 : entries.length, 0, syncHistory);
     return (
       <section
         key={id}
@@ -256,12 +229,7 @@ export function SettingsIndex({
               <Row
                 key={entry.label}
                 entry={entry}
-                detail={
-                  entry === syncHistory
-                    ? failed
-                    : entry.section && detail(entry as Entry)
-                }
-                bad={entry === syncHistory && !!failed}
+                detail={entry.section && detail(entry as Entry)}
               />
             ))}
           </ul>

@@ -17,7 +17,7 @@ export function allGroups(
   level: Level | undefined,
   entries: Entry[],
 ): Group[] {
-  const places = entriesFor(entries, level);
+  const places = entriesFor(entries, level).filter((entry) => !entry.under);
   return groupsFor(app, level).flatMap(({ id, name }) => {
     const own = places.filter((entry) => entry.group === id);
     return own.length ? [{ id, name, entries: own }] : [];

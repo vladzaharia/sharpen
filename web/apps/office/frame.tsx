@@ -217,20 +217,13 @@ export function OfficeFrame({
   const { jobs, counting, home, history } = useOfficeJobs(seen, MENU_READ);
   const toFix = counting ? 0 : jobCount(jobs);
   const toDecide = home.data?.server?.teams?.held;
-  const { failed, leagueFailed } = failedSyncs(history.data ?? []);
+  const { failed } = failedSyncs(history.data ?? []);
   const facts = useMemo(
     () =>
       overview.isSuccess
-        ? { ...overview.data, suspended, toDecide, failed, leagueFailed }
+        ? { ...overview.data, suspended, toDecide, failed }
         : undefined,
-    [
-      overview.isSuccess,
-      overview.data,
-      suspended,
-      toDecide,
-      failed,
-      leagueFailed,
-    ],
+    [overview.isSuccess, overview.data, suspended, toDecide, failed],
   );
 
   // Discord's own parameters stay with every link inside its window.

@@ -16,7 +16,6 @@ import {
   bookWords,
   channelNames,
   defaultWords,
-  failedWords,
   leagueWords,
   messageWords,
   offerWords,
@@ -124,52 +123,6 @@ describe("the league on the settings index", () => {
       "City, 1 team",
     );
     expect(leagueWords({ off: false, name: null, linked: 0 })).toBe("None");
-  });
-});
-
-describe("the last failed sync", () => {
-  it("is the newest one that has not succeeded since", async () => {
-    await inServer((storage) => {
-      const sql = storage.sql;
-      const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
-      const log = (kind: string, outcome: string, at: number) =>
-        sql.exec(
-          "INSERT INTO league_sync_log (team_id, kind, outcome, at) VALUES (?, ?, ?, ?)",
-          blue,
-          kind,
-          outcome,
-          at,
-        );
-      const failed = (teams = true) =>
-        settingsFacts(storage, DEFAULT_SETTINGS, teams, true).failedSync;
-      expect(failed()).toBeNull();
-      log("roster", "failed", 100);
-      log("results", "failed", 200);
-      expect(failed()).toEqual({ name: "Blue Team", at: 200_000 });
-      expect(failed(false)).toBeNull();
-      log("results", "applied", 300);
-      expect(failed()).toEqual({ name: "Blue Team", at: 100_000 });
-      log("roster", "retry", 400);
-      expect(failed()).toBeNull();
-      // A logo, a preview or a season probe is not a sync.
-      for (const kind of ["logo", "preview", "season-probe"])
-        log(kind, "failed", 450);
-      expect(failed()).toBeNull();
-      storage.kv.put("member-history", [
-        { id: "1", at: 500_000, outcome: "Failed" },
-      ]);
-      expect(failed(false)).toEqual({ name: "Discord", at: 500_000 });
-    });
-  });
-
-  it("says the time today and the day after that", () => {
-    const zone = "America/Los_Angeles";
-    const at = Date.UTC(2026, 11, 23, 0, 48);
-    const words = (now: number) =>
-      failedWords({ name: "Blue Team", at }, zone, now)?.replace(/\s/g, " ");
-    expect(words(at + 60_000)).toBe("Blue Team failed at 4:48 PM");
-    expect(words(at + 2 * 86_400_000)).toBe("Blue Team failed Tue Dec 22");
-    expect(failedWords(null, zone, at)).toBeUndefined();
   });
 });
 

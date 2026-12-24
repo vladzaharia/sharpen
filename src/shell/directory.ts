@@ -17,6 +17,8 @@ export type Entry = {
   to: string;
   /** Other pages that stand under this place, which their own path does not say. */
   also?: string[];
+  /** Found by its name only: no group lists it. */
+  under?: boolean;
   /** Other words people look for it by. */
   words?: string;
   fact?: { text: string; tone?: "bad" | "warn" | "good" };

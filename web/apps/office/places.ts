@@ -21,7 +21,11 @@ const faces: Record<string, Face> = {
     words: "home overview to fix",
   },
   "/games": { group: "games", sign: signFor("games"), words: "schedule" },
-  "/league": { group: "games", sign: signFor("league"), words: "import" },
+  "/league": {
+    group: "games",
+    sign: signFor("league"),
+    words: "league sync import",
+  },
   "/league?review": {
     group: "games",
     sign: signFor("changes"),
@@ -111,8 +115,6 @@ export type OfficeFacts = {
   toDecide?: number;
   /** Syncs that failed, as Sync history lists them. */
   failed?: number;
-  /** Those of them that came from a league. */
-  leagueFailed?: number;
   suspended?: number;
 };
 
@@ -142,6 +144,7 @@ export function officePlaces(
         ? link(`/settings/${item.section}`, { part: item.part })
         : link(item.to, { view: item.view, part: item.part }),
       words: face.words,
+      ...(item.under && { under: true }),
       ...(key === "/dashboard" &&
         toFix && {
           fact: { text: `${toFix} to fix`, tone: "warn" as const },
@@ -150,17 +153,15 @@ export function officePlaces(
         !!facts?.suspended && { fact: { text: `${facts.suspended}` } }),
       ...(key === "/teams" &&
         facts?.teams.length && { fact: { text: `${facts.teams.length}` } }),
-      ...(key === "/league?review" &&
+      // What waits at League: a change to decide first, else what failed in its history.
+      ...((key === "/league" || key === "/league?review") &&
         facts?.toDecide && {
           fact: { text: `${facts.toDecide} to decide`, tone: "warn" as const },
         }),
-      ...(key === "/sync-history" &&
+      ...((key === "/sync-history" ||
+        (key === "/league" && !facts?.toDecide)) &&
         facts?.failed && {
           fact: { text: `${facts.failed} failed`, tone: "bad" as const },
-        }),
-      ...(key === "/league" &&
-        facts?.leagueFailed && {
-          fact: { text: `${facts.leagueFailed} failed`, tone: "bad" as const },
         }),
     });
   }

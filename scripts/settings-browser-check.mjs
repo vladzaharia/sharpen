@@ -1881,7 +1881,6 @@ try {
           "Roles",
           "Channels",
           "Time zone",
-          "Sync history",
         ]);
         await shot("zero");
         await layout("zero");

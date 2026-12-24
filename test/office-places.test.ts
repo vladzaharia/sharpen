@@ -108,8 +108,8 @@ describe("the places of Front Office", () => {
   it("offers no league sync before the league is known", () => {
     const games = (now?: OfficeFacts) =>
       Object.fromEntries(names(administrator, now)).Games;
-    expect(games()).not.toContain("League sync");
-    expect(games(facts)).toContain("League sync");
+    expect(games()).not.toContain("League");
+    expect(games(facts)).toContain("League");
   });
 
   it("marks and names a page by where it belongs", () => {
@@ -181,7 +181,7 @@ describe("what failed, in the menu", () => {
       ...failedSyncs(history),
     }).entries.find((entry) => entry.id === `office ${path}`)?.fact?.text;
 
-  it("counts every failed source beside Sync history", () => {
+  it("counts every failed source at League and beside Sync history", () => {
     const history = [
       source("members"),
       source(JSON.stringify(["socal", "kraken", "games"])),
@@ -189,15 +189,20 @@ describe("what failed, in the menu", () => {
       source(JSON.stringify(["t1", "results"]), "Updated"),
     ];
     expect(fact(history, "/sync-history")).toBe("3 failed");
-    expect(fact(history, "/league")).toBe("1 failed");
+    expect(fact(history, "/league")).toBe("3 failed");
   });
 
-  it("puts nothing beside League sync when the league is fine", () => {
-    const history = [
-      source("members"),
-      source(JSON.stringify(["socal", "kraken", "games"])),
-    ];
-    expect(fact(history, "/sync-history")).toBe("2 failed");
+  it("says what is to decide at League before what failed", () => {
+    const entry = officePlaces(administrator, link, {
+      ...facts,
+      toDecide: 2,
+      failed: 1,
+    }).entries.find((entry) => entry.id === "office /league");
+    expect(entry?.fact?.text).toBe("2 to decide");
+  });
+
+  it("puts nothing beside League when nothing waits", () => {
+    const history = [source("members", "Updated")];
     expect(fact(history, "/league")).toBeUndefined();
   });
 });
