@@ -495,7 +495,8 @@ export function checkCoaching(capture) {
       await heading("Reviews");
       await back("Reviewed clips");
       await select("View").selectOption("team");
-      await button("Team reviews").waitFor();
+      assert.equal(await button("Reviews").count(), 0);
+      await button("Team findings").waitFor();
       await select("View").selectOption("personal");
     } else {
       await select("View").selectOption({ index: 1 });
