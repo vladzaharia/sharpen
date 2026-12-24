@@ -102,15 +102,15 @@ const joinPreview = async (p) => {
         people: [
           {
             personId: "pl",
-            name: "Lu",
-            number: "27",
+            name: "Conway",
+            number: "96",
             account: true,
             games: 14,
           },
           {
             personId: "pr",
-            name: "Lucas",
-            number: "27",
+            name: "C. Conway",
+            number: "96",
             account: false,
             games: 3,
           },
@@ -137,12 +137,12 @@ const joinPreview = async (p) => {
   );
 };
 const chooseRecord = async (p) => {
-  await openMenu(p, "Actions: Lu", "Join with another record");
+  await openMenu(p, "Actions: Conway", "Join with another record");
   await item(p, "Join with another record").click();
   const sheet = dialog(p, "Join with another record");
   await sheet.getByRole("combobox").click();
   await p.getByRole("option", { name: /Lucas #27/ }).click();
-  await sheet.getByRole("radio", { name: /Lu #27 .*14 games/ }).waitFor();
+  await sheet.getByRole("radio", { name: /Conway #96 .*14 games/ }).waitFor();
 };
 const schedule = async (p) => {
   await p.locator("input[name=description]").fill("Winter skills");
@@ -307,11 +307,14 @@ const screens = [
         r.fulfill({ json: disciplineExample() }),
       ),
     act: async (p, kind) => {
-      const record = button(p.getByRole("list", { name: "Discipline" }), "Nik");
+      const record = button(
+        p.getByRole("list", { name: "Discipline" }),
+        "Dolo",
+      );
       await record.waitFor();
       if (kind === "phone") {
         await record.click();
-        await button(dialog(p, "Nik"), "Appeal sent").waitFor();
+        await button(dialog(p, "Dolo"), "Appeal sent").waitFor();
       }
     },
     photo: (_, kind) => (kind === "phone" ? modal : { fit: true }),
@@ -536,7 +539,7 @@ const screens = [
     only: "desktop",
     role: "manager",
     act: async (p) => {
-      await button(p, "Gus").click();
+      await button(p, "Reed").click();
       await p.getByRole("dialog").waitFor();
     },
     photo: modal,

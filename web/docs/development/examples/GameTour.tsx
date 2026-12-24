@@ -3,8 +3,13 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 
 const games = [
-  { name: "Owls at Bears", arrival: "5 pm", puck: "5:30 pm", jersey: "White" },
-  { name: "Hawks at Owls", arrival: "7 pm", puck: "7:30 pm", jersey: "Dark" },
+  { name: "Owls at Lakers", arrival: "5 pm", puck: "5:30 pm", jersey: "White" },
+  {
+    name: "Fog Hawks at Owls",
+    arrival: "7 pm",
+    puck: "7:30 pm",
+    jersey: "Dark",
+  },
 ] as const;
 const stops = ["Arrival", "Faceoff", "Jersey"];
 

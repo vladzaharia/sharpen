@@ -49,6 +49,8 @@
   }
   .hone-room__panel--live {
     display: flex;
+    /* A title too long for the row sends the time to its own line, never under it. */
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
@@ -58,7 +60,6 @@
   }
   .hone-room__word {
     flex: 1;
-    min-width: 0;
     height: 0.9em;
     font:
       900 min(var(--word, 5.75rem), 27cqi, 150cqi / var(--n, 5)) / 0.9

@@ -6,7 +6,7 @@ import { button, scene as playerScene } from "./player-club.mjs";
 
 const roster = people.map(({ id, name, number }) => ({ id, name, number }));
 const person = (name) => roster.find((p) => p.name === name);
-const pair = [person("Rae"), person("Sam")];
+const pair = [person("Germaine"), person("Dunlop")];
 const pass = {
   people: 2,
   goalie: false,
@@ -19,7 +19,7 @@ const pass = {
 const shared = {
   ...pass,
   id: "pair",
-  owner: "Kim",
+  owner: "Hollander",
   at: pinned - 3600,
   mine: false,
 };
@@ -44,7 +44,7 @@ const log = [
   },
 ];
 
-// Only the standard member screens. The same pair sees Kim’s practice in Stride.
+// Only the standard member screens. The same pair sees Hollander’s practice in Stride.
 async function practice(page, staff, self, state = {}) {
   const data = {
     team: teams.ice.id,
@@ -96,7 +96,7 @@ export async function playerTraining(browser) {
     visit,
     { goalie = false, kind = "phone", ...state } = {},
   ) => {
-    const self = goalie ? person("Dee") : pair[0];
+    const self = goalie ? person("Goldberg") : pair[0];
     const me = {
       gameDay: false,
       name: self.name,
@@ -259,7 +259,7 @@ export async function captainTraining() {
     ["ice-preset", "ice-timer"],
     prepare,
     async ({ page, go, shot }) => {
-      await practice(page, true, person("Kim"));
+      await practice(page, true, person("Hollander"));
       await go();
       await open(page, true, "OnIce");
       await button(page, "Give and go").click();
@@ -279,7 +279,7 @@ export async function captainTraining() {
     ["ice-group"],
     prepare,
     async ({ page, go, shot }) => {
-      await practice(page, true, person("Kim"), { plan: pass });
+      await practice(page, true, person("Hollander"), { plan: pass });
       await go();
       await open(page, true, "OnIce");
       await page.getByRole("button", { name: /^Group plan/ }).click();
@@ -292,7 +292,7 @@ export async function captainTraining() {
     ["ice-names", "ice-share", "ice-rotate", "ice-next"],
     prepare,
     async ({ page, go, shot }) => {
-      await practice(page, true, person("Kim"), { plan: pass });
+      await practice(page, true, person("Hollander"), { plan: pass });
       await go();
       await open(page, true, "OnIce");
       await page.getByRole("button", { name: /^Group plan/ }).click();

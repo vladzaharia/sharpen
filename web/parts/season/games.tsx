@@ -10,6 +10,7 @@ import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Leaders } from "./leaders";
 import { ComingGames, ResultList, SeasonRecord } from "./results";
+import { SeasonSwitch, type SeasonTabsProps } from "./season-switch";
 
 /** A read as far as the season shows it. */
 export type SeasonRead = {
@@ -20,11 +21,12 @@ export type SeasonRead = {
 };
 
 /** The results or the leaders of a season, on the field of the team. */
-export function SeasonGames({
+export function SeasonGames<V extends string>({
   segment,
   field,
   tabs,
   line,
+  action,
   read,
   shown,
   waiting,
@@ -39,9 +41,11 @@ export function SeasonGames({
   segment: "results" | "leaders" | "upcoming";
   /** None until the results say whose color it is. */
   field?: Paint;
-  tabs: ReactNode;
-  /** Under the tabs: the season. */
+  tabs: SeasonTabsProps<V>;
+  /** Under the tabs: the season, and how many. */
   line?: ReactNode;
+  /** What this view can change, at the end of that line. */
+  action?: ReactNode;
   read: SeasonRead;
   /** The results that stand, also while others load. */
   shown: PlayerGames | null;
@@ -81,8 +85,7 @@ export function SeasonGames({
             results && shown && !recordOf(shown.games) ? "" : undefined
           }
         >
-          <div className="calendar-results__hero-slab">{tabs}</div>
-          {line && <div className="calendar-results__hero-line">{line}</div>}
+          <SeasonSwitch {...tabs} line={line} action={action} />
           {results && failure && (
             <div className="calendar-results__failed">{failure}</div>
           )}

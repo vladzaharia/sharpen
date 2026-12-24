@@ -56,7 +56,7 @@ const all: Record<string, Props> = {
         <input defaultValue="No ice" />
       </Field>
     ),
-    error: new Error("Kim changed this game."),
+    error: new Error("Hollander changed this game."),
   },
   "Not yet possible": {
     title: "Merge the players?",

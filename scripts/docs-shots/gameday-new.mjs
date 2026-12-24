@@ -64,7 +64,10 @@ const withIssues = (list) =>
   );
 const gate = {
   hash: "aaaa1111",
-  lines: ["Tay is suspended · game 2 of 3", "Lu is suspended · game 1 of 1"],
+  lines: [
+    "Jonesy is suspended · game 2 of 3",
+    "Conway is suspended · game 1 of 1",
+  ],
 };
 
 const waitlist = ["p10", "p11", "p6"];
@@ -131,8 +134,8 @@ function waiting(g) {
 
 const players = [
   ...roster,
-  ["p13", "Pat", "14", ["C"], "player"],
-  ["p14", "Mel", "16", ["C"], "player"],
+  ["p13", "Mendoza", "22", ["C"], "player"],
+  ["p14", "Wu", "16", ["C"], "player"],
 ].map(([personId, name, number, positions, rank]) => ({
   personId,
   name,
@@ -156,7 +159,7 @@ const discipline = {
     {
       id: "s1",
       personId: "p6",
-      name: "Tay",
+      name: "Jonesy",
       onDate: "2026-12-03",
       games: 3,
       openEnded: false,
@@ -176,7 +179,7 @@ const discipline = {
     {
       id: "s2",
       personId: "p10",
-      name: "Lu",
+      name: "Conway",
       onDate: "2026-12-10",
       games: 1,
       openEnded: false,
@@ -225,7 +228,7 @@ async function lineups(kinds, phone) {
       await go("/g1", "lineup");
       await page.getByRole("button", { name: /^Issues/ }).click();
       await shared.h
-        .row({ page }, "Tay")
+        .row({ page }, "Jonesy")
         .getByText("Suspended · 2 of 3")
         .waitFor();
       await shot("eligibility");
@@ -242,8 +245,8 @@ async function lineups(kinds, phone) {
     },
     async ({ go, page, shot }) => {
       await go("/g1", "roll");
-      await page.getByRole("button", { name: /Tay.*Mark here/ }).click();
-      await dialog(page, "Tay is suspended").waitFor();
+      await page.getByRole("button", { name: /Jonesy.*Mark here/ }).click();
+      await dialog(page, "Jonesy is suspended").waitFor();
       await shot("eligibility-roll-call", sheet);
     },
   );
@@ -323,11 +326,11 @@ async function contacts(kinds, phone) {
       await button(page, "Add player").waitFor();
       await shot("players");
       if (kind !== "phone") return;
-      await shared.h.row({ page }, "Mel").click();
-      const form = dialog(page, "Mel");
+      await shared.h.row({ page }, "Wu").click();
+      const form = dialog(page, "Wu");
       await button(form, "Add number").waitFor();
       await button(form, "Remove from team").click();
-      await dialog(page, "Remove Mel from the team?").waitFor();
+      await dialog(page, "Remove Wu from the team?").waitFor();
       await shot("remove-player", sheet);
     },
   );
@@ -341,7 +344,7 @@ async function contacts(kinds, phone) {
       await button(page, "Record appeal").waitFor();
       if (kind === "desktop") {
         await button(page, "Mark games").first().click();
-        await dialog(page, "Tay").getByText("League decides").waitFor();
+        await dialog(page, "Jonesy").getByText("League decides").waitFor();
         await shot("suspensions", sheet);
       } else await shot("suspensions", { selector: ".gd-discipline" });
     },
