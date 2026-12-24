@@ -8,6 +8,7 @@ import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
 import { feel } from "./apps/device/feel";
 import { HomePending } from "./apps/first-frame";
+import { adoptCloth } from "./apps/home/cloth";
 import { AppPending } from "./apps/shell";
 import { askAhead } from "./ask-ahead";
 import { clockFeature } from "./brand/clock-feature";
@@ -171,6 +172,7 @@ if (root) {
   guardEdge();
   askAhead(queryClient, new URL(location.href));
   adoptWait(root);
+  adoptCloth(root);
   createRoot(root).render(
     <FirstDrawing>
       <ComponentProvider onLayer={onLayer} onFeel={feel}>

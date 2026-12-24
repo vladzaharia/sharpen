@@ -70,6 +70,8 @@ export function useAppDirectory(reserveFor?: string) {
       })
     : entries;
   return {
+    /** What a wait may draw of the list that was kept: colors, and stripes without a word. */
+    outlines: list || embedded ? undefined : directory(apps.data?.apps ?? []),
     // Size the loading sheet only. Never render a cached name or grant.
     pendingCount:
       reserveFor && (!embedded || host.data === reserveFor)
