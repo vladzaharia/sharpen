@@ -56,8 +56,10 @@
     background: var(--on);
     color: var(--on-ink);
   }
+  /* The page gives the sides: the list keeps the poster's edge. */
   .grind-requests-page__under {
-    padding: 32px var(--pad-r) 40px var(--pad);
+    padding-block: 32px 40px;
+    padding-inline: 0;
   }
 
   .grind-requests-page__lanes {
@@ -169,9 +171,15 @@
     font-size: var(--t-body);
   }
 
-  @media (max-width: 767.98px) {
+  /* The note goes under the player where the table has no room for it. */
+  @container data-table (max-width: 35.99em) {
     .grind-requests-page__asks :is(td, th):nth-child(3),
     .grind-requests-page__asks[data-one] :is(td, th):nth-child(2) {
+      display: none;
+    }
+  }
+  @container data-table (min-width: 36em) {
+    .grind-requests-page__asks-player small {
       display: none;
     }
   }
@@ -194,9 +202,6 @@
     .grind-requests-page__lanes-who {
       display: block;
       flex: 1;
-    }
-    .grind-requests-page__asks-player small {
-      display: none;
     }
   }
   @media (min-width: 1100px) {
