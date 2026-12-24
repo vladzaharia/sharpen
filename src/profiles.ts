@@ -686,11 +686,20 @@ export class Profiles {
     const mine = new Set(
       currentRoster(this.sql, personId).map((r) => r.player_ref),
     );
+    // A linked person is named above, by their own name.
+    const linked = new Set(
+      this.sql
+        .exec<{ ref: string }>(
+          "SELECT provider || ':' || league_ref || ':' || player_ref AS ref FROM player_league_links WHERE conflict IS NULL",
+        )
+        .toArray()
+        .map((row) => row.ref),
+    );
     for (const row of currentRoster(this.sql))
       if (
         teamIds.includes(row.team_id) &&
         !mine.has(row.player_ref) &&
-        !taken.has(numberKey(row.roster_number))
+        !linked.has(`${row.provider}:${row.league_ref}:${row.player_ref}`)
       )
         taken.set(numberKey(row.roster_number), row.name);
     return taken;
