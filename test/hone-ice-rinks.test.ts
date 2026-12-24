@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { scheduleRinkGuide } from "../src/core/rink-guides";
 import { PACKS } from "../src/stick-puck/packs";
-import { iceRink } from "../src/team/coaching/ice-rinks";
+import { atGameRink, gameRecording, iceRink } from "../src/team/coaching/ice-rinks";
 
 it("resolves the exact calendar names even where directory order is reversed", () => {
   const mapped: Record<string, string[]> = {};
@@ -73,4 +73,43 @@ it.each([
   ["Other arena", "Rink 2"],
 ])("does not assume a sheet for %s / %s", (venue, surface) => {
   expect(iceRink({ venue, surface })).toBeUndefined();
+});
+
+it.each([
+  ["Kraken Community Iceplex Rink 1", "Kraken Community Iceplex", "Rink 1"],
+  ["KCI Smartsheet", "Kraken Community Iceplex", "Rink 2"],
+  ["Iceplex Rink 3", "Kraken Community Iceplex", "Rink 3"],
+  ["Sno-King Kirkland", "Sno-King Kirkland", "Kirkland Ice"],
+  ["Sno-King Renton Large Ice", "Sno-King Renton", "Large Ice"],
+  ["SK Renton Small", "Sno-King Renton", "Small Ice"],
+  ["Snoqualmie A", "Sno-King Snoqualmie", "Rink A"],
+  ["Sno-King Snoqualmie Rink B", "Sno-King Snoqualmie", "Rink B"],
+  ["Olympic View Arena", "Olympicview Arena", "Olympicview"],
+  ["Lynnwood Ice Center", "Lynnwood Ice Center", "Lynnwood"],
+  ["KVIC", "Kent Valley Ice Centre", "Kent Valley"],
+  [
+    "Everett Community Ice Rink",
+    "Everett Community Ice Rink",
+    "Community Rink",
+  ],
+])("reads the recorded sheet of a game at %s", (rink, venue, surface) => {
+  const recording = gameRecording(rink);
+  expect(recording).toEqual({ venue, surface });
+  expect(iceRink({ venue, surface })).toBeDefined();
+  expect(atGameRink({ venue, surface }, rink)).toBe(true);
+});
+
+it.each([
+  "Sno-King Renton",
+  "Renton",
+  "Snoqualmie",
+  "Kraken Community Iceplex",
+  "Angel Of The Winds Arena",
+  "accesso ShoWare Center",
+  "Canlan Sports North Shore",
+  "Paper Lake Arena",
+  "Rink 2",
+  "",
+])("gives no sheet for %s", (rink) => {
+  expect(gameRecording(rink)).toBeUndefined();
 });
