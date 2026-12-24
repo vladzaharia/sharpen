@@ -184,7 +184,7 @@ function Lesson({
             )}
           </span>
           {plays.length > 1 && (
-            <>
+            <span className="hone-team-lesson__step">
               <span role="status">
                 {at + 1} of {plays.length}
               </span>
@@ -202,7 +202,7 @@ function Lesson({
               >
                 <ChevronRight aria-hidden />
               </IconButton>
-            </>
+            </span>
           )}
         </div>
         {card.scene && <p className="hone-prep__say">{card.scene.read}</p>}
