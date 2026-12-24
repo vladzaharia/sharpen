@@ -180,7 +180,8 @@ async function checkSections(page, payload) {
   assert.equal(await rows.getByRole("link", { name: "My profile" }).count(), 0);
   assert.equal(await rows.locator("input").count(), 0);
   assert.equal(await dutyTeam(page).count(), 0);
-  // A phone shows the whole list at once.
+  // A phone shows the whole list at once, when the sheet has come up.
+  await settled(page);
   assert.ok(await inView(rows.getByRole("link").last()), "the list fits");
 }
 
