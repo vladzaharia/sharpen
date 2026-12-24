@@ -1,15 +1,25 @@
-import { stored } from "./bench";
-import { club } from "./club";
+import { categories } from "../../src/training/practice";
+import { clock, stored } from "./bench";
+import { club, PEOPLE } from "./club";
 import type { Scene } from "./scene";
 
 const FRIDAY = "2026-12-18T12:20";
 const id = (action: string) => `tm:me:ice-owls:train-${action}`;
 
-const scene = (title: string, act: Parameters<typeof stored>[1]): Scene => ({
-  page: "05",
-  title,
-  ...stored(club(FRIDAY), act),
-});
+/** The next ice the home speaks of: Saturday, December 19, 12:30 PM. It has no card, so nothing arrives after the screen that is shown. */
+const SATURDAY = (bench: Bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, jersey, kind, source, status, created_at, updated_at) VALUES ('saturday', 'ice-owls', ?, ?, 'America/Los_Angeles', '2026-12-19', '12:30', '', 'Rink 2', 'dark', 'practice', 'manual', 'scheduled', 0, 0)",
+      clock("2026-12-19T12:30"),
+      clock("2026-12-19T13:45"),
+    );
+  });
+const scene = (
+  title: string,
+  act: Parameters<typeof stored>[1],
+  seed = club(FRIDAY, SATURDAY),
+): Scene => ({ page: "05", title, ...stored(seed, act) });
 type Bench = Parameters<Parameters<typeof stored>[1]>[0];
 /** Next, then Training, then the library. */
 const library = async (bench: Bench) => {
@@ -21,10 +31,26 @@ const opened = async (bench: Bench) => {
   await library(bench);
   return bench.press(id("drill"), "Bo", ["2.2s"]);
 };
-const searched = async (bench: Bench, query: string) => {
+const searched = async (
+  bench: Bench,
+  query: string,
+  group?: string,
+  category?: string,
+) => {
   await library(bench);
   await bench.press(id("search"), "Bo");
-  return bench.submit({ query }, "Bo");
+  return bench.submit(
+    {
+      query,
+      ...(group && { group }),
+      ...(category && {
+        category: String(
+          categories.indexOf(category as (typeof categories)[number]),
+        ),
+      }),
+    },
+    "Bo",
+  );
 };
 
 const home = async (bench: Bench) => {
@@ -123,8 +149,89 @@ const running = async (bench: Bench) => {
   return bench.press("Start", "Bo");
 };
 
+/** Bo's plan for two, to be shared with Rae. */
+const shareForm = async (bench: Bench) => {
+  await planned(bench);
+  await more(bench, "plan");
+  await bench.press(id("more"), "Bo", ["adjust"]);
+  await bench.submit({ group: "2s" }, "Bo");
+  return bench.press("Share", "Bo");
+};
+const sharedPlan = async (bench: Bench) => {
+  await shareForm(bench);
+  await bench.submit(
+    { who: PEOPLE.Rae.id, note: "Bring a dark sweater" },
+    "Bo",
+  );
+  return bench.press(id("skate"), "Bo", [first(bench)]);
+};
+/** A goalie's home: the view is chosen with Hone+. */
+const inNet = async (bench: Bench) => {
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('ice-owls',1,1)",
+    );
+  });
+  await home(bench);
+  return bench.press(id("position"), "Bo", ["goalie"]);
+};
+const loggedSkate = async (bench: Bench) => {
+  await planned(bench);
+  await more(bench, "plan");
+  await bench.press(id("more"), "Bo", ["finish"]);
+  await bench.press(id("complete"), "Bo");
+  return bench.press(id("entry"), "Bo", [first(bench)]);
+};
+
 const scenes: Scene[] = [
-  scene("The running drill", async (bench) => {
+  scene("A goalie", inNet),
+  scene("No ice coming", home, club(FRIDAY)),
+  scene("Set", async (bench) => {
+    await home(bench);
+    return bench.press("Set for Saturday", "Bo");
+  }),
+  scene("Share it", shareForm),
+  scene("A shared plan", sharedPlan),
+  scene("Saved drills", async (bench) => {
+    await opened(bench);
+    await bench.press("Save it", "Bo");
+    return more(bench, "saved");
+  }),
+  scene("Build one", async (bench) => {
+    await planned(bench);
+    await more(bench, "plan");
+    await bench.press(id("more"), "Bo", ["presets"]);
+    return bench.press("Build a plan", "Bo");
+  }),
+  scene("Adjust the plan", async (bench) => {
+    await planned(bench);
+    await more(bench, "plan");
+    return bench.press(id("more"), "Bo", ["adjust"]);
+  }),
+  scene("There is one already", async (bench) => {
+    await planned(bench);
+    await more(bench, "plan");
+    await bench.press(id("more"), "Bo", ["presets"]);
+    await bench.press(id("session"), "Bo", [first(bench)]);
+    return bench.press("Use this plan", "Bo");
+  }),
+  scene("A logged session", loggedSkate),
+  scene("Saved as a routine", async (bench) => {
+    await done(bench);
+    await bench.press("Save as a routine", "Bo");
+    return bench.submit({ name: "Sunday legs" }, "Bo");
+  }),
+  scene("Off the ice, a workout under way", async (bench) => {
+    await begun(bench);
+    await home(bench);
+    return bench.press(id("away"), "Bo");
+  }),
+  scene("Log it", async (bench) => {
+    await running(bench);
+    await bench.press("Done, next drill", "Bo");
+    return bench.press("Log it", "Bo");
+  }),
+  scene("On the ice", async (bench) => {
     await running(bench);
     return bench.press(id("runpart"), "Bo", ["how"]);
   }),
@@ -168,7 +275,8 @@ const scenes: Scene[] = [
       "Bo",
     );
   }),
-  scene("Without Hone+: Training: The morning after", home),
+  // Without Saturday's practice: its reminder would land after the home.
+  scene("Without Hone+: Training: The morning after", home, club(FRIDAY)),
   scene("My plan, nothing yet", (bench) => more(bench, "plan")),
   scene("My plan", async (bench) => {
     await planned(bench);
@@ -267,6 +375,6 @@ const scenes: Scene[] = [
     return bench.press(id("search"), "Bo");
   }),
   scene("Found", (bench) => searched(bench, "pass")),
-  scene("Nothing found", (bench) => searched(bench, "zzzz")),
+  scene("Nothing found", (bench) => searched(bench, "", "1s", "Goalie")),
 ];
 export default scenes;

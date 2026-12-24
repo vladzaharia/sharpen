@@ -258,7 +258,7 @@ function library(c: Training, action: string) {
             Math.abs(b.g.people - selected.people),
       );
     return found
-      ? `\nWith ${found.g.label} there ${found.n === 1 ? "is 1" : `are ${found.n}`}`
+      ? `\nWith ${found.g.label} there ${found.n === 1 ? "is 1" : `are ${found.n}`}.`
       : "";
   };
   const body = [

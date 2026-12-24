@@ -172,11 +172,7 @@ function form(c: Training, build: boolean) {
   const plan = c.practice.plan;
   const people = plan?.people ?? (c.staff ? 3 : 1);
   const mode = Number(plan?.basics ?? false) + Number(plan?.small ?? false) * 2;
-  const title = build
-    ? plan?.drills.length
-      ? "Rebuild session"
-      : "Build a plan"
-    : "Adjust plan";
+  const title = build ? "Build a plan" : "Adjust plan";
   const modal = new ModalBuilder()
     .setTitle(title)
     .setCustomId(c.id(build ? "built" : "edited", c.stamp()))
