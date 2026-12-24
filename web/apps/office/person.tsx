@@ -31,6 +31,7 @@ import {
   PLAYER_REMOVE,
   REMOVE_PLAYER_NOTE,
   removePlayerTitle,
+  SUSPENSIONS,
   UNDO_MERGE,
   UNLINK_LEAGUE,
   undoMergeBody,
@@ -38,8 +39,8 @@ import {
 } from "../../../src/copy";
 import { jerseySettings } from "../../../src/core/jerseys";
 import type { PlayerRow, Status } from "../../../src/team/players";
+import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
-import { TeamCrest } from "../../office-roster";
 import { type BadgeState, ConfirmDialog, StatusBadge } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -454,15 +455,14 @@ export function PersonPane({
   const kitTeam = ranks.teams[0]?.team;
   const press = (next: Intent) => (busy ? undefined : () => ask(next));
 
+  const clubSign = (teamId?: string | null, name?: string | null) => {
+    const team = teamId ? teams.get(teamId) : undefined;
+    return team && <Crest team={emojiCrest(team, name)} size={22} decorative />;
+  };
   const suggestionRows = (s: Suggestion): PaneRow[] => [
     {
       key: "match",
-      sign: (
-        <TeamCrest
-          team={s.teamId ? teams.get(s.teamId) : undefined}
-          displayName={s.leagueTeam}
-        />
-      ),
+      sign: clubSign(s.teamId, s.leagueTeam),
       name: leagueIdentity(row, s) || chipText(s),
       under: [reasons(s.evidence)],
       end: s.claim ? "Claimed" : undefined,
@@ -715,7 +715,7 @@ export function PersonPane({
         )}
         {personId && row.teams[0] && (row.suspended || row.likely) && (
           <PaneRows
-            label="Discipline"
+            label={SUSPENSIONS}
             rows={[
               {
                 key: "discipline",

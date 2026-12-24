@@ -76,7 +76,7 @@ export function Chooser({ cards, current, initial, onPick, onClose }: Props) {
           "Recording",
           recordings.map((s) => ({
             id: s.game,
-            name: `${stamp(s.startsAt)} · ${s.title}`,
+            name: `${stamp(s.startsAt, Date.now() / 1000)} · ${s.title}`,
           })),
         )}
         {filter(

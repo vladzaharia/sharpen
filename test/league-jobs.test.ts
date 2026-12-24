@@ -801,7 +801,7 @@ describe("Sync now", () => {
         fails(() =>
           syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW + 10 * MINUTE),
         ),
-      ).toBe("Synced at 12:01. Try again after 12:16.");
+      ).toBe("Synced at 12:01 PM. Try again after 12:16 PM.");
       let now = NOW + MINUTE;
       for (let i = 1; i < 6; i++) {
         now += 15 * MINUTE;

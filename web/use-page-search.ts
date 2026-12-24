@@ -10,7 +10,14 @@ import { useCurrentPage, useDraftPage } from "./use-current-page";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    pageDetail?: { field: string; index: number; depth: number; from?: string };
+    pageDetail?: {
+      field: string;
+      index: number;
+      depth: number;
+      from?: string;
+      /** Open in the list itself, which stays where it is. */
+      inList?: boolean;
+    };
   }
 }
 

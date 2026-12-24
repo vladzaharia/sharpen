@@ -133,7 +133,9 @@ function CurrentReport({
               Player coaching
             </span>
             <span className="hone-footer-context">
-              {[date.title, when(date.at, zone)].filter(Boolean).join(" · ")}
+              {[date.title, when(date.at, Date.now() / 1000, zone)]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </span>
           <ArrowUpRight size={18} aria-hidden />

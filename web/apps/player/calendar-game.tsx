@@ -3,27 +3,23 @@ import { Link } from "@tanstack/react-router";
 import {
   AlarmClock,
   Check,
-  Clock3,
   Compass,
   Globe,
   Hourglass,
   Info,
+  ListOrdered,
   SquarePen,
   Trophy,
 } from "lucide-react";
 import { useState } from "react";
 import {
   Action,
-  Actions,
   Button,
   Climb,
   type Fact,
-  Facts,
-  Foot,
   type LateMinutes,
   LatePick,
   Notice,
-  Poster,
   ScoreEntry,
   WasNow,
 } from "../../../packages/ui/src";
@@ -37,8 +33,10 @@ import { useWorkspace } from "../../workspace";
 import { untilWords } from "../calendar/dates";
 import { FindIceMain, useFindIce } from "../calendar/find-ice";
 import { hereFact } from "../calendar/here";
+import { Opened } from "../calendar/opened";
 import { useHoldReturn } from "../calendar/return";
 import { Puck } from "../calendar/signs";
+import { dayAnd } from "../calendar/words";
 import { gameQuery, type PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
 import {
@@ -71,7 +69,6 @@ import {
   openNet,
   scoreOf,
   teamPaint,
-  timeParts,
 } from "./next/words";
 import {
   clock,
@@ -108,30 +105,16 @@ export function CalendarGame({ row, now, near }: Props) {
   return <Ahead row={row} now={now} near={near} />;
 }
 
-const detailsWords = (row: PlayerGameRow) =>
-  isPractice(row) ? "Practice details" : "Game details";
-
-function DetailsLink({
-  row,
-  main,
-  words = detailsWords(row),
-}: {
-  row: PlayerGameRow;
-  main?: boolean;
-  words?: string;
-}) {
+/** The way to the game's page from the answers. Its side always has one too. */
+function DetailsLink({ row, words }: { row: PlayerGameRow; words: string }) {
   return (
     <GameDetailsLink
       guide
       origin="schedule"
       gameId={row.id}
-      className={
-        main
-          ? buttonClass({ variant: "primary", size: "big", wide: true })
-          : ACTION
-      }
+      className={buttonClass({ variant: "primary", size: "big", wide: true })}
     >
-      {main ? words : inAction(<Info aria-hidden />, words)}
+      {words}
     </GameDetailsLink>
   );
 }
@@ -140,19 +123,17 @@ function CalledOff({ row, now }: Props) {
   const postponed = row.state === "postponed";
   const look = useFindIce();
   return (
-    <>
-      <Poster lines={[postponed ? "Postponed" : "Cancelled"]} cap={0.17} />
-      {postponed && <Climb>No new time yet</Climb>}
-      <Facts items={placeFacts({ game: row }, PLACE)} />
-      <Foot className="cal-foot">
-        {look ? <FindIceMain look={look} /> : <DetailsLink row={row} main />}
-        <Actions>
-          {look && <DetailsLink row={row} />}
-          <DetailsPlace />
-        </Actions>
-      </Foot>
+    <Opened
+      lines={[postponed ? "Postponed" : "Cancelled"]}
+      cap={0.17}
+      width={1}
+      place={placeFacts({ game: row }, PLACE)}
+      mine={postponed && <Climb>No new time yet</Climb>}
+      answer={look && <FindIceMain look={look} />}
+      actions={<DetailsPlace />}
+    >
       <CalendarGamePane row={row} now={now} />
-    </>
+    </Opened>
   );
 }
 
@@ -161,47 +142,49 @@ function Done({ row, now }: Props) {
   const score = scoreOf(row);
   const { lede, lines, say } = finalWords(row, now);
   return (
-    <>
-      {score && (
-        <div className="cal-board">
-          <ScoreEntry
-            readOnly
-            value={score}
-            home={{ ...ownTeam(row), paint: teamPaint(row.teamColor) }}
-            away={{ ...opponentTeam(row), paint: teamPaint(row.opponentColor) }}
-          />
-        </div>
-      )}
-      {!score && (
-        <Poster
-          lede={lede}
-          lines={lines}
-          cap={0.15}
-          width={0.6}
-          aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
-        />
-      )}
-      {say && <Climb>{say}</Climb>}
-      {row.mark && <NoShowBadge />}
-      <Facts
-        items={[
-          ...(score && lines[0] !== "Final"
-            ? [{ sign: <Puck />, text: lines.join(", ") }]
-            : []),
-          ...placeFacts({ game: row }, PLACE),
-          ...(score
-            ? [
-                {
-                  icon: Clock3,
-                  text: untilWords(row.startsAt, row.endsAt, row.timeZone),
-                },
-              ]
-            : []),
-        ]}
-      />
-      <Foot className="cal-foot">
-        <DetailsLink row={row} main words={score ? "The recap" : undefined} />
-        <Actions>
+    <Opened
+      board={
+        score && (
+          <div className="cal-board">
+            <ScoreEntry
+              readOnly
+              value={score}
+              home={{ ...ownTeam(row), paint: teamPaint(row.teamColor) }}
+              away={{
+                ...opponentTeam(row),
+                paint: teamPaint(row.opponentColor),
+              }}
+            />
+          </div>
+        )
+      }
+      lede={lede}
+      lines={lines}
+      cap={0.15}
+      aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
+      facts={[
+        ...(score && lines[0] !== "Final"
+          ? [{ sign: <Puck />, text: lines.join(", ") }]
+          : []),
+        ...placeFacts(
+          { game: row },
+          {
+            ...PLACE,
+            until: score
+              ? untilWords(row.startsAt, row.endsAt, row.timeZone)
+              : undefined,
+          },
+        ),
+      ]}
+      mine={
+        <>
+          {say && <Climb>{say}</Climb>}
+          {row.mark && <NoShowBadge />}
+        </>
+      }
+      answer={score && <DetailsLink row={row} words="The recap" />}
+      actions={
+        <>
           {!isPractice(row) && (
             <Link
               className={ACTION}
@@ -212,10 +195,11 @@ function Done({ row, now }: Props) {
             </Link>
           )}
           <DetailsPlace />
-        </Actions>
-      </Foot>
+        </>
+      }
+    >
       <CalendarGamePane row={row} now={now} />
-    </>
+    </Opened>
   );
 }
 
@@ -237,60 +221,57 @@ function Guest({ row, now, near }: Props) {
   if (!guest) return null;
   if (ended)
     return (
-      <>
-        <Poster lines={SUB_ENDED[ended]} cap={0.26} />
-        <Facts items={placeFacts({ game: row }, PLACE)} />
-        <Foot className="cal-foot">
+      <Opened
+        lines={SUB_ENDED[ended]}
+        cap={0.26}
+        width={1}
+        place={placeFacts({ game: row }, PLACE)}
+        answer={
           <Button variant="primary" size="big" wide onClick={close}>
             <Check aria-hidden /> Got it
           </Button>
-          {findIce && (
-            <Actions>
-              <Action sign={<Compass aria-hidden />} onClick={findIce}>
-                Find ice
-              </Action>
-            </Actions>
-          )}
-        </Foot>
-      </>
+        }
+        actions={
+          findIce && (
+            <Action sign={<Compass aria-hidden />} onClick={findIce}>
+              Find ice
+            </Action>
+          )
+        }
+      />
     );
   const asked = guest.state === "asked" && isAhead(row, now) ? guest : null;
   const seat = guest.state === "closed" ? null : subSeat(guest);
   const here = asked && hereTimes(asked, startsAt, timeZone, false).deadline;
   return (
-    <>
-      {asked ? (
-        <Poster
-          lede={<AskLede ask={{ ...asked, game: row }} now={now} />}
-          lines={SUB_ASKED}
-          width={0.6}
-          aside={untilWords(row.startsAt, row.endsAt, timeZone)}
-        />
-      ) : (
-        <Poster
-          lede="Subbing"
-          lines={[dayWord(startsAt, now, timeZone)]}
-          width={0.6}
-          aside={untilWords(row.startsAt, row.endsAt, timeZone)}
-        />
-      )}
-      {asked?.turnEnded && (
-        <Climb>Your turn ended. The spot is still open.</Climb>
-      )}
-      <Facts
-        items={[
-          ...(seat ? spotFact({ ...row, spot: row.spot ?? seat }) : []),
-          ...placeFacts({ game: row }, { ...PLACE, arrive: trip?.arrive }),
-          ...(asked ? askedWho(asked) : []),
-          ...(asked?.turnEnded
-            ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
-            : []),
-          ...(here ? [{ icon: Globe, text: here }] : []),
-          ...hereFact(row.startsAt, row.timeZone),
-        ]}
-      />
-      <Foot className="cal-foot">
-        {asked && (
+    <Opened
+      {...(asked
+        ? {
+            lede: <AskLede ask={{ ...asked, game: row }} now={now} />,
+            lines: SUB_ASKED,
+          }
+        : {
+            lede: dayAnd(dayWord(startsAt, now, timeZone), "Subbing"),
+            lines: [clock(startsAt, timeZone)],
+          })}
+      aside={untilWords(row.startsAt, row.endsAt, timeZone)}
+      place={placeFacts({ game: row }, { ...PLACE, arrive: trip?.arrive })}
+      who={asked ? askedWho(asked) : []}
+      facts={[
+        ...(seat ? spotFact({ ...row, spot: row.spot ?? seat }) : []),
+        ...(asked?.turnEnded
+          ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
+          : []),
+        ...(here ? [{ icon: Globe, text: here }] : []),
+        ...hereFact(row.startsAt, row.timeZone),
+      ]}
+      mine={
+        asked?.turnEnded && (
+          <Climb>Your turn ended. The spot is still open.</Climb>
+        )
+      }
+      answer={
+        asked && (
           <SubAnswer
             ask={asked}
             game={row}
@@ -298,50 +279,42 @@ function Guest({ row, now, near }: Props) {
             onEnd={(how) => setGone(how && { askId: asked.askId, how })}
             joined={close}
           />
-        )}
-        <Actions>
-          {!asked && <DetailsLink row={row} />}
+        )
+      }
+      actions={
+        <>
           <DirectionsAction rink={row.rink} />
           <DetailsPlace />
-        </Actions>
-      </Foot>
+        </>
+      }
+    >
       <CalendarGamePane row={row} now={now} near={near} />
-    </>
+    </Opened>
   );
 }
 
 /** What stands at poster size over my own game, before it is over. */
 function lead(row: PlayerGameRow, now: number) {
   const { startsAt, timeZone } = row;
-  const day = dayWord(startsAt, now, timeZone);
   const status = row.mine?.status;
   if (startsAt <= now) return { lines: ["On the ice"], cap: 0.16 };
+  const lines = [clock(startsAt, timeZone)];
   if (row.reconfirm)
-    return {
-      lede: <WasNow was={previousTime(row)} now="" />,
-      lines: [clock(startsAt, timeZone)],
-    };
-  if (row.clash && row.clashWith && status !== "out")
-    return {
-      lede: `${row.clashWith.name.split(" vs ")[0]} too, ${timeParts(row.clashWith.startsAt, timeZone).time}`,
-      lines: [day],
-    };
-  if (row.waitlist && status !== "out")
-    return {
-      lede: `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`,
-      lines: [day],
-    };
-  return {
-    lede:
-      status === "in"
-        ? "You’re in"
-        : status === "maybe"
-          ? "Maybe"
-          : status === "out"
-            ? "You’re out"
-            : "In or out?",
-    lines: [day],
-  };
+    return { lede: <WasNow was={previousTime(row)} now="" />, lines };
+  const said =
+    row.clash && row.clashWith && status !== "out"
+      ? `with ${row.clashWith.name.split(" vs ")[0]} at ${clock(row.clashWith.startsAt, timeZone)}`
+      : row.waitlist && status !== "out"
+        ? // Its place stands among the facts.
+          null
+        : status === "in"
+          ? "You’re in"
+          : status === "maybe"
+            ? "Maybe"
+            : status === "out"
+              ? "You’re out"
+              : "In or out?";
+  return { lede: dayAnd(dayWord(startsAt, now, timeZone), said), lines };
 }
 
 function Ahead({ row: game, now, near }: Props) {
@@ -367,59 +340,82 @@ function Ahead({ row: game, now, near }: Props) {
     status === "in" &&
     now >= lateFrom(row.startsAt, row.timeZone);
   const late = row.mine?.runningLate;
+  const who = whoFact({ game: row, hero });
+  const kept = withDuties<Fact>(
+    [
+      ...placeFacts(
+        { game: row, hero },
+        { ...PLACE, arrive: out ? undefined : trip?.arrive },
+      ),
+      ...hereFact(row.startsAt, row.timeZone),
+      ...(out ? [] : spotFact(row)),
+      ...(row.waitlist && !out
+        ? [
+            {
+              icon: ListOrdered,
+              text: `Waitlist, ${ordinal(row.waitlist.place)}`,
+            },
+          ]
+        : []),
+    ],
+    out
+      ? []
+      : row.duties.map((duty) => ({
+          sign: dutySign(duty),
+          text: dutyWords(duty),
+        })),
+    who,
+  );
+  const facts = kept.filter((fact) => !who.includes(fact));
   return (
-    <>
-      {hero && open && !out && !isPractice(game) && openNet(hero) && (
-        <Notice tone="error">{NO_GOALIE} yet</Notice>
-      )}
-      <Poster
-        {...lead(row, now)}
-        width={0.6}
-        aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
-      />
-      <Facts
-        items={withDuties<Fact>(
-          [
-            ...placeFacts(
-              { game: row, hero },
-              { ...PLACE, arrive: out ? undefined : trip?.arrive },
-            ),
-            ...hereFact(row.startsAt, row.timeZone),
-            ...(out ? [] : spotFact(row)),
-          ],
-          out
-            ? []
-            : row.duties.map((duty) => ({
-                sign: dutySign(duty),
-                text: dutyWords(duty),
-              })),
-          whoFact({ game: row, hero }),
-        )}
-      />
-      <Foot className="cal-foot">
-        {panel === "late" ? (
-          <>
-            <LatePick
-              value={late ? ((late.minutes ?? null) as LateMinutes | null) : 0}
-              pending={isBusy("running-late") ? minutes : null}
-              onChange={(next) => {
-                setMinutes(next);
-                void (next === 0 ? onTime() : runningLate(next));
-              }}
-            />
-            <div className="cal-late">
-              <p>Captains and Alternates see it</p>
-              <Button variant="primary" onClick={() => setPanel(null)}>
-                Done
-              </Button>
-            </div>
-          </>
-        ) : (
-          open && (
-            <GameAnswer row={game} answerer={answerer} now={now} full={full} />
-          )
-        )}
-        <Actions>
+    <Opened
+      {...lead(row, now)}
+      aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
+      place={facts.slice(0, 1)}
+      who={kept.filter((fact) => who.includes(fact))}
+      facts={facts.slice(1)}
+      mine={
+        hero &&
+        open &&
+        !out &&
+        !isPractice(game) &&
+        openNet(hero) && <Notice tone="error">{NO_GOALIE} yet</Notice>
+      }
+      answer={
+        <>
+          {panel === "late" ? (
+            <>
+              <LatePick
+                value={
+                  late ? ((late.minutes ?? null) as LateMinutes | null) : 0
+                }
+                pending={isBusy("running-late") ? minutes : null}
+                onChange={(next) => {
+                  setMinutes(next);
+                  void (next === 0 ? onTime() : runningLate(next));
+                }}
+              />
+              <div className="cal-late">
+                <p>Captains and Alternates see it</p>
+                <Button variant="primary" onClick={() => setPanel(null)}>
+                  Done
+                </Button>
+              </div>
+            </>
+          ) : (
+            open && (
+              <GameAnswer
+                row={game}
+                answerer={answerer}
+                now={now}
+                full={full}
+              />
+            )
+          )}
+        </>
+      }
+      actions={
+        <>
           {open && status && (
             <Action
               sign={<SquarePen aria-hidden />}
@@ -438,10 +434,10 @@ function Ahead({ row: game, now, near }: Props) {
               {late ? runningLateWords(late.minutes) : RUNNING_LATE}
             </Action>
           )}
-          <DetailsLink row={row} />
           <DetailsPlace />
-        </Actions>
-      </Foot>
+        </>
+      }
+    >
       {panel === "note" && (
         <NoteModal row={row} onClose={() => setPanel(null)} />
       )}
@@ -453,6 +449,6 @@ function Ahead({ row: game, now, near }: Props) {
         trip={trip}
         near={near}
       />
-    </>
+    </Opened>
   );
 }

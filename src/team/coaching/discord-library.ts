@@ -4,6 +4,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { counted } from "../../copy";
+import { shortDay } from "../../core/game-clock";
 import {
   type Buttons,
   pick,
@@ -490,15 +491,13 @@ function dayStub(c: Training, i: number) {
   if (!c.practice.plan?.drills.includes(i)) return;
   const ice = planIce(c);
   if (!ice) return;
-  const day = new Intl.DateTimeFormat("en-US", {
-    timeZone: c.zone(ice.starts_at),
-    weekday: "short",
-    day: "numeric",
-  }).formatToParts(ice.starts_at * 1000);
-  const part = (type: string) => day.find((p) => p.type === type)?.value ?? "";
+  const [day = "", date = ""] = shortDay(
+    ice.starts_at,
+    c.zone(ice.starts_at),
+  ).split(" ");
   return {
-    day: part("weekday"),
-    date: part("day"),
+    day,
+    date,
     rink: ice.rink?.trim() ?? "",
   };
 }
@@ -709,8 +708,7 @@ function receipt(c: Training, action: string) {
   const { next } = c.data;
   // The plan's own date, where one is chosen.
   const on = c.practice.plan?.on ?? next?.startsAt;
-  if (ids.length === 1 && on)
-    return `Set for ${c.when(on, { weekday: "long" })}`;
+  if (ids.length === 1 && on) return `Set for ${c.weekday(on)}`;
   const total = ids.reduce((sum, id) => sum + drillAt(id).minutes, 0);
   return `In your plan, ${counted(total, "minute")}`;
 }

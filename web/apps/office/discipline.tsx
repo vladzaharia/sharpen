@@ -1,13 +1,15 @@
 import { User } from "lucide-react";
 import { useState } from "react";
 import {
+  AddButton,
   Button,
   Empty,
   Failure,
   Pending,
   Plate,
 } from "../../../packages/ui/src";
-import { counted } from "../../../src/copy";
+import { counted, SUSPENSIONS } from "../../../src/copy";
+import { today as clubToday } from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
 import { useRinkDay } from "../../session-clock";
 import { Styles } from "../../shell/styles";
@@ -177,13 +179,13 @@ export function TeamDiscipline({
       busy={action.busy}
       footer={
         data.manager && (
-          <Button
+          <AddButton
             className="office-discipline__wide"
             disabled={action.busy || members.length === 0}
             onClick={() => edit({})}
           >
             Suspend a player
-          </Button>
+          </AddButton>
         )
       }
     >
@@ -199,7 +201,7 @@ export function TeamDiscipline({
       <section data-tour="office-discipline-records">
         <h3 className="office-discipline__head">Last 12 months</h3>
         {people.length ? (
-          <ul className="office-discipline__rows" aria-label="Discipline">
+          <ul className="office-discipline__rows" aria-label={SUSPENSIONS}>
             {people.map((row) => {
               const number = members.find(
                 (m) => m.personId === row.personId,
@@ -239,7 +241,11 @@ export function TeamDiscipline({
                           />
                         </small>
                       ) : (
-                        row.sent && <small>Appeal sent {day(row.sent)}</small>
+                        row.sent && (
+                          <small>
+                            Appeal sent {day(row.sent, clubToday())}
+                          </small>
+                        )
                       )}
                     </span>
                     {row.owed ? (

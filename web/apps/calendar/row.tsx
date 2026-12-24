@@ -35,7 +35,8 @@ export function CalendarTime({
     <span className={className}>
       {!visitorOnly && (
         <span className="calendar-time">
-          {showDate && `${dayLabel(clock.startsAt, clock.timeZone)} · `}
+          {showDate &&
+            `${dayLabel(clock.startsAt, Date.now() / 1000, clock.timeZone)} · `}
           {local}
         </span>
       )}
@@ -55,6 +56,8 @@ type RowProps = CalendarTimeProps & {
   action?: ReactNode;
   footer?: ReactNode;
   children?: ReactNode;
+  /** What waits on me, or is on: the bar down the right edge. */
+  bar?: string;
   now?: number;
 };
 
@@ -70,6 +73,7 @@ export function CalendarRow({
   action,
   footer,
   children,
+  bar,
   now,
   ...clock
 }: RowProps) {
@@ -107,7 +111,7 @@ export function CalendarRow({
     </span>
   );
   return (
-    <li className="calendar-row" data-calendar-key={entry?.key}>
+    <li className="calendar-row" data-bar={bar} data-calendar-key={entry?.key}>
       <time dateTime={date.toString()}>
         <DayBlock
           weekday={weekday(date)}

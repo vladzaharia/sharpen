@@ -4,7 +4,7 @@ import { scrimmageKey } from "../src/team/coaching/scrimmage-types";
 import { coachingPanel } from "../src/team/coaching/service";
 import { type CoachingActor, honeView } from "../src/team/coaching/view";
 import { removeTeamGames } from "../src/team/games";
-import { inServer, people, seedGameExtras } from "./game-extras-fixture";
+import { inServer, seedGameExtras } from "./game-extras-fixture";
 import { guildId } from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
 

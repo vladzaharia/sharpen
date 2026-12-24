@@ -7,8 +7,9 @@ import {
   sessionEditBase,
 } from "../../../src/session-state";
 import type { Dashboard } from "../../client";
+import { Task } from "../../shell/side";
 import { zoneLabel } from "../../team/format";
-import { Button, Field, Form, Modal, Notice, Options, when } from "../../ui";
+import { Button, Field, Form, Notice, Options, when } from "../../ui";
 import type { Session } from "./session-status";
 
 function fields(session: Session, zone: string) {
@@ -94,11 +95,10 @@ export function EditSession({
     setInvalid("");
   }
   return (
-    <Modal
+    <Task
       title="Edit session"
       onClose={onClose}
       busy={busy}
-      wide
       footer={
         <Button
           variant="primary"
@@ -223,6 +223,6 @@ export function EditSession({
           </div>
         )}
       </Form>
-    </Modal>
+    </Task>
   );
 }

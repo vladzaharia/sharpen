@@ -13,10 +13,6 @@ import type { EventGame, TeamEvent } from "../../../src/team/events";
 import type { Op } from "../queue-store";
 import { startOf } from "./entry-model";
 
-/** "Tonight" is for the evening. */
-export const todayWord = (at: number, zone: string) =>
-  gameDateTime(at, zone).hour < 17 ? "Today" : "Tonight";
-
 export type Fields = {
   title: string;
   place: string;
@@ -105,9 +101,10 @@ function instantOf(
   date: string,
   time: string,
   zone: string,
+  today: string,
   field: "start" | "end",
 ): { ok: true; at: number } | Extract<Times, { ok: false }> {
-  const start = startOf(date, time, zone);
+  const start = startOf(date, time, zone, today);
   if (start.kind === "at") return { ok: true, at: start.at };
   if (start.kind === "bad-date")
     return {
@@ -127,10 +124,17 @@ function instantOf(
 export function eventTimes(
   fields: Pick<Fields, "date" | "start" | "endDate" | "end">,
   zone: string,
+  today: string,
 ): Times {
-  const start = instantOf(fields.date, fields.start, zone, "start");
+  const start = instantOf(fields.date, fields.start, zone, today, "start");
   if (!start.ok) return start;
-  const end = instantOf(fields.endDate ?? fields.date, fields.end, zone, "end");
+  const end = instantOf(
+    fields.endDate ?? fields.date,
+    fields.end,
+    zone,
+    today,
+    "end",
+  );
   if (!end.ok) return end;
   if (end.at <= start.at)
     return { ok: false, field: "end", message: EVENT_END_AFTER };
@@ -142,7 +146,11 @@ export function eventTimes(
 }
 
 /** Everything a person has to put right before the event can be saved. */
-export function eventFaults(fields: Fields, zone: string): Fault[] {
+export function eventFaults(
+  fields: Fields,
+  zone: string,
+  today: string,
+): Fault[] {
   const faults: Fault[] = [];
   const need = (value: string | undefined, field: string, message: string) => {
     if (!value?.trim()) faults.push({ field, message });
@@ -154,7 +162,7 @@ export function eventFaults(fields: Fields, zone: string): Fault[] {
   need(fields.endDate ?? fields.date, "endDate", EVENT_DATE_MISSING);
   need(fields.end, "end", EVENT_TIME_MISSING);
   if (faults.length > titled) return faults;
-  const times = eventTimes(fields, zone);
+  const times = eventTimes(fields, zone, today);
   return times.ok ? faults : [...faults, times];
 }
 
@@ -239,7 +247,8 @@ export function withQueued(
         rows.set(id, { pending: true, event: { ...before, ...link } });
       continue;
     }
-    const times = eventTimes(payload, zone);
+    // Only the instants are read here, so the day of today changes nothing.
+    const times = eventTimes(payload, zone, payload.date);
     if (!times.ok) continue;
     rows.set(id, {
       pending: true,

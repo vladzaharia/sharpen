@@ -270,6 +270,12 @@
   .rally-board__queue > * {
     margin-block: 0;
   }
+  /* One row beside its answers, the sentence taking two lines if it must: the rink below keeps room
+     for that and no more. */
+  .rally-board__queue .rally-roll__meanwhile > span {
+    flex: 1 1 10em;
+    line-height: 1.15;
+  }
   .rally-board__all:has(.rally-board__trouble) > .rally-board__rink {
     --told: 47px;
   }
@@ -598,40 +604,6 @@
   }
   .rally-board__ticks > [data-on] {
     background: var(--accent);
-  }
-  .rally-board__find {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-block-size: 48px;
-    padding-inline: 14px;
-    border-radius: var(--radius);
-    background: var(--raised);
-    color: var(--muted);
-  }
-  .rally-board__find > svg {
-    flex: none;
-    inline-size: 20px;
-    block-size: 20px;
-  }
-  .rally-board__find > input {
-    flex: 1;
-    min-inline-size: 0;
-    min-block-size: 48px;
-    padding: 0;
-    border: 0;
-    outline: 0;
-    background: none;
-    color: var(--snow);
-    font: 500 max(1rem, 16px) / 1.2 var(--body);
-  }
-  .rally-board__find > input::placeholder {
-    color: var(--muted);
-    opacity: 1;
-  }
-  .rally-board__find:focus-within {
-    outline: 3px solid var(--focus);
-    outline-offset: -1px;
   }
   .rally-board__setup {
     display: grid;

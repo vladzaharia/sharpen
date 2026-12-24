@@ -248,7 +248,7 @@ try {
             {
               id: "2",
               name: "Harbor Ice",
-              task: "Drop in",
+              task: "Drop-in",
               attempts: [{ id: "3", at: 1893571200000, outcome: "Failed" }],
             },
           ],
@@ -357,7 +357,7 @@ try {
     );
     await page.goto(`${origin}/dashboard`);
     await page
-      .getByRole("heading", { name: "To fix", exact: true })
+      .getByRole("heading", { name: "This week", exact: true })
       .waitFor()
       .catch(async (error) => {
         console.error(await page.locator("body").textContent());
@@ -367,7 +367,7 @@ try {
     const failedSync = page
       .getByRole("main")
       .getByRole("listitem")
-      .filter({ hasText: "Harbor Ice drop in failed" });
+      .filter({ hasText: "Harbor Ice drop-in failed" });
     await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
@@ -619,7 +619,9 @@ try {
     await page.waitForURL(
       (url) => url.searchParams.get("guild") === "100000000000000009",
     );
-    await page.getByRole("heading", { name: "To fix", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "This week", exact: true })
+      .waitFor();
     await navigation("Reports");
     await page.waitForURL(
       (url) =>
@@ -672,7 +674,7 @@ try {
       ["By hollow", "Usage by hollow", "sharpen-hollows.csv"],
       ["By person", "Reservations by person", "sharpen-people.csv"],
     ]) {
-      await reports.getByRole("button", { name: group }).click();
+      await reports.getByRole("radio", { name: group }).check({ force: true });
       await reports.getByRole("region", { name: label }).waitFor();
       assert.equal(
         await reports.locator(".report-controls strong").textContent(),
@@ -726,8 +728,12 @@ try {
     await failedSync.waitFor();
     await screenshot("overview");
 
-    await navigation("Sync history");
-    await page.getByRole("heading", { name: "Sync history" }).waitFor();
+    await navigation("League");
+    await page
+      .locator(".office-league__places")
+      .getByRole("radio", { name: "History" })
+      .click({ force: true });
+    await page.waitForURL((url) => url.pathname === "/sync-history");
     const sources = page.getByRole("list", { name: "Sources" });
     await sources.getByRole("button", { name: "Ice Owls" }).click();
     await page
@@ -1090,10 +1096,15 @@ try {
     await dismissSession();
 
     await page.getByRole("button", { name: "Schedule", exact: true }).click();
-    const form = page.getByRole("dialog", {
-      name: "Schedule session",
-      exact: true,
-    });
+    // A sheet on a narrow window, the side pane on a wide one.
+    const form = page
+      .locator(':is([role="dialog"], .shell-side--task)')
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Schedule session",
+          exact: true,
+        }),
+      });
     const count = writes.length;
     await form.getByRole("button", { name: "Schedule", exact: true }).click();
     assert.equal(writes.length, count);
@@ -1130,7 +1141,7 @@ try {
     assert.deepEqual(scheduled.repeat.end, { kind: "count", count: 3 });
     assert.deepEqual(scheduled.repeat.weekdays, [7]);
 
-    await navigation("Requests");
+    await navigation("Hollow requests");
     await page
       .getByRole("heading", { name: "Hollow requests", exact: true })
       .waitFor();
@@ -1230,14 +1241,16 @@ try {
     async function modulesShot(label, shown, hidden) {
       await tabBar.waitFor();
       // On a phone the team list is read when the places are opened.
-      if (shown.includes("League sync")) {
+      if (shown.includes("League")) {
         const places = await openOffice(page);
         await places
-          .getByText("League sync", { exact: true })
+          .getByText("League", { exact: true })
           .waitFor({ state: "attached" });
       }
       const found = await officeDestinations(page);
-      for (const link of [...shown, "Settings", "Sync history"])
+      // With a league, the history is a tab of League and has no place of its own.
+      const history = shown.includes("League") ? [] : ["Sync history"];
+      for (const link of [...shown, "Settings", ...history])
         assert.ok(
           found.includes(link),
           `${name}: ${link} missing with ${label}`,
@@ -1259,15 +1272,15 @@ try {
       "Equipment",
       "Sessions",
       "Hollows",
-      "Requests",
+      "Hollow requests",
       "Labels",
     ];
     const teamLinks = [
       "Games",
       "Players",
       "Teams",
-      "League sync",
-      "Rules",
+      "League",
+      "Rulebook",
       "Team defaults",
       "Rulebooks",
     ];

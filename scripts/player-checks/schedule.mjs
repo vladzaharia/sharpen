@@ -37,13 +37,15 @@ async function openLine(page, name) {
   if ((await press.getAttribute("aria-expanded")) !== "true")
     await press.click();
   await days(page).getByRole("button", { name, expanded: true }).waitFor();
+  // The line that was open folds away first.
+  await opened(page).nth(1).waitFor({ state: "detached" });
   return opened(page);
 }
 const shutLine = (page) =>
   days(page).getByRole("button", { expanded: true }).click();
 /** Who comes, where it is: a sheet on a phone, beside the page on a desktop. */
 async function details(page) {
-  if (page.viewportSize().width >= 1100) return page.getByRole("main");
+  if (page.viewportSize().width >= 1100) return page.locator("body");
   await button(opened(page), "Details").click();
   await sheet(page).waitFor();
   return sheet(page);
@@ -66,11 +68,12 @@ async function reply(page, press) {
     1,
   );
 }
-const view = (page, name) =>
-  page
-    .getByRole("radiogroup", { name: "Calendar view" })
-    .getByRole("radio", { name, exact: true })
-    .click();
+/** Month is a press beside the arrows; pressed again it gives the week. */
+async function view(page, name) {
+  const month = page.getByRole("button", { name: "Month", exact: true });
+  const on = (await month.getAttribute("aria-pressed")) === "true";
+  if (on !== (name === "Month")) await month.click();
+}
 /** The bar on a phone, the pane beside a wider page. */
 const currentPlace = (page) =>
   page
@@ -170,24 +173,12 @@ async function apply(page) {
     .click();
   await dialog.waitFor({ state: "hidden" });
 }
-/** My plans and All events stand beside a wide page, and in the filter on a phone. */
+/** My plans and All events stand under the head at every width. */
 async function mode(page, name) {
-  if (page.viewportSize().width >= 1100) {
-    await page
-      .getByRole("radiogroup", { name: "Whose" })
-      .getByRole("radio", { name, exact: true })
-      .click();
-    return;
-  }
-  // The head's controls step back while a day is open.
-  if (await days(page).getByRole("button", { expanded: true }).count())
-    await shutLine(page);
-  const dialog = await filters(page);
-  await dialog
-    .getByRole("radiogroup", { name: "Whose" })
+  await page
+    .getByRole("radiogroup", { name: "Show" })
     .getByRole("radio", { name, exact: true })
     .click();
-  await apply(page);
 }
 async function expectDay(page, date, focus = false) {
   await page.waitForURL((url) => url.searchParams.get("day") === date);
@@ -227,7 +218,9 @@ async function agenda(browser, origin, output, width) {
   assert.equal(await button(page, "Today").count(), 0);
   if (width >= 1100) {
     // The small month stands beside the days.
-    const today = page.locator('[data-day="2026-12-10"]');
+    const today = page.locator(
+      '.calendar-schedule__month-day[data-day="2026-12-10"]',
+    );
     assert.equal(await today.getAttribute("aria-current"), "date");
     assert.equal(await today.getAttribute("aria-pressed"), "true");
   }
@@ -278,14 +271,24 @@ async function agenda(browser, origin, output, width) {
   await body.getByText(/1\/2 inch/).waitFor();
   await assertTouchLink(body.getByRole("link", { name: "Details" }));
   body = await openLine(page, /Owls/);
-  await body.getByText("2nd on the skater waitlist").waitFor();
-  await assertTouchLink(body.getByRole("link", { name: "Game details" }));
+  await body.getByText("Waitlist, 2nd", { exact: true }).waitFor();
+  // The way to the game's page stands with the rest about it.
+  const about = await details(page);
+  // A row of a list: the row is the target.
+  const row = about
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "Game details" }) });
+  assert.ok((await row.boundingBox()).height >= 44);
+  if (width < 1100) {
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "hidden" });
+  }
 
   body = await openLine(page, /Team dinner/);
   assert.equal(await body.getByText(/\d+ (in|maybe|out)/).count(), 0);
   // 6:30 in the club is 3:30 on Saturday afternoon where this device is.
   await body.getByText("3:30 PM New Zealand Time", { exact: true }).waitFor();
-  await body.getByText(/^to 7:30\sPM PT$/).waitFor();
+  await body.getByText(/^Until 7:30\sPM PT$/).waitFor();
   for (const choice of await answers(body).getByRole("button").all())
     await assertTouchLink(choice);
   await reply(page, button(answers(body), "Maybe"));
@@ -308,7 +311,7 @@ async function agenda(browser, origin, output, width) {
   await shutLine(page);
 
   await mode(page, "All events");
-  await line(page, /Drop-In.*Skaters full/s)
+  await line(page, /Drop-in.*Full/s)
     .first()
     .waitFor();
   await shot(page, output, "all");
@@ -329,7 +332,7 @@ async function agenda(browser, origin, output, width) {
     "Practices",
     "Team events",
     "Stick and Puck",
-    "Drop-In",
+    "Drop-in",
     "Sharpening",
   ]);
   await only(dialog, "Games");
@@ -405,7 +408,7 @@ async function agenda(browser, origin, output, width) {
   await line(page, /Kraken/)
     .first()
     .waitFor();
-  assert.equal(await line(page, /Drop-In.*Skaters full/s).count(), 0);
+  assert.equal(await line(page, /Drop-in.*Full/s).count(), 0);
   dialog = await filters(page);
   await button(dialog, "Clear").click();
   await apply(page);
@@ -426,7 +429,7 @@ async function agenda(browser, origin, output, width) {
   await expectDay(page, "2026-12-21");
   await line(page, /Cancelled/).waitFor();
   // My own plans only: no public ice beside the cancelled evening.
-  assert.equal(await line(page, /Drop-In|Stick and Puck/).count(), 0);
+  assert.equal(await line(page, /Drop-in|Stick and Puck/).count(), 0);
   // Only one rink has reached its publication horizon.
   assert.equal(await page.getByText(/rink times .*published/i).count(), 0);
   await button(page, "Next month").click();
@@ -454,7 +457,7 @@ async function agenda(browser, origin, output, width) {
 
   // Glacier lists only Stick and Puck, even on days with no sessions.
   dialog = await filters(page);
-  await only(dialog, "Drop-In");
+  await only(dialog, "Drop-in");
   await dialog.getByLabel(/^Iceplex/).waitFor();
   assert.equal(await dialog.getByLabel(/^Glacier/).count(), 0);
   await shot(page, output, "drop-in-rinks");
@@ -491,7 +494,7 @@ async function replies(browser, origin, output) {
   assert.equal(query(page).has("replyGame"), false);
   body = await openLine(page, /Owls/);
   await body.getByText(/^Until \d+:\d\d\sPM PT$/).waitFor();
-  await body.getByText("2nd on the goalie waitlist").waitFor();
+  await body.getByText("Waitlist, 2nd", { exact: true }).waitFor();
   assert.equal(await button(body, "In").getAttribute("aria-pressed"), "true");
   await reply(page, button(body, "Maybe"));
   const saved = state.actions.at(-1);
@@ -517,10 +520,10 @@ async function replies(browser, origin, output) {
 
   // A full skater list does not prevent a goalie pick.
   await mode(page, "All events");
-  const drop = line(page, /Drop-In.*Skaters full/s);
+  const drop = line(page, /Drop-in.*Full/s);
   await drop.waitFor();
   assert.equal(await drop.getByText(/Waitlist/).count(), 0);
-  body = await openLine(page, /Drop-In.*Skaters full/s);
+  body = await openLine(page, /Drop-in.*Full/s);
   await body.getByText("20 going").waitFor();
   assert.ok(await button(body, "Skater").isDisabled());
   await assertTouchLink(body.getByRole("link", { name: /Rink site/ }));
@@ -534,7 +537,7 @@ async function replies(browser, origin, output) {
   assert.ok(await button(body, "Skater").isDisabled());
   await reply(page, button(body, "Goalie"));
   await shutLine(page);
-  await line(page, /Drop-In.*Going, goalie/s).waitFor();
+  await line(page, /Drop-in.*Going, goalie/s).waitFor();
   const going = state.actions.at(-1);
   assert.equal(going.action, "ice-pick");
   assert.equal(going.going, true);
@@ -542,7 +545,7 @@ async function replies(browser, origin, output) {
   assert.match(going.requestId, /^[0-9a-f-]{36}$/);
   await mode(page, "My plans");
   await page.reload({ waitUntil: "domcontentloaded" });
-  const mine = line(page, /Drop-In.*Going, goalie/s);
+  const mine = line(page, /Drop-in.*Going, goalie/s);
   await mine.waitFor();
   assert.equal(await line(page, /Kraken/).count(), 0);
   await shot(page, output, "saved");
@@ -551,7 +554,7 @@ async function replies(browser, origin, output) {
   await button(opened(page), "Remove pick").focus();
   await page.keyboard.press("Enter");
   await mine.waitFor({ state: "detached" });
-  await line(page, /Drop-In/).waitFor({ state: "detached" });
+  await line(page, /Drop-in/).waitFor({ state: "detached" });
   await expectDay(page, "2026-12-10");
   // The line that had the focus is gone: the focus stays in the days.
   await page.waitForFunction(
@@ -655,7 +658,7 @@ async function publicIce(browser, origin, output) {
       .getByText("Posted by the rink", { exact: true })
       .waitFor();
   const rinkLink = (body, rink, surface) =>
-    button(body, `${rink} ${surface} · Rink guide`);
+    button(body, `${rink}, ${surface} · Rink guide`);
   // The floor plan and the way there are in the rink guide, a step away.
   const pinned = async (link, id) => {
     await link.click();
@@ -670,12 +673,12 @@ async function publicIce(browser, origin, output) {
     await sheet(page).waitFor({ state: "hidden" });
   };
 
-  await line(page, /^Stick and Puck In progress/).waitFor();
+  await line(page, /^Stick and Puck 11:30AM PT In progress/).waitFor();
   await settle(page);
   // A state is read whole on the thinnest row.
   assert.deepEqual(
     await days(page)
-      .locator(".calendar-schedule__day-states")
+      .locator(".calendar-schedule__day-line")
       .evaluateAll((all) =>
         all
           .filter((node) => node.scrollWidth > node.clientWidth)
@@ -683,7 +686,7 @@ async function publicIce(browser, origin, output) {
       ),
     [],
   );
-  let body = await open(/^Stick and Puck In progress 11:30/);
+  let body = await open(/^Stick and Puck 11:30AM PT In progress/);
   await rinkLink(body, venue, "Main Rink").waitFor();
   await exact(body, "In progress");
   assert.equal(await body.locator("fieldset").count(), 0);
@@ -697,7 +700,7 @@ async function publicIce(browser, origin, output) {
   await pinned(rinkLink(body, venue, "Main Rink"), "r2");
   await closeGuide();
 
-  body = await open(/^Drop-In 11:00/);
+  body = await open(/^Drop-in 11:00/);
   await exact(body, "Ended");
   await rinkLink(body, everett.rinkName, "Community Rink").waitFor();
   assert.equal(await body.locator("fieldset, .ice-choices").count(), 0);
@@ -790,7 +793,7 @@ async function publicIce(browser, origin, output) {
   await pinned(rinkLink(body, "Iceplex", "Rink 2"), "r2");
   await closeGuide();
 
-  await open(/^Drop-In.*3:00PM/);
+  await open(/^Drop-in.*3:00PM/);
   // Full: the pick can be taken back, but not turned into another.
   assert.ok(await button(opened(page), "Remove pick").isEnabled());
   assert.equal(await answers(opened(page)).count(), 0);
@@ -907,7 +910,9 @@ async function gameOverview(browser, origin, output) {
     // The room is on the game's own page, a step from the open day.
     const dialog = page.getByRole("main");
     let body = await openLine(page, /Northshore/);
-    await body.getByRole("link", { name: "Game details" }).click();
+    await (await details(page))
+      .getByRole("link", { name: "Game details" })
+      .click();
     await dialog.getByRole("button", { name: "7", exact: true }).waitFor();
     await dialog.getByRole("link", { name: rink }).click();
     // The guide stands beside the game and knows its room.
@@ -953,7 +958,9 @@ async function gameOverview(browser, origin, output) {
     await replay(page).waitFor();
     await page.setViewportSize(size);
     body = opened(page);
-    await body.getByRole("link", { name: /Game details|The recap/ }).click();
+    await (await details(page))
+      .getByRole("link", { name: /Game details|The recap/ })
+      .click();
     // The calendar has a "Details" of its own, and stands until the game is drawn.
     const film = () =>
       button(page.locator(".stride-game-before"), "Details").click();
@@ -1016,7 +1023,9 @@ async function back(browser, origin) {
     );
   const back = backTo(page, "Calendar");
   await openLine(page, /Owls/);
-  const match = opened(page).getByRole("link", { name: "Game details" });
+  // The way to the game's page is in the sheet of the open day.
+  const press = opened(page).getByRole("button", { name: "Details" });
+  const match = sheet(page).getByRole("link", { name: "Game details" });
   const venue = opened(page).locator(".rink-place-link");
   await assertTouchLink(venue);
   const selection = Object.fromEntries(query(page));
@@ -1037,18 +1046,19 @@ async function back(browser, origin) {
     .waitFor();
   for (const from of ["browser", "link", "reload", "removed"]) {
     await settle(page);
-    await match.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await match.focus();
+    await press.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await press.focus();
     const top = await scrollTop();
     assert.ok(top > 0);
     if (from === "reload") {
       // The open plan is drawn before the rest of the game is read.
       held = Promise.withResolvers();
       await page.reload({ waitUntil: "domcontentloaded" });
-      await match.waitFor();
+      await press.waitFor();
       await settle(page);
       held.resolve();
     } else {
+      await press.click();
       await match.click();
       await back.waitFor();
       // The first game opened has its page still to load.
@@ -1073,11 +1083,9 @@ async function back(browser, origin) {
       await days(page)
         .getByRole("button", { name: /Owls/, expanded: true })
         .waitFor();
-      // Focus is back on what was pressed; a reload remembers only the day.
-      await (from === "browser"
-        ? match
-        : days(page).getByRole("button", { name: /Owls/, expanded: true })
-      )
+      // Focus is back on the open day's line.
+      await days(page)
+        .getByRole("button", { name: /Owls/, expanded: true })
         .and(page.locator(":focus"))
         .waitFor();
       // The focus can come back a frame before the router puts the place back.
@@ -1281,7 +1289,7 @@ async function access(browser, origin, output) {
       await line(page, /Sharpening.*Slot 2/s).waitFor();
       await shot(page, output, "personal");
     } else if (ice) {
-      await line(page, /Drop-In/)
+      await line(page, /Drop-in/)
         .first()
         .waitFor();
       assert.equal(query(page).get("mode"), "all");
@@ -1295,17 +1303,17 @@ async function access(browser, origin, output) {
       const dialog = await filters(page);
       assert.equal(await chip(dialog, "Team events").count(), 0);
       assert.equal(await chip(dialog, "Sharpening").count(), Number(sharp));
-      await only(dialog, "Drop-In");
+      await only(dialog, "Drop-in");
       await apply(page);
       assert.equal(query(page).get("mode"), "all");
-      await line(page, /Drop-In/)
+      await line(page, /Drop-in/)
         .first()
         .click();
       await reply(page, button(opened(page), "Goalie"));
     }
     await nav.getByRole("link", { name: /^Next/ }).click();
     await page.getByRole("heading", { level: 1, name: "Next" }).waitFor();
-    if (ice) await line(page, /Drop-In.*Going, goalie/s).waitFor();
+    if (ice) await line(page, /Drop-in.*Going, goalie/s).waitFor();
     if (sharp) {
       const body = await openLine(page, /Sharpening/);
       await body.getByRole("link", { name: "Details" }).click();
@@ -1365,7 +1373,7 @@ async function feeds(browser, origin, output) {
   await page.goto(`${playerUrl(origin, "/schedule")}&mode=all`, {
     waitUntil: "domcontentloaded",
   });
-  await line(page, /Drop-In/)
+  await line(page, /Drop-in/)
     .first()
     .waitFor();
   // A pending feed is not yet an empty calendar.
@@ -1380,7 +1388,7 @@ async function feeds(browser, origin, output) {
 
   state.scheduleFail = true;
   await visit("&mode=all&types=team,drop-in&teams=t1");
-  await line(page, /Drop-In/)
+  await line(page, /Drop-in/)
     .first()
     .waitFor();
   await page.getByText("Couldn’t load that.").first().waitFor();
@@ -1414,7 +1422,7 @@ async function feeds(browser, origin, output) {
   assert.equal(query(page).get("types"), "team,drop-in");
   state.iceFail = false;
   await button(page, "Try again").click();
-  await line(page, /Drop-In.*Kraken/s)
+  await line(page, /Drop-in.*Kraken/s)
     .first()
     .waitFor();
 
@@ -1433,12 +1441,12 @@ async function feeds(browser, origin, output) {
   await line(page, /Team dinner/).waitFor();
   dialog = await filters(page);
   assert.equal(await dialog.getByRole("group", { name: "Rinks" }).count(), 0);
-  assert.equal(await chip(dialog, "Drop-In").count(), 0);
+  assert.equal(await chip(dialog, "Drop-in").count(), 0);
   await page.keyboard.press("Escape");
 
   state.scheduleNoIce = false;
   await visit("&view=month&day=2026-12-16");
-  await line(page, /Drop-In/)
+  await line(page, /Drop-in/)
     .first()
     .waitFor();
   assert.equal(query(page).get("mode"), "all");

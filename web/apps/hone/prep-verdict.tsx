@@ -21,7 +21,7 @@ export function Counted({
         {before && (
           <span>
             <span className="sr-only">Before</span> <s>{count(before)}</s>{" "}
-            {dayLabel(before.at, zone)}
+            {dayLabel(before.at, Date.now() / 1000, zone)}
           </span>
         )}
         <span className="hone-prep__of">

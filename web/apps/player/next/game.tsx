@@ -350,7 +350,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
                 gameId={game.id}
                 className={ACTION}
               >
-                {inAction(<Info aria-hidden />, "Game details")}
+                {inAction(crestOf(game), "Game")}
               </GameDetailsLink>
             )}
             <DirectionsAction rink={game.rink} />

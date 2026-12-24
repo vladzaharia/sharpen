@@ -1,6 +1,7 @@
 // The next post as Discord will get it, for the page that sets it. It calls the builders
 // that the sending calls, stores nothing and sends nothing.
 import { KIND_NAMES } from "./copy";
+import { dayLabel, discordStamp } from "./core/game-clock";
 import type { Core } from "./core/module";
 import { webUrl } from "./discord-layout";
 import { InputError } from "./errors";
@@ -132,38 +133,13 @@ const ownImage = (url: string) => {
 /** Words for the marks Discord would turn into words. */
 export type Names = { role: (id: string) => string; now: number; zone: string };
 
-const TIME_STYLES: Record<string, Intl.DateTimeFormatOptions> = {
-  t: { timeStyle: "short" },
-  T: { timeStyle: "medium" },
-  d: { dateStyle: "short" },
-  D: { dateStyle: "long" },
-  f: { dateStyle: "medium", timeStyle: "short" },
-  F: { dateStyle: "full", timeStyle: "short" },
-};
-const relative = (seconds: number) => {
-  const format = new Intl.RelativeTimeFormat("en", { numeric: "always" });
-  const size = Math.abs(seconds);
-  const [unit, length] =
-    size >= 86400
-      ? (["day", 86400] as const)
-      : size >= 3600
-        ? (["hour", 3600] as const)
-        : (["minute", 60] as const);
-  return format.format(Math.round(seconds / length), unit);
-};
-
 export function exampleWords(text: string, { role, now, zone }: Names) {
   return text
     .replace(/\[([^\]]*)\]\(<?https?:[^)]*\)/g, "$1")
     .replace(/<https?:[^>\s]*>|https?:\/\/\S+/g, "")
     .replace(/<#\d+>/g, "#channel")
     .replace(/<t:(\d+)(?::([tTdDfFR]))?>/g, (_, at, style = "f") =>
-      style === "R"
-        ? relative(Number(at) - now)
-        : new Intl.DateTimeFormat("en-US", {
-            ...TIME_STYLES[style],
-            timeZone: zone,
-          }).format(Number(at) * 1000),
+      discordStamp(Number(at), style, now, zone),
     )
     .replace(/<@&(\d+)>/g, (_, id) => `@${role(id)}`)
     .replace(/<@!?\d+>/g, "@member");
@@ -265,14 +241,6 @@ export type ExampleSources = {
   stock: () => HollowStock[];
   painter: () => Painter;
 };
-
-const sessionDay = (at: number, zone: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: zone,
-  }).format(at * 1000);
 
 type Built = {
   message: Message;
@@ -391,7 +359,7 @@ function sessionExample(
     }));
   const out = next.map(({ config, at, sent }) => ({
     key: config.id,
-    label: sessionDay(config.startsAt, zone),
+    label: dayLabel(config.startsAt, null, zone),
     at,
     channelId: sent?.channel_id ?? config.channelId,
     messageId: sent?.message_id ?? null,

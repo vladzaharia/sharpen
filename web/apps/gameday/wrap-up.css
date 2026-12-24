@@ -53,7 +53,16 @@
   }
   /* Wide enough for a surname of nine letters in one piece. */
   .rally-wrap-up__picks .ui-board__places {
-    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+  }
+  /* A tile grows to its name: a name never breaks inside a word. */
+  .rally-wrap-up__picks .ui-board__places > * {
+    flex: 1 0 60px;
+    min-inline-size: max-content;
+  }
+  .rally-wrap-up__picks .ui-board__name {
+    overflow-wrap: normal;
   }
   .rally-wrap-up__picks .ui-board__tick {
     display: none;
@@ -181,6 +190,10 @@
     background: none;
     color: inherit;
   }
+  .rally-wrap-up__penalties :is(.player-name, .player-panel strong) {
+    overflow-wrap: break-word;
+    word-break: keep-all;
+  }
   .rally-wrap-up__penalties .player-panel small {
     color: inherit;
   }
@@ -247,9 +260,6 @@
     .rally-wrap-up__sweater {
       inline-size: min(40cqi, 46dvh);
     }
-    .rally-wrap-up__picks .ui-board__places {
-      grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
-    }
     .rally-wrap-up__final .rally-wrap-up__score {
       margin-inline-end: 0;
     }
@@ -272,5 +282,12 @@
   .rally-wrap-up__choose > .button {
     padding-inline: 12px;
     flex: 1 0 auto;
+  }
+  /* A way's name is never broken, however little the row beside the answer gets. */
+  .rally-wrap-up .rally-ways .ui-actions-row {
+    flex-wrap: nowrap;
+  }
+  .rally-wrap-up .rally-ways .ui-actions-row__item > span {
+    white-space: nowrap;
   }
 }

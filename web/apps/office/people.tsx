@@ -1,11 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import {
   Link,
   useNavigate,
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { Ellipsis, UserRound } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
@@ -21,8 +21,8 @@ import {
   Segmented,
   toast,
 } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
 import { counted } from "../../../src/copy";
+import { monthDay } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import { playerHollow } from "../../../src/hollows";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -30,6 +30,7 @@ import { type Directory, directoryQuery } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Avatar, HollowValue, Pending, StatusBadge, when } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
@@ -47,6 +48,8 @@ import css from "./people.css?url";
 import { ProfilePane } from "./person";
 
 const PAGE = 100;
+/** An address cannot ask for more pages than a server has members. */
+const MOST_PAGES = 100;
 
 function filters(q: string, registered: boolean, offset = 0) {
   return {
@@ -89,16 +92,31 @@ export function PeoplePage({
     setDraft({ q, text: draft.text.trim() === q ? draft.text : q });
   const term = draft.text.trim();
   const typing = term !== q;
-  const query = useQuery({
-    ...directoryQuery(guild, q, offset, registered),
-    enabled: people && !typing,
-    refetchInterval: ({ state }) =>
-      sharpening && !state.error && syncing(state.data?.sync) ? 3000 : false,
+  // The address says how far the list was read: each page up to it stands.
+  const pages = Math.min(Math.floor(offset / PAGE), MOST_PAGES) + 1;
+  const queries = useQueries({
+    queries: Array.from({ length: pages }, (_, index) => ({
+      ...directoryQuery(guild, q, index * PAGE, registered),
+      enabled: people && !typing,
+      refetchInterval: ({
+        state,
+      }: {
+        state: { error: unknown; data?: Directory };
+      }) =>
+        sharpening && !state.error && syncing(state.data?.sync) ? 3000 : false,
+    })),
   });
-  const mismatch = query.data && query.data.guildId !== guild;
+  const failed = queries.find((query) => query.isError);
+  const read = queries.flatMap((query) => (query.data ? [query.data] : []));
+  const mismatch = read.some((one) => one.guildId !== guild);
+  const newest = read.at(-1);
+  // The pages already read stay while the next one is on its way.
   const data =
-    people && !typing && !query.isError && !mismatch ? query.data : undefined;
-  const sync = useSync(data, query.isFetching);
+    people && !typing && !failed && !mismatch && queries[0]?.data && newest
+      ? { ...newest, profiles: read.flatMap((one) => one.profiles) }
+      : undefined;
+  const fetching = queries.some((query) => query.isFetching);
+  const sync = useSync(data, fetching);
   // Commit both filters together, including a segment change during typing.
   useEffect(() => {
     if (!typing || !isDraftCurrent()) return;
@@ -125,7 +143,7 @@ export function PeoplePage({
       title="People"
       paint="snow"
       low
-      sign={<UserRound />}
+      sign={<Sign of="members" />}
       fact={data?.total}
       action={
         sharpening && (
@@ -156,7 +174,7 @@ export function PeoplePage({
         {sharpening && sync.busy && <InFlight>Syncing members</InFlight>}
         {sharpening && data?.sync?.error && (
           <Failure
-            error={new Error(data.sync.error)}
+            error={data.sync.error}
             retry={sync.ready ? sync.start : undefined}
           />
         )}
@@ -210,6 +228,7 @@ export function PeoplePage({
         )}
         {data ? (
           <PeopleList
+            loading={read.length < pages}
             data={data}
             open={open}
             pick={(id: string) => {
@@ -243,10 +262,12 @@ export function PeoplePage({
               )
             }
           />
-        ) : !typing && (query.isError || mismatch) ? (
+        ) : !typing && (failed || mismatch) ? (
           <QueryFailure
-            error={query.error ?? new Error("Directory unavailable.")}
-            retry={() => void query.refetch()}
+            error={failed?.error ?? new Error("Directory unavailable.")}
+            retry={() => {
+              for (const query of queries) void query.refetch();
+            }}
           />
         ) : (
           <Pending />
@@ -323,8 +344,10 @@ function PeopleList({
   registered,
   clear,
   sync,
+  loading,
 }: {
   data: Directory;
+  loading: boolean;
   open?: string;
   pick: (id: string) => void;
   q: string;
@@ -340,37 +363,32 @@ function PeopleList({
   // The hollow is the sharpener's; a manager of teams reads it on the person.
   const hollows = sharpening && !teams;
   const search = useSearch({ strict: false });
-  const page = (start: number) =>
-    scopedSearch(search, guild, filters(q, registered, start));
-  const more = offset + data.profiles.length < data.total;
+  const navigate = useNavigate();
+  const more = data.profiles.length < data.total;
+  const load = () =>
+    void navigate({
+      to: "/profiles",
+      search: scopedSearch(
+        search,
+        guild,
+        filters(q, registered, offset + PAGE),
+      ),
+      replace: true,
+      resetScroll: false,
+    });
   const several = teams && data.teams.length > 1;
-  const date = new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: data.timeZone ?? DEFAULT_TIMEZONE,
-  });
   if (data.profiles.length === 0) {
-    const empty = offset
+    const empty = q
       ? {
-          words: "No profiles on this page",
-          action: (
-            <Link className={buttonClass({})} to="/profiles" search={page(0)}>
-              First page
-            </Link>
-          ),
+          words: "No matching profiles",
+          action: <Button onClick={clear}>Clear search</Button>,
         }
-      : q
+      : registered
         ? {
-            words: "No matching profiles",
-            action: <Button onClick={clear}>Clear search</Button>,
+            words: "No registered profiles",
+            action: <Button onClick={clear}>Show all</Button>,
           }
-        : registered
-          ? {
-              words: "No registered profiles",
-              action: <Button onClick={clear}>Show all</Button>,
-            }
-          : { words: "No members yet", action: sync };
+        : { words: "No members yet", action: sync };
     return <Empty action={empty.action}>{empty.words}</Empty>;
   }
   const team = ({ person, team: on, registered_at }: Profile) => {
@@ -389,6 +407,8 @@ function PeopleList({
     <>
       <DataTable
         label="People"
+        // Every row that was read stands: Load more is the one way to more.
+        size={data.profiles.length}
         columns={[
           { key: "name", label: "Name" },
           ...(withTeam ? [{ key: "team", label: "Team" }] : []),
@@ -420,35 +440,21 @@ function PeopleList({
                 catalog={data.hollows}
               />
             ) : (
-              date.format(profile.registered_at)
+              monthDay(
+                profile.registered_at / 1000,
+                Date.now() / 1000,
+                data.timeZone ?? DEFAULT_TIMEZONE,
+              )
             ),
           ],
         }))}
       />
-      {(offset > 0 || more) && (
-        <nav className="office-people__pages" aria-label="People pages">
-          <span>
-            {offset + 1}–{offset + data.profiles.length} of {data.total}
-          </span>
-          {offset > 0 && (
-            <Link
-              className={buttonClass({})}
-              to="/profiles"
-              search={page(offset - PAGE)}
-            >
-              Previous
-            </Link>
-          )}
-          {more && (
-            <Link
-              className={buttonClass({})}
-              to="/profiles"
-              search={page(offset + PAGE)}
-            >
-              Next
-            </Link>
-          )}
-        </nav>
+      {more && (
+        <div className="office-people__more">
+          <Button disabled={loading} onClick={load}>
+            Load more
+          </Button>
+        </div>
       )}
     </>
   );

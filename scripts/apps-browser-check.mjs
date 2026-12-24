@@ -269,14 +269,15 @@ try {
       });
       if (!pending) await heading.waitFor();
       else {
-        // The banner names the page until the list is in.
+        // The sweater stands from the first picture on, and says what it waits for.
         await page
-          .locator(".pending--page")
-          .getByRole("status")
-          .or(page.locator(".pending--page[role='status']"))
-          .waitFor();
+          .locator(".home-apps")
+          .getByText("Loading My apps", { exact: true })
+          .waitFor({ state: "attached" });
         assert.equal(await heading.count(), 0);
         const header = await homeHeader(page);
+        const cloth = page.locator(".home-apps__plane > .home-cloth");
+        const hung = await cloth.boundingBox();
         // Nothing stands for the account until it can be opened.
         assert.equal(await myAccount(page).count(), 0);
         assert.equal(await accountLink(page).count(), 0);
@@ -293,6 +294,11 @@ try {
           await homeHeader(page),
           header,
           `${size}: the header stays put through sign-in`,
+        );
+        assert.deepEqual(
+          await cloth.boundingBox(),
+          hung,
+          `${size}: the sweater stays where the wait hung it`,
         );
         const linked = (await accountPage(page)).href;
         await myAccount(page).click();
@@ -707,10 +713,13 @@ async function checkSaved() {
       page.on("pageerror", (error) => failures.push(error.message));
       let list = member;
       let down = false;
-      await page.route(`${origin}/api/**`, (route) => {
+      let slow;
+      await page.route(`${origin}/api/**`, async (route) => {
         const { pathname } = new URL(route.request().url());
-        if (!down && pathname === "/api/apps")
+        if (!down && pathname === "/api/apps") {
+          await slow?.promise;
           return route.fulfill({ json: list });
+        }
         if (
           !down &&
           (pathname === "/api/servers" || pathname === "/api/profile-servers")
@@ -757,6 +766,28 @@ async function checkSaved() {
       await page.waitForFunction(() => localStorage["sharpen-holder"]);
       await open();
       assert.equal(await strip.count(), 0, `${name} ${size} fresh`);
+      // A slow answer is a wait, not a lost signal: the saved list stands in for it and nobody hears
+      // that the signal went or came back.
+      slow = Promise.withResolvers();
+      await page.addInitScript(() => {
+        window.told = [];
+        new MutationObserver(() => {
+          const said = document.querySelector(".shell-signal")?.textContent;
+          if (said) window.told.push(said);
+        }).observe(document, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+      });
+      await open();
+      assert.equal(await appLinks(page).count(), apps.length);
+      assert.equal(await page.locator(".home-apps__fact").count(), 0);
+      slow.resolve();
+      if (apps.some((words) => words.includes("Walk-in")))
+        await page.locator(".home-apps__fact").first().waitFor();
+      assert.deepEqual(await page.evaluate(() => window.told), []);
+      slow = undefined;
       down = true;
       await open();
       await strip.getByText(/Saved at \d/).waitFor();
@@ -1321,7 +1352,7 @@ async function checkChooser(size, viewport) {
   await mockPlayer(page, origin, { apps });
   const rules = `${origin}/apps/player/rules?guild=${first}&team=p07`;
   await page.goto(rules);
-  const query = page.getByRole("searchbox", { name: "Search rules" });
+  const query = page.getByRole("searchbox", { name: "Find a rule" });
   await query.fill("a");
   // The whole book is read once and searched here; the address follows the words.
   const task = `${rules}&q=a`;

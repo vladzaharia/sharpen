@@ -2,6 +2,7 @@ import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { UPCOMING } from "../../../src/copy";
 import { SeasonSwitch } from "../../parts/season/season-switch";
 import { SEASON_VIEWS } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
@@ -17,12 +18,13 @@ import { useSeasonPlace } from "./season-read";
 
 type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
 export const VIEWS: { value: SeasonView; label: string }[] = [
-  { value: "upcoming", label: "Upcoming" },
+  { value: "upcoming", label: UPCOMING },
+  // Short, so that five views stand whole on a phone. The page is "My season".
   { value: "me", label: "Me" },
   ...SEASON_VIEWS,
 ];
 
-/** Where each view of the season is, for the season page and All games. */
+/** Where each view of the season is, for the season page and Upcoming. */
 export function useOpenView(picked?: string) {
   const { guild, search, season, go } = useSeasonPlace();
   const navigate = useNavigate();
@@ -90,19 +92,21 @@ export function SeasonFrame({
   const open = useOpenView(picked);
   // While the season is read, the header cannot say yet which team it is.
   const reading = useIsFetching() > 0;
+  // The Team tab is a page of its own name, as the menu says it.
+  const name =
+    view === "team"
+      ? (VIEWS.find(({ value }) => value === view)?.label ?? title)
+      : title;
   return (
     <PlayerPage
-      title={title}
+      title={name}
       kind="bare"
       paint={paint}
       {...page}
       teamLoading={page.teamLoading || (waits && reading)}
     >
       <Styles href={styles} />
-      <div
-        className="stride-season"
-        data-full={(!beside && !waits) || undefined}
-      >
+      <div className="stride-season">
         <div
           className="stride-season__over"
           data-quiet={(!paint && waits) || undefined}
@@ -130,7 +134,7 @@ export function SeasonFrame({
         {under && <div className="stride-season__rest">{under}</div>}
       </div>
       {(beside || waits) && pane && (
-        <Touches of={of} title={title} paint="black">
+        <Touches of={of} title={name} paint="black">
           {beside && <div>{beside}</div>}
         </Touches>
       )}

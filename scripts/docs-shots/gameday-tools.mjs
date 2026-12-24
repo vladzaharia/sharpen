@@ -113,7 +113,7 @@ export async function gameTools(phone) {
     await button(await details(page, go), "Edit game").click();
     const edit = dialog(page, "Edit game");
     await edit.getByLabel("Dressed before start (min)").fill("10");
-    await button(edit, "Save changes").waitFor();
+    await button(edit, "Save").waitFor();
     await shot("dressed", sheet);
   });
   await scene(

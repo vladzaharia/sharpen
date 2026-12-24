@@ -17,6 +17,7 @@ import {
   MAJORS,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
+import { today } from "../../../src/core/game-clock";
 import { keptOf } from "../../parts/season/log";
 import { Task } from "../../shell/side";
 import { dateLabel } from "../../team/format";
@@ -64,7 +65,7 @@ export function RecordFacts({
                 meta={[
                   row.teamName,
                   row.appealSentOn
-                    ? appealSent(dateLabel(row.appealSentOn))
+                    ? appealSent(dateLabel(row.appealSentOn, today()))
                     : row.appealable &&
                       row.appealDeadline &&
                       appealDeadlineStatus(row.appealDeadline, suspension.today)
@@ -115,7 +116,7 @@ export function RecordTask({
   ...record
 }: Parameters<typeof RecordFacts>[0] & { onClose: () => void }) {
   return (
-    <Task title="Discipline" paint="steel" onClose={onClose}>
+    <Task title="Suspensions" paint="steel" onClose={onClose}>
       <RecordFacts {...record} />
     </Task>
   );

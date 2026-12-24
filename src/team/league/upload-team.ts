@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { TEAMS_OFF } from "../../copy";
+import { clockOfDay, dayOfDate, today } from "../../core/game-clock";
 import type { Core } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { InputError } from "../../errors";
@@ -107,27 +108,10 @@ function instantOf(zone: string, date: string, time: string): number | null {
   }
 }
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-/** "Sun, Mar 10, 2:30 AM vs Night Ferns", from a local date and time. */
+/** "Sun Mar 10, 2:30 AM vs Night Ferns", from a local date and time. */
 function label(date: string, time: string, opponent: string) {
   const at = Temporal.PlainDateTime.from(`${date}T${time}`);
-  const clock = `${at.hour % 12 || 12}:${String(at.minute).padStart(2, "0")} ${at.hour < 12 ? "AM" : "PM"}`;
-  const when = `${DAYS[at.dayOfWeek - 1]}, ${MONTHS[at.month - 1]} ${at.day}, ${clock}`;
+  const when = `${dayOfDate(at, today())}, ${clockOfDay(at.hour * 60 + at.minute, "context")}`;
   return opponent ? `${when} vs ${opponent}` : when;
 }
 

@@ -250,8 +250,12 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await screenshot("registered");
     await search.fill("ice");
     await page.waitForURL((url) => url.searchParams.get("q") === "ice");
-    await main.getByRole("link", { name: "Next", exact: true }).click();
-    await main.getByText("101–102 of 102").waitFor();
+    const more = main.getByRole("button", { name: "Load more", exact: true });
+    await more.click();
+    // The first page stays and the next one follows it.
+    await rows.getByRole("link").nth(101).waitFor();
+    assert.equal(await rows.getByRole("link").count(), 102);
+    assert.equal(await more.count(), 0);
     for (const [key, value] of Object.entries({
       registered: "1",
       offset: "100",
@@ -261,12 +265,11 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       assert.equal(requests.at(-1).get(key), value);
     }
     await screenshot("next");
-    await main.getByRole("link", { name: "Previous", exact: true }).click();
-    await main.getByText("1–100 of 102").waitFor();
-    await main.getByRole("link", { name: "Next", exact: true }).click();
-    await main.getByText("101–102 of 102").waitFor();
     await choice("All").check();
-    await main.getByText("1–100 of 103").waitFor();
+    await more.waitFor();
+    await rows.getByRole("link").nth(99).waitFor();
+    assert.equal(await rows.getByRole("link").count(), 100);
+    assert.equal(await count.textContent(), "103");
     for (const key of ["registered", "offset"])
       assert.equal(new URL(page.url()).searchParams.has(key), false);
     assert.equal(await search.inputValue(), "ice");
@@ -296,7 +299,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${direct}&offset=100`);
-    await main.getByText("101–102 of 102").waitFor();
+    await rows.getByRole("link").nth(101).waitFor();
     hold = Promise.withResolvers();
     await Promise.all([
       page.waitForRequest(
@@ -405,10 +408,10 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     empty = false;
     await refresh();
     await rows.locator(".hollow-value").first().waitFor();
+    // An address past the end shows what there is and offers no more.
     await page.goto(`${direct}&offset=900`);
-    await main.getByRole("link", { name: "First page" }).click();
     await rows.waitFor();
-    assert.equal(new URL(page.url()).searchParams.has("offset"), false);
+    assert.equal(await button("Load more").count(), 0);
 
     // An administrator's view of a person has nothing about how they sign in.
     live = administrator;

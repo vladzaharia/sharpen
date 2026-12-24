@@ -41,7 +41,7 @@ import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeam, type TeamColor } from "../../src/core/theme";
 import { AccountActions } from "../account-actions";
 import { Crest, clubCrest } from "../brand";
-import { appsQuery, embedded, type Server } from "../client";
+import { appsQuery, embedded } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessRefused } from "../query-client";

@@ -2091,6 +2091,7 @@ function heldOptions(
   sql: Sql,
   row: ReviewRow,
   detail: ReviewDetail,
+  today: Temporal.PlainDate,
 ): { value: string; label: string }[] | null {
   const names = (table: string, ids: string[]) =>
     ids.flatMap((id) => {
@@ -2112,6 +2113,7 @@ function heldOptions(
                 label: suspensionFrom(
                   entry.open_ended ? null : entry.games,
                   entry.on_date,
+                  today,
                 ),
               },
             ]
@@ -2212,6 +2214,7 @@ export const suspensionShownTo = (
 export type Sitting = {
   personId: string;
   name: string;
+  number: string;
   teamId: string;
   team: string;
   logoEmojiId: string | null;
@@ -2250,6 +2253,13 @@ export function sittingOut(
         rows.set(personId, {
           personId,
           name,
+          number:
+            sql
+              .exec<{ number: string }>(
+                "SELECT number FROM people WHERE id = ?",
+                personId,
+              )
+              .toArray()[0]?.number ?? "",
           teamId: team.id,
           team: team.name,
           logoEmojiId: team.logo_emoji_id,
@@ -2358,7 +2368,9 @@ export function disciplineView(
         yours: detail.yours as HeldValue,
         teams: detail.teams ?? null,
         version: row.updated_at,
-        options: who.access.manager ? heldOptions(sql, row, detail) : null,
+        options: who.access.manager
+          ? heldOptions(sql, row, detail, todayIn(clock.now, clock.zone))
+          : null,
       };
     });
   const record = teamRecord(

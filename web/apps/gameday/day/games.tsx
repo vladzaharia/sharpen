@@ -1,38 +1,29 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarHeart, Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
+  AddButton,
   Badge,
   Group,
-  IconButton,
   ListRow,
   Plate,
   RowList,
 } from "../../../../packages/ui/src";
-import {
-  EVENT_ADD,
-  EVENT_CANCELLED_BADGE,
-  EVENT_EDIT,
-  EVENT_TO_SEND,
-  SYNC_CHECKING,
-} from "../../../../src/copy";
+import { EVENT_ADD, NO_REPLY, SYNC_CHECKING } from "../../../../src/copy";
+import { noReplyCount } from "../../../../src/core/answers";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
 import { clock } from "../../../team/format";
-import { Button, InFlight } from "../../../ui";
+import { InFlight } from "../../../ui";
 import type { Home } from "../data";
 import { useTeamEvents } from "../events";
-import {
-  AddGameSheet,
-  GameLayer,
-  ListNudge,
-  RestoreButton,
-} from "../game-actions";
+import { AddGameSheet, ListNudge, RestoreButton } from "../game-actions";
 import { gameOutcome, lineupWords, skatersWords } from "../game-facts";
 import { rallyPlaceLink } from "../game-links";
+import { RowLead, TeamEventLink, TeamEventRow } from "../team-event-row";
 import { SyncNowItem, useSyncNow } from "../team-ops";
 import { useDay } from "./context";
 import { TheirCrest, useGameLink } from "./parts";
-import { dayWord, isPractice, titleOf } from "./words";
+import { titleOf } from "./words";
 
 type Upcoming = Home["upcoming"][number];
 type Line = Upcoming | Home["calledOff"][number] | Home["played"][number];
@@ -42,7 +33,6 @@ function GameRow({
   meta,
   badge,
   action,
-  edit,
 }: {
   game: Pick<
     Line,
@@ -57,17 +47,20 @@ function GameRow({
   meta: ReactNode;
   badge?: ReactNode;
   action?: ReactNode;
-  edit?: ReactNode;
 }) {
+  const { zone } = useDay();
   const open = useGameLink(game);
   return (
     <ListRow
-      lead={<TheirCrest game={game} />}
+      lead={
+        <RowLead at={game.startsAt} zone={zone}>
+          <TheirCrest game={game} />
+        </RowLead>
+      }
       name={titleOf(game)}
       meta={meta}
       badge={badge}
       action={action}
-      menu={edit}
       open={<Link {...open("game")} />}
     />
   );
@@ -82,14 +75,18 @@ function WrapUp({ id }: { id: string }) {
   );
 }
 
-const CELLS = { lead: true, badge: true, action: true, last: true };
+const CELLS = {
+  lead: true,
+  badge: true,
+  action: true,
+  last: true,
+};
 /** The team's games: coming up, called off and played, with what a Captain does about each. */
 export function GamesPane() {
   const { home, guild, online, now, zone } = useDay();
   const team = home.team.id;
   const sync = useSyncNow(guild, team);
   const [adding, setAdding] = useState(false);
-  const [layer, setLayer] = useState<{ kind: "edit" | "cancel"; id: string }>();
   const off = new Set(home.calledOff.map(({ id }) => id));
   const events = useTeamEvents({
     guild,
@@ -102,19 +99,17 @@ export function GamesPane() {
     ...home.calledOff.map((game) => ({ at: game.startsAt, game })),
     ...events.rows.map((row) => ({ at: row.event.startsAt, row })),
   ].sort((a, b) => a.at - b.at);
-  const when = (at: number) => `${dayWord(at, now, zone)}, ${clock(at, zone)}`;
   const silent = home.upcoming.filter(
     ({ standing }) => standing.nudge.count > 0,
   );
-  const placed = (game: Pick<Line, "id" | "rink">, text: string) => {
+  const placed = (game: Pick<Line, "id" | "rink" | "startsAt">) => {
     const place = rallyPlaceLink(game.rink) ?? game.rink;
     return (
       <>
-        {text}
+        {clock(game.startsAt, zone)}
         {place && (
           <>
-            {" · "}
-            <span className="rally-day__at">{place}</span>
+            , <span className="rally-day__at">{place}</span>
           </>
         )}
       </>
@@ -134,9 +129,9 @@ export function GamesPane() {
         }
         action={
           <>
-            <Button disabled={!online} onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add game
-            </Button>
+            <AddButton disabled={!online} onClick={() => setAdding(true)}>
+              Add game
+            </AddButton>
             <RowMenu label="More games actions">
               <RowMenuItem disabled={events.denied} onClick={events.add}>
                 <Plus size={16} aria-hidden /> {EVENT_ADD}
@@ -151,33 +146,13 @@ export function GamesPane() {
           <RowList label="Games" cells={CELLS}>
             {coming.map((item) => {
               if ("row" in item) {
-                const { event, pending } = item.row;
+                const { event } = item.row;
                 return (
-                  <ListRow
+                  <TeamEventRow
                     key={event.id}
-                    lead={<CalendarHeart aria-hidden />}
-                    name={event.title}
-                    meta={[when(event.startsAt), event.place]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    badge={
-                      pending ? (
-                        <Badge>{EVENT_TO_SEND}</Badge>
-                      ) : event.cancelled ? (
-                        <Badge>{EVENT_CANCELLED_BADGE}</Badge>
-                      ) : undefined
-                    }
-                    menu={
-                      event.cancelled ? undefined : (
-                        <IconButton
-                          disabled={pending}
-                          label={`${EVENT_EDIT} ${event.title}`}
-                          onClick={() => events.edit(event.id)}
-                        >
-                          <Pencil size={18} aria-hidden />
-                        </IconButton>
-                      )
-                    }
+                    row={item.row}
+                    zone={zone}
+                    open={<TeamEventLink guild={guild} event={event} />}
                   />
                 );
               }
@@ -185,19 +160,26 @@ export function GamesPane() {
               const called = off.has(game.id);
               const standing =
                 !called && "standing" in game ? game.standing : undefined;
+              // What is left to do about it, the first thing only.
+              const left = !standing
+                ? undefined
+                : standing.noReply
+                  ? noReplyCount(standing.noReply)
+                  : standing.lineupEnabled !== false &&
+                      standing.lineup !== "published"
+                    ? lineupWords(standing.lineup)
+                    : undefined;
               return (
                 <GameRow
                   key={game.id}
                   game={game}
                   meta={
                     <>
-                      {placed(game, when(game.startsAt))}
-                      {standing && (
+                      {placed(game)}
+                      {left && (
                         <>
                           <br />
-                          {skatersWords(standing)} · {standing.noReply} no reply
-                          {standing.lineupEnabled !== false &&
-                            ` · ${lineupWords(standing.lineup)}`}
+                          {left}
                         </>
                       )}
                     </>
@@ -222,21 +204,6 @@ export function GamesPane() {
                       />
                     ) : undefined
                   }
-                  edit={
-                    called ? undefined : (
-                      <IconButton
-                        disabled={!online}
-                        label={
-                          isPractice(game)
-                            ? "Edit practice"
-                            : `Edit game ${titleOf(game)}`
-                        }
-                        onClick={() => setLayer({ kind: "edit", id: game.id })}
-                      >
-                        <Pencil size={18} aria-hidden />
-                      </IconButton>
-                    )
-                  }
                 />
               );
             })}
@@ -244,41 +211,39 @@ export function GamesPane() {
         )}
         {events.failure}
       </Group>
-      {silent.length > 0 && (
-        <Group name="No reply">
-          <RowList label="No reply" cells={{ action: true }}>
-            {silent.map((game) => {
-              const { count, people } = game.standing.nudge;
-              const names = people.slice(0, 2);
-              return (
+      {silent.map((game) => {
+        const { count, people } = game.standing.nudge;
+        return (
+          <Group
+            className="rally-day__silent"
+            key={game.id}
+            name={titleOf(game)}
+            fact={noReplyCount(count)}
+            action={
+              <ListNudge
+                gameId={game.id}
+                count={count}
+                guild={guild}
+                timeZone={zone}
+                online={online}
+              />
+            }
+          >
+            <RowList
+              label={`${NO_REPLY}, ${titleOf(game)}`}
+              cells={{ lead: true }}
+            >
+              {people.map(({ id, name, number }) => (
                 <ListRow
-                  key={game.id}
-                  name={titleOf(game)}
-                  meta={
-                    <span className="rally-day__names">
-                      {names.map(({ id, name, number }) => (
-                        <span key={id}>
-                          <Plate number={number} /> {name}
-                        </span>
-                      ))}
-                      {count > names.length && `+${count - names.length}`}
-                    </span>
-                  }
-                  action={
-                    <ListNudge
-                      gameId={game.id}
-                      count={count}
-                      guild={guild}
-                      timeZone={zone}
-                      online={online}
-                    />
-                  }
+                  key={id}
+                  lead={<Plate number={number} />}
+                  name={name}
                 />
-              );
-            })}
-          </RowList>
-        </Group>
-      )}
+              ))}
+            </RowList>
+          </Group>
+        );
+      })}
       {home.played.length > 0 && (
         <Group name="Played">
           <RowList label="Played" cells={{ lead: true, action: true }}>
@@ -286,10 +251,13 @@ export function GamesPane() {
               <GameRow
                 key={game.id}
                 game={game}
-                meta={placed(
-                  game,
-                  gameOutcome(game, home.team, home.now, zone),
-                )}
+                meta={
+                  <>
+                    {placed(game)}
+                    <br />
+                    {gameOutcome(game, home.team, home.now, zone)}
+                  </>
+                }
                 action={game.wrapUp ? <WrapUp id={game.id} /> : undefined}
               />
             ))}
@@ -303,16 +271,6 @@ export function GamesPane() {
           teamId={team}
           stay
           onClose={() => setAdding(false)}
-        />
-      )}
-      {layer && (
-        <GameLayer
-          team={team}
-          kind={layer.kind}
-          id={layer.id}
-          guild={guild}
-          onKind={(kind) => setLayer({ ...layer, kind })}
-          onClose={() => setLayer(undefined)}
         />
       )}
     </>

@@ -4,15 +4,16 @@ import { Group, RowList } from "../../../packages/ui/src";
 import { EVENT_ADD } from "../../../src/copy";
 import { Button } from "../../ui";
 import { HoneFooter, useCurrentFilmAccess } from "../hone/entry";
-import { EventNotes, EventRow } from "./day/event-row";
+import { EventNotes } from "./day/event-row";
 import { useTeamEvents } from "./events";
 import { GameFilm } from "./film";
 import type { ScreenProps } from "./frame";
 import { RallyAnnouncements, RallyNotice } from "./game-announcements";
 import { type Game, gameTeam } from "./ops";
 import { useRallyQueues } from "./queues";
+import { TeamEventLink, TeamEventRow } from "./team-event-row";
 
-function GameEvents({ game, now }: { game: Game; now: number }) {
+function GameEvents({ game }: { game: Game }) {
   const events = useTeamEvents({
     guild: game.guildId,
     team: game.teamId,
@@ -36,14 +37,16 @@ function GameEvents({ game, now }: { game: Game; now: number }) {
       }
     >
       {events.rows.length > 0 && (
-        <RowList label="Team events" cells={{ lead: true, action: true }}>
+        <RowList
+          label="Team events"
+          cells={{ lead: true, fact: true, badge: true }}
+        >
           {events.rows.map((row) => (
-            <EventRow
+            <TeamEventRow
               key={row.event.id}
-              events={events}
               row={row}
-              now={now}
               zone={game.timeZone}
+              open={<TeamEventLink guild={game.guildId} event={row.event} />}
             />
           ))}
         </RowList>
@@ -117,7 +120,7 @@ export function GameExtras({
       {said ?? (
         <>
           <RallyAnnouncements game={game} now={now} />
-          <GameEvents game={game} now={now} />
+          <GameEvents game={game} />
         </>
       )}
       {game.film && filmAccess && <CurrentGameFilm props={props} />}

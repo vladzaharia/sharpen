@@ -1,5 +1,5 @@
 import { CircleAlert, CircleMinus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   PHONE_CLEAR,
   PHONE_CLEARED,
@@ -32,6 +32,14 @@ export function usePhone(data: PlayerMe) {
   const carryOn = useRef<() => void>(undefined);
   const busy = isBusy("phone");
   useEffect(() => setValue(saved), [saved]);
+  // Clear leaves with the number. The field takes the focus as it goes: a moment
+  // later the sheet around them has taken it.
+  const asked = useRef(false);
+  useLayoutEffect(() => {
+    if (!asked.current || clearing || busy || saved) return;
+    asked.current = false;
+    input.current?.focus({ preventScroll: true });
+  }, [clearing, busy, saved]);
 
   const by = data.phoneSource?.by;
   const source = !data.phone
@@ -157,9 +165,10 @@ export function usePhone(data: PlayerMe) {
             setClearing(false);
             return goOn();
           }
+          asked.current = true;
           void send("").then((said) => {
+            if (!said) asked.current = false;
             said?.();
-            input.current?.focus({ preventScroll: true });
           });
         }}
       >
@@ -170,37 +179,4 @@ export function usePhone(data: PlayerMe) {
       </ConfirmDialog>
     ),
   };
-}
-
-export function PhoneNumber({
-  data,
-  onUnsaved,
-}: {
-  data: PlayerMe;
-  onUnsaved: (unsaved: boolean) => void;
-}) {
-  const phone = usePhone(data);
-  useEffect(() => onUnsaved(phone.unsaved), [phone.unsaved, onUnsaved]);
-  return (
-    <>
-      <form
-        className="stride-settings__phone"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (phone.busy || !phone.check()) return;
-          if (phone.value.trim())
-            void phone.send(phone.value).then((said) => said?.());
-        }}
-      >
-        {phone.field}
-        <Button type="submit" disabled={phone.busy}>
-          Save
-        </Button>
-        {phone.problem}
-      </form>
-      {phone.foot}
-      {phone.dialog}
-    </>
-  );
 }

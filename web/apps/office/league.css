@@ -39,7 +39,7 @@
   }
   .office-league__places > :first-child:not(:last-child),
   .office-league__places > :only-child {
-    flex: 0 1 624px;
+    flex: 1 1 624px;
     min-inline-size: 0;
     & > * {
       flex: 1 1 0;
@@ -314,10 +314,32 @@
       justify-content: flex-start;
     }
   }
-
-  @media (max-width: 40em) {
-    .office-league__name {
-      display: none;
-    }
+}
+@layer screens {
+  .office-league__opens {
+    position: relative;
+  }
+  .office-league__open {
+    display: grid;
+    place-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  /* The whole row is pressed. */
+  .office-league__open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .office-league__open:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .office-league__open:focus-visible::after {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 }

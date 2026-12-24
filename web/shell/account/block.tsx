@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   type QueryClient,
   queryOptions,
@@ -24,6 +25,7 @@ import {
   SearchField,
 } from "../../../packages/ui/src";
 import { BLOCKED_PEOPLE, POSITION_NAMES } from "../../../src/copy";
+import { dayLabel } from "../../../src/core/game-clock";
 import type {
   BlockList,
   BlockSource,
@@ -347,20 +349,8 @@ const unblock = ({ id, personId }: PersonBlock): Choice => ({
   personId,
 });
 
-function since(at: number) {
-  const then = new Date(at * 1000);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).formatToParts(then);
-  const say = (type: string) => parts.find((p) => p.type === type)?.value;
-  const day = `Since ${say("weekday")} ${say("month")} ${say("day")}`;
-  return then.getFullYear() === new Date().getFullYear()
-    ? day
-    : `${day}, ${say("year")}`;
-}
+const since = (at: number) =>
+  `Since ${dayLabel(at, Date.now() / 1000, Temporal.Now.timeZoneId())}`;
 
 /** Somebody the reader may not name is told apart by how they reached the reader. */
 const HIDDEN = {

@@ -33,6 +33,15 @@ describe("the groups of Everything", () => {
       ["Settings", ["Messages"]],
     ]);
   });
+  it("name an overview that stands alone after its group", () => {
+    const hub = place("Overview", "training");
+    expect(shape(allGroups("gameday", "basic", [hub]))).toEqual([
+      ["Training", ["Training"]],
+    ]);
+    expect(
+      shape(allGroups("gameday", "basic", [hub, place("Drills", "training")])),
+    ).toEqual([["Training", ["Overview", "Drills"]]]);
+  });
   it("do not name training before the team is loaded", () => {
     expect(
       shape(allGroups("player", undefined, places)).map(([name]) => name),

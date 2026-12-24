@@ -78,7 +78,7 @@
     opacity: 0.45;
     cursor: default;
   }
-  .grind-pair__rings .grind-bench__ring {
+  .grind-pair__rings .hollows-ring {
     inline-size: 54px;
     block-size: 54px;
   }
@@ -289,7 +289,7 @@
   .grind-pair.shell-side--task .grind-pair__rings button {
     min-block-size: 92px;
   }
-  .grind-pair.shell-side--task .grind-pair__rings .grind-bench__ring {
+  .grind-pair.shell-side--task .grind-pair__rings .hollows-ring {
     inline-size: 46px;
     block-size: 46px;
   }
@@ -298,7 +298,7 @@
       gap: 4px;
       min-block-size: 74px;
     }
-    .grind-pair__rings .grind-bench__ring {
+    .grind-pair__rings .hollows-ring {
       inline-size: 38px;
       block-size: 38px;
     }

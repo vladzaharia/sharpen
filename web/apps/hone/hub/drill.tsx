@@ -251,7 +251,7 @@ function From({
               ]
                 .filter(Boolean)
                 .join(" · ")
-            : reading && !shared && when(reading.startsAt),
+            : reading && !shared && when(reading.startsAt, Date.now() / 1000),
         ]
           .filter(Boolean)
           .join(" · ")}

@@ -104,7 +104,7 @@ export async function run(h, size) {
 
   // "/" jumps to the search field; typing narrows the list.
   await t.page.keyboard.press("/");
-  const search = t.page.getByRole("searchbox", { name: "Search rules" });
+  const search = t.page.getByRole("searchbox", { name: "Find a rule" });
   assert.equal(
     await search.evaluate((el) => el === document.activeElement),
     true,

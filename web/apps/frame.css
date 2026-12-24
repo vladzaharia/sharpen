@@ -39,6 +39,66 @@
   [data-app="launcher"] .first-frame .shell-header__app {
     display: block !important;
   }
+  /* My apps hangs its sweater up at once, where the page has it (`home/cloth.css`). The rink guides
+     are Sharpen's too, and wear none. */
+  .first-frame__sweater {
+    display: none;
+  }
+  [data-app="launcher"]:not([data-rinks]) .first-frame {
+    background: var(--black);
+
+    > .pending--page {
+      display: none !important;
+    }
+    > .first-frame__sweater {
+      container: home-page / inline-size;
+      position: absolute;
+      inset: 0 0 calc(52px + max(8px, env(safe-area-inset-bottom)));
+      display: grid;
+      overflow: clip;
+    }
+    > .first-frame__sweater > * {
+      position: relative;
+      transform: skewY(var(--cut));
+      transform-origin: 0 0;
+    }
+    .shell-header {
+      color: var(--kept-plate-ink, var(--th-plate-ink, var(--snow))) !important;
+    }
+    /* The name as the door writes it, with the server's line held under it. */
+    .shell-header__button {
+      gap: 9px !important;
+    }
+    .shell-header__app {
+      font: 850 1.25rem / 1 var(--heading) !important;
+      font-stretch: 84% !important;
+    }
+    .shell-header__app::after {
+      content: "";
+      display: block;
+      block-size: 1.2em;
+      margin-block-start: 2px;
+      font: 700 var(--t-small) / 1.2 var(--body);
+    }
+    @media (min-width: 768px) {
+      .shell-header {
+        padding-inline-start: 16px !important;
+      }
+    }
+    @media (min-width: 1100px) {
+      > .first-frame__sweater {
+        inset-block-end: 0;
+      }
+      &:is([data-beside], :has([data-beside])) > .first-frame__sweater {
+        inset-inline-end: clamp(400px, 31vw, 560px);
+      }
+    }
+    @media (orientation: landscape) and (max-height: 480px) {
+      > .first-frame__sweater {
+        inset-block-end: 51px;
+      }
+    }
+  }
   [data-app="gameday"] .first-frame {
     --app-name: "Rally";
     --app-mark: url("/app-icons/gameday/snow.svg");

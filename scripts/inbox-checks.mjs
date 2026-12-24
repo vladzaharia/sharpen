@@ -35,6 +35,7 @@ const requests = [asked(1, true), asked(2, false)];
 export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   let held = { reports, requests };
   let more = true;
+  let later = { reports: [report(3)], requests: [] };
   let readStatus = 200;
   let writeStatus = 200;
   const writes = [];
@@ -50,7 +51,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
         ? {
             json: {
               csrf: "csrf-token",
-              [which]: number === 1 ? held[which] : held[which].slice(1, 2),
+              [which]: number === 1 ? held[which] : later[which],
               more: number === 1 && more,
             },
           }
@@ -78,10 +79,11 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
     });
   const button = (label) =>
     page.getByRole("button", { name: label, exact: true });
-  const cases = page.locator(".platform-case");
+  const cases = page.locator(".office-platform .ui-data-table tbody tr");
+  const request = page.locator(".platform-request");
 
   await page.goto(`${origin}/platform/reports`);
-  await page.getByRole("heading", { name: "Reports", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Complaints", level: 1 }).waitFor();
   // By its class: a sheet over the list hides the table from its role.
   const rows = page.locator(".office-platform .ui-data-table tbody tr");
   const open = (n) => rows.nth(n).getByRole("link").click();
@@ -90,7 +92,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   const resolve = button("Resolve report");
   const choose = (label) =>
     page.getByRole("radio", { name: label, exact: true }).click();
-  await page.getByRole("table", { name: "Reports" }).waitFor();
+  await page.getByRole("table", { name: "Complaints" }).waitFor();
   await rows.nth(1).waitFor();
   assert.equal(await rows.count(), 2);
   await noOverflow("reports");
@@ -130,34 +132,20 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   writeStatus = 200;
   await page.goto(`${origin}/platform/reports`);
   await rows.nth(1).waitFor();
-  await button("Next").click();
+  await button("Load more").click();
   await page.waitForURL(`${origin}/platform/reports?page=2`);
-  await button("Previous").waitFor();
-  await rows.first().getByText(reports[1].subject).waitFor();
-  await button("Previous").click();
-  await rows.nth(1).waitFor();
+  await rows.nth(2).waitFor();
+  assert.equal(await button("Load more").count(), 0, "no page after the last");
 
-  // Resolving the last report of a later page leads back, not to an empty page.
-  await page.goto(`${origin}/platform/reports`);
-  await rows.nth(1).waitFor();
-  await button("Next").click();
-  await page.waitForURL(`${origin}/platform/reports?page=2`);
-  await rows.nth(1).waitFor({ state: "detached" });
-  await open(0);
-  await side.getByText(reports[1].details).waitFor();
+  // Resolving the last report of a later page keeps the others in the list.
+  await open(2);
   await choose("Duplicate");
-  held = { reports: [reports[0]], requests };
-  more = false;
+  later = { reports: [], requests: [] };
   await resolve.click();
   await page.getByText("Report resolved").waitFor();
-  await side.waitFor({ state: "detached" });
-  await rows.first().getByText(reports[0].subject).waitFor();
-  assert.equal(await button("Previous").count(), 0);
-  assert.equal(new URL(page.url()).searchParams.get("side"), null);
-  assert.notEqual(new URL(page.url()).searchParams.get("page"), "2");
+  await rows.nth(2).waitFor({ state: "detached" });
+  assert.equal(await rows.count(), 2);
   assert.equal(await page.getByText("Report already closed.").count(), 0);
-  held = { reports, requests };
-  more = true;
 
   held = { reports: [], requests: [] };
   more = false;
@@ -182,15 +170,17 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
     .waitFor();
   assert.equal(await cases.count(), 2);
   await cases.nth(1).getByText("Account still exists").waitFor();
-  assert.equal(
-    await cases.nth(1).getByRole("button", { name: "Mark fulfilled" }).count(),
-    0,
-  );
-  const fulfil = cases.first().getByRole("button", { name: "Mark fulfilled" });
+  const fulfil = button("Mark fulfilled");
+  await cases.nth(1).getByRole("link").click();
+  await request.getByText("Account still exists").waitFor();
+  assert.equal(await fulfil.count(), 0);
+  await page.goto(`${origin}/platform/deletions`);
+  await cases.first().getByRole("link").click();
+  await request.getByRole("checkbox").waitFor();
   assert.equal(await fulfil.isDisabled(), true);
   await noOverflow("requests");
   await shot("requests");
-  await cases.first().getByRole("checkbox").click();
+  await request.getByRole("checkbox").click();
   await fulfil.click();
   await page.getByText("Marked fulfilled").waitFor();
   assert.deepEqual(writes.at(-1), {

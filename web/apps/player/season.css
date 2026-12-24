@@ -1,3 +1,5 @@
+@import "../calendar/row.css";
+@import "./ahead-row.css";
 @layer screens {
   /* ---------- the page: a field that reaches up behind the header ---------- */
   .stride-season {
@@ -34,44 +36,6 @@
     color: var(--ink);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     overflow: clip;
-  }
-  .stride-season__trouble {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 10px;
-    min-block-size: 48px;
-    margin: calc(var(--rise) * 0.9) 0 0;
-    padding: 0 var(--pad-r) 0 var(--pad);
-    background: var(--black);
-    color: var(--white);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
-  }
-  .stride-season__trouble > svg {
-    flex: none;
-    inline-size: 20px;
-    block-size: 20px;
-    color: var(--ice-red);
-  }
-  .stride-season__trouble button {
-    min-block-size: 44px;
-    margin-inline-start: auto;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    cursor: pointer;
-  }
-  .stride-season__trouble button:disabled {
-    opacity: 0.45;
-    cursor: default;
   }
   /* Beside the card on a wide screen, under it anywhere else. */
   .stride-season__rest {
@@ -727,24 +691,6 @@
       text-underline-offset: 4px;
     }
   }
-  /* The clock of a row, and my answer after it. */
-  .stride-season__game .list-row__fact {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 2px 12px;
-  }
-  .stride-season__game .list-row__fact .ui-segment {
-    font-size: 1.75rem;
-  }
-  .stride-season__answer {
-    color: var(--muted);
-    font: 600 var(--t-small) / 1.2 var(--body);
-  }
-  .stride-season__answer[data-answer="in"] {
-    color: var(--success);
-  }
   /* Asked for: the words stand where the button stood, as high as it was. */
   .stride-season__team .list-row__action {
     max-inline-size: 100%;
@@ -869,11 +815,6 @@
     }
   }
   @media (min-width: 1100px) {
-    /* With nothing beside it the page keeps the same tabs. */
-    .stride-season[data-full] .stride-season__over {
-      inset-inline-end: var(--wing);
-      padding-inline-end: calc(100dvh * var(--tan) + 20px);
-    }
     .stride-season__hero {
       --bar: 124px;
       min-block-size: 100dvh;

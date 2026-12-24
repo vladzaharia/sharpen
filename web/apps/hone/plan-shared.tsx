@@ -124,7 +124,7 @@ export function SharedPage({
                     {used} min of drills · {minutes - used} min for warm-up and
                     resets
                   </small>
-                  <small>{stamp(at)}</small>
+                  <small>{stamp(at, Date.now() / 1000)}</small>
                 </p>
                 <div className="hone-plan__do">
                   <Button

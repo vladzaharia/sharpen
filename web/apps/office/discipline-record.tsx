@@ -22,8 +22,10 @@ import {
   penaltyPeriod,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
+import { today as clubToday } from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
-import { RosterStyles, TeamCrest } from "../../office-roster";
+import { Crest } from "../../brand";
+import { RosterStyles } from "../../office-roster";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -245,7 +247,7 @@ export function RecordPane({
             <h3 className="office-discipline__head">
               Likely suspension
               <small>
-                {row.opponent}, {day(row.localDate)}
+                {row.opponent}, {day(row.localDate, clubToday())}
               </small>
             </h3>
             <ul className="office-discipline__rows office-discipline__rows--dense">
@@ -300,12 +302,14 @@ export function RecordPane({
                       <Row
                         key={id}
                         sign={
-                          <TeamCrest
-                            team={{ name: game.opponent, logo_emoji_id: null }}
+                          <Crest
+                            team={{ name: game.opponent }}
+                            size={22}
+                            decorative
                           />
                         }
                         name={game.opponent}
-                        end={day(game.localDate)}
+                        end={day(game.localDate, clubToday())}
                       />
                     )
                   );
@@ -333,6 +337,7 @@ export function RecordPane({
                         .toZonedDateTimeISO(data.timeZone)
                         .toPlainDate()
                         .toString(),
+                      clubToday(),
                     ),
                 ]
                   .filter(Boolean)
@@ -374,14 +379,14 @@ export function RecordPane({
                     <Row
                       key={served.gameId}
                       name={game?.opponent || "Game"}
-                      under={game && day(game.localDate)}
+                      under={game && day(game.localDate, clubToday())}
                       end={
                         data.manager ? (
                           <SelectField
                             className="office-discipline__mark"
                             label={
                               game
-                                ? `${game.opponent}, ${day(game.localDate)}`
+                                ? `${game.opponent}, ${day(game.localDate, clubToday())}`
                                 : "Game"
                             }
                             hideLabel
@@ -416,7 +421,7 @@ export function RecordPane({
             <ul className="office-discipline__rows">
               <Row
                 sign={<Calendar aria-hidden size={20} />}
-                name={day(row.onDate)}
+                name={day(row.onDate, clubToday())}
                 under={[
                   row.source === "league" ? "League" : "Entered",
                   row.leagueTeam,
@@ -428,7 +433,7 @@ export function RecordPane({
               {row.appealSentOn ? (
                 <Row
                   sign={<Mail aria-hidden size={20} />}
-                  name={appealSent(day(row.appealSentOn))}
+                  name={appealSent(day(row.appealSentOn, clubToday()))}
                 />
               ) : (
                 row.appealable &&
@@ -489,7 +494,9 @@ export function RecordPane({
               <Row
                 key={id}
                 name={data.games[id]?.opponent || "Game"}
-                end={data.games[id] && day(data.games[id].localDate)}
+                end={
+                  data.games[id] && day(data.games[id].localDate, clubToday())
+                }
               />
             ))}
           </ul>
@@ -540,7 +547,7 @@ export function RecordPane({
                 >
                   <span className="office-discipline__who">
                     <b>
-                      {day(row.onDate)},{" "}
+                      {day(row.onDate, clubToday())},{" "}
                       {lengthOf(row.openEnded ? null : row.games)}
                     </b>
                     {row.state === "lifted" && <small>{liftedWhy(row)}</small>}

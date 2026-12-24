@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { LayoutGrid, Server } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
+import { COMPLAINTS } from "../../../../src/copy";
 import { DELETION_REQUESTS, USER_REPORTS } from "../../../../src/core/app-head";
 import type { Entry } from "../../../../src/shell/directory";
 import { appHref } from "../../../client";
@@ -22,13 +23,14 @@ import {
 import { Doors } from "../../../shell/account/parts";
 import { browserHistory } from "../../../shell/history";
 import { connectLayers } from "../../../shell/layers";
+import { signFor } from "../../../shell/meanings";
 import { Styles } from "../../../shell/styles";
 import { Pending } from "../../../ui";
 import { AppFrame, OldPage } from "../../frame";
 import { AccountPage } from "./accounts";
 import { AuditPage } from "./audit";
 import { CreditsPage } from "./credits";
-import { DeletionsPage, ReportsPage, reportSides } from "./inboxes";
+import { DeletionsPage, inboxSides, ReportsPage } from "./inboxes";
 import styles from "./platform.css?url";
 import { ServersPage } from "./servers";
 
@@ -41,12 +43,22 @@ const entry = (
   to: string,
 ): Entry => ({ id, group: "platform", sign, name, to });
 const ENTRIES: Entry[] = [
-  entry("servers", "icon:server", "Servers", "/platform"),
-  entry("accounts", "icon:users", "Accounts", "/platform/accounts"),
-  entry("reports", "icon:flag", "Reports", USER_REPORTS),
-  entry("deletions", "icon:user-x", "Deletion requests", DELETION_REQUESTS),
-  entry("audit", "icon:history", "Audit", "/platform/audit"),
-  entry("promotions", "icon:megaphone", "Promotions", "/platform/promotion"),
+  entry("servers", signFor("servers"), "Servers", "/platform"),
+  entry("accounts", signFor("members"), "Accounts", "/platform/accounts"),
+  entry("reports", signFor("complaints"), COMPLAINTS, USER_REPORTS),
+  entry(
+    "deletions",
+    signFor("deletions"),
+    "Deletion requests",
+    DELETION_REQUESTS,
+  ),
+  entry("audit", signFor("audit"), "Audit", "/platform/audit"),
+  entry(
+    "promotions",
+    signFor("announcement"),
+    "Promotions",
+    "/platform/promotion",
+  ),
 ];
 
 function Screen({ path }: { path: string }) {
@@ -118,7 +130,7 @@ function Frame() {
           sign: <Server size={28} aria-hidden />,
         }}
         themeTeams={[]}
-        sides={reportSides}
+        sides={inboxSides}
         account={<Operator />}
       >
         <Screen path={path} />

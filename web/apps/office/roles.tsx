@@ -1,8 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
-import { ROLE_SLOT_COPY, ROLE_UNSET, UNKNOWN_ROLE } from "../../../src/copy";
+import {
+  FIND_ROLE,
+  ROLE_SLOT_COPY,
+  ROLE_UNSET,
+  UNKNOWN_ROLE,
+} from "../../../src/copy";
 import {
   ROLE_REGISTRY,
   type RoleSlotId,
@@ -12,6 +17,7 @@ import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, ownOf, type PageData } from "../../settings/data";
 import { fieldLabel, rendererOf, storedValue } from "../../settings/fields";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, Empty, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
@@ -74,14 +80,15 @@ export function RolesPage({
   const value = (field: SectionField, ids: readonly string[]) =>
     ids.map(name).join(", ") || blank(field);
   const chosen = rows.find((row) => row.field.id === open);
+  const set = rows.filter((row) => row.ids.length).length;
   return (
     <Place
       id="office-roles"
       title="Roles"
       paint="snow"
       low
-      sign={<KeyRound />}
-      fact={`${rows.filter((row) => row.ids.length).length} set`}
+      sign={<Sign of="roles" />}
+      fact={set > 0 && `${set} set`}
       wide
     >
       <Styles href={css} />
@@ -106,6 +113,7 @@ export function RolesPage({
                     onClick={() => setOpen(row.field.id)}
                   >
                     {body}
+                    <ChevronRight aria-hidden size={18} />
                   </button>
                 ) : (
                   <div className="office-roles__row">{body}</div>
@@ -267,9 +275,9 @@ function RoleChoice({
       )}
       <p className="office-pane__note">{ROLE_SLOT_COPY[slot].grants}</p>
       <SearchField
-        label="Search roles"
+        label={FIND_ROLE}
         hideLabel
-        placeholder="Search roles"
+        placeholder={FIND_ROLE}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />

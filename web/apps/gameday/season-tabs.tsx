@@ -1,5 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
+import { SEASON } from "../../../src/copy";
 import type { SeasonLinks } from "../../parts/season/links";
 import {
   SeasonSwitch,
@@ -23,7 +24,7 @@ export function useSeasonTabs(
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   return {
-    label: "Season",
+    label: SEASON,
     options: SEASON_VIEWS,
     value,
     onChange: (next) =>

@@ -89,9 +89,9 @@ const iceTime = (
   at: number,
   weekday: "short" | "long" = "short",
 ) =>
-  c
-    .when(at, { weekday, hour: "numeric", minute: "2-digit" })
-    .replace(",", weekday === "short" ? "" : ",");
+  weekday === "short"
+    ? `${c.weekday(at, false)} ${c.time(at)}`
+    : `${c.weekday(at)}, ${c.time(at)}`;
 
 /** What a goalie's Hone+ opens besides what every home lists. */
 function goalieMore(c: Training) {
@@ -233,7 +233,7 @@ export function home(
     if (!plan?.drills.length)
       buttons.push(
         press("addplan", c.id("add", c.stamp(`${value}_h${offset || ""}`)), {
-          label: `Set for ${c.when(plan?.on || next.startsAt, { weekday: "long" })}`,
+          label: `Set for ${c.weekday(plan?.on || next.startsAt)}`,
           look: "main",
         }),
       );

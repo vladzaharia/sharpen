@@ -451,7 +451,7 @@ export function OnFilm({
           <div className="hone-prep__reel" inert={side === "do"}>
             <Reel
               film={film}
-              label={`${dayLabel(at, zone)}, ${vs}`}
+              label={`${dayLabel(at, Date.now() / 1000, zone)}, ${vs}`}
               picture={pictures.decision ?? pictures.before}
               bleed
             />
@@ -720,7 +720,7 @@ export function Seen({
             <li key={clip.moment.id}>
               <Clip clip={clip} zone={zone} />
               <b>{clip.vs === own ? "Against us" : clip.vs}</b>
-              <span>{dayLabel(clip.at, zone)}</span>
+              <span>{dayLabel(clip.at, Date.now() / 1000, zone)}</span>
             </li>
           ))}
         </ul>
@@ -746,7 +746,7 @@ function Clip({
         film={{ id: film }}
         at={moment.decision}
         picture={pictures.decision}
-        label={`${dayLabel(at, zone)}, ${vs}`}
+        label={`${dayLabel(at, Date.now() / 1000, zone)}, ${vs}`}
       >
         {stamps([moment.decision])[0]}
       </FilmStill>

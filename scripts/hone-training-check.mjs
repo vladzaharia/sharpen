@@ -200,6 +200,13 @@ async function landscape(
       { width: 844, height: 390 },
     ]) {
       await page.setViewportSize(size);
+      // The turned page is laid out first, else the scroll belongs to the old one.
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+      );
       await board.evaluate((node) =>
         node.scrollIntoView({ block: "center", behavior: "instant" }),
       );

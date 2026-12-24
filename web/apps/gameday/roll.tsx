@@ -12,6 +12,7 @@ import {
   Plate,
   Poster,
   RowList,
+  SearchField,
   toast,
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
@@ -462,9 +463,9 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
   const started = roll.now >= game.startsAt * 1000;
   return (
     <>
-      <input
-        type="search"
-        aria-label="Name or number"
+      <SearchField
+        label="Name or number"
+        hideLabel
         placeholder="Name or number"
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -475,7 +476,8 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
           single
           options={FILTERS.map(([value, label]) => ({
             value,
-            label: `${label} ${count(value)}`,
+            label,
+            count: count(value),
           }))}
           value={[filter]}
           onChange={([value]) =>
@@ -706,8 +708,9 @@ export function RollCall(props: ScreenProps) {
               </div>
             </>
           )}
-          <Ways props={props} tabs={["lineup"]} />
-          <DetailsPlace />
+          <Ways props={props} tabs={["lineup"]}>
+            <DetailsPlace />
+          </Ways>
         </OneBlock>
       </div>
     </BenchPage>

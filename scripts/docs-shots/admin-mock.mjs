@@ -632,16 +632,16 @@ const settingsOwn = {
     groupChoices: [
       ["stick-puck:youth-family", "Stick and Puck · Youth and family"],
       ["stick-puck:female", "Stick and Puck · Female only"],
-      ["drop-in:45-plus", "Drop in · 45 and over"],
-      ["drop-in:invite-only", "Drop in · Invite only"],
-      ["drop-in:skills", "Drop in · Skills classes"],
-      ["drop-in:female", "Drop in · Female only"],
-      ["drop-in:youth", "Drop in · Youth"],
+      ["drop-in:45-plus", "Drop-in · 45 and over"],
+      ["drop-in:invite-only", "Drop-in · Invite only"],
+      ["drop-in:skills", "Drop-in · Skills classes"],
+      ["drop-in:female", "Drop-in · Female only"],
+      ["drop-in:youth", "Drop-in · Youth"],
     ].map(([value, label]) => ({ value, label })),
     postTimeLabel: "Post time (Pacific)",
     receives: [
       "Stick and Puck posts Sunday at 6 PM in <#100000000000000613>",
-      "Drop in posts Sunday at 6 PM in <#100000000000000614>",
+      "Drop-in posts Sunday at 6 PM in <#100000000000000614>",
     ],
   },
 };

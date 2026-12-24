@@ -117,7 +117,7 @@ export function WaitlistPanel({
   const stamp = (id: string) => {
     const at = read.answered[id]?.at;
     return at
-      ? `${dayLabel(at, read.timeZone).split(" ")[0]} ${clock(at, read.timeZone)}`
+      ? `${dayLabel(at, Date.now() / 1000, read.timeZone).split(" ")[0]} ${clock(at, read.timeZone)}`
       : null;
   };
   const move = (
@@ -187,7 +187,7 @@ export function WaitlistPanel({
               <ListRow
                 key={row.personId}
                 data-queued={queuedFor.has(row.personId) || undefined}
-                lead={<Plate number={row.numeral} size={38} />}
+                lead={<Plate number={row.numeral} />}
                 name={row.name}
                 meta={detail(row)}
                 action={
@@ -223,7 +223,7 @@ export function WaitlistPanel({
                     lead={
                       <span className="gd-order">
                         <b>{row.place ?? 1}</b>
-                        <Plate number={row.numeral} size={38} />
+                        <Plate number={row.numeral} />
                       </span>
                     }
                     name={row.name}

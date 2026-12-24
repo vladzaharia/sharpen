@@ -259,7 +259,7 @@ describe("result post", () => {
     expect(out).toContain("Overtime");
     expect(out).toContain("<@100000000000000001>");
     expect(out).not.toContain("ref-x");
-    expect(out).toContain("in overtime");
+    expect(out).toContain(" OT");
     expect(out).not.toContain("Shutout");
     expect(out).not.toContain("unofficial");
   });
@@ -414,11 +414,11 @@ describe("result post", () => {
     const out = text(
       (await inServer((core) => resultMessage(core, "g1")))?.message,
     );
-    expect(out).toContain("Won **3–2** in overtime");
+    expect(out).toContain("Won **3–2** OT");
     expect(out).toContain("Goal 5:00");
     expect(out).toContain(jerseyEmoji("7"));
     expect(out).not.toContain(scoreEmoji(7));
-    expect(out).not.toMatch(/\b(OTL|SOL|OT|SO)\b/);
+    expect(out).not.toMatch(/\b(OTL|SOL)\b/);
   });
 });
 

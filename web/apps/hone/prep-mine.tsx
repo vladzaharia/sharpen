@@ -92,8 +92,8 @@ function Before({ surface, game, selected }: PageProps) {
           <>
             {/* Past six days a weekday reads as this week: give the date. */}
             {day - data.now > 6 * 86400
-              ? dayLabel(day, zone)
-              : dayLabel(day, zone).split(" ")[0]}{" "}
+              ? dayLabel(day, Date.now() / 1000, zone)
+              : dayLabel(day, Date.now() / 1000, zone).split(" ")[0]}{" "}
             <SegmentTime time={clock(day, zone)} />
           </>
         }
@@ -146,7 +146,7 @@ function After({ surface, game, selected }: PageProps) {
         fact={
           game.score
             ? result(game.score)
-            : dayLabel(game.startsAt, data.timeZone)
+            : dayLabel(game.startsAt, Date.now() / 1000, data.timeZone)
         }
         items={played.items}
         verdicts={played.verdicts}
@@ -482,8 +482,8 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
             name={other.title}
             meta={
               other.score
-                ? `${dayLabel(other.startsAt, data.timeZone)}, ${result(other.score)}`
-                : dayLabel(other.startsAt, data.timeZone)
+                ? `${dayLabel(other.startsAt, Date.now() / 1000, data.timeZone)}, ${result(other.score)}`
+                : dayLabel(other.startsAt, Date.now() / 1000, data.timeZone)
             }
             open={
               <button

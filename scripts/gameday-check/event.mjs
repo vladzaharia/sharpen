@@ -111,6 +111,28 @@ export async function run(h, size) {
     await t.page.getByRole("menuitem", { name: "Add event" }).click();
   };
   const titles = (t) => list(t).locator(".list-row__name").allTextContents();
+  // A row opens the event on the events page, where it is edited; the address brings the list back.
+  const editEvent = async (t, name, offline = false) => {
+    await row(t, name).locator(".list-row__open").click();
+    const edit = t.page.getByRole("button", { name: "Edit event" });
+    await edit.waitFor();
+    if (offline) await t.context.setOffline(true);
+    await edit.click();
+  };
+  const back = async (t) => {
+    const details = t.page.getByRole("button", { name: "Details" });
+    // A confirmation leaves a step of its own, so one step back may not be enough.
+    for (
+      let left = 3;
+      left && new URL(t.page.url()).pathname.includes("/events");
+      left--
+    ) {
+      await t.page.goBack();
+      await t.page.waitForTimeout(300);
+    }
+    await list(t).or(details).first().waitFor();
+    if (!(await list(t).isVisible())) await games(t);
+  };
   // A task stands beside the page at the desktop width and on a sheet below it.
   const task = (t, name) =>
     t.page
@@ -165,7 +187,7 @@ export async function run(h, size) {
   await t.page.goto(url());
   await games(t);
   await row(t, "Team dinner")
-    .getByText(/ · Luigi's$/)
+    .getByText(/, Luigi's$/)
     .waitFor();
 
   // The empty form, then the times the zone refuses.
@@ -174,7 +196,9 @@ export async function run(h, size) {
   // Below the desktop the list stands in a sheet, which grows upward with a row: the head is
   // measured inside it.
   const placed = async () => {
-    const sheet = t.page.getByRole("dialog", { name: /^(Tonight|Games)/ });
+    const sheet = t.page.getByRole("dialog", {
+      name: /^(Tonight|Today|Games)/,
+    });
     const frame = (await sheet.count())
       ? await sheet.boundingBox()
       : { x: 0, y: 0 };
@@ -194,14 +218,14 @@ export async function run(h, size) {
   await dialog.getByLabel("End, PT").fill("03:30");
   const submit = dialog.getByRole("button", { name: "Add event" });
   await submit.click();
-  await dialog.getByText("That time doesn’t exist on Mar 14.").waitFor();
+  await dialog.getByText(/That time doesn’t exist on .*Mar 14/).waitFor();
   await shot(t, "event-form-errors");
   await dialog.getByLabel("Date", { exact: true }).fill("2027-11-07");
   await dialog.getByLabel("Start").fill("01:30");
   await dialog.getByLabel("End, PT").fill("03:30");
   await submit.click();
   await dialog
-    .getByText("That time happens twice on Nov 7. Choose another.")
+    .getByText(/That time happens twice on .*Nov 7.*Choose another/)
     .waitFor();
   await dialog.getByLabel("Date", { exact: true }).fill("2027-03-20");
   await dialog.getByLabel("Start").fill("19:00");
@@ -239,39 +263,39 @@ export async function run(h, size) {
   await shot(t, "event-list");
 
   // Edit.
-  await t.page
-    .getByRole("button", { name: "Edit event Skills clinic" })
-    .click();
+  await editEvent(t, "Skills clinic");
   const edit = task(t, "Edit event");
   await edit.getByLabel("Title").waitFor();
   assert.equal(await edit.getByLabel("Start").inputValue(), "19:00");
   await shot(t, "event-edit");
   await edit.getByLabel("Title").fill("Skills night");
   const edited = await sent(t, () =>
-    edit.getByRole("button", { name: "Save changes" }).click(),
+    edit.getByRole("button", { name: "Save", exact: true }).click(),
   );
   assert.equal(edited.action, "event-edit");
   assert.equal(edited.expectedVersion, 1);
   assert.equal(edited.title, "Skills night");
   await edit.waitFor({ state: "hidden" });
-  await t.page.getByText("Skills night").waitFor();
+  await t.page.getByText("Skills night").first().waitFor();
+  await back(t);
 
   // A change from someone else: the form stays, keeps what was typed and goes out on the new version.
   state.conflict = true;
-  await t.page.getByRole("button", { name: "Edit event Skills night" }).click();
+  await editEvent(t, "Skills night");
   await edit.getByLabel("Title").fill("Mine");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
   await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Mine");
   const again = await sent(t, () =>
-    edit.getByRole("button", { name: "Save changes" }).click(),
+    edit.getByRole("button", { name: "Save", exact: true }).click(),
   );
   assert.equal(again.expectedVersion, 3);
   assert.equal(again.title, "Mine");
   await edit.waitFor({ state: "hidden" });
+  await back(t);
 
   // Cancel says nobody is messaged.
-  await t.page.getByRole("button", { name: "Edit event Mine" }).click();
+  await editEvent(t, "Mine");
   await edit.getByRole("button", { name: "Cancel event" }).click();
   const confirm = t.page.getByRole("dialog", { name: "Cancel Mine?" });
   await confirm.waitFor();
@@ -281,6 +305,7 @@ export async function run(h, size) {
     confirm.getByRole("button", { name: "Cancel event" }).click(),
   );
   assert.equal(cancelled.action, "event-cancel");
+  await back(t);
   await row(t, "Mine").getByText("Cancelled").waitFor();
 
   // Offline: the change is kept, shown as waiting, and sent when the network is back.
@@ -310,27 +335,26 @@ export async function run(h, size) {
   await waiting.getByText("To send").waitFor({ state: "hidden" });
 
   // A queued edit that meets a change: the form comes back with what was typed.
-  await t.context.setOffline(true);
-  await t.page.getByRole("button", { name: "Edit event Team dinner" }).click();
+  await editEvent(t, "Team dinner", true);
   await edit.getByLabel("Title").fill("Queued edit");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
   await edit.waitFor({ state: "hidden" });
+  await back(t);
   await row(t, "Queued edit").getByText("To send").waitFor();
   state.conflict = true;
   await t.context.setOffline(false);
   await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
   const resumed = await sent(t, () =>
-    edit.getByRole("button", { name: "Save changes" }).click(),
+    edit.getByRole("button", { name: "Save", exact: true }).click(),
   );
   assert.equal(resumed.expectedVersion, 2, "the draft uses the version shown");
   await edit.waitFor({ state: "hidden" });
 
   // A queued edit of an event cancelled elsewhere: a message, and no form.
-  await t.context.setOffline(true);
-  await t.page.getByRole("button", { name: "Edit event Queued edit" }).click();
+  await editEvent(t, "Queued edit", true);
   await edit.getByLabel("Title").fill("Too late");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
   await edit.waitFor({ state: "hidden" });
   state.conflict = true;
   state.conflictCancelled = true;
@@ -344,6 +368,7 @@ export async function run(h, size) {
 
   // An add sent twice (the first answer lost) is one event.
   state.drop = true;
+  await back(t);
   await addEvent(t);
   const twice = task(t, "Add event");
   await twice.getByLabel("Title").fill("Twice");
@@ -516,7 +541,8 @@ export async function run(h, size) {
     await form.getByLabel("End, PT").fill("21:00");
     await form.getByRole("button", { name: "Add event" }).click();
     await form.waitFor({ state: "hidden" });
-    await p.waitForURL(/detail|event/);
+    // The add opens what it added; only a choice made after that is the reader's last.
+    await p.waitForURL(/[?&]event=/);
     await p.getByText("Skate night").last().click();
     const band = p.locator(".rally-events-page__band h2");
     await band.filter({ hasText: /skate\s*night/i }).waitFor({ timeout: 5000 });

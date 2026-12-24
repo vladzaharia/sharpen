@@ -1,9 +1,16 @@
 import { CheckCheck, Search } from "lucide-react";
 import { Pending, sideHere } from "../ui";
+import { Cloth } from "./home/cloth";
 
 /** The frame before anybody knows what stands in it: the same as in `index.html`, so nothing moves
  * when the script takes over, nor when the app does. */
-export function FirstFrame({ name }: { name: string }) {
+export function FirstFrame({
+  name,
+  sweater,
+}: {
+  name: string;
+  sweater?: boolean;
+}) {
   return (
     <main aria-label={name}>
       <div className="first-frame" data-beside={sideHere() ? "" : undefined}>
@@ -31,11 +38,25 @@ export function FirstFrame({ name }: { name: string }) {
             <span>Everything</span>
           </span>
         </div>
-        <Pending page />
+        {sweater ? (
+          <div className="first-frame__sweater">
+            <div>
+              <Cloth waiting />
+            </div>
+          </div>
+        ) : (
+          <Pending page />
+        )}
       </div>
     </main>
   );
 }
 
-/** The same without an app: a page of Home, or one that has no banner (`frame.css`). */
-export const HomePending = () => <FirstFrame name="Sharpen" />;
+/** The same without an app: My apps, whose sweater stands from the start, or a page that has no
+ * banner (`frame.css`). */
+export const HomePending = () => (
+  <FirstFrame
+    name="Sharpen"
+    sweater={!("rinks" in document.documentElement.dataset)}
+  />
+);

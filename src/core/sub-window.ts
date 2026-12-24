@@ -1,5 +1,5 @@
 import { ASK_STOP_BEFORE } from "../team/timing";
-import { clock, gameDateTime } from "./game-clock";
+import { clock, gameDateTime, zoneExact } from "./game-clock";
 
 /** A window is for games with puck drop before its end. A moved game can
  * leave that window even while a captain has the original list open. */
@@ -33,19 +33,12 @@ export function subWindows(now: number, zone: string, active?: number) {
   }
   for (const hours of [2, 4, 8])
     choices.add(Math.floor(now / 60) * 60 + hours * 3600);
-  const format = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    timeZoneName: "short",
-  });
   return [...choices].map((until) => {
     const local = gameDateTime(until, zone);
     const prefix = local.toPlainDate().equals(today) ? "" : "Tomorrow ";
-    const suffix =
-      format.formatToParts(until * 1000).find((p) => p.type === "timeZoneName")
-        ?.value ?? zone;
     return {
       until,
-      label: `${prefix}${clock(until, zone, "context")} ${suffix}`,
+      label: `${prefix}${clock(until, zone, "context")} ${zoneExact(until, zone)}`,
     };
   });
 }

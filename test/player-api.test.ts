@@ -1251,7 +1251,7 @@ describe("Player app fields", () => {
         decidedIn: "OT",
         forfeit: false,
         unofficial: true,
-        score: "Won 3–2 in overtime",
+        score: "Won 3–2 OT",
       },
     });
     await inServer((sql) => {
@@ -1446,7 +1446,7 @@ describe("Player app fields", () => {
       ["SC1", "You're out of the lineup"],
       ["S1", "You're a spare"],
       ["UN1", "Your spot is not set yet"],
-      ["L1W1", "You're on Line 1 · Wing"],
+      ["L1W1", "You're on Line 1, wing"],
     ] as const) {
       await publish(slot);
       expect((await game())?.spot).toBe(word);

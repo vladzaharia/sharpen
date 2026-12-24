@@ -9,7 +9,7 @@ const PLAYER: Record<string, string> = {
   [playerPaths.settings]: "Next",
   [playerPaths.blocked]: "Next",
   [playerPaths.schedule]: "Calendar",
-  [playerPaths.games]: "All games",
+  [playerPaths.games]: "Upcoming",
   [playerPaths.hone]: "Training",
   [playerPaths.sharpening]: "My skates",
   [playerPaths.profile]: "My season",
@@ -56,7 +56,7 @@ const GRIND: Record<string, string> = {
   "/sessions": "Sessions",
   "/schedule": "Sessions",
   "/import": "Sessions",
-  "/history": "Past sessions",
+  "/history": "Sessions",
   "/reports": "Reports",
 };
 const OFFICE: Record<string, string> = {
@@ -67,19 +67,19 @@ const OFFICE: Record<string, string> = {
   "/platform/accounts": "Accounts",
   "/platform/audit": "Audit",
   "/platform/promotion": "Promotions",
-  "/platform/reports": "Reports",
+  "/platform/reports": "Complaints",
   "/platform/deletions": "Deletion requests",
   "/games": "Games",
-  "/league": "League sync",
+  "/league": "League",
   "/sync-history": "Sync history",
-  "/rules": "Rules",
+  "/rules": "Rulebook",
   "/players": "Players",
-  "/suspensions": "Suspended",
+  "/suspensions": "Suspensions",
   "/profiles": "People",
   "/teams": "Teams",
   "/sessions": "Sessions",
   "/hollows": "Hollows",
-  "/requests": "Requests",
+  "/requests": "Hollow requests",
   "/labels": "Labels",
   "/settings": "Settings",
   "/settings/roles": "Roles",
@@ -128,6 +128,7 @@ function known(app: Product, path: string, search: URLSearchParams) {
       );
     if (path === playerPaths.games)
       return at(SEGMENTS, of("segment")) ?? at(PLAYER, path);
+    if (path === playerPaths.profile && of("view") === "team") return "Team";
     return at(PLAYER, path);
   }
   if (app === "gameday") {

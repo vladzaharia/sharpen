@@ -51,7 +51,7 @@
   }
   .office-settings__row {
     display: grid;
-    grid-template-columns: 21px minmax(0, 1fr);
+    grid-template-columns: 21px minmax(0, 1fr) 18px;
     align-items: center;
     gap: 14px;
     min-block-size: 58px;
@@ -63,6 +63,10 @@
   .office-settings__row > :first-child:not(i) {
     inline-size: 21px;
     block-size: 21px;
+    color: var(--muted);
+  }
+  .office-settings__arrow {
+    inline-size: 18px;
     color: var(--muted);
   }
   .office-settings__what {
@@ -77,10 +81,6 @@
   .office-settings__what > span {
     color: var(--muted);
     font-size: var(--t-small);
-  }
-  .office-settings__what > [data-bad] {
-    color: var(--danger);
-    font-weight: 600;
   }
   @media (hover: hover) {
     .office-settings__row:hover {
@@ -171,29 +171,6 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .office-settings__lost > p {
-    margin: 0 0 6px;
-    color: var(--muted);
-    font-size: var(--t-small);
-  }
-  .office-settings__lost dl {
-    margin: 0;
-    border-block-start: 1px solid var(--rule);
-  }
-  .office-settings__lost dl > div {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 16px;
-    padding-block: 11px;
-    border-block-end: 1px solid var(--rule);
-  }
-  .office-settings__lost dd {
-    margin: 0;
-    font-weight: 650;
-    overflow-wrap: anywhere;
-  }
-
   .office-settings--loading i {
     display: block;
     inline-size: 92px;

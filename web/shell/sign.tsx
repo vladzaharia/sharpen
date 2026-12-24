@@ -1,15 +1,21 @@
 import {
+  Activity,
   AlarmClock,
   ArrowUpDown,
+  BadgeCheck,
   Ban,
   Beer,
   Bell,
   BellRing,
+  Binoculars,
+  BookMarked,
+  Bookmark,
   BookOpen,
   CalendarCheck,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
+  CalendarRange,
   CalendarX,
   Car,
   ChartColumn,
@@ -19,13 +25,17 @@ import {
   ClipboardList,
   Coins,
   Compass,
+  ContactRound,
   DoorOpen,
   Dumbbell,
   Eye,
   Film,
   Flag,
+  Gauge,
+  Gift,
   GlassWater,
   Globe,
+  GraduationCap,
   Hash,
   History,
   IceSkate,
@@ -33,6 +43,7 @@ import {
   KeyRound,
   Layers,
   LayoutGrid,
+  LayoutList,
   Link,
   ListChecks,
   type LucideIcon,
@@ -41,6 +52,9 @@ import {
   Megaphone,
   MessageSquare,
   Package,
+  Palette,
+  PartyPopper,
+  Play,
   QrCode,
   RefreshCw,
   Route,
@@ -49,8 +63,11 @@ import {
   Search,
   Send,
   Server,
+  Settings,
   Share2,
   Shield,
+  ShieldHalf,
+  Shirt,
   Shuffle,
   SlidersHorizontal,
   Smartphone,
@@ -60,7 +77,10 @@ import {
   Ticket,
   TrendingUp,
   Trophy,
+  Tv,
   Upload,
+  UserCheck,
+  UserMinus,
   UserPlus,
   UserRound,
   Users,
@@ -70,8 +90,24 @@ import {
 import { createContext, type ReactElement, useContext } from "react";
 import { Crest, type CrestTeam, Plate } from "../../packages/ui/src";
 import type { SignName } from "../../src/shell/directory";
+import { type MEANINGS, type Meaning, signFor } from "./meanings";
 
-const icons: Record<string, LucideIcon> = {
+const icons: Record<(typeof MEANINGS)[Meaning], LucideIcon> &
+  Record<string, LucideIcon> = {
+  "badge-check": BadgeCheck,
+  "user-check": UserCheck,
+  "user-minus": UserMinus,
+  gift: Gift,
+  "party-popper": PartyPopper,
+  "layout-list": LayoutList,
+  "book-marked": BookMarked,
+  "calendar-range": CalendarRange,
+  palette: Palette,
+  shirt: Shirt,
+  play: Play,
+  bookmark: Bookmark,
+  "contact-round": ContactRound,
+  settings: Settings,
   "alarm-clock": AlarmClock,
   "arrow-up-down": ArrowUpDown,
   ban: Ban,
@@ -138,6 +174,12 @@ const icons: Record<string, LucideIcon> = {
   "user-x": UserX,
   users: Users,
   utensils: Utensils,
+  "graduation-cap": GraduationCap,
+  binoculars: Binoculars,
+  activity: Activity,
+  tv: Tv,
+  gauge: Gauge,
+  "shield-half": ShieldHalf,
 };
 /** Drawn on the grid of the icons, for what they lack. */
 const glyphs: Record<string, ReactElement> = {
@@ -194,6 +236,13 @@ export function PlaceSign({
         {glyph}
       </svg>
     );
-  const Icon = icons[value] ?? MapPin;
+  const found = icons[value];
+  if (!found && import.meta.env.DEV) throw new Error(`No icon "${value}"`);
+  const Icon = found ?? MapPin;
   return <Icon aria-hidden="true" />;
 }
+
+/** The one sign of a meaning, for a header, a row or a door. */
+export const Sign = ({ of }: { of: Meaning }) => (
+  <PlaceSign sign={signFor(of)} name="" />
+);

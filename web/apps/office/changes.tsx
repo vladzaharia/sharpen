@@ -9,7 +9,8 @@ import {
   toast,
   WasNow,
 } from "../../../packages/ui/src";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { gameDateTime, monthOf } from "../../../src/core/game-clock";
+import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
@@ -25,7 +26,6 @@ import {
   leagueKey,
 } from "./league-changes";
 import { OfficePane, Refusal } from "./parts/office-pane";
-import { TeamMark } from "./parts/team-mark";
 import { tellsLine } from "./told";
 
 type Decision = "apply" | "keep";
@@ -145,15 +145,14 @@ export function ChangeList({ data }: { data: LeagueData }) {
                   {day && (
                     <>
                       <b>{day.day}</b>
-                      <small>
-                        {day.toLocaleString("en-US", { month: "short" })}
-                      </small>
+                      <small>{monthOf(day)}</small>
                     </>
                   )}
                 </time>
-                <TeamMark
-                  team={team ?? { name: row.team ?? words.name }}
+                <Crest
+                  team={emojiCrest(team ?? { name: row.team ?? words.name })}
                   size={30}
+                  decorative
                 />
                 <div className="office-changes__what">
                   <button
@@ -317,7 +316,7 @@ function ChangePane({
     >
       <div className="office-changes__pane">
         <p className="office-changes__team">
-          {team && <TeamMark team={team} size={36} />}
+          {team && <Crest team={emojiCrest(team)} size={36} decorative />}
           <span>
             <b>{words.title}</b>
             {row.team && row.team !== words.rest && <small>{row.team}</small>}
@@ -346,7 +345,9 @@ function ChangePane({
             {!several && row.candidates[0] && (
               <div>
                 <dt>Ours</dt>
-                <dd>{stamp(row.candidates[0].startsAt, zone)}</dd>
+                <dd>
+                  {stamp(row.candidates[0].startsAt, Date.now() / 1000, zone)}
+                </dd>
               </div>
             )}
           </dl>
@@ -358,7 +359,7 @@ function ChangePane({
             onValueChange={setTarget}
             options={row.candidates.map((one) => ({
               value: one.id,
-              label: `${one.opponent} · ${stamp(one.startsAt, zone)}`,
+              label: `${one.opponent} · ${stamp(one.startsAt, Date.now() / 1000, zone)}`,
             }))}
           />
         )}

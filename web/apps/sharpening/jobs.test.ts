@@ -40,7 +40,14 @@ const roster = (more: object) =>
     order: [],
     ...more,
   }) as unknown as EventRoster;
-const other = { id: "s2", description: "Late", startsAt: 1, endsAt: 2 };
+const other = {
+  id: "s2",
+  description: "Late",
+  startsAt: 1,
+  endsAt: 2,
+  capacity: 8,
+  booked: 3,
+};
 const ids = (jobs: { id: string }[]) => jobs.map(({ id }) => id);
 
 describe("the bench", () => {

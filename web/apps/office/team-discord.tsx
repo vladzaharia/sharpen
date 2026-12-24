@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
+import { FIND_CHANNEL, FIND_ROLE } from "../../../src/copy";
 import type { Team } from "../../../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "../../client";
 import { useRosterDenial } from "../../office-roster";
@@ -90,9 +91,9 @@ function Search({
   return (
     <>
       <SearchField
-        label={`Search ${what}`}
+        label={what === "roles" ? FIND_ROLE : FIND_CHANNEL}
         hideLabel
-        placeholder={`Search ${what}`}
+        placeholder={what === "roles" ? FIND_ROLE : FIND_CHANNEL}
         value={query}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -586,7 +587,7 @@ export function TeamChannel({
           </ul>
         </>
       ) : (
-        <Failure error={new Error("Unable to load channels.")} retry={retry} />
+        <Failure error="Unable to load channels." retry={retry} />
       )}
       {confirming && !stale && (
         <ConfirmDialog

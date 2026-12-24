@@ -3,7 +3,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Avatar,
@@ -16,10 +15,15 @@ import type {
   AccountSummary,
   PublicAccount,
 } from "../../../../src/accounts/directory";
-import { ACCOUNTS_HEADING, NO_MATCHING_ACCOUNTS } from "../../../../src/copy";
+import {
+  ACCOUNTS_HEADING,
+  FIND_ACCOUNT,
+  NO_MATCHING_ACCOUNTS,
+} from "../../../../src/copy";
 import { ApiError, appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { Task } from "../../../shell/side";
+import { Sign } from "../../../shell/sign";
 import { SignInMethodsSection } from "../../../sign-in-methods";
 import { CopyRow, Refreshable, Screen, useGo } from "./parts";
 
@@ -50,12 +54,12 @@ export function AccountPage({ open }: { open?: string }) {
     placeholderData: keepPreviousData,
   });
   return (
-    <Screen title={ACCOUNTS_HEADING} sign={<Users size={22} aria-hidden />}>
+    <Screen title={ACCOUNTS_HEADING} sign={<Sign of="members" />}>
       <search className="platform-bar">
         <SearchField
-          label="Search accounts by name or Discord ID"
+          label={`${FIND_ACCOUNT} by name or Discord ID`}
           hideLabel
-          placeholder="Search accounts"
+          placeholder={FIND_ACCOUNT}
           value={text}
           maxLength={100}
           autoComplete="off"

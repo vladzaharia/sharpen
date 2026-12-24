@@ -8,6 +8,7 @@ import {
   SelectField,
   TextArea,
 } from "../../../packages/ui/src";
+import { today as clubToday } from "../../../src/core/game-clock";
 import { SUSPENSION_NOTE_MAX } from "../../../src/team/limits";
 import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
@@ -84,7 +85,11 @@ export function SuspensionForm({
           saved: lengthOf(current.openEnded ? null : current.games),
           yours: lengthOf(open ? null : Number(games)),
         },
-        { name: "Date", saved: day(current.onDate), yours: day(date) },
+        {
+          name: "Date",
+          saved: day(current.onDate, clubToday()),
+          yours: day(date, clubToday()),
+        },
         { name: "Note", saved: current.note, yours: note },
       ]
     : [];

@@ -5,7 +5,7 @@ import { type Paint, paintProps } from "./paint.js";
 export type BandProps = Omit<ComponentProps<"section">, "children"> & {
   paint: Paint;
   quiet?: boolean;
-  /** A list, a table or settings: the name on a tab, and the page starts at once. */
+  /** A list, a table or settings: one unpainted line, and the page starts at once. */
   low?: boolean;
   /** Decorative: the words beside it speak. */
   sign?: ReactElement;
@@ -39,13 +39,8 @@ export function Band({
   const painted = paintProps(paint, quiet);
   const line = (name || fact || action) && (
     <>
-      {/* A low band's paint is its tab: what stands beside it keeps the page's ink. */}
       {sign && (
-        <span
-          {...(low && painted)}
-          className="ui-band__sign"
-          aria-hidden="true"
-        >
+        <span className="ui-band__sign" aria-hidden="true">
           {sign}
         </span>
       )}

@@ -101,7 +101,10 @@ export function GameFilm({
           />
           {scout.slice(0, limit).map((s) => (
             <p key={s.gameId}>
-              <strong>{dayLabel(s.startsAt, game.timeZone)}</strong> · {s.note}
+              <strong>
+                {dayLabel(s.startsAt, Date.now() / 1000, game.timeZone)}
+              </strong>{" "}
+              · {s.note}
             </p>
           ))}
         </div>
@@ -142,7 +145,12 @@ export function GameFilm({
                         </summary>
                         <div className="gd-film-plan">
                           <p className="game-line">
-                            {dayLabel(r.startsAt, game.timeZone)} ·{" "}
+                            {dayLabel(
+                              r.startsAt,
+                              Date.now() / 1000,
+                              game.timeZone,
+                            )}{" "}
+                            ·{" "}
                             {r.role === "goalie"
                               ? `${ice} in net`
                               : [

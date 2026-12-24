@@ -5,14 +5,16 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus, Shield } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Badge, DataTable } from "../../../packages/ui/src";
+import { AddButton, Badge, DataTable, Fault } from "../../../packages/ui/src";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import type { Team } from "../../../src/profiles";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { Crest, clubCrest, emojiCrest } from "../../brand";
 import {
   appHref,
   embedded,
@@ -21,9 +23,10 @@ import {
   type Teams,
 } from "../../client";
 import { QueryFailure } from "../../dashboard";
-import { RosterStyles, TeamCrest, useRosterDenial } from "../../office-roster";
+import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { diverted, plural } from "../../team-badges";
 import {
@@ -42,12 +45,13 @@ import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { fetchLeague } from "./league-changes";
 import { ModuleOffSwitch } from "./module-switch";
+import { GameName } from "./parts/game-name";
 import { useSwap } from "./parts/office-pane";
 import { NameCell, orNone, PersonCellStyles } from "./parts/person-cells";
 import { playersQuery } from "./players-query";
 import { leagueState } from "./sync-words";
 import { TeamPane } from "./team";
-import { gameTime, useNextGames } from "./team-data";
+import { useNextGames } from "./team-data";
 import { type Open, TeamDialog } from "./team-dialog";
 import css from "./teams.css?url";
 import { linkOf, useTeams } from "./teams-data";
@@ -67,7 +71,7 @@ function Frame({
       title="Teams"
       paint="snow"
       low
-      sign={<Shield />}
+      sign={<Sign of="teams" />}
       fact={fact}
       action={action && <div className="office-teams__do">{action}</div>}
       wide
@@ -255,7 +259,7 @@ function TeamList({
   const feed = (teamId: string) => {
     const state = leagueState(
       league?.find((one) => one.id === teamId),
-      (at) => dayLabel(at, zone),
+      (at) => dayLabel(at, Date.now() / 1000, zone),
     );
     if (!state) return orNone();
     return state.tone ? (
@@ -450,7 +454,7 @@ function TeamList({
           className="office-teams__team"
           data-tour={canRecheck ? "office-access-issue" : undefined}
         >
-          <TeamCrest team={team} />
+          <Crest team={emojiCrest(team)} size={22} decorative />
           <NameCell
             name={team.name}
             word={
@@ -471,10 +475,18 @@ function TeamList({
               ),
               games &&
                 (game ? (
-                  <span key="game" className="office-teams__game">
-                    {game.opponent}{" "}
-                    <small>{gameTime(game.startsAt, zone)}</small>
-                  </span>
+                  <GameName
+                    key="game"
+                    at={game.startsAt}
+                    timeZone={zone ?? DEFAULT_TIMEZONE}
+                    opponent={clubCrest({
+                      name: game.opponent,
+                      logo: game.opponentLogo,
+                      color: game.opponentColor,
+                    })}
+                    practice={game.kind === "practice"}
+                    away={game.home === false}
+                  />
                 ) : (
                   orNone()
                 )),
@@ -510,14 +522,13 @@ function TeamList({
         // Teams off refuses a new team, so only its switch stands.
         data.manager &&
         moduleOn(scope, "team") && (
-          <Button
+          <AddButton
             variant={pane ? "secondary" : "primary"}
             data-tour="teams-add"
             onClick={() => setDialog({ kind: "edit" })}
           >
-            <Plus aria-hidden />
             Add team
-          </Button>
+          </AddButton>
         )
       }
     >
@@ -525,28 +536,34 @@ function TeamList({
       {data.manager && <ModuleOffSwitch id="team" />}
       {data.teams.length === 0 && <Empty>No teams</Empty>}
       {!data.channels && data.teams.length > 0 && (
-        <Failure error={new Error("Unable to load channels.")} retry={retry} />
+        <Failure error="Couldn’t load channels." retry={retry} />
       )}
-      {(manager || suggestions > 0) && (
+      {suggestions > 0 && (
+        <ul className="office-teams__jobs">
+          <Fault
+            sign={<Sparkles />}
+            name={plural(suggestions, "suggestion")}
+            action={
+              <Button
+                aria-expanded={suggesting}
+                onClick={() => setDialog({ kind: "suggestions" })}
+              >
+                Review
+              </Button>
+            }
+          />
+        </ul>
+      )}
+      {manager && (
         <div className="office-teams__links">
-          {manager && (
-            <Link
-              className="button"
-              to="/settings/$section"
-              params={{ section: "roles" }}
-              search={route}
-            >
-              Captains and alternates
-            </Link>
-          )}
-          {suggestions > 0 && (
-            <Button
-              aria-expanded={suggesting}
-              onClick={() => setDialog({ kind: "suggestions" })}
-            >
-              {plural(suggestions, "suggestion")}
-            </Button>
-          )}
+          <Link
+            className="button"
+            to="/settings/$section"
+            params={{ section: "roles" }}
+            search={route}
+          >
+            Captains and alternates
+          </Link>
         </div>
       )}
       {data.teams.length > 0 && (

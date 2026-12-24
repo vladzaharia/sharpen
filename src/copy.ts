@@ -1,7 +1,8 @@
+import type { Temporal } from "@js-temporal/polyfill";
 /** Shared wording for the web client and the Discord messages. */
 
-import { Temporal } from "@js-temporal/polyfill";
 import { APP_NAMES } from "./core/app-names.ts";
+import { clockOfDay, dateLabel, monthDay } from "./core/game-clock.ts";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
@@ -28,6 +29,8 @@ export const ACCESS_ERRORS = {
   limited: "Please wait a minute before refreshing again.",
   stale: "This page is out of date.",
 };
+/** The one word for a game on the other team's ice; home goes unsaid. */
+export const AWAY = "Away";
 export const CHOOSE_GAME = "Choose a game.";
 export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
@@ -60,17 +63,13 @@ export const goalsOf = (count: number) => counted(count, "goal");
 export const assistsOf = (count: number) => counted(count, "assist");
 export const pointsOf = (count: number) => counted(count, "point");
 
-/** "Dec 12": a plain date as the server stores it (YYYY-MM-DD). */
-export const dateLabel = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-
 /** A suspension named for a person choosing among them: "3 games from Dec 1". */
-export const suspensionFrom = (games: number | null, date: string) =>
-  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date)}`;
+export const suspensionFrom = (
+  games: number | null,
+  date: string,
+  today: Temporal.PlainDate,
+) =>
+  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date, today)}`;
 
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
@@ -86,6 +85,31 @@ export const OFFER_SETTING_LABELS = {
 /** A ring this server does not offer. */
 export const NOT_ON_OFFER = "Not on offer";
 
+/** One name for each place: the menu, the page's title and its tab say the same. */
+export const SEASON = "Season";
+export const UPCOMING = "Upcoming";
+export const THIS_WEEK = "This week";
+export const HOLLOW_REQUESTS = "Hollow requests";
+/** What people report to the operator. "Reports" are the sharpening numbers. */
+export const COMPLAINTS = "Complaints";
+export const ONICE_TRAINING = "OnIce Training";
+export const TRAINAWAY_TRAINING = "TrainAway Training";
+export const DRILLS = "Drills";
+export const WORKOUTS = "Workouts";
+/** Inside the training pages. A menu names the two apart. */
+export const LOG = "Log";
+export const TRAINING_LOG = "Training log";
+export const WORKOUT_LOG = "Workout log";
+/** One piece of a game, and the whole of it. */
+export const WATCH_CLIP = "Watch clip";
+export const WATCH_REPLAY = "Watch replay";
+export const ANOTHER_DRILL = "Another drill";
+export const START_SESSION = "Start session";
+export const TEAM_FILM = "Team film";
+export const TEAM_FINDINGS = "Team findings";
+/** The one word that keeps what was typed, in a pane and in the bar of a page. */
+export const SAVE = "Save";
+export const MANAGERS_ONLY = "Managers only";
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
 /** What a sharpener writes on a pair, and who reads it. */
@@ -160,7 +184,7 @@ export const FIELD_LABELS = {
 export const FETCH_SCOPE_NAMES = {
   off: "Off",
   schedule: "Schedule only",
-  full: "Schedule, rosters and results",
+  full: "Everything",
 } as const;
 /** A settings change the person's rank does not cover, by the rank it needs. */
 export const EDITOR_REFUSED = {
@@ -644,7 +668,7 @@ export const TOUR_STEP_COPY = {
     body: "Log finished work to count cycles.",
   },
   requestsList: {
-    title: "Requests",
+    title: HOLLOW_REQUESTS,
     body: "Players ask for hollows you don’t offer yet.",
   },
   settingsSharpening: {
@@ -692,13 +716,14 @@ export const IM_GOING = "I’m going";
 export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
+export const DROP_IN = "Drop-in";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",
-  "drop-in": "Drop-in",
+  "drop-in": DROP_IN,
 } as const;
 export const CALENDAR_ICE_NAMES = {
   "stick-puck": KIND_NAMES["stick-puck"],
-  "drop-in": "Drop-In",
+  "drop-in": DROP_IN,
 } as const;
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",
@@ -729,8 +754,8 @@ export const WEEKDAY_NAMES: Record<number, string> = {
   6: "Saturday",
   7: "Sunday",
 };
-export const hourName = (hour: number) =>
-  `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
+/** "6:00 PM", the hour of a day. */
+export const hourName = (hour: number) => clockOfDay(hour * 60, "context");
 export const skaterSpotsLeft = (count: number) =>
   `${counted(count, "skater spot")} left`;
 export const goalieSpotsLeft = (count: number) =>
@@ -738,11 +763,6 @@ export const goalieSpotsLeft = (count: number) =>
 export const SKATERS_FULL = "Skaters full";
 export const GOALIES_FULL = "Goalies full";
 export const ARENA_SITE = "Arena site";
-/** A time zone as people say it: "Pacific Time", never the IANA name. */
-export const timeZoneName = (timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longGeneric" })
-    .formatToParts(0)
-    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
 
 /** Why league games cannot be read today. */
 export const LEAGUE_UNREADABLE =
@@ -838,7 +858,7 @@ export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
 export const ICE_DATE_RANGE = "Choose a date range.";
-export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop-in.";
+export const ICE_KIND_CHOICE = `Choose Stick and Puck or ${DROP_IN}.`;
 export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 /** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
@@ -870,17 +890,22 @@ export const postRetryingIn = (channel: string) =>
 /** The post time label, with the server's zone. */
 export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
-/** How a game ended, written out once for Discord and the web: never W, OTL, OT or SO. */
+/** How a game ended, written out once for Discord and the web. `src/core/results.ts` puts it beside the digits. */
 export const OUTCOME_WORDS = {
   won: "Won",
   lost: "Lost",
   tied: "Tied",
 } as const;
+/** What one person says to a game or an event. `src/core/answers.ts` reads them. */
+export const ANSWER_WORDS = { in: "In", maybe: "Maybe", out: "Out" } as const;
+export const NO_REPLY = "No reply";
+/** Beside a scoreboard, where the digits do not stand in the same line. */
 export const DECIDED_IN_WORDS: Record<string, string> = {
   OT: "in overtime",
   SO: "in a shootout",
 };
-export const BY_FORFEIT = "by forfeit";
+/** After a result: "Won 1–0, forfeit". */
+export const FORFEIT_MARK = "forfeit";
 export const UNOFFICIAL = "unofficial";
 /** Enter result or Edit result, the same words in Discord and on the web. */
 export const resultAction = (scored: boolean) =>
@@ -970,7 +995,7 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 /** Both dates are YYYY-MM-DD in the club's zone. The whole deadline day counts. */
 export function appealDeadlineStatus(deadline: string, today: string) {
   const passed = deadline < today;
-  const date = dateLabel(deadline);
+  const date = dateLabel(deadline, today);
   const passedLabel = `Appeal deadline passed ${date}`;
   return {
     passed,
@@ -985,9 +1010,10 @@ export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
 export const SUSPENSIONS = "Suspensions";
+/** What a person is, not the page. */
+export const SUSPENDED = "Suspended";
 export const ANNOUNCEMENTS = "Announcements";
 export const TEAM_EVENTS = "Team events";
-export const SUSPENDED = "Suspended";
 export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
@@ -1219,7 +1245,6 @@ export const CLAIM_TAKEN = "Linked to someone else";
 /** A sharpening offer's decline, as Discord's offer DM and the Player app word it. */
 export const NO_THANKS = "No thanks";
 /** The rules lookup, as the Player app names it in its menus. */
-export const RULES = "Rules";
 export const RULEBOOK = "Rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
@@ -1305,12 +1330,7 @@ export const approvedLine = (
 ) =>
   [
     by ? `Approved by ${by}` : "Approved",
-    dateLabel(
-      Temporal.Instant.fromEpochMilliseconds(at * 1000)
-        .toZonedDateTimeISO(zone)
-        .toPlainDate()
-        .toString(),
-    ),
+    monthDay(at, Date.now() / 1000, zone),
     scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
   ]
     .filter(Boolean)
@@ -1347,7 +1367,6 @@ export const forfeitLines = (forfeit: {
       : []),
   ];
 };
-export const DISCIPLINE_HEADING = "Discipline";
 export const disciplineCountsLine = (
   threePenalty: number,
   majors: number,
@@ -1370,7 +1389,6 @@ export const rollSuspendedTitle = (names: string[]) =>
   `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
 export const MARK_HERE_ANYWAY = "Mark here";
 export const startShort = (short: number) => `need ${short} more`;
-export const SUSPENSIONS_TITLE = "Suspensions";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const TEAM_LINEUPS = "Team lineups";
@@ -1453,7 +1471,7 @@ export const SUB_ANSWER = {
   asked: "Asked",
   yes: "Yes",
   no: "No",
-  "no-reply": "No reply",
+  "no-reply": NO_REPLY,
 } as const;
 export const SUB_LIST_FAILED = "Couldn't save the sub list";
 export const SUB_ASK_FAILED = "Couldn't ask";
@@ -1580,12 +1598,10 @@ export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;
 
 /** The rules a team plays under, on the dashboard and in Game Day. */
-export const RULES_TITLE = "Rules";
 export const RULES_FILE_CHANGED = "League rules file changed";
 export const RULES_OPEN_FILE = "Open file";
 export const RULES_NONE_FOUND = "No rules found.";
 export const RULES_EDITED = "Edited";
-export const RULES_SEARCH = "Search rules";
 export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
@@ -1627,7 +1643,7 @@ export const rulesCopyLabel = (revision: string) => `${revision} (copy)`;
 export const EVENT_ADD = "Add event";
 export const EVENT_EDIT = "Edit event";
 export const EVENT_EDIT_ROW = "Edit";
-export const EVENT_SAVE = "Save changes";
+export const EVENT_SAVE = SAVE;
 export const EVENT_KIND = "Event";
 export const EVENT_TITLE_LABEL = "Title";
 export const EVENT_PLACE_LABEL = "Place";
@@ -1932,3 +1948,11 @@ export const POST_EXAMPLE = {
 
 /** A won game, as the wins screens and a cup's band say it. */
 export const wonScore = (score: string) => `Won ${score}`;
+
+/** A search box says what it finds, in the words of "Find anything". */
+export const FIND_SERVER = "Find a server";
+export const FIND_ACCOUNT = "Find an account";
+export const FIND_ACTION = "Find an action";
+export const FIND_ROLE = "Find a role";
+export const FIND_RULE = "Find a rule";
+export const FIND_CHANNEL = "Find a channel";

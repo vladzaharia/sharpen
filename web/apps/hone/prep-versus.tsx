@@ -325,7 +325,7 @@ export function Match({
               <ListRow
                 key={m.id}
                 name={m.name}
-                meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at, data.timeZone)}`}
+                meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at, Date.now() / 1000, data.timeZone)}`}
                 open={
                   <button
                     type="button"

@@ -4,7 +4,7 @@
  * the page it lives on and points at a `data-tour` anchor in that page's source, which
  * `scripts/check-tours.mjs` checks.
  */
-import { TOUR_STEP_COPY } from "../copy";
+import { HOLLOW_REQUESTS, TOUR_STEP_COPY } from "../copy";
 import { MODULE_IDS, type ModuleId } from "./module-registry";
 
 import { GRIND_PAGES, GRIND_TOURS } from "./tours/grind";
@@ -329,7 +329,7 @@ export const DEMO_TOUR: TourDescriptor = {
       route: "/requests",
       anchor: "requests-list",
       kind: "point",
-      title: "Requests",
+      title: HOLLOW_REQUESTS,
       body: "Players ask for hollows you don’t offer yet.",
     },
   ],

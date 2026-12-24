@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   anyHours,
+  beyondWords,
   dayFits,
   fieldHour,
   hourField,
@@ -9,9 +10,13 @@ import {
   hourWord,
   inPeriod,
   keyHour,
+  knowsDays,
   moveEnd,
+  onBoard,
+  searchPeriod,
   tripFits,
 } from "./ice-board";
+import { boardDays } from "./week-marks";
 
 const zone = "America/Los_Angeles";
 const evening = { ...anyHours, from: 17, to: 23 };
@@ -81,4 +86,36 @@ it("judges a skate of a week by its start, and of a trip by all of it", () => {
   expect(inPeriod(range, 90, period, false)).toBe(true);
   expect(inPeriod(range, 100, period, false)).toBe(false);
   expect(inPeriod(range, 90, period, true)).toBe(false);
+});
+
+describe("what is searched for a board's ice", () => {
+  const days = boardDays("2026-12-21");
+  const zone = "America/Los_Angeles";
+  const at = (iso: string) => Date.parse(`${iso}-08:00`);
+  const known = { at: at("2026-12-01T00:00"), to: at("2027-01-05T00:00") };
+
+  it("takes in the way home from a late skate on the last day and the way there to an early one", () => {
+    const period = searchPeriod(days, zone, known);
+    expect(period.end).toBeGreaterThanOrEqual(at("2026-12-28T00:30"));
+    expect(period.start).toBeLessThanOrEqual(at("2026-12-20T23:00"));
+    expect(onBoard("2026-12-27", days)).toBe(true);
+    expect(onBoard("2026-12-28", days)).toBe(false);
+  });
+
+  it("knows nothing of a week gone by or past the plans, and says how far it reaches", () => {
+    expect(knowsDays(days, zone, known)).toBe(true);
+    expect(knowsDays(boardDays("2026-11-20"), zone, known)).toBe(false);
+    expect(knowsDays(boardDays("2027-01-05"), zone, known)).toBe(false);
+    expect(beyondWords(known.to, zone)).toEqual([
+      "Ice can be",
+      "searched until",
+      "Jan 4",
+    ]);
+    expect(beyondWords(at("2027-01-05T12:00"), zone)[2]).toBe("Jan 5");
+  });
+
+  it("never searches before the plans were read", () => {
+    const read = at("2026-12-22T09:00");
+    expect(searchPeriod(days, zone, { ...known, at: read }).start).toBe(read);
+  });
 });

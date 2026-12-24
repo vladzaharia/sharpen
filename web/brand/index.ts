@@ -18,7 +18,13 @@ export {
   gameStage,
   gameTime,
 } from "./clock";
-export { Crest, type CrestSize, type CrestTeam, clubCrest } from "./crest";
+export {
+  Crest,
+  type CrestSize,
+  type CrestTeam,
+  clubCrest,
+  emojiCrest,
+} from "./crest";
 export * from "./data";
 export { type Fact, FactsRow } from "./facts-row";
 export {

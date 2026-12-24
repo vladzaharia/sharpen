@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSessionClock } from "../../session-clock";
 import { iceQuery } from "../player/api";
+import { usePlayerIdentity } from "../player/app";
 import { IceDay, iceLook } from "./ice-day";
 import { canPickIce, iceCoverage, rinkListings } from "./ice-listings";
 import { IceFailed, IceGap } from "./ice-trouble";
@@ -17,6 +18,7 @@ export function useCalendarIce(
   includeEnded = true,
 ): CalendarIce {
   const query = useQuery(iceQuery(guild, range));
+  const reader = usePlayerIdentity().data?.kind;
   const data =
     query.data?.guildId === guild && query.isFetchedAfterMount
       ? query.data
@@ -75,7 +77,7 @@ export function useCalendarIce(
         rinkId,
         mine,
         canPick: startsAt > now && canPickIce(session),
-        look: iceLook(listed(session), now, data.timeZone),
+        look: iceLook(listed(session), now, data.timeZone, reader),
         body: (
           <IceDay
             session={listed(session)}

@@ -8,6 +8,9 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useNavigate: () => () => {},
   useSearch: () => ({}),
 }));
+vi.mock("../web/use-page-search", () => ({
+  usePageDetail: () => ({ value: undefined }),
+}));
 vi.mock("../web/workspace", async (original) => ({
   ...(await original<object>()),
   useWorkspace: () => ({ guild: "g", manager: false }),
@@ -30,7 +33,7 @@ vi.mock("../web/apps/office/parts/person-cells", () => ({
 describe("the Suspended page", () => {
   it("says who it is for instead of waiting", () => {
     expect(renderToStaticMarkup(createElement(SuspensionsPage))).toContain(
-      "Manager access required",
+      "Managers only",
     );
   });
 });

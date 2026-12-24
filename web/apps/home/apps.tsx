@@ -63,7 +63,7 @@ import type { Leaving } from "../../shell/side";
 import signalStyle from "../../shell/signal.css?url";
 import { Styles } from "../../shell/styles";
 import { announceHoliday, useProductTheme } from "../../theme";
-import { focusAfterDialog, Pending } from "../../ui";
+import { focusAfterDialog } from "../../ui";
 import {
   ExternalLink,
   scopedSearch,
@@ -74,8 +74,9 @@ import { type Club, useAppDirectory } from "../directory";
 import { SHARE_LINK, useHandoff, useSharePage } from "../page-actions";
 import { APP_PRELOAD } from "../registry";
 import apps from "./apps.css?url";
+import { Cloth } from "./cloth";
 import { factOf } from "./facts";
-import { backKit } from "./kit";
+import { backKit, keepCloth } from "./kit";
 import {
   HomeSideContext,
   homeSide,
@@ -84,7 +85,7 @@ import {
   preloadAccount,
   preloadProfile,
 } from "./sides";
-import { Back, Cloth } from "./sweater";
+import { Back } from "./sweater";
 
 type State = "loading" | "apps" | "none" | "unavailable" | "error" | "wait";
 
@@ -103,7 +104,7 @@ export function MyApps() {
   const search = useSearch({ strict: false });
   const router = useRouter();
   const navigate = useNavigate();
-  const { list, allowed, clubs, error } = useAppDirectory();
+  const { list, allowed, clubs, error, outlines } = useAppDirectory();
   const requested = embedded ? undefined : search.guild;
   const target =
     list && search.from !== "app"
@@ -130,8 +131,14 @@ export function MyApps() {
   const identity = selected?.identity;
   const signal = useSignal();
   const strip = useKeptStrip(signal);
-  const theme = useProductTheme("launcher", identity?.jersey ?? null);
-  const kit = backKit(theme.choice, identity?.jersey);
+  const outline =
+    outlines && pickServer(outlines, rememberedServer(), requested);
+  const known = selected ?? outline;
+  const theme = useProductTheme(
+    "launcher",
+    known ? (known.identity?.jersey ?? null) : list || error ? null : undefined,
+  );
+  const kit = backKit(theme.choice, known?.identity?.jersey);
   const state: State =
     target || signedOut || (!list && !error)
       ? "loading"
@@ -148,6 +155,10 @@ export function MyApps() {
   useEffect(() => {
     if (state === "apps") announceHoliday();
   }, [state]);
+  const { look, style } = kit;
+  useEffect(() => {
+    if (state === "apps") keepCloth(theme.choice, look, style);
+  }, [state, theme.choice, look, style]);
 
   // Sharpen's own words about what went wrong, never a network page's.
   const said =
@@ -191,11 +202,12 @@ export function MyApps() {
   return (
     <div
       className="home-apps"
-      data-look={state === "loading" ? undefined : kit.look}
+      // Until somebody knows the sweater it is the one the page arrived with (`cloth.css`).
+      data-look={known || state !== "loading" ? kit.look : undefined}
       data-state={state}
       // The pane's room is held while the list loads, so nothing moves when the side arrives.
       data-pane-held={beside ? "" : undefined}
-      style={kit.style}
+      style={known || state !== "loading" ? kit.style : undefined}
     >
       <Styles href={signalStyle} />
       <Styles href={place} />
@@ -286,6 +298,7 @@ export function MyApps() {
           state={state}
           said={said}
           club={selected}
+          outline={outline}
           guest={!!guest}
           requested={requested}
           choice={clubs.length > 0}
@@ -318,12 +331,17 @@ function useKeptStrip(signal: ReturnType<typeof useSignal>) {
   const client = useQueryClient();
   const asking = useIsFetching({ queryKey: ["apps"] }) > 0;
   const [kept, setKept] = useState(false);
+  // The copy stands before the first request is out. That is a wait, not a lost signal.
+  const [asked, setAsked] = useState(false);
+  if (asking && !asked) setAsked(true);
   // While a request is out, what was so before stays so.
-  const next = signal.savedAt !== undefined && (asking ? kept : true);
+  const next = signal.savedAt !== undefined && (asking ? kept : asked);
   if (next !== kept) setKept(next);
-  if (!next) return signal;
+  // The page says when there is no signal. That it is back, the page itself shows.
+  if (!next) return { ...signal, quiet: true };
   return {
     ...signal,
+    quiet: true,
     on: false,
     retry: async () =>
       (await signal.retry()) &&
@@ -335,6 +353,7 @@ function Page({
   state,
   said,
   club,
+  outline,
   guest,
   requested,
   choice,
@@ -344,6 +363,8 @@ function Page({
   state: State;
   said?: string;
   club?: Club;
+  /** While the list loads: the club as it was kept. Nothing of it is said. */
+  outline?: Club;
   guest: boolean;
   requested?: string;
   choice: boolean;
@@ -383,22 +404,23 @@ function Page({
     asked.current = "pressed";
     retry();
   };
-  // The same element stays round both, so what was asked for is remembered.
-  if (state === "loading")
-    return (
-      <div ref={root} className="home-apps__page">
-        <Pending page />
-      </div>
-    );
+  const loading = state === "loading";
+  // The same sweater stays through the wait and after it: only what is sewn on arrives.
   return (
     <div
       ref={root}
       className="home-apps__page"
+      aria-busy={loading || undefined}
       data-busy={(busy && !!poster) || undefined}
     >
+      <p role="status" className="sr-only">
+        {loading && `Loading ${MY_APPS}`}
+      </p>
       <div className="home-apps__plane">
-        <Cloth />
-        {poster ? (
+        <Cloth waiting={loading} />
+        {loading ? (
+          <div className="home-apps__you" />
+        ) : poster ? (
           <div className="home-apps__says">
             <Poster {...poster} />
           </div>
@@ -432,8 +454,8 @@ function Page({
             Register
           </Link>
         )}
-        {state === "apps" && club ? (
-          <Hem key={club.guildId} club={club} />
+        {loading || (state === "apps" && club) ? (
+          <Hem club={club} outline={outline} />
         ) : (
           <div className="home-apps__hem" data-bare="" aria-hidden="true">
             {["a", "b", "c", "d"].map((line) => (
@@ -492,29 +514,48 @@ function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
   );
 }
 
-/** The person's apps, as the stripes round the sweater. */
-function Hem({ club }: { club: Club }) {
-  const search = scopedSearch(useSearch({ strict: false }), club.guildId);
+/** The person's apps, as the stripes round the sweater. The stripes that were there last time run
+ * round it at once, bare; the words come in where they stand. */
+function Hem({ club, outline }: { club?: Club; outline?: Club }) {
+  const search = scopedSearch(
+    useSearch({ strict: false }),
+    club?.guildId ?? "",
+  );
   const hem = useRef<HTMLElement>(null);
+  const rows = (club ?? outline)?.rows ?? [];
+  const cut = rows.length > 0;
+  useLayoutEffect(() => {
+    if (!cut || unseen() || !hem.current) return;
+    move(
+      hem.current,
+      // A special day's art stands just above or under the stripes and is wiped in with them.
+      { clipPath: "inset(-80px 0 -80px 0)" },
+      { from: { clipPath: "inset(-80px 100% -80px 0)" }, ms: 480 },
+    );
+  }, [cut]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the words of another club come in as the first ones did.
   useLayoutEffect(() => {
     if (unseen()) return;
-    hem.current
-      ?.querySelectorAll(".home-apps__stripe")
-      .forEach((stripe, index) => {
-        move(
-          stripe,
-          { translate: "0 0" },
-          { from: { translate: "-101% 0" }, ms: 420, delay: 60 + index * 65 },
-        );
-      });
-  }, []);
-  const player = club.rows.find(({ app }) => app.id === "player");
+    hem.current?.querySelectorAll(".home-apps__in").forEach((words, index) => {
+      move(
+        words,
+        { opacity: 1, translate: "0 0" },
+        {
+          from: { opacity: 0, translate: "-10px 0" },
+          ms: 320,
+          delay: 40 + index * 45,
+        },
+      );
+    });
+  }, [club?.guildId]);
+  const player = club?.rows.find(({ app }) => app.id === "player");
   return (
     <nav
       ref={hem}
       className="home-apps__hem"
       aria-label="Apps"
-      data-count={club.rows.length}
+      aria-hidden={!club || undefined}
+      data-count={rows.length}
       onKeyDown={(event) => {
         const step =
           event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
@@ -527,7 +568,15 @@ function Hem({ club }: { club: Club }) {
         next.focus();
       }}
     >
-      {club.rows.map(({ app, server }, index, { length }) => {
+      {rows.map(({ app, server }, index, { length }) => {
+        const own = {
+          "--own": APP_DEFAULT_ACCENTS[app.id],
+          "--at": (index + 0.5) / length - 0.5,
+        } as CSSProperties;
+        if (!club)
+          return (
+            <span key={app.id} className="home-apps__stripe" style={own} />
+          );
         // Two apps can describe the same game. That fact is said once, beside Stride.
         const same =
           app.id === "gameday" && server.context === player?.server.context;
@@ -538,10 +587,6 @@ function Hem({ club }: { club: Club }) {
             ? ""
             : teams;
         const preload = APP_PRELOAD[app.id];
-        const own = {
-          "--own": APP_DEFAULT_ACCENTS[app.id],
-          "--at": (index + 0.5) / length - 0.5,
-        } as CSSProperties;
         const face = (
           <span className="home-apps__in" key={app.id}>
             <span

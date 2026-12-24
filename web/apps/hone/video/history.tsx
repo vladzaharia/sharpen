@@ -68,7 +68,7 @@ function Summary({ job }: { job: VideoJob }) {
   return (
     <>
       <span className="hv-job-info">
-        <span>{stamp(job.startsAt)} PT</span>
+        <span>{stamp(job.startsAt, Date.now() / 1000)} PT</span>
         <span>{job.goalieCamera ? "Behind the net" : levels[job.level]}</span>
       </span>
       {job.replayOnly && <span>Replay only</span>}
@@ -175,10 +175,13 @@ export function History({ desk }: { desk: Desk }) {
               <ListRow
                 key={JSON.stringify([c.job, c.id])}
                 name={`${c.player} · ${printLabel(printKey(c.number, c.color))}`}
-                meta={stamp(c.at)}
+                meta={stamp(c.at, Date.now() / 1000)}
                 action={button(
                   c.job,
-                  [jobs.find((j) => j.id === c.job)?.title, stamp(c.at)]
+                  [
+                    jobs.find((j) => j.id === c.job)?.title,
+                    stamp(c.at, Date.now() / 1000),
+                  ]
                     .filter(Boolean)
                     .join(" · "),
                 )}
@@ -211,7 +214,9 @@ export function History({ desk }: { desk: Desk }) {
                   j.state === "complete" || j.replayOnly
                     ? button(
                         j.id,
-                        [j.title, stamp(j.startsAt)].join(" · "),
+                        [j.title, stamp(j.startsAt, Date.now() / 1000)].join(
+                          " · ",
+                        ),
                         j.replayOnly,
                       )
                     : undefined

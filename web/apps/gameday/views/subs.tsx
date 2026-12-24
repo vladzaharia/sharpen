@@ -1,7 +1,8 @@
 import { useSearch } from "@tanstack/react-router";
-import { ChevronDown, ChevronUp, Phone, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Phone } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AddButton,
   Facts,
   Foot,
   Group,
@@ -215,7 +216,7 @@ export default function Subs({ team, guild }: ViewProps) {
       <p className="sr-only" aria-live="polite">
         {heard}
       </p>
-      {list.length === 0 && <Empty>{NO_SUBS}</Empty>}
+      {list.length === 0 && <Empty poster>{NO_SUBS}</Empty>}
       {groups.map((group) => (
         <Order
           key={group.position}
@@ -229,7 +230,7 @@ export default function Subs({ team, guild }: ViewProps) {
       ))}
     </>,
     <Foot className="rally-subs__do">
-      <Button
+      <AddButton
         variant="primary"
         size="big"
         wide
@@ -238,8 +239,8 @@ export default function Subs({ team, guild }: ViewProps) {
         }
         aria-haspopup="dialog"
       >
-        <Plus aria-hidden /> {SUB_ADD}
-      </Button>
+        {SUB_ADD}
+      </AddButton>
     </Foot>,
     form.value === "add" ? (
       <AddSub
@@ -512,7 +513,7 @@ function Order({
                   {at + 1}
                 </button>
               }
-              lead={<Plate number={sub.numeral} size={38} />}
+              lead={<Plate number={sub.numeral} />}
               name={sub.name}
               meta={facts.get(
                 `${position === "G" ? "goalie" : "skater"}:${sub.personId}`,

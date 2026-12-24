@@ -71,6 +71,6 @@ describe("the end of a sub request", () => {
     const later = until + 86400;
     expect(
       subDeadline({ until: later, closesAt: later }, now, zone, true),
-    ).toMatch(/^Answer by Fri 7:45\sPM PT$/u);
+    ).toMatch(/^Answer by Fri 7:45\sPM\sPT$/u);
   });
 });

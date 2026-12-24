@@ -95,7 +95,7 @@ function choices(
       label: item.title,
       description: [
         context(item),
-        sample && dayLabel(sample.startsAt),
+        sample && dayLabel(sample.startsAt, Date.now() / 1000),
         sample && times(sample),
       ]
         .filter(Boolean)

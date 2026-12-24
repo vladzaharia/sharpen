@@ -9,8 +9,8 @@ export function setClubZone(next: string | undefined) {
   zone = next;
 }
 
-export const clubDay = (at: number) => dayLabel(at, zone);
+export const clubDay = (at: number) => dayLabel(at, Date.now() / 1000, zone);
 
-export const clubStamp = (at: number) => stamp(at, zone);
+export const clubStamp = (at: number) => stamp(at, Date.now() / 1000, zone);
 
 export const clubDates = (starts: number[]) => recordingDates(starts, zone);

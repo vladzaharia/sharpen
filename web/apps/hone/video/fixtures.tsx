@@ -120,7 +120,7 @@ function Recent({
   const total = chosen.reduce((sum, game) => sum + game.minutes, 0);
   const choices = games.map((g) => {
     const match = `${g.homeName} vs ${g.awayName}`;
-    const when = `${stamp(g.startsAt)} PT`;
+    const when = `${stamp(g.startsAt, Date.now() / 1000)} PT`;
     const where = [g.rink, g.surface].filter(Boolean).join(" · ");
     return {
       value: g.key,
@@ -320,7 +320,7 @@ export function Fixtures({
               onValueChange={select}
               options={options.games.map((g) => ({
                 value: g.id,
-                label: `${gameTitle(g)} · ${stamp(g.startsAt)} PT`,
+                label: `${gameTitle(g)} · ${stamp(g.startsAt, Date.now() / 1000)} PT`,
               }))}
             />
           ) : (

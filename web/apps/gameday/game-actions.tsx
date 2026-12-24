@@ -3,10 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Menu, MenuItem } from "../../../packages/ui/src";
+import { SAVE } from "../../../src/copy";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
-import { clock, dayLabel } from "../../team/format";
+import { clock, dayLabel, plural } from "../../team/format";
 import {
   AddGameForm,
   EditGameForm,
@@ -16,7 +17,6 @@ import {
   Button,
   ConfirmDialog,
   Failure,
-  IconButton,
   Pending,
   Sheet,
   toast,
@@ -196,7 +196,7 @@ export function EditGameSheet({
             variant="primary"
             disabled={op.pending}
           >
-            Save changes
+            {SAVE}
           </Button>
           {onCancel && (
             <Button variant="danger" disabled={op.pending} onClick={onCancel}>
@@ -279,7 +279,11 @@ export function CancelGameDialog({
     >
       <div className="gd-cancel-game">
         <DayBlock
-          weekday={dayLabel(game.startsAt, game.timeZone).slice(0, 3)}
+          weekday={dayLabel(
+            game.startsAt,
+            Date.now() / 1000,
+            game.timeZone,
+          ).slice(0, 3)}
           date={zoned.day}
         />
         <span>
@@ -371,7 +375,7 @@ export function GameLayer({
       onClose={onClose}
       onDone={() =>
         toast(
-          `${dayLabel(game.startsAt, game.timeZone)} cancelled. Players told.`,
+          `${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone)} cancelled. Players told.`,
         )
       }
     />
@@ -503,7 +507,7 @@ export function ListNudge({
   return (
     <Button
       data-tour={replies ? "gd-no-reply" : undefined}
-      aria-label={context ? `Nudge ${count} for ${context}` : undefined}
+      aria-label={`Nudge ${plural(count, "player")}${context ? ` for ${context}` : ""}`}
       disabled={!online || busy}
       onClick={() => {
         setBusy(true);

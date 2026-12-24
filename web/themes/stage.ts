@@ -32,6 +32,7 @@ export type Tools = {
   /** Half the pieces, on a page somebody works with. */
   working: boolean;
   settle: string;
+  // Somebody typed `club` and `final`: they go into textContent, never into a string for `draw()`.
   /** The club whose evening this is, as the page names it. Empty without one. */
   club: string;
   /** How a game that was won ended, "Won 5–3". Empty without a score. */

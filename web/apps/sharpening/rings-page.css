@@ -2,17 +2,17 @@
   .grind-rings-page__stock {
     container-type: inline-size;
   }
-  .grind-rings-page__stock .grind-bench__ring,
-  .grind-rings-page__pane .grind-bench__ring,
-  .grind-rings-page__swap .grind-bench__ring {
+  .grind-rings-page__stock .hollows-ring,
+  .grind-rings-page__pane .hollows-ring,
+  .grind-rings-page__swap .hollows-ring {
     display: block;
     flex: none;
     inline-size: 40px;
     block-size: auto;
   }
-  .grind-rings-page__stock .grind-bench__ring text,
-  .grind-rings-page__pane .grind-bench__ring text,
-  .grind-rings-page__swap .grind-bench__ring text {
+  .grind-rings-page__stock .hollows-ring text,
+  .grind-rings-page__pane .hollows-ring text,
+  .grind-rings-page__swap .hollows-ring text {
     font: 900 17px / 1 var(--heading);
     font-stretch: 80%;
   }
@@ -33,36 +33,9 @@
     display: flex;
     gap: 8px;
   }
-  .grind-rings-page__acts svg,
-  .grind-rings-page__acts .grind-rings-page__wide {
-    display: none;
-  }
-
-  @media (max-width: 767.98px) {
-    /* The name, the count and the one button stay on one line. */
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__field {
-      flex-wrap: nowrap;
-      column-gap: 10px;
-    }
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__line {
-      flex: 1 1 0;
-      flex-wrap: nowrap;
-      min-inline-size: 0;
-    }
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__fact {
-      font-size: var(--t-body);
-      white-space: nowrap;
-    }
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__action {
-      flex: none;
-    }
-  }
 
   @media (min-width: 768px) {
-    /* The name stays whole: beside the menu the two buttons stack instead. */
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__field {
-      grid-template-columns: minmax(max-content, 1fr) auto;
-    }
+    /* Beside the menu the two buttons stack. */
     .grind-rings-page__place .grind-rings-page__acts {
       flex-wrap: wrap;
       justify-content: flex-end;
@@ -107,8 +80,7 @@
 
   /* The rings on offer */
   .grind-rings-page__rings,
-  .grind-rings-page__faults,
-  .grind-rings-page__asked {
+  .grind-rings-page__faults {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -141,13 +113,11 @@
   .grind-rings-page__rings .grind-ring-life > svg:first-child {
     display: none;
   }
-  .grind-rings-page__rings
-    .grind-ring-life
-    .grind-bench__ring.grind-bench__ring {
+  .grind-rings-page__rings .grind-ring-life .hollows-ring.hollows-ring {
     inline-size: 100%;
     transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .grind-rings-page__rings button:hover .grind-bench__ring {
+  .grind-rings-page__rings button:hover .hollows-ring {
     transform: rotate(0.33turn);
   }
   .grind-rings-page__rings .grind-rings-page__cut {
@@ -238,37 +208,17 @@
 
   /* The other doors */
   .grind-rings-page__doors {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-block-start: 18px;
   }
-  .grind-rings-page__doors > :first-child:nth-last-child(odd) {
-    grid-column: 1 / -1;
+  .grind-rings-page__doors > * {
+    flex: 1 0 auto;
+    white-space: nowrap;
   }
   .grind-rings-page__twins {
     display: none;
-  }
-  .grind-rings-page__asked li {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-block-size: 56px;
-  }
-  .grind-rings-page__asked li + li {
-    border-block-start: 1px solid var(--rule);
-  }
-  .grind-rings-page__asked .grind-rings-page__cut {
-    flex: 1;
-  }
-  .grind-rings-page__asked li > span:last-child {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: end;
-    gap: 6px 10px;
-    color: var(--muted);
-    font-size: var(--t-small);
-    text-align: end;
   }
   .grind-rings-page__twins .ui-group {
     padding-block-start: 0;
@@ -286,18 +236,6 @@
     font: 600 var(--t-small) / 1.3 var(--body, inherit);
   }
 
-  /* Nothing here, not read, still reading */
-  .grind-rings-page__none {
-    display: grid;
-    gap: 12px;
-    justify-items: start;
-    padding-block: 28px;
-  }
-  .grind-rings-page__none h2 {
-    margin: 0;
-    font: 850 var(--t-title) / 1.1 var(--heading);
-    font-stretch: 80%;
-  }
   .grind-rings-page__unread {
     display: flex;
     align-items: center;
@@ -488,7 +426,7 @@
     gap: 18px;
     margin-block-end: 20px;
   }
-  .grind-rings-page__which .grind-bench__ring.grind-bench__ring {
+  .grind-rings-page__which .hollows-ring.hollows-ring {
     inline-size: 76px;
   }
   .grind-rings-page__which p {
@@ -575,7 +513,7 @@
     background: var(--snow);
     color: var(--ground);
   }
-  .grind-rings-page__wheel .grind-bench__ring.grind-bench__ring {
+  .grind-rings-page__wheel .hollows-ring.hollows-ring {
     inline-size: 44px;
   }
   .grind-rings-page__wheel .grind-rings-page__cut {
@@ -711,7 +649,7 @@
     justify-items: center;
     margin: 0;
   }
-  .grind-rings-page__swap .grind-bench__ring.grind-bench__ring {
+  .grind-rings-page__swap .hollows-ring.hollows-ring {
     inline-size: 84px;
   }
   .grind-rings-page__swap strong {
@@ -745,11 +683,14 @@
     }
   }
   @media (min-width: 768px) {
-    .grind-rings-page__acts svg,
-    .grind-rings-page__acts .grind-rings-page__wide {
+    .grind-rings-page__acts svg {
       display: inline-flex;
     }
-    .grind-rings-page__doors {
+    .grind-rings-page__doors > * {
+      flex: none;
+    }
+    /* The list of the replaced rings leads to the history. */
+    .grind-rings-page__doors > .grind-rings-page__past {
       display: none;
     }
     .grind-rings-page__twins {
@@ -836,7 +777,7 @@
     .grind-rings-page__stock:not([data-office])
       .grind-rings-page__rings
       .grind-ring-life
-      .grind-bench__ring.grind-bench__ring {
+      .hollows-ring.hollows-ring {
       inline-size: 80%;
     }
     .grind-rings-page__stock:not([data-office])
@@ -905,14 +846,12 @@
     .grind-rings-page__ghosts i {
       animation: none;
     }
-    .grind-rings-page__rings
-      .grind-ring-life
-      .grind-bench__ring.grind-bench__ring,
+    .grind-rings-page__rings .grind-ring-life .hollows-ring.hollows-ring,
     .grind-rings-page__cuts button,
     .grind-rings-page__fold summary svg {
       transition: none;
     }
-    .grind-rings-page__rings button:hover .grind-bench__ring {
+    .grind-rings-page__rings button:hover .hollows-ring {
       transform: none;
     }
   }

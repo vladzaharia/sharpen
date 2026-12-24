@@ -653,9 +653,10 @@ describe("pairing with entered suspensions", () => {
         expect(held?.field).toBe("pair");
         expect(JSON.parse(held?.detail ?? "").yours).toEqual([a, b]);
         expect(
-          disciplineView(sql, manager, blue)?.reviews[0]?.options?.map(
-            (option) => option.label,
-          ),
+          disciplineView(sql, manager, blue, {
+            now: NOW,
+            zone: "America/Los_Angeles",
+          })?.reviews[0]?.options?.map((option) => option.label),
         ).toEqual(["2 games from Dec 1", "2 games from Dec 5", "None"]);
         const before = snapshot(sql);
         apply(sql, page([record()]));

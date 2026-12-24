@@ -1,5 +1,4 @@
 import { createContext, type ReactNode, useContext } from "react";
-import { clock } from "../../../../src/core/game-clock";
 import type { Profile } from "../../../../src/profiles";
 import { useSignal } from "../../../offline/signal";
 import type { Attempt, Draft, OtherSession } from "../jobs";
@@ -54,8 +53,4 @@ export function useBenchState() {
 export const useNeedsSignal = (reason: string) =>
   useSignal().on ? undefined : reason;
 
-/** The digits and the half of the day, for the clock face. */
-export function clockParts(seconds: number, zone: string) {
-  const [time = "", half] = clock(seconds, zone).split(/\s+/u);
-  return { time, suffix: half as "AM" | "PM" | undefined };
-}
+export { clockParts } from "../../../../src/core/game-clock";

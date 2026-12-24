@@ -214,7 +214,7 @@ function Workspace({
           {controls}
           {game && (
             <span className="hf-meta">
-              {game.title} · {stamp(game.startsAt)}
+              {game.title} · {stamp(game.startsAt, Date.now() / 1000)}
             </span>
           )}
         </div>
@@ -296,7 +296,8 @@ function Workspace({
           {request && card && data.next && (
             <>
               <strong>
-                {data.next.title} · {stamp(data.next.startsAt)}
+                {data.next.title} ·{" "}
+                {stamp(data.next.startsAt, Date.now() / 1000)}
               </strong>
               <p>
                 {pending.id === null
@@ -309,7 +310,7 @@ function Workspace({
               <p>{card.lesson.cue}</p>
               {source?.jump?.kind === "replay" && (
                 <p className="hf-meta">
-                  {source.title} · {stamp(source.startsAt)} ·{" "}
+                  {source.title} · {stamp(source.startsAt, Date.now() / 1000)} ·{" "}
                   {replayClock(source.jump.at)}
                 </p>
               )}

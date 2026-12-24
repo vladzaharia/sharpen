@@ -184,7 +184,7 @@ const open = async (
     });
   const noRoster = async () => {
     // Every radio but the Games page's own view switch would be a roster answer.
-    const views = page.getByRole("radiogroup", { name: "Games", exact: true });
+    const views = page.getByRole("radiogroup", { name: /^(Games|Show)$/ });
     assert.equal(
       await page.getByRole("radio").count(),
       await views.getByRole("radio").count(),
@@ -286,9 +286,6 @@ export default async function ({ browser, origin, output }) {
     await noRoster();
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
-      // The calendar says "Subbing" at poster size and the spot under it.
-      if (path === "/schedule")
-        await page.getByText("Subbing", { exact: true }).waitFor();
       await page
         .getByText(
           path === "/games"
@@ -334,18 +331,25 @@ export default async function ({ browser, origin, output }) {
         await button("I’m in").waitFor();
         if (!poster(path)) {
           const heading = page.locator(".player-ask__heading");
-          await heading.getByText(/Answer by 9:03\sPM PT/).waitFor();
+          await heading.getByText(/Answer by 9:03\sPM\sPT/).waitFor();
           await heading
             .getByText("Fri 12:03 AM EST", { exact: true })
             .waitFor();
         } else
           for (const words of [
             /^Answer by 9:03\sPM$/,
-            /^Answer by Fri 12:03\sAM EST$/,
-            // The calendar writes the puck drop its way, as it does for any game.
-            path === "/schedule"
-              ? /^12:33\sAM ET$/
-              : /^Puck drop Fri 12:33\sAM EST$/,
+            // Next says both on one line; the calendar writes the puck drop its
+            // way, as it does for any game.
+            ...(path === ""
+              ? [
+                  /^Your time: answer by Fri 12:03\sAM\sEST, puck drop Fri 12:33\sAM\sEST$/,
+                ]
+              : [
+                  /^Answer by Fri 12:03\sAM\sEST$/,
+                  path === "/schedule"
+                    ? /^12:33\sAM\sET$/
+                    : /^Puck drop Fri 12:33\sAM\sEST$/,
+                ]),
           ])
             await page.getByText(words).waitFor();
         if (path === "/games") {

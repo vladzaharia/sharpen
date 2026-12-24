@@ -74,7 +74,7 @@ export function askingNow(
 
 /** "9:40 AM" today, "Thu 9:45 PM" on another day, in the server's zone. */
 export function whenWords(seconds: number, zone: string, now: number) {
-  const day = (at: number) => dayLabel(at, zone);
+  const day = (at: number) => dayLabel(at, Date.now() / 1000, zone);
   const same = day(seconds) === day(now);
   return same
     ? clock(seconds, zone)

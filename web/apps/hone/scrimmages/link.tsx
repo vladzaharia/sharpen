@@ -145,7 +145,7 @@ export function jerseyReview(
   const player = choices.find((p) => p.id === selection.player);
   const options = dates.map(({ date, taken }) => ({
     value: date,
-    label: `${dateLabel(date)}, ${date.slice(0, 4)}`,
+    label: `${dateLabel(date, null)}, ${date.slice(0, 4)}`,
     disabled: !owner && taken.includes(selection.player),
   }));
   const valid =
@@ -284,7 +284,7 @@ function Picker({
         <Task
           title={`${sweater ? "Sweater" : "Jersey"} #${number}`}
           paint="plus"
-          fact={dateLabel(date)}
+          fact={dateLabel(date, null)}
           busy={pending}
           onClose={close}
           footer={
@@ -367,7 +367,7 @@ function Picker({
               )}
               {sweater ? (
                 <RadioGroup
-                  label={`${opened.name} · ${dateLabel(date)}, ${date.slice(0, 4)}`}
+                  label={`${opened.name} · ${dateLabel(date, null)}, ${date.slice(0, 4)}`}
                   options={review.options}
                   value={selection.sweater ?? ""}
                   disabled={pending}

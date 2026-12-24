@@ -1,9 +1,9 @@
-import { Temporal } from "@js-temporal/polyfill";
 import {
   appealDeadlineStatus,
   appealSent,
   servedCount,
 } from "../../../src/copy";
+import { today as clubToday, dayOfDate } from "../../../src/core/game-clock";
 import { dateLabel } from "../../team/format";
 
 type Ruling = {
@@ -30,7 +30,10 @@ export function appealLine(
   today: string,
 ) {
   if (appealSentOn)
-    return { text: appealSent(dateLabel(appealSentOn)), soon: false };
+    return {
+      text: appealSent(dateLabel(appealSentOn, clubToday())),
+      soon: false,
+    };
   if (!appealDeadline) return null;
   const { passed, label } = appealDeadlineStatus(appealDeadline, today);
   return {
@@ -80,11 +83,4 @@ export function seating<G extends { answer: "in" | "maybe" | "out" }>(
 }
 
 /** A date with its weekday, "Fri Dec 11". */
-export const weekDate = (date: string) =>
-  Temporal.PlainDate.from(date)
-    .toLocaleString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    })
-    .replace(",", "");
+export const weekDate = (date: string) => dayOfDate(date, clubToday());

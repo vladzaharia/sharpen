@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Crest, emojiCrest } from "../../brand";
 import type { Teams } from "../../client";
-import { TeamCrest } from "../../office-roster";
 import {
   AcceptDialog,
   reasons,
@@ -90,7 +90,9 @@ export function Suggestions({
                   : undefined;
               return (
                 <li key={keyOf(item)}>
-                  {team && <TeamCrest team={team} />}
+                  {team && (
+                    <Crest team={emojiCrest(team)} size={22} decorative />
+                  )}
                   <span className="office-pane__who">
                     <b>
                       {text(item)}

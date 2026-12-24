@@ -190,10 +190,7 @@ export function EventSheet(
           />
         )}
         {picker.failed && (
-          <Failure
-            error={new Error("Couldn’t load games.")}
-            retry={picker.retry}
-          />
+          <Failure error="Couldn’t load games." retry={picker.retry} />
         )}
         {keepable && (
           <Button disabled={disabled} onClick={() => void submit(false, true)}>

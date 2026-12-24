@@ -439,7 +439,8 @@ function Matchup({
           game={e.watch}
           detail={e.key}
         >
-          {forecheck[e.pressure]} · {monthDay(e.startsAt)} · {filmClock(e.at)}
+          {forecheck[e.pressure]} · {monthDay(e.startsAt, Date.now() / 1000)} ·{" "}
+          {filmClock(e.at)}
         </HoneLink>
       ))}
       <HoneLink staff team={team} section="matchups">

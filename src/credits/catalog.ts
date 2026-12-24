@@ -1,4 +1,5 @@
 import { KIND_NAMES } from "../copy";
+import { monthAndYear } from "../core/game-clock";
 
 /** Only the product price is shared with members. Provider rates and actual
  * charges stay in the operator report, even when a review is unsuccessful. */
@@ -107,9 +108,4 @@ export function creditRate(feature: CreditFeature, payer?: "team" | "player") {
   return price;
 }
 
-export const creditMonthName = (month: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${month}-01T00:00Z`));
+export const creditMonthName = (month: string) => monthAndYear(`${month}-01`);

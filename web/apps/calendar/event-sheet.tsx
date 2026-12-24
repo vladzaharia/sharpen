@@ -1,34 +1,41 @@
 import { Link } from "@tanstack/react-router";
 import {
   Check,
-  Clock3,
   Disc3,
   Hourglass,
   Info,
   Layers,
   MapPin,
+  PartyPopper,
   Ticket,
   Users,
   X,
 } from "lucide-react";
 import type { ReactElement } from "react";
-import { Actions, Choice, Facts, Foot, Poster } from "../../../packages/ui/src";
+import { Choice } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { eventRinkGuide } from "../../../src/core/rink-guides";
 import { RinkPlace } from "../../rinks/event";
+import { shortRink } from "../../rinks/short";
 import { playerPaths } from "../../routes";
 import { useWorkspace } from "../../workspace";
 import type { TeamEvent } from "../player/api";
 import { GameDetailsLink } from "../player/game-link";
 import { ACTION, DirectionsAction, inAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
-import { dayWord, timeParts } from "../player/next/words";
-import { ANSWER_WORDS, clubSearch, useEventAnswerer } from "../player/shared";
-import { startAndEnd } from "./dates";
+import { dayWord } from "../player/next/words";
+import {
+  ANSWER_WORDS,
+  clock,
+  clubSearch,
+  useEventAnswerer,
+} from "../player/shared";
+import { untilWords } from "./dates";
 import { hereFact } from "./here";
 import type { DayLook } from "./model";
+import { Opened } from "./opened";
 import { asking, isUnderway, underway } from "./waits";
-import { eventCountsWords, linkedGameWords } from "./words";
+import { dayAnd, eventCountsWords, linkedGameWords } from "./words";
 
 type Answer = "in" | "maybe" | "out";
 const SAID: Record<Answer, ReactElement> = {
@@ -48,7 +55,7 @@ export const eventLook = (
   now: number,
 ): DayLook => ({
   name: event.title,
-  sign: <Ticket aria-hidden />,
+  sign: <PartyPopper aria-hidden />,
   paint: now >= event.endsAt || event.myAnswer === "out" ? "steel" : "snow",
   off: event.cancelled ? "Cancelled" : undefined,
   states:
@@ -67,7 +74,10 @@ export const eventLook = (
               ? [asking()]
               : []),
         ],
-  place: event.place || undefined,
+  place: event.place
+    ? shortRink(eventRinkGuide(event.place), event.place)
+    : undefined,
+  end: event.cancelled ? undefined : event.teamName,
   word: event.teamName,
 });
 
@@ -96,40 +106,32 @@ export function EventDay({
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const zone = event.timeZone ?? timeZone;
   const day = dayWord(event.startsAt, now, zone);
-  const { start, rest } = startAndEnd(event.startsAt, event.endsAt, zone);
   const canReply = event.canAnswer && !event.cancelled && now < event.endsAt;
   const who = eventCountsWords(counts);
   const game = event.game?.id === event.gameId ? event.game : null;
+  const ended = now >= event.endsAt;
+  const said = value
+    ? { in: "You’re in", maybe: "Maybe", out: "You’re out" }[value]
+    : canReply
+      ? "In or out?"
+      : null;
   return (
-    <>
-      {event.cancelled ? (
-        <Poster lede={day} lines={["Cancelled"]} cap={0.15} />
-      ) : (
-        <Poster
-          lede={
-            now >= event.endsAt
-              ? "Ended"
-              : value
-                ? { in: "You’re in", maybe: "Maybe", out: "You’re out" }[value]
-                : canReply
-                  ? "In or out?"
-                  : undefined
-          }
-          lines={[day, start]}
-          width={0.6}
-        />
-      )}
-      <Facts
-        items={[
-          ...(event.cancelled ? [] : [{ icon: Clock3, text: rest }]),
-          ...(event.place ? [eventPlace(event.place)] : []),
-          ...(who ? [{ icon: Users, text: who }] : []),
-          ...(event.cancelled ? [] : hereFact(event.startsAt, zone)),
-        ]}
-      />
-      {event.note && <p className="calendar-schedule__note">{event.note}</p>}
-      <Foot className="calendar-schedule__foot">
-        {canReply && (
+    <Opened
+      {...(event.cancelled
+        ? { lede: day, lines: ["Cancelled"], cap: 0.15, width: 1 }
+        : {
+            lede: dayAnd(day, ended ? "Ended" : said),
+            lines: [clock(event.startsAt, zone)],
+            aside: untilWords(event.startsAt, event.endsAt, zone),
+          })}
+      place={event.place ? [eventPlace(event.place)] : []}
+      who={who ? [{ icon: Users, text: who }] : []}
+      facts={event.cancelled ? [] : hereFact(event.startsAt, zone)}
+      mine={
+        event.note && <p className="calendar-schedule__note">{event.note}</p>
+      }
+      answer={
+        canReply && (
           <Choice
             answer
             label={`Your answer for ${event.title}`}
@@ -142,8 +144,10 @@ export function EventDay({
             blocked={noSignal}
             onChange={(status) => void answer(status)}
           />
-        )}
-        <Actions>
+        )
+      }
+      actions={
+        <>
           {game && (
             <GameDetailsLink
               origin="schedule"
@@ -154,9 +158,9 @@ export function EventDay({
             </GameDetailsLink>
           )}
           <DirectionsAction rink={event.place || undefined} />
-        </Actions>
-      </Foot>
-    </>
+        </>
+      }
+    />
   );
 }
 
@@ -173,7 +177,7 @@ export const sharpeningLook = (slot: Slot, now: number): DayLook => ({
   paint: slot.startsAt < now ? "steel" : "accent",
   states: [{ sign: <Check aria-hidden />, text: `Slot ${slot.slot}` }],
   place: slot.hollow,
-  word: "Slot",
+  end: "",
 });
 
 /** My place in a sharpening session. */
@@ -188,21 +192,16 @@ export function SharpeningDay({
 }) {
   const { guild } = useWorkspace();
   return (
-    <>
-      <Poster
-        lede={dayWord(slot.startsAt, now, timeZone)}
-        lines={[timeParts(slot.startsAt, timeZone).time]}
-        cap={0.2}
-      />
-      <Facts
-        items={[
-          { icon: Layers, text: slot.hollow },
-          { icon: Ticket, text: `Slot ${slot.slot}` },
-          ...(slot.description ? [{ icon: Info, text: slot.description }] : []),
-          ...hereFact(slot.startsAt, timeZone),
-        ]}
-      />
-      <Foot className="calendar-schedule__foot">
+    <Opened
+      lede={dayWord(slot.startsAt, now, timeZone)}
+      lines={[clock(slot.startsAt, timeZone)]}
+      place={[{ icon: Layers, text: slot.hollow }]}
+      facts={[
+        { icon: Ticket, text: `Slot ${slot.slot}` },
+        ...(slot.description ? [{ icon: Info, text: slot.description }] : []),
+        ...hereFact(slot.startsAt, timeZone),
+      ]}
+      answer={
         <Link
           className={buttonClass({
             variant: "primary",
@@ -214,7 +213,7 @@ export function SharpeningDay({
         >
           Details
         </Link>
-      </Foot>
-    </>
+      }
+    />
   );
 }

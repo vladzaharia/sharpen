@@ -239,7 +239,7 @@ async function switchClub(browser, origin, output) {
   );
   // This club has no sharpening, so it is no place either.
   await places(page).getByRole("button", { name: "Everything" }).click();
-  await page.getByRole("link", { name: "All games" }).waitFor();
+  await page.getByRole("link", { name: "Upcoming" }).waitFor();
   assert.equal(await page.getByRole("link", { name: "My skates" }).count(), 0);
   await context.close();
 }
@@ -644,7 +644,7 @@ export default async function ({ browser, origin, output }) {
       ])
         await dock.getByRole(role, { name }).waitFor();
     } else
-      for (const name of [/^Next/, /^Calendar/, "All games"]) await reach(name);
+      for (const name of [/^Next/, /^Calendar/, "Upcoming"]) await reach(name);
     // The game spans all the room of the page: the whole screen, or all beside
     // the panes.
     const screen = await ice.boundingBox();

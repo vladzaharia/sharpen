@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Segmented, Switch } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -13,19 +13,23 @@ import {
 } from "../../../src/copy";
 import type { ExampleKind } from "../../../src/post-example";
 import type { GameSettings } from "../../../src/team/settings";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { clubCrest } from "../../brand";
 import { ApiError, get, settingsQuery, workspaceKey } from "../../client";
 import type { PageData } from "../../settings/data";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { dayLabel, plural, stamp } from "../../team/format";
+import { plural, stamp } from "../../team/format";
 import { patchOf, reversal, toValues, type Values } from "../../team/messages";
 import { Button, ConfirmDialog, Notice, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { GoesOut, Lanes } from "./message-lanes";
 import css from "./messages.css?url";
+import { GameName } from "./parts/game-name";
 import { Example } from "./post-example";
-import type { TeamData } from "./team-data";
+import { type TeamData, useNextGames } from "./team-data";
 import { TeamLogo } from "./team-logo";
 import { useTeams } from "./teams-data";
 
@@ -311,6 +315,7 @@ export function TeamMessages({
   const client = useQueryClient();
   const write = useWrite(guild, data.csrf, "team");
   const [resetting, setResetting] = useState(false);
+  const games = useNextGames(Boolean(data.messages?.next));
   const { messages } = data;
   if (!messages) return null;
   const { settings, defaults, overrides, next } = messages;
@@ -352,6 +357,7 @@ export function TeamMessages({
       <p className="office-messages__note">Default {word(key, fallback)}</p>
     ) : null;
   };
+  const game = games?.get(teamId);
   const coming = next && (
     <section className="office-messages__panel">
       <h2>
@@ -360,8 +366,17 @@ export function TeamMessages({
           params={{ gameId: next.id }}
           search={scopedSearch({}, guild)}
         >
-          {dayLabel(next.starts_at, data.timeZone)}
-          {next.opponent ? ` vs ${next.opponent}` : ""}
+          <GameName
+            at={next.starts_at}
+            timeZone={data.timeZone ?? DEFAULT_TIMEZONE}
+            opponent={clubCrest({
+              name: next.opponent,
+              logo: game?.id === next.id ? game.opponentLogo : null,
+              color: game?.id === next.id ? game.opponentColor : null,
+            })}
+            practice={!next.opponent}
+            away={game?.id === next.id && game.home === false}
+          />
         </Link>
       </h2>
       <ul className="office-messages__times">
@@ -371,7 +386,7 @@ export function TeamMessages({
             <span>
               {time.at === null
                 ? "After the game"
-                : stamp(time.at, data.timeZone)}
+                : stamp(time.at, Date.now() / 1000, data.timeZone)}
             </span>
             {data.guildId && time.channelId && time.messageId && (
               <a
@@ -532,7 +547,7 @@ export function MessagesPage({
       title="Messages"
       paint="snow"
       low
-      sign={<MessageSquare />}
+      sign={<Sign of="messages" />}
       wide
     >
       <Styles href={css} />

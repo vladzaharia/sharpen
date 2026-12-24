@@ -11,6 +11,7 @@ import {
   OPPONENT_MAX,
   RINK_MAX,
 } from "../../../src/team/limits";
+import { useRinkDay } from "../../session-clock";
 import { Task } from "../../shell/side";
 import { dayLabel } from "../../team/format";
 import { CancelIt } from "./change-event";
@@ -72,7 +73,8 @@ function GameForm({
   const zone = game.timeZone;
   const own = game.source === "manual";
   const moved = now.date !== before.date || now.time !== before.time;
-  const twice = moved ? twiceOf(now.date, now.time, zone) : null;
+  const today = useRinkDay(zone, game.serverClock);
+  const twice = moved ? twiceOf(now.date, now.time, zone, today) : null;
   const field = (op.error as { field?: string } | null)?.field;
   const atTime = field === "time" || field === "pick";
   return (
@@ -250,7 +252,7 @@ export function CancelGame({
         void op.run({ action: "game-cancel", gameId: game.id }, () => {
           onClose();
           toast(
-            `${dayLabel(game.startsAt, game.timeZone || zone)} cancelled. Players told.`,
+            `${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone || zone)} cancelled. Players told.`,
           );
         })
       }

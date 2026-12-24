@@ -7,8 +7,12 @@ import {
   iceRestriction,
   SKATER,
 } from "../../../src/copy";
-import { scheduleRinkName } from "../../../src/core/rink-guides";
+import {
+  scheduleRinkGuide,
+  scheduleRinkName,
+} from "../../../src/core/rink-guides";
 import type { IceSession, PlayerIce } from "../../../src/player/views";
+import { shortRink } from "../../rinks/short";
 import { calendarDay, calendarTime } from "./dates";
 import type { CalendarIceFilter, IceKind } from "./model";
 
@@ -39,14 +43,14 @@ export function iceLabels(
       ? "Novice drop-in"
       : program || (skills && group) || kind;
   const restriction = iceRestriction(sheet ? "" : title, group);
-  const subtitle = [sheet ? program : "", restriction]
-    .filter(Boolean)
-    .join(" · ");
-  const row =
-    title === kind || skills || words(title).includes(words(kind))
-      ? title
-      : `${kind} · ${title}`;
-  return { title, subtitle, row: [row, subtitle].filter(Boolean).join(" · ") };
+  return {
+    title,
+    /** What kind of ice a class is, where its name does not say it. */
+    kind: skills || words(title).includes(words(kind)) ? "" : kind,
+    restriction,
+    /** Some rinks put the sheet where the name belongs. */
+    sheet: sheet ? program : "",
+  };
 }
 
 export const canPickIce = (session: IceSession) =>
@@ -183,9 +187,21 @@ export function iceClock(
   return { date, local, visitor: visitor === rink ? null : visitor, rink };
 }
 
-export const iceVenue = ({ rinkName, rinkId, surface }: IceSession) => ({
+export function iceVenue(session: IceSession) {
+  const { rinkName, rinkId } = session;
+  // Some rinks write the sheet into their own name.
+  const surface =
+    session.surface ||
+    iceLabels(session).sheet ||
+    rinkName.match(/\bmain rink$/i)?.[0] ||
+    null;
   // Cached listings may still carry the shared calendar's name.
-  rink: scheduleRinkName(rinkId, rinkName, surface),
-  rinkId,
-  surface,
-});
+  const rink = scheduleRinkName(rinkId, rinkName, surface);
+  return { rink, rinkId, surface };
+}
+
+/** The rink and the sheet of a session in the few words of a row. */
+export function icePlace(session: IceSession) {
+  const { rink, rinkId, surface } = iceVenue(session);
+  return shortRink(scheduleRinkGuide(rinkId, surface), rink, surface);
+}

@@ -19,6 +19,7 @@ import {
 } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { paintProps } from "../../../packages/ui/src/paint";
+import { shortDay } from "../../../src/core/game-clock";
 import { DetailsPlace, Place } from "../../shell/place";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -57,14 +58,7 @@ export const paintOf = (props: Of): Paint =>
 
 /** "Thu 17": the day it was played. */
 export const playedOn = ({ startsAt, timeZone }: Of["game"]) =>
-  (["weekday", "day"] as const)
-    .map((part) =>
-      new Intl.DateTimeFormat("en-US", {
-        [part]: part === "day" ? "numeric" : "short",
-        timeZone,
-      }).format(startsAt * 1000),
-    )
-    .join(" ");
+  shortDay(startsAt, timeZone);
 
 /** The other parts of this game, each one press away. */
 export function useTabLink({ game, guild }: ScreenProps) {
@@ -76,9 +70,12 @@ export function useTabLink({ game, guild }: ScreenProps) {
 export function Ways({
   props,
   tabs,
+  children,
 }: {
   props: ScreenProps;
   tabs: GameStep[];
+  /** The page's other quiet actions: they stand in this one row. */
+  children?: ReactNode;
 }) {
   const to = useTabLink(props);
   return (
@@ -103,6 +100,7 @@ export function Ways({
             </Link>
           );
         })}
+        {children}
       </Actions>
     </nav>
   );
@@ -407,7 +405,11 @@ export function ShutBlock({
       <OneBlock id="early" heading={name} paint="steel" opened={lineOf(props)}>
         <div className="rally-roll__early">
           <Poster cap={0.1} lines={[name]} />
-          {opens && <Climb as="p">Opens {stamp(opens, game.timeZone)}</Climb>}
+          {opens && (
+            <Climb as="p">
+              Opens {stamp(opens, Date.now() / 1000, game.timeZone)}
+            </Climb>
+          )}
           <Sweater
             number=""
             side="back"

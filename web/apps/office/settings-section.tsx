@@ -19,7 +19,12 @@ import mapCss from "./settings-sections/area-map.css?url";
 import { LeagueComes, LeagueList } from "./settings-sections/league";
 import leagueCss from "./settings-sections/league.css?url";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
-import { IceLink, NoArea, SessionLinks } from "./settings-sections/links";
+import {
+  ChannelLinks,
+  IceLink,
+  NoArea,
+  SessionLinks,
+} from "./settings-sections/links";
 import { sectionPicture } from "./settings-sections/pictures";
 import { ringsPicture, useRings } from "./settings-sections/rings";
 import ringsCss from "./settings-sections/rings.css?url";
@@ -60,6 +65,13 @@ export function SectionContent({
   const visible = viewableFields(data.access, data)
     .filter((item) => item.section === section || data.scope === "posts")
     .map(({ field }) => field);
+  const weekly = viewableFields(data.access, data)
+    .filter(
+      (item) =>
+        item.section === "ice-times" &&
+        ["channelId", "dropInChannelId"].includes(item.field.id),
+    )
+    .map(({ field }) => field);
   const group = (
     fields: SectionField[],
     title?: string,
@@ -69,20 +81,33 @@ export function SectionContent({
     ids.flatMap((id) => visible.filter((field) => field.id === id));
   const groups = (): GroupView[] => {
     switch (section) {
-      case "channels":
-        return [...new Set(visible.map((field) => field.group))].map((id) =>
-          group(
-            visible.filter((field) => field.group === id),
-            id === "channels"
-              ? "Server"
-              : id === "team-channels"
-                ? "Teams"
-                : SETTING_GROUP_NAMES[id],
-            id === "channels" && !data.access.administrator
-              ? "restricted"
-              : undefined,
-          ),
+      case "channels": {
+        const server = visible.filter((field) => !weekly.includes(field));
+        const groups = [...new Set(server.map((field) => field.group))].map(
+          (id) =>
+            group(
+              server.filter((field) => field.group === id),
+              id === "channels"
+                ? "Server"
+                : id === "team-channels"
+                  ? "Teams"
+                  : SETTING_GROUP_NAMES[id],
+              id === "channels" && !data.access.administrator
+                ? "restricted"
+                : undefined,
+            ),
         );
+        // Kept with the weekly posts, chosen here with every other channel.
+        return weekly.length
+          ? [
+              ...groups,
+              {
+                ...group(weekly, "Weekly posts"),
+                section: SECTION_REGISTRY["ice-times"],
+              },
+            ]
+          : groups;
+      }
       case "teams":
         if (league)
           return sources.data?.scoped && !sources.isError
@@ -106,11 +131,6 @@ export function SectionContent({
           ];
         return [
           group(byId("postDay", "postHour"), undefined, "schedule"),
-          group(
-            byId("channelId", "dropInChannelId"),
-            "Channels",
-            "destinations",
-          ),
           group(byId("groups")),
         ];
       default:
@@ -186,6 +206,11 @@ export function SectionContent({
             <IceLink data={data} to="posts" />
           </div>
         )}
+      {ice && part === "posts" && (
+        <div className="settings-main" data-tour="office-ice-destinations">
+          <ChannelLinks data={data} />
+        </div>
+      )}
       {ice && !noArea && (
         <div className="settings-main">
           <IceLink

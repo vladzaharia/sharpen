@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, History, RefreshCw, Shuffle, Trophy } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { IconButton, Menu, MenuItem, MenuLink } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { RULEBOOK } from "../../../src/copy";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useTeamOverview, useWorkspace } from "../../workspace";
 import css from "./league.css?url";
@@ -14,11 +16,11 @@ import { UploadFile } from "./upload";
 
 export type LeagueAt = "teams" | "review" | "seasons" | "history";
 
-const PLACES = {
-  teams: { title: "League sync", word: "Sync", sign: <RefreshCw /> },
-  review: { title: "League changes", word: "Changes", sign: <Shuffle /> },
-  seasons: { title: "Seasons", word: "Seasons", sign: <Trophy /> },
-  history: { title: "Sync history", word: "History", sign: <History /> },
+const TABS = {
+  teams: "Sync",
+  review: "Changes",
+  seasons: "Seasons",
+  history: "History",
 } as const;
 
 /** The league as its manager reads it. Not every server has one. */
@@ -83,7 +85,7 @@ export function useUpload(data: LeagueData | undefined) {
 }
 export type Upload = ReturnType<typeof useUpload>;
 
-/** The frame of the four pages about the league, named as the menu names them: one row of places, one menu. */
+/** The one page about the league: four tabs and one menu. Without a league it is the history. */
 export function LeaguePlace({
   at,
   data,
@@ -112,7 +114,6 @@ export function LeaguePlace({
   const navigate = useNavigate();
   const count = data ? (data.heldTotal ?? data.held.length) : 0;
   const recovery = data && canRecover(data, administrator);
-  const sources = data?.features.sources ?? [];
   const link = (part?: string) => scopedSearch(search, guild, { part });
   const go = (to: LeagueAt) => {
     const step = () =>
@@ -128,21 +129,11 @@ export function LeaguePlace({
   return (
     <Place
       id="office-sync"
-      title={PLACES[at].title}
+      title={offered ? "League" : "Sync history"}
       paint="snow"
       low
-      sign={PLACES[at].sign}
-      fact={
-        sources.length === 1 && (
-          <span
-            className="office-league__name"
-            title={sources[0]?.name}
-            data-gives-way
-          >
-            {sources[0]?.name}
-          </span>
-        )
-      }
+      sign={<Sign of={offered ? "league" : "past"} />}
+      fact={count > 0 && `${count} to decide`}
       action={
         <div className="office-league__do">
           {action}
@@ -172,7 +163,7 @@ export function LeaguePlace({
                 League and rinks
               </MenuLink>
               <MenuLink render={<Link to="/rules" search={link()} />}>
-                Rules
+                {RULEBOOK}
               </MenuLink>
             </Menu>
           )}
@@ -189,26 +180,22 @@ export function LeaguePlace({
               views
               value={at}
               onChange={go}
-              options={(
-                Object.entries(PLACES) as [
-                  LeagueAt,
-                  (typeof PLACES)[LeagueAt],
-                ][]
-              ).map(([value, { word }]) =>
-                value === "review" && count
-                  ? {
-                      value,
-                      say: `${word}, ${count} to decide`,
-                      label: (
-                        <>
-                          {word}{" "}
-                          <b className="office-league__count">
-                            {count.toLocaleString("en-US")}
-                          </b>
-                        </>
-                      ),
-                    }
-                  : { value, label: word },
+              options={(Object.entries(TABS) as [LeagueAt, string][]).map(
+                ([value, word]) =>
+                  value === "review" && count
+                    ? {
+                        value,
+                        say: `${word}, ${count} to decide`,
+                        label: (
+                          <>
+                            {word}{" "}
+                            <b className="office-league__count">
+                              {count.toLocaleString("en-US")}
+                            </b>
+                          </>
+                        ),
+                      }
+                    : { value, label: word },
               )}
             />
             {traced && <TraceKey />}

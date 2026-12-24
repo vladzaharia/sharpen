@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarClock, CalendarDays, Plus } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button, Group } from "../../../packages/ui/src";
 import {
   counted,
   MODULE_NAMES,
   NO_GOALIE,
   SERVER_PAUSED,
+  THIS_WEEK,
+  UPCOMING,
 } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
@@ -23,6 +25,7 @@ import { QueryFailure } from "../../dashboard";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Empty, Failure } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -32,7 +35,7 @@ import { Fixes } from "./fix";
 import { AddGame } from "./game-forms";
 import gamesCss from "./games.css?url";
 import type { GamesView } from "./games-list";
-import { jobCount, weekGroup, weekTitle } from "./jobs";
+import { weekFact, weekGroup } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
 import { ModulesSection } from "./module-switch";
 import { lacksGoalie } from "./short";
@@ -43,19 +46,19 @@ import type { Week } from "./week-games";
 export type WeekGame = Week["games"][number];
 export type WeekTeam = Week["teams"][number];
 
-function Frame({
-  title,
-  fact,
-  children,
-}: {
-  title: string;
-  fact?: ReactNode;
-  children: ReactNode;
-}) {
+function Frame({ fact, children }: { fact?: ReactNode; children: ReactNode }) {
   return (
     <>
       <Styles href={css} />
-      <Place id="/dashboard" title={title} fact={fact} paint="black" low wide>
+      <Place
+        id="/dashboard"
+        title={THIS_WEEK}
+        sign={<Sign of="week" />}
+        fact={fact}
+        paint="black"
+        low
+        wide
+      >
         <div className="office-week">{children}</div>
       </Place>
     </>
@@ -148,7 +151,7 @@ export function OfficeWeek() {
 
   if (!access.home)
     return (
-      <Frame title="Front Office">
+      <Frame>
         <Empty
           action={
             <Link
@@ -166,7 +169,7 @@ export function OfficeWeek() {
     );
   if (access.server && history.isError && accessRefused(history.error))
     return (
-      <Frame title="Front Office">
+      <Frame>
         <QueryFailure
           error={history.error}
           retry={() => void history.refetch()}
@@ -175,7 +178,7 @@ export function OfficeWeek() {
     );
   if (!home.data || !zone || home.isError)
     return home.isError ? (
-      <Frame title="Front Office">
+      <Frame>
         <Failure
           error={
             accessRefused(home.error)
@@ -186,7 +189,7 @@ export function OfficeWeek() {
         />
       </Frame>
     ) : (
-      <Frame title="To fix">
+      <Frame>
         <Ghost />
       </Frame>
     );
@@ -203,7 +206,7 @@ export function OfficeWeek() {
   );
   if (server?.modulesOn === 0)
     return (
-      <Frame title="What’s on">
+      <Frame>
         {strip}
         {scope.administrator && manager ? (
           <ModulesSection data={manager} />
@@ -240,6 +243,7 @@ export function OfficeWeek() {
         id: game.id,
         at: game.startsAt,
         name: game.opponent || "Practice",
+        away: game.home === false,
         mark:
           game.kind === "practice" ? undefined : (
             <Crest
@@ -317,7 +321,7 @@ export function OfficeWeek() {
   // A read that can add a job, or the pause notice, would push the week down: all are waited for.
   if (counting || (reads && access.server && settings.isLoading))
     return (
-      <Frame title={weekTitle(jobs, answered)}>
+      <Frame>
         {strip}
         <Ghost />
       </Frame>
@@ -329,7 +333,7 @@ export function OfficeWeek() {
   );
   const empty = !lanes.some((lane) => lane.items.length);
   return (
-    <Frame title={weekTitle(jobs, answered)} fact={jobCount(jobs) || undefined}>
+    <Frame fact={weekFact(jobs, answered)}>
       {strip}
       {!!jobs.length && (
         <Fixes
@@ -351,7 +355,7 @@ export function OfficeWeek() {
       )}
       {group.shown && (
         <Group
-          name="This week"
+          name={UPCOMING}
           action={
             <>
               {group.games && (

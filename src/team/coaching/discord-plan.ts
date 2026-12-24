@@ -35,14 +35,6 @@ import type { IcePlan, IceSetup } from "./practice-api";
 /** What the builder can work on besides the two kinds of drill: it puts these first. */
 const skills = categories.slice(2, 5);
 const lengths = [5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90, 120];
-/** "Sat, Dec 19, 12:30 PM", in the game's time. */
-const dateAndTime: Intl.DateTimeFormatOptions = {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-};
 
 export function sessionMenu(
   c: Training,
@@ -260,7 +252,7 @@ function form(c: Training, build: boolean) {
       new LabelBuilder().setLabel("For").setStringSelectMenuComponent(
         select("when", "For", [
           ...ice.map(({ starts_at }, n) => ({
-            label: c.when(starts_at, dateAndTime),
+            label: `${c.day(starts_at)}, ${c.time(starts_at)}`,
             value: String(starts_at),
             default: plan?.on === undefined ? n === 0 : starts_at === plan.on,
           })),
@@ -478,7 +470,7 @@ function planPage(c: Training, editing?: number, done?: string) {
     : c.staff
       ? `Group plan, ${minutes}`
       : ice
-        ? `${minutes} for ${c.when(ice.starts_at, { weekday: "long" })}`
+        ? `${minutes} for ${c.weekday(ice.starts_at)}`
         : `My plan, ${minutes}`;
   const more = [
     ...(drills.length

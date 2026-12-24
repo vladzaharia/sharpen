@@ -85,13 +85,13 @@ describe("settings field renderers", () => {
         }),
       );
     const fixed = control({ id: "fetchScope", choices: ["off", "full"] });
-    expect(fixed).toContain("Schedule, rosters and results");
+    expect(fixed).toContain("Everything");
     expect(fixed).not.toContain("Unknown");
     expect(
       control({ id: "groups", checkedBy: "store" }, [
-        { value: "drop-in:youth", label: "Drop in · Youth" },
+        { value: "drop-in:youth", label: "Drop-in · Youth" },
       ]),
-    ).toContain("Drop in · Youth");
+    ).toContain("Drop-in · Youth");
   });
 
   it("lists the choices of every choices field, or has its store check them", () => {
@@ -190,7 +190,7 @@ describe("integer fields", () => {
         field: fields.find((item) => item.id === id),
         draft,
       } as never);
-    expect(summary("quietStart", "22:00")).toBe("10:00 PM");
-    expect(summary("quietEnd", "00:30")).toBe("12:30 AM");
+    expect(summary("quietStart", "22:00")).toBe("10:00\u00a0PM");
+    expect(summary("quietEnd", "00:30")).toBe("12:30\u00a0AM");
   });
 });

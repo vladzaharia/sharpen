@@ -11,6 +11,7 @@ import {
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { gameDateTime } from "../../../../src/core/game-clock";
+import { Ring } from "../../../hollows/ring";
 import { serverNowMs } from "../../../session-clock";
 import { Task } from "../../../shell/side";
 import { zoneLabel } from "../../../team/format";
@@ -26,7 +27,6 @@ import { hollowWords } from "./blade";
 import { entryName, useSkates } from "./context";
 import { FormRefused } from "./deck-parts";
 import { Day } from "./marks";
-import { EdgeSign } from "./steel";
 import { type SaveLog, useSaving } from "./use-saving";
 
 const OTHER = "other";
@@ -118,7 +118,7 @@ export function SkateForm({
               wide
               disabled={busy || !pair}
             >
-              {entry ? "Save changes" : "Log a skate"}
+              {entry ? "Save" : "Log a skate"}
             </Button>
             {entry && (
               <Button
@@ -170,7 +170,7 @@ export function SkateForm({
           <PairSlab log={log} value={pair} onChange={setPair} />
           {cut && (
             <div className="stride-skates-rest__fixed">
-              <EdgeSign hollow={row?.hollow ?? ""} />
+              <Ring id={row?.hollow ?? ""} />
               <b>
                 {row ? `Sharpened ${hollowWords(row.hollow)}` : "Sharpened"},{" "}
                 {dateShort(entry.at, zone)}
@@ -325,7 +325,7 @@ export function LinkForm({
                       onClick={() => setPicked(key)}
                     >
                       <Day at={row.at} zone={zone} month />
-                      <EdgeSign hollow={row.hollow} />
+                      <Ring id={row.hollow} />
                       <div>
                         <b>{hollowWords(row.hollow)}</b>
                         <small>{clock(row.at, zone)}</small>

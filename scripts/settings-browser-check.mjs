@@ -128,12 +128,12 @@ try {
           groupChoices: [
             ["stick-puck:youth-family", "Stick and Puck · Youth and family"],
             ["stick-puck:female", "Stick and Puck · Female only"],
-            ["drop-in:45-plus", "Drop in · 45 and over"],
-            ["drop-in:invite-only", "Drop in · Invite only"],
-            ["drop-in:skills", "Drop in · Skills classes"],
-            ["drop-in:female", "Drop in · Female only"],
-            ["drop-in:youth", "Drop in · Youth"],
-            ["drop-in:named:mh's chill", "Drop in · MH's Chill"],
+            ["drop-in:45-plus", "Drop-in · 45 and over"],
+            ["drop-in:invite-only", "Drop-in · Invite only"],
+            ["drop-in:skills", "Drop-in · Skills classes"],
+            ["drop-in:female", "Drop-in · Female only"],
+            ["drop-in:youth", "Drop-in · Youth"],
+            ["drop-in:named:mh's chill", "Drop-in · MH's Chill"],
           ].map(([value, label]) => ({ value, label })),
           follow: SEATTLE_RINKS.map(([value]) => value),
           followChoices: SEATTLE_RINKS.map(([value, label]) => ({
@@ -144,7 +144,7 @@ try {
           postHour: 18,
           receives: [
             `Stick and Puck posts Thursday at 6 PM in <#${CHANNELS[1].id}>`,
-            "Drop in · No channel",
+            "Drop-in · No channel",
           ],
           postTimeLabel: "Post time (Pacific Time)",
         },
@@ -607,7 +607,7 @@ try {
       };
       /** The Save of the bar, which stands only while something is not saved. */
       const save = page
-        .locator(".office-form__save")
+        .locator(".shell-save-bar")
         .getByRole("button", { name: /^(Save|Try again)$/ });
       /** One group of the page's form; a page with one group has no group heading. */
       const panel = (name) =>
@@ -629,7 +629,13 @@ try {
           .and(page.getByRole("button", { name }));
         if (await row.count()) {
           await row.click();
-          const dialog = page.getByRole("dialog", { name });
+          const dialog = task(page, name);
+          // Focus moves in, Escape closes, and the row has it again.
+          await dialog.locator(":focus").waitFor({ timeout: 5000 });
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+          await row.and(page.locator(":focus")).waitFor({ timeout: 5000 });
+          await row.click();
           const radio = dialog.getByRole("radio", { name: option });
           await radio.check();
           await dialog.getByRole("button", { name: "Done" }).click();
@@ -1312,9 +1318,9 @@ try {
       await shot("ice-times");
       await layout("ice-times");
       assert.equal(await save.count(), 0);
-      await pick(ice, "Post time (Pacific Time)", "8 PM");
+      await pick(ice, "Post time (Pacific Time)", "8:00 PM");
       await ice.getByRole("radio", { name: /^Fri/ }).check();
-      await ice.getByLabel("Drop in · Youth", { exact: true }).check();
+      await ice.getByLabel("Drop-in · Youth", { exact: true }).check();
       saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
       assert.deepEqual(saved.values, {
@@ -1404,13 +1410,16 @@ try {
       await ice.waitFor();
       await shot("default");
       await layout("ice-times");
-      await pick(ice, "Drop-in channel", "rink-alerts");
-      await ice.getByLabel("Drop in · Female only", { exact: true }).check();
-      await ice.getByLabel("Drop in · MH's Chill", { exact: true }).check();
+      // The two channels are chosen on Channels; this page leads there.
+      await page
+        .locator('[data-tour="office-ice-destinations"] a')
+        .filter({ hasText: "Drop-in channel" })
+        .waitFor();
+      await ice.getByLabel("Drop-in · Female only", { exact: true }).check();
+      await ice.getByLabel("Drop-in · MH's Chill", { exact: true }).check();
       await shot("filled");
       let saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
-      assert.equal(saved.values.dropInChannelId, CHANNELS[1].id);
       assert.deepEqual(saved.values.groups, [
         "stick-puck:female",
         "drop-in:female",
@@ -1421,7 +1430,7 @@ try {
       await ice.waitFor();
       assert.equal(
         await ice
-          .getByLabel("Drop in · Female only", { exact: true })
+          .getByLabel("Drop-in · Female only", { exact: true })
           .isChecked(),
         true,
       );
@@ -1431,11 +1440,18 @@ try {
           .isChecked(),
         true,
       );
+      await open("/channels");
+      await ice.waitFor();
+      await pick(ice, "Drop-in channel", "rink-alerts");
+      saved = await written(() => save.click());
+      assert.equal(saved.section, "ice-times");
+      assert.equal(saved.values.dropInChannelId, CHANNELS[1].id);
+      await page.getByText("Channels saved", { exact: true }).waitFor();
       assert.ok(own["ice-times"].dropInChannelId);
       await pick(ice, "Stick and Puck channel", "None");
       saved = await written(() => save.click());
       assert.equal(saved.values.channelId, "");
-      await page.getByText("Weekly posts saved", { exact: true }).waitFor();
+      await page.getByText("Channels saved", { exact: true }).waitFor();
       await shot("cleared");
       await layout("ice-times cleared");
       await open("/ice-times?part=rinks");
@@ -1443,7 +1459,7 @@ try {
       // A changed, unsaved area hides old options and sends none.
       await pick(ice, "Area", "None");
       assert.equal(
-        await ice.getByLabel("Drop in · Female only", { exact: true }).count(),
+        await ice.getByLabel("Drop-in · Female only", { exact: true }).count(),
         0,
       );
       await save.click();
@@ -1871,7 +1887,6 @@ try {
           "Roles",
           "Channels",
           "Time zone",
-          "Sync history",
         ]);
         await shot("zero");
         await layout("zero");
@@ -1950,7 +1965,7 @@ try {
         await pane
           .getByRole("checkbox", { name: "@Operators", checked: true })
           .waitFor();
-        const filter = pane.getByRole("searchbox", { name: "Search roles" });
+        const filter = pane.getByRole("searchbox", { name: "Find a role" });
         await filter.fill("no match");
         await pane.getByText("No matching roles").waitFor();
         await pane.locator("button", { hasText: "Clear search" }).click();
@@ -2035,7 +2050,7 @@ try {
       assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
       await page.locator('[data-tour="office-ice-schedule"]').waitFor();
       await page.locator('[data-tour="office-ice-destinations"]').waitFor();
-      await page.getByLabel("Drop in · Youth", { exact: true }).check();
+      await page.getByLabel("Drop-in · Youth", { exact: true }).check();
       await page.goBack();
       const discard = page.getByRole("dialog", { name: "Discard changes?" });
       await discard.waitFor();
@@ -2047,7 +2062,7 @@ try {
       await page.goForward();
       await header.waitFor();
       assert.equal(
-        await page.getByLabel("Drop in · Youth", { exact: true }).isChecked(),
+        await page.getByLabel("Drop-in · Youth", { exact: true }).isChecked(),
         false,
       );
       assert.equal(writes.length, 0);
@@ -2129,7 +2144,10 @@ try {
         );
         // What may no longer be changed is said, and there is nothing to save.
         await page.getByText("Not saved", { exact: true }).waitFor();
-        await page.getByText("#rink-alerts", { exact: true }).waitFor();
+        await page
+          .getByRole("region", { name: "Not saved" })
+          .getByText("#rink-alerts", { exact: true })
+          .waitFor();
         assert.equal(await save.count(), 0);
         assert.equal(
           await page.getByRole("button", { name: "Game posts" }).isEnabled(),

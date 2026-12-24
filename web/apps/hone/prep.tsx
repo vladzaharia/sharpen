@@ -154,7 +154,7 @@ function Sheet({
           game.score ? (
             result(game.score)
           ) : (
-            dayLabel(game.startsAt, data.timeZone)
+            dayLabel(game.startsAt, Date.now() / 1000, data.timeZone)
           )
         ) : (
           <>
@@ -276,7 +276,7 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
           <ListRow
             name={other.title}
             meta={[
-              dayLabel(other.startsAt, data.timeZone),
+              dayLabel(other.startsAt, Date.now() / 1000, data.timeZone),
               other.score ? result(other.score) : "",
             ]
               .filter(Boolean)

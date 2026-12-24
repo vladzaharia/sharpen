@@ -215,7 +215,7 @@ export function RinkSchedules({
         <Pending />
       ) : query.error ? (
         <Failure
-          error={new Error("The rink schedule did not load.")}
+          error="The rink schedule did not load."
           retry={() => void query.refetch()}
         />
       ) : (

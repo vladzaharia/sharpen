@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { todayHead } from "../gameday-fixture.mjs";
 
 /** Game actions from the list and from a game. */
 export async function run(h, size) {
@@ -100,7 +101,9 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Add game" });
-    await dialog.getByRole("button", { name: "Scrimmage" }).click();
+    await dialog
+      .getByRole("radio", { name: "Scrimmage" })
+      .check({ force: true });
     await dialog.getByLabel("Team name").fill("Hawks");
     await dialog.getByLabel("Date").fill("2027-03-21");
     await dialog.getByLabel("Time").fill("19:00");
@@ -124,7 +127,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save", exact: true }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
@@ -253,32 +256,38 @@ export async function run(h, size) {
     await t.page
       .getByRole("button", { name: "Restore", exact: true })
       .waitFor({ state: "detached" });
-    // The restored game is now the next one, and its own block stands.
+    // The restored game is now the next one, and its own block stands. A day
+    // ahead in the small hours still belongs to tonight.
     await t.page
-      .getByRole("heading", { name: /Tomorrow/, includeHidden: true })
+      .getByRole("heading", { name: /Tonight|Tomorrow/, includeHidden: true })
       .waitFor();
-    // Edit from the row, then cancel from the edit sheet.
-    // By key: Edit stands where Restore was, and a second pointer press in
-    // that spot, right after the blocks move, is dropped as a double press.
+    // A row opens its game, which holds Edit; then cancel from the edit task.
+    // Where the list stayed open its row is named whole, else by the short line.
     await t.page
-      .getByRole("button", { name: /^Edit game vs Hawks/ })
-      .press("Enter");
+      .getByRole("link", { name: /^(vs Hawks$|Hawks,)/ })
+      .first()
+      .click();
+    const details = t.page.getByRole("button", { name: "Details" });
+    const change = t.page.getByRole("button", {
+      name: "Edit game",
+      exact: true,
+    });
+    // Below the desktop width Edit and Cancel are behind Details.
+    await change.or(details).first().waitFor();
+    if (!(await change.isVisible())) await details.click();
+    await change.click();
     const edit = t.page.getByRole("dialog", { name: "Edit game" });
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save", exact: true }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
       { action: "game-edit", gameId: "g2", time: "19:15" },
     );
     await edit.waitFor({ state: "detached" });
-    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
-    await t.page
-      .getByRole("dialog", { name: "Edit game" })
-      .getByRole("button", { name: "Cancel game" })
-      .click();
+    await t.page.getByRole("button", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", { name: "Cancel this game?" });
     await shot(t, "cancel-game-row");
     const cancelled = await t.written(() =>
@@ -288,7 +297,12 @@ export async function run(h, size) {
       [cancelled.action, cancelled.gameId],
       ["game-cancel", "g2"],
     );
-    await t.page.getByText(/cancelled\. Players told\./).waitFor();
+    // The game's own page shows the new state, so no toast says it again.
+    await confirm.waitFor({ state: "detached" });
+    await t.page
+      .getByRole("button", { name: "Restore game" })
+      .first()
+      .waitFor({ state: "attached" });
     await t.context.close();
   }
 
@@ -320,7 +334,10 @@ export async function run(h, size) {
     const t = await open(size);
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
-    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
+    const nudge = t.page.getByRole("button", {
+      name: "Nudge 2 players",
+      exact: true,
+    });
     await nudge.waitFor();
     await noOverflow(t, "nudge");
     await shot(t, "nudge");
@@ -335,7 +352,9 @@ export async function run(h, size) {
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
     await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge 2", exact: true }).click(),
+      t.page
+        .getByRole("button", { name: "Nudge 2 players", exact: true })
+        .click(),
     );
     await t.page.getByText("Too late to nudge").waitFor();
     await shot(t, "nudge-quiet");
@@ -368,7 +387,7 @@ async function today(h, size) {
       await t.page.getByRole("button", { name: "Details" }).first().click();
     // Behind Details, the pane is a sheet of the same name.
     const region = t.page.getByRole(phone ? "dialog" : "region", {
-      name: /^Tonight/,
+      name: todayHead,
     });
     await region.waitFor();
     return region;
@@ -451,7 +470,7 @@ async function today(h, size) {
     await region.getByText("Alex Wu").first().waitFor();
     const first = await region
       .getByRole("heading")
-      .filter({ hasNotText: "Tonight" })
+      .filter({ hasNotText: todayHead })
       .first()
       .textContent();
     assert.match(first, /Alex/);
@@ -495,7 +514,7 @@ async function today(h, size) {
     assert.match(
       await region
         .getByRole("heading")
-        .filter({ hasNotText: "Tonight" })
+        .filter({ hasNotText: todayHead })
         .first()
         .textContent(),
       /dut/i,

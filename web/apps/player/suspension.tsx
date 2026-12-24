@@ -17,6 +17,7 @@ import {
   gamesLeft,
   SUSPENDED,
 } from "../../../src/copy";
+import { today as clubToday } from "../../../src/core/game-clock";
 import type { OwnSuspension } from "../../../src/team/discipline-own";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { useRinkDay } from "../../session-clock";
@@ -166,7 +167,7 @@ export function Suspended({
                     }
                     fact={
                       row.appealSentOn ? (
-                        appealSent(dateLabel(row.appealSentOn))
+                        appealSent(dateLabel(row.appealSentOn, clubToday()))
                       ) : deadline ? (
                         <span
                           className={

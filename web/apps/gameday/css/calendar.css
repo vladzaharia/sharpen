@@ -14,6 +14,10 @@
     display: flex;
     flex-direction: column;
   }
+  /* The days run to both edges; the head and the week keep their own margin. */
+  .rally-calendar.old-page--own > .gd-home:has(> .calendar-schedule) {
+    padding: 0;
+  }
   .rally-calendar.old-page--own > .gd-home:has(> .cal) {
     display: contents;
   }
@@ -24,6 +28,27 @@
     /* Nothing stands beside the days: the account button is over their head. */
     .rally-calendar:not(:root:has(.shell-side--touches) *) .cal-head {
       padding-inline-end: 72px;
+    }
+  }
+
+  /* A narrow row says one thing whole; the rest is in the opened game. */
+  @container (inline-size < 38rem) {
+    .rally-calendar
+      .calendar-schedule__day-line
+      > span:not([data-place])
+      ~ span:not([data-place]) {
+      display: none;
+    }
+    .rally-calendar .calendar-schedule__day-line [data-long] {
+      display: none;
+    }
+  }
+  .rally-calendar .calendar-schedule__day-line [data-short] {
+    display: none;
+  }
+  @container (inline-size < 38rem) {
+    .rally-calendar .calendar-schedule__day-line [data-short] {
+      display: inline;
     }
   }
 }

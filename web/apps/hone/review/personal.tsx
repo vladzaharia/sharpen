@@ -98,7 +98,7 @@ export function GamePicker({
   if (games.length === 1 && games[0] && !all && !overall) {
     return (
       <p className="hr-meta">
-        {games[0].title} · {stamp(games[0].at, zone)}
+        {games[0].title} · {stamp(games[0].at, Date.now() / 1000, zone)}
       </p>
     );
   }

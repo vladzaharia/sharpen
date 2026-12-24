@@ -190,8 +190,13 @@
     border-block-start: 1px solid var(--rule);
   }
   .shell-everything[data-view="pane"]
-    .shell-everything__group:not([data-shut]) {
+    .shell-everything__group:not([data-shut], [data-alone]) {
     padding-block-end: 8px;
+  }
+  /* The entry that is its whole group stands as a group's line does. */
+  .shell-everything__group[data-alone] .shell-everything__name {
+    font: 750 var(--t-body) / 1.1 var(--heading);
+    font-stretch: 88%;
   }
   .shell-everything[data-view="pane"]
     .shell-everything__row[aria-selected="true"] {
@@ -268,6 +273,9 @@
     grid-template-columns: 32px minmax(0, max-content) minmax(min-content, 1fr);
     gap: clamp(3px, 28px - 1rem, 12px);
     min-block-size: 50px;
+  }
+  .shell-everything[data-view="page"] .shell-everything__group[data-alone] {
+    padding-block-start: 16px;
   }
   .shell-everything[data-view="page"] li + li > .shell-everything__row {
     border-block-start: 1px solid var(--rule);

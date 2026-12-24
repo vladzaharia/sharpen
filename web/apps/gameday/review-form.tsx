@@ -11,9 +11,9 @@ import {
   DISC_TODAY,
   DISC_UNTIL_LEAGUE_UP,
   DISC_YESTERDAY,
-  dateLabel,
   discLikelyGames,
 } from "../../../src/copy";
+import { dateLabel, today } from "../../../src/core/game-clock";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Button, Field, Form, SelectField } from "../../ui";
@@ -51,7 +51,7 @@ export function ReviewButtons({
 }
 
 const dayLabel = (date: string, at: number) =>
-  at === 0 ? DISC_TODAY : at === 1 ? DISC_YESTERDAY : dateLabel(date);
+  at === 0 ? DISC_TODAY : at === 1 ? DISC_YESTERDAY : dateLabel(date, today());
 
 type Length = "games" | "open";
 const LENGTHS = [

@@ -6,7 +6,14 @@ import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { LeagueRead } from "./league-sync";
 import css from "./season.css?url";
-import { at, monthName, monthOf, type Span, span } from "./season-lanes";
+import {
+  at,
+  monthName,
+  monthOf,
+  type Span,
+  seasonDates,
+  span,
+} from "./season-lanes";
 
 type Entry = {
   id: string;
@@ -17,21 +24,6 @@ type Entry = {
   first: number | null;
   last: number | null;
   deleted?: boolean;
-};
-
-const dates = (first: number | null, last: number | null, timeZone: string) => {
-  if (first === null) return "";
-  const format = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone,
-  });
-  return last !== null && last > first
-    ? format
-        .formatRange(new Date(first * 1000), new Date(last * 1000))
-        .replace(/\s*–\s*/, " to ")
-    : format.format(new Date(first * 1000));
 };
 
 const RANK: Record<string, number> = {
@@ -103,7 +95,11 @@ export function SeasonList({
       season.id,
       season.name,
       season.source,
-      dates(season.first, season.last, data.timeZone),
+      seasonDates(season.first, season.last, data.timeZone),
+      // The dates leave out the current year, which is still searched for.
+      ...[season.first, season.last].map(
+        (at) => at && new Date(at * 1000).getUTCFullYear(),
+      ),
     ]
       .join(" ")
       .toLowerCase()
@@ -182,7 +178,7 @@ export function SeasonList({
               );
         const said = [
           sources.size > 1 ? season.source : "",
-          dates(season.first, season.last, data.timeZone),
+          seasonDates(season.first, season.last, data.timeZone),
         ]
           .filter(Boolean)
           .join(" · ");
@@ -238,9 +234,9 @@ export function SeasonList({
     <div className="office-season__list">
       <Styles href={css} />
       <SearchField
-        label="Search seasons"
+        label="Find a season"
         hideLabel
-        placeholder="Search seasons"
+        placeholder="Find a season"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
       />

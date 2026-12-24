@@ -1,3 +1,4 @@
+import { appSwitch } from "../account-controls.mjs";
 import { gameNotice } from "../game-notice-check.mjs";
 import { playerUrl } from "../player-checks/fixture.mjs";
 import { offer } from "../tours/harness.mjs";
@@ -51,7 +52,7 @@ export async function run(browser, kinds) {
           await shot("tour-invite");
           await button(invitation, "Not now").click();
           await invitation.waitFor({ state: "detached" });
-          await page.locator(".app-switcher .app-wordmark").click();
+          await appSwitch(page).click();
           const switcher = page.getByRole("dialog", { name: "Switch apps" });
           await button(switcher, "Tours").waitFor();
           await shot("tour-entry", {
@@ -138,12 +139,12 @@ export async function run(browser, kinds) {
         const filter = dialog(page);
         await filter.locator("[data-group=types]").click();
         await filter.getByLabel("Team events", { exact: true }).check();
-        await filter.getByLabel("Drop-In", { exact: true }).check();
+        await filter.getByLabel("Drop-in", { exact: true }).check();
         await shot("calendar-filter");
         await button(filter, "Done").click();
         await button(filter, "Apply").click();
         await filter.waitFor({ state: "hidden" });
-        await page.getByText("Drop-In").first().click();
+        await page.getByText("Drop-in").first().click();
         await page.getByText("4 skater spots left").first().waitFor();
         await shot("ice");
       },

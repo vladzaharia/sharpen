@@ -15,6 +15,8 @@ import type { SectionDescriptor } from "../../../src/core/sections";
 import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, type PageData } from "../../settings/data";
 import { valueOfDraft } from "../../settings/fields";
+import { Changes, Lost, outOfDate, SaveBar } from "../../shell/save-bar";
+import saveBar from "../../shell/save-bar.css?url";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
@@ -22,7 +24,6 @@ import css from "./form.css?url";
 import { problemOf, SettingRow, Stale } from "./form-fields";
 import { type Edit, type Edits, forget, keep, keptOn } from "./form-kept";
 import { type GroupView, rowsOf } from "./form-rows";
-import { Changes, Lost, outOfDate, SaveBar } from "./save-bar";
 import { Beside, BesideStyles, type Picture } from "./settings-sections/beside";
 import {
   ConnectedServers,
@@ -37,7 +38,6 @@ const TOUR_CONTROL = {
   area: AREA,
   rinks: ".office-extra__rinks",
   schedule: '[role="combobox"]',
-  destinations: ".office-form__choose",
   restricted: undefined,
 };
 
@@ -66,6 +66,10 @@ export function SettingsForm({
   const visit = useLocation();
   const formId = useId();
   const queryClient = useQueryClient();
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: workspaceKey(guild) }),
+    [queryClient, guild],
+  );
   const write = useWrite(guild, data.csrf, "settings");
   const poolWrite = useWrite(guild, data.csrf);
   const pool = useEquipmentPool(
@@ -173,19 +177,23 @@ export function SettingsForm({
     const last = changed.at(-1)?.field.id;
     try {
       if (changed.length) {
-        await write.mutateAsync({
-          action: "settings-section",
-          section: section.id,
-          values: Object.fromEntries(
-            changed.map(({ field, props, renderer }) => [
-              field.id,
-              valueOfDraft(props.draft, renderer, env),
-            ]),
-          ),
-          base: Object.fromEntries(
-            changed.map((row) => [row.field.id, row.stored ?? ""]),
-          ),
-        });
+        // One write for each place the changed fields are kept.
+        for (const id of new Set(changed.map((row) => row.section))) {
+          const rows = changed.filter((row) => row.section === id);
+          await write.mutateAsync({
+            action: "settings-section",
+            section: id,
+            values: Object.fromEntries(
+              rows.map(({ field, props, renderer }) => [
+                field.id,
+                valueOfDraft(props.draft, renderer, env),
+              ]),
+            ),
+            base: Object.fromEntries(
+              rows.map((row) => [row.field.id, row.stored ?? ""]),
+            ),
+          });
+        }
         await refetch();
         setEdits({});
       }
@@ -285,6 +293,8 @@ export function SettingsForm({
   return (
     <div className="office-form">
       <Styles href={css} />
+      {/* Read with the form: a bar that is styled only once it shows changes size as it is measured. */}
+      <Styles href={saveBar} />
       {picture && <BesideStyles />}
       <Lost diffs={lost} />
       {before}
@@ -345,11 +355,9 @@ export function SettingsForm({
                   ? "office-ice-follow"
                   : group.part === "schedule"
                     ? "office-ice-schedule"
-                    : group.part === "destinations"
-                      ? "office-ice-destinations"
-                      : group.part === "restricted"
-                        ? "office-access-limited"
-                        : undefined
+                    : group.part === "restricted"
+                      ? "office-access-limited"
+                      : undefined
             }
             data-tour-control={group.part && TOUR_CONTROL[group.part]}
           >
@@ -413,6 +421,7 @@ export function SettingsForm({
           stale={!!stale}
           failure={busy || stale ? undefined : failure}
           reset={edited}
+          refresh={refresh}
           onDiscard={discard}
         />
       )}

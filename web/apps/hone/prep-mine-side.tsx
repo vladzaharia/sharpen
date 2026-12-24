@@ -62,7 +62,7 @@ export function MineExamples({
                   <li key={clip.moment.id}>
                     <Door
                       clip={clip}
-                      day={dayLabel(clip.at, zone)}
+                      day={dayLabel(clip.at, Date.now() / 1000, zone)}
                       open={() =>
                         film({ game: clip.game, watch: clip.moment.clip ?? "" })
                       }
@@ -174,7 +174,7 @@ export function FilmReport({
         <Task title="Film report" onClose={() => setShown(false)}>
           <div className="hone-prep-mine__aside">
             <p className="hone-prep__of">
-              {title}, {dayLabel(startsAt, data.timeZone)}
+              {title}, {dayLabel(startsAt, Date.now() / 1000, data.timeZone)}
             </p>
             <dl className="hone-prep__does">
               <div>

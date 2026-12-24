@@ -8,6 +8,7 @@ import {
   MY_STATS,
   PLAYER_STATS,
 } from "../copy";
+import { monthDay } from "../core/game-clock";
 import {
   fact,
   only,
@@ -131,11 +132,7 @@ const onATeam = (context: TeamContext, personId: string) => {
 const zoneOf = ({ core }: TeamContext) =>
   settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
 const shortDate = (timeZone: string, at: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    month: "short",
-    day: "numeric",
-  }).format(at * 1000);
+  monthDay(at, Date.now() / 1000, timeZone);
 const ORDINALS = ["first", "second", "third", "fourth", "fifth"];
 const place = (at: number) => ORDINALS[at] ?? `number ${at + 1}`;
 const show = (context: TeamContext, message: Message) =>

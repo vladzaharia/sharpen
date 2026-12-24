@@ -3,6 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Button } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { LEAGUE_UPDATE_NOW } from "../../../src/copy";
+import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
 import { syncHistoryQuery } from "../../client";
@@ -13,10 +14,14 @@ import type { LeagueTeam } from "./league-changes";
 import type { LeagueSync } from "./league-sync";
 import { OfficePane } from "./parts/office-pane";
 import { Trace } from "./parts/trace";
-import { moment, taskWord } from "./sync-words";
+import { taskWord } from "./sync-words";
 
 /** The history of every sync, for those who may read it. */
-export const useSyncHistory = () => useQuery(syncHistoryQuery(useWorkspace()));
+export const useSyncHistory = () =>
+  useQuery({
+    ...syncHistoryQuery(useWorkspace()),
+    refetchOnWindowFocus: "always",
+  });
 
 /** One source and its last twenty attempts. */
 export function AttemptsPane({
@@ -41,7 +46,7 @@ export function AttemptsPane({
   const search = useSearch({ strict: false });
   const again = team !== undefined && sync?.canSync(team);
   const people = source.id === "members" && officeAccess(scope).sharpening;
-  const time = (at: number) => moment(at / 1000, now, zone, "Today");
+  const time = (at: number) => moment(at / 1000, now, zone);
   return (
     <OfficePane
       title={taskWord(source)}

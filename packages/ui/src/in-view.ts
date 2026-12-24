@@ -67,11 +67,13 @@ export function intoView(
   const scroller = scrollerOf(head);
   const box = scroller?.getBoundingClientRect();
   const style = getComputedStyle(head);
-  const edge =
-    (box?.top ?? 0) +
-    (Number.parseFloat(style.getPropertyValue("--safe-top")) || 0);
   const lead =
     (box?.top ?? 0) + (Number.parseFloat(style.scrollMarginTop) || 0);
+  // Under something that stays, the head never gives way.
+  const edge = style.getPropertyValue("--under")
+    ? lead
+    : (box?.top ?? 0) +
+      (Number.parseFloat(style.getPropertyValue("--safe-top")) || 0);
   const bottom =
     (box?.bottom ?? innerHeight) -
     (Number.parseFloat(style.scrollMarginBottom) || 0);

@@ -241,7 +241,8 @@ export async function rally({
         chip.scrollWidth > chip.clientWidth + 1 ||
         chip.getBoundingClientRect().height > 56
           ? `Overflow: ${chip.textContent}`
-          : chip.textContent.trim().replace(/\d+$/, "#"),
+          : // The count is its own dimmed span, with no space in the words.
+            chip.textContent.trim().replace(/\s*\d+$/, " #"),
       );
     });
     assert.deepEqual(

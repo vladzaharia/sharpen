@@ -51,6 +51,18 @@ function previous(scope: string, sheet?: string): Position | undefined {
   }
 }
 
+/** The day that takes a focus whose row is gone: the pressed one, else the first that shows. */
+function dayToFocus(root: HTMLElement | null) {
+  const days = [
+    ...(root?.querySelectorAll<HTMLElement>("[data-day]") ?? []),
+  ].filter((day) => day.getClientRects().length);
+  return (
+    days.find((day) => day.getAttribute("aria-pressed") === "true") ??
+    days[0] ??
+    null
+  );
+}
+
 /** The plan that the reader left from, while the way back is still to be taken. */
 export function leftFrom() {
   try {
@@ -80,6 +92,23 @@ export function useHoldReturn(reading: boolean) {
   useLayoutEffect(() => (reading ? hold?.() : undefined), [hold, reading]);
 }
 
+/** Until the page has stopped moving: before that it is not at its full height,
+ * and WebKit moves it again while a page's transition runs. */
+async function atRest() {
+  for (let look = 0; look < 3; look++) {
+    const running = (document.getAnimations?.() ?? []).filter(
+      (one) =>
+        // A paused one never finishes, and one that loops never does either.
+        one.playState === "running" &&
+        one.timeline === document.timeline &&
+        one.effect?.getComputedTiming().iterations !== Infinity,
+    );
+    if (!running.length) return;
+    await Promise.allSettled(running.map((one) => one.finished));
+    await new Promise(requestAnimationFrame);
+  }
+}
+
 /** Save a scroll position and a stable key, never a selector or return URL.
  * Resolve it against a fresh, authorized list once both reads have settled. */
 export function useCalendarReturn(
@@ -98,8 +127,7 @@ export function useCalendarReturn(
   }, []);
   const sheet = useSearch({
     strict: false,
-    select: ({ iceTime, replyGame, replyEvent, preference }) => {
-      if (preference === "ice") return;
+    select: ({ iceTime, replyGame, replyEvent }) => {
       if (iceTime) return `ice-${iceTime}`;
       if (replyGame) return `game-${replyGame}`;
       if (replyEvent) return `event-${replyEvent}`;
@@ -132,12 +160,7 @@ export function useCalendarReturn(
     if (!focused.current || focused.current.isConnected) return;
     focused.current = null;
     if (document.activeElement === document.body)
-      return focusAfterDialog(
-        () =>
-          root.current?.querySelector<HTMLElement>(
-            "[data-day][aria-pressed=true]",
-          ) ?? null,
-      );
+      return focusAfterDialog(() => dayToFocus(root.current));
   });
   const scope = JSON.stringify([location.pathname, guild, teamId, selection]);
   function save(event: MouseEvent) {
@@ -153,7 +176,8 @@ export function useCalendarReturn(
     if (!(target instanceof Element)) return;
     const venue = !!target.closest(".rink-place-link");
     if (!venue && !target.closest("a[href]")) return;
-    const row = getRow(target);
+    // What an open plan holds beside its row is that row's too.
+    const row = getRow(target) ?? sheet;
     const page = scrollerOf(root.current);
     if (row && page)
       remember({
@@ -203,7 +227,10 @@ export function useCalendarReturn(
       restored.current = true;
       return;
     }
-    const frame = requestAnimationFrame(() => {
+    let gone = false;
+    const frame = requestAnimationFrame(async () => {
+      await atRest();
+      if (gone) return;
       const calendar = root.current;
       const page = scrollerOf(calendar);
       if (!page || !calendar) return;
@@ -217,9 +244,7 @@ export function useCalendarReturn(
           ? row?.querySelector<HTMLElement>(".rink-place-link")
           : null) ??
         line ??
-        (position.row || position.day
-          ? calendar.querySelector<HTMLElement>("[data-day][aria-pressed=true]")
-          : null);
+        (position.row || position.day ? dayToFocus(calendar) : null);
       restored.current = true;
       remember();
       // A reader may already have tabbed to a control while another feed loaded.
@@ -236,6 +261,14 @@ export function useCalendarReturn(
       )
         return;
       page.scrollTop = position.top;
+      // A row far down has a guessed height until it is near: the page is short
+      // of the place until the rows there are drawn, so it is asked for again.
+      if (page.scrollTop < position.top - 1)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            page.scrollTop = position.top;
+          }),
+        );
       if (pressed) return;
       target?.focus({ preventScroll: true });
       if (target) {
@@ -246,7 +279,10 @@ export function useCalendarReturn(
         }
       }
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+    };
   }, [scope, sheet, busy, holds]);
   return {
     hold,

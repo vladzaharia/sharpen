@@ -26,7 +26,7 @@ async function calendar({ api, server, go, page }) {
     }),
   }));
   await go("/team/calendar");
-  await page.getByText("Drop-In").first().waitFor();
+  await page.getByText("Drop-in").first().waitFor();
 }
 
 export async function run(kinds) {

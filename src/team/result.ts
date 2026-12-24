@@ -1,13 +1,13 @@
 import {
-  BY_FORFEIT,
   counted,
-  DECIDED_IN_WORDS,
+  FORFEIT_MARK,
   OUTCOME_WORDS,
   RESULT_SCORE_RANGE,
   UNOFFICIAL,
 } from "../copy";
 import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
+import { outcomeWord, resultWords } from "../core/results";
 import { teamPostChannel, verifiedChannels } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
@@ -215,37 +215,36 @@ const PERIOD_WORD: Record<string, string> = {
 
 type Scored = Pick<
   ResultGame,
-  "goals_for" | "goals_against" | "decided_in" | "status" | "result_source"
+  | "goals_for"
+  | "goals_against"
+  | "decided_in"
+  | "status"
+  | "result"
+  | "result_source"
 >;
 
 /** Whether a score is a Captain's or Alternate's, not yet the league's: the one rule for Discord and the web. */
 export const isUnofficial = (game: Pick<ResultGame, "result_source">) =>
   game.result_source === "ca";
 
-/** The score in words, "Won 4–2 in overtime", or null while there is none: shared by Discord and the web. */
+/** The score in words, "Won 4–2 OT", or null while there is none: shared by Discord and the web. */
 export function scoreWords(
   game: Scored,
   bold = false,
 ): { text: string; outcome: string; unofficial: boolean } | null {
   const { goals_for: gf, goals_against: ga } = game;
   if (gf === null || ga === null) return null;
-  const score = bold ? `**${gf}–${ga}**` : `${gf}–${ga}`;
-  const word =
-    gf === ga
-      ? OUTCOME_WORDS.tied
-      : gf > ga
-        ? OUTCOME_WORDS.won
-        : OUTCOME_WORDS.lost;
-  const where =
-    game.status === "forfeit"
-      ? BY_FORFEIT
-      : (DECIDED_IN_WORDS[game.decided_in ?? ""] ?? "");
+  const word = outcomeWord(gf, ga, game.result);
+  const words = resultWords(gf, ga, {
+    status: game.status,
+    result: game.result,
+    decidedIn: game.decided_in,
+  });
+  const forfeit = game.status === "forfeit";
   return {
-    text: [word, score, where].filter(Boolean).join(" "),
+    text: bold ? words.replace(/\d+–\d+/, "**$&**") : words,
     // What the digits do not say: Won, Lost or Tied, and a forfeit.
-    outcome: [word, game.status === "forfeit" ? BY_FORFEIT : ""]
-      .filter(Boolean)
-      .join(" "),
+    outcome: forfeit ? `${word}, ${FORFEIT_MARK}` : word,
     unofficial: isUnofficial(game),
   };
 }
@@ -257,8 +256,9 @@ export function scoreLine(game: ResultGame): string {
   if (gf === null || ga === null || !words)
     return `${textEmoji("game_final")} Final`;
   const forfeit = game.status === "forfeit";
-  const win = gf > ga;
-  const tie = gf === ga;
+  const word = outcomeWord(gf, ga, game.result);
+  const win = word === OUTCOME_WORDS.won;
+  const tie = word === OUTCOME_WORDS.tied;
   const emoji = forfeit
     ? "game_forfeit"
     : tie

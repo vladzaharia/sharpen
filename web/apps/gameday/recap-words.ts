@@ -1,4 +1,5 @@
 import type { Score } from "../../../packages/ui/src";
+import { lateMark } from "../../../src/core/results";
 import type { GoalRow } from "../../../src/team/scoring";
 import { plural } from "../../team/format";
 import {
@@ -77,11 +78,6 @@ export const goalWords = (step: GoalStep, us: string, them: string) =>
     .filter(Boolean)
     .join(", ");
 
-const ENDED: Record<string, string> = {
-  OT: " in overtime",
-  SO: " in a shootout",
-};
-
 /** The night for the group chat: the score, the goals as they fell and the MVP. */
 export function recapText({
   us,
@@ -99,7 +95,7 @@ export function recapText({
   mvp?: string | null;
 }) {
   return [
-    `${us} ${score.home}–${score.away} ${them}${ENDED[decidedIn ?? ""] ?? ""}`,
+    `${us} ${score.home}–${score.away} ${them} ${lateMark(decidedIn)}`.trimEnd(),
     ...steps.map(
       (step) =>
         `${step.score[0]}–${step.score[1]} ${goalWords(step, us, them)}`,

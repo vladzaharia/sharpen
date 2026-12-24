@@ -630,7 +630,7 @@ describe("regions and defaults", () => {
     expect(await save({ follow: ["rink:h13"] })).toBe("");
     const lines = (await own()).receives ?? [];
     expect(lines.some((l) => l.startsWith("Stick and Puck"))).toBe(false);
-    expect(lines.some((l) => l.startsWith("Drop in"))).toBe(true);
+    expect(lines.some((l) => l.startsWith("Drop-in"))).toBe(true);
   });
 
   it("has no Discord control: the field is web only", () => {
@@ -749,13 +749,13 @@ describe("a rink that lists one kind", () => {
     });
     let all = await lines();
     expect(starts(all, "Stick and Puck")).toBe(true);
-    expect(starts(all, "Drop in")).toBe(false);
+    expect(starts(all, "Drop-in")).toBe(false);
     await configure({
       area: "harbor" as PackId,
       follow: { all: false, regions: [], rinks: [DROP_ONLY] },
     });
     all = await lines();
     expect(starts(all, "Stick and Puck")).toBe(false);
-    expect(starts(all, "Drop in")).toBe(true);
+    expect(starts(all, "Drop-in")).toBe(true);
   });
 });

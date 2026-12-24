@@ -162,9 +162,9 @@ export function Opponent({
             </button>
             <ul className="hone-prep__facts">
               <li>{plural(retained(findings), "clip")}</li>
-              {!game && <li>Through {dayLabel(side.last, data.timeZone)}</li>}
+              {!game && <li>Through {dayLabel(side.last, Date.now() / 1000, data.timeZone)}</li>}
               {data.next?.opponent === id && (
-                <li>Plays you {dayLabel(data.next.startsAt, data.timeZone)}</li>
+                <li>Plays you {dayLabel(data.next.startsAt, Date.now() / 1000, data.timeZone)}</li>
               )}
             </ul>
           </div>
@@ -231,6 +231,7 @@ export function Opponent({
             name="Game review"
             fact={dayLabel(
               dates.find((d) => d.id === game)?.at ?? side.last,
+              Date.now() / 1000,
               data.timeZone,
             )}
             onPress={() => open({ name: "meeting", game })}
@@ -363,7 +364,7 @@ function Opponents({
           <ListRow
             key={s.id}
             name={s.name}
-            meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last, data.timeZone)}`}
+            meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last, Date.now() / 1000, data.timeZone)}`}
             open={
               <button
                 type="button"
@@ -469,7 +470,7 @@ export function Meeting({
       paint="snow"
       start="rink"
       name={sides.length > 1 ? "Game review" : `vs ${meeting.title}`}
-      fact={stamp(meeting.at, data.timeZone)}
+      fact={stamp(meeting.at, Date.now() / 1000, data.timeZone)}
       head={
         sides.length > 1 && (
           <Slab

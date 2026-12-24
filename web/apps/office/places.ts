@@ -8,6 +8,7 @@ import {
   type NavItem,
   officeNavigation,
 } from "../../navigation";
+import { signFor } from "../../shell/meanings";
 
 type Face = Pick<Entry, "group" | "sign"> & { name?: string; words?: string };
 
@@ -16,72 +17,83 @@ type Face = Pick<Entry, "group" | "sign"> & { name?: string; words?: string };
 const faces: Record<string, Face> = {
   "/dashboard": {
     group: "games",
-    sign: "icon:calendar-check",
-    name: "This week",
+    sign: signFor("week"),
     words: "home overview to fix",
   },
-  "/games": { group: "games", sign: "icon:swords", words: "schedule" },
-  "/league": { group: "games", sign: "icon:refresh-cw", words: "import" },
+  "/games": { group: "games", sign: signFor("games"), words: "schedule" },
+  "/league": {
+    group: "games",
+    sign: signFor("league"),
+    words: "league sync import",
+  },
   "/league?review": {
     group: "games",
-    sign: "icon:shuffle",
+    sign: signFor("changes"),
     words: "decide approve",
   },
-  "/league?seasons": { group: "games", sign: "icon:trophy" },
+  "/league?seasons": { group: "games", sign: signFor("seasons") },
   "/league?upload": {
     group: "games",
-    sign: "icon:upload",
+    sign: signFor("upload"),
     words: "import schedule",
   },
-  "/sync-history": { group: "games", sign: "icon:history" },
-  "/rules": { group: "games", sign: "icon:book-open", words: "rulebook" },
-  "/players": { group: "team", sign: "icon:users", words: "roster" },
+  "/sync-history": { group: "games", sign: signFor("past") },
+  "/rules": { group: "games", sign: signFor("rulebook"), words: "rules" },
+  "/players": { group: "team", sign: signFor("people"), words: "roster" },
   "/profiles": {
     group: "team",
-    sign: "icon:user-round",
+    sign: signFor("members"),
     words: "members profiles",
   },
-  "/teams": { group: "team", sign: "icon:shield", name: "Teams" },
-  "roles/": { group: "team", sign: "icon:key-round", words: "permissions" },
-  "/suspensions": { group: "team", sign: "icon:ban" },
+  "/teams": { group: "team", sign: signFor("teams") },
+  "roles/": { group: "team", sign: signFor("roles"), words: "permissions" },
+  "/suspensions": {
+    group: "team",
+    sign: signFor("suspensions"),
+    words: "discipline",
+  },
   "/sessions": {
     group: "sharpening",
-    sign: "icon:calendar-clock",
+    sign: signFor("sessions"),
     words: "schedule import",
   },
   "/hollows": {
     group: "sharpening",
-    sign: "icon:circle-dot",
+    sign: signFor("hollows"),
     words: "rings stock",
   },
   "/requests": {
     group: "sharpening",
-    sign: "icon:inbox",
-    words: "approve decline",
+    sign: signFor("requests"),
+    words: "requests approve decline",
   },
-  "/labels": { group: "sharpening", sign: "icon:qr-code", words: "print" },
+  "/labels": { group: "sharpening", sign: signFor("labels"), words: "print" },
   "/sessions?reports": {
     group: "sharpening",
-    sign: "icon:chart-column",
+    sign: signFor("numbers"),
     words: "export csv",
   },
-  "sharpening/booking": { group: "sharpening", sign: "icon:clipboard-list" },
-  "sharpening/equipment": { group: "sharpening", sign: "icon:package" },
-  "offers/": { group: "sharpening", sign: "icon:ticket" },
-  "ice-times/rinks": { group: "ice", sign: "icon:map-pin" },
-  "ice-times/posts": { group: "ice", sign: "icon:calendar-plus" },
-  "teams/messages": { group: "settings", sign: "icon:message-square" },
-  "channels/": { group: "settings", sign: "icon:hash", words: "discord" },
-  "sharpening/posts": { group: "settings", sign: "icon:send" },
-  "teams/defaults": { group: "settings", sign: "icon:sliders-horizontal" },
-  "teams/league": { group: "settings", sign: "icon:link" },
-  "teams/rulebooks": { group: "settings", sign: "icon:clipboard-check" },
+  "sharpening/booking": { group: "sharpening", sign: signFor("bookings") },
+  "sharpening/equipment": { group: "sharpening", sign: signFor("equipment") },
+  "offers/": { group: "sharpening", sign: signFor("offers") },
+  "ice-times/rinks": { group: "ice", sign: signFor("rinks") },
+  "ice-times/posts": { group: "ice", sign: signFor("weeklyPosts") },
+  "teams/messages": { group: "settings", sign: signFor("messages") },
+  "channels/": {
+    group: "settings",
+    sign: signFor("channels"),
+    words: "discord",
+  },
+  "sharpening/posts": { group: "sharpening", sign: signFor("posts") },
+  "teams/defaults": { group: "settings", sign: signFor("teamDefaults") },
+  "teams/league": { group: "settings", sign: signFor("feeds") },
+  "teams/rulebooks": { group: "settings", sign: signFor("rulebooks") },
   "/settings": {
     group: "settings",
-    sign: "icon:layout-grid",
+    sign: signFor("settings"),
     words: "server modules",
   },
-  "time/": { group: "settings", sign: "icon:globe" },
+  "time/": { group: "settings", sign: signFor("timeZone") },
 };
 const order = Object.keys(faces);
 const keyOf = ({ to, section, part, view }: NavItem) =>
@@ -103,8 +115,6 @@ export type OfficeFacts = {
   toDecide?: number;
   /** Syncs that failed, as Sync history lists them. */
   failed?: number;
-  /** Those of them that came from a league. */
-  leagueFailed?: number;
   suspended?: number;
 };
 
@@ -134,6 +144,7 @@ export function officePlaces(
         ? link(`/settings/${item.section}`, { part: item.part })
         : link(item.to, { view: item.view, part: item.part }),
       words: face.words,
+      ...(item.under && { under: true }),
       ...(key === "/dashboard" &&
         toFix && {
           fact: { text: `${toFix} to fix`, tone: "warn" as const },
@@ -142,17 +153,15 @@ export function officePlaces(
         !!facts?.suspended && { fact: { text: `${facts.suspended}` } }),
       ...(key === "/teams" &&
         facts?.teams.length && { fact: { text: `${facts.teams.length}` } }),
-      ...(key === "/league?review" &&
+      // What waits at League: a change to decide first, else what failed in its history.
+      ...((key === "/league" || key === "/league?review") &&
         facts?.toDecide && {
           fact: { text: `${facts.toDecide} to decide`, tone: "warn" as const },
         }),
-      ...(key === "/sync-history" &&
+      ...((key === "/sync-history" ||
+        (key === "/league" && !facts?.toDecide)) &&
         facts?.failed && {
           fact: { text: `${facts.failed} failed`, tone: "bad" as const },
-        }),
-      ...(key === "/league" &&
-        facts?.leagueFailed && {
-          fact: { text: `${facts.leagueFailed} failed`, tone: "bad" as const },
         }),
     });
   }
@@ -182,8 +191,8 @@ export function officePlaces(
   const own: Entry = {
     id: "office own",
     group: "team",
-    sign: "icon:user-round",
-    name: "My profile",
+    sign: signFor("profile"),
+    name: MY_PROFILE,
     to: embedded
       ? link("/profile")
       : link("/apps", { from: "app", side: "profile" }),

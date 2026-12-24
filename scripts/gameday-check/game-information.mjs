@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { backControl } from "../account-controls.mjs";
-import { days, openLine } from "../calendar-lines.mjs";
+import { days, openBeside, openLine } from "../calendar-lines.mjs";
 
 const information = {
   seated: ["p1", "p2", "p3", "p4", "p5"],
@@ -87,15 +87,23 @@ export async function run(h, size) {
           ? { ...row, personId: "p2" }
           : row,
     );
-    const t = await open(size, (s) => {
-      s.games = [g];
-    });
+    // The zone is said only to a reader who is elsewhere.
+    const t = await open(
+      size,
+      (s) => {
+        s.games = [g];
+      },
+      { timezoneId: "UTC" },
+    );
     const p = t.page;
     await p.clock.install({ time: now * 1000 });
     await p.goto(`${url("/g1")}&team=t1&tab=game`);
     await page(p)
-      // "Tonight" from five in the afternoon.
-      .getByRole("heading", { level: 2, name: /^To(day|night) in \d+ min/ })
+      // "Tonight" from five in the afternoon, "Tomorrow" just before midnight.
+      .getByRole("heading", {
+        level: 2,
+        name: /^To(day|night|morrow) in \d+ min/,
+      })
       .waitFor();
     await page(p).getByText("Wolves", { exact: true }).first().waitFor();
     await page(p)
@@ -240,11 +248,15 @@ export async function run(h, size) {
       ],
       attendance: [{ personId: "p3", status: "late", version: 0 }],
     });
-    const t = await open(size, (s) => {
-      s.games = [g];
-      s.now = recap;
-      s.played = [{ ...g, wrapUp: true }];
-    });
+    const t = await open(
+      size,
+      (s) => {
+        s.games = [g];
+        s.now = recap;
+        s.played = [{ ...g, wrapUp: true }];
+      },
+      { timezoneId: "UTC" },
+    );
     const p = t.page;
     const selection = {
       guild: guildId,
@@ -261,8 +273,10 @@ export async function run(h, size) {
     const row = days(p).getByRole("heading", { level: 2, name: /Wolves/ });
     const focused = p.locator("[data-job] .ui-strip__press:focus");
     const openGame = async () => {
-      const line = await openLine(p, /Wolves/);
-      await line.getByRole("link", { name: "Game details" }).click();
+      await openLine(p, /Wolves/);
+      // The way to the game stands with what the line touches.
+      const beside = await openBeside(p);
+      await beside.getByRole("link", { name: "Game details" }).click();
       await page(p).waitFor();
     };
     await row.filter({ hasText: /2–1/ }).waitFor();

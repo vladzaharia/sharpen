@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** A whole sheet of ice with the server's crest at center, for a setup that is done. */
-export function Sheet({ children }: { children: ReactNode }) {
+export function IceSheet({ children }: { children: ReactNode }) {
   return (
     <div className="office-setup__sheet">
       <svg

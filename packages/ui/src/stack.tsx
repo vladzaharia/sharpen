@@ -189,6 +189,11 @@ export type StackProps = {
    * coming. `left` is the one a reader comes back to, who is put where they
    * were. */
   inView?: { ready: boolean; left?: string };
+  /** The shut lines keep the form they have while all are shut, so no line
+   * changes size or colour when another opens. They stay in the order given,
+   * and `pinned` says nothing. A line whose element is the same one as before
+   * is not rendered again. */
+  steady?: boolean;
   /** In rank. */
   children: ReactNode;
 };
@@ -250,6 +255,18 @@ function picture(item: HTMLElement): HTMLElement {
   return copy;
 }
 
+/** Within half a screen of what can be seen. */
+const near = ({ top, bottom }: { top: number; bottom: number }) =>
+  bottom > -innerHeight / 2 && top < innerHeight * 1.5;
+
+/** Every block by its job, found in one pass. */
+const blocksOf = (root: HTMLElement) =>
+  new Map(
+    [...root.querySelectorAll<HTMLElement>(":scope > [data-job]")].map(
+      (item) => [item.dataset.job, item],
+    ),
+  );
+
 /** The jobs of one person, one of them open. Who leaves and who comes is read
  * from the children, so nobody calls a function for a move.
  *
@@ -267,11 +284,13 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   /** The job that a press asked for, the one that was last brought into view,
    * and the frame that waits to do it. */
   private asked: string | null = null;
+  /** The seat of each job as last drawn. The same seat again renders nothing. */
+  private seats = new Map<string, Seat>();
   private sighted: string | null = null;
   private frame = 0;
 
   static getDerivedStateFromProps(
-    { children, open, leaving }: StackProps,
+    { children, open, leaving, steady }: StackProps,
     state: Scene<Job>,
   ) {
     const jobs = Children.toArray(children).flatMap((kid) =>
@@ -280,12 +299,13 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
             {
               id: kid.props.id,
               pinned: kid.props.pinned,
-              kid: cloneElement(kid, { key: null }),
+              kid: bare(kid),
             },
           ]
         : [],
     );
-    return follow(state.turn < 0 ? null : state, jobs, open, leaving);
+    const before = state.turn < 0 ? null : state;
+    return follow(before, jobs, open, leaving, steady);
   }
 
   componentDidMount() {
@@ -312,21 +332,30 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     if (turn === this.state.turn || !root) return null;
     const drawn = !unseen() && volumeOf(root) !== "calm";
     const blocks = new Map<string, Seen>();
+    const items = blocksOf(root);
+    const pictured = drawn ? this.folding(before) : undefined;
     for (const [index, { id }] of jobs.entries()) {
-      const item = block(root, id);
+      const item = items.get(id);
       if (!item) continue;
       const { top, bottom } = item.getBoundingClientRect();
-      const line = insideOf(item).getBoundingClientRect().top;
-      const pad = Number.parseFloat(
-        getComputedStyle(insideOf(item)).paddingTop,
-      );
+      const seen = near({ top, bottom });
+      const inside = seen || id === this.state.open ? insideOf(item) : null;
+      const line = inside ? inside.getBoundingClientRect().top : top;
+      const pad = inside
+        ? Number.parseFloat(getComputedStyle(inside).paddingTop)
+        : 0;
       blocks.set(id, {
         top,
         bottom,
         line: line + pad,
-        form: open === null ? "stripe" : id === open ? "open" : "shut",
+        form:
+          id === open
+            ? "open"
+            : open === null || this.props.steady
+              ? "stripe"
+              : "shut",
         index,
-        picture: drawn && this.folds(id, before) ? picture(item) : undefined,
+        picture: seen && pictured?.has(id) ? picture(item) : undefined,
       });
     }
     const active = document.activeElement;
@@ -345,18 +374,19 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     };
   }
 
-  /** It stood in its full paint and is one line now, or a stripe, where the
-   * one that opens has to pass. */
-  private folds(id: string, before: Scene<Job>) {
+  /** Those that stood in their full paint and are one line now, or a stripe,
+   * where the one that opens has to pass. */
+  private folding(before: Scene<Job>) {
     const { jobs, open } = this.state;
-    if (id === open || !jobs.some((job) => job.id === id)) return false;
-    if (id === before.open) return true;
     const order = before.jobs.map((job) => job.id);
-    return (
-      before.open === null &&
-      open !== null &&
-      order.indexOf(id) < order.indexOf(open)
-    );
+    const above =
+      !this.props.steady && before.open === null && open !== null
+        ? order.slice(0, Math.max(0, order.indexOf(open)))
+        : [];
+    const folds = new Set(before.open === null ? above : [before.open]);
+    const stay = new Set(jobs.map((job) => job.id));
+    for (const id of folds) if (id === open || !stay.has(id)) folds.delete(id);
+    return folds;
   }
 
   componentDidUpdate(_: StackProps, was: Scene<Job>, before: Before | null) {
@@ -369,8 +399,9 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     this.running = [];
     for (const old of root.querySelectorAll(":scope > [data-floor]"))
       old.remove();
+    const items = blocksOf(root);
     for (const { id } of jobs) {
-      const item = block(root, id);
+      const item = items.get(id);
       if (!item) continue;
       comeBack(item, fieldOf(item));
       grab(insideOf(item));
@@ -543,13 +574,18 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     const motions: Motion[] = [];
 
     // One read of every place, then only writes.
+    const drawn = blocksOf(root);
     const items = jobs.flatMap(({ id }, index) => {
-      const item = block(root, id);
+      const item = drawn.get(id);
       if (!item) return [];
       const place = item.getBoundingClientRect();
+      const was = blocks.get(id);
+      // What nobody sees move does not move: a long list costs no more than a
+      // short one.
+      if (id !== open && !near(place) && !(was && near(was))) return [];
       const inside = insideOf(item);
       const pad = Number.parseFloat(getComputedStyle(inside).paddingTop);
-      return [{ id, index, item, inside, place, pad, was: blocks.get(id) }];
+      return [{ id, index, item, inside, place, pad, was }];
     });
     const old = gone.flatMap(({ job, how }) => {
       const item = block(root, job.id);
@@ -607,10 +643,13 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
         // Its whole field rises out of its own strip, and its foot uncovers
         // what has changed places with it.
         item.style.zIndex = "2";
-        const edge = was
-          ? edgeOf(was, was.index) - edgeOf(place, index)
-          : below;
-        const words = was ? was.line - (place.top + pad) - edge : 0;
+        // Chosen from elsewhere, it comes from the near edge of the screen.
+        const seen = was && near(was);
+        const way = was ? edgeOf(was, was.index) - edgeOf(place, index) : below;
+        const edge = seen
+          ? way
+          : Math.max(-innerHeight, Math.min(innerHeight, way));
+        const words = seen ? was.line - (place.top + pad) - edge : 0;
         const timing = { spring: "settle", ms: durations.open } as const;
         motions.push(
           move(item, { translate: "0px 0px" }, { from: at(edge), ...timing }),
@@ -683,6 +722,21 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     ];
   }
 
+  /** A job's seat, the very same object while nothing about it changes. */
+  private seat(id: string, next: Seat): Seat {
+    const known = this.seats.get(id);
+    const same =
+      known &&
+      known.form === next.form &&
+      known.first === next.first &&
+      known.last === next.last &&
+      known.only === next.only &&
+      known.gone === next.gone;
+    if (same) return known;
+    this.seats.set(id, next);
+    return next;
+  }
+
   private press = (id: string) => {
     const next = id === this.state.open ? null : id;
     this.asked = next;
@@ -704,15 +758,18 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
 
   render(): JSX.Element {
     const { jobs, gone, open } = this.state;
+    const { steady, shuts } = this.props;
+    const form = (place: Place) =>
+      steady && place.form === "shut" ? "stripe" : place.form;
     const seats = [
       ...gone.map(({ job, place }) => ({
         job,
-        seat: { ...place, gone: true },
+        place: { ...place, form: form(place), gone: true },
       })),
       ...jobs.map((job) => {
         const place = placeOf(this.state, job.id);
-        const only = place.only && !this.props.shuts;
-        return { job, seat: { ...place, only } as Seat };
+        const only = place.only && !shuts;
+        return { job, place: { ...place, form: form(place), only } };
       }),
     ];
     return (
@@ -720,12 +777,16 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
         className="ui-stack"
         aria-label={this.props.label}
         data-list={open === null ? "" : undefined}
+        data-steady={steady ? "" : undefined}
         tabIndex={-1}
         ref={this.root}
         onClickCapture={this.hears}
       >
-        {seats.map(({ job, seat }) => (
-          <Seat value={{ ...seat, press: this.press }} key={job.id}>
+        {seats.map(({ job, place }) => (
+          <Seat
+            value={this.seat(job.id, { ...place, press: this.press })}
+            key={job.id}
+          >
             {job.kid}
           </Seat>
         ))}
@@ -734,5 +795,16 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     );
   }
 }
+
+/** A copy without the key, the same one for the same element, so that React
+ * leaves a line alone whose element it already has. */
+const clones = new WeakMap<Kid, Kid>();
+const bare = (kid: Kid): Kid => {
+  const known = clones.get(kid);
+  if (known) return known;
+  const copy = cloneElement(kid, { key: null });
+  clones.set(kid, copy);
+  return copy;
+};
 
 const at = (y: number) => ({ translate: `0px ${y}px` });

@@ -10,7 +10,7 @@ import { dateClock, dayClock, nightFrom } from "../src/team/ticket/times";
 
 const at = (iso: string) => Date.parse(iso) / 1000;
 const zone = "America/Los_Angeles";
-// Thu, Dec 17, 2026, 9:30 PM
+// Thu Dec 17, 2026, 9:30 PM
 const START = at("2026-12-18T05:30:00Z");
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -202,7 +202,9 @@ describe("the state of a ticket", () => {
   });
 
   it("says a time in the zone of the rink", () => {
-    expect(dateClock(START, zone)).toBe("Thu, Dec 17, 9:30 PM");
-    expect(dateClock(START, "America/New_York")).toBe("Fri, Dec 18, 12:30 AM");
+    expect(dateClock(START, zone)).toBe("Thu Dec 17, 2026, 9:30 PM");
+    expect(dateClock(START, "America/New_York")).toBe(
+      "Fri Dec 18, 2026, 12:30 AM",
+    );
   });
 });

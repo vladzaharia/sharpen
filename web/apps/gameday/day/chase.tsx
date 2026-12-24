@@ -24,7 +24,9 @@ import {
   DUTY_NO_ONE_IN,
   DUTY_OPEN,
   DUTY_TOLD,
+  NO_REPLY,
 } from "../../../../src/copy";
+import { noReplyCount } from "../../../../src/core/answers";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { clock, plural } from "../../../team/format";
@@ -129,8 +131,8 @@ export function replyLook(job: Reply, { home }: Day): Look {
       ) : (
         <Bell aria-hidden />
       ),
-      name: one ? `${firstName(one.name)}, in or out?` : "In or out?",
-      fact: one ? "No reply" : `${job.count} no reply`,
+      name: one ? firstName(one.name) : "Replies",
+      fact: one ? NO_REPLY : noReplyCount(job.count),
     },
     opened: gameLine(job.game, home),
   };
@@ -153,15 +155,12 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
   return (
     <>
       <div className="rally-day__first" data-tour="gd-who">
-        {alone1 ? (
-          <div data-tour="gd-reply-counts">
-            <Poster lede="In or out," lines={[`${firstName(alone1.name)}?`]} />
-          </div>
-        ) : (
-          <div data-tour="gd-reply-counts">
-            <Poster lede="No reply" lines={[plural(count, "player")]} />
-          </div>
-        )}
+        <div data-tour="gd-reply-counts">
+          <Poster
+            lede={NO_REPLY}
+            lines={[alone1 ? firstName(alone1.name) : plural(count, "player")]}
+          />
+        </div>
       </div>
       {alone1 ? (
         <div className="rally-day__beside">
@@ -182,7 +181,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
       ) : (
         <Board
           size="big"
-          label="No reply"
+          label={NO_REPLY}
           lines={[
             {
               places: people.map(({ id, name, number }) => ({

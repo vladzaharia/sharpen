@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Building2, ClipboardCheck } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -21,6 +21,7 @@ import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { QueryContent } from "../../dashboard";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { scopedSearch, teamOverviewQuery, useWorkspace } from "../../workspace";
@@ -46,14 +47,15 @@ export function RulebooksPage({
   const { guild } = useWorkspace();
   const query = useQuery(leagueSourcesQuery(guild));
   const books = query.data?.rulebooks?.books;
+  const on = books?.filter((book) => book.enabled).length;
   return (
     <Place
       id="office-rulebooks"
       title="Rulebooks"
       paint="snow"
       low
-      sign={<ClipboardCheck />}
-      fact={books && `${books.filter((book) => book.enabled).length} on`}
+      sign={<Sign of="rulebooks" />}
+      fact={on ? `${on} on` : undefined}
       wide
     >
       <Styles href={css} />
@@ -115,7 +117,7 @@ function Matrix({
   const open = columns.find((team) => team.id === editing);
   return (
     <>
-      <RowList label="Teams" cells={{ lead: true, action: true }}>
+      <RowList label="Teams" cells={{ lead: true, last: true }}>
         {columns.map((team) => (
           <ListRow
             key={team.id}
@@ -136,9 +138,10 @@ function Matrix({
             }
             name={team.name}
             meta={teamLine(data.books, team)}
-            action={
-              (team.id || administrator) && (
-                <Button
+            open={
+              team.id || administrator ? (
+                <button
+                  type="button"
                   id={`team-rulebook-${team.id || "server"}`}
                   aria-label={`Change the books of ${team.id ? team.name : "the server"}`}
                   aria-pressed={editing === team.id || undefined}
@@ -151,10 +154,8 @@ function Matrix({
                       ? setNext(team.id)
                       : setEditing(team.id)
                   }
-                >
-                  Change
-                </Button>
-              )
+                />
+              ) : undefined
             }
           />
         ))}

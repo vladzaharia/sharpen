@@ -2,6 +2,8 @@ import { ChevronRight, Radius, Shield, Snowflake } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
   CHANNEL_FOLLOWS,
+  FIND_CHANNEL,
+  FIND_ROLE,
   MODULE_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -15,7 +17,8 @@ import {
   type RoleSlotId,
   type SlotId,
 } from "../../src/core/module-registry";
-import { Button, Empty, Field, Modal, Switch } from "../ui";
+import { Task } from "../shell/side";
+import { Button, Empty, Field, Switch } from "../ui";
 import type { ControlProps } from "./fields";
 
 const symbols = { team: Shield, sharpening: Radius, "stick-puck": Snowflake };
@@ -164,10 +167,11 @@ export function DiscordPicker(
       !items.some((item) => item.id === key) && !chosen(draft).includes(key),
   );
   return (
-    <Modal
+    <Task
       title={label}
       onClose={close}
       busy={busy}
+      unsaved={selected.join() !== chosen(draft).join()}
       footer={
         <>
           <Button disabled={busy} onClick={close}>
@@ -185,7 +189,7 @@ export function DiscordPicker(
     >
       {tip && <p className="setting-scope">{tip}</p>}
       {items.length > 0 && (
-        <Field label={channel ? "Search channels" : "Search roles"}>
+        <Field label={channel ? FIND_CHANNEL : FIND_ROLE}>
           <input
             type="search"
             value={search}
@@ -244,7 +248,7 @@ export function DiscordPicker(
         </Empty>
       )}
       {error}
-    </Modal>
+    </Task>
   );
 }
 

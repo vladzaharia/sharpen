@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, Plus, Users } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import {
+  AddButton,
   Button,
   DataTable,
   Empty,
@@ -19,13 +20,15 @@ import {
   Plate,
   toast,
 } from "../../../packages/ui/src";
-import { counted, JOIN_RECORDS, PLAYER_ADD } from "../../../src/copy";
+import { counted, JOIN_RECORDS, NO_REPLY, PLAYER_ADD } from "../../../src/copy";
+import { answerWord } from "../../../src/core/answers";
 import type { PlayerRow } from "../../../src/team/players";
 import { ApiError, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
 import type { Leaving } from "../../shell/side";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
 import { usePageDetail, usePageQuery } from "../../use-page-search";
@@ -42,7 +45,6 @@ import {
   TeamCell,
 } from "./parts/person-cells";
 import { PersonPane } from "./person";
-import { REPLIES } from "./player-facts";
 import { PlayerFilters } from "./player-filters";
 import css from "./players.css?url";
 import {
@@ -94,8 +96,8 @@ function Letters({ letters }: { letters: PlayerRow["letters"] }) {
 /** What they said for their next game; nothing while nobody has been asked. */
 function Reply({ next }: { next: PlayerRow["next"] }) {
   if (!next?.asked) return orNone();
-  if (next.answer) return REPLIES[next.answer];
-  return <b className="office-players__noreply">No reply</b>;
+  if (next.answer) return answerWord(next.answer);
+  return <b className="office-players__noreply">{NO_REPLY}</b>;
 }
 
 function Frame({
@@ -113,7 +115,7 @@ function Frame({
       title="Players"
       paint="snow"
       low
-      sign={<Users />}
+      sign={<Sign of="people" />}
       fact={fact}
       action={
         action && (
@@ -369,14 +371,13 @@ function Players({
             <MenuItem onClick={() => show("import")}>Import positions</MenuItem>
           </Menu>
           {data.teams.length > 0 && (
-            <Button
+            <AddButton
               variant={pane ? "secondary" : "primary"}
               disabled={filtering}
               onClick={() => show("add")}
             >
-              <Plus aria-hidden />
               {PLAYER_ADD}
-            </Button>
+            </AddButton>
           )}
         </>
       }

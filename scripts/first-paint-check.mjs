@@ -4,13 +4,13 @@
 import { chromium, webkit } from "./browsers.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
-/** Each page and the name that its banner paints. */
+/** Each page and the name that its banner paints, if it has one. */
 const pages = [
   ["/apps/player", "Next"],
   ["/apps/gameday", "Next"],
   ["/apps/sharpening", "Tonight’s session"],
   ["/dashboard", "This week"],
-  ["/apps?from=app", "My apps"],
+  ["/apps?from=app"],
 ];
 
 for (const engine of [webkit, chromium]) {
@@ -42,11 +42,17 @@ for (const engine of [webkit, chromium]) {
           { polling: 50 },
         );
         if (!held) throw new Error(`${path}: no script was held`);
-        const said = await page
-          .locator(".first-frame .pending__name")
-          .textContent();
-        if (said !== name)
-          throw new Error(`${path}: painted ${said}, expected ${name}`);
+        const banner = page.locator(".first-frame .pending--page");
+        const sweater = page.locator(".first-frame__sweater");
+        // My apps has its sweater instead of a banner.
+        if (name === undefined) {
+          if (!(await sweater.isVisible()) || (await banner.isVisible()))
+            throw new Error(`${path}: painted without its sweater`);
+        } else {
+          const said = await banner.locator(".pending__name").textContent();
+          if (said !== name || (await sweater.isVisible()))
+            throw new Error(`${path}: painted ${said}, expected ${name}`);
+        }
         painted.resolve();
         await page.close();
       }),

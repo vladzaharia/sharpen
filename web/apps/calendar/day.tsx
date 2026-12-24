@@ -1,12 +1,30 @@
 import { CalendarX } from "lucide-react";
+import { isValidElement, type ReactElement } from "react";
 import { Block, Clock } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { apart, timeParts } from "../player/next/words";
 import { awayZone } from "./dates";
-import type { CalendarItem } from "./model";
+import type { CalendarItem, DayState } from "./model";
 import { IceGuide } from "./row";
 import { waitsOf } from "./waits";
-import { dayParts, dayWords, shortPlace } from "./words";
+import { dayParts, dayWords } from "./words";
+
+/** The lines drawn last, to hand a shut one to React as the very same element:
+ * only the line that opens and the line that shuts are rendered again. */
+export type DrawnLines = Map<string, { as: string; line: ReactElement }>;
+
+/** What a shut line says. What stands under it is not drawn while it is shut. */
+const said = (...parts: unknown[]) =>
+  JSON.stringify(parts, (_, value) =>
+    isValidElement(value)
+      ? [
+          typeof value.type === "string"
+            ? value.type
+            : (value.type as { name?: string }).name,
+          value.props,
+        ]
+      : value,
+  );
 
 /** The plans of the days in their order. Two stripes that touch never have the same paint. */
 export function dayBlocks(
@@ -16,8 +34,9 @@ export function dayBlocks(
   open: string | null,
   /** The plan whose line a tour points at. */
   guided?: string,
+  /** For a list that is `steady`: its shut lines are drawn once. */
+  drawn?: DrawnLines,
 ) {
-  const place = shortPlace(visible.map(({ item }) => item.look.place));
   const opened = visible.findIndex(({ item }) => item.key === open);
   let above: Paint | undefined;
   return visible.map(({ item, day }, at) => {
@@ -26,17 +45,27 @@ export function dayBlocks(
     // A further plan of a day is a dark line, whatever its paint.
     const paint = more ? own : apart(own, above);
     above = more ? undefined : paint;
-    return dayBlock(item, {
+    const how = {
       day,
       zone,
       today: day === today,
       past: day < today,
       more,
       paint,
-      place,
-      before: at < opened,
       guided: item.key === guided,
-    });
+    };
+    // A list that reorders holds the lines above the open one in place.
+    if (!drawn) return dayBlock(item, { ...how, before: at < opened });
+    if (item.key === open) {
+      drawn.delete(item.key);
+      return dayBlock(item, how);
+    }
+    const as = said(how, item.look, item.startsAt, item.timeZone);
+    const known = drawn.get(item.key);
+    if (known?.as === as) return known.line;
+    const line = dayBlock(item, how);
+    drawn.set(item.key, { as, line });
+    return line;
   });
 }
 
@@ -51,7 +80,6 @@ function dayBlock(
     today,
     past,
     paint,
-    place,
     before,
     guided,
   }: {
@@ -61,10 +89,8 @@ function dayBlock(
     today: boolean;
     past: boolean;
     paint: Paint;
-    /** A rink in as few words as tell it from the others. */
-    place(name: string): string;
     /** It comes before the open one, and stays above it. */
-    before: boolean;
+    before?: boolean;
     guided?: boolean;
   },
 ) {
@@ -75,30 +101,32 @@ function dayBlock(
   const away = awayZone(startsAt, there);
   const at = new Date(startsAt * 1000).toISOString();
   const sign = look.off ? <CalendarX aria-hidden /> : look.sign;
-  const states = [
+  const states: DayState[] = [
     ...(look.off
       ? [{ sign: <CalendarX key="off" aria-hidden />, text: look.off }]
       : []),
     ...(look.states ?? []),
   ];
+  // A result and a plan that is off say no place; the opened line does.
+  const where = !look.score && !look.off && look.place;
+  const name = `${look.versus ? "vs " : ""}${look.name}`;
   return (
     <Block
       key={item.key}
       id={item.key}
       paint={paint}
-      pinned={before}
       bar={waitsOf(look)}
+      pinned={before}
       line={more}
       tour={guided ? "player-ice-time" : undefined}
       shut={{
-        name: look.name,
+        name,
         sign: (
           <span
             className="calendar-schedule__day"
             data-more={more || undefined}
             data-today={today || undefined}
             data-off={look.off && true}
-            data-versus={look.versus || undefined}
           >
             <span className="calendar-schedule__day-date">
               <small>{weekday}</small>
@@ -109,16 +137,6 @@ function dayBlock(
         ),
         fact: (
           <>
-            {states.length > 0 && (
-              <span className="calendar-schedule__day-states">
-                {states.map(({ sign, text }) => (
-                  <span key={text}>
-                    {sign}
-                    {text}
-                  </span>
-                ))}
-              </span>
-            )}
             {look.score ? (
               <span className="calendar-schedule__day-score">
                 <b>{look.score.digits}</b>
@@ -126,24 +144,33 @@ function dayBlock(
               </span>
             ) : (
               !look.off && (
-                <span className="calendar-schedule__day-when">
-                  <time dateTime={at}>
-                    {time.time}
-                    <small>
-                      {time.suffix}
-                      {away && ` ${away}`}
-                    </small>
-                  </time>
-                  {look.place && <span>{place(look.place)}</span>}
-                </span>
+                <time className="calendar-schedule__day-when" dateTime={at}>
+                  {time.time}
+                  <small>
+                    {time.suffix}
+                    {away && ` ${away}`}
+                  </small>
+                </time>
               )
+            )}
+            {(states.length > 0 || where) && (
+              <span className="calendar-schedule__day-line">
+                {states.map(({ sign, text, short }) => (
+                  <span key={text}>
+                    {sign}
+                    <span data-long={short && true}>{text}</span>
+                    {short && <span data-short>{short}</span>}
+                  </span>
+                ))}
+                {where && <span data-place>{where}</span>}
+              </span>
             )}
           </>
         ),
       }}
       opened={{
         sign: look.sign,
-        name: `${look.versus ? "vs " : ""}${look.name}`,
+        name,
         fact: look.off ? (
           <>
             <span className="calendar-day__struck">

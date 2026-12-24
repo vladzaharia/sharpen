@@ -1,11 +1,11 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Segmented } from "../../packages/ui/src";
+import { dayOfDate, today } from "../../src/core/game-clock";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
 import { Crest, clubCrest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
 import { foldChoices, wall, zoneLabel } from "./format";
-import { Segmented } from "./segmented";
 
 /** The add and edit forms of a game, shared by the dashboard and Game Day; each caller owns the container, the write and the toast. */
 
@@ -43,17 +43,13 @@ function GameType({
   onChange: (kind: string) => void;
 }) {
   return (
-    <Segmented label="Game type" hideLabel fill>
-      {KINDS.map((item) => (
-        <Button
-          key={item.value}
-          aria-pressed={kind === item.value}
-          onClick={() => onChange(item.value)}
-        >
-          {item.label}
-        </Button>
-      ))}
-    </Segmented>
+    <Segmented
+      label="Game type"
+      hideLabel
+      options={KINDS}
+      value={kind}
+      onValueChange={onChange}
+    />
   );
 }
 
@@ -426,16 +422,7 @@ const COMPARED: [keyof Draft, string, ((value: string) => string)?][] = [
     (value) => KINDS.find((item) => item.value === value)?.label ?? value,
   ],
   ["opponent", "Opponent"],
-  [
-    "date",
-    "Date",
-    (value) =>
-      Temporal.PlainDate.from(value).toLocaleString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      }),
-  ],
+  ["date", "Date", (value) => dayOfDate(value, today())],
   ["time", "Time", wall],
   ["rink", "Rink"],
   ["lockerRoom", "Locker room"],

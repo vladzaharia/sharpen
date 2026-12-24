@@ -300,7 +300,7 @@ function reports(c: Training, action: string) {
     lines.push(
       date
         ? ""
-        : `${dayLabel(recap.startsAt)} · ${escapeMarkdown(recap.title)}`,
+        : `${dayLabel(recap.startsAt, Date.now() / 1000)} · ${escapeMarkdown(recap.title)}`,
       recap.plan.strength,
       recap.plan.during,
       recap.plan.measure,

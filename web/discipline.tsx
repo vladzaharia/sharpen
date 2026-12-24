@@ -7,8 +7,10 @@ import {
   gamesLeft,
   inTwelveMonths,
   MAJORS,
+  SUSPENSIONS,
   THREE_PENALTY_GAMES,
 } from "../src/copy";
+import { today as clubToday } from "../src/core/game-clock";
 import type { OwnDiscipline, OwnSuspension } from "../src/team/discipline-own";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { AppealDeadline } from "./appeal-deadline";
@@ -55,7 +57,7 @@ export function DisciplineRecords({
       className="profile-panel profile-rulings"
       data-active={suspensions.length > 0 || undefined}
     >
-      <h2>Discipline</h2>
+      <h2>{SUSPENSIONS}</h2>
       <ul className="profile-list profile-discipline">
         {suspensions.map((row) => (
           <li key={row.id} className="profile-line">
@@ -134,7 +136,7 @@ function Ruling({ row, today }: { row: OwnSuspension; today: string }) {
         {row.teamName ? ` · ${row.teamName}` : null}
       </b>
       {row.appealSentOn ? (
-        <span>{appealSent(dateLabel(row.appealSentOn))}</span>
+        <span>{appealSent(dateLabel(row.appealSentOn, clubToday()))}</span>
       ) : row.appealable && row.appealDeadline ? (
         <AppealDeadline deadline={row.appealDeadline} today={today} />
       ) : null}

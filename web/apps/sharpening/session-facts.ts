@@ -1,4 +1,12 @@
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import {
+  clock,
+  dayLabel,
+  dayOfDate,
+  gameDateTime,
+  monthOf,
+  today,
+  weekdayOf,
+} from "../../../src/core/game-clock";
 import {
   cancellable,
   matchesSessionEdit,
@@ -37,12 +45,6 @@ export function nextSession(ahead: Session[]) {
   return live.find((session) => toGo(session) > 0) ?? live[0];
 }
 
-/** What the list beside the next one is called: an earlier one is not "after" it. */
-export const laterHeading = (next: Session | undefined, listed: Session[]) =>
-  next && listed.every((session) => session.startsAt >= next.startsAt)
-    ? "After that"
-    : "Coming up";
-
 /** Every slot in order. A booking past the last slot keeps its place. */
 export function pegs(session: Session): Peg[] {
   const last = Math.max(
@@ -67,36 +69,20 @@ export function wanted(session: Session) {
     .sort((a, b) => b.pairs - a.pairs);
 }
 
-export function dayWord(seconds: number, now: number, zone: string) {
-  const start = gameDateTime(seconds, zone);
-  const today = gameDateTime(now, zone).toPlainDate();
-  const days = today.until(start.toPlainDate()).days;
-  if (days === 0) return start.hour >= 17 ? "Tonight" : "Today";
-  if (days === 1) return "Tomorrow";
-  return dayName(seconds, now, zone);
-}
-
 /** "Sat Dec 19", with the year when it is another one. */
-export function dayName(seconds: number, now: number, zone: string) {
-  const start = gameDateTime(seconds, zone);
-  const words = start
-    .toLocaleString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    })
-    .replace(",", "");
-  return start.year === gameDateTime(now, zone).year
-    ? words
-    : `${words} ${start.year}`;
-}
+export const dayName = (seconds: number, now: number, zone: string) =>
+  dayLabel(seconds, now, zone);
 
-export function byMonth(sessions: Session[], now: number, zone: string) {
+export function byMonth<T extends { startsAt: number }>(
+  sessions: T[],
+  now: number,
+  zone: string,
+) {
   const year = gameDateTime(now, zone).year;
-  const groups: { name: string; sessions: Session[] }[] = [];
+  const groups: { name: string; sessions: T[] }[] = [];
   for (const session of sessions) {
     const start = gameDateTime(session.startsAt, zone);
-    const month = start.toLocaleString("en-US", { month: "long" });
+    const month = monthOf(start, true);
     const name = start.year === year ? month : `${month} ${start.year}`;
     const last = groups.at(-1);
     if (last?.name === name) last.sessions.push(session);
@@ -118,12 +104,9 @@ export function matching(
     const channel = channels.find((item) => item.id === session.channelId);
     return [
       session.description,
-      start.toLocaleString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      }),
-      start.toLocaleString("en-US", { weekday: "long", month: "long" }),
+      dayOfDate(start, today()),
+      weekdayOf(start, true),
+      monthOf(start, true),
       clock(session.startsAt, zone),
       start.year,
       channel ? `#${channel.name}` : "",
