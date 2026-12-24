@@ -920,6 +920,13 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* On the stage it is the poster's ink: the panel's grey is lost on the colour. */
+.auth-stage .auth-why {
+  text-align: start;
+  margin-block-end: 6px;
+  color: inherit;
+  font-weight: 700;
+}
 .auth-about {
   margin: 0;
   color: var(--muted);

@@ -130,6 +130,8 @@ export type PlayerInvitation = SubSeat & {
   turnEnded: boolean;
   /** The first name of whoever asks. */
   asker?: string;
+  /** The line or pair the open seat is on in the published lineup: "line 2", "pair 2". */
+  line?: string;
   /** How many are in, as the game page says it. */
   counts?: Hero["counts"];
 };
@@ -374,9 +376,15 @@ export type PlayerGame = GameDayFlag & {
     personId: string | null;
     /** The holder's name; null while nobody holds it. */
     holder: string | null;
+    /** Their number on this team, as the lineup shows it. Absent in an older copy. */
+    number?: string;
     mine: boolean;
     /** I hold it and the game has not started: I may pass it. */
     mayPass: boolean;
+    /** It is open, I am in and the game has not started: I may take it. Absent in an older copy. */
+    mayTake?: boolean;
+    /** Sent back with a take, so that a duty changed since is not taken. */
+    version?: number;
   }[];
   /** My open sharpening offer for this game. */
   sharpening: SharpeningOffer | null;

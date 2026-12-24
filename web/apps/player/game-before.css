@@ -253,10 +253,14 @@
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
   .stride-game-before__more {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
     gap: 10px;
     margin-top: 10px;
+  }
+  /* The phone's pair of buttons takes its own places in the same columns. */
+  .stride-game-before__more .phone-trip {
+    display: contents;
   }
   @media (min-width: 48em) {
     @container shell-main (min-width: 30em) {

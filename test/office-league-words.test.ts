@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { moment } from "../src/core/game-clock";
 import type { Attempt, SyncSource } from "../src/sync-history";
-import { changeOf, type Held } from "../web/apps/office/league-changes";
+import {
+  changeOf,
+  decidedOf,
+  type Held,
+} from "../web/apps/office/league-changes";
 import {
   feedState,
   leagueState,
@@ -197,5 +201,28 @@ describe("a sync in words", () => {
     expect(said(game, now, zone)).toBe("Today 9:00 PM");
     expect(said(game - 2 * 86400, now, zone)).toBe("Mon 9:00 PM");
     expect(said(game - 14 * 86400, now, zone)).toBe("Dec 9, 9:00 PM");
+  });
+});
+
+describe("a decision already taken in words", () => {
+  it("says what was done", () => {
+    const row = {
+      id: "a",
+      kind: "result",
+      field: "",
+      team: null,
+      opponent: "Wolves",
+      player: null,
+      rink: false,
+      decision: "keep" as const,
+      startsAt: null,
+      value: "4–2",
+      by: "Robin",
+      at: 1,
+    };
+    expect(decidedOf(row, "America/Los_Angeles")).toEqual({
+      title: "Wolves, 4–2",
+      outcome: "Ours kept",
+    });
   });
 });

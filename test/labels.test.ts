@@ -4,6 +4,7 @@ import { contrast } from "../src/core/theme";
 import digits from "../src/label-digits.json";
 import { labelSvg, qrSvg } from "../src/labels";
 import type { Profile } from "../src/profiles";
+import { signInPage } from "../src/web-routes";
 
 const code = "0123456789AB";
 function skater(number: string, color = "#E6D3C3"): Profile {
@@ -38,6 +39,15 @@ function skater(number: string, color = "#E6D3C3"): Profile {
 }
 
 describe("Skate labels", () => {
+  it("says who scans a sticker to somebody who is signed out", async () => {
+    const page = await signInPage("/s/0123456789AA").text();
+    expect(page).toContain("<title>Skate label · Sharpen</title>");
+    expect(page).toContain("Sharpeners scan this sticker.");
+    expect(await signInPage("/apps/sharpening").text()).not.toContain(
+      "Sharpeners scan",
+    );
+  });
+
   it("prints the stored digits as accessible outlines without a font installation", () => {
     expect(new Set(digits.paths).size).toBe(10);
     for (const number of ["0", "00", "07", "12", "34", "56", "78", "99"]) {

@@ -252,7 +252,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
   )
     return <Leave />;
   if (!page || (!administrator && at === "finish"))
-    return <Halt title="Ask an administrator to finish setup" />;
+    return <Halt title="Ask an administrator to finish setup" handOver />;
 
   const moduleChoice = (id: ModuleId) =>
     picked[id] ?? data.modules.some((m) => m.id === id && m.on);

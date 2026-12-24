@@ -363,6 +363,54 @@ describe("operator flows", () => {
       ),
     ).toContain("Request not found");
   });
+  it("answers only the requests that were shown, once, with one message each", async () => {
+    const [a, b, left, late] = ["4", "5", "6", "7"].map(
+      (n) => `10000000000000000${n}`,
+    ) as [string, string, string, string];
+    await sql(
+      "INSERT INTO requests VALUES (?, 'radius-3_8', 'n', 1), (?, 'radius-3_8', 'n', 2), (?, 'radius-3_8', 'n', 3), (?, 'radius-3_8', 'n', 9)",
+      a,
+      b,
+      left,
+      late,
+    );
+    await sql(
+      "INSERT INTO members (id, name, left_at) VALUES (?, 'Gone', 1) ON CONFLICT(id) DO UPDATE SET left_at = 1",
+      left,
+    );
+    const press = {
+      requestId: crypto.randomUUID(),
+      action: "request-resolve",
+      hollow: "radius-3_8",
+      asked: [
+        { userId: a, createdAt: 1 },
+        { userId: b, createdAt: 2 },
+        { userId: left, createdAt: 3 },
+        // Made again since it was shown.
+        { userId: late, createdAt: 4 },
+      ],
+    };
+    const player = { ...admin, id: a, permissions: "0" };
+    expect(
+      await attempt((i) => i.mutate(player, guildId, { ...press })),
+    ).not.toBe("");
+    const second = { ...press, requestId: crypto.randomUUID() };
+    const both = await Promise.all(
+      [press, second].map((one) =>
+        attempt((i) => i.mutate(admin, guildId, one)),
+      ),
+    );
+    expect(both.filter(Boolean)).toEqual(["The request changed."]);
+    await attempt((i) => i.mutate(admin, guildId, press));
+    expect(
+      await sql<{ user_id: string }>("SELECT user_id FROM requests"),
+    ).toEqual([{ user_id: late }]);
+    expect(
+      await sql<{ user_id: string }>(
+        "SELECT user_id FROM notices WHERE id LIKE 'request-%' ORDER BY user_id",
+      ),
+    ).toEqual([{ user_id: a }, { user_id: b }]);
+  });
   it("corrects a sharpened outcome to not sharpened, reversing ring usage once", async () => {
     const session = await booked();
     await complete({
