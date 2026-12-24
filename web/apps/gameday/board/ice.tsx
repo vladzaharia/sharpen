@@ -1,4 +1,3 @@
-import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import type { CSSProperties, ReactNode } from "react";
 import {
   BoardSlot,
@@ -9,6 +8,7 @@ import {
 } from "../../../../packages/ui/src";
 import { useBoardSlot } from "../../../../packages/ui/src/board";
 import { ICE } from "../../../../packages/ui/src/ice";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { firstName, markLetter } from "../day/words";
 import { arrival, type Game, type Person } from "../ops";
 import { type Line, type Spot, spotName } from "./model";

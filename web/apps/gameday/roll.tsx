@@ -1,4 +1,3 @@
-import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { useSearch } from "@tanstack/react-router";
 import { ChevronRight, Search, Trophy } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -18,6 +17,7 @@ import {
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { ALERT_NOT_SAVED, startShort } from "../../../src/copy";
 import { useLayer } from "../../shell/layers";
 import { DetailsPlace } from "../../shell/place";

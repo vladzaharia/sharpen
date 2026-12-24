@@ -1,4 +1,3 @@
-import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { Link } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { type CSSProperties, useId } from "react";
@@ -10,6 +9,7 @@ import {
   Sweater,
 } from "../../../../packages/ui/src";
 import { Cloth } from "../../../../packages/ui/src/sweater";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
 import { assistWords, periodWords } from "../../player/game/goals";
@@ -41,10 +41,10 @@ export function Figures({
 export const hasNight = ({ game, ops }: ScreenProps) =>
   Boolean(
     effectiveMvp(game, ops) ||
-    game.myLine ||
-    game.goalRows?.length ||
-    // "None" is said too.
-    game.penalties,
+      game.myLine ||
+      game.goalRows?.length ||
+      // "None" is said too.
+      game.penalties,
   );
 
 /** The MVP, our goals, the reader's own line and the penalties. */

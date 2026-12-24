@@ -174,7 +174,7 @@
     font-weight: 700;
     text-transform: uppercase;
   }
-  .row-menu-item[role="menuitemradio"] {
+  .office-players__menu-rank {
     justify-content: space-between;
     gap: 12px;
   }

@@ -1,4 +1,3 @@
-import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { useSearch } from "@tanstack/react-router";
 import {
   Board,
@@ -9,6 +8,7 @@ import {
   RowList,
   Segmented,
 } from "../../../../packages/ui/src";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { runningLateWords } from "../../../../src/copy";
 import {
   isSkaterSlot,

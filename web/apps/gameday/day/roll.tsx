@@ -1,4 +1,3 @@
-import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
@@ -9,6 +8,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";

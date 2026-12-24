@@ -191,6 +191,7 @@ export function PersonMenuItems({
             {(["player", "alternate", "captain"] as const).map((next) => (
               <MenuItem
                 key={next}
+                className="office-players__menu-rank"
                 role="menuitemradio"
                 aria-checked={rank === next}
                 disabled={busy}

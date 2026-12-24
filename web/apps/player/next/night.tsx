@@ -1,4 +1,3 @@
-import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarX, IceSkate, Package, Ticket, Users } from "lucide-react";
@@ -16,6 +15,7 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { lateMinutesWords } from "../../../../src/copy";
 import { moduleOn } from "../../../../src/core/module-registry";
 import type { WhosIn } from "../../../../src/team/whos-in";

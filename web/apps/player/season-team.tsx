@@ -1,8 +1,8 @@
-import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { Failure, Sweater } from "../../../packages/ui/src";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { useWorkspace } from "../../workspace";
