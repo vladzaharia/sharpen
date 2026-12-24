@@ -1,3 +1,4 @@
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { Repeat } from "lucide-react";
 import { Plate } from "../../../../packages/ui/src";
 import { NO_REPLY } from "../../../../src/copy";
@@ -160,7 +161,12 @@ export function RestBench({
                     state={word === "Out" ? "out" : undefined}
                   />
                   {people.length === 1 && (
-                    <small>{firstName(person.name)}</small>
+                    <small>
+                      {sweaterNameAmong(
+                        person.name,
+                        game.people.map(({ name }) => name),
+                      )}
+                    </small>
                   )}
                 </button>
               ))}

@@ -1,3 +1,4 @@
+import { sweaterName } from "../../../../packages/ui/src/sweater-name";
 import { Sweater, type SweaterColors } from "../../../../packages/ui/src";
 import { rinkInks } from "../../../shell/inks";
 import type { Night } from "../jobs";
@@ -49,7 +50,7 @@ function Crease({
       <span aria-hidden="true">
         {sweater(starter ?? me)}
         <i data-me={!starter || undefined}>
-          {starter ? starter.name?.split(" ")[0] : "You"}
+          {starter ? sweaterName(starter.name ?? "") : "You"}
         </i>
       </span>
       {starter && (

@@ -1,3 +1,4 @@
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
@@ -99,7 +100,10 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
     return [
       {
         id,
-        name: firstName(person.name),
+        name: sweaterNameAmong(
+          person.name,
+          rows.map((row) => row.person.name),
+        ),
         number: person.number,
         letter: markLetter(person.mark),
         ...onBoard(marks.get(id)?.status),

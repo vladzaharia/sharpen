@@ -1,3 +1,4 @@
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { useSearch } from "@tanstack/react-router";
 import { ChevronRight, Search, Trophy } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -166,7 +167,10 @@ export function useMarking(props: ScreenProps, roll: Roll) {
       ? [
           {
             id,
-            name: firstName(person.name),
+            name: sweaterNameAmong(
+              person.name,
+              rows.map((row) => row.person.name),
+            ),
             number: person.number,
             letter: markLetter(person.mark),
             ...onBoard(statusOf(id)),
@@ -233,7 +237,10 @@ export function RollMarks({
   const next = mark.next;
   const who =
     next &&
-    `Next, ${next.number ? `${next.number} ` : ""}${firstName(next.name)}`;
+    `Next, ${next.number ? `${next.number} ` : ""}${sweaterNameAmong(
+      next.name,
+      game.people.map(({ name }) => name),
+    )}`;
   const words = mark.tooEarly
     ? `Mark everyone first. ${who}`
     : locked

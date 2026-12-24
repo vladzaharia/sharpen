@@ -1,3 +1,4 @@
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { Link } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { type CSSProperties, useId } from "react";
@@ -14,7 +15,6 @@ import { Badge } from "../../../ui";
 import { assistWords, periodWords } from "../../player/game/goals";
 import { useRollRows } from "../attendance";
 import { useTabLink } from "../bench";
-import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
 import { effectiveMvp, MARK_BADGE, MARK_WORDS, type Mark } from "../ops";
 import { placeWords, type Spot } from "./places";
@@ -41,10 +41,10 @@ export function Figures({
 export const hasNight = ({ game, ops }: ScreenProps) =>
   Boolean(
     effectiveMvp(game, ops) ||
-      game.myLine ||
-      game.goalRows?.length ||
-      // "None" is said too.
-      game.penalties,
+    game.myLine ||
+    game.goalRows?.length ||
+    // "None" is said too.
+    game.penalties,
   );
 
 /** The MVP, our goals, the reader's own line and the penalties. */
@@ -176,7 +176,12 @@ export function CameBody({ props }: { props: ScreenProps }) {
                       </Badge>
                     </span>
                   )}
-                  <span aria-hidden="true">{firstName(person.name)}</span>
+                  <span aria-hidden="true">
+                    {sweaterNameAmong(
+                      person.name,
+                      props.game.people.map(({ name }) => name),
+                    )}
+                  </span>
                   <span className="sr-only">
                     {[
                       person.name,

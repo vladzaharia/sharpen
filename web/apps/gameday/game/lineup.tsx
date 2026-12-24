@@ -1,3 +1,4 @@
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { useSearch } from "@tanstack/react-router";
 import {
   Board,
@@ -21,7 +22,6 @@ import {
   type PublishedSlot,
 } from "../../../brand/published-lineup";
 import { usePageChange } from "../../../use-page-search";
-import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
 import { placeWords, type Spot } from "./places";
 
@@ -94,7 +94,12 @@ export function LineupBody({
         id: row.slot,
         place: placeWords(row.slot),
         position: rinkPositionForSlot(row.slot) ?? undefined,
-        name: row.name && firstName(row.name),
+        name:
+          row.name &&
+          sweaterNameAmong(
+            row.name,
+            game.people.map(({ name }) => name),
+          ),
         word: "Open",
         number: row.number == null ? null : String(row.number),
         me: row.mine,

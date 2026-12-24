@@ -1,3 +1,4 @@
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
@@ -102,7 +103,14 @@ export function TeamRail({
                   name={mate.name}
                   colors={team?.jerseyColors?.home}
                 />
-                <b>{mate.mine ? "You" : mate.name.split(" ")[0]}</b>
+                <b>
+                  {mate.mine
+                    ? "You"
+                    : sweaterNameAmong(
+                        mate.name,
+                        mates.map(({ name }) => name),
+                      )}
+                </b>
               </Link>
             </li>
           ))}
