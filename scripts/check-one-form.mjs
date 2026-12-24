@@ -333,10 +333,6 @@ export const WAITING = {
     "web/positions.tsx": 1,
     "web/team/game-form.tsx": 1,
   },
-  signs: {
-    "web/apps/hone/places.ts": 31,
-    "web/apps/player/places.ts": 28,
-  },
 };
 
 /** The breaks of one file: `{ rule, line }`. The path uses slashes, from the root. */

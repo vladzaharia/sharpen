@@ -9,7 +9,7 @@ const PLAYER: Record<string, string> = {
   [playerPaths.settings]: "Next",
   [playerPaths.blocked]: "Next",
   [playerPaths.schedule]: "Calendar",
-  [playerPaths.games]: "All games",
+  [playerPaths.games]: "Upcoming",
   [playerPaths.hone]: "Training",
   [playerPaths.sharpening]: "My skates",
   [playerPaths.profile]: "My season",

@@ -14,38 +14,14 @@ import type { Level } from "../../../src/shell/level";
 import type { Bar } from "../../../src/shell/places";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
+import { signFor } from "../../shell/meanings";
 
 /** The signs that Stride's places use. The frame draws an unknown one as a pin, so none is allowed. */
 type Sign =
   | `crest:${string}`
   | `plate:${string}`
   | "glyph:goalie-mask"
-  | `icon:${
-      | "ban"
-      | "beer"
-      | "bell"
-      | "book-open"
-      | "calendar-days"
-      | "chart-column"
-      | "clipboard-list"
-      | "coins"
-      | "compass"
-      | "dumbbell"
-      | "film"
-      | "ice-skate"
-      | "key-round"
-      | "layers"
-      | "map"
-      | "map-pin"
-      | "package"
-      | "route"
-      | "sliders-horizontal"
-      | "swords"
-      | "trending-up"
-      | "ticket"
-      | "trophy"
-      | "user-round"
-      | "users"}`;
+  | ReturnType<typeof signFor>;
 
 export type StrideSnapshot = {
   /** Modules of the server. */
@@ -129,7 +105,7 @@ export function stridePlaces(
     });
   add(
     "games",
-    "icon:calendar-days",
+    signFor("calendar"),
     "Calendar",
     link(playerPaths.schedule),
     "schedule agenda month plans events",
@@ -139,7 +115,7 @@ export function stridePlaces(
     const games = (segment?: string) => link(playerPaths.games, { segment });
     add(
       "games",
-      "icon:trending-up",
+      signFor("mySeason"),
       "My season",
       link(playerPaths.profile),
       "stats points card",
@@ -147,14 +123,14 @@ export function stridePlaces(
     );
     add(
       "games",
-      "icon:swords",
+      signFor("games"),
       UPCOMING,
       games(),
       "upcoming schedule skip away vacation",
     );
     add(
       "games",
-      "icon:trophy",
+      signFor("result"),
       "Results",
       games("results"),
       "scores past season",
@@ -162,14 +138,14 @@ export function stridePlaces(
     );
     add(
       "games",
-      "icon:chart-column",
+      signFor("numbers"),
       "Leaders",
       games("leaders"),
       "stats goals points assists goalies",
     );
     add(
       "games",
-      "icon:book-open",
+      signFor("rulebook"),
       RULEBOOK,
       link(playerPaths.rules),
       "rules penalties",
@@ -181,7 +157,7 @@ export function stridePlaces(
     part ? `?side=settings/${part}` : "?side=settings";
   add(
     "team",
-    now.number ? `plate:${now.number}` : "icon:user-round",
+    now.number ? `plate:${now.number}` : signFor("profile"),
     MY_PROFILE,
     "?side=profile",
     "number positions phone record jersey sweater coaching",
@@ -190,7 +166,7 @@ export function stridePlaces(
   if (now.rostered)
     add(
       "team",
-      "icon:beer",
+      signFor("duties"),
       "Duties",
       settings("duties"),
       "beer water pucks snacks laundry",
@@ -199,7 +175,7 @@ export function stridePlaces(
   if (now.team)
     add(
       "team",
-      "icon:ban",
+      signFor("blocked"),
       BLOCKED_PEOPLE,
       "?side=blocked",
       "report block unblock",
@@ -209,20 +185,26 @@ export function stridePlaces(
   if (now.sharpening)
     add(
       "ice",
-      "icon:ice-skate",
+      signFor("skates"),
       "My skates",
       link(playerPaths.sharpening),
       "sharpening hollow slot reserve book request",
     );
   if (now.phone) {
     const kit = (kind: string) => link(playerPaths.schedule, { kit: kind });
-    add("ice", "icon:package", "Pack my bag", kit("bag"), "gear checklist");
-    add("ice", "icon:map-pin", "At the rink", kit("rink"), "locker room");
+    add(
+      "ice",
+      signFor("equipment"),
+      "Pack my bag",
+      kit("bag"),
+      "gear checklist",
+    );
+    add("ice", signFor("rinks"), "At the rink", kit("rink"), "locker room");
   }
   if (now.ice)
     add(
       "ice",
-      "icon:compass",
+      signFor("findIce"),
       "Find ice",
       link(playerPaths.schedule, { preference: "ice" }),
       "drop in stick and puck open public",
@@ -230,7 +212,7 @@ export function stridePlaces(
   if (now.team || now.ice)
     add(
       "ice",
-      "icon:map",
+      signFor("guides"),
       "Rink guides",
       link(playerPaths.rinks),
       "rinks parking locker rooms directions",
@@ -240,21 +222,39 @@ export function stridePlaces(
     const plus = level === "plus";
     const hone = (section?: string) =>
       link(playerPaths.hone, { team: trainingTeam, section });
-    add("training", "icon:route", "Overview", hone(), "practice drills plan");
+    add(
+      "training",
+      signFor("training"),
+      "Overview",
+      hone(),
+      "practice drills plan",
+    );
     if (plus) {
-      add("training", "icon:film", "Reviews", hone("findings"), "film clips");
       add(
         "training",
-        "icon:clipboard-list",
+        signFor("film"),
+        "Reviews",
+        hone("findings"),
+        "film clips",
+      );
+      add(
+        "training",
+        signFor("coaching"),
         "Coaching",
         hone("coaching"),
         "coach notes",
       );
-      add("training", "icon:ticket", "Open ice", hone("ice"), "skate sessions");
+      add(
+        "training",
+        signFor("openIce"),
+        "Open ice",
+        hone("ice"),
+        "skate sessions",
+      );
     }
     add(
       "training",
-      "icon:layers",
+      signFor("drills"),
       TRAINING_TITLES.onice,
       hone("onice"),
       "drills practice skating",
@@ -269,7 +269,7 @@ export function stridePlaces(
       );
     add(
       "training",
-      "icon:dumbbell",
+      signFor("workouts"),
       TRAINING_TITLES.away,
       hone("away"),
       "workout gym strength",
@@ -281,7 +281,7 @@ export function stridePlaces(
   if (creditsInHone)
     add(
       "training",
-      "icon:coins",
+      signFor("credits"),
       "Credits",
       `?side=credits/${trainingTeam}`,
       "credits rates activity",
@@ -291,7 +291,7 @@ export function stridePlaces(
   if (!now.team) return entries;
   add(
     "settings",
-    "icon:sliders-horizontal",
+    signFor("settings"),
     "All settings",
     settings(),
     "preferences theme tours updates phone trips",
@@ -299,14 +299,14 @@ export function stridePlaces(
   if (now.messages) {
     add(
       "settings",
-      "icon:bell",
+      signFor("notices"),
       "Discord reminders",
       settings("reminders"),
       "messages alerts notifications",
     );
     add(
       "settings",
-      "icon:users",
+      signFor("subs"),
       "Sub requests",
       settings("subs"),
       "substitute positions available",
@@ -315,14 +315,14 @@ export function stridePlaces(
   if (now.rostered && !creditsInHone)
     add(
       "settings",
-      "icon:coins",
+      signFor("credits"),
       CREDITS_NAME,
       "?side=credits",
       "credits rates activity",
     );
   add(
     "settings",
-    "icon:key-round",
+    signFor("account"),
     "Account",
     "?side=account",
     "sign out delete",
@@ -344,7 +344,7 @@ export function strideBar(
       ? {
           id: "training",
           group: "training" as const,
-          sign: "icon:route" as const,
+          sign: signFor("training"),
           name: "Overview",
           to: link(playerPaths.hone),
         }
