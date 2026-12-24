@@ -1016,7 +1016,7 @@ async function scrimmages(t, traffic, { staff }) {
   const scrim = scrimmagePage(page);
   await openJob(page, "scrimmages");
   if (!staff) {
-    await page.getByRole("button", { name: /Jan 5, Visitors/ }).click();
+    await page.getByRole("button", { name: /Jan 5, 2025, Visitors/ }).click();
     await scrim.shows("2025-01-05");
     await button(page, "Back").click();
   }
@@ -1209,7 +1209,7 @@ async function gated(t, traffic, { staff, tier }) {
     entry.searchParams.set("team", "outside");
     await page.goto(entry.href);
     await page.getByRole("heading", { name: /^No team ?selected$/ }).waitFor();
-    await page.getByRole("link", { name: "Ice Owls", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Blue Team", exact: true }).waitFor();
     assert.equal(
       traffic.reads,
       reads,

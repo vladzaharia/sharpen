@@ -350,7 +350,7 @@ export function checkProgress(capture) {
     await summary.waitFor();
     assert.equal(await summary.locator(".hr-advice").textContent(), notes);
     if (staff) {
-      await controls(t).audience(/Ice Owls/);
+      await controls(t).audience(/Blue Team/);
       await heading("Reviews");
       assert.equal(await summary.count(), 0);
       await controls(t).audience(/Kim Lee/);

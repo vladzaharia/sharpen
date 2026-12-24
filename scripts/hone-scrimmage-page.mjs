@@ -8,9 +8,13 @@ const names = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   timeZone: "UTC",
 });
-/** A date as the page says it. @param {string} date */
-export const dayName = (date) =>
-  names.format(new Date(`${date}T12:00:00Z`)).replace(",", "");
+/** A date as the page says it, with the year when today stands in another one.
+ * @param {string} date */
+export const dayName = (date) => {
+  const day = names.format(new Date(`${date}T12:00:00Z`)).replace(",", "");
+  const year = date.slice(0, 4);
+  return year === String(new Date().getFullYear()) ? day : `${day}, ${year}`;
+};
 
 /** The scrimmage page: its date, whose evening is open and its film.
  * @param {Page} page */

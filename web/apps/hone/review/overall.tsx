@@ -134,7 +134,7 @@ function ByGame({
             .join(" · ")
         : decision;
     const name = [
-      when(date.at, Date.now() / 1000),
+      when(date.at),
       session
         ? `vs ${session.opponent} · ${scoring(session).score}`
         : !allSessions && date.title,

@@ -207,7 +207,7 @@ export function Replays({
       <h2>Game replays</h2>
       <RowList label="Game replays" cells={{ last: true }}>
         {games.map((game) => {
-          const name = `${when(game.startsAt, Date.now() / 1000)} · ${game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
+          const name = `${when(game.startsAt)} · ${game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
           return (
             <ListRow
               key={game.id}

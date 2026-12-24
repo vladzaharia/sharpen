@@ -249,7 +249,7 @@ function ByGame({
       {finding.games.map((g) => (
         <ListRow
           key={g.id}
-          name={`${when(g.at, Date.now() / 1000)} · vs ${g.title}`}
+          name={`${when(g.at)} · vs ${g.title}`}
           meta={[
             g.seen > 0 ? count(g) : "No observations",
             g.id === data.last?.id &&

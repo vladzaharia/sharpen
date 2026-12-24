@@ -293,7 +293,7 @@ export function checkLearning(capture) {
       const confirmation = page.getByRole("dialog", {
         name: "Set game focus?",
       });
-      await confirmation.getByText(/Everyone on Ice Owls/).waitFor();
+      await confirmation.getByText(/Everyone on Blue Team/).waitFor();
       await capture(t, "focus-confirm");
       await confirmation.getByRole("button", { name: "Cancel" }).click();
       assert.deepEqual(traffic.writes, []);

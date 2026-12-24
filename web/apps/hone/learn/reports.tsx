@@ -171,11 +171,11 @@ function SingleFinding({ f, selection }: { f: Finding; selection: Selection }) {
                   key={g.id}
                   lead={<strong className="hl-timestamp">{count(g)}</strong>}
                   name={g.title}
-                  meta={when(g.at, Date.now() / 1000)}
+                  meta={when(g.at)}
                   open={
                     <button
                       type="button"
-                      aria-label={`${when(g.at, Date.now() / 1000)} · ${g.title} · ${count(g)}`}
+                      aria-label={`${when(g.at)} · ${g.title} · ${count(g)}`}
                       onClick={() =>
                         examples({
                           name: "film",
@@ -499,7 +499,7 @@ function footageOptions(dates: { id: string; at: number; title: string }[]) {
     dates.length > 1 && dates.every((d) => d.title === dates[0]?.title);
   return dates.map((d) => ({
     id: d.id,
-    name: compact ? when(d.at, Date.now() / 1000) : `${when(d.at, Date.now() / 1000)} · ${d.title}`,
+    name: compact ? when(d.at) : `${when(d.at)} · ${d.title}`,
   }));
 }
 
