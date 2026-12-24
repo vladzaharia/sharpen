@@ -92,20 +92,11 @@
     font-size: var(--text-md);
     margin-block: var(--space-xs);
   }
-  .hone-review .hr-rule,
-  .hone-review .hr-references {
+  .hone-review .hr-rule {
     padding-block-start: var(--space-sm);
     border-block-start: 1px solid var(--line);
   }
-  .hone-review .hr-references summary {
-    display: list-item;
-    min-block-size: var(--control-height);
-    align-content: center;
-    font-weight: var(--weight-strong);
-    color: var(--accent);
-    cursor: pointer;
-  }
-  .hone-review .hr-count,
+  .hone-review .hr-count:not(.hr-film *),
   .hone-review .hr-link,
   .hone-review .hr-movie .button--quiet {
     color: var(--accent);
@@ -310,9 +301,6 @@
   @media (hover: hover) {
     .hone-review .hr-dates h3 > button:hover {
       background: var(--selected-hover);
-    }
-    .hone-review .hr-references summary:hover {
-      text-decoration: underline;
     }
   }
   @media (forced-colors: active) {

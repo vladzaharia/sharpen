@@ -50,6 +50,8 @@ type Row = {
   number?: string;
   /** The number they wore in every chosen game. */
   wore?: string;
+  /** The colour of a practice sweater. */
+  color?: string;
   /** What was seen of them, the one their review opens on first. */
   reads: Finding[];
 };
@@ -73,7 +75,8 @@ function bench(data: Surface["data"], game?: string) {
     const seen = forGame(findings, game).filter(
       (f) => f.seen > 0 && topics[f.key].kind !== "scout",
     );
-    const number = reviewJersey(here, findings, reviews, info.number)?.number;
+    const { number, color } =
+      reviewJersey(here, findings, reviews, info.number) ?? {};
     return [
       {
         id,
@@ -81,6 +84,7 @@ function bench(data: Surface["data"], game?: string) {
         number:
           String(number ?? (game ? "" : (info.number ?? ""))) || undefined,
         wore: number === undefined ? undefined : String(number),
+        color,
         // The count beside a name says what went well.
         reads: seen.toSorted((a, b) => +isRisk(a.key) - +isRisk(b.key)),
       },
@@ -126,21 +130,24 @@ function together(rows: Row[]): { shared: boolean; units: Unit[] } {
     : { shared: false, units: all.slice(0, DRILLS) };
 }
 
-function Range({
+export function Range({
   dates,
   game,
   busy,
+  least = 2,
   choose,
 }: {
   dates: DateRow[];
   game?: string;
   busy?: boolean;
+  /** So many games make it a choice. */
+  least?: number;
   choose: (game?: string) => void;
 }) {
   const day = gameDays(dates.map((d) => d.at));
   const now = dates.find((d) => d.id === game);
   const name = now ? day(now.at) : "All games";
-  if (dates.length < 2) return dates[0] ? day(dates[0].at) : null;
+  if (dates.length < least) return dates[0] ? day(dates[0].at) : null;
   return (
     <Menu
       label="Games"
@@ -192,45 +199,41 @@ export function Ways({ act, ways }: { act?: Way; ways: Way[] }) {
   );
 }
 
-/** The page with nobody on it: the rink, what is missing and the drills. */
-function Nobody({
+/** A page with nothing seen yet: the rink, what is missing and the drills. */
+export function Quiet({
+  head,
+  name,
   surface,
   lines,
   fact,
   act,
+  ways,
+  children,
 }: {
+  head: Head;
+  name?: ReactNode;
   surface: Surface;
   lines: string[];
   fact?: ReactNode;
   act?: Way;
+  ways?: Way[];
+  /** What else is known, under the drills. */
+  children?: ReactNode;
 }) {
-  const { visit } = surface;
   return (
-    <div className="hone-frame hr-players" style={iceStyle}>
-      <Band head={HEAD} paint="steel" fact={fact}>
+    <div className="hone-frame hr-players hr-quiet" style={iceStyle}>
+      <Band head={head} name={name} paint="steel" fact={fact}>
         <Rink />
         <Poster lines={lines} cap={0.195} />
-        <Ways
-          act={act}
-          ways={
-            visit
-              ? [
-                  {
-                    label: "Drills",
-                    sign: Layers,
-                    go: () => visit({ page: "library" }),
-                  },
-                ]
-              : []
-          }
-        />
+        <Ways act={act} ways={ways ?? []} />
       </Band>
-      <Beside of={HEAD}>
+      <Beside of={head} paint="steel">
         <Units
           title="Drills"
           units={firstDrills()}
           practice={surface.practice}
         />
+        {children}
       </Beside>
     </div>
   );
@@ -246,16 +249,29 @@ export function Players({
   const { data, open, select, visit, practice, busy } = surface;
   const { rows, dates } = bench(data, game);
   const choose = (next?: string) => select({ name: "players", game: next });
+  const ways: Way[] = visit
+    ? [
+        {
+          label: "Drills",
+          sign: Layers,
+          go: () => visit({ page: "library" }),
+        },
+      ]
+    : [];
   if (!rows.length)
     return dates.length ? (
-      <Nobody
+      <Quiet
+        head={HEAD}
         surface={surface}
+        ways={ways}
         lines={["Recording", "unavailable"]}
         act={{ label: "All games", sign: Film, go: () => choose() }}
       />
     ) : (
-      <Nobody
+      <Quiet
+        head={HEAD}
         surface={surface}
+        ways={ways}
         lines={["Nobody has", "film yet"]}
         act={
           visit && {
@@ -293,7 +309,10 @@ export function Players({
                 >
                   <Plate number={p.number ?? null} />
                   <span>
-                    <b>{p.id === me ? "You" : p.name}</b>
+                    <b>
+                      {p.id === me ? "You" : p.name}
+                      {p.color && <i>{p.color}</i>}
+                    </b>
                     {p.wore && (
                       <span className="sr-only">, Jersey {p.wore}, </span>
                     )}

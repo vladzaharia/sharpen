@@ -16,7 +16,7 @@ import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { motion } from "../../../../src/training/motion";
 import { summaries } from "../../../../src/training/summary";
 import { filmLink, honeEntry, honeSearch, reviewLink } from "../links";
-import { Film } from "./findings";
+import { Film } from "./finding";
 import { ReviewSurface } from "./index";
 import {
   benchReads,
@@ -38,6 +38,8 @@ vi.mock("../film/still", async (original) => ({
   FilmStill: () => null,
 }));
 vi.mock("./frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("./finding.css?url", () => ({ default: "/finding.css" }));
+vi.mock("./bench.css?url", () => ({ default: "/bench.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
@@ -247,7 +249,7 @@ describe("coaching review", () => {
       staff: true,
     } as const;
     const list = render(staff);
-    expect(list.match(/aria-label="Jersey 0"/g)).toHaveLength(2);
+    expect(list.match(/, Jersey 0, /g)).toHaveLength(2);
     const rows = list.split("</li>");
     expect(rows[0]).toMatch(/Skater A.*Blue/);
     expect(rows[1]).toMatch(/Skater B.*Red/);
@@ -514,12 +516,16 @@ describe("coaching review", () => {
           }}
         />,
       );
-      expect(html).toContain(key === "onTime" ? ">Repeat<" : ">Counter<");
-      expect(html).toContain(">Avoid<");
-      expect(html).toContain(`<h2>${topics[key].name}</h2>`);
+      expect(html).toContain("What happened");
+      expect(html).toContain("What to do");
+      expect(
+        html.indexOf(key === "onTime" ? "Next shift" : "How to counter"),
+      ).toBeGreaterThan(0);
+      expect(html).toContain(`<h2>${topics[key].name} `);
       expect(html).toContain("3 of 5");
-      expect(html.indexOf("3 of 5")).toBeLessThan(html.indexOf("What counts"));
-      expect(html).toContain(unitOf(key, 5));
+      expect(html.indexOf("3 of 5")).toBeLessThan(
+        html.indexOf(key === "onTime" ? "Keep doing" : "What counts"),
+      );
       expect(html).not.toContain("unclear");
       expect(html.indexOf("Teaching example")).toBeGreaterThan(0);
       expect(html.indexOf("Teaching example")).toBeLessThan(

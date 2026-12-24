@@ -8,7 +8,7 @@ import { DrillStill } from "../film/drills";
 import { FilmStyles } from "../film/styles";
 import { iceStyle } from "../lesson/ice";
 import { drillFor } from "../training-choice";
-import type { Head } from "./band";
+import type { Head, Paint } from "./band";
 import css from "./bench.css?url";
 import type { Surface } from "./model";
 
@@ -82,7 +82,15 @@ export function Units({
 }
 
 /** Beside the page, and under it where there is no room. */
-export function Beside({ of, children }: { of: Head; children: ReactNode }) {
+export function Beside({
+  of,
+  paint = "plus",
+  children,
+}: {
+  of: Head;
+  paint?: Paint;
+  children: ReactNode;
+}) {
   const wide = !!useContext(PaneContext)?.pane;
   const side = (
     <div className="hone-frame__side" style={iceStyle}>
@@ -90,7 +98,7 @@ export function Beside({ of, children }: { of: Head; children: ReactNode }) {
     </div>
   );
   return wide ? (
-    <Touches of={of.id} title={of.title} paint="plus" beside>
+    <Touches of={of.id} title={of.title} paint={paint} beside>
       {side}
     </Touches>
   ) : (

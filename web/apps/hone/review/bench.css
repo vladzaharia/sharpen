@@ -88,6 +88,11 @@
     letter-spacing: -0.01em;
     overflow-wrap: anywhere;
   }
+  .hr-bench b > i {
+    margin-inline-start: 0.5em;
+    font: 650 0.9375rem / 1 var(--body);
+    letter-spacing: 0;
+  }
   .hr-bench small {
     display: block;
     margin-block-start: 3px;

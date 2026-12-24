@@ -9,7 +9,7 @@ import { iceStyle } from "../lesson/ice";
 import { PlusMark } from "../mark";
 import css from "./frame.css?url";
 
-type Paint = "plus" | "steel";
+export type Paint = "plus" | "steel" | "accent";
 
 /** Which of the two pages of findings this is. */
 export type Head = { id: string; title: string };
@@ -36,12 +36,15 @@ function Topped({ paint }: { paint: Paint }) {
  * while the page is still on its way. */
 export function Band({
   head,
+  name = head.title,
   paint,
   fact,
   waiting = false,
   children,
 }: {
   head: Head;
+  /** Stands in the line in place of the page's own name. */
+  name?: ReactNode;
   paint: Paint;
   fact?: ReactNode;
   waiting?: boolean;
@@ -65,6 +68,11 @@ export function Band({
         shut={{
           sign: <PlusMark label="Hone+" tag />,
           name: head.title,
+          fact,
+        }}
+        opened={{
+          sign: <PlusMark label="Hone+" tag />,
+          name,
           fact,
         }}
       >

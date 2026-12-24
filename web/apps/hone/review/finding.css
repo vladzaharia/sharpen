@@ -1,0 +1,477 @@
+@layer screens {
+  .hr-film {
+    --reel: 176px;
+  }
+  .hone-frame.hr-film .ui-stack__body {
+    gap: 0;
+    padding-block-start: 0;
+  }
+  .hr-film__whose {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 44px;
+    margin-block: -10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-stretch: inherit;
+    cursor: pointer;
+  }
+  .hr-film__fact {
+    --slat: 8px;
+    --slat-h: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    white-space: nowrap;
+  }
+
+  /* The film or the play, from edge to edge */
+  .hr-teaching {
+    --full: calc(100cqi * var(--tan));
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    /* The line above climbs, and so does the film's own upper edge. */
+    margin-block-start: calc(100cqi * var(--tan) * -0.94 + var(--down, 13px));
+    background: none;
+  }
+  .hr-film__ink {
+    position: relative;
+    background: none;
+    color: var(--ink);
+    padding-inline: var(--pad) var(--pad-r);
+  }
+  .hr-film__cut {
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+  }
+  /* Below the picture everything is black, down to the row's own slant. */
+  .hr-film__ink::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--reel) - 100cqi * var(--tan) - 1px) 0 var(--foot, 0px);
+    background: var(--film);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .hr-film__ink > * {
+    position: relative;
+  }
+  .hr-film__ink > .hr-film__cut ~ * {
+    --ink: var(--film-ink);
+    color: var(--film-ink);
+  }
+  .hr-film__reel {
+    display: contents;
+  }
+  .hr-film__stage {
+    position: absolute;
+    inset: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hr-film__stage[data-side="film"] {
+    pointer-events: none;
+  }
+  .hr-film__cut .hone-reel__play {
+    display: none;
+  }
+  .hr-film .hone-answer__steps {
+    block-size: max(48px, 3rem);
+  }
+  .hr-film__strip:empty {
+    display: none;
+  }
+  .hr-film__strip,
+  .hr-film__strip + div {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .hr-film .hone-reel--drill > .hone-reel__cut {
+    --w: min(88cqw, (var(--reel) - 100cqw * var(--tan) * 1.1) * 1.667);
+    block-size: var(--reel);
+    padding: 0;
+    background: var(--hone-ice);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .hr-film .hone-reel--drill .hone-rink {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: var(--w);
+    overflow: visible;
+    translate: -50% -50%;
+  }
+
+  /* The words for one player, beside the sweater */
+  .hr-film__words {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+    padding-block-start: 8px;
+  }
+  .hr-tell {
+    --man: calc(33cqi - 6px);
+    position: relative;
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .hr-tell__to {
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 80%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hr-tell__man {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: calc(var(--pad-r) * -0.55);
+    inline-size: var(--man);
+    block-size: auto;
+  }
+  .hr-tell .hone-answer {
+    gap: 12px;
+  }
+  .hr-tell[data-man] .ui-poster {
+    inline-size: calc(100% - var(--man) - 6px);
+  }
+  .hr-tell .hone-answer__switch {
+    --slab-height: 50px;
+  }
+  .hr-tell__plain {
+    display: grid;
+    gap: 10px;
+  }
+  .hr-tell__plain p {
+    margin: 0;
+    font-weight: 600;
+  }
+  .hr-film__go {
+    display: grid;
+    gap: 8px;
+  }
+  .hr-film__go .button--big {
+    justify-content: space-between;
+    inline-size: 100%;
+    padding-inline: 16px;
+    font-size: 1.125rem;
+  }
+  .hr-film__go em {
+    font-style: normal;
+    white-space: nowrap;
+  }
+  .hr-film__say {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+  }
+  .hr-film__say > div {
+    display: grid;
+    gap: 3px;
+  }
+  .hr-film__say dt {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hr-film__say dd {
+    margin: 0;
+    font-weight: 550;
+    text-wrap: pretty;
+  }
+
+  /* Every clip of the count */
+  .hr-film__below {
+    display: grid;
+    align-content: start;
+    gap: 26px;
+    min-inline-size: 0;
+    padding: 22px var(--pad-r) 28px var(--pad);
+  }
+  .hr-finding {
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+  .hr-film__below h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0 0 12px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hr-finding h2 > em {
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  /* The clips, or without any the games, stand under the name of the topic. */
+  .hr-finding[data-bare] + * h2:first-child {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hr-finding[data-bare] {
+    margin-block-end: -26px;
+  }
+
+  /* One game: every shift a slat as wide as it was long */
+  .hr-night {
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+  .hr-night em {
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  .hr-night ol {
+    display: flex;
+    gap: 6px;
+    margin: calc(40cqi * var(--tan)) 0 0;
+    padding: 0 4px;
+    border-block-end: 2px solid
+      color-mix(in srgb, currentcolor 34%, transparent);
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hr-night li {
+    display: grid;
+    place-items: center;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    block-size: 38px;
+    background: color-mix(in srgb, currentcolor 26%, transparent);
+    transform: skewX(var(--slant));
+    transform-origin: 50% 100%;
+    font: 750 0.875rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    overflow: clip;
+  }
+  .hr-night li > span {
+    transform: skewX(calc(var(--slant) * -1));
+  }
+  .hr-night ol:has(> :nth-child(9)) span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .hr-film__times {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 4px 0 0;
+  }
+  .hr-film__times dt {
+    font: 650 0.875rem / 1.2 var(--body);
+  }
+  .hr-film__times dd {
+    margin: 4px 0 0;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hr-cuts {
+    --shape: 1.72;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 3px;
+    /* The heading stands in the corner the strip leaves as it climbs. */
+    margin: calc(52cqi * var(--tan)) 0 0;
+    padding: 0 0 5px;
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hr-cuts > li {
+    grid-column: span 2;
+  }
+  .hr-cuts button {
+    --still: 100%;
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: var(--shape);
+    padding: 0;
+    border: 0;
+    overflow: clip;
+    background: var(--film-empty);
+    color: var(--film-ink);
+    cursor: pointer;
+    --focus: var(--film-ink);
+    outline-offset: -4px;
+  }
+  .hr-cuts .hone-still,
+  .hr-cuts .hone-still > * {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    aspect-ratio: auto;
+    clip-path: none;
+  }
+  .hr-cuts__time {
+    position: absolute;
+    inset: auto auto 0 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    block-size: 27px;
+    padding: 0 13px 0 8px;
+    background: var(--film);
+    font: 750 0.9375rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    clip-path: polygon(
+      0 0,
+      calc(100% - 8px * var(--lip, 1)) 0,
+      100% 100%,
+      0 100%
+    );
+  }
+  .hr-cuts__time svg {
+    inline-size: 15px;
+    block-size: 15px;
+    stroke-width: 4;
+  }
+  .hr-cuts__time[data-missed] svg {
+    color: var(--danger);
+  }
+  .hr-cuts [aria-pressed="true"] > .hr-cuts__time {
+    inset-block-end: 7px;
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hr-cuts [aria-pressed="true"] > .hr-cuts__time svg {
+    color: inherit;
+  }
+  .hr-cuts [aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+    block-size: 7px;
+    background: var(--hone);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hr-cuts .hone-still {
+      transition: scale 420ms var(--ease);
+    }
+    .hr-cuts button:hover .hone-still {
+      scale: 1.05;
+    }
+  }
+
+  @media (max-width: 47.99em) {
+    .hr-cuts:is([data-count="1"], [data-count="2"], [data-count="4"]) > li {
+      grid-column: span 3;
+    }
+    .hr-cuts[data-count="5"] > li:nth-child(n + 4) {
+      --shape: 2.59;
+      grid-column: span 3;
+    }
+  }
+  @media (min-width: 48em) {
+    .hr-film {
+      --down: 0px;
+      --foot: -30px;
+      --reel: clamp(300px, 100dvh - 424px, 700px);
+    }
+    .hr-film .ui-strip__words {
+      justify-content: flex-start;
+      gap: 30px;
+    }
+    .hr-film .ui-strip__name {
+      flex: 0 1 auto;
+    }
+    .hr-film .ui-strip__fact {
+      margin-inline: 0 auto;
+    }
+    .hr-cuts {
+      --shape: 1.36;
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .hr-cuts > li {
+      flex: 0 0 calc((100% - 15px) / 6);
+    }
+    .hr-cuts:not([data-count="6"], [data-count="7"]) > li {
+      flex: 1 1 0;
+    }
+  }
+  /* Beside the words the black runs down to the foot of the page. */
+  @media (min-width: 68.75em) {
+    .hr-film {
+      min-block-size: 100dvh;
+      grid-template-rows: auto 1fr;
+    }
+    .hr-tell {
+      --man: calc(30cqi - 4px);
+    }
+    .hr-tell__man {
+      inset-inline-end: -10px;
+    }
+    .hr-film .hone-answer__row,
+    .hr-film__strip + div > * {
+      padding-inline-end: calc(var(--lean) + 8px);
+    }
+    /* The words lie on the field's own paint, from the long cut to the edge. */
+    .hr-film__wing {
+      min-block-size: 100dvh;
+      margin: var(--under) calc(var(--layer-end) * -1) -40px
+        calc(var(--layer-start) * -1);
+      padding: calc(var(--under) * -1) var(--layer-end) 28px var(--layer-start);
+      background: var(--block);
+      color: var(--ink);
+    }
+    .shell-header:where(
+        :root:has(.hr-film__wing[data-paint="accent"]) *
+      )[data-view="ground"]
+      .shell-header__side--right.shell-header__side--right {
+      --ink: var(--on-accent);
+      --block: var(--accent);
+      --focus: var(--on-accent);
+    }
+    .hr-film__words {
+      gap: 16px;
+      padding-block-start: 30px;
+    }
+    .hr-tell .hone-answer__switch {
+      --slab-height: 56px;
+    }
+    .hone-frame.hr-film .ui-stack__body {
+      padding-block-end: 0;
+    }
+    .shell-shell[data-wing="beside"] .hr-film__below {
+      position: relative;
+      z-index: 1;
+      margin-block-start: calc(-100cqi * var(--tan) - 20px);
+      padding-block-start: calc(100cqi * var(--tan) + 4px);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% 100%,
+        0 100%
+      );
+      padding-inline-end: calc(var(--pad) + var(--lean));
+    }
+  }
+}

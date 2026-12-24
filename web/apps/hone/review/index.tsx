@@ -15,7 +15,7 @@ import { MyPrep } from "../prep-mine";
 import { Meeting, Opponent, Scouting } from "../prep-scout";
 import { Match, Matchups } from "../prep-versus";
 import { TEAM } from "./band";
-import { Film } from "./findings";
+import { Film } from "./finding";
 import { JerseyDispute } from "./jersey-dispute";
 import {
   type Page,

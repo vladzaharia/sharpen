@@ -268,7 +268,7 @@
     min-width: 0;
     container-type: inline-size;
   }
-  .hone-frame__side h2 {
+  .hone-frame__side h2:not(.ui-poster *) {
     margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 78%;
@@ -594,47 +594,10 @@
   .old-page.old-page--own:has(.hone-frame) {
     padding-block-start: 0;
   }
-  .hr-finding,
-  .hr-film-main,
-  .hr-teaching,
-  .hr-film-side,
   .hr-report {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
     min-inline-size: 0;
-  }
-  .hone-review .hr-finding :is(h2, h3, p) {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .hr-finding h2 {
-    font:
-      var(--display-weight) var(--text-xl) / var(--leading-tight)
-      var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .hr-finding .hr-whose {
-    font-weight: var(--weight-strong);
-  }
-  .hone-review .hr-finding .hr-count {
-    color: inherit;
-  }
-  .hr-finding h3 {
-    margin-block-start: var(--space-sm);
-  }
-  .hr-film-main {
-    padding: var(--space);
-    gap: var(--space);
-    align-content: start;
-  }
-  /* The side pane stands over the page's right edge by the cut. */
-  .shell-shell[data-wing="beside"] .hr-film-main {
-    padding-inline-end: calc(var(--space) + var(--lean));
-  }
-  .hr-film-side .hone-frame__drill {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--control-gap);
   }
 }
