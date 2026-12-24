@@ -57,7 +57,7 @@ export function nextTeam(sql: Sql, teamIds: readonly string[], now: number) {
 }
 
 /** The league's number on each current roster, by person and team. Of two league players on one team,
- * the later confirmed link stands. */
+ * the later confirmed link stands. "" where that one's rows on the team disagree. */
 export function leagueNumbers(sql: Sql, personIds?: readonly string[]) {
   const links = new Map(
     sql
@@ -93,9 +93,14 @@ export function leagueNumbers(sql: Sql, personIds?: readonly string[]) {
         a.link.confirmed_at - b.link.confirmed_at ||
         a.link.player_ref.localeCompare(b.link.player_ref),
     );
+  const from = new Map<string, unknown>();
   for (const { link, team_id, roster_number } of rows) {
     const teams = found.get(link.person_id) ?? new Map<string, string>();
-    found.set(link.person_id, teams.set(team_id, roster_number));
+    const place = JSON.stringify([link.person_id, team_id]);
+    const split =
+      from.get(place) === link && teams.get(team_id) !== roster_number;
+    from.set(place, link);
+    found.set(link.person_id, teams.set(team_id, split ? "" : roster_number));
   }
   return found;
 }
@@ -210,7 +215,7 @@ function wornNumbers(
   let coming: string[] | undefined;
   for (const [id, typed] of own) {
     const worn = places(id).flatMap((team) => {
-      const number = league.get(id)?.get(team) ?? typed;
+      const number = league.get(id)?.get(team) || typed;
       return number ? [{ team, number }] : [];
     });
     const first = worn[0];

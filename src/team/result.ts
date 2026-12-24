@@ -478,20 +478,22 @@ export function finalCard(core: Core, game: CardGame): Message | null {
 /** The MVP's name for each of these games that has one. */
 export function mvpNames(sql: Sql, gameIds: readonly string[]) {
   if (gameIds.length === 0) return new Map<string, string>();
+  // One statement names everyone who typed a name or has a Discord one.
   const awards = sql
-    .exec<{ game_id: string; person_id: string }>(
-      `SELECT game_id, person_id FROM game_awards
-       WHERE award = 'mvp' AND person_id IS NOT NULL AND game_id IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC`,
+    .exec<{ game_id: string; person_id: string; name: string | null }>(
+      `SELECT a.game_id, a.person_id, COALESCE(NULLIF(trim(p.name), ''),
+         (SELECT NULLIF(trim(m.name), '') FROM profiles pr JOIN members m ON m.id = pr.discord_id
+          WHERE pr.person_id = p.id AND trim(m.name) != '' LIMIT 1)) AS name
+       FROM game_awards a JOIN people p ON p.id = a.person_id
+       WHERE a.award = 'mvp' AND a.game_id IN (SELECT value FROM json_each(?)) ORDER BY a.rowid DESC`,
       JSON.stringify(gameIds),
     )
     .toArray();
-  const called = namesOf(
-    sql,
-    awards.map((row) => row.person_id),
-  );
+  const unnamed = awards.flatMap((row) => (row.name ? [] : [row.person_id]));
+  const called = unnamed.length ? namesOf(sql, unnamed) : undefined;
   return new Map(
     awards.flatMap((row) => {
-      const name = called.get(row.person_id);
+      const name = row.name ?? called?.get(row.person_id);
       return name ? [[row.game_id, name] as const] : [];
     }),
   );
