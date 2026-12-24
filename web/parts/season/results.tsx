@@ -15,13 +15,14 @@ import {
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { UNOFFICIAL } from "../../../src/copy";
 import { calendarDay } from "../../apps/calendar/dates";
-import { ComingRow } from "../../apps/calendar/pane";
 import {
   marginsOf,
   READ_AT_ONCE,
   recordOf,
   runWords,
 } from "../../apps/calendar/record";
+import { waitsOf } from "../../apps/calendar/waits";
+import { AheadList, AheadRow } from "../../apps/player/ahead-row";
 import type { PlayerGameRow } from "../../apps/player/api";
 import {
   calledOff,
@@ -30,12 +31,18 @@ import {
   isAhead,
 } from "../../apps/player/calendar-look";
 import { crestOf } from "../../apps/player/next/parts";
-import { isPractice, nameOf, teamPaint } from "../../apps/player/next/words";
+import {
+  isPractice,
+  nameOf,
+  opponentOf,
+  teamPaint,
+} from "../../apps/player/next/words";
 import {
   dateShort,
   finalScore,
   myLineWords,
   NoShowBadge,
+  opponentTeam,
 } from "../../apps/player/shared";
 import { useSeasonLinks } from "./links";
 
@@ -209,22 +216,30 @@ export function ComingGames({
         none={coming.length ? undefined : "No games"}
       >
         {coming.length > 0 && (
-          <RowList label="Next games" cells={{ lead: true, fact: true }}>
-            {coming.map((game) => (
-              <ComingRow
-                key={game.id}
-                look={gameLook(game, now)}
-                startsAt={game.startsAt}
-                zone={game.timeZone}
-                open={
-                  <Day
-                    game={game}
-                    day={calendarDay(game.startsAt, game.timeZone)}
-                  />
-                }
-              />
-            ))}
-          </RowList>
+          <AheadList label="Next games">
+            {coming.map((game) => {
+              const look = gameLook(game, now);
+              return (
+                <AheadRow
+                  key={game.id}
+                  now={now}
+                  bar={waitsOf(look)}
+                  startsAt={game.startsAt}
+                  timeZone={game.timeZone}
+                  title={`vs ${opponentOf(game)}`}
+                  marker={opponentTeam(game)}
+                  place={look.place}
+                  line={look.off ?? look.states?.[0]?.text}
+                  open={
+                    <Day
+                      game={game}
+                      day={calendarDay(game.startsAt, game.timeZone)}
+                    />
+                  }
+                />
+              );
+            })}
+          </AheadList>
         )}
       </Group>
       {children}
