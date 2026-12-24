@@ -379,7 +379,7 @@ export async function run(h, size) {
     `${h.url("/team/games")}&team=t1&day=${tomorrow}&view=agenda`,
   );
   // The day's cancelled gathering keeps its own line, so the live one is named by its replies.
-  const calendar = await openLine(page, /Team dinner \d+ in/);
+  const calendar = await openLine(page, /Team dinner.*\d+ in/);
   await calendar.getByText("Clubhouse").first().waitFor();
   await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
   assert.equal(await page.getByText("Private table").count(), 0);
@@ -396,6 +396,7 @@ export async function run(h, size) {
   const confirm = sheet(page, "Cancel Team dinner?");
   await button(confirm, "Cancel event").click();
   await confirm.waitFor(closure);
+  await back();
   await dinner.getByText("Cancelled").waitFor();
   assert.equal(writes.at(-1).eventId, "dinner");
   assert.equal(writes.at(-1).action, "event-cancel");
@@ -408,8 +409,8 @@ export async function run(h, size) {
   await page.route(`${h.origin}${path}**`, revoked);
   await page.route(`${h.origin}/api/gameday/game?**`, revoked);
   const drinks = section.locator("li", { hasText: "Post-game drinks" });
-  await drinks.getByText("0 players in").waitFor();
-  await button(drinks, "Post-game drinks").click();
+  await drinks.getByText("0 in").waitFor();
+  await drinks.locator(".list-row__open").click();
   await section.waitFor(closure);
   await replies.waitFor(closure);
   assert.equal(await button(page, "Add announcement").count(), 0);
