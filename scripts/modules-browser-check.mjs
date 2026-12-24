@@ -727,6 +727,12 @@ try {
             .getByRole("region", { name: "Switch club" })
             .getByRole("button", { name: second.name })
             .click();
+          // A schedule that was begun is asked about before the club changes.
+          await page
+            .getByRole("dialog", { name: "Discard changes?" })
+            .or(page.getByRole("alertdialog", { name: "Discard changes?" }))
+            .getByRole("button", { name: "Discard", exact: true })
+            .click();
           await page.waitForURL(
             (url) => url.searchParams.get("guild") === second.id,
           );

@@ -261,7 +261,7 @@ function PlanForm({
   const [begun] = useState(() => JSON.stringify([input, repeat]));
   const scheduled = useRef(false);
   const unsaved = JSON.stringify([input, repeat]) !== begun;
-  // Leaving with something set is asked about; the page's own way out after a save is not.
+  // Leaving with something set is asked about; not while it is being saved, nor on the way out after.
   const question = useBlocker({
     withResolver: true,
     enableBeforeUnload: () => unsaved && !scheduled.current,
@@ -270,6 +270,7 @@ function PlanForm({
       const from = current.search as { guild?: string; view?: string };
       return (
         unsaved &&
+        !write.isPending &&
         !scheduled.current &&
         (current.pathname !== next.pathname ||
           from.view !== to.view ||

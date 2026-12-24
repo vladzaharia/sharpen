@@ -17,7 +17,7 @@ import {
 import { buttonClass } from "../packages/ui/src/buttons";
 import { cycles, pairs, passes, SHARPENER_NOTE, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
-import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
+import { HOLLOW_CATALOG, hollowSize } from "../src/hollows";
 import {
   reservationArrival,
   WORK_GRACE_SECONDS,
@@ -736,7 +736,7 @@ function RingUsage({
             <header className="session-work__heading">
               <h3>
                 {image && <RingImage ring={image} size={32} />}
-                {ring.hollow ? hollowLabel(ring.hollow) : "Unknown hollow"}
+                {ring.hollow ? hollowSize(ring.hollow) : "Unknown hollow"}
               </h3>
               {ring.cycles !== null && <strong>{cycles(ring.cycles)}</strong>}
             </header>
@@ -822,7 +822,7 @@ function UnsharpenedWalkIn({
       <dl className="work-facts">
         <div>
           <dt>Hollow</dt>
-          <dd>{hollowLabel(work.hollow_id)}</dd>
+          <dd>{hollowSize(work.hollow_id)}</dd>
         </div>
         {work.note && (
           <div>

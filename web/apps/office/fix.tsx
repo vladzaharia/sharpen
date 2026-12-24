@@ -17,7 +17,7 @@ import type { ReactElement } from "react";
 import { Fault, WasNow } from "../../../packages/ui/src";
 import { counted, MODULE_NAMES, SESSION_POSTS } from "../../../src/copy";
 import { dayLabel } from "../../../src/core/game-clock";
-import { hollowLabel } from "../../../src/hollows";
+import { hollowSize } from "../../../src/hollows";
 import { Crest, clubCrest } from "../../brand";
 import { stamp } from "../../team/format";
 import { useScheduleWrite } from "../../team/schedule";
@@ -310,7 +310,7 @@ export function Fixes({
       case "requests":
         return {
           name: job.hollow
-            ? `${job.count} ${job.count === 1 ? "wants" : "want"} a ${hollowLabel(job.hollow)} hollow`
+            ? `${job.count} ${job.count === 1 ? "wants" : "want"} a ${hollowSize(job.hollow)} hollow`
             : counted(
                 job.count,
                 job.more ? "more hollow request" : "hollow request",
