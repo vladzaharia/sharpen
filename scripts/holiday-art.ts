@@ -258,66 +258,60 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "thanksgiving") {
-    // The last rays pick out the tops of two wheat sheaves.
-    add("#9d2b2b", "M-8 -8H24V14H-8Z");
-    add("#e85a28", "M-8 7Q7 -5 24 -.43V15H-8Z");
-    add("#ff882b", "M-8 9Q6 1 24 2V15H-8Z");
-    add("#ffc649", disc(11.82, 3.28, 4.28));
-    add("#ffed9d", disc(11.82, 3.28, 3.7));
-    add("#ff9b25", "M7 1.6H14L11 1.88ZM11 4L18 3.66V4.24Z");
-    add("#d34222", "M-8 8Q9 2 24 7V24H-8Z");
-    add("#932729", "M-8 10Q18 7 24 3V24H-8Z");
-    add("#6d1d28", "M-8 6Q7 11 24 15V24H-8Z");
-    add(background, "M-8 14Q11 15.43 24 7V24H-8Z");
+    /* One pie with a lattice crust and one slice out. */
+    const [cx, cy, R] = [8.2, 8.6, 10];
+    const q = R - 1.3;
+    add("#54280a", "M-8 -8H24V24H-8Z");
+    add("#d24d05", disc(cx, cy, q));
+    /* A strip is a band across the filling, cut off where the rim begins. */
+    const strip = (lean: number, off: number, wide: number) => {
+      const [c, s] = [Math.cos(lean), Math.sin(lean)];
+      const at = (u: number, v: number): Point => [
+        cx + u * c - v * s,
+        cy + u * s + v * c,
+      ];
+      const half = Math.sqrt(Math.max(0, q * q - off * off));
+      return polygon(0, 0, 1, [
+        at(-half, off - wide / 2),
+        at(half, off - wide / 2),
+        at(half, off + wide / 2),
+        at(-half, off + wide / 2),
+      ]);
+    };
+    const flat = -Math.atan(0.0875);
+    const steep = (62 * Math.PI) / 180;
+    const offs = [-5.4, -1.8, 1.8, 5.4];
+    add("#e39a35", offs.map((off) => strip(steep, off, 1.9)).join(""));
+    add("#f6bd58", offs.map((off) => strip(flat, off, 1.9)).join(""));
+    add("#ffdf9c", offs.map((off) => strip(flat, off - 0.65, 0.5)).join(""));
+    const rim = Array.from({ length: 22 }, (_, i) => (i * Math.PI) / 11);
     add(
-      "#802223",
-      "M-8 16Q8 16.9 24 10Q12 18 -8 18Z M-8 20Q11 19 24 13Q11 21 -8 22Z",
+      "#b9651a",
+      rim
+        .map((a) =>
+          disc(cx + (q + 0.5) * Math.cos(a), cy + (q + 0.5) * Math.sin(a), 1.5),
+        )
+        .join(""),
     );
-    for (const k of [-1, 1]) {
-      const stalk = (x: number, y: number): Point => [8 + k * (x - 8), y];
-      add(
-        "#e9851e",
-        polygon(0, 0, 1, [
-          stalk(4.23, 22),
-          stalk(0.17, 11.25),
-          stalk(-1.4, 2),
-          stalk(-0.17, 11.32),
-          stalk(3.68, 22),
-        ]),
-      );
-      add(
-        "#ff9b1d",
-        polygon(0, 0, 1, [
-          stalk(3.86, 22),
-          stalk(1.94, 18.1),
-          stalk(-0.93, 15.97),
-          stalk(-3.59, 11.73),
-          stalk(-2.46, 15.88),
-          stalk(0.97, 18.47),
-        ]),
-      );
-      for (let i = 0; i < 6; i++) {
-        const x = -1.24 + 0.26 * i,
-          y = 3.91 + i * 1.33;
-        const seed = (u: number) =>
-          polygon(0, 0, 1, [
-            stalk(x, y),
-            stalk(x + u * 0.93 - 0.21, y - 0.66),
-            stalk(x + u * 1.36 - 0.4, y - 2.14),
-            stalk(x + u * 0.28 - 0.2, y - 1.14),
-          ]);
-        add("#ffd546", seed(-1));
-        add("#ff9e23", seed(1));
-      }
-    }
+    add(
+      "#f6bd58",
+      rim
+        .map((a) =>
+          disc(cx + (q + 0.3) * Math.cos(a), cy + (q + 0.3) * Math.sin(a), 1.2),
+        )
+        .join(""),
+    );
+    /* The slice that is out: the tin shows. */
+    const out = (a: number): Point => [
+      cx + (R + 2) * Math.cos(a),
+      cy + (R + 2) * Math.sin(a),
+    ];
+    add("#381503", polygon(0, 0, 1, [[cx, cy], out(-0.85), out(-0.25)]));
     result.stage = layers.length;
-    add("#531323", move(body + detail, 0.55, 1.07));
-    add("#531323", move(body + detail, -0.26, -0.23));
-    add("#531323", move(body + detail, 0.34, -0.32));
-    bevel("#c9511e", ink, "#ffffff", body);
-    add("#ffca68", "M-1 12L16 4V16H-1Z", body);
-    bevel("#c04018", accent, "#ffcf81", detail);
-    add("#fe6723", "M4 16L16 9V16ZM13 3H16V10H10Z", detail);
+    add("#2f1102", move(body + detail, 0.55, 1.07));
+    add("#2f1102", move(body + detail, -0.3, -0.26));
+    add("#2f1102", move(body + detail, 0.34, -0.32));
+    bevel("#a04c10", "#fff0cf", "#ffffff");
     return result;
   }
   if (edition === "patrick") {

@@ -117,10 +117,10 @@ export const EDITIONS = {
     label: "Thanksgiving",
     name: "Thanksgiving",
     date: "2027-11-25",
-    primary: "#ffad47",
-    background: "#521b24",
-    ink: "#fff1c5",
-    accent: "#ffa333",
+    primary: "#ffa63d",
+    background: "#54280a",
+    ink: "#fff0cf",
+    accent: "#f3b750",
   },
 } as const;
 export type Edition = keyof typeof EDITIONS;
