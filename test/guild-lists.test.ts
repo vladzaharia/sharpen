@@ -140,6 +140,18 @@ describe("a server's channels and roles", () => {
     expectLogs("guild_list_refused");
   });
 
+  it("opens the Teams page without the emojis Discord will not list", async () => {
+    const lists = outbound.getMockImplementation();
+    if (!lists) throw new Error("Missing the stand-in");
+    outbound.mockImplementation(async (input, init) =>
+      String(input).endsWith("/emojis") ? slowDown(8) : lists(input, init),
+    );
+    const teams = await page("/api/teams");
+    expect(teams.status).toBe(200);
+    expect(await teams.json()).toMatchObject({ emojis: [] });
+    expectLogs("emoji_list_refused");
+  });
+
   it("does not pass an earlier answer off as a new one to somebody who asks again", async () => {
     const again = () => page("/api/setup?lists=fresh");
     expect(await named(await again())).toEqual(["team"]);

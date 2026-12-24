@@ -36,7 +36,7 @@ import {
   teamLogoPrefix,
   uploadTeamLogo,
 } from "./core/team-logos";
-import { discordRequest } from "./discord";
+import { DiscordError, discordRead, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { HOLLOW_CATALOG } from "./hollows";
 import labelIcon from "./label-icon.json";
@@ -100,6 +100,15 @@ type GuildRole = {
   color: number;
 };
 const VIEW_CHANNEL = 1n << 10n;
+type Emoji = { id: string; name: string; animated?: boolean };
+
+/** Emojis are choices in one form: while Discord will not list them, the page opens without. */
+const readEmojis = <List>(env: Env, path: string) =>
+  discordRead<List>(path, env.DISCORD_BOT_TOKEN).catch((error: unknown) => {
+    const status = error instanceof DiscordError ? error.status : 0;
+    console.warn(JSON.stringify({ event: "emoji_list_refused", status }));
+    return null;
+  });
 
 /** Text channels with what the bot can do in each and who can see it. */
 async function readChannels(
@@ -730,20 +739,11 @@ export async function profileRoute(
         facts,
       ] = await Promise.all([
         workshop.guildLists(guildId),
-        discordRequest<{
-          items: { id: string; name: string; animated?: boolean }[];
-        }>(
-          "GET",
+        readEmojis<{ items: Emoji[] }>(
+          env,
           `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
         ),
-        discordRequest<{ id: string; name: string; animated?: boolean }[]>(
-          "GET",
-          `/guilds/${guildId}/emojis`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
+        readEmojis<Emoji[]>(env, `/guilds/${guildId}/emojis`),
         workshop.teams(auth.actor),
         workshop.teamLinks(auth.actor),
         teamLogoPrefix(guildId),
