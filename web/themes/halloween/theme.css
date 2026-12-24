@@ -158,6 +158,25 @@
     var(--hw-moon) 50% 45% / auto min(64%, 340px) no-repeat;
   pointer-events: none;
 }
+/* Where Register stands on the sweater, the moon keeps to the number's place
+   above it, clear of the button. Side by side, the button stands clear anyway. */
+@media (max-width: 1099px) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy]):has(.home-apps__join)
+    .home-cloth__cut::before {
+    background: var(--hw-corner) 100% 0 / min(46%, 250px) auto no-repeat;
+  }
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy]):has(.home-apps__join)
+    .home-apps__you::before {
+    content: "";
+    position: absolute;
+    inset: 64px 16px 20px;
+    background: var(--hw-moon) center / contain no-repeat;
+    pointer-events: none;
+  }
+}
+
 /* On sign-in the moon stands beside the lock, under the web. */
 [data-worn="halloween"] .auth-cloth::before {
   background:
