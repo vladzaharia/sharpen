@@ -178,6 +178,7 @@ export function PairPage({
       busy={busy}
       unsaved={
         !held &&
+        !work.saved &&
         (skipping ||
           work.moved ||
           (draft.note !== undefined && draft.note !== note))
