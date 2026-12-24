@@ -603,7 +603,7 @@ function TaskFrame({
     if (titled.current === title) return;
     titled.current = title;
     if (!inPane && !turn.current) return;
-    const frame = requestAnimationFrame(() => {
+    const give = () => {
       const now = document.activeElement;
       // One step in, the way back is the first thing to reach. A sheet's own title takes none.
       if (turn.current && (now === document.body || now?.matches(".sheet")))
@@ -611,6 +611,11 @@ function TaskFrame({
       if (!inPane) return;
       if (now === document.body || now?.closest(".shell-header__button"))
         heading.current?.focus({ preventScroll: true });
+    };
+    // A sheet that lost the pressed row takes the focus itself, later in the same frame.
+    let frame = requestAnimationFrame(() => {
+      give();
+      frame = requestAnimationFrame(give);
     });
     return () => cancelAnimationFrame(frame);
   }, [title, inPane]);
