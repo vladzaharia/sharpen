@@ -41,6 +41,7 @@ type StoredPlan = IceSetup & {
   participants: string[];
   drills: number[];
   shareId?: string;
+  ran?: number;
 };
 type Stored = {
   position?: PracticeState["position"];
@@ -109,6 +110,15 @@ function read(sql: Sql, a: Owner): Stored {
         revision: row.revision,
       }
     : { revision: 0, favorites: [], plan: null, log: [] };
+}
+
+/** How far the plan's run has come. */
+export function notePassed(sql: Sql, a: Owner, drills: number) {
+  sql.exec(
+    "UPDATE hone_practice SET data=json_set(data,'$.plan.ran',?) WHERE team_id=? AND owner=? AND staff=? AND json_extract(data,'$.plan') IS NOT NULL",
+    drills,
+    ...keys(a),
+  );
 }
 
 const noRoles = { captainRoleId: "", alternateRoleId: "" };
@@ -473,16 +483,24 @@ function count(people: number, goalie: boolean) {
 }
 function setup(value: IceSetup): IceSetup {
   check(value && typeof value === "object");
-  const { people, goalie, minutes, basics, small } = value;
+  const { people, goalie, minutes, basics, small, on } = value;
   count(people, goalie);
   check(
     Number.isInteger(minutes) &&
       minutes >= 5 &&
       minutes <= 120 &&
       typeof basics === "boolean" &&
-      typeof small === "boolean",
+      typeof small === "boolean" &&
+      (on === undefined || (Number.isSafeInteger(on) && on >= 0)),
   );
-  return { people, goalie, minutes, basics, small };
+  return {
+    people,
+    goalie,
+    minutes,
+    basics,
+    small,
+    ...(on !== undefined && { on }),
+  };
 }
 function list(items: number[]) {
   check(
@@ -552,7 +570,12 @@ function setSkaters(sql: Sql, skate: string, people: readonly string[]) {
 }
 
 /** Shares the plan and answers with the share it now stands for. */
-function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
+function share(
+  sql: Sql,
+  a: PracticeActor,
+  plan: StoredPlan | null,
+  note?: string,
+) {
   const roster = available(sql, a);
   check(
     plan?.drills.length &&
@@ -575,7 +598,12 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     a.now - 30 * 86400,
   );
   const { shareId: before, ...kept } = plan;
-  const saved = JSON.stringify({ ...kept, binding });
+  const saved = JSON.stringify({
+    ...kept,
+    ran: undefined,
+    binding,
+    ...(note && { note }),
+  });
   const same = sql
     .exec<{ id: string }>(
       "SELECT id FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND plan=? AND owner_person=?",
@@ -611,6 +639,26 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     // Who may read it changes with the plan.
     setSkaters(sql, replaced.id, plan.participants);
     return replaced.id;
+  }
+  // The same drills for the same day change the copy already shared.
+  const old = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND owner_person=? AND plan<>'null' AND json_extract(plan,'$.drills')=? AND json_extract(plan,'$.on') IS ?",
+      ...keys(a),
+      a.personId,
+      JSON.stringify(plan.drills),
+      plan.on ?? null,
+    )
+    .toArray()[0];
+  if (old) {
+    sql.exec(
+      "UPDATE hone_skates SET plan=?,at=? WHERE id=?",
+      saved,
+      a.now,
+      old.id,
+    );
+    setSkaters(sql, old.id, plan.participants);
+    return old.id;
   }
   check(
     sql
@@ -811,7 +859,29 @@ export function applyPractice(
       break;
     }
     case "share": {
-      const shareId = share(sql, a, state.plan);
+      const { participants, note } = change;
+      check(
+        note === undefined || (typeof note === "string" && note.length <= 200),
+      );
+      // Naming the players and sharing are one change.
+      if (participants && state.plan) {
+        const { shareId } = state.plan;
+        state.plan = {
+          ...session(
+            sql,
+            a,
+            {
+              op: "edit",
+              setup: state.plan,
+              participants,
+              drills: state.plan.drills,
+            },
+            state.favorites,
+          ),
+          ...(shareId && { shareId }),
+        };
+      }
+      const shareId = share(sql, a, state.plan, note);
       if (state.plan) state.plan.shareId = shareId;
       break;
     }
@@ -880,6 +950,7 @@ export function applyPractice(
         },
         ...state.log,
       ].slice(0, 100);
+      if (state.plan) delete state.plan.ran;
       break;
     }
     case "forget":

@@ -14,6 +14,8 @@ export type IceSetup = {
   minutes: number;
   basics: boolean;
   small: boolean;
+  /** The ice time the plan is for, in Unix seconds; 0 is none, absent the next one. */
+  on?: number;
 };
 export type PracticePerson = { id: string; name: string; number?: string };
 export type IcePlan = IceSetup & {
@@ -22,12 +24,16 @@ export type IcePlan = IceSetup & {
   participants: PracticePerson[];
   /** The person's own share of the saved plan, kept while it is changed. */
   shareId?: string;
+  /** How many drills the last run went past; none while it has not run. */
+  ran?: number;
 };
 export type SharedSkate = IcePlan & {
   id: string;
   at: number;
   owner: string;
   mine: boolean;
+  /** What the owner wrote to everybody in the plan. */
+  note?: string;
 };
 export type PracticeLog = {
   started?: number;
@@ -72,7 +78,7 @@ export type PracticeChange =
       priority?: number[];
     }
   | { op: "edit"; setup: IceSetup; participants: string[]; drills: number[] }
-  | { op: "share" }
+  | { op: "share"; participants?: string[]; note?: string }
   | { op: "unshare"; id: string }
   | { op: "copy"; id: string }
   | {

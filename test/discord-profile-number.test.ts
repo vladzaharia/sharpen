@@ -20,14 +20,14 @@ async function register(
   bench.out.push({
     id: "form",
     channel: CHANNELS["ice-owls"],
-    reader: "Bo",
+    reader: "Moreau",
     time: 0,
     files: {},
     form: {
       custom_id: `profile:register${then}`,
       title: "Profile",
       components: [
-        ["name", "Bo"],
+        ["name", "Moreau"],
         ["number", number],
         ...(team ? [["team", team]] : []),
         ...(typed ? [["team_override", typed]] : []),
@@ -44,14 +44,16 @@ async function register(
   return last(bench);
 }
 const pick = async (bench: Bench, number: string) => {
-  await bench.press("profile:number", "Bo", [number]);
+  await bench.press("profile:number", "Moreau", [number]);
   return last(bench);
 };
 const numberOf = (bench: Bench) =>
   bench.inServer(
     (_, sql) =>
       sql
-        .exec<{ number: string }>("SELECT number FROM people WHERE id = 'Bo'")
+        .exec<{ number: string }>(
+          "SELECT number FROM people WHERE id = 'Moreau'",
+        )
         .one().number,
   );
 
@@ -59,10 +61,10 @@ describe("a jersey number chosen in Discord", () => {
   it("asks about a teammate's number also from someone who has none yet", async () => {
     await run(async (b) => {
       await b.inServer((_, sql) =>
-        sql.exec("UPDATE people SET number = '' WHERE id = 'Bo'"),
+        sql.exec("UPDATE people SET number = '' WHERE id = 'Moreau'"),
       );
-      const reply = await register(b, "9");
-      expect(reply).toContain("Number 9 is Rae's");
+      const reply = await register(b, "00");
+      expect(reply).toContain("Number 00 is Germaine's");
       expect(reply).not.toContain("You still wear");
       expect(await numberOf(b)).toBe("");
       expect(await pick(b, "1")).toContain("Number 1 is yours");
@@ -72,7 +74,7 @@ describe("a jersey number chosen in Discord", () => {
 
   it("keeps the way back to a reservation when the number is taken", async () => {
     await run(async (b) => {
-      const reply = await register(b, "9", undefined, ":reserve:late-ice");
+      const reply = await register(b, "00", undefined, ":reserve:late-ice");
       expect(reply).toContain("profile:number:reserve:late-ice");
       expect(await pick(b, "1")).toContain("sharpen:reserve:late-ice");
     });
@@ -81,16 +83,16 @@ describe("a jersey number chosen in Discord", () => {
   it("asks nobody on the listed team when another team is typed", async () => {
     await run(async (b) => {
       await b.inServer((_, sql) => {
-        // The team's role is one Bo does not hold.
+        // The team's role is one Moreau does not hold.
         sql.exec("UPDATE team_roles SET role_id = '555000000000000001'");
         sql.exec(
-          `UPDATE profiles SET roles = '["555000000000000001"]' WHERE person_id = 'Rae'`,
+          `UPDATE profiles SET roles = '["555000000000000001"]' WHERE person_id = 'Germaine'`,
         );
-        sql.exec("UPDATE people SET team_id = NULL WHERE id = 'Bo'");
+        sql.exec("UPDATE people SET team_id = NULL WHERE id = 'Moreau'");
       });
-      expect(await register(b, "9", TEAM)).toContain("Number 9 is");
-      await register(b, "9", TEAM, "", "nighthawks");
-      expect(await numberOf(b)).toBe("9");
+      expect(await register(b, "00", TEAM)).toContain("Number 00 is");
+      await register(b, "00", TEAM, "", "nighthawks");
+      expect(await numberOf(b)).toBe("00");
     });
   });
 });
@@ -137,21 +139,21 @@ async function rostered(
 describe("a number the league decides", () => {
   it("says the league's number stands when an old list is picked from", () =>
     run(async (b) => {
-      await register(b, "9"); // Rae's: the list of free numbers
-      await rostered(b, "Bo", "8");
+      await register(b, "00"); // Germaine's: the list of free numbers
+      await rostered(b, "Moreau", "18");
       const answer = await pick(b, "1");
-      expect(answer).toContain("The league's number stands: 8");
+      expect(answer).toContain("The league's number stands: 18");
       expect(answer).not.toContain("Number 1 is yours");
-      expect(await numberOf(b)).toBe("8");
+      expect(await numberOf(b)).toBe("18");
     }));
 
   it("says each team's number when two teams differ", () =>
     run(async (b) => {
-      await register(b, "9");
-      await rostered(b, "Bo", "8");
-      await rostered(b, "Bo", "12", "hawks");
+      await register(b, "00");
+      await rostered(b, "Moreau", "18");
+      await rostered(b, "Moreau", "12", "hawks");
       for (const answer of [await pick(b, "1"), await register(b, "1")]) {
-        expect(answer).toContain("The league has you at Hawks 12, Ice Owls 8");
+        expect(answer).toContain("The league has you at Hawks 12, Ice Owls 18");
         expect(answer).not.toMatch(/Number \d* is yours/);
       }
     }));
@@ -160,28 +162,28 @@ describe("a number the league decides", () => {
 describe("a teammate's league number", () => {
   it("is taken, and is not offered as free", () =>
     run(async (b) => {
-      await rostered(b, "Rae", "30");
+      await rostered(b, "Germaine", "30");
       const answer = await register(b, "30");
-      expect(answer).toContain("Number 30 is Rae's");
+      expect(answer).toContain("Number 30 is Germaine's");
       expect(answer).not.toContain('"value":"30"');
-      expect(await numberOf(b)).toBe("8");
+      expect(await numberOf(b)).toBe("18");
     }));
 });
 
 describe("whose number it is", () => {
   it("is not said to somebody who is not on that team", () =>
     run(async (b) => {
-      await rostered(b, "Rae", "30");
+      await rostered(b, "Germaine", "30");
       await b.inServer((_, sql) => {
         sql.exec("DELETE FROM team_roles");
-        sql.exec("UPDATE people SET team_id = ? WHERE id = 'Bo'", TEAM);
+        sql.exec("UPDATE people SET team_id = ? WHERE id = 'Moreau'", TEAM);
       });
       for (const answer of [
         await register(b, "30", TEAM),
         await pick(b, "30"),
       ]) {
         expect(answer).toContain("Number 30 is taken");
-        expect(answer).not.toContain("Rae");
+        expect(answer).not.toContain("Germaine");
       }
     }));
 });

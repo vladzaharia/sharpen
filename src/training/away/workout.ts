@@ -12,6 +12,8 @@ export const limits = {
 export const kinds = ["Working", "Warm-up", "Drop"] as const;
 export type SetKind = (typeof kinds)[number];
 export type LoadUnit = "kg" | "lb";
+/** The unit until a person picks one. */
+export const DEFAULT_LOAD_UNIT: LoadUnit = "lb";
 // Weight is the total external load. Changing units never rewrites a saved set.
 // The exercise defines whether value counts reps or seconds, per side or total.
 export type Dose = { value: number; grams?: number; kind?: SetKind };
@@ -163,6 +165,9 @@ export function completed(sheet: Workout) {
       .map((set) => ({ line: l, set })),
   );
 }
+/** Said after a dose that is for one side at a time. */
+export const sideWord = (x: Parameters<typeof measure>[0]) =>
+  measure(x).sides ? " each side" : "";
 export function recorded(sheet: Workout): Workout {
   // A partial finish keeps only checked work. Never pair an orphan with a
   // different movement when an intervening exercise is left out.

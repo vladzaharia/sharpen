@@ -18,23 +18,23 @@ import type { Scene } from "./scene";
 // The club's own posts go out first, so the reply is the newest message.
 const next = async (b: Bench) => {
   await b.alarm();
-  await b.command("next", [], "Bo");
+  await b.command("next", [], "Moreau");
   // A reminder can land behind the reply; the reply is what gets pressed.
-  const reply = b.out.findLastIndex((o) => o.private && o.reader === "Bo");
+  const reply = b.out.findLastIndex((o) => o.private && o.reader === "Moreau");
   b.out.push(...b.out.splice(reply, 1));
 };
 const calendar = async (b: Bench) => {
   await b.alarm();
-  return b.command("calendar", [], "Bo");
+  return b.command("calendar", [], "Moreau");
 };
 const wed = "2026-12-16T12:12";
 const others = answers({
-  Kim: "in",
-  Rae: "in",
-  Tay: "in",
-  Nik: "in",
-  Dee: "in",
-  Sam: "maybe",
+  Hollander: "in",
+  Germaine: "in",
+  Jonesy: "in",
+  Dolo: "in",
+  Goldberg: "in",
+  Dunlop: "maybe",
 });
 const moveTo = (at: string) => (b: Bench) =>
   b.inServer((_, sql) => {
@@ -69,8 +69,8 @@ const scenes: Scene[] = [
       ),
       async (b) => {
         await next(b);
-        await b.press("In", "Bo");
-        const reply = b.out.findLast((o) => o.private && o.reader === "Bo");
+        await b.press("In", "Moreau");
+        const reply = b.out.findLast((o) => o.private && o.reader === "Moreau");
         return reply && [reply];
       },
     ),
@@ -83,7 +83,7 @@ const scenes: Scene[] = [
         wed,
         // A rink with a guide, so the ticket offers it.
         game({ rink: "Iceplex, Rink 2" }),
-        answers({ Bo: "in" }),
+        answers({ Moreau: "in" }),
         positions,
         lineup(),
         crests,
@@ -95,7 +95,7 @@ const scenes: Scene[] = [
     page: "02",
     title: "Under way",
     ...stored(
-      club("2026-12-17T21:45", game(), answers({ Bo: "in" }), lineup()),
+      club("2026-12-17T21:45", game(), answers({ Moreau: "in" }), lineup()),
       next,
     ),
   },
@@ -109,7 +109,7 @@ const scenes: Scene[] = [
     title: "In for all 4",
     ...stored(club(wed, season), async (b) => {
       await next(b);
-      return b.press("In for all 4", "Bo");
+      return b.press("In for all 4", "Moreau");
     }),
   },
   {
@@ -117,7 +117,7 @@ const scenes: Scene[] = [
     title: "Pick the games",
     ...stored(club(wed, season), async (b) => {
       await next(b);
-      return b.press("Pick the games", "Bo");
+      return b.press("Pick the games", "Moreau");
     }),
   },
   {
@@ -147,7 +147,7 @@ const scenes: Scene[] = [
   {
     page: "02",
     title: "Something moved",
-    ...stored(club(wed, game(), answers({ Bo: "in" })), async (b) => {
+    ...stored(club(wed, game(), answers({ Moreau: "in" })), async (b) => {
       await moveTo("2026-12-18T06:15:00Z")(b);
       return next(b);
     }),
@@ -168,13 +168,13 @@ const scenes: Scene[] = [
         }),
         answers(
           {
-            Kim: "in",
-            Rae: "in",
-            Lu: "in",
-            Nik: "in",
-            Moe: "in",
-            Dee: "in",
-            Tay: "maybe",
+            Hollander: "in",
+            Germaine: "in",
+            Conway: "in",
+            Dolo: "in",
+            Shoresy: "in",
+            Goldberg: "in",
+            Jonesy: "maybe",
           },
           "practice",
         ),
@@ -198,9 +198,9 @@ const scenes: Scene[] = [
           team: "barn-owls",
         }),
         subSpot,
-        answers({ Bo: "in" }),
+        answers({ Moreau: "in" }),
         lineup(),
-        answers({ Bo: "maybe" }, "practice"),
+        answers({ Moreau: "maybe" }, "practice"),
       ),
       calendar,
     ),
@@ -212,20 +212,23 @@ const scenes: Scene[] = [
       club(
         wed,
         season,
-        answers({ Kim: "in", Rae: "in", Bo: "maybe" }, "practice"),
+        answers(
+          { Hollander: "in", Germaine: "in", Moreau: "maybe" },
+          "practice",
+        ),
       ),
       async (b) => {
         await calendar(b);
-        return b.press("tm:me:-:night", "Bo", ["practice"]);
+        return b.press("tm:me:-:night", "Moreau", ["practice"]);
       },
     ),
   },
   {
     page: "02",
     title: "Time away",
-    ...stored(club(wed, season, answers({ Bo: "in" })), async (b) => {
+    ...stored(club(wed, season, answers({ Moreau: "in" })), async (b) => {
       await calendar(b);
-      return b.press("Time away", "Bo");
+      return b.press("Time away", "Moreau");
     }),
   },
   {
@@ -233,24 +236,24 @@ const scenes: Scene[] = [
     title: "A day nobody can read",
     ...stored(club(wed, season), async (b) => {
       await calendar(b);
-      await b.press("Time away", "Bo");
-      return b.submit({ from: "Dec 32", to: "Jan 3" }, "Bo");
+      await b.press("Time away", "Moreau");
+      return b.submit({ from: "Dec 32", to: "Jan 3" }, "Moreau");
     }),
   },
   {
     page: "02",
     title: "Away is saved",
-    ...stored(club(wed, season, answers({ Bo: "in" })), async (b) => {
+    ...stored(club(wed, season, answers({ Moreau: "in" })), async (b) => {
       await calendar(b);
-      await b.press("Time away", "Bo");
-      return b.submit({ from: "Dec 27", to: "Jan 3" }, "Bo");
+      await b.press("Time away", "Moreau");
+      return b.submit({ from: "Dec 27", to: "Jan 3" }, "Moreau");
     }),
   },
   {
     page: "02",
     title: "One list, and the two used last",
     ...stored(club(wed, season, positions, lineup(), sheets, changed), (b) =>
-      b.command("everything", [], "Bo"),
+      b.command("everything", [], "Moreau"),
     ),
   },
   {
@@ -259,8 +262,8 @@ const scenes: Scene[] = [
     ...stored(
       club(wed, season, positions, lineup(), sheets, changed),
       async (b) => {
-        await b.command("everything", [], "Bo");
-        return b.press("tm:me:-:open-view", "Bo", ["changed"]);
+        await b.command("everything", [], "Moreau");
+        return b.press("tm:me:-:open-view", "Moreau", ["changed"]);
       },
     ),
   },

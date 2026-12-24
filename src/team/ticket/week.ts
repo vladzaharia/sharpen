@@ -119,7 +119,7 @@ export function weekTicket({
       first && [
         "reminder",
         "",
-        "You get a reminder if you have not answered, and your night",
+        "Reminders come if you have not answered, and on game day",
       ],
     ],
     buttons: first
