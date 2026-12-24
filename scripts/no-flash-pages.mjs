@@ -167,7 +167,10 @@ const stridePages = [
   // What opens beside Next.
   ...[
     "settings",
-    "settings/duties",
+    "sub-requests",
+    "reminders",
+    "duties",
+    "trips",
     "credits",
     "account",
     "profile",
@@ -209,6 +212,10 @@ function rally(name, path, setup, hone = "plus") {
         route.fulfill({
           json: { progress: {}, available: [], csrf: "csrf" },
         }),
+      );
+      // Settings says what the person has chosen.
+      await page.route(`${origin}/api/player/me**`, (route) =>
+        route.fulfill({ json: mePayload() }),
       );
       await page.route(`${origin}/api/people/blocks**`, (route) =>
         route.fulfill({ json: blocks["/api/people/blocks"]() }),

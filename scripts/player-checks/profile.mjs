@@ -525,7 +525,7 @@ export default async function ({ browser, origin, output }) {
   await page.waitForURL(/[?&]side=settings/);
   assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
   await task(page, "Settings")
-    .getByRole("link", { name: "My profile" })
+    .getByRole("link", { name: /^Blocked people/ })
     .waitFor();
   await assertStyleOrder(page, "player");
   await page.goBack();
