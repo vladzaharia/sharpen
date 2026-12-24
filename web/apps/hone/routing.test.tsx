@@ -35,6 +35,11 @@ vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
+vi.mock("./film/still", async (original) => ({
+  ...(await original<object>()),
+  FilmStill: () => null,
+}));
+vi.mock("./review/frame.css?url", () => ({ default: "/frame.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
@@ -652,7 +657,7 @@ describe("Back from a review drill", () => {
       current: { page, top: 90 },
     };
     const html = render({ ...staff, resume });
-    expect(html).toContain("Player review");
+    expect(html).toContain("Reviews");
     expect(html).toContain(other.name);
     expect(html).toContain("1 of 5");
     expect(html).not.toContain(self.name);
@@ -661,7 +666,9 @@ describe("Back from a review drill", () => {
       resume,
       data: { ...staff.data, evidence: undefined },
     });
-    expect(withdrawn).toContain("Game review unavailable");
+    expect(withdrawn.replace(/<[^>]+>/g, " ")).toMatch(
+      /Recording\s+unavailable/,
+    );
     expect(withdrawn).not.toMatch(/Robin|Wu|1 of 5/);
   });
 

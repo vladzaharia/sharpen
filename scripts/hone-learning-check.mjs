@@ -7,6 +7,7 @@ import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 import { dayName, scrimmagePage } from "./hone-scrimmage-page.mjs";
+import { unfold } from "./hone-training-check.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -34,7 +35,7 @@ export function checkTeaching(capture) {
     const datesBox = await scrimmages.boundingBox();
     assert.ok(drillBox && datesBox && datesBox.y > drillBox.y);
     await capture(t, staff ? "rally-teaching" : "stride-teaching");
-    const review = staff ? "Team findings" : "My review";
+    const review = staff ? "Team findings" : "Reviews";
     await openDoor(page, review);
     await page.getByRole("heading", { name: review, exact: true }).waitFor();
     // From a tablet up the open menu holds the way back to Hone+.
@@ -177,15 +178,26 @@ export function checkTeaching(capture) {
         await visitHone(page, screen);
         if (screen === "Reviews") {
           const summary = page.getByRole("region", { name: "Overall review" });
+          await unfold(page, "Numbers");
           await summary.getByText("10:21", { exact: true }).waitFor();
-          assert.match((await summary.textContent()) ?? "", /all 3 scrimmages/);
+          // All three reviewed scrimmages: the row's count and the numbers'.
+          await page
+            .locator(".hone-frame__also summary", { hasText: "Numbers" })
+            .getByText("3 games", { exact: true })
+            .waitFor();
+          assert.match(
+            (await summary.textContent()) ?? "",
+            /^Scrimmages3Total/,
+          );
           await capture(t, "stride-archive-overall");
-          const picker = page.getByRole("combobox", {
-            name: "Game",
-            exact: true,
-          });
-          await picker.click();
-          await page.getByRole("option", { name: /Jan 12/ }).click();
+          const period = page.getByRole("group", { name: "Game", exact: true });
+          const chosen = period.getByRole("button", { pressed: true });
+          await page
+            .getByRole("button", { name: "Choose a game", exact: true })
+            .click();
+          await page.getByRole("menuitem", { name: /Jan 12/ }).click();
+          await chosen.filter({ hasText: "Jan 12" }).waitFor();
+          await unfold(page, "Numbers");
           await page
             .getByRole("heading", { name: "Video estimates" })
             .waitFor();
@@ -201,9 +213,19 @@ export function checkTeaching(capture) {
           assert.equal(await scrim.jersey(), "0");
           await page.getByRole("button", { name: "Back", exact: true }).click();
           await page
-            .getByRole("heading", { name: "My review", exact: true })
+            .getByRole("heading", { name: "Reviews", exact: true })
             .waitFor();
-          assert.match((await picker.textContent()) ?? "", /Jan 12/);
+          await chosen.filter({ hasText: "Jan 12" }).waitFor();
+        }
+        // A player's own review keeps the team's film behind its own row.
+        if (screen === "Reviews") {
+          await page
+            .getByRole("group", { name: "Game", exact: true })
+            .getByRole("button", { name: "Overall", exact: true })
+            .click();
+          await page
+            .getByRole("button", { name: "Team film", exact: true })
+            .click();
         }
         await page
           .getByRole("heading", { name: "Team film", exact: true })
@@ -228,7 +250,7 @@ export function checkTeaching(capture) {
       });
       assert.equal(await mine.getByRole("listitem").count(), 3);
       assert.match((await mine.textContent()) ?? "", /#8 · Light blue/);
-      // A reviewed date opens My review; its shift chart is the scrimmage report.
+      // A reviewed date opens Reviews; its shift chart is the scrimmage report.
       await mine.getByRole("button", { name: /Jan 12/ }).click();
       await page
         .getByRole("button", { name: "Shift chart", exact: true })
@@ -473,8 +495,9 @@ export function checkLearning(capture) {
       assert.equal(coachingUrl.searchParams.get("game"), "g-final");
       await capture(t, "player-coaching-link");
       await coaching.click();
+      await unfold(page, "Numbers");
       await page
-        .locator(".hr-personal .hr-bio")
+        .locator(".hr-bio")
         .getByText("Kim Lee", { exact: true })
         .waitFor();
       await heading("Video estimates");

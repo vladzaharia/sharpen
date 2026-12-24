@@ -1,6 +1,7 @@
-import { ArrowRight, ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
+import { REVIEWS } from "../../../../src/copy";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { PageBack } from "../../../shell/back";
 import { Styles } from "../../../shell/styles";
@@ -13,6 +14,7 @@ import prep from "../prep.css?url";
 import { MyPrep } from "../prep-mine";
 import { Meeting, Opponent, Scouting } from "../prep-scout";
 import { Match, Matchups } from "../prep-versus";
+import { TEAM } from "./band";
 import { Film } from "./findings";
 import { JerseyDispute } from "./jersey-dispute";
 import {
@@ -79,11 +81,11 @@ function title(page: Page, staff: boolean) {
     case "prep":
       return staff ? "Opponent brief" : "Game prep";
     case "review":
-      return staff ? "Player review" : "My review";
+      return REVIEWS;
     case "players":
       return "Player coaching";
     case "team":
-      return "Team findings";
+      return TEAM.title;
     case "film":
       return "Film room";
     case "scouting":
@@ -144,6 +146,17 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
   }
 }
 
+/** The page's buttons, then those of the review that stand in the side area. */
+function buttonsOf(page: HTMLElement) {
+  const beside = document.querySelectorAll<HTMLButtonElement>(
+    ".hone-frame__side button",
+  );
+  return [
+    ...page.querySelectorAll("button"),
+    ...Array.from(beside).filter((button) => !page.contains(button)),
+  ];
+}
+
 export function ReviewSurface(props: ReviewProps) {
   const { data, staff, start, resume } = props;
   const allowed =
@@ -153,25 +166,42 @@ export function ReviewSurface(props: ReviewProps) {
   const scope = reviewScope(props);
   return (
     <Workspace
-      key={scope}
+      // Another game or position of one person's reviews changes what stands on the page,
+      // never the page.
+      key={
+        props.reports
+          ? `reviews-${props.data.team}-${props.player ?? ""}`
+          : props.start === "team"
+            ? `team-${props.data.team}`
+            : scope
+      }
       {...props}
+      scope={scope}
       allowed={allowed}
       resume={allowed && resume?.scope === scope ? resume : undefined}
     />
   );
 }
 
-function Workspace(props: ReviewProps & { allowed: boolean }) {
+function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
   const { data, staff, practice, onBack, clip, dispute, allowed, resume } =
     props;
   const root = useRef<HTMLDivElement>(null);
   const pages = useHonePages();
-  const [initial] = useState<ReviewVisit>(
-    () =>
-      resume?.current ?? { page: first(props), top: 0, choice: props.choice },
-  );
+  const arrive = (): ReviewVisit =>
+    resume?.current ?? { page: first(props), top: 0, choice: props.choice };
+  const [start, restart] = useState(() => ({
+    scope: props.scope,
+    visit: arrive(),
+  }));
+  let initial = start.visit;
+  if (start.scope !== props.scope) {
+    initial = { ...arrive(), top: -1 };
+    restart({ scope: props.scope, visit: initial });
+  }
   const view = pages?.current?.review ?? initial;
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
+  const [reported, setReported] = useState<string>();
   const { page } = view;
   const reports = allowed && page.name === "review" ? props.reports : undefined;
 
@@ -192,20 +222,21 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         return;
       }
     }
-    scrollerOf(element)?.scrollTo(0, view.top);
     const opener =
-      view.focus !== undefined
-        ? element.querySelectorAll("button")[view.focus]
-        : null;
+      view.focus !== undefined ? buttonsOf(element)[view.focus] : null;
+    // A row in a folded part takes focus only with its part open again.
+    const fold = opener?.closest("details");
+    if (fold) fold.open = true;
+    scrollerOf(element)?.scrollTo(0, view.top);
     (opener ?? element).focus({ preventScroll: true });
   }, [view]);
 
   function capture(): ReviewVisit {
     const element = root.current;
-    const buttons = element?.querySelectorAll("button");
+    const buttons = element && buttonsOf(element);
     const focus =
       buttons && document.activeElement instanceof HTMLButtonElement
-        ? Array.from(buttons).indexOf(document.activeElement)
+        ? buttons.indexOf(document.activeElement)
         : undefined;
     return {
       page: returnPage(page),
@@ -263,12 +294,52 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     data.scrimmages?.sessions.some((s) => scrimmageKey(s.date) === page.game)
       ? page.game
       : undefined;
+  const personal = page.name === "review";
+  const links = !personal
+    ? []
+    : [
+        ...(reports?.goalies && visit
+          ? [
+              {
+                name: "Goalie coaching",
+                coaching: true,
+                go: () =>
+                  visit({
+                    page: "coaching",
+                    detail: "goalie",
+                    filters: {
+                      subject: page.player
+                        ? `player-${page.player}`
+                        : "personal",
+                      game: page.game,
+                    },
+                  }),
+              },
+            ]
+          : []),
+        ...(teamDate
+          ? [
+              {
+                name: "Team findings",
+                go: () => open({ name: "team", game: teamDate }),
+              },
+            ]
+          : team && visit
+            ? [
+                {
+                  name: team === "recordings" ? "Team film" : "Team findings",
+                  go: () =>
+                    visit({ page: "findings", filters: { subject: team } }),
+                },
+              ]
+            : []),
+      ];
   const surface: Surface = {
     data,
     staff,
     color: props.color,
     logo: props.logo,
-    reports,
+    reports: reports && { ...reports, links },
     observations: {
       choice: view.choice,
       choose: (change) => surface.select(page, { ...view.choice, ...change }),
@@ -287,6 +358,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
+    reported,
     stepOut(to) {
       const prior = pages?.previous?.review?.page;
       const begun = data.next && data.next.startsAt <= data.now;
@@ -340,7 +412,6 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const whole =
     allowed &&
     (page.name === "prep" ||
-      page.name === "team" ||
       page.name === "scouting" ||
       page.name === "opponent" ||
       page.name === "meeting" ||
@@ -365,78 +436,46 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         </fieldset>
       </div>
     );
+  // The reviews of one player and the findings of the team stand in one frame.
+  const framed = allowed && (personal || page.name === "team");
   return (
-    <div className="app-content hone-review" ref={root} tabIndex={-1}>
+    <div
+      className={
+        framed ? "hone-review hone-reviews" : "app-content hone-review"
+      }
+      ref={root}
+      tabIndex={-1}
+    >
       <link rel="stylesheet" href={styles} precedence="hone-review" />
       <fieldset className="hr-content" disabled={props.busy}>
-        <header className="hr-heading">
-          <PageBack onBack={back} disabled={props.busy}>
+        {framed ? (
+          <PageBack
+            onBack={back}
+            disabled={props.busy}
+            listed={personal ? undefined : pages?.fromHome}
+          >
             <IconButton label="Back" variant="quiet" onClick={back}>
               <ChevronLeft size={22} aria-hidden />
             </IconButton>
           </PageBack>
-          <h1>
-            {reports?.goalies
-              ? "Goalie review"
-              : allowed
-                ? title(page, staff)
-                : "Game review"}
-          </h1>
-          {staff && page.name === "scouting" && visit && (
-            <Button
-              variant="quiet"
-              onClick={() => visit({ page: "video", detail: "scouting" })}
-            >
-              Scout games
-            </Button>
-          )}
-          {reports?.goalies && page.name === "review" && visit && (
-            <Button
-              className="hr-team-link"
-              variant="quiet"
-              aria-label="Goalie coaching"
-              onClick={() =>
-                visit({
-                  page: "coaching",
-                  detail: "goalie",
-                  filters: {
-                    subject: page.player ? `player-${page.player}` : "personal",
-                    game: page.game,
-                  },
-                })
-              }
-            >
-              Coaching <ArrowRight size={16} aria-hidden />
-            </Button>
-          )}
-          {teamDate ? (
-            <Button
-              className="hr-team-link"
-              variant="quiet"
-              aria-label="Team findings"
-              onClick={() => open({ name: "team", game: teamDate })}
-            >
-              Team <ArrowRight size={16} aria-hidden />
-            </Button>
-          ) : (
-            team &&
-            visit && (
+        ) : (
+          <header className="hr-heading">
+            <PageBack onBack={back} disabled={props.busy}>
+              <IconButton label="Back" variant="quiet" onClick={back}>
+                <ChevronLeft size={22} aria-hidden />
+              </IconButton>
+            </PageBack>
+            <h1>{allowed ? title(page, staff) : "Game review"}</h1>
+            {staff && page.name === "scouting" && visit && (
               <Button
-                className="hr-team-link"
                 variant="quiet"
-                aria-label={
-                  team === "recordings" ? "Team film" : "Team findings"
-                }
-                onClick={() =>
-                  visit({ page: "findings", filters: { subject: team } })
-                }
+                onClick={() => visit({ page: "video", detail: "scouting" })}
               >
-                Team <ArrowRight size={16} aria-hidden />
+                Scout games
               </Button>
-            )
-          )}
-        </header>
-        {reports?.positions}
+            )}
+          </header>
+        )}
         {allowed ? (
           screen(page, surface, clip)
         ) : (
@@ -457,6 +496,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
           send={dispute}
           onClose={() => ask(undefined)}
           onSuccess={() => {
+            setReported(pending.id);
             if (page.name === "film") back();
           }}
         />

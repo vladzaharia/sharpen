@@ -18,7 +18,7 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { TRAINING_TITLES } from "../../../../src/copy";
+import { REVIEWS, TRAINING_TITLES } from "../../../../src/copy";
 import { dateLabel, today } from "../../../../src/core/game-clock";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import { scoring } from "../../../../src/team/coaching/scrimmage-review";
@@ -156,7 +156,7 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
               section="findings"
               game={reviewed}
             >
-              {inAction(<ClipboardList aria-hidden />, "My review")}
+              {inAction(<ClipboardList aria-hidden />, REVIEWS)}
             </HoneLink>
           )}
           {film.data.practice?.strength?.active && (

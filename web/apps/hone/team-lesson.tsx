@@ -265,7 +265,7 @@ function WholeGame({ busy, replay }: { busy?: boolean; replay(): void }) {
 }
 
 /** The seconds around the play, to the edge, with its controls below. */
-function Picture({ item: { card, jump } }: { item: ScrimmageResource }) {
+export function Picture({ item: { card, jump } }: { item: ScrimmageResource }) {
   const film = useFilm(
     {
       id: jump.id,
@@ -284,7 +284,7 @@ function Picture({ item: { card, jump } }: { item: ScrimmageResource }) {
   );
 }
 
-const SHOWN = 8;
+export const SHOWN = 8;
 
 function Others({
   plays,
