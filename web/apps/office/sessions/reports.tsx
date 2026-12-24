@@ -10,11 +10,11 @@ import { accessRefused } from "../../../query-client";
 import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
+import { RowsWaiting } from "../../sharpening/rows-waiting";
 import { Failure } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { ExportCsv, ReportBody, useReport } from "../../sharpening/reports";
 import css from "../../sharpening/reports.css?url";
-import waiting from "./reports-waiting.css?url";
 
 /** Reports brings its own head, also while it is read, refused or out of reach. */
 function ReportsPlace({
@@ -35,7 +35,6 @@ function ReportsPlace({
       action={action}
     >
       <Styles href={css} />
-      <Styles href={waiting} />
       {children}
     </Place>
   );
@@ -90,12 +89,7 @@ export function Reports() {
   if (query.isPending)
     return (
       <ReportsPlace>
-        <div className="office-reports-waiting" role="status" aria-busy="true">
-          <span className="sr-only">Loading reports</span>
-          {[78, 57, 90, 66, 75, 54].map((width) => (
-            <span key={width} style={{ ["--part" as string]: `${width}%` }} />
-          ))}
-        </div>
+        <RowsWaiting said="Loading reports" />
       </ReportsPlace>
     );
   return query.data.schedulingOnly || !moduleOn(query.data, "sharpening") ? (

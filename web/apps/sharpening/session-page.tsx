@@ -34,6 +34,7 @@ import { PairWork } from "./pair";
 import pair from "./pair.css?url";
 import receipt from "./receipt.css?url";
 import rings from "./rings-page.css?url";
+import { RowsWaiting } from "./rows-waiting";
 import css from "./session-page.css?url";
 import { Rack } from "./session-parts";
 import sessions from "./sessions.css?url";
@@ -83,6 +84,18 @@ export function SessionPage({
     );
   const missing =
     query.error instanceof ApiError && [400, 404].includes(query.error.status);
+  // Front Office waits for the name: a bone in the heading's place, never "Session" first.
+  if (quiet && query.isPending)
+    return (
+      <>
+        {styles}
+        <div className="grind-session-page__waiting" aria-busy="true">
+          <StockPlace id="session" title="Session" sign={SIGN}>
+            <RowsWaiting said="Loading session" />
+          </StockPlace>
+        </div>
+      </>
+    );
   return (
     <>
       {styles}

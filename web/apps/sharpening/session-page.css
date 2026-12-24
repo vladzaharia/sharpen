@@ -231,3 +231,12 @@
     }
   }
 }
+
+@layer screens {
+  /* The name is not read yet: a bone stands where it will. */
+  .grind-session-page__waiting h1 {
+    min-inline-size: min(12ch, 100%);
+    background: linear-gradient(var(--raised) 0 0) 0 50% / 100% 0.8em no-repeat;
+    color: transparent;
+  }
+}

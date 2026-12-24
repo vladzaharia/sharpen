@@ -17,6 +17,7 @@ export const officePaths = [
   ["rules", "/rules"],
   ["sync history", "/sync-history"],
   ["sessions", "/sessions"],
+  ["a session", "/events/100000000000000100"],
   ["schedule", "/sessions?view=schedule"],
   ["import", "/sessions?view=import"],
   ["reports", "/sessions?view=reports&by=hollow"],

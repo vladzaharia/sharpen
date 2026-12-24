@@ -1,10 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useSearch,
-} from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis, Megaphone, Plus, Repeat2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -39,18 +34,12 @@ import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
 import { useTourPlan } from "../../../tour/context";
-import {
-  Button,
-  IconButton,
-  Notice,
-  Pending,
-  SearchField,
-  toast,
-} from "../../../ui";
+import { Button, IconButton, Notice, SearchField, toast } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { usePageQuery } from "../../../use-page-search";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
+import { RowsWaiting } from "../../sharpening/rows-waiting";
 import {
   changedSession,
   matching,
@@ -435,9 +424,7 @@ export function SessionList({ data }: { data: Dashboard }) {
           )}
           {search.session &&
             !data.sessions.some((item) => item.id === search.session) && (
-              <Notice tone="warning">
-                This session is no longer available.
-              </Notice>
+              <Notice tone="warning">That session is no longer here.</Notice>
             )}
           {range !== "past" && troubled.length > 0 && (
             <ul className="office-sessions__faults">
@@ -618,15 +605,13 @@ export function ListPage() {
     ...dashboardQuery(guild),
     refetchOnWindowFocus: "always",
   });
-  const { pathname } = useLocation();
-  if (query.isPending) return <Pending page key={pathname} />;
   const content = (
     <QueryContent query={query}>
       {(data) => <SessionList key={guild} data={data} />}
     </QueryContent>
   );
   if (query.data) return content;
-  // Nothing to list: the page keeps its head above what went wrong.
+  // Nothing to list yet: the page keeps its head above the rows to come, or what went wrong.
   return (
     <Place
       id="office-sessions"
@@ -636,7 +621,7 @@ export function ListPage() {
       wide
       sign={<Sign of="sessions" />}
     >
-      {content}
+      {query.isPending ? <RowsWaiting said="Loading sessions" /> : content}
     </Place>
   );
 }
