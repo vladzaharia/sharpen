@@ -593,10 +593,13 @@ async function practice(t, traffic) {
   await page.getByText("In the log", { exact: true }).waitFor();
   await button(page, "Log").click();
   await page.locator(".hone-library__ses").first().click();
+  // The log's own row: the side lists drills of the same name beside it.
   await page
-    .locator("button.hone-library__row")
+    .locator(".hone-library__log-in button.hone-library__row")
     .filter({ hasText: "Staggered entry" })
     .waitFor();
+  assert.equal(await page.locator(".hone-library__ses").count(), 1);
+  assert.equal(traffic.writes.length, 3, "The session is logged once");
   const completion = traffic.writes[2];
   assert.ok(completion?.action === "practice");
   assert.ok(
