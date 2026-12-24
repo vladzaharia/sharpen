@@ -140,8 +140,8 @@ async function mock(page, origin, over) {
   );
 }
 
-const top = (locator) =>
-  locator.evaluate((one) => one.getBoundingClientRect().top);
+const top = (element) =>
+  element.evaluate((one) => one.getBoundingClientRect().top);
 
 export default async function inView({ browser, origin, output }) {
   for (const [width, height, reducedMotion] of [
@@ -173,7 +173,8 @@ export default async function inView({ browser, origin, output }) {
     if (reducedMotion !== "reduce")
       await page.screenshot({ path: `${output}/in-view-next-${width}.png` });
 
-    // A press on a row under the open one keeps it under the finger.
+    // A press on a row under the open one: what stands above keeps its place,
+    // unless the new one needs the room to be seen whole.
     const rows = page.locator(".ui-stack button[aria-expanded]");
     await page.goto(
       `${playerUrl(origin, "/schedule")}${address}&iceTime=late-3`,
@@ -181,23 +182,21 @@ export default async function inView({ browser, origin, output }) {
     );
     await stands(page);
     await still(page);
-    const under = rows.filter({ hasText: /./ }).nth(3);
-    await under.evaluate((one) => one.scrollIntoView({ block: "center" }));
+    const above = await rows.nth(1).elementHandle();
+    await above.evaluate((one) => one.scrollIntoView({ block: "nearest" }));
     await still(page);
-    const before = await top(under);
-    const scrolled = await place(page);
-    const id = await under.getAttribute("id");
-    await under.click();
-    const pressed = page.locator(`[id="${id}"][aria-expanded="true"]`);
-    await pressed.waitFor();
+    const before = await top(above);
+    const id = await rows.nth(3).getAttribute("id");
+    await rows.nth(3).click();
+    await page.locator(`[id="${id}"][aria-expanded="true"]`).waitFor();
     await still(page);
-    const after = await top(pressed);
-    const room = await place(page);
-    // As far as the page reaches: it cannot scroll above its head.
+    const moved = (await top(above)) - before;
+    const { fits, under } = await measure(page);
     assert(
-      Math.abs(after - before) < 2 || room === 0,
-      `moved ${after - before} at ${width}, scrolled ${scrolled} to ${room}`,
+      Math.abs(moved) < 2 || (moved < 0 && (!fits || Math.abs(under) < 2)),
+      `above moved ${moved} at ${width}, ends ${under}`,
     );
+    await whole(page, `pressed at ${width}x${height}`);
 
     // A session that is gone: the day, and one line.
     await page.goto(
