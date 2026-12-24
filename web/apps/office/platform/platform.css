@@ -227,6 +227,82 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .office-platform .platform-phone {
+    display: none;
+  }
+  /* A phone: the name with its sign, one line under it and the action at the end. */
+  @media (width < 48em) {
+    .office-platform span.platform-phone {
+      display: inline;
+      color: var(--muted);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .office-platform
+      :is(.platform-servers, .platform-accounts, .platform-inbox)
+      :is(table, tbody, th, td) {
+      display: block;
+    }
+    .office-platform
+      :is(.platform-servers, .platform-accounts, .platform-inbox)
+      :is(thead, colgroup) {
+      display: none;
+    }
+    .office-platform
+      :is(.platform-servers, .platform-accounts, .platform-inbox)
+      tbody
+      tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-content: center;
+      align-items: center;
+      column-gap: 12px;
+      padding-block: 8px;
+      border-block-end: 1px solid var(--rule);
+    }
+    .office-platform
+      :is(.platform-servers, .platform-accounts, .platform-inbox)
+      tbody
+      :is(th, td) {
+      grid-column: 1;
+      block-size: auto;
+      min-inline-size: 0;
+      padding: 0;
+      border: 0;
+      text-align: start;
+      white-space: normal;
+    }
+    /* Servers: the line stands under the name, past its sign. */
+    .office-platform .platform-servers tbody tr > :nth-child(n + 3) {
+      display: none;
+    }
+    .office-platform .platform-servers tbody tr > :nth-child(2),
+    .office-platform .platform-servers .platform-fix {
+      display: contents;
+    }
+    .office-platform .platform-servers .platform-problem,
+    .office-platform .platform-servers td > .platform-phone {
+      grid-column: 1;
+      padding-inline-start: 38px;
+    }
+    .office-platform .platform-servers .platform-fix > button {
+      grid-area: 1 / 2 / span 2;
+    }
+    .office-platform .platform-accounts tbody td {
+      display: block;
+      padding-inline-start: 38px;
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .office-platform .platform-inbox .platform-line {
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    /* A case: what it is about, and when it came at the end. */
+    .office-platform .platform-inbox tbody tr > .num {
+      grid-area: 1 / 2 / span 2;
+    }
+  }
   .office-platform .platform-log li + li {
     border-top: 1px solid var(--rule);
   }

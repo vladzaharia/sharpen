@@ -292,6 +292,10 @@ function Problem({
   csrf: string;
   first: boolean;
 }) {
+  // A phone has no column for the teams, so the line says them.
+  const teams = server.summary
+    ? counted(server.summary.teams, "team")
+    : undefined;
   const [asked, setAsked] = useState(false);
   const { write, submit, clear } = useServerWrite(server, csrf, () =>
     setAsked(false),
@@ -308,7 +312,8 @@ function Problem({
     paused ? `Paused since ${lately(server.suspendedAt ?? 0)}` : undefined,
     fault && `${fault.label}${rest.length > 0 ? ` +${rest.length}` : ""}`,
   ].filter(Boolean);
-  if (!said.length) return null;
+  if (!said.length)
+    return teams ? <span className="platform-phone">{teams}</span> : null;
   return (
     // The row opens the server; nothing pressed here, or in the dialog, does.
     // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps presses in
@@ -321,6 +326,7 @@ function Problem({
         {write.error && write.variables?.action.startsWith("retry/")
           ? write.error.message
           : said.join(". ")}
+        {teams && <span className="platform-phone"> · {teams}</span>}
       </span>
       {paused ? (
         <Button
@@ -535,14 +541,11 @@ function Directory({
               </>
             }
           >
-            {more
-              ? `No matches in the first ${all.length} servers.`
-              : "No matching servers."}
+            No matching servers.
           </Empty>
         )}
         {more && shown.length > 0 && (
           <div className="platform-more">
-            <span>The first {all.length} servers</span>
             {loadMore}
           </div>
         )}
