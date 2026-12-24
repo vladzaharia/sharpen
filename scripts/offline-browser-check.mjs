@@ -784,6 +784,25 @@ async function tripAndBag(browser) {
   await context.close();
 }
 
+/** How many answers still wait on the phone for the server's reply. */
+const waitingAnswers = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("sharpen-queue");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const count = db.transaction("ops").objectStore("ops").count();
+          count.onerror = () => reject(count.error);
+          count.onsuccess = () => {
+            db.close();
+            resolve(count.result);
+          };
+        };
+      }),
+  );
+
 /** Stride's Next reloaded without a signal: the last visit, the strip, and an answer sent once. */
 async function nextPage(browser) {
   const context = await browser.newContext({
@@ -842,6 +861,11 @@ async function nextPage(browser) {
   const sentBy = Date.now() + 30_000;
   while (!sent.length) {
     assert.ok(Date.now() < sentBy, "the answer is sent");
+    await page.waitForTimeout(100);
+  }
+  // Until the server's reply is in, a reload sends it again under the same id.
+  while (await waitingAnswers(page)) {
+    assert.ok(Date.now() < sentBy, "the reply takes it off the phone");
     await page.waitForTimeout(100);
   }
   await page.reload();
