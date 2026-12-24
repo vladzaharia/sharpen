@@ -213,9 +213,9 @@ export function setOverride(
   personId: string,
   rank: Rank | null,
   actorId: string,
-  leagueRoster?: LeagueRoster,
+  leagueRoster: LeagueRoster | undefined,
   /** The server's rank roles: "None" beside a waiting letter is stored where one of them would give a letter. */
-  settings: RankRoles = { captainRoleId: "", alternateRoleId: "" },
+  settings: RankRoles,
 ) {
   if (!access.administrator && !access.manager)
     throw new InputError("Only a manager can change a rank.");

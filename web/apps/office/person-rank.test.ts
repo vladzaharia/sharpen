@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { letterOf, rankWrite, showsUseRoles } from "./person-rank";
+import { letterOf, rankWrite, showsUseRoles, waitWords } from "./person-rank";
 import { movedRows } from "./players-list";
 
 const team = (rank: string | null, inactive = false) => ({
@@ -46,5 +46,15 @@ describe("what a join moves", () => {
         leagueLink: false,
       }).map((row) => `${row.name} ${row.end}`),
     ).toEqual(["Teams 1", "Answers 2", "Phone number Moves"]);
+  });
+});
+
+describe("a letter that is not in force", () => {
+  it("says what it waits for, in the menu and on the page alike", () => {
+    expect(waitWords({ waits: true })).toBe("waits for a manager");
+    expect(waitWords({ waits: true, reason: "account" })).toBe(
+      "once linked to Discord",
+    );
+    expect(waitWords({ waits: false, reason: "account" })).toBeUndefined();
   });
 });

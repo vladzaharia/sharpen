@@ -1116,9 +1116,15 @@ export class Workshop extends DurableObject<Env> {
     this.operator(actor);
     this.sharpeningRefusal();
     const guildId = this.serverIdOrNull() ?? "";
+    // As the People list: only a manager is told what a team or a league knows.
+    const manager = this.managerReads(actor);
     const read = () => {
-      const page = this.profiles.labels(query, state, batch, offset);
-      const worn = this.numbersWorn(page.labels.map((l) => l.profile_id ?? ""));
+      const page = this.profiles.labels(query, state, batch, offset, manager);
+      const worn = accountNumbers(
+        this.ctx.storage.sql,
+        page.labels.map((l) => l.profile_id ?? ""),
+        { teamOn: manager },
+      );
       return {
         ...page,
         labels: page.labels.map((l) => ({

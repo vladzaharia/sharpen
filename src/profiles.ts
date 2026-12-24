@@ -911,11 +911,16 @@ export class Profiles {
     if (!row) throw new InputError("QR code not found.");
     return row;
   }
-  labels(query = "", state = "", batch = "", offset = 0) {
+  labels(
+    query = "",
+    state = "",
+    batch = "",
+    offset = 0,
+    teamOn = this.teamOn(),
+  ) {
     const matches = `FROM skate_labels LEFT JOIN people ON people.id=(SELECT person_id FROM profiles WHERE discord_id=skate_labels.profile_id)
       WHERE (instr(lower(code || ' ' || label),lower(?))>0 OR people.id IN (SELECT value FROM json_each(?)))
       AND (?='' OR batch_id=?) AND (?='' OR (?='unassigned' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))`;
-    const teamOn = this.teamOn();
     const typed = query.slice(0, 100);
     const names = spellingsOf(this.sql, undefined, { teamOn });
     const args = [

@@ -46,3 +46,10 @@ test("a longer list holds every person read up to the offset", async () => {
   );
   expect(all?.total).toBe(TOTAL);
 });
+
+test("an address far past the end reads only the pages the total needs", async () => {
+  const asked = serve();
+  const all = await read({ offset: "9900" });
+  expect(asked.sort((a, b) => a - b)).toEqual([0, 100, 200]);
+  expect(all?.people).toHaveLength(TOTAL);
+});

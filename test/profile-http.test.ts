@@ -634,6 +634,8 @@ describe("profile and label HTTP boundaries", () => {
       expect(safeReturnPath(unsafe)).toBe("/go");
   });
   it("finds and names nobody by the league's spelling for a Sharpener", async () => {
+    const restore = useTeamModule(teamModule);
+    onTestFinished(restore);
     const sharpener = "100000000000000041";
     await registerPlayer();
     await workshop().mutate(admin, guildId, {
@@ -657,6 +659,15 @@ describe("profile and label HTTP boundaries", () => {
     const all = await workshop().profileDirectory(actor);
     expect(all.total).toBe(1);
     expect(all.profiles.map(({ name }) => name)).not.toContain("Rink Spelling");
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO skate_labels (code, profile_id, label, created_at, id, batch_id, published_at) VALUES ('AAAAAAAAAAAA', ?, 'Skates', 1, 'one', 'b', 1)",
+        userId,
+      );
+    });
+    expect((await workshop().labelInventory(actor, "rink")).total).toBe(0);
+    const [label] = (await workshop().labelInventory(actor)).labels;
+    expect(label?.player_name).not.toBe("Rink Spelling");
   });
   it("lists channel names only to a manager, and gives a Sharpener no Teams page", async () => {
     const operator = "100000000000000041";

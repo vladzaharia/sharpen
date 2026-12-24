@@ -68,7 +68,16 @@ async function setup() {
         player === "a" ? "G" : "S",
       );
     }
-    setOverride(sql, { administrator: true }, "t", "t-d", "captain", "test");
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-d",
+      "captain",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
   });
 }
 

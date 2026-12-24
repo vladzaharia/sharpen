@@ -60,8 +60,26 @@ beforeEach(async () => {
       alternate,
       player,
     );
-    setOverride(sql, { administrator: true }, "t", "t-c", "captain", "test");
-    setOverride(sql, { administrator: true }, "t", "t-d", "alternate", "test");
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-c",
+      "captain",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-d",
+      "alternate",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
     seedGame(sql, "t", "next", -1, {});
     sql.exec("UPDATE games SET status='scheduled',home=1 WHERE id='next'");
     sql.exec(
@@ -349,7 +367,16 @@ describe("Private Discord lineup decisions", () => {
     ]);
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_granted=1");
-      setOverride(sql, { administrator: true }, "t", "t-c", "player", "test");
+      setOverride(
+        sql,
+        { administrator: true },
+        "t",
+        "t-c",
+        "player",
+        "test",
+        undefined,
+        { captainRoleId: "", alternateRoleId: "" },
+      );
     });
     await evictDurableObject(workshop());
     expect((await open()).text).toContain("Training unavailable");

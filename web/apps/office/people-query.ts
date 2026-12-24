@@ -25,7 +25,8 @@ export const PEOPLE_PAGE = 100;
 /** An address cannot ask for more pages than a server has members. */
 const MOST_PAGES = 100;
 
-/** Every page up to the offset asked, as one list. */
+/** Every page up to the offset asked, as one list. The first page's total bounds how many are
+ * read, whatever the address says. */
 export const peopleQuery = (guild: string, asked: Record<string, string>) =>
   queryOptions({
     // The team's writes refresh this list with the roster it is drawn beside.
@@ -41,13 +42,15 @@ export const peopleQuery = (guild: string, asked: Record<string, string>) =>
           values: { ...asked, offset: String(page * PEOPLE_PAGE) },
           signal,
         });
-      const earlier = await Promise.all(
-        Array.from({ length: last }, (_, page) => read(page)),
+      const first = await read(0);
+      const end = Math.min(last, Math.ceil(first.total / PEOPLE_PAGE) - 1);
+      const later = await Promise.all(
+        Array.from({ length: Math.max(0, end) }, (_, page) => read(page + 1)),
       );
-      const newest = await read(last);
+      const pages = [first, ...later];
       return {
-        ...newest,
-        people: [...earlier, newest].flatMap((one) => one.people),
+        ...(later.at(-1) ?? first),
+        people: pages.flatMap((one) => one.people),
       };
     },
   });

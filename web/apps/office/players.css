@@ -178,6 +178,11 @@
     justify-content: space-between;
     gap: 12px;
   }
+  .office-players__menu-waits {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small, 0.8125rem);
+  }
   .office-players[data-menu] .office-players__table thead th:last-child {
     inline-size: 44px;
     font-size: 0;
