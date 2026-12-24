@@ -212,8 +212,7 @@ export default async function inView({ browser, origin, output }) {
       { waitUntil: "domcontentloaded" },
     );
     const late = page
-      .getByRole("group", { name: "Ice by day" })
-      .or(page.getByRole("region", { name: "Ice by day" }))
+      .getByRole("region", { name: "Week" })
       .getByRole("button", { name: /Stick and Puck.*11:45/ });
     await late.first().waitFor();
     // Nobody has chosen: the heading and the board stay where they are.

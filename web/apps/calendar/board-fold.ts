@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect } from "react";
-import { intoView, topOf } from "../../../packages/ui/src/in-view";
+import { byHand, intoView, topOf } from "../../../packages/ui/src/in-view";
 import { prefersReducedMotion } from "../../../packages/ui/src/motion";
 
 const EASE = "cubic-bezier(0.2, 0.85, 0.25, 1)";
@@ -49,7 +49,7 @@ export function useBoardFold(
           page.setAttribute("data-folded", "");
         page.style.setProperty("--board-end", `${end()}px`);
         const head = row?.querySelector<HTMLElement>(".ui-strip");
-        if (row && head && move) intoView(head, row, "instant");
+        if (row && head && move && !byHand) intoView(head, row, "instant");
       }
       if (!move) return;
       const by = before - days.getBoundingClientRect().top;
