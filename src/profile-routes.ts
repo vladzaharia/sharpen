@@ -240,6 +240,9 @@ export async function profileRoute(
     "/api/team/players",
     "/api/team/players/join",
     "/api/team/players/join-people",
+    "/api/people",
+    "/api/people/person",
+    "/api/people/matches",
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
@@ -307,6 +310,30 @@ export async function profileRoute(
         })),
         csrf: auth.csrf,
       });
+    if (url.pathname.startsWith("/api/people")) {
+      const refused = () => jsonError("Only a manager can see this.", 403);
+      const page = { csrf: auth.csrf, guildId };
+      if (url.pathname === "/api/people/matches") {
+        const matches = await workshop.peopleMatches(auth.actor);
+        return matches ? Response.json({ ...matches, ...page }) : refused();
+      }
+      if (url.pathname === "/api/people/person") {
+        const found = await workshop.peoplePerson(
+          auth.actor,
+          url.searchParams.get("ref") ?? "",
+        );
+        if ("refused" in found)
+          return found.refused === 403
+            ? refused()
+            : jsonError("Person not found.", 404);
+        return Response.json({ ...found, ...page });
+      }
+      const list = await workshop.peopleList(
+        auth.actor,
+        Object.fromEntries(url.searchParams),
+      );
+      return list ? Response.json({ ...list, ...page }) : refused();
+    }
     // Any member reads the rules while Teams is on.
     if (url.pathname === "/api/team/rules") {
       const off = await workshop.teamRefusal();

@@ -324,6 +324,8 @@ import {
   numberKey,
   sameNumber,
 } from "./people/facts";
+import type { PeopleContext } from "./people/index";
+import { peopleList, peoplePerson } from "./people/read";
 import {
   type Drawn,
   NOTICES,
@@ -4161,6 +4163,54 @@ export class Workshop extends DurableObject<Env> {
         league: { roster: rosterTeams.size > 0 },
       }
     );
+  }
+  /** What the People reads see; null for anyone the office has no People page for. */
+  private peopleContext(actor: Actor): PeopleContext | null {
+    const { settings, allowed } = this.officeScope(actor);
+    if (!allowed.people) return null;
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      sql: this.ctx.storage.sql,
+      viewer: { manager: allowed.teams, sharpener: allowed.sharpening },
+      settings,
+      now,
+      today: todayIn(now, settings.timeZone).toString(),
+      // Only the league half asks a source, so Teams off reads none.
+      rosterTeams: allowed.teams ? this.rosterTeams() : undefined,
+    };
+  }
+  async peopleList(
+    actor: Actor,
+    asked: Record<string, string | null | undefined>,
+  ) {
+    const context = this.peopleContext(actor);
+    if (!context) return null;
+    return {
+      ...peopleList(context, asked),
+      sync: context.viewer.sharpener
+        ? (this.ctx.storage.kv.get("member-sync") ?? null)
+        : null,
+      timeZone: this.settings().timeZone,
+    };
+  }
+  async peoplePerson(actor: Actor, ref: string) {
+    const context = this.peopleContext(actor);
+    if (!context) return { refused: 403 as const };
+    const found = peoplePerson(context, this.teamGamesWho(actor), ref);
+    return found ?? { refused: 404 as const };
+  }
+  /** The strong matches a manager confirms at once, with the revision the confirm carries. */
+  async peopleMatches(actor: Actor) {
+    const context = this.peopleContext(actor);
+    if (!context?.viewer.manager) return null;
+    const view = playersView(
+      context.sql,
+      this.teamGamesWho(actor),
+      {},
+      context.today,
+      context.rosterTeams,
+    );
+    return view?.matchReview ?? null;
   }
   /** What joining two player records moves, for a manager's confirm; refuses what the join refuses. */
   async teamJoinPreview(keepId: string, dropId: string) {
