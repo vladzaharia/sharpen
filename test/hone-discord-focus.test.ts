@@ -1293,15 +1293,13 @@ describe("Focus examples", () => {
     const lesson = topicLesson("touch");
     const expected = lesson && lessonSession(lesson);
     expect.assert(expected);
-    expect(preview.text).toContain(expected.title);
-    expect(preview.text).toContain("Catch in stride");
-    expect(preview.text).toContain("2 skaters");
+    expect(preview.text).toContain(`**New:** ${expected.drills.length} drills`);
     expect(await plan()).toEqual(before);
     const back = await click(preview.id("Back"));
     expect(back.text).toBe(session.text);
     expect(await plan()).toEqual(before);
     const confirm = await click(back.id("Use this plan"));
-    const request = press(confirm.id("Replace plan"));
+    const request = press(confirm.id("Replace it"));
     const saved = await handle(request);
     expect(saved.has("Start")).toBe(true);
     await evictDurableObject(workshop());
@@ -1314,7 +1312,7 @@ describe("Focus examples", () => {
         drills: expected.drills,
       },
     });
-    expect((await click(preview.id("Replace plan"))).text).toContain(
+    expect((await click(preview.id("Replace it"))).text).toContain(
       "plan changed",
     );
   });
@@ -1337,7 +1335,7 @@ describe("Focus examples", () => {
       choice.id("OnIce session"),
       session.id("Use this plan"),
       preview.id("Back"),
-      preview.id("Replace plan"),
+      preview.id("Replace it"),
     ])
       expect((await click(button)).text).toContain("Session unavailable");
     expect(

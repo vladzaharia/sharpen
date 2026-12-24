@@ -40,6 +40,7 @@ import { awayLibrary, browse } from "./discord-away-library";
 import { check, keyOf, type Training } from "./discord-controls";
 import { panel, some, usClub } from "./discord-library";
 import { gearWords, routines } from "./discord-routines";
+import { trainingLog } from "./discord-sessions";
 import { editWorkout } from "./discord-workout";
 
 const sets = (x: { sets: number; reps: string }) =>
@@ -298,7 +299,7 @@ function logged(c: Training, total?: number, id?: string) {
   const state = c.practice.strength;
   const item = state?.log.find((w) => w.id === id) ?? state?.log[0];
   const sheet = item && loggedSheet(item);
-  if (!item || !sheet) return history(c);
+  if (!item || !sheet) return trainingLog(c);
   const day = clubDate(item.at, { weekday: "long" });
   return panel(c, {
     done: `${day} is logged`,
@@ -331,7 +332,7 @@ function active(c: Training) {
   const state = c.practice.strength;
   const run = state?.active;
   const sheet = run && activeSheet(run);
-  if (!run || !sheet || !state) return history(c);
+  if (!run || !sheet || !state) return trainingLog(c);
   const step = currentSet(state);
   const stamp = c.stamp(run.key);
   const left = secondsLeft(run, c.data.now);
@@ -492,36 +493,6 @@ function active(c: Training) {
     back,
   });
 }
-function history(c: Training) {
-  const log = c.practice.strength?.log ?? [];
-  const picks = [];
-  for (let i = 0; i < log.length; i += 25) {
-    const part = log.slice(i, i + 25);
-    picks.push(
-      pick(
-        c.id("away-entry", i),
-        log.length <= 25
-          ? "Logged workouts"
-          : `Workouts ${i + 1} to ${i + part.length}`,
-        part.map((item) => ({
-          label: loggedSheet(item)?.name ?? "Workout",
-          value: keyOf(item.id),
-          note: new Intl.DateTimeFormat("en-US", {
-            timeZone: "America/Los_Angeles",
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(item.at * 1000),
-        })),
-      ),
-    );
-  }
-  return panel(c, {
-    title: "Workout log",
-    lines: [log.length ? counted(log.length, "workout") : "No workouts logged"],
-    body: picks,
-    back: c.id("away", c.practice.position ?? "skater"),
-  });
-}
 export function awayAction(c: Training, action: string) {
   if (action !== "away" && !action.startsWith("away-")) return;
   check(c.data.plus && c.data.hone, `${TRAINING_TITLES.away} unavailable.`);
@@ -583,7 +554,8 @@ export function awayAction(c: Training, action: string) {
         { op: "strength", move, key: id },
         c.value ? c.stamp() : c.stamp(key),
       );
-      return myPlan(c);
+      // Moved or taken out from the Change view: stay there for the next one.
+      return c.value && action !== "away-add" ? changePlan(c) : myPlan(c);
     }
     case "away-copy":
     case "away-replace": {
@@ -691,7 +663,7 @@ export function awayAction(c: Training, action: string) {
       return active(c);
     }
     case "away-log":
-      return history(c);
+      return trainingLog(c);
     case "away-repeat":
     case "away-entry":
     case "away-delete":
@@ -709,7 +681,7 @@ export function awayAction(c: Training, action: string) {
       }
       if (action === "away-forget") {
         c.change({ op: "strength", move: "forget", key: item.id }, id);
-        return history(c);
+        return trainingLog(c);
       }
       if (action === "away-delete") {
         check(c.arg === id);

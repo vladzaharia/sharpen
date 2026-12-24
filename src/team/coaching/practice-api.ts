@@ -26,6 +26,8 @@ export type SharedSkate = IcePlan & {
   at: number;
   owner: string;
   mine: boolean;
+  /** What the owner wrote to everybody in the plan. */
+  note?: string;
 };
 export type PracticeLog = {
   started?: number;
@@ -70,7 +72,7 @@ export type PracticeChange =
       priority?: number[];
     }
   | { op: "edit"; setup: IceSetup; participants: string[]; drills: number[] }
-  | { op: "share" }
+  | { op: "share"; participants?: string[]; note?: string }
   | { op: "unshare"; id: string }
   | { op: "copy"; id: string }
   | {

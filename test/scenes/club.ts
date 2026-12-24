@@ -85,9 +85,17 @@ export const club =
         alternateRoleId: "",
       });
       sql.exec(
-        "INSERT INTO teams (id, name, label_color, channel_id, channel_confirmed_at) VALUES (?, ?, '#7fd6f7', ?, 1)",
+        "INSERT INTO teams (id, name, label_color, jerseys, channel_id, channel_confirmed_at) VALUES (?, ?, '#7fd6f7', ?, ?, 1)",
         TEAM,
         typing.as("Ice Owls"),
+        // Light blue over the club's navy.
+        JSON.stringify({
+          jerseyColors: {
+            home: { primary: "#7fd6f7", secondary: "#0d2744" },
+            away: { primary: "#f1f6f8", secondary: "#12304f" },
+          },
+          loginJersey: "app",
+        }),
         CHANNELS["ice-owls"],
       );
       sql.exec(

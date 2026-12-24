@@ -75,6 +75,10 @@ const PROPER = new Set([
 const DATA = [
   // A line or pair is named by its number.
   /\b(?:Line|Pair) \d\b(?! [A-Z])/g,
+  // A drill's name starts its own sentence after its place in the plan.
+  /(?<=\bDrill \d+ of \d+: )\p{Lu}/gu,
+  // The club's day and time before a drill's name, "Sat 12:30 PM: Soft chip".
+  /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}:\d\d [AP]M: \p{Lu}/gu,
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,

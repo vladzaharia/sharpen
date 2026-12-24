@@ -21,6 +21,7 @@ import {
   previewDrill,
   ratingFor,
 } from "../../training/practice";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { cameraMenu } from "./discord-camera";
 import type { Training } from "./discord-controls";
 import { drawn, drillValue } from "./discord-library";
@@ -64,9 +65,22 @@ function suggested(c: Training, offset: number) {
         ? [{ i, x }]
         : [];
     });
-  const day = Math.floor(c.actor.now / 86400);
+  // A new drill at the club's midnight, not at UTC's.
+  const { year, month, day: date } = local(c.actor.now);
+  const day = Date.UTC(year, month - 1, date) / 86_400_000;
   return all[(day + offset) % all.length];
 }
+
+/** "Sat 12:30 PM", in the club's time. */
+const iceTime = (at: number) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: DEFAULT_TIMEZONE,
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+    .format(at * 1000)
+    .replace(",", "");
 
 export function home(c: Training, picker: object[]) {
   const offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0;
@@ -98,7 +112,10 @@ export function home(c: Training, picker: object[]) {
     ...(cameraMenu(c).length
       ? [{ label: "Net camera", value: "net-games" }]
       : []),
-    ...(c.actor.review ? [] : [{ label: "Credits", value: "usage" }]),
+    // Credits are Hone+'s: nothing to show a team without it.
+    ...(c.actor.review || !c.data.plus
+      ? []
+      : [{ label: "Credits", value: "usage" }]),
   ];
   const extra: Button[] = [
     ...(c.captain
@@ -138,19 +155,14 @@ export function home(c: Training, picker: object[]) {
         ...(picker.length ? [text(`**${escapeMarkdown(c.data.name)}**`)] : []),
         text(
           one
-            ? `### ${escapeMarkdown(one.x.title)}\n${[
-                counted(one.x.minutes, "minute"),
+            ? `### ${next ? `${iceTime(next.startsAt)}: ` : ""}${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
                 one.x.players,
                 levels[ratingFor(one.x).difficulty]?.toLowerCase(),
               ].join(", ")}`
             : "### No drill yet",
         ),
         ...(next
-          ? [
-              text(
-                `${textEmoji("game")} <t:${next.startsAt}:F>, ${escapeMarkdown(next.title)}`,
-              ),
-            ]
+          ? [text(`${textEmoji("game")} ${escapeMarkdown(next.title)}`)]
           : []),
         ...(buttons.length ? [row(buttons as unknown as Buttons)] : []),
         pick(c.id("more"), "More training", more),

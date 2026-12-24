@@ -58,7 +58,13 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
         skill.id,
       ),
       some(
-        press("opendrill", c.id("drill", `${step.i}.${step.detail}`)),
+        press(
+          "opendrill",
+          c.id(
+            "drill",
+            `${step.i}.${step.detail}_${role === "goalie" ? "n" : "k"}`,
+          ),
+        ),
         count === steps.length &&
           press("nextskill", c.id("goal", c.stamp(`${role}.${next.id}`))),
         press("alldrills", c.id("skill", skill.id)),
@@ -93,7 +99,7 @@ function skillMenu(c: Training, goalie: boolean) {
     title: goalie ? "Goaltending" : TRAINING_TITLES.onice,
     body: [
       ...groups,
-      ...sessionMenu(c, undefined, goalie),
+      ...sessionMenu(c, undefined, goalie, goalie ? "_n" : "_k"),
       some(
         plus &&
           press("coachhome", c.id("coaching", goalie ? "g" : ""), {
@@ -118,7 +124,7 @@ function path(c: Training, drill: boolean) {
   if (drill) {
     const step = steps.find(({ option }) => option.value === c.value);
     check(step, "Drill unavailable.");
-    return lesson(c, step.i, step.x, c.id("skill", p.id));
+    return lesson(c, step.i, step.x, `q${p.id}`);
   }
   const moves = steps.map(({ option }) => option);
   const offIce = !c.staff && c.data.hone && c.data.plus && exercise(p.away);

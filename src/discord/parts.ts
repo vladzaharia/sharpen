@@ -80,6 +80,7 @@ export const fact = (emoji: EmojiName, label: string, value: string) =>
 /** The links whose own emoji their address does not tell. */
 export const LINK: Partial<Record<Action, EmojiName | false>> = {
   week: false,
+  howto: "drill",
   site: "venue",
   guide: "rink",
 };
@@ -172,16 +173,15 @@ export const ACTIONS = {
   groupplan: ["Group plan", "plain"],
   start: ["Start", "main"],
   usesession: ["Use this plan", "main"],
-  replaceplan: ["Replace plan", "danger"],
+  replaceplan: ["Replace it", "danger"],
   sharesession: ["Share", "plain"],
   forget: ["Remove from log", "danger"],
   copysession: ["Copy plan", "main"],
   stopsharing: ["Stop sharing", "danger"],
-  nextdrill: ["Next drill", "main"],
-  completedrill: ["Complete drill", "main"],
+  nextdrill: ["Done, next drill", "main"],
   complete: ["Complete session", "main"],
   confirmlog: ["Confirm completion", "main"],
-  rotate: ["Rotate", "plain"],
+  rotate: ["Swap roles", "plain"],
   buildplan: ["Build a plan", "main"],
   changeplan: ["Change", "plain"],
   adddrill: ["Add a drill", "plain"],

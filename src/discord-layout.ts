@@ -308,10 +308,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("stats", ["stats", "season", "game-stats", "leaders"]),
   ...anyOf("film", ["film"]),
   ...anyOf("history", [
-    "train-away-log",
-    "group-away-log",
-    "train-log",
-    "group-log",
     "train-usage",
     "group-usage",
     "train-scrimmages",

@@ -15,12 +15,7 @@ import { quickSessions } from "../../training/sessions";
 import { fitsSession, goalieSessionPace } from "../../training/summary";
 import { check, keyOf, select, type Training } from "./discord-controls";
 import { groups, lesson, panel, plannedOption, some } from "./discord-library";
-import {
-  label,
-  recipients,
-  sessionAction,
-  setupLines,
-} from "./discord-sessions";
+import { label, sessionAction, setupLines } from "./discord-sessions";
 import { guidedSession } from "./lesson-links";
 import type { IcePlan, IceSetup } from "./practice-api";
 
@@ -30,6 +25,8 @@ export function sessionMenu(
   c: Training,
   current?: number | string,
   goalie?: boolean,
+  /** "_k" or "_n" where the list stands on Skills or Goalie skills: Back leads there. */
+  from = "",
 ): MessageRows {
   const options = quickSessions.flatMap(
     ({ title, setup, drills, rating }, i) => {
@@ -69,7 +66,7 @@ export function sessionMenu(
         "session",
         i ? "More sessions" : label,
         options.slice(i, i + 25),
-        i ? `more${i}` : "",
+        `${i ? `more${i}` : ""}${from}`,
       ),
     );
   return rows;
@@ -80,11 +77,15 @@ function preset(c: Training, action: string) {
   const selecting =
     action === "session-drill" ||
     (action === "session" && c.value !== undefined);
-  const raw = stamped
-    ? c.arg.split(".")[1]
-    : action === "session"
-      ? (c.value ?? c.arg)
-      : c.arg;
+  const from = c.arg.split("_")[1];
+  const tail = from ? `_${from}` : "";
+  const raw = (
+    stamped
+      ? c.arg.split(".")[1]
+      : action === "session"
+        ? (c.value ?? c.arg)
+        : c.arg
+  )?.split("_")[0];
   const index = raw?.startsWith("f") ? raw : Number(raw);
   const session =
     typeof index === "number"
@@ -104,14 +105,14 @@ function preset(c: Training, action: string) {
   if (action === "session-drill") {
     const i = drills.find((id) => plannedOption(id, setup).value === c.value);
     check(i !== undefined, "Drill unavailable.");
-    return lesson(c, i, activity(i, people, goalie), c.id("session", index));
+    return lesson(c, i, activity(i, people, goalie), `s${index}${tail}`);
   }
   const { plan } = c.practice;
   const { teamId, userId, personId, staff } = c.actor;
   // Only a first plan or an explicit replacement confirmation issues a save.
   const token = (step: string) =>
     c.stamp(
-      `${index}.${keyOf([step, teamId, userId, personId, staff, session, plan])}`,
+      `${index}.${keyOf([step, teamId, userId, personId, staff, session, plan])}${tail}`,
     );
   if (action === "use") {
     c.change({ op: "edit", setup, drills, participants: [] }, token("use"));
@@ -132,12 +133,12 @@ function preset(c: Training, action: string) {
     return panel(c, {
       title: "Replace your plan?",
       lines: [
-        `**${title}**`,
-        ...lines,
+        `**Yours:** ${counted(plan.drills.length, "drill")}, ${counted(plan.minutes, "minute")}`,
+        `**New:** ${counted(drills.length, "drill")}, ${counted(minutes, "minute")}`,
         plan.participants.length ? "This clears your player choices." : "",
       ],
       body: [some(press("replaceplan", c.id("use", token("use"))))],
-      back: c.id("session", index),
+      back: c.id("session", `${index}${tail}`),
     });
   }
   const next = plan ? "replace" : "use";
@@ -146,7 +147,7 @@ function preset(c: Training, action: string) {
     lines,
     body: [
       pick(
-        c.id("session-drill", index),
+        c.id("session-drill", `${index}${tail}`),
         "View a drill",
         drills.map((i) => {
           const { label, value, description } = plannedOption(i, setup);
@@ -154,7 +155,7 @@ function preset(c: Training, action: string) {
         }),
       ),
       some(press("usesession", c.id(next, token(next)))),
-      ...sessionMenu(c, index),
+      ...sessionMenu(c, index, undefined, tail),
       some(
         press(
           "openapp",
@@ -162,7 +163,7 @@ function preset(c: Training, action: string) {
         ),
       ),
     ],
-    back: c.id("plan"),
+    back: c.id(from === "k" ? "skills" : from === "n" ? "goalies" : "plan"),
     planned: !!plan?.drills.length,
   });
 }
@@ -171,11 +172,7 @@ function form(c: Training, build: boolean) {
   const plan = c.practice.plan;
   const people = plan?.people ?? (c.staff ? 3 : 1);
   const mode = Number(plan?.basics ?? false) + Number(plan?.small ?? false) * 2;
-  const title = build
-    ? plan?.drills.length
-      ? "Rebuild session"
-      : "Build session"
-    : "Adjust plan";
+  const title = build ? "Build a plan" : "Adjust plan";
   const modal = new ModalBuilder()
     .setTitle(title)
     .setCustomId(c.id(build ? "built" : "edited", c.stamp()))
@@ -258,7 +255,10 @@ function namePlayers(c: Training, action: string) {
   const plan = c.practice.plan;
   check(plan, "Plan unavailable.");
   const [, rawSlot, rawPage] = c.arg.split(".");
-  const slot = Number(rawSlot ?? 0);
+  // Players opens the first empty place, or the last one when all are named.
+  const slot = Number(
+    rawSlot ?? Math.min(plan.participants.length, plan.people - 1),
+  );
   check(
     Number.isInteger(slot) &&
       slot >= 0 &&
@@ -396,14 +396,16 @@ function planPage(c: Training, editing?: number, done?: string) {
     ...(drills.length
       ? [
           { label: "Change minutes or players", value: "adjust" },
-          { label: "Another session", value: "presets" },
+          { label: "Ready-made plans", value: "presets" },
         ]
       : []),
     { label: "Shared plans", value: "shared" },
     ...(!c.staff ? [{ label: "Log", value: "log" }] : []),
     { label: "Library", value: "library" },
   ];
-  const share = !!plan && recipients(c, plan).length > 0;
+  const share =
+    !!drills.length &&
+    c.practice.roster.some((p) => p.id !== c.practice.self?.id);
   return panel(c, {
     title,
     done,
@@ -425,27 +427,10 @@ function planPage(c: Training, editing?: number, done?: string) {
             String(chosen),
           ),
           some(
-            press(
-              "howto",
-              c.id(
-                "drill",
-                `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
-              ),
-            ),
             chosen > 0 && press("moveup", c.id("moveup", c.stamp(chosen))),
             press("takeout", c.id("takeout", c.stamp(chosen))),
-            !c.staff &&
-              press(
-                "logit",
-                c.id(
-                  "single",
-                  c.stamp(
-                    `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
-                  ),
-                ),
-              ),
+            press("adddrill", c.id("library")),
           ),
-          some(press("adddrill", c.id("library")), press("done", c.id("plan"))),
         ]
       : [
           some(
@@ -460,15 +445,27 @@ function planPage(c: Training, editing?: number, done?: string) {
                   press("readymade", c.id("presets")),
                 ]),
           ),
-          pick(c.id("more", c.stamp()), "More on this plan", more),
+          pick(c.id("more", c.stamp()), "More on this plan", [
+            // Its drills come first; each opens its own page.
+            ...[...new Set(drills)].slice(0, 25 - more.length).map((i) => {
+              const x = planned[drills.indexOf(i)] as (typeof planned)[number];
+              return {
+                label: x.title,
+                value: `drill:${i}.${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
+                note: counted(x.minutes, "minute"),
+              };
+            }),
+            ...more,
+          ]),
         ],
+    ...(one && { back: c.id("plan"), planned: true }),
   });
 }
 
 /** The ready-made sessions, or one built afresh. */
 function otherSessions(c: Training) {
   return panel(c, {
-    title: "Another session",
+    title: "Ready-made plans",
     body: [...sessionMenu(c), some(press("buildplan", c.id("build")))],
     back: c.id("plan"),
     planned: true,
