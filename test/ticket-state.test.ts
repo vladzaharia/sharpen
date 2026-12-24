@@ -203,6 +203,8 @@ describe("the state of a ticket", () => {
 
   it("says a time in the zone of the rink", () => {
     expect(dateClock(START, zone)).toBe("Thu Dec 17, 2026, 9:30 PM");
-    expect(dateClock(START, "America/New_York")).toBe("Fri Dec 18, 12:30 AM");
+    expect(dateClock(START, "America/New_York")).toBe(
+      "Fri Dec 18, 2026, 12:30 AM",
+    );
   });
 });
