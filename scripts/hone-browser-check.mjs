@@ -1466,9 +1466,15 @@ async function draftKeepsTeam(t) {
   await visitHone(page, "OnIce practice");
   await page.getByRole("radio", { name: "Drills", exact: true }).click();
   await page.getByRole("button", { name: /^Group plan/ }).click();
-  await page
-    .getByRole("spinbutton", { name: "Minutes", exact: true })
-    .fill("42");
+  // The setup is a sheet over the plan, and the plan keeps its draft.
+  await button(page, "Build a plan").click();
+  const minutes = page.getByRole("spinbutton", {
+    name: "Minutes",
+    exact: true,
+  });
+  await minutes.fill("42");
+  await button(page, "Close").click();
+  await minutes.waitFor({ state: "detached" });
   const before = page.url();
   const account = await openAccount(page);
   const team = account.getByRole("group", { name: "Team", exact: true });
