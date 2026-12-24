@@ -1,21 +1,32 @@
 .known {
   display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 16px;
+  vertical-align: middle;
 }
 
+/* Two boxes of one size, so a sign and a ring stand on one line. */
 .known__sign {
+  position: relative;
   display: grid;
+  flex: none;
   place-items: center;
-  width: 44px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--muted);
 }
 
+.known__sign svg {
+  display: block;
+}
+
 .known__missing::before {
   content: "";
+  box-sizing: border-box;
   width: 20px;
   height: 20px;
   border: 1.5px dashed currentColor;
@@ -23,8 +34,15 @@
 }
 
 button.known__missing {
-  height: var(--control-height, 44px);
+  min-height: 0;
   cursor: pointer;
+}
+
+/* The press is wider than the ring, without moving it. */
+button.known__missing::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
 }
 
 button.known__missing:hover {

@@ -110,12 +110,18 @@
   .office-players__table thead th:nth-child(3) {
     inline-size: 34%;
   }
+  .office-players__table td {
+    vertical-align: middle;
+  }
   .office-players__plate {
     display: inline-flex;
     align-items: center;
     gap: 3px;
+    vertical-align: middle;
   }
   .office-players__letter {
+    align-self: flex-end;
+    line-height: 1;
     font-size: var(--t-small, 0.8125rem);
     font-weight: 700;
   }
