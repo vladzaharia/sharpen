@@ -19,6 +19,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
   counted,
+  FIND_RULE,
   RULEBOOK,
   RULES_CLEAR,
   RULES_FAILED,
@@ -29,7 +30,6 @@ import {
   RULES_OPEN_FILE,
   RULES_PUBLISH,
   RULES_PUBLISHED,
-  FIND_RULE,
   RULES_SEARCH,
   RULES_VERSION_ADDED,
   rulesCopyLabel,

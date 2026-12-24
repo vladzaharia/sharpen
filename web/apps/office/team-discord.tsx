@@ -1,7 +1,7 @@
-import { FIND_CHANNEL, FIND_ROLE } from "../../../src/copy";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
+import { FIND_CHANNEL, FIND_ROLE } from "../../../src/copy";
 import type { Team } from "../../../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "../../client";
 import { useRosterDenial } from "../../office-roster";
