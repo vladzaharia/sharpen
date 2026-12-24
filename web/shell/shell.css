@@ -488,4 +488,18 @@
       }
     }
   }
+
+  /* A thing that is gone: one button to its list. */
+  .shell-shell__gone {
+    display: grid;
+    align-items: center;
+    gap: 10px;
+    margin-block-start: 14px;
+    container-type: inline-size;
+  }
+  @media (min-width: 30em) {
+    .shell-shell__gone:has(> :nth-child(2)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
 }

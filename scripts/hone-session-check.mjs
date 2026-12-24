@@ -50,13 +50,12 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   const drill = await block("drill");
   const hero = await drill.locator(".ui-strip__name").textContent();
   assert.ok(hero);
-  await drill.getByRole("button", { name: "Start drill", exact: true }).click();
+  await drill.getByRole("button", { name: /^(Start|Time) drill$/ }).click();
   await heading(hero);
   assert.equal(await radio(paired ? "Pair" : "Solo").isChecked(), true);
   await button("Back").click();
 
-  if (tier === "plus")
-    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
+  if (tier === "plus") await visitHone(page, "OnIce Training");
   else await block("sessions");
   const pick = paired ? "Give and go" : basics.title;
   // A row of the list is named by its whole line; one on the home, by its title.
@@ -68,7 +67,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     await block("sessions");
     await button("View all 34").click();
   }
-  await heading(staff ? "OnIce practice" : "OnIce Training");
+  await heading("OnIce Training");
   await heading("34 sessions", 2);
   // The first session stands over the list, with its own way in.
   await button("See drills").waitFor();
@@ -86,7 +85,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await groups.getByRole("button", { name: "Any", exact: true }).click();
   await button("Show 34 sessions").click();
   const { filter, title, drills, count } = staff ? goalie : basics;
-  if (staff) await visitHone(page, "Goalie practice");
+  if (staff) await visitHone(page, "Goalie training");
   else await button(filter).click();
   await heading(`${count} sessions`, 2);
   // A filter lists every session; a page of its own leads with the first.
@@ -120,7 +119,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     .click();
   await heading(title);
   await button("Back").click();
-  await heading(staff ? "Goalie practice" : "OnIce Training");
+  await heading(staff ? "Goalie training" : "OnIce Training");
   if (!staff)
     assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();
@@ -172,7 +171,7 @@ export function checkSharing(capture) {
     assert.equal(await slots[1].isDisabled(), true);
     await slots[0].selectOption({ index: 1 });
     await button("Build a plan").click();
-    await title(/^\d+ of ?30 min$/);
+    await title(/^\d+( of ?30)? min$/);
 
     const drills = page
       .getByRole("list", { name: "Session plan", exact: true })
@@ -183,18 +182,8 @@ export function checkSharing(capture) {
       );
     const before = await names();
     assert.ok(before.length > 1);
-    await button("Reorder").click();
-    const order = task("Drill order");
-    assert.equal(
-      await order.getByRole("button", { name: "Apply order" }).isDisabled(),
-      true,
-    );
-    await order
-      .getByRole("button", { name: /^Move .* up$/ })
-      .last()
-      .click();
-    await order.getByRole("button", { name: "Apply order" }).click();
-    await order.waitFor({ state: "detached" });
+    await button(`Actions for ${before.at(-1)}`).click();
+    await page.getByRole("menuitem", { name: "Move up" }).click();
     const after = [...before];
     after.splice(-2, 2, before.at(-1), before.at(-2));
     // The task closes first, then the plan takes the order.
@@ -227,10 +216,14 @@ export function checkSharing(capture) {
       (r) => r.method() === "POST" && r.postDataJSON().change?.op === "copy",
     );
     await replace.getByRole("button", { name: "Copy to plan" }).click();
-    await title(/^\d+ of ?30 min$/);
+    await title(/^\d+( of ?30)? min$/);
 
     await button("Shared plans").click();
-    await button(run).click();
+    // The plan beside the shared one has a start of its own.
+    await page
+      .getByRole("article")
+      .getByRole("button", { name: run, exact: true })
+      .click();
     await title(/^Drill 1 of/);
     // Another tab takes the session back while this one runs it.
     const last = (await copied).postDataJSON();
@@ -348,7 +341,7 @@ export function checkKeyboard(capture) {
     await page.keyboard.type((name ?? "").slice(0, 3));
     assert.notEqual(await first.inputValue(), "");
     await press(button("Build a plan"));
-    await title(/^\d+ of ?30 min$/);
+    await title(/^\d+( of ?30)? min$/);
 
     const drills = page
       .getByRole("list", { name: "Session plan", exact: true })
@@ -359,13 +352,8 @@ export function checkKeyboard(capture) {
       );
     const before = await names();
     assert.ok(before.length > 1);
-    await press(button("Reorder"));
-    const order = page
-      .getByRole("dialog", { name: "Drill order", exact: true })
-      .or(page.getByRole("region", { name: "Drill order", exact: true }));
-    await press(order.getByRole("button", { name: /^Move .* up$/ }).last());
-    await press(order.getByRole("button", { name: "Apply order" }));
-    await order.waitFor({ state: "detached" });
+    await press(button(`Actions for ${before.at(-1)}`));
+    await press(page.getByRole("menuitem", { name: "Move up" }));
     const after = [...before];
     after.splice(-2, 2, before.at(-1), before.at(-2));
     // The list takes the new order when the save answers.
@@ -373,11 +361,11 @@ export function checkKeyboard(capture) {
       (first) =>
         document
           .querySelector(
-            '[aria-label="Session plan"] li:nth-last-child(2) button',
+            '[aria-label="Session plan"] li:last-child button[aria-label$=" min"]',
           )
           ?.getAttribute("aria-label")
           ?.startsWith(first ?? "-"),
-      after.at(-2),
+      after.at(-1),
     );
     assert.deepEqual(await names(), after);
     await capture(t, `${staff ? "rally" : "stride"}-keyboard-plan`);
@@ -426,7 +414,7 @@ export function checkKeyboard(capture) {
         .first()
         .waitFor();
       await capture(t, "stride-keyboard-log");
-    } else await title(/^\d+ of ?30 min$/);
+    } else await title(/^\d+( of ?30)? min$/);
     assert.deepEqual(
       traffic.writes.map((w) => w.action === "practice" && w.change.op),
       staff ? ["build", "edit"] : ["build", "edit", "complete"],

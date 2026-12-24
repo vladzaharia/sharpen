@@ -281,8 +281,6 @@ export const WAITING = {
     "web/apps/hone/credits.tsx": 1,
     "web/apps/hone/hub/states.tsx": 1,
     "web/apps/hone/jobs.ts": 1,
-    "web/apps/hone/library-log.tsx": 1,
-    "web/apps/hone/library-side.tsx": 1,
     "web/apps/hone/workouts/model.ts": 1,
     "web/rinks/shelf.ts": 1,
   },

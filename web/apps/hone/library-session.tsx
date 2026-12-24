@@ -13,11 +13,12 @@ import {
   Climb,
   Poster,
 } from "../../../packages/ui/src";
-import { START_SESSION } from "../../../src/copy";
+import { DRILLS, START_SESSION } from "../../../src/copy";
 import { effortLabels, levels } from "../../../src/training/platform";
 import type { quickSessions } from "../../../src/training/sessions";
 import { goalieSessionPace } from "../../../src/training/summary";
 import { PageBack } from "../../shell/back";
+import { Gone } from "../../shell/gone";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
@@ -144,7 +145,7 @@ export function SessionPage({
             Edit plan
           </Action>
           <Action sign={<Layers />} disabled={busy} onClick={library}>
-            Library
+            {DRILLS}
           </Action>
         </Actions>
         <ToWatch
@@ -159,7 +160,7 @@ export function SessionPage({
 
 /** A session or a drill that is no longer there. */
 export function GonePage({
-  name = "Drill library",
+  name = DRILLS,
   sign,
   title,
   action,
@@ -185,11 +186,7 @@ export function GonePage({
       {side}
       <Band paint="steel" className="hone-library__top" sign={sign} name={name}>
         <DimRink />
-        <Poster as="h1" lines={posterLines(title)} cap={0.24} />
-        <div className="hone-library__gone">
-          <Button variant="primary" size="big" onClick={go}>
-            {action}
-          </Button>
+        <Gone as="h1" lines={posterLines(title)} action={action} go={go}>
           <Actions>
             {also.map(({ name, sign, go }) => (
               <Action key={name} sign={sign} onClick={go}>
@@ -197,7 +194,7 @@ export function GonePage({
               </Action>
             ))}
           </Actions>
-        </div>
+        </Gone>
       </Band>
     </article>
   );

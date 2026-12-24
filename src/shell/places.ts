@@ -29,6 +29,11 @@ export function placeOf(
 ): Entry | undefined {
   const here = trimmed(pathname);
   const shown = new URLSearchParams(search);
+  // `#` in a view's query stands for a number, as in the page of one drill.
+  const has = (key: string, value: string) =>
+    value === "#"
+      ? /^\d{1,3}$/.test(shown.get(key) ?? "")
+      : shown.get(key) === value;
   let found: { entry: Entry; rank: number[] } | undefined;
   for (const entry of entries) {
     const own = trimmed(entry.to.replace(/[?#].*$/, ""));
@@ -37,9 +42,7 @@ export function placeOf(
       const [at = "", query] = url.split("?");
       return (
         trimmed(at) === here &&
-        [...new URLSearchParams(query)].every(
-          ([key, value]) => shown.get(key) === value,
-        )
+        [...new URLSearchParams(query)].every(([key, value]) => has(key, value))
       );
     });
     const path = named === undefined ? own : here;
@@ -48,7 +51,7 @@ export function placeOf(
     const query = named?.split("?")[1];
     const asked = query ? [...new URLSearchParams(query)] : [...asks(entry)];
     const fits =
-      here === path && asked.every(([key, value]) => shown.get(key) === value);
+      here === path && asked.every(([key, value]) => has(key, value));
     const rank = [
       path.length,
       fits ? asked.length : -1,
