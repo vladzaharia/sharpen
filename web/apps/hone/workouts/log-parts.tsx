@@ -7,14 +7,12 @@ import {
   setCount,
 } from "../../../../src/training/away/workout";
 import { plural } from "../../../team/format";
-import { clock } from "../away/tools";
+import { LogLine, lengthWords } from "../log-frame";
 import {
   bestWords,
   dateOf,
-  dayOf,
   type Logged,
   logged,
-  monthOf,
   newBests,
   type Room,
 } from "./model";
@@ -30,21 +28,20 @@ export function LogRow({
   const seconds = elapsedSeconds(item, item.at);
   const sets = plural(setCount(sheet), "set");
   return (
-    <ListRow
-      className="hone-workouts__row"
-      open={
-        <button type="button" onClick={() => open(`${prefix}-${item.id}`)} />
-      }
-      lead={
-        <span className="hone-workouts__day">
-          {dayOf(item.at)}
-          <small>{monthOf(item.at)}</small>
-        </span>
-      }
-      name={sheet.name}
-      meta={newBests(state, item).length ? `${sets}, new best` : sets}
-      fact={seconds ? clock(seconds) : undefined}
-    />
+    <li>
+      <button
+        type="button"
+        className="hone-log__row"
+        onClick={() => open(`${prefix}-${item.id}`)}
+      >
+        <LogLine
+          at={item.at}
+          name={sheet.name}
+          meta={newBests(state, item).length ? `${sets}, new best` : sets}
+          length={seconds ? lengthWords(seconds) : undefined}
+        />
+      </button>
+    </li>
   );
 }
 

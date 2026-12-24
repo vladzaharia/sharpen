@@ -9,6 +9,7 @@ import {
   Poster,
 } from "../../../packages/ui/src";
 import {
+  DRILLS,
   NO_SHARED_PLANS,
   SHARED_PLANS,
   START_SESSION,
@@ -72,7 +73,7 @@ export function SharedPage({
         back={back}
         side={side}
         also={[
-          { name: "Drill library", sign: <Route />, go: library },
+          { name: DRILLS, sign: <Route />, go: library },
           ...(staff
             ? []
             : [{ name: "Training log", sign: <History />, go: log }]),

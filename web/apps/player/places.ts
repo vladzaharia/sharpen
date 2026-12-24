@@ -260,6 +260,21 @@ export function stridePlaces(
       hone("onice"),
       "drills practice skating",
     );
+    // Every page of ice time marks this place, not the overview.
+    const ice = entries.at(-1);
+    if (ice)
+      ice.also = [
+        "sessions",
+        "library",
+        "basics",
+        "plan",
+        "log",
+        "shared",
+        "development",
+        "skate",
+        "#",
+        ...(plus ? ["goalies"] : []),
+      ].map(hone);
     if (!plus)
       add(
         "training",

@@ -525,7 +525,8 @@
     }
   }
   /* A special theme: the menu has its own ground, its signs their yarns, the
-     place one is at a patch, and a drawing at the foot of the list. */
+     place one is at a patch sewn into the seam, and a drawing at the foot of
+     the list. */
   .shell-everything:is(:root[data-worn]:not([data-volume="calm"]) *) {
     background: var(--th-menu, var(--ground));
   }
@@ -570,11 +571,17 @@
       content: "";
       position: absolute;
       z-index: -1;
-      inset: 3px -10px;
+      inset: 2px -20px 2px -10px;
       border: var(--th-here-line, 0);
-      border-radius: var(--radius);
+      border-inline-end: 0;
+      border-radius: var(--radius) 0 0 var(--radius);
       background: var(--th-here, none);
       animation: shell-here 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .shell-everything__row[aria-current]::before {
+        animation: none;
+      }
     }
   }
   @keyframes shell-here {
@@ -583,11 +590,6 @@
     }
     to {
       clip-path: inset(0);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shell-everything .shell-everything__row[aria-current]::before {
-      animation: none;
     }
   }
   @media (forced-colors: active) {

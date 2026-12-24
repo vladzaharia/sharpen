@@ -250,7 +250,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         <AwayUnread
           {...{ detail, retry }}
           back={back}
-          error={new Error("Workouts did not load")}
+          error="Workouts did not load"
         />
       </Suspense>
     );
@@ -474,11 +474,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           stale={
             query.error ? (
               <Failure
-                error={
-                  new Error(
-                    `Not updated since ${clock(query.dataUpdatedAt / 1000)}`,
-                  )
-                }
+                error={`Not updated since ${clock(query.dataUpdatedAt / 1000)}`}
                 retry={retry}
               />
             ) : undefined

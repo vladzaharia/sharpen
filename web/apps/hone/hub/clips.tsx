@@ -1,4 +1,4 @@
-import { Eye, Film, Target, Timer, Tv } from "lucide-react";
+import { Eye, Film, Play, Target, Tv } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { BlockProps } from "../../../../packages/ui/src";
 import {
@@ -166,7 +166,7 @@ function Body({
               className="hone-home__start"
               onClick={() => go(own.i, own.detail)}
             >
-              <Timer aria-hidden /> Start drill
+              <Play aria-hidden /> {staff ? "Time drill" : "Start drill"}
             </Button>
           ) : null}
           {list.length > 1 && (

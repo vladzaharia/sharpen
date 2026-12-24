@@ -292,7 +292,7 @@ async function enter(t, options, traffic) {
       "Coaching",
       "Open ice",
       ...(staff
-        ? ["OnIce practice", "Goalie practice", "Team credits"]
+        ? ["OnIce Training", "Goalie training", "Team credits"]
         : ["OnIce Training", "TrainAway Training", "Credits"]),
     ]);
     assert.equal(await list.getByRole("switch").count(), 0);
@@ -370,7 +370,10 @@ async function enter(t, options, traffic) {
   if (options.skating) {
     // With no play of their own to watch, the review is one of the doors of Film and reviews.
     await drill
-      .getByRole("button", { name: "Start drill", exact: true })
+      .getByRole("button", {
+        name: staff ? "Time drill" : "Start drill",
+        exact: true,
+      })
       .waitFor();
     await page
       .locator(".hone-home__tools")
@@ -384,7 +387,11 @@ async function enter(t, options, traffic) {
     await drill
       .getByRole("button", {
         name:
-          options.archive && options.learning ? "Watch play" : "Start drill",
+          options.archive && options.learning
+            ? "Watch play"
+            : staff
+              ? "Time drill"
+              : "Start drill",
         exact: true,
       })
       .waitFor();
@@ -408,7 +415,7 @@ async function enter(t, options, traffic) {
       assert.equal(await button(page, "Reviewed clips").count(), 0);
   } else {
     // Without Hone+ every other place is behind the drill's Library.
-    await button(page, "Library").click();
+    await button(page, "Drills").click();
     const library = drillLibrary(page);
     await library
       .getByRole("button", { name: "OnIce Training", exact: true })
@@ -593,13 +600,13 @@ async function practice(t, traffic) {
   await button(page, "Done").click();
   await page.getByText("In the log", { exact: true }).waitFor();
   await button(page, "Log").click();
-  await page.locator(".hone-library__ses").first().click();
+  await page.locator("summary.hone-log__row").first().click();
   // The log's own row: the side lists drills of the same name beside it.
   await page
     .locator(".hone-library__log-in button.hone-library__row")
     .filter({ hasText: "Staggered entry" })
     .waitFor();
-  assert.equal(await page.locator(".hone-library__ses").count(), 1);
+  assert.equal(await page.locator("summary.hone-log__row").count(), 1);
   assert.equal(traffic.writes.length, 3, "The session is logged once");
   const completion = traffic.writes[2];
   assert.ok(completion?.action === "practice");
@@ -639,7 +646,8 @@ async function savedSession(t, traffic) {
   await button(page, "Start session").waitFor();
   const named = await page
     .getByRole("list", { name: "Session plan", exact: true })
-    .getByRole("button")
+    // The first button of a row is its handle.
+    .locator('button[aria-label$=" min"]')
     .first()
     .getAttribute("aria-label");
   const first = named?.replace(/, \d+ min$/, "");
@@ -1467,7 +1475,7 @@ async function practiceDraft(t, traffic) {
  * @param {Harness} t */
 async function draftKeepsTeam(t) {
   const { page } = t;
-  await visitHone(page, "OnIce practice");
+  await visitHone(page, "OnIce Training");
   await page.getByRole("radio", { name: "Drills", exact: true }).click();
   await page.getByRole("button", { name: /^Group plan/ }).click();
   // The setup is a sheet over the plan, and the plan keeps its draft.
@@ -1513,7 +1521,7 @@ const checkDraftTeam = () =>
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
 async function trainingLinks(t, traffic, options) {
   const { page, size } = t;
-  const title = options.staff ? "OnIce practice" : "OnIce Training";
+  const title = "OnIce Training";
   await visitHone(page, title);
   await heading(page, title);
   const sessions = page.url();
@@ -1666,7 +1674,7 @@ async function checkHealth(platform, staff) {
     );
     await installPhone(page, origin, platform, agenda);
     await page.goto(staff ? url() : playerUrl(origin));
-    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
+    await visitHone(page, "OnIce Training");
     await radio(page, "Drills").click();
     await page.getByLabel("Search drills").fill("Staggered entry");
     await drillRow(page, "Staggered entry").click();
@@ -1753,7 +1761,7 @@ async function checkHealth(platform, staff) {
       .click();
     await page
       .getByRole("list", { name: "Workouts" })
-      .getByRole("button", { name: "My workout", exact: true })
+      .getByRole("button", { name: /My workout/ })
       .click();
     await save.waitFor();
     await capture(t, `health-${platform}-away`);
@@ -1811,7 +1819,7 @@ async function checkWatch(staff) {
     await installPhone(page, origin, "iOS", agenda, true, true);
     if (staff) {
       await page.goto(url());
-      await visitHone(page, "Goalie practice");
+      await visitHone(page, "Goalie training");
     } else {
       // Existing goalie drill links still work without changing the saved view.
       await page.goto(`${playerUrl(origin, "/hone")}&team=t1&section=goalies`);
@@ -1832,7 +1840,7 @@ async function checkWatch(staff) {
         window.dispatchEvent(new Event("sharpenwatchchange"));
         window.dispatchEvent(new Event("sharpenworkout"));
       });
-      await visitHone(page, "OnIce practice");
+      await visitHone(page, "OnIce Training");
       await radio(page, "Drills").click();
       await page.getByLabel("Search drills").fill("Staggered entry");
       await drillRow(page, "Staggered entry").click();
@@ -2043,7 +2051,7 @@ async function teamPractice(t, traffic) {
     current.searchParams.set("section", section);
     current.searchParams.set("detail", "log");
     await page.goto(current.href);
-    await heading(page, section === "onice" ? "OnIce practice" : "Hone+");
+    await heading(page, section === "onice" ? "OnIce Training" : "Hone+");
     assert.equal(
       await page.locator(".hone-away, .hone-library__log").count(),
       0,
@@ -2105,7 +2113,7 @@ async function savedInRally(t, traffic) {
   await heading(page, "Saved in Rally");
   await page
     .getByRole("list", { name: "Saved in Rally" })
-    .getByRole("button", { name: "Bodyweight squat", exact: true })
+    .getByRole("button", { name: /Bodyweight squat/ })
     .click();
   await heading(page, "Bodyweight squat");
   assert.equal(await button(page, "Repeat workout").count(), 0);
@@ -2113,7 +2121,7 @@ async function savedInRally(t, traffic) {
   await button(page, "Back").click();
   await page
     .getByRole("list", { name: "Saved in Rally" })
-    .getByRole("button", { name: "Bodyweight squat", exact: true })
+    .getByRole("button", { name: /Bodyweight squat/ })
     .click();
   await button(page, "Remove").click();
   await page
@@ -2655,7 +2663,7 @@ async function checkTraining() {
         { staff, tier: "plus", theme },
         async function kits(t) {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
-          const library = staff ? "OnIce practice" : "TrainAway Training";
+          const library = staff ? "OnIce Training" : "TrainAway Training";
           await visitHone(t.page, library);
           if (staff) await heading(t.page, library);
           else await workoutsPlace(t.page);
