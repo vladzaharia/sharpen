@@ -236,7 +236,7 @@ export const offerTail = (
     "Sharpen before the game?",
     hollow
       ? `${hollowFact(hollow)} on ${when}`.replace(
-          / on (tonight|today) /,
+          / on (tonight|today|tomorrow) /,
           " $1 ",
         )
       : `${textEmoji("sharpen")} ${capital(when)}`,
