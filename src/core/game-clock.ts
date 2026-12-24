@@ -278,3 +278,36 @@ export function weekStart(date: string | Temporal.PlainDate) {
   const day = Temporal.PlainDate.from(date);
   return day.subtract({ days: day.dayOfWeek % 7 });
 }
+
+const DISCORD_STYLES: Record<string, Intl.DateTimeFormatOptions> = {
+  t: { timeStyle: "short" },
+  T: { timeStyle: "medium" },
+  d: { dateStyle: "short" },
+  D: { dateStyle: "long" },
+  f: { dateStyle: "medium", timeStyle: "short" },
+  F: { dateStyle: "full", timeStyle: "short" },
+};
+/** What Discord itself shows for `<t:…>`, for the example of a post. */
+export function discordStamp(
+  seconds: number,
+  style: string,
+  now: number,
+  timeZone: string,
+) {
+  if (style !== "R")
+    return new Intl.DateTimeFormat("en-US", {
+      ...DISCORD_STYLES[style],
+      timeZone,
+    }).format(seconds * 1000);
+  const away = seconds - now;
+  const [unit, size] =
+    Math.abs(away) >= 86400
+      ? (["day", 86400] as const)
+      : Math.abs(away) >= 3600
+        ? (["hour", 3600] as const)
+        : (["minute", 60] as const);
+  return new Intl.RelativeTimeFormat("en", { numeric: "always" }).format(
+    Math.round(away / size),
+    unit,
+  );
+}

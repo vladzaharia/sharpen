@@ -70,7 +70,7 @@ describe("What waits in Front Office", () => {
     expect(weekFact(jobs, "read")).toBe(`${jobCount(jobs)} to fix`);
   });
 
-  it("counts every league change, shown or not", () => {
+  it("counts rows, and keeps every league change in them", () => {
     const held = 5;
     const unread = officeJobs({ ...nothing, held });
     expect(unread).toEqual([{ kind: "changes", count: 5, more: false }]);
@@ -80,7 +80,13 @@ describe("What waits in Front Office", () => {
       changes: ["a", "b", "c", "d", "e"].map((id) => change(id)),
     });
     expect(read).toHaveLength(4);
-    expect(jobCount(read)).toBe(held);
+    expect(jobCount(read)).toBe(read.length);
+    expect(
+      read.reduce(
+        (sum, job) => sum + (job.kind === "changes" ? job.count : 1),
+        0,
+      ),
+    ).toBe(held);
     expect(new Set(read.map(jobId)).size).toBe(read.length);
   });
 

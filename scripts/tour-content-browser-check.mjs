@@ -330,7 +330,7 @@ try {
       .locator(".coach")
       .getByRole("button", { name: "Next", exact: true })
       .click();
-    await card("Map roles").waitFor();
+    await card("Link a team").waitFor();
     await page
       .locator(".coach")
       .getByRole("button", { name: "Next", exact: true })

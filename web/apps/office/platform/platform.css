@@ -15,6 +15,22 @@
       text-underline-offset: 3px;
     }
   }
+  /* One line of a longer text, cut where its column ends: the column does not grow with it. */
+  .office-platform .platform-line {
+    display: block;
+    overflow: hidden;
+    contain: inline-size;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The modules stand in the server's own side too. */
+  @container platform (max-width: 56rem) {
+    .office-platform .platform-servers col:nth-child(3),
+    .office-platform .platform-servers tr > :nth-child(3) {
+      display: none;
+    }
+  }
   .office-platform .platform-name {
     display: flex;
     flex-wrap: wrap;
@@ -375,11 +391,24 @@
   .office-platform .platform-case + .platform-case {
     border-top: 1px solid var(--rule);
   }
+  .office-platform.platform-report {
+    container: platform / inline-size;
+  }
+  .office-platform.platform-report p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-platform.platform-report .platform-ids {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-platform .platform-ids > * + * {
+    border-block-start: 1px solid var(--rule);
+  }
   .office-platform .platform-case :is(h2, p) {
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .office-platform .platform-case .platform-words {
+  .office-platform .platform-words {
     white-space: pre-wrap;
   }
   .office-platform .platform-answer {

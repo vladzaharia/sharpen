@@ -10,6 +10,8 @@ export type Picture = {
   body: ReactNode;
   /** In the page it follows the rows; otherwise it comes before them. */
   last?: boolean;
+  /** Stands there instead, and draws itself: a picture that may come to nothing. */
+  instead?: ReactNode;
 };
 
 /**
@@ -19,7 +21,7 @@ export type Picture = {
 export const BesideStyles = () => <Styles href={css} />;
 
 /** The one way a picture stands with a form: in the third pane when there is one, else in the page. */
-export function Beside({ title, body }: Picture) {
+export function Beside({ title, body, instead }: Picture) {
   const { pane } = useFrame();
   // The picture alone waits for its styles; without this the whole page would be taken away.
   const picture = (
@@ -31,6 +33,7 @@ export function Beside({ title, body }: Picture) {
       </section>
     </Suspense>
   );
+  if (instead) return instead;
   return pane ? (
     <Touches of={title} title={title}>
       {picture}

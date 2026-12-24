@@ -11,6 +11,23 @@ const read = async (path) =>
 const fixture = await read("../test/fixtures/dashboard.json");
 fixture.panels ??= [];
 const settingsFixture = await read("../test/fixtures/settings.json");
+/** The posts as the server builds them: `npm run generate:post-examples` writes them anew. */
+export const postExamples = Object.fromEntries(
+  await Promise.all(
+    ["week", "card", "session", "lineup", "reminder", "nudge"].map(
+      async (kind) => [
+        kind,
+        await read(`./fixtures/post-examples/${kind}.json`),
+      ],
+    ),
+  ),
+);
+for (const [id, name] of [
+  ["100000000000000501", "ice-owls"],
+  ["100000000000000511", "ice-times"],
+  ["100000000000000512", "sharpening"],
+])
+  settingsFixture.channels.push({ id, name });
 export const guildId = "100000000000000002";
 export const playersFixture = JSON.parse(
   await fs.readFile(
@@ -935,6 +952,58 @@ export const messagesFixture = {
   },
 };
 
+/** The next game with its headcount, as the week's games are read. */
+export const nextGames = (skaters = 11, goalies = 1) => {
+  const at = new Date(nextTimes * 1000);
+  const clock = (options) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      ...options,
+    }).format(at);
+  return {
+    today: new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+    }).format(new Date()),
+    likely: [],
+    teams: [
+      {
+        id: team.id,
+        name: team.name,
+        logo: team.logo_emoji_id,
+        color: team.label_color,
+      },
+    ],
+    games: [
+      {
+        id: "g-next",
+        teamId: team.id,
+        startsAt: nextTimes,
+        endsAt: nextTimes + 4500,
+        home: true,
+        date: clock({}),
+        time: clock({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+        opponent: "Fog Hawks",
+        opponentColor: null,
+        opponentLogo: null,
+        rink: "Harbor Ice",
+        lockerRoom: "",
+        jersey: null,
+        kind: "league",
+        counts: { in: skaters + goalies, maybe: 0, out: 0, noReply: 2 },
+        lineup: null,
+        seats: {
+          skaters,
+          maximum: 12,
+          goalies: Array.from({ length: goalies }, (_, index) => ({
+            name: `Goalie ${index + 1}`,
+          })),
+        },
+        postFailed: false,
+      },
+    ],
+  };
+};
+
 const ruleSet = {
   id: "set1",
   authority: "league",
@@ -975,6 +1044,9 @@ export async function officeReads(page) {
     "/api/tours": () => ({ available: [], progress: {} }),
     "/api/dashboard": () => fixture,
     "/api/settings": (query) =>
+      (query.has("example")
+        ? { ...postExamples[query.get("example")], guildId }
+        : undefined) ??
       officeRead(query, fixture, fixture.enabledModules) ??
       (query.has("sync") ? [] : settingsFixture),
     "/api/team/overview": () => ({
@@ -985,7 +1057,7 @@ export async function officeReads(page) {
       teams: teams.map(({ id, name }) => ({ id, name })),
       likelySuspensions: 0,
     }),
-    "/api/team/overview-games": () => ({ teams: [], games: [] }),
+    "/api/team/overview-games": () => nextGames(),
     "/api/team/league": () => leagueStates.healthy,
     "/api/team/season": () => ({ ...seasonStates.open, guildId }),
     "/api/team/players": () => ({
@@ -1179,6 +1251,16 @@ export async function operatorReads(page) {
             context: "Rink guide",
             submittedAt: now - day,
             details: "The same words posted five times.",
+            discordId: account.discordId,
+          },
+          {
+            id: "20000000-0000-4000-8000-000000000002",
+            kind: "content",
+            subject: "Harbor Hockey crest",
+            context: "Team page",
+            submittedAt: now - 3 * 3600 * 1000,
+            details:
+              "The crest is our club's, taken from our site without asking.\n\nWe wrote to their captain twice and had no answer. Please take it down.",
             discordId: account.discordId,
           },
         ],

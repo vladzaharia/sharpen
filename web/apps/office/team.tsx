@@ -8,12 +8,16 @@ import {
 } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  BadgeCheck,
   CalendarClock,
   ExternalLink,
   Hash,
   History,
-  Key,
+  MessageSquare,
   Pencil,
+  RefreshCw,
+  Swords,
+  Trophy,
   Upload,
 } from "lucide-react";
 import {
@@ -24,10 +28,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Sweater } from "../../../packages/ui/src";
+import { Badge, Sweater } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { SUSPENSIONS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { dayLabel } from "../../../src/core/game-clock";
 import { jerseySettings } from "../../../src/core/jerseys";
 import { appHref, embedded, openOutside, type Teams } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
@@ -44,8 +49,10 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
 import { DisciplineFact, TeamDiscipline } from "./discipline";
 import { useDiscipline } from "./discipline-data";
+import { fetchLeague } from "./league-changes";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
+import { leagueState } from "./sync-words";
 import css from "./team.css?url";
 import {
   type Act,
@@ -78,11 +85,14 @@ export function TeamPane({
   const known = teams.data?.teams.find((team) => team.id === teamId);
   // What waits for a ruling is part of its row, so the pane waits for it too.
   const ruling = useDiscipline(teamId, manager);
+  // Its League line stands above the others, so the pane waits for that too.
+  const league = useQuery({ ...fetchLeague(guild), enabled: manager });
   // Only the first answer is waited for: a refused read asks again when the pane
   // mounts, and waiting on that would unmount it and ask for ever.
   const waiting =
     manager &&
     ((ruling.isLoading && !ruling.isFetched) ||
+      (league.isLoading && !league.isFetched) ||
       (teams.isLoading && !teams.isFetched));
   if (query.data && !query.isError && !waiting)
     return (
@@ -223,6 +233,13 @@ function Team({
   const { id, name } = data.team;
   const team = manager ? teams?.teams.find((one) => one.id === id) : undefined;
   const game = useNextGames(manager)?.get(id);
+  // As the League column of Teams: a manager's read, only for a confirmed link.
+  const league = useQuery({ ...fetchLeague(guild), enabled: manager }).data
+    ?.teams;
+  const feed = leagueState(
+    league?.find((one) => one.id === id),
+    (at) => dayLabel(at, Date.now() / 1000, data.timeZone),
+  );
   const plus = editable && typeof data.honePlusEnabled === "boolean";
   const hone = editable && !!data.serverHoneEnabled && data.honeEnabled;
   const active = data.members.filter((member) => !member.inactive);
@@ -336,6 +353,30 @@ function Team({
             end={active.length}
             onClick={() => go("members")}
           />
+          {teams?.records?.[id] && (
+            <Line
+              sign={<Trophy aria-hidden />}
+              name="Record"
+              end={teams.records[id]}
+              render={(body) => <div>{body}</div>}
+            />
+          )}
+          {feed && (
+            <Line
+              sign={<RefreshCw aria-hidden />}
+              name="League"
+              end={
+                feed.tone ? (
+                  <Badge tone={feed.tone === "danger" ? "error" : feed.tone}>
+                    {feed.words}
+                  </Badge>
+                ) : (
+                  feed.words
+                )
+              }
+              render={(body) => <div>{body}</div>}
+            />
+          )}
           {game && (
             <Line
               sign={<Sign of="games" />}
@@ -377,7 +418,7 @@ function Team({
           {manager && (
             <Line
               sign={<Upload aria-hidden />}
-              name="Upload"
+              name="Add from a file"
               onClick={() => setOpen("upload")}
             />
           )}
@@ -431,7 +472,7 @@ function Team({
         {link && teams && (
           <>
             <Line
-              sign={<Key aria-hidden />}
+              sign={<BadgeCheck aria-hidden />}
               name="Roles"
               end={
                 link.roles
@@ -458,6 +499,27 @@ function Team({
               }
               onClick={() => dialog("channel")}
             />
+            {manager && (
+              <Line
+                sign={<BadgeCheck aria-hidden />}
+                name="Captains and alternates"
+                end={
+                  [teams.setup?.captainRoleId, teams.setup?.alternateRoleId]
+                    .flatMap((role) => (role && roleName(teams, role)) || [])
+                    .map((role) => `@${role}`)
+                    .join(" ") || "None"
+                }
+                render={(body) => (
+                  <Link
+                    to="/settings/$section"
+                    params={{ section: "roles" }}
+                    search={scopedSearch(search, guild)}
+                  >
+                    {body}
+                  </Link>
+                )}
+              />
+            )}
           </>
         )}
         {messages &&

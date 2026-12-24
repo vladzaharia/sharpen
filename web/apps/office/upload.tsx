@@ -26,6 +26,7 @@ import css from "./upload.css?url";
 type UploadDone = {
   summary?: string;
   warnings?: string[];
+  adds?: string[];
   moves?: string[];
   told?: number;
   pending?: { gameId: string; from: number; to: number }[];
@@ -281,8 +282,10 @@ export function UploadFile({
               {sum}
             </p>
           )}
+          {look && <Rows name="To add" lines={shown.adds ?? []} />}
           <Rows name="To move" lines={moves} />
-          {moves.length > 0 && (
+          {/* Who hears is said beside the button that moves, and only there. */}
+          {moves.length > 0 && (done || (!added && !updated)) && (
             <p>
               {tellsLine({ players: shown.told ?? 0, channel: false }, true)}
             </p>

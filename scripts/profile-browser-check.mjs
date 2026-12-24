@@ -295,7 +295,7 @@ try {
       viewport: { width, height },
       reducedMotion: "reduce",
     });
-    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("pageerror", (e) => errors.push(e.stack || e.message));
     const writes = [];
     const hone = { server: true, team: true, plus: false };
     const uploads = [];
@@ -1110,6 +1110,12 @@ try {
             guildId,
           },
         });
+      // The season check's "Review games" names a game the fixture does not hold.
+      if (
+        u.pathname === "/api/team/game" &&
+        u.searchParams.get("id") === "pending"
+      )
+        return route.fulfill({ status: 404, json: { error: "Not found." } });
       if (u.pathname === "/api/team/game")
         return route.fulfill({
           json: {
@@ -1686,7 +1692,7 @@ try {
         await review.getByText("No access", { exact: true }).waitFor();
         await screenshot("team-review");
         const accepted = await written(() =>
-          review.getByRole("button", { name: "Accept", exact: true }).click(),
+          review.getByRole("button", { name: "Link", exact: true }).click(),
         );
         await page
           .getByRole("status")
@@ -2237,7 +2243,7 @@ try {
         assert.equal(await method.count(), 0);
         // Nothing waits on a ruling for somebody who cannot give one.
         await view("Team");
-        await teamRows.getByRole("button", { name: /^Discipline/ }).waitFor();
+        await teamRows.getByRole("button", { name: /^Suspensions/ }).waitFor();
         assert.equal(
           await teamPane.locator(".office-discipline__fact").count(),
           0,
@@ -2253,7 +2259,7 @@ try {
             ["Team", /^Name, logo and jerseys/, "Edit Ice Owls"],
             ["Discord", /^Roles/, "Ice Owls roles"],
             ["Discord", /^Channel/, "Ice Owls channel"],
-            ["Team", /^Upload/, "Add from a file"],
+            ["Team", /^Add from a file/, "Add from a file"],
           ]) {
             await view(tab);
             const trigger = teamPane
@@ -2343,7 +2349,7 @@ try {
         // Discipline: its row says what waits, then the record and the change to decide.
         await back();
         await teamRows
-          .getByRole("button", { name: /^Discipline.*league change/ })
+          .getByRole("button", { name: /^Suspensions.*(Appeal|league change)/ })
           .click();
         await page.waitForURL(
           (url) => url.searchParams.get("part") === "discipline",
@@ -2540,13 +2546,16 @@ try {
         document.documentElement.style.removeProperty("font-size");
       });
       assert.equal(await playerRows.count(), playersFixture.players.length);
+      // Every conflict says what it is with, in sight beside the name.
       assert.equal(
         await players
           .getByText(
-            /^(Linked to .+|Also matches .+|\d+ possible matches|Conflict)$/,
+            /^(Linked to .+|Also matches .+|Suggested for .+|\d+ possible matches|Conflict)$/,
           )
+          .filter({ visible: true })
           .count(),
-        3,
+        playersFixture.players.filter((row) => row.status === "conflict")
+          .length,
       );
       const reviewRows = playersFixture.players.filter(
         (row) => row.status === "review",
@@ -2592,7 +2601,7 @@ try {
         await page.getByRole("button", { name: "Add player" }).first().click();
         const typed = page.getByRole("textbox", { name: "Name" });
         await typed.fill("Kept Name");
-        await page.getByRole("button", { name: "Review 2 matches" }).click();
+        await page.getByRole("button", { name: "Accept 2 matches" }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
         await asked.getByRole("button", { name: "Cancel" }).click();
@@ -2616,7 +2625,7 @@ try {
       await playerSearch.fill("No matching player");
       await page.getByRole("button", { name: "Clear filters" }).click();
       assert.equal(await playerRows.count(), playersFixture.players.length);
-      await page.getByRole("button", { name: "Review 2 matches" }).click();
+      await page.getByRole("button", { name: "Accept 2 matches" }).click();
       // A task is a sheet where the list takes the width, and stands at the side of a desktop.
       const acceptDialog = task("Confirm 2 matches?");
       await acceptDialog.getByText("All teams", { exact: true }).waitFor();
@@ -4237,6 +4246,8 @@ try {
           url.pathname === "/apps/player/profile" &&
           url.searchParams.get("guild") === guildId,
       );
+      // The Player app is still arriving at that address: the next visit waits for it.
+      await page.waitForLoadState("networkidle");
       playerApp = false;
       // A Captain or Alternate with no dashboard standing has no Team pages in the header: Game Day is one link away.
       teamsOn = true;

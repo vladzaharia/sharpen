@@ -74,6 +74,12 @@ describe("the player list", () => {
     expect(word(suggestion({ others: [kim] }))).toBe("Also matches Kim");
     expect(word(suggestion(), suggestion())).toBe("2 possible matches");
     expect(word()).toBe("Conflict");
+    const league = (...candidates: PlayerRow["candidates"]) =>
+      statusWord(player("p", { status: "conflict", candidates }))?.word;
+    expect(league(kim)).toBe("Suggested for Kim");
+    expect(league(kim, { personId: "m", name: "Mo" })).toBe(
+      "Suggested for 2 players",
+    );
   });
 
   it("puts a word only beside an exception", () => {

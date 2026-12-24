@@ -35,7 +35,12 @@ import {
   type PictureSpec,
   pictureKey,
 } from "../src/pictures/spec";
-import { KEEP_BYTES, type Painter, picture } from "../src/pictures/store";
+import {
+  KEEP_BYTES,
+  type Painter,
+  picture,
+  previewPicture,
+} from "../src/pictures/store";
 import { teamModule } from "../src/team/module";
 import { planGamePosts } from "../src/team/posts";
 import {
@@ -400,6 +405,7 @@ describe("old marks", () => {
       kv.put("picture-refused:2", now + 1000);
       kv.put("picture-drawing:old", { at: now - 4 * day, count: 3 });
       kv.put("picture-drawing:new", { at: now - 2 * day, count: 3 });
+      kv.put("picture-drawing:look:old", { at: now - 4 * day, count: 3 });
       await state.storage.setAlarm(now);
     });
     await runDurableObjectAlarm(workshop());
@@ -709,6 +715,44 @@ describe("the card's picture", () => {
       await lost();
       wait(10);
       await lost();
+    });
+  });
+
+  it("sends the picture while a look at it has not finished", {
+    timeout: 60_000,
+  }, async () => {
+    const draw = vi.fn(never);
+    await runInDurableObject(workshop(), async (_, state) => {
+      const core = { storage: state.storage } as Core;
+      const failure = expect(
+        previewPicture(core, spec(), { draw }),
+      ).rejects.toThrow("Took too long");
+      await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
+      const sent = await picture(core, spec(), {
+        draw: () => Promise.resolve(new Uint8Array([1])),
+      });
+      expect(sent.bytes).toEqual(new Uint8Array([1]));
+      await vi.advanceTimersByTimeAsync(5000);
+      await failure;
+    });
+  });
+
+  it("holds a look at a picture to the same limit, under a mark of its own", {
+    timeout: 60_000,
+  }, async () => {
+    const draw = vi.fn(never);
+    await runInDurableObject(workshop(), async (_, state) => {
+      const look = () =>
+        previewPicture({ storage: state.storage } as Core, spec(), { draw });
+      const failure = expect(look()).rejects.toThrow("Took too long");
+      await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(5000);
+      await failure;
+      await expect(look()).rejects.toThrow("did not finish");
+      expect(draw).toHaveBeenCalledOnce();
+      expect(
+        state.storage.sql.exec("SELECT * FROM pictures").toArray(),
+      ).toEqual([]);
     });
   });
 

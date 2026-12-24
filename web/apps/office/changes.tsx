@@ -246,6 +246,9 @@ export function ChangeList({ data }: { data: LeagueData }) {
           }}
         >
           {questions.asks.line}
+          {asked.tells && (
+            <p className="office-tells">{tellsLine(asked.tells, true)}</p>
+          )}
         </ConfirmDialog>
       )}
     </>

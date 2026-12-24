@@ -382,11 +382,13 @@ const normalized = (value: string) => value.normalize("NFKC").toLowerCase();
 
 function Directory({
   pages,
+  opened,
   more,
   loading,
   load,
 }: {
   pages: Servers[];
+  opened?: string;
   more: boolean;
   loading: boolean;
   load: () => void;
@@ -466,7 +468,10 @@ function Directory({
           </ul>
         </section>
       )}
-      <section className="platform-section" aria-labelledby="all-servers">
+      <section
+        className="platform-section platform-servers"
+        aria-labelledby="all-servers"
+      >
         <h2 id="all-servers">All servers</h2>
         {shown.length ? (
           <DataTable
@@ -474,7 +479,8 @@ function Directory({
             size={10000}
             columns={[
               { key: "server", label: "Server" },
-              { key: "problems", label: "Problems", long: true },
+              { key: "problems", label: "Problems", long: true, width: "22%" },
+              { key: "modulesOn", label: "Modules", extra: true, width: "23%" },
               { key: "teams", label: "Teams", num: true },
               { key: "sessions", label: "Sessions", num: true, extra: true },
               { key: "active", label: "Last active", extra: true },
@@ -486,6 +492,7 @@ function Directory({
               return {
                 id: server.id,
                 name: nameOf(server),
+                current: server.id === opened,
                 cells: [
                   <a
                     key="name"
@@ -510,11 +517,6 @@ function Directory({
                           </Badge>
                         )}
                       </span>
-                      {!!summary?.modulesOn.length && (
-                        <small>
-                          {summary.modulesOn.map(moduleName).join(", ")}
-                        </small>
-                      )}
                       {search && /^\d+$/.test(search.trim()) && (
                         <small>{server.id}</small>
                       )}
@@ -528,6 +530,9 @@ function Directory({
                   ) : (
                     ""
                   ),
+                  <span key="modulesOn" className="platform-line">
+                    {summary?.modulesOn.map(moduleName).join(", ")}
+                  </span>,
                   summary?.teams ?? "",
                   summary?.sessions ?? "",
                   summary?.lastInteractionAt
@@ -831,6 +836,7 @@ export function ServersPage({ open }: { open?: string }) {
         {(data) => (
           <Directory
             pages={data.pages}
+            opened={open}
             more={query.hasNextPage}
             loading={query.isFetchingNextPage}
             load={() => void query.fetchNextPage({ cancelRefetch: false })}

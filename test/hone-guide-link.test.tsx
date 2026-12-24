@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { leagueKey } from "../web/apps/office/league-changes";
 import { TeamPane } from "../web/apps/office/team";
 import { workspaceKey } from "../web/client";
 
@@ -62,6 +63,7 @@ const page = (plus: { honePlusEnabled?: boolean }) => {
     warnings: [],
     standing: {},
   });
+  client.setQueryData(leagueKey("g"), { teams: [] });
   client.setQueryData([...workspaceKey("g"), "team", "t1"], {
     guildId: "g",
     csrf: "c",

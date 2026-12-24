@@ -44,8 +44,11 @@ export function DisciplineFact({ teamId }: { teamId: string }) {
       data-tour="office-discipline-review"
     >
       <Styles href={css} />
-      {counted(data.reviews.length, "league change")}
-      {deadline && <AppealDeadline deadline={deadline} today={today} />}
+      {deadline ? (
+        <AppealDeadline deadline={deadline} today={today} />
+      ) : (
+        counted(data.reviews.length, "league change")
+      )}
     </span>
   );
 }

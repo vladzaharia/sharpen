@@ -1,6 +1,7 @@
 import { BellOff, Hash, Moon } from "lucide-react";
 import {
   KIND_NAMES,
+  POST_EXAMPLE,
   UNKNOWN_CHANNEL,
   WEEKDAY_NAMES,
 } from "../../../../src/copy";
@@ -8,7 +9,9 @@ import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import type { PageData } from "../../../settings/data";
 import { ownOf } from "../../../settings/data";
 import { Styles } from "../../../shell/styles";
+import { Example } from "../post-example";
 import type { Picture } from "./beside";
+import { Beside } from "./beside";
 import css from "./extra.css?url";
 import {
   CARDS_TO_TEAMS,
@@ -274,15 +277,49 @@ export function sectionPicture(
                   body: <Weekly data={data} values={values} />,
                 }
               : undefined;
-  return (
-    picture && {
-      title: picture.title,
-      body: (
-        <div className="office-extra__picture">
-          <Styles href={css} />
-          {picture.body}
-        </div>
+  if ("announcementDaysBefore" in values)
+    return {
+      title: POST_EXAMPLE.title,
+      body: null,
+      instead: (
+        <Example
+          heading
+          values={{
+            example: "session",
+            ...(values.timeZone ? { zone: String(values.timeZone) } : {}),
+          }}
+          saved={ownOf(data)}
+          channels={data.channels}
+          channel={String(values.announcementChannelId || "")}
+        />
       ),
-    }
-  );
+    };
+  if (!picture) return undefined;
+  const drawn = {
+    title: picture.title,
+    body: (
+      <div className="office-extra__picture">
+        <Styles href={css} />
+        {picture.body}
+      </div>
+    ),
+  };
+  if (!("postDay" in values)) return drawn;
+  return {
+    ...drawn,
+    instead: (
+      <Example
+        heading
+        values={{
+          example: "week",
+          postDay: String(values.postDay),
+          postHour: String(values.postHour),
+        }}
+        saved={ownOf(data)}
+        channels={data.channels}
+        below={drawn.body}
+        fallback={<Beside {...drawn} />}
+      />
+    ),
+  };
 }

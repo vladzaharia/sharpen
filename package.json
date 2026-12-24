@@ -38,6 +38,7 @@
     "configure:profiles": "node --env-file-if-exists=.env scripts/configure-profiles.ts",
     "generate:emojis": "node scripts/generate-emojis.mjs",
     "test:profiles:browser": "node scripts/profile-browser-check.mjs",
+    "generate:post-examples": "vitest run test/post-example-fixture.test.ts -u",
     "discord:preview": "node scripts/discord-preview.mjs"
   },
   "dependencies": {

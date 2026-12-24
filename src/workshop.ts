@@ -341,6 +341,7 @@ import {
   savedRegistration,
 } from "./player/registration";
 import type { PlayerReply, PlayerView } from "./player/views";
+import { type ExampleTyped, postExample } from "./post-example";
 import {
   type GuildMember,
   newLabelCode,
@@ -9422,6 +9423,37 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError(ACCESS_ERRORS.stale);
     return sources;
+  }
+  /** The next post as Discord will get it, for the page that sets it. Sends and stores nothing. */
+  async postExample(actor: Actor, typed: ExampleTyped, guildId?: string) {
+    const allowed = () => {
+      const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+      // Session posts is the one of these settings pages a sharpener opens.
+      if (!access.manager && !(typed.kind === "session" && access.sharpener))
+        throw new InputError("Operator access required.");
+    };
+    allowed();
+    const enabled = this.enabledModules();
+    const answer = await postExample(
+      {
+        core: this.slotCore(),
+        guildId,
+        zone: this.settings().timeZone,
+        running: {
+          team:
+            enabled.has("team") && !teamBroken({ storage: this.ctx.storage }),
+          sharpening: this.sharpeningOn(),
+          ice: enabled.has("stick-puck"),
+        },
+        bookings: (id) => this.bookings(id),
+        stock: () => this.stock(),
+        painter: () => this.ctx.exports.Pictures as unknown as Painter,
+      },
+      typed,
+    );
+    // Drawing a picture can yield to a role change.
+    allowed();
+    return answer;
   }
   /**
    * What the Settings page reads (settings design 4.2): a manager, an administrator or a sharpener
