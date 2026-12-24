@@ -11,6 +11,7 @@ import {
   ACCOUNTS_HEADING,
   AUDIT_REMOVED_METHOD,
   counted,
+  FIND_ACTION,
 } from "../../../../src/copy";
 import type { PlatformAudit } from "../../../../src/core/platform";
 import { appHref, get } from "../../../client";
@@ -84,9 +85,9 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
     <>
       <search className="platform-bar">
         <SearchField
-          label="Search audit"
+          label={FIND_ACTION}
           hideLabel
-          placeholder="Search audit"
+          placeholder={FIND_ACTION}
           value={search}
           autoComplete="off"
           spellCheck={false}
@@ -96,9 +97,17 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
           label="Show"
           single
           options={[
-            { value: "all", label: "All" },
-            { value: "servers", label: "Servers" },
-            { value: "accounts", label: ACCOUNTS_HEADING },
+            { value: "all", label: "All", count: audit.length },
+            {
+              value: "servers",
+              label: "Servers",
+              count: audit.filter((entry) => !entry.accountId).length,
+            },
+            {
+              value: "accounts",
+              label: ACCOUNTS_HEADING,
+              count: audit.filter((entry) => entry.accountId).length,
+            },
           ]}
           value={[kind]}
           onChange={([next]) => setKind(next ?? "all")}

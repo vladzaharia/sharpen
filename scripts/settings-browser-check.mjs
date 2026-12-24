@@ -1960,7 +1960,7 @@ try {
         await pane
           .getByRole("checkbox", { name: "@Operators", checked: true })
           .waitFor();
-        const filter = pane.getByRole("searchbox", { name: "Search roles" });
+        const filter = pane.getByRole("searchbox", { name: "Find a role" });
         await filter.fill("no match");
         await pane.getByText("No matching roles").waitFor();
         await pane.locator("button", { hasText: "Clear search" }).click();

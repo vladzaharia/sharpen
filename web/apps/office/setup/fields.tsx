@@ -21,6 +21,8 @@ import {
   Wrench,
 } from "lucide-react";
 import {
+  FIND_CHANNEL,
+  FIND_ROLE,
   hourName,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -132,11 +134,7 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
         <Picks
           name={label}
           search={
-            items.length
-              ? channel
-                ? "Search channels"
-                : "Search roles"
-              : undefined
+            items.length ? (channel ? FIND_CHANNEL : FIND_ROLE) : undefined
           }
           none={channel ? "No channels available." : "No roles available."}
           limit={multi ? (slot?.many ?? 1) : undefined}

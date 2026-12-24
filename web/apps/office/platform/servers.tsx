@@ -26,6 +26,7 @@ import {
 import {
   ALLOW_HONE,
   counted,
+  FIND_SERVER,
   MODULE_NAMES,
   SLOT_BADGE,
 } from "../../../../src/copy";
@@ -443,16 +444,19 @@ function Directory({
     <>
       <search className="platform-bar">
         <SearchField
-          label="Search servers"
+          label={FIND_SERVER}
           hideLabel
-          placeholder="Search servers"
+          placeholder={FIND_SERVER}
           value={search}
           onChange={(event) => setSearch(event.currentTarget.value)}
         />
         <Chips<Filter>
           label="Show"
           single
-          options={[{ value: "all", label: "All" }, ...chips]}
+          options={[
+            { value: "all", label: "All", count: all.length },
+            ...chips,
+          ]}
           value={[filter]}
           onChange={([next]) => setFilter(next ?? "all")}
         />

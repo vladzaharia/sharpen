@@ -2,7 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
-import { ROLE_SLOT_COPY, ROLE_UNSET, UNKNOWN_ROLE } from "../../../src/copy";
+import {
+  FIND_ROLE,
+  ROLE_SLOT_COPY,
+  ROLE_UNSET,
+  UNKNOWN_ROLE,
+} from "../../../src/copy";
 import {
   ROLE_REGISTRY,
   type RoleSlotId,
@@ -269,9 +274,9 @@ function RoleChoice({
       )}
       <p className="office-pane__note">{ROLE_SLOT_COPY[slot].grants}</p>
       <SearchField
-        label="Search roles"
+        label={FIND_ROLE}
         hideLabel
-        placeholder="Search roles"
+        placeholder={FIND_ROLE}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />

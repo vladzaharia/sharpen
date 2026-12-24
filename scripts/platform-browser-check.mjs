@@ -1211,7 +1211,7 @@ try {
       await noOverflow("accounts");
       await shot("list");
       const field = page.getByRole("searchbox", {
-        name: "Search accounts by name or Discord ID",
+        name: "Find an account by name or Discord ID",
       });
       assert.ok(
         (await field.boundingBox()).height >= (await targetSize(page)),
