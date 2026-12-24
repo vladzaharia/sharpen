@@ -18,6 +18,7 @@ import { lookOf } from "../../parts/season/look";
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe, type Read } from "./api";
+import teamsCss from "./css/profile.css?url";
 import { usePlayerIdentity } from "./identity";
 import { Positions } from "./positions";
 import { saveSheet } from "./profile-save";
@@ -56,6 +57,7 @@ export function MyProfile({ saved, season }: Page) {
       <Styles href={registerCss} />
       <Styles href={settingsCss} />
       <Styles href={seasonCss} />
+      <Styles href={teamsCss} />
       <Styles href={sheetCss} />
       {!me.data ? (
         me.isError || me.isPaused ? (

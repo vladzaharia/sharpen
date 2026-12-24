@@ -79,6 +79,7 @@ vi.mock("../device/device.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./settings.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("../hone/hub/home.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./profile-sheet.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./css/profile.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./register.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./season.css?url", () => ({ default: "/sheet.css" }));
 

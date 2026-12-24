@@ -34,6 +34,39 @@
   .home-apps[data-look="light"] .shell-door__mark > img {
     opacity: 0;
   }
+  /* My profile as a page of Home: under the header, on the plain ground. */
+  .home-me {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 24px;
+    inline-size: min(100%, 72rem);
+    margin-inline: auto;
+    padding: calc(var(--safe-top) + max(62px, 3rem) + var(--room) + 16px) 16px
+      32px;
+    color: var(--snow);
+  }
+  .home-me > h1 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+  }
+  .home-me__form {
+    display: grid;
+    gap: 16px;
+  }
+  /* The page is as long as it is: the footer stays under it. */
+  .home-apps:has(.home-me) .shell-door {
+    grid-template-rows: minmax(max-content, 1fr) auto;
+  }
+  .home-apps:has(.home-me) .shell-door[data-strip] > .shell-door__foot,
+  .home-apps:has(.home-me) .shell-door > .shell-door__foot {
+    position: static;
+  }
+  .home-apps:has(.home-me) .shell-door__head {
+    --ink: var(--snow);
+  }
   .home-apps h1:focus {
     outline: none;
   }
