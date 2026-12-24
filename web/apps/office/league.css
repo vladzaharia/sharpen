@@ -344,7 +344,7 @@
     cursor: not-allowed;
     opacity: 0.5;
   }
-  .office-league__opens:has(.office-league__open:focus-visible) {
+  .office-league__open:focus-visible::after {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
