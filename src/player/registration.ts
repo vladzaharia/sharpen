@@ -1,5 +1,11 @@
 import type { JerseyHint } from "../core/jerseys";
-import { leagueNumbers, nextTeam, numberOf, sameNumber } from "../people/facts";
+import {
+  leagueNumbers,
+  namesOf,
+  nextTeam,
+  numberOf,
+  sameNumber,
+} from "../people/facts";
 import { signInJersey } from "../sign-in-jersey";
 import { currentRoster } from "../team/league/matching";
 
@@ -58,7 +64,9 @@ export function ownPlayerIdentity(
   if (!row.name?.trim() && !number) return undefined;
   const jersey = signInJersey(sql, now, next ? [next] : ids);
   return {
-    name: row.name?.trim() || actor.name,
+    name:
+      namesOf(sql, [row.person_id], { teamOn }).get(row.person_id) ??
+      actor.name,
     number,
     ...(jersey && { jersey }),
     ...(row.registered_at === null && { unregistered: true }),

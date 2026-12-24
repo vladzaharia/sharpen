@@ -231,6 +231,7 @@ export function accountNumbers(
 export function spellingsOf(
   sql: Sql,
   personIds?: readonly string[],
+  { teamOn = true }: Pick<NumberOptions, "teamOn"> = {},
 ): Map<string, string[]> {
   const only = personIds ? 1 : null;
   const ids = JSON.stringify(personIds ?? []);
@@ -250,22 +251,24 @@ export function spellingsOf(
     const spelled = name.trim();
     if (known && spelled && !known.includes(spelled)) known.push(spelled);
   };
-  const links = sql
-    .exec<{
-      person_id: string;
-      provider: string;
-      league_ref: string;
-      player_ref: string;
-      name: string;
-    }>(
-      `SELECT l.person_id, l.provider, l.league_ref, l.player_ref, p.name FROM player_league_links l
-       JOIN league_players p ON p.provider = l.provider AND p.league_ref = l.league_ref AND p.player_ref = l.player_ref
-       WHERE l.conflict IS NULL AND (? IS NULL OR l.person_id IN (SELECT value FROM json_each(?)))
-       ORDER BY l.confirmed_at DESC, l.player_ref`,
-      only,
-      ids,
-    )
-    .toArray();
+  const links = !teamOn
+    ? []
+    : sql
+        .exec<{
+          person_id: string;
+          provider: string;
+          league_ref: string;
+          player_ref: string;
+          name: string;
+        }>(
+          `SELECT l.person_id, l.provider, l.league_ref, l.player_ref, p.name FROM player_league_links l
+           JOIN league_players p ON p.provider = l.provider AND p.league_ref = l.league_ref AND p.player_ref = l.player_ref
+           WHERE l.conflict IS NULL AND (? IS NULL OR l.person_id IN (SELECT value FROM json_each(?)))
+           ORDER BY l.confirmed_at DESC, l.player_ref`,
+          only,
+          ids,
+        )
+        .toArray();
   if (links.length) {
     const current = new Set(
       currentRoster(sql).map((row) =>
@@ -297,9 +300,10 @@ export function spellingsOf(
 export function namesOf(
   sql: Sql,
   personIds?: readonly string[],
+  options?: Pick<NumberOptions, "teamOn">,
 ): Map<string, string> {
   return new Map(
-    [...spellingsOf(sql, personIds)].map(([id, known]) => [
+    [...spellingsOf(sql, personIds, options)].map(([id, known]) => [
       id,
       known[0] ?? "Player",
     ]),
@@ -308,3 +312,28 @@ export function namesOf(
 
 export const nameOf = (sql: Sql, personId: string) =>
   namesOf(sql, [personId]).get(personId) ?? "Player";
+
+/** The same answer by Discord account. An account with no person or no name is left out. */
+export function accountNames(
+  sql: Sql,
+  discordIds: readonly string[],
+  options?: Pick<NumberOptions, "teamOn">,
+) {
+  const accounts = sql
+    .exec<{ discord_id: string; person_id: string }>(
+      "SELECT discord_id, person_id FROM profiles WHERE discord_id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(discordIds),
+    )
+    .toArray();
+  const known = spellingsOf(
+    sql,
+    accounts.map((row) => row.person_id),
+    options,
+  );
+  return new Map(
+    accounts.flatMap((row) => {
+      const name = known.get(row.person_id)?.[0];
+      return name ? [[row.discord_id, name] as const] : [];
+    }),
+  );
+}

@@ -1,7 +1,7 @@
 import { PLAYER_NAME_MAX as NAME_MAX } from "../copy";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
-import { numbersOf, sameNumber } from "../people/facts";
+import { nameOf, namesOf, numbersOf, sameNumber } from "../people/facts";
 import { cleanName } from "../profiles";
 import type { Who } from "./games";
 import { teamMembership } from "./league/matching";
@@ -28,15 +28,6 @@ export type ManualPlayer = {
   /** "Add anyway": the name is already on the team. */
   confirm?: boolean;
 };
-
-/** A player as the team shows them: their own name, or the Discord member's. */
-const shown = (sql: Sql, personId: string) =>
-  sql
-    .exec<{ name: string }>(
-      "SELECT COALESCE(NULLIF(TRIM(people.name), ''), members.name, 'Player') AS name FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",
-      personId,
-    )
-    .toArray()[0] ?? { name: "Player" };
 
 /** The jersey as stored: "7" for 7 or "07", and "00" as it is; empty for none. Refuses anything but 0 to 99. */
 export function jerseyOf(raw: string | number | null | undefined) {
@@ -79,8 +70,9 @@ export function addManualPlayer(
   if (!kind) throw new InputError("Choose Skater or Goalie.", "kind");
   const ids = teamMembership(sql, teamId).map((m) => m.personId);
   const numbers = numbersOf(sql, ids, teamId);
+  const names = namesOf(sql, ids);
   const members = ids.map((id) => ({
-    ...shown(sql, id),
+    name: names.get(id) ?? "Player",
     number: numbers.get(id) ?? "",
   }));
   if (jersey) {
@@ -156,7 +148,7 @@ export function removeManualPlayer(
     throw new InputError(REMOVE_ACCOUNT_REFUSAL);
   if (!removable(sql, teamId, personId))
     throw new InputError(REMOVE_LEAGUE_REFUSAL);
-  const { name } = shown(sql, personId);
+  const name = nameOf(sql, personId);
   const upcoming = `SELECT id FROM games WHERE team_id = ? AND starts_at > ? AND status = 'scheduled'`;
   sql.exec(
     `DELETE FROM availability WHERE person_id = ? AND game_id IN (${upcoming})`,

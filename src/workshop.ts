@@ -310,7 +310,12 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
-import { accountNumbers, numberKey, sameNumber } from "./people/facts";
+import {
+  accountNames,
+  accountNumbers,
+  numberKey,
+  sameNumber,
+} from "./people/facts";
 import {
   type Drawn,
   NOTICES,
@@ -4973,6 +4978,9 @@ export class Workshop extends DurableObject<Env> {
     const plates = this.plates(
       [...reservations, ...walkIns, ...sharpened].map((row) => row.user_id),
     );
+    const called = this.namesCalled(
+      [...reservations, ...sharpened].map((row) => row.user_id),
+    );
     const lettered = (userId: string): { letter?: "C" | "A" } => {
       const letter = plates.get(userId)?.letter;
       return letter ? { letter } : {};
@@ -4988,6 +4996,7 @@ export class Workshop extends DurableObject<Env> {
       workOpen: workOpen(event),
       reservations: reservations.map((r) => ({
         ...r,
+        name: called.get(r.user_id) ?? r.name,
         number: worn.get(r.user_id) ?? "",
         ...lettered(r.user_id),
         last_note: last(r.user_id),
@@ -4996,6 +5005,7 @@ export class Workshop extends DurableObject<Env> {
       /** Walk-ins that were sharpened. */
       walkups: sharpened.map((w) => ({
         ...w,
+        name: called.get(w.user_id) ?? w.name,
         number: worn.get(w.user_id) ?? "",
         ...lettered(w.user_id),
       })),
@@ -5070,10 +5080,25 @@ export class Workshop extends DurableObject<Env> {
       teamOn: this.enabledModules().has("team"),
     });
   }
-  private numbered<T extends { user_id: string }>(rows: T[]) {
-    const worn = this.numbersWorn(rows.map((row) => row.user_id));
+  private namesCalled(userIds: readonly string[]) {
+    return accountNames(this.ctx.storage.sql, userIds, {
+      teamOn: this.enabledModules().has("team"),
+    });
+  }
+  /** Rows keyed by Discord account, under the name each person goes by. */
+  private called<T extends { id: string; name: string }>(rows: T[]) {
+    const names = this.namesCalled(rows.map((row) => row.id));
+    return rows.map((row) => ({ ...row, name: names.get(row.id) ?? row.name }));
+  }
+  private numbered<T extends { user_id: string; player_name?: string | null }>(
+    rows: T[],
+  ) {
+    const ids = rows.map((row) => row.user_id);
+    const worn = this.numbersWorn(ids);
+    const called = this.namesCalled(ids);
     return rows.map((row) => ({
       ...row,
+      ...(called.has(row.user_id) && { player_name: called.get(row.user_id) }),
       player_number: worn.get(row.user_id) || null,
     }));
   }
@@ -8160,14 +8185,13 @@ export class Workshop extends DurableObject<Env> {
   }
   /** A person's name to read, never a mention. */
   private plainName(id: string): string | undefined {
-    const { name } = this.ctx.storage.sql
-      .exec<{ name: string | null }>(
-        "SELECT COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=?), (SELECT name FROM members WHERE id=?)) AS name",
-        id,
-        id,
-      )
-      .one();
-    return name || undefined;
+    return (
+      this.namesCalled([id]).get(id) ||
+      this.ctx.storage.sql
+        .exec<{ name: string }>("SELECT name FROM members WHERE id = ?", id)
+        .toArray()[0]?.name ||
+      undefined
+    );
   }
   /** Gives a reservation's place back. */
   private release(config: SessionConfig, booking: Reservation) {
@@ -8836,13 +8860,18 @@ export class Workshop extends DurableObject<Env> {
     return true;
   }
   private requestRows(userId?: string): RequestRow[] {
-    return this.ctx.storage.sql
+    const rows = this.ctx.storage.sql
       .exec<RequestRow>(
         "SELECT requests.*, COALESCE(members.name, requests.user_id) AS name FROM requests LEFT JOIN members ON members.id = requests.user_id WHERE (? IS NULL OR requests.user_id = ?) ORDER BY created_at DESC LIMIT 200",
         userId ?? null,
         userId ?? null,
       )
       .toArray();
+    const called = this.namesCalled(rows.map((row) => row.user_id));
+    return rows.map((row) => ({
+      ...row,
+      name: called.get(row.user_id) ?? row.name,
+    }));
   }
   /**
    * The number each Discord account wears, and C or A where any team of the server makes it one.
@@ -9273,11 +9302,13 @@ export class Workshop extends DurableObject<Env> {
       cycles: used.reduce((sum, ring) => sum + ring.cycles, 0),
       hollows: used.filter((ring) => ring.pairs),
       lowRings: this.lowRingCount(this.settings()),
-      members: sql
-        .exec<Statistics["members"][number]>(
-          "SELECT m.id, COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=m.id), m.name) AS name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
-        )
-        .toArray(),
+      members: this.called(
+        sql
+          .exec<Statistics["members"][number]>(
+            "SELECT m.id, COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=m.id), m.name) AS name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
+          )
+          .toArray(),
+      ),
     };
   }
   // What the schedule form needs, and nothing else an operator sees.
@@ -10410,7 +10441,7 @@ export class Workshop extends DurableObject<Env> {
       ...session,
       reservations: session.reservations.map((r) => ({
         ...r,
-        name: r.user_name ?? r.user_id,
+        name: r.player_name ?? r.user_name ?? r.user_id,
         letter: plates.get(r.user_id)?.letter,
       })),
     }));
@@ -10426,17 +10457,19 @@ export class Workshop extends DurableObject<Env> {
             e.kind === kind && (hollow === undefined || e.hollow_id === hollow),
         )
         .reduce((sum, e) => sum + e.n, 0);
-    const people = this.ctx.storage.sql
-      .exec<{
-        id: string;
-        name: string;
-        reservations: number;
-        cancellations: number;
-        completed: number;
-      }>(
-        "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC",
-      )
-      .toArray();
+    const people = this.called(
+      this.ctx.storage.sql
+        .exec<{
+          id: string;
+          name: string;
+          reservations: number;
+          cancellations: number;
+          completed: number;
+        }>(
+          "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC",
+        )
+        .toArray(),
+    );
     return {
       ...this.settingsFields(actor, settings, assignable),
       hollows: HOLLOW_CATALOG.map((h) => ({

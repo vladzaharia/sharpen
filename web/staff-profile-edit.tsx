@@ -122,7 +122,7 @@ export function EditProfile({
   const { profile, guildId, teams, hollows } = data;
   const registered = !!profile.registered_at;
   const write = useWrite(guildId, data.csrf, true);
-  const savedName = profile.person.name || profile.discord_name;
+  const savedName = profile.name;
   const savedTeam =
     profile.person.team_override || profile.team_name || "Independent";
   const initial =

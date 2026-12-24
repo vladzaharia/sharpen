@@ -172,7 +172,7 @@ async function said() {
       }
       let linked = "";
       try {
-        const other = PEOPLE.find((p) => p !== who)!;
+        const other = PEOPLE[1 - PEOPLE.indexOf(who)] ?? who;
         confirm(sql, "player-league", other.id, `khl:L:${who.id}`, "test");
       } catch (error) {
         linked = (error as Error).message;

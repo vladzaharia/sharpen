@@ -130,7 +130,7 @@ const profileFields = (data: ProfileContext) => {
         "preferred_hollow",
         "current_hollow",
       ]),
-      ...words(profile, ["discord_name", "team_name"]),
+      ...words(profile, ["discord_name", "name", "team_name"]),
       person: {
         ...pick(profile.person, ["id", "number", "team_id"]),
         ...words(profile.person, ["name", "team_override"]),

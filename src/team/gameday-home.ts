@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { scheduleRange } from "../core/calendar-range";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import { contactLimits } from "./contact";
@@ -190,23 +190,13 @@ function peopleOf(
   ids: string[],
   teamId?: string,
 ): Map<string, PersonRef> {
-  const found = new Map<string, PersonRef>();
   const numbers = numbersOf(sql, ids, teamId);
-  for (let at = 0; at < ids.length; at += ID_BATCH) {
-    const chunk = ids.slice(at, at + ID_BATCH);
-    for (const row of sql
-      .exec<{ id: string; name: string }>(
-        `SELECT id, name FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
-        ...chunk,
-      )
-      .toArray())
-      found.set(row.id, {
-        id: row.id,
-        name: row.name || "Player",
-        number: numbers.get(row.id) ?? "",
-      });
-  }
-  return found;
+  return new Map(
+    [...namesOf(sql, ids)].map(([id, name]) => [
+      id,
+      { id, name, number: numbers.get(id) ?? "" },
+    ]),
+  );
 }
 
 function roomsFor(sql: Sql, ids: string[], now: number, member: boolean) {
@@ -432,23 +422,20 @@ export function gameRoster(
   );
   const positionsOf = rankedPositionsOf(sql, teamId);
   const numbers = numbersOf(sql, everyone, teamId);
-  const people = new Map<string, { name: string; merged: boolean }>();
+  const names = namesOf(sql, everyone);
+  const people = new Map<string, { merged: boolean }>();
   for (let at = 0; at < everyone.length; at += ID_BATCH) {
     const chunk = everyone.slice(at, at + ID_BATCH);
     for (const row of sql
       .exec<{
         id: string;
-        name: string;
         merged_into: string | null;
       }>(
-        `SELECT id, name, merged_into FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        `SELECT id, merged_into FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
         ...chunk,
       )
       .toArray())
-      people.set(row.id, {
-        name: row.name,
-        merged: row.merged_into !== null,
-      });
+      people.set(row.id, { merged: row.merged_into !== null });
   }
   return everyone
     .flatMap((personId) => {
@@ -463,7 +450,7 @@ export function gameRoster(
       return [
         {
           personId,
-          name: person?.name || "Player",
+          name: names.get(personId) ?? "Player",
           number: numbers.get(personId) ?? "",
           kind: member
             ? ("member" as const)
@@ -783,22 +770,6 @@ export type GamedayPlayers = {
 
 const GROUP_ORDER: (Position | null)[] = ["C", "W", "D", "G", null];
 
-/** Runs a query for each batch of ids and joins the rows, so no list outgrows the bound-value limit. */
-function inBatches<T extends Record<string, SqlStorageValue>>(
-  sql: Sql,
-  ids: string[],
-  query: (marks: string) => string,
-): T[] {
-  const rows: T[] = [];
-  for (let at = 0; at < ids.length; at += ID_BATCH) {
-    const chunk = ids.slice(at, at + ID_BATCH);
-    rows.push(
-      ...sql.exec<T>(query(chunk.map(() => "?").join(",")), ...chunk).toArray(),
-    );
-  }
-  return rows;
-}
-
 /** `GET /api/gameday/players`: one team's players by position. No phone numbers, no reasons. */
 export function gamedayPlayers(
   sql: Sql,
@@ -883,28 +854,24 @@ export function gamedayPlayers(
       .map((row) => row.person_id),
   );
   const positionsOf = rankedPositionsOf(sql, id);
-  const named = new Map(
-    inBatches<{
-      id: string;
-      name: string;
-      member_name: string | null;
-    }>(
-      sql,
-      ids,
-      (marks) => `SELECT people.id, people.name, members.name AS member_name
-         FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
-         WHERE people.merged_into IS NULL AND people.id IN (${marks})`,
-    ).map((row) => [row.id, row]),
+  const named = namesOf(sql, ids);
+  const merged = new Set(
+    sql
+      .exec<{ id: string }>(
+        "SELECT id FROM people WHERE merged_into IS NOT NULL",
+      )
+      .toArray()
+      .map((row) => row.id),
   );
   const numbers = numbersOf(sql, ids, id);
   const members = ids.flatMap((personId) => {
-    const person = named.get(personId);
-    if (!person) return [];
+    const name = named.get(personId);
+    if (name === undefined || merged.has(personId)) return [];
     const discordId = accounts.get(personId)?.discordId;
     const positions = positionsOf(personId);
     const player: GamedayPlayer = {
       personId,
-      name: person.name || person.member_name || "Player",
+      name,
       number: numbers.get(personId) ?? "",
       rank: rankOf(personId),
       positions: positions.map((p) => p.position),

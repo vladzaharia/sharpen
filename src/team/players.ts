@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -241,10 +241,8 @@ export function playersView(
     )
     .toArray();
   const byId = new Map(people.map((p) => [p.id, p]));
-  const display = (id: string) => {
-    const p = byId.get(id);
-    return p ? p.name || p.member || "Player" : "Player";
-  };
+  const called = namesOf(sql);
+  const display = (id: string) => called.get(id) ?? "Player";
   const roleTeams = new Map<string, string[]>();
   for (const row of sql
     .exec<{ team_id: string; role_id: string }>(
@@ -506,7 +504,7 @@ export function playersView(
     rows.push({
       key: p.id,
       personId: p.id,
-      name: p.name || p.member || "",
+      name: display(p.id),
       number: worn.get(p.id) ?? "",
       discord:
         p.discord_id &&
@@ -660,7 +658,7 @@ export function playersView(
           .map((p) => ({
             discordId: p.discord_id as string,
             personId: p.id,
-            name: p.name || p.member || "",
+            name: display(p.id),
             number: worn.get(p.id) ?? "",
             team: teamText(p),
             // Preserve the exact references, even for players with the same name.

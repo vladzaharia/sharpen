@@ -7,7 +7,13 @@ import {
 import { logoEmoji, TeamLogos } from "./core/team-logos";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
-import { numberKey, numbersOf, sameNumber, storedNumber } from "./people/facts";
+import {
+  namesOf,
+  numberKey,
+  numbersOf,
+  sameNumber,
+  storedNumber,
+} from "./people/facts";
 import { agreedNumber, type Membership } from "./player/registration";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
@@ -43,6 +49,8 @@ export type Person = {
 export type Profile = {
   discord_id: string;
   discord_name: string;
+  /** The name to read; `person.name` is only what they registered. */
+  name: string;
   avatar?: string | null;
   person: Person;
   registered_at: number | null;
@@ -524,14 +532,13 @@ export class Profiles {
     detail: ProfileDetail,
     teams: Team[],
   ): Profile[] {
-    const worn = numbersOf(
-      this.sql,
-      rows.map((row) => row.person_id),
-      undefined,
-      { teamOn: this.teamOn() },
-    );
+    const ids = rows.map((row) => row.person_id);
+    const teamOn = this.teamOn();
+    const worn = numbersOf(this.sql, ids, undefined, { teamOn });
+    const called = namesOf(this.sql, ids, { teamOn });
     return rows.map((row) => {
       const profile = this.profile(row, detail, teams);
+      profile.name = called.get(row.person_id) ?? profile.name;
       profile.person.stored_number = profile.person.number;
       profile.person.number = worn.get(row.person_id) || profile.person.number;
       return profile;
@@ -554,6 +561,7 @@ export class Profiles {
     const identity = {
       discord_id: row.discord_id,
       discord_name: row.discord_name,
+      name: row.name || row.discord_name,
       avatar: row.avatar,
       person: {
         id: row.person_id,
@@ -916,9 +924,7 @@ export class Profiles {
           )
           .one().count >= 20
       )
-        throw new InputError(
-          `${holder.person.name || holder.discord_name} has 20 labels already.`,
-        );
+        throw new InputError(`${holder.name} has 20 labels already.`);
     }
     const name = text(label, 40) || "Skates";
     this.sql.exec(
