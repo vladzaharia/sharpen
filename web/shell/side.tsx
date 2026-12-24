@@ -451,6 +451,10 @@ function LinkQuestion({
   return null;
 }
 
+/** Where the last task that stood gives the focus back to. A task that opens with nothing
+ * pressed, after a part loading or from the title of the one before, goes back there too. */
+let handed: ReturnType<typeof layerOpener> | undefined;
+
 /** Something to do and finish: a sheet below 1100 px, above it the side pane, over `Touches`. */
 function TaskFrame({
   title,
@@ -482,7 +486,14 @@ function TaskFrame({
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   // As a layer remembers it: from a menu, back to what opened the menu.
-  const [opener] = useState(layerOpener);
+  const [opener] = useState((): ReturnType<typeof layerOpener> => {
+    const own = layerOpener();
+    const before = handed;
+    return (near) => own(near) ?? before?.(near);
+  });
+  useLayoutEffect(() => {
+    handed = opener;
+  }, [opener]);
   const inPane = at.placed === "pane" && wide;
   const typed = useTyped(at.held.own);
   const [asking, setAsking] = useState<{ next: () => void }>();
