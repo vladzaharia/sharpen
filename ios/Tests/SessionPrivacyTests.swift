@@ -266,6 +266,95 @@ final class SessionPrivacyTests: XCTestCase {
     }
     private struct PageNeverLoaded: Error {}
 
+    /// Another person's clear, from the page's message to the empty phone.
+    @MainActor
+    func testAnotherPersonsClearRemovesWhatOurPagesKept() throws {
+        let owner = AppController(start: try XCTUnwrap(URL(string: "about:blank")))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = owner
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
+        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
+        try until("The page never loaded") { !web.isLoading && web.url?.host() == Product.current.host }
+        let cookies = AppWebSession.store.httpCookieStore
+        let cookie = try XCTUnwrap(
+            HTTPCookie(properties: [
+                .name: "kept", .value: "1", .domain: Product.current.host, .path: "/",
+                .expires: Date(timeIntervalSinceNow: 600),
+            ]))
+        cookies.setCookie(cookie)
+        XCTAssertTrue(
+            try answer(
+                web,
+                """
+                await new Promise((done, failed) => {
+                  const open = indexedDB.open("probe");
+                  open.onupgradeneeded = () => open.result.createObjectStore("s").put("x", 1);
+                  open.onsuccess = () => { open.result.close(); done(); };
+                  open.onerror = failed;
+                });
+                await (await caches.open("probe")).put("/probe", new Response("x"));
+                localStorage.setItem("probe", "setting");
+                return true;
+                """))
+        let kept: Set<String> = [WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeFetchCache]
+        try until("The phone never kept what the page stored") { try ours().isSuperset(of: kept) }
+
+        XCTAssertTrue(
+            try answer(
+                web,
+                """
+                const reply = await window.webkit.messageHandlers.sharpenDevice.postMessage(
+                  JSON.stringify({ v: 1, id: "clear-1", action: "clear", otherPerson: true }));
+                return JSON.parse(reply).ok;
+                """))
+        // The reply waits for the removal, so nothing is owed or left by now.
+        XCTAssertFalse(AppWebSession.owesClear)
+        XCTAssertEqual(try ours().intersection(kept), [])
+        XCTAssertTrue(try answer(web, "return localStorage.getItem('probe') === 'setting';"))
+        var left: [HTTPCookie]?
+        cookies.getAllCookies { left = $0 }
+        try until("The cookies were never read") { left != nil }
+        XCTAssertEqual(left?.contains { $0.name == "kept" }, true)
+        XCTAssertTrue(window.rootViewController === owner)
+        XCTAssertTrue(try answer(web, "localStorage.clear(); return true;"))
+        cookies.delete(cookie)
+    }
+
+    /// The kinds of data the phone keeps for our own hosts.
+    @MainActor
+    private func ours() throws -> Set<String> {
+        var records: [WKWebsiteDataRecord]?
+        AppWebSession.store.fetchDataRecords(ofTypes: AppWebSession.siteData) { records = $0 }
+        try until("The data was never listed") { records != nil }
+        return (records ?? []).filter { AppWebSession.covers(record: $0.displayName, host: Product.current.host) }
+            .reduce(into: []) { $0.formUnion($1.dataTypes) }
+    }
+
+    /// Whether a script in the page returned true.
+    @MainActor
+    private func answer(_ web: WKWebView, _ script: String) throws -> Bool {
+        var value: Result<Any, any Error>?
+        web.callAsyncJavaScript(script, in: nil, in: .page) { value = $0 }
+        try until("The page never answered") { value != nil }
+        return try value?.get() as? Bool ?? false
+    }
+
+    /// Runs the main loop until something holds, for at most 30 seconds. It awaits nothing: on a busy
+    /// machine Swift's shared threads can be held up for a minute, and an awaited wait stands still
+    /// with them, past its own limit.
+    @MainActor
+    private func until(_ failure: String, _ holds: () throws -> Bool) throws {
+        let end = Date(timeIntervalSinceNow: 30)
+        while try !holds() {
+            guard Date() < end else { throw NeverHeld(failure: failure) }
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
+        }
+    }
+    private struct NeverHeld: Error { let failure: String }
+
     @MainActor
     func testAnOwedClearEndsWithTheNextVerifiedSession() async throws {
         let blank = try XCTUnwrap(URL(string: "about:blank"))
