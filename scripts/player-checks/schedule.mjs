@@ -213,7 +213,7 @@ async function agenda(browser, origin, output, width) {
   await visit();
   await line(page, /Skills night/).waitFor();
   await line(page, /Pond hockey/).waitFor();
-  await line(page, /Owls/).waitFor();
+  await line(page, /Wolves/).waitFor();
   await line(page, /Sharpening/).waitFor();
   const active = currentPlace(page);
   assert.deepEqual(await active.allTextContents(), ["Calendar"]);
@@ -277,7 +277,7 @@ async function agenda(browser, origin, output, width) {
   let body = await openLine(page, /Sharpening/);
   await body.getByText(/1\/2 inch/).waitFor();
   await assertTouchLink(body.getByRole("link", { name: "Details" }));
-  body = await openLine(page, /Owls/);
+  body = await openLine(page, /Wolves/);
   await body.getByText("2nd on the skater waitlist").waitFor();
   await assertTouchLink(body.getByRole("link", { name: "Game details" }));
 
@@ -334,18 +334,18 @@ async function agenda(browser, origin, output, width) {
   ]);
   await only(dialog, "Games");
   await shot(page, output, "types");
-  await dialog.getByLabel("Blue Team").check();
+  await dialog.getByLabel("Ice Owls").check();
   await apply(page);
-  await button(page, "Filter, All events, Games, Blue Team").waitFor();
+  await button(page, "Filter, All events, Games, Ice Owls").waitFor();
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("include"), "game");
   await lines(page).nth(1).waitFor({ state: "detached" });
   assert.equal(await lines(page).count(), 1);
   const originalDay = query(page).get("day");
   for (const [from, to, id] of [
-    ["Blue Team", "Purple Team", "t2"],
+    ["Ice Owls", "Purple Team", "t2"],
     ["Purple Team", "All teams", null],
-    ["All teams", "Blue Team", "t1"],
+    ["All teams", "Ice Owls", "t1"],
   ]) {
     await pickTeam(page, to, from);
     assert.equal(query(page).get("teams"), id);
@@ -469,12 +469,12 @@ async function replies(browser, origin, output) {
     sharpening: sharpeningPayload(PINNED_NOW),
   });
   await visit();
-  const match = line(page, /Owls/);
-  await line(page, /Owls.*Waitlist, 2nd/s).waitFor();
+  const match = line(page, /Wolves/);
+  await line(page, /Wolves.*Waitlist, 2nd/s).waitFor();
   // Shutting a plan goes back to before it was open.
   const step = () => page.evaluate(() => navigation.currentEntry.index);
   const before = await step();
-  let body = await openLine(page, /Owls/);
+  let body = await openLine(page, /Wolves/);
   assert.equal(await step(), before + 1);
   const address = page.url();
   await shutLine(page);
@@ -489,7 +489,7 @@ async function replies(browser, origin, output) {
   await body.waitFor({ state: "detached" });
   assert.equal(await step(), direct);
   assert.equal(query(page).has("replyGame"), false);
-  body = await openLine(page, /Owls/);
+  body = await openLine(page, /Wolves/);
   await body.getByText(/^Until \d+:\d\d\sPM PT$/).waitFor();
   await body.getByText("2nd on the goalie waitlist").waitFor();
   assert.equal(await button(body, "In").getAttribute("aria-pressed"), "true");
@@ -502,7 +502,7 @@ async function replies(browser, origin, output) {
   assert.match(saved.requestId, /^[0-9a-f-]{36}$/);
 
   // A stale write or a bad connection keeps the last committed answer.
-  body = await openLine(page, /Owls/);
+  body = await openLine(page, /Wolves/);
   // The line keeps the waitlist place; the open day shows the saved answer.
   await body.getByRole("button", { name: "Maybe", pressed: true }).waitFor();
   state.refuse = "fail";
@@ -815,7 +815,7 @@ async function gameOverview(browser, origin, output) {
   const room = {
     label: "7",
     source: "team",
-    reportedBy: "Kim Lee",
+    reportedBy: "Hollander",
     canReport: true,
     revision: "r1",
   };
@@ -913,16 +913,16 @@ async function gameOverview(browser, origin, output) {
     // The guide stands beside the game and knows its room.
     const guide = page.locator(".rinks-guide");
     await page.locator(standing("l7")).waitFor();
-    await guide.getByText("Shared by Kim Lee").waitFor();
+    await guide.getByText("Shared by Hollander").waitFor();
     await button(guide, "Update room").waitFor();
     await shot(page, output, "reply-game");
     assert.equal(await dialog.getByText("Watch replay").count(), 0);
     // A second player enters the room, then the rink posts an assignment
     // while the first player is still editing the previous report.
-    Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
+    Object.assign(room, { label: "9", reportedBy: "Haas", revision: "r2" });
     await page.clock.fastForward(21_000);
     await guide.locator(standing("l9")).waitFor();
-    await guide.getByText("Shared by Alex Kim").waitFor();
+    await guide.getByText("Shared by Haas").waitFor();
     await button(guide, "Update room").click();
     const form = page.getByRole("dialog", { name: "Update room" });
     await form.waitFor();
@@ -991,7 +991,7 @@ async function back(browser, origin) {
     const detail = payload("upcoming", PINNED_NOW);
     const startsAt = Date.parse("2026-12-14T03:15:00Z") / 1000;
     const row = game(gameId, PINNED_NOW, {
-      opponent: "Owls",
+      opponent: "Wolves",
       startsAt,
       endsAt: startsAt + 3600,
     });
@@ -1015,7 +1015,7 @@ async function back(browser, origin) {
       innerWidth < 1100 ? scrollY : document.querySelector("main").scrollTop,
     );
   const back = backTo(page, "Calendar");
-  await openLine(page, /Owls/);
+  await openLine(page, /Wolves/);
   const match = opened(page).getByRole("link", { name: "Game details" });
   const venue = opened(page).locator(".rink-place-link");
   await assertTouchLink(venue);
@@ -1071,12 +1071,12 @@ async function back(browser, origin) {
     } else {
       // The same day is open again, at the same place.
       await days(page)
-        .getByRole("button", { name: /Owls/, expanded: true })
+        .getByRole("button", { name: /Wolves/, expanded: true })
         .waitFor();
       // Focus is back on what was pressed; a reload remembers only the day.
       await (from === "browser"
         ? match
-        : days(page).getByRole("button", { name: /Owls/, expanded: true })
+        : days(page).getByRole("button", { name: /Wolves/, expanded: true })
       )
         .and(page.locator(":focus"))
         .waitFor();
@@ -1162,7 +1162,7 @@ async function keyboard(browser, origin, output) {
   await button(page, "Today").click();
   await expectDay(page, "2026-12-10");
   await setTextScale(page, 150);
-  await line(page, /Owls.*Waitlist, 2nd/s).scrollIntoViewIfNeeded();
+  await line(page, /Wolves.*Waitlist, 2nd/s).scrollIntoViewIfNeeded();
   await shot(page, output, "goalie-waitlist");
   await page.evaluate(() => {
     scrollTo(0, 0);

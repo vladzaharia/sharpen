@@ -239,7 +239,7 @@ async function gamePage({ browser, origin, output }) {
         room = {
           label: "8",
           source: "team",
-          reportedBy: "Kim Lee",
+          reportedBy: "Hollander",
           reportedAt: PINNED_NOW,
           canReport: true,
           revision: "v2",
@@ -291,11 +291,11 @@ async function gamePage({ browser, origin, output }) {
       await click(page, label);
       const dialog = page.getByRole("dialog", { name: label });
       await dialog.getByLabel("Room number or name").fill(value);
-      await dialog.getByText(/Blue Team will see/).waitFor();
+      await dialog.getByText(/Ice Owls will see/).waitFor();
       await dialog.getByRole("button", { name: label, exact: true }).click();
     };
     await submit("Share room", "8");
-    await blocks.getByText("Shared by Kim Lee").waitFor();
+    await blocks.getByText("Shared by Hollander").waitFor();
     await marked(page, "l8");
     await capture(page, output, "reported", 820);
     await submit("Update room", "10");
@@ -335,7 +335,7 @@ async function gamePage({ browser, origin, output }) {
       "rink/iceplex/2/arrival/transit.rail",
     );
     assert.equal(url.searchParams.get("guild"), guildId);
-    assert.doesNotMatch(url.search, /LR11|Kim|room|revision/i);
+    assert.doesNotMatch(url.search, /LR11|Hollander|room|revision/i);
     // Large, the guide is a place of its own. Back leads to the game with the guide beside it.
     await click(page, "Open large");
     await page.waitForURL(/\/rink-guides\/iceplex/);
@@ -351,7 +351,7 @@ async function gamePage({ browser, origin, output }) {
       .first()
       .click();
     await page.waitForURL(/\/rink-guides\/renton/);
-    assert.doesNotMatch(page.url(), /LR11|Kim|room|revision/i);
+    assert.doesNotMatch(page.url(), /LR11|Hollander|room|revision/i);
     // An address from before leads there too.
     await page.goto(`${playerUrl(origin, "/schedule")}&venue=seattle`);
     await page.waitForURL(/\/rink-guides\?/);

@@ -394,7 +394,7 @@ async function otherJobs(browser, origin) {
   // One block is open at a time; the others are one line each.
   await main.getByRole("button", { name: /Can you sub/ }).click();
   for (const said of [
-    "Vic asks",
+    "Huff asks",
     /^Answer by /,
     "Light jersey",
     "11 skaters, 1 goalie",
@@ -456,7 +456,7 @@ async function reads(browser, origin) {
   failed.state.homeFail = false;
   await failed.main.getByRole("button", { name: "Try again" }).click();
   await failed.main.getByText("Running late", { exact: true }).waitFor();
-  await heading(failed.page, /Next|Ice Hogs/);
+  await heading(failed.page, /Next|Northshore/);
   await failed.context.close();
 
   const slow = await open(browser, origin, 390, { mock: { slow: 1500 } });
@@ -520,13 +520,13 @@ async function waitlistNews(browser, origin) {
   const detail = payload("waitlist", PINNED_NOW);
   const line = detail.whoIsIn.groups.find(({ key }) => key === "waitlist");
   line.rows = [
-    { ...line.rows[0], name: "Gus Dale", place: 1 },
+    { ...line.rows[0], name: "Brink", place: 1 },
     { ...line.rows[1], personId: person.personId, name: person.name, place: 2 },
   ];
   const waiting = states.find(([name]) => name === "waitlist")[1];
   for (const width of [390, 820, 1440]) {
     const first = await open(browser, origin, width, { ...waiting, detail });
-    await first.main.getByText("Behind Gus Dale", { exact: true }).waitFor();
+    await first.main.getByText("Behind Brink", { exact: true }).waitFor();
     await assertFits(first.page, `waitlist ${width}`);
     await first.context.close();
     const up = await open(browser, origin, width, {
@@ -714,7 +714,7 @@ async function accountHeader(browser, origin) {
   const club = { guildId, name: "Ice Owls" };
   const cases = [
     {
-      number: /19$/,
+      number: /24$/,
       mock: {
         apps: [
           { id: "player", servers: [club] },

@@ -67,7 +67,7 @@ async function keptAnswer({ browser, origin }, next) {
     await route.fulfill({
       json: {
         ...mePayload(),
-        ...(session === "b" && other && { personId: "p9", name: "Bo" }),
+        ...(session === "b" && other && { personId: "p9", name: "Moreau" }),
         csrf: `csrf-${session}`,
         guildId,
       },
@@ -118,9 +118,9 @@ async function keptAnswer({ browser, origin }, next) {
   if (other)
     state.profileExtra = {
       discord_id: "200000000000000009",
-      name: "Bo",
-      display_name: "Bo",
-      person: { id: "p9", name: "Bo", number: "9", team_override: null },
+      name: "Moreau",
+      display_name: "Moreau",
+      person: { id: "p9", name: "Moreau", number: "18", team_override: null },
     };
   const header = page.waitForResponse((response) =>
     response.url().startsWith(`${origin}/api/player/me?`),
@@ -174,7 +174,7 @@ export default async function offline({ browser, origin, output }) {
     }),
   );
   await page.goto(playerUrl(origin, "/games/g1"));
-  const versus = page.getByRole("main").getByText("Ice Hogs").first();
+  const versus = page.getByRole("main").getByText("Northshore").first();
   await versus.waitFor();
   await page.goto(playerUrl(origin));
   await versus.waitFor();

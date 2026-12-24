@@ -698,7 +698,7 @@ export default async function ({ browser, origin, output }) {
     assert.ok(await pucks.evaluate((node) => node === document.activeElement));
     const beer = page.getByRole("switch", { name: "Beer" }).first();
     await beer.click();
-    await page.getByText("Blue Team, Beer off.", { exact: true }).waitFor();
+    await page.getByText("Ice Owls, Beer off.", { exact: true }).waitFor();
     assert.equal(await beer.isChecked(), false);
     assert.equal(
       await pucks.isChecked(),

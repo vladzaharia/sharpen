@@ -224,13 +224,13 @@ export default async function ({ browser, origin, output }) {
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
   // The rail at the left, or the bar at the right, marks exactly what waits on
-  // my answer: Bears and the moved Hawks, not Owls.
+  // my answer: Lakers and the moved Fog Hawks, not Wolves.
   const marked = ".player-game--rail, .player-game[data-bar]";
-  const bears = upcoming(page, "Bears");
+  const bears = upcoming(page, "Lakers");
   const marks = (row) => row.evaluate((el, at) => el.matches(at), marked);
   assert.equal(await marks(bears), true);
-  assert.equal(await marks(upcoming(page, "Hawks")), true);
-  assert.equal(await marks(upcoming(page, "Owls")), false);
+  assert.equal(await marks(upcoming(page, "Fog Hawks")), true);
+  assert.equal(await marks(upcoming(page, "Wolves")), false);
   assert.equal(await page.locator(marked).count(), 2);
   // Answering an unanswered row.
   const answeredBears = actionDone(page, (a) => a.action === "answer");
@@ -240,12 +240,12 @@ export default async function ({ browser, origin, output }) {
   await page.waitForFunction(
     (at) =>
       ![...document.querySelectorAll(at)].some((el) =>
-        el.textContent?.includes("Bears"),
+        el.textContent?.includes("Lakers"),
       ),
     marked,
   );
   // A range applies to this team alone, and individual games can be excluded.
-  await pickTeam(page, "Blue Team");
+  await pickTeam(page, "Ice Owls");
   await page.getByRole("button", { name: "Skip games" }).click();
   const from = page.getByLabel("From", { exact: true });
   const to = page.getByLabel("To", { exact: true });
@@ -264,11 +264,11 @@ export default async function ({ browser, origin, output }) {
   const modal = page.getByRole("dialog");
   assert.equal(await modal.getByRole("checkbox").count(), 3);
   assert.equal(await modal.getByText(/Purple Team/).count(), 0);
-  await modal.getByRole("checkbox", { name: /Bears/ }).uncheck();
+  await modal.getByRole("checkbox", { name: /Lakers/ }).uncheck();
   await modal.getByRole("button", { name: "Skip 2 games" }).waitFor();
   await page.screenshot({ path: `${output}/skip-range-390.png` });
   await modal.getByRole("button", { name: "Skip 2 games" }).click();
-  await modal.getByText(/Blue Team vs Ice Hogs/).waitFor();
+  await modal.getByText(/Ice Owls vs Northshore/).waitFor();
   await modal.getByRole("button", { name: "Cancel" }).click();
   assert.equal(
     state.actions.some((a) => a.action === "skip-games"),
@@ -303,7 +303,7 @@ export default async function ({ browser, origin, output }) {
   // The rink guide returns to the same list, with focus on the rink it left from.
   await page.getByRole("button", { name: "Skip games" }).waitFor();
   const teamList = page.url();
-  const venue = upcoming(page, "Ice Hogs").getByRole("link", {
+  const venue = upcoming(page, "Northshore").getByRole("link", {
     name: "Rink guide, Iceplex Rink 2",
   });
   const ahead = `${origin}/api/player/games/u1?*`;
@@ -332,16 +332,16 @@ export default async function ({ browser, origin, output }) {
   await page.unroute(ahead);
   // Results: scores, my line, the no-show mark and the season menu.
   await show(page, "Results");
-  await result(page, "Hawks").getByText("No-show").waitFor();
-  await result(page, "Ice Hogs").getByText("Won").waitFor();
-  await result(page, "Ice Hogs").getByText("5–3").waitFor();
-  await result(page, "Ice Hogs").getByText("1 goal, 2 assists").waitFor();
+  await result(page, "Fog Hawks").getByText("No-show").waitFor();
+  await result(page, "Northshore").getByText("Won").waitFor();
+  await result(page, "Northshore").getByText("5–3").waitFor();
+  await result(page, "Northshore").getByText("1 goal, 2 assists").waitFor();
   await result(page, "Eagles").getByText("Shutout, 24 saves").waitFor();
   await pickTeam(page, "All teams");
   await result(page, "Wolves").getByText("Lost").waitFor();
   await result(page, "Wolves").getByText("2–4").waitFor();
   await result(page, "Wolves").getByText("No points").waitFor();
-  await pickTeam(page, "Blue Team");
+  await pickTeam(page, "Ice Owls");
   await result(page, "Wolves").waitFor({ state: "hidden" });
   // The season stands under the segments as a full-size target.
   const slabBox = await segments(page).boundingBox();
@@ -367,7 +367,7 @@ export default async function ({ browser, origin, output }) {
   await page.waitForURL(filtered.toString());
   const rowLink = page
     .getByRole("list", { name: "Results" })
-    .getByRole("link", { name: "Ice Hogs", exact: true });
+    .getByRole("link", { name: "Northshore", exact: true });
   await page.route(`${origin}/api/player/games/r1*`, (route) => {
     const final = payload("final", state.now);
     final.game.id = "r1";
@@ -382,7 +382,7 @@ export default async function ({ browser, origin, output }) {
         .getByRole("radio", { name: "Results", exact: true })
         .isChecked(),
     );
-    await page.getByRole("banner").getByText("Blue Team").waitFor();
+    await page.getByRole("banner").getByText("Ice Owls").waitFor();
     assert.match(await season(page).textContent(), /Fall 2026/);
   };
   await assertFilters();
@@ -415,7 +415,7 @@ export default async function ({ browser, origin, output }) {
   await page.locator(".stride-leaders__figure b", { hasText: "9" }).waitFor();
   await page.getByText(/2 shutouts/).waitFor();
   await page.getByRole("button", { name: /^All \d+ skaters$/ }).click();
-  await page.getByText("Dana Cruz").waitFor();
+  await page.getByText("Barrett").waitFor();
   // Me and Team are on the season page; a row of All games opens the game.
   const all = new URL(page.url());
   for (const view of ["Me", "Team"]) {
@@ -437,8 +437,8 @@ export default async function ({ browser, origin, output }) {
   }
   all.searchParams.delete("segment");
   await page.goto(all.href);
-  await upcoming(page, "Ice Hogs")
-    .getByRole("link", { name: /Ice Hogs/ })
+  await upcoming(page, "Northshore")
+    .getByRole("link", { name: /Northshore/ })
     .click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);
   await page.getByRole("heading", { name: "Game not found" }).waitFor();

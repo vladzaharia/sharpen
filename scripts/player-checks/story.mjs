@@ -10,9 +10,9 @@ const LONG = "Northern Lights Thunderbolts Hockey Association";
 function everything({ opponent, logos = true } = {}) {
   const data = payload("final", PINNED_NOW);
   Object.assign(data.game.result, {
-    mvp: "Kim Lee",
+    mvp: "Hollander",
     mvpPersonId: "p1",
-    mvpNumeral: "19",
+    mvpNumeral: "24",
   });
   // With theirs the night is whole, so the story can tell how the lead moved.
   data.played.against = [

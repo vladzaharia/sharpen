@@ -239,7 +239,7 @@ async function lost(browser, origin) {
     await page.route(`${origin}/api/people/blocks**`, (route) =>
       route.fulfill({
         json: {
-          players: [{ personId: "p2", name: "Pat", number: "7" }],
+          players: [{ personId: "p2", name: "Racki", number: "4" }],
           blocked: [],
         },
       }),

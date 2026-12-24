@@ -7,7 +7,7 @@ import { sample } from "./mobile-trip.mjs";
 // and "Cancel" leaves the words, the side and the page. With nothing to lose nothing is asked.
 const CASES = [
   { side: "settings", field: "Phone number", words: "206555", asks: true },
-  { side: "profile", field: "Name", words: "Kim Leeward", asks: true },
+  { side: "profile", field: "Name", words: "Hollander Leeward", asks: true },
   // Words to look for somebody are not kept anywhere, so none are lost.
   { side: "blocked", field: "Name or number", words: "pa", asks: false },
   { side: "settings", asks: false },
@@ -132,7 +132,7 @@ export default async function ({ browser, origin, output }) {
           await page.route(`${origin}/api/people/blocks**`, (route) =>
             route.fulfill({
               json: {
-                players: [{ personId: "p2", name: "Pat", number: "7" }],
+                players: [{ personId: "p2", name: "Racki", number: "4" }],
                 blocked: [],
               },
             }),

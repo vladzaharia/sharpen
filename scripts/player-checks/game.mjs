@@ -31,21 +31,21 @@ const row = (id, name, numeral, position, o = {}) => ({
 const people = {
   goalie: [],
   C: [
-    row("p1", "Kim Lee", "19", "C", { duties: ["beer"] }),
-    row("p2", "Sam Ortiz", "9", "C"),
-    row("p3", "Ann Wu", "14", "C", { late: true }),
+    row("p1", "Hollander", "24", "C", { duties: ["beer"] }),
+    row("p2", "Dolo", "3", "C"),
+    row("p3", "Lane", "3", "C", { late: true }),
   ],
   W: [
-    row("p4", "Bob Ray", "22", "W"),
-    row("p5", "Pip Fox", "7", "W", { duties: ["pucks"] }),
-    row("p6", "Joe Kane", "88", "W"),
-    row("p7", "Lu Park", "5", "W"),
+    row("p4", "Sanguinet", "14", "W"),
+    row("p5", "Marsh", "4", "W", { duties: ["pucks"] }),
+    row("p6", "Gilmore", "18", "W"),
+    row("p7", "Drouin", "14", "W"),
   ],
   D: [
-    row("p8", "Tom Hale", "4", "D"),
-    row("p9", "Ivy Ross", "27", "D", { sub: true }),
-    row("p10", "Max Dunn", "3", "D"),
-    row("p11", "Nia Cole", "44", "D"),
+    row("p8", "Glatt", "69", "D"),
+    row("p9", "Bergmann", "2", "D", { sub: true }),
+    row("p10", "Holder", "24", "D"),
+    row("p11", "Dykstra", "5", "D"),
   ],
 };
 
@@ -60,33 +60,30 @@ function who(o = {}) {
       {
         key: "waitlist",
         rows: [
-          row("p12", "Gus Dale", "27", "D", { place: 1 }),
-          row("p13", "Ray Voss", "71", "W", { place: 2 }),
+          row("p12", "Brink", "18", "D", { place: 1 }),
+          row("p13", "Muntz", "35", "W", { place: 2 }),
         ],
       },
       {
         key: "maybe",
-        rows: [
-          row("p14", "Max Pell", "35", "G"),
-          row("p15", "Lee Moss", "12", "W"),
-        ],
+        rows: [row("p14", "Pike", "35", "G"), row("p15", "Newman", "37", "W")],
       },
       {
         key: "none",
         rows: [
-          row("p16", "Cy Dorn", "60", "C"),
-          row("p17", "Al Fry", "41", "D"),
+          row("p16", "Connolly", "29", "C"),
+          row("p17", "Wanchuk", "2", "D"),
         ],
       },
       {
         key: "out",
         rows: [
-          row("p18", "Dee Hart", "31", "W"),
-          row("p19", "Rob Lund", "3", "D"),
+          row("p18", "Goldberg", "33", "W"),
+          row("p19", "Seggi", "3", "D"),
         ],
       },
     ],
-    gap: { maybe: "p14", maybeName: "Max Pell" },
+    gap: { maybe: "p14", maybeName: "Pike" },
     duties: [],
     viewerIsSub: false,
     ...o,
@@ -125,7 +122,7 @@ export function payload(name, now) {
       {
         duty: "beer",
         personId: "p1",
-        holder: "Kim Lee",
+        holder: "Hollander",
         mine: true,
         mayPass: true,
       },
@@ -162,12 +159,12 @@ export function payload(name, now) {
       });
       return base(dayGame(), "week", {
         opponent: {
-          name: "Ice Hogs",
+          name: "Northshore",
           skaters: [
             line("Dmitri Volkov-Standish", 12, 9, 11),
-            line("Cal Brandt", 10, 7, 6),
+            line("Helgason", 12, 7, 6),
             line("Ed Moss", 12, 7, 4),
-            line("Jo Pike", 3, 0, 1),
+            line("Phillips", 7, 0, 1),
           ],
         },
       });
@@ -216,29 +213,29 @@ export function payload(name, now) {
           gap: null,
         }),
         lineup: {
-          goalies: [slot("p14", "Max Pell", "35", "G")],
+          goalies: [slot("p14", "Pike", "35", "G")],
           lines: [
             {
               label: "L1",
               slots: [
-                slot("p5", "Pip Fox", "7", "W"),
-                slot("p3", "Ann Wu", "14", "C"),
-                slot("p4", "Bob Ray", "22", "W"),
+                slot("p5", "Marsh", "4", "W"),
+                slot("p3", "Lane", "3", "C"),
+                slot("p4", "Sanguinet", "14", "W"),
               ],
             },
             {
               label: "L2",
               slots: [
-                slot("p1", "Kim Lee", "19", "W", true),
-                slot("p2", "Sam Ortiz", "9", "C"),
-                slot("p6", "Joe Kane", "88", "W"),
+                slot("p1", "Hollander", "24", "W", true),
+                slot("p2", "Dolo", "3", "C"),
+                slot("p6", "Gilmore", "18", "W"),
               ],
             },
             {
               label: "D1",
               slots: [
-                slot("p8", "Tom Hale", "4", "D"),
-                slot("p9", "Ivy Ross", "27", "D"),
+                slot("p8", "Glatt", "69", "D"),
+                slot("p9", "Bergmann", "2", "D"),
               ],
             },
           ],
@@ -250,7 +247,7 @@ export function payload(name, now) {
         clash: true,
         clashWith: {
           id: "g9",
-          name: "Owls vs Pucks",
+          name: "Wolves vs Pucks",
           startsAt: now + 2 * DAY + HOUR,
           out: "Out vs Pucks",
         },
@@ -286,7 +283,7 @@ export function payload(name, now) {
       const g = dayGame({
         mine: null,
         teamId: "t2",
-        teamName: "Owls",
+        teamName: "Wolves",
         jersey: "light",
       });
       return base(g, "week", {
@@ -314,7 +311,7 @@ export function payload(name, now) {
           until: g.startsAt - 1800,
           closesAt: g.startsAt - 1800,
           turnEnded: false,
-          asker: "Vic",
+          asker: "Huff",
           counts: {
             skaters: { in: 15, max: 15 },
             goalies: { in: 1, max: 2 },
@@ -405,7 +402,7 @@ export function payload(name, now) {
       data.hero.counts.goalies.in = 1;
       data.whoIsIn.header.skaters = { in: 11, max: 11 };
       data.whoIsIn.groups.find((g) => g.key === "goalies").rows = [
-        row("p14", "Max Pell", "35", "G"),
+        row("p14", "Pike", "35", "G"),
       ];
       data.whoIsIn.groups.find((g) => g.key === "maybe").rows.shift();
       data.whoIsIn.groups.find((g) => g.key === "C").rows = people.C.map((p) =>
@@ -444,7 +441,7 @@ export function payload(name, now) {
       const winger = data.played.skaters.find(
         (player) => player.personId === "p1",
       );
-      Object.assign(winger, { personId: "p20", name: "Jo Park" });
+      Object.assign(winger, { personId: "p20", name: "Dunlop" });
       delete winger.pim;
       for (const goal of data.played.goalRows) {
         if (goal.mine) {
@@ -452,14 +449,14 @@ export function payload(name, now) {
           delete goal.mine;
         }
         goal.assists = goal.assists.map((name) =>
-          name === "Kim Lee" ? winger.name : name,
+          name === "Hollander" ? winger.name : name,
         );
       }
       data.played.goals = data.played.goals.map((goal) =>
-        goal.replace("Kim", "Jo"),
+        goal.replace("Hollander", "Dunlop"),
       );
       Object.assign(data.played.goalies[0], {
-        name: "Kim Lee",
+        name: "Hollander",
         numeral: "00",
         personId: "p1",
       });
@@ -473,7 +470,7 @@ export function payload(name, now) {
         pim: 0,
       };
       Object.assign(data.game.result, {
-        mvp: "Kim Lee",
+        mvp: "Hollander",
         mvpPersonId: "p1",
         mvpNumeral: "00",
       });
@@ -530,12 +527,12 @@ export function payload(name, now) {
           unofficial: false,
           goalsFor: 5,
           goalsAgainst: 3,
-          mvp: "Sam Ortiz",
+          mvp: "Dolo",
           mvpPersonId: "p2",
           mvpNumeral: "9",
         },
       });
-      // The viewer's own night, as the server sends it (Kim Lee, p1).
+      // The viewer's own night, as the server sends it (Hollander, p1).
       g.myLine = {
         goalie: false,
         saves: 0,
@@ -556,7 +553,7 @@ export function payload(name, now) {
           goalies: [
             {
               personId: "p14",
-              name: "Max Pell",
+              name: "Pike",
               numeral: "35",
               position: "G",
               saves: 31,
@@ -566,8 +563,8 @@ export function payload(name, now) {
           skaters: [
             {
               personId: "p2",
-              name: "Sam Ortiz",
-              numeral: "9",
+              name: "Dolo",
+              numeral: "3",
               position: "C",
               g: 2,
               a: 1,
@@ -575,8 +572,8 @@ export function payload(name, now) {
             },
             {
               personId: "p1",
-              name: "Kim Lee",
-              numeral: "19",
+              name: "Hollander",
+              numeral: "24",
               position: "W",
               g: 1,
               a: 2,
@@ -585,8 +582,8 @@ export function payload(name, now) {
             },
             {
               personId: "p4",
-              name: "Bob Ray",
-              numeral: "22",
+              name: "Sanguinet",
+              numeral: "14",
               position: "W",
               g: 1,
               a: 0,
@@ -594,7 +591,7 @@ export function payload(name, now) {
             },
             {
               personId: "p21",
-              name: "Ari Spark",
+              name: "Weeks",
               numeral: "0",
               position: "W",
               g: 1,
@@ -603,8 +600,8 @@ export function payload(name, now) {
             },
             {
               personId: "p8",
-              name: "Tom Hale",
-              numeral: "4",
+              name: "Glatt",
+              numeral: "69",
               position: "D",
               g: 0,
               a: 0,
@@ -612,48 +609,48 @@ export function payload(name, now) {
             },
           ],
           goals: [
-            "1st 4:12 Kim (Sam)",
-            "1st 14:40 Sam",
-            "2nd 8:30 Sam (Kim)",
-            "3rd 9:18 Bob",
-            "3rd 17:02 Ari (Kim)",
+            "1st 4:12 Hollander (Dolo)",
+            "1st 14:40 Dolo",
+            "2nd 8:30 Dolo (Hollander)",
+            "3rd 9:18 Sanguinet",
+            "3rd 17:02 Ari (Hollander)",
           ],
           goalRows: [
             {
               period: 1,
               time: "4:12",
-              scorer: "Kim Lee",
-              numeral: "19",
+              scorer: "Hollander",
+              numeral: "24",
               mine: true,
-              assists: ["Sam Ortiz"],
+              assists: ["Dolo"],
             },
             {
               period: 1,
               time: "14:40",
-              scorer: "Sam Ortiz",
-              numeral: "9",
+              scorer: "Dolo",
+              numeral: "3",
               assists: [],
             },
             {
               period: 2,
               time: "8:30",
-              scorer: "Sam Ortiz",
+              scorer: "Dolo",
               numeral: "9",
-              assists: ["Kim Lee"],
+              assists: ["Hollander"],
             },
             {
               period: 3,
               time: "9:18",
-              scorer: "Bob Ray",
-              numeral: "22",
+              scorer: "Sanguinet",
+              numeral: "14",
               assists: [],
             },
             {
               period: 3,
               time: "17:02",
-              scorer: "Ari Spark",
+              scorer: "Weeks",
               numeral: "0",
-              assists: ["Kim Lee"],
+              assists: ["Hollander"],
             },
           ],
         },
@@ -783,7 +780,10 @@ async function assertRink(browser, origin, output) {
     await lineup.getByRole("heading", { level: 3 }).allTextContents(),
     ["Line 1", "Pair 1", "Line 2", "Pair 2", "Goalie"],
   );
-  assert.equal(await lineup.getByRole("link", { name: /Kim Lee/ }).count(), 1);
+  assert.equal(
+    await lineup.getByRole("link", { name: /Hollander/ }).count(),
+    1,
+  );
   await settle(page);
   await page.screenshot({ path: `${output}/game-full-lineup.png` });
   const replies = page.getByRole("button", { name: "Who’s in" });
@@ -793,14 +793,14 @@ async function assertRink(browser, origin, output) {
   await who.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("detail"), "replies");
   for (const name of [
-    "Max Pell",
-    "Sam Ortiz",
-    "Kim Lee|You",
-    "Tom Hale",
-    "Lee Moss",
-    "Cy Dorn",
-    "Gus Dale",
-    "Rob Lund",
+    "Pike",
+    "Dolo",
+    "Hollander|You",
+    "Glatt",
+    "Newman",
+    "Connolly",
+    "Brink",
+    "Seggi",
   ])
     assert.equal(
       await who.getByRole("link", { name: new RegExp(name) }).count(),
@@ -883,18 +883,18 @@ async function assertReports(browser, origin, output) {
       fact,
     );
   const goalies = page.getByRole("list", { name: "Goalies" });
-  assert.match(await goalies.textContent(), /00Kim Lee.*31 saves, \.912/);
+  assert.match(await goalies.textContent(), /00Hollander.*31 saves, \.912/);
   assert.equal(await main.getByRole("img", { name: "MVP" }).count(), 1);
   // A numeral of zero is a number, in the goal that is told and in the table.
   await goals.getByRole("button").last().click();
   await main
     .getByRole("paragraph")
-    .filter({ hasText: /^0Ari Spark/ })
+    .filter({ hasText: /^0Weeks/ })
     .waitFor();
   assert.equal(
     await stats
       .getByRole("row")
-      .filter({ hasText: /^0Ari Spark/ })
+      .filter({ hasText: /^0Weeks/ })
       .count(),
     1,
   );
@@ -915,7 +915,7 @@ async function assertReports(browser, origin, output) {
     } else if (scenario === "forfeit") assert.match(text, /Forfeit/);
     else if (scenario === "scoreless")
       await page
-        .getByRole("img", { name: /Blue Team 0, Ice Hogs 0/ })
+        .getByRole("img", { name: /Ice Owls 0, Northshore 0/ })
         .waitFor();
     else assert.ok(text.includes(word), `${scenario} ${text}`);
     if (scenario === "unscored" || scenario === "postponed") {
@@ -1034,17 +1034,17 @@ async function assertStates(browser, origin, output) {
         await settle(page);
       }
       // The opponent's published lines: under the team's name, best first; no section without them.
-      const them = page.getByRole("table", { name: "Leaders of Ice Hogs" });
+      const them = page.getByRole("table", { name: "Leaders of Northshore" });
       if (name === "opponent" || name === "published") {
         await page
           .getByRole("button", {
-            name: /Ice Hogs (Their top scorer|Game prep)/,
+            name: /Northshore (Their top scorer|Game prep)/,
           })
           .click();
         await them.waitFor();
         assert.deepEqual(
           await them.getByRole("rowheader").allTextContents(),
-          ["Dmitri Volkov-Standish", "Cal Brandt", "Ed Moss", "Jo Pike"],
+          ["Dmitri Volkov-Standish", "Helgason", "Ed Moss", "Phillips"],
           `opponent ${width}: order`,
         );
         assert.deepEqual(
@@ -1351,7 +1351,7 @@ async function assertOthers(browser, origin) {
 
   // A clash names the other game and answers Out there, not here.
   const clash = await visit("clash");
-  await clash.main.getByText(/^Owls vs Pucks too, \d+:\d\d/).waitFor();
+  await clash.main.getByText(/^Wolves vs Pucks too, \d+:\d\d/).waitFor();
   const outOther = actionDone(
     clash.page,
     (a) => a.action === "answer" && a.gameId === "g9",
@@ -1369,7 +1369,7 @@ async function assertOthers(browser, origin) {
   await sub.main.getByText("Can you sub?").waitFor();
   // Who asks, until when, what to wear and who is in.
   for (const said of [
-    "Vic asks",
+    "Huff asks",
     /^Answer by /,
     "Light jersey",
     "15 skaters, 1 goalie",
@@ -1394,8 +1394,8 @@ async function assertOthers(browser, origin) {
     );
   const stats = page.getByRole("table", { name: "Skater stats" });
   for (const [who, names] of [
-    ["Kim Lee", ["1 goal", "2 assists", "3 points"]],
-    ["Bob Ray", ["1 goal", "0 assists", "1 point"]],
+    ["Hollander", ["1 goal", "2 assists", "3 points"]],
+    ["Sanguinet", ["1 goal", "0 assists", "1 point"]],
   ]) {
     const row = stats.getByRole("row").filter({ hasText: who });
     for (const words of names)
@@ -1415,9 +1415,9 @@ async function assertOthers(browser, origin) {
   assert.ok(await main.getByRole("img", { name: "MVP" }).isVisible());
   fin.state.game = "scoreOnly";
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("img", { name: /Blue Team 5, Ice Hogs 3/ }).waitFor();
+  await page.getByRole("img", { name: /Ice Owls 5, Northshore 3/ }).waitFor();
   const best = main.getByRole("list", { name: "Most valuable" });
-  await best.getByText("Sam Ortiz").waitFor();
+  await best.getByText("Dolo").waitFor();
   assert.ok(await best.getByRole("img", { name: "MVP" }).isVisible());
   assert.equal(await stats.count(), 0);
   assert.equal(await goals.count(), 0);
@@ -1431,7 +1431,7 @@ async function assertOthers(browser, origin) {
   await lines.getByRole("heading", { name: "Goalie" }).waitFor();
   assert.match(
     await lines.locator("[aria-current]").textContent(),
-    /19Kim Lee/,
+    /19Hollander/,
   );
   assert.equal(await lineup.page.getByText("<:rink:").count(), 0);
   // My place is said on the page itself, with the lineup shut.
@@ -1468,7 +1468,7 @@ export default async function ({ browser, origin, output }) {
     await settle(page);
     await page.screenshot({ path: `${output}/game-goalie-out.png` });
     assert.equal(
-      await lineup.getByRole("link", { name: /Kim Lee/ }).count(),
+      await lineup.getByRole("link", { name: /Hollander/ }).count(),
       1,
     );
     await context.close();

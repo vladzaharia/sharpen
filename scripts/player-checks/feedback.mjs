@@ -69,7 +69,7 @@ export default async function feedback({ browser, origin }) {
     await settled();
 
     await open("");
-    const ice = page.getByRole("region", { name: /^vs Ice Hogs/ });
+    const ice = page.getByRole("region", { name: /^vs Northshore/ });
     const button = (where, name) =>
       where.getByRole("button", { name, exact: true });
     const dialog = page.getByRole("dialog");

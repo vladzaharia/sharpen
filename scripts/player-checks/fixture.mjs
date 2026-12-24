@@ -61,9 +61,9 @@ const DAY = 86400;
 /** The one instant every check sees as now (epoch seconds); the runner pins the page clock to it. */
 export const PINNED_NOW = Date.parse("2026-12-10T20:00:00Z") / 1000;
 
-export const person = { personId: "p1", name: "Kim Lee", numeral: "19" };
+export const person = { personId: "p1", name: "Hollander", numeral: "24" };
 export const teams = [
-  { id: "t1", name: "Blue Team" },
+  { id: "t1", name: "Ice Owls" },
   { id: "t2", name: "Purple Team" },
 ];
 
@@ -102,8 +102,8 @@ export function game(id, now, o = {}) {
   return {
     id,
     teamId: "t1",
-    teamName: "Blue Team",
-    opponent: "Ice Hogs",
+    teamName: "Ice Owls",
+    opponent: "Northshore",
     opponentLogo: null,
     teamLogo: "/team-logos/blue.png",
     teamColor: "#2a6fdb",
@@ -169,7 +169,7 @@ export function hero(stage, now) {
           unofficial: false,
           goalsFor: 5,
           goalsAgainst: 3,
-          mvp: "Sam Ortiz",
+          mvp: "Dolo",
         },
         myLine: line(),
       }),
@@ -211,15 +211,15 @@ export function hero(stage, now) {
             slot: "L2W1",
             label: "L2",
             mates: [
-              { personId: "p3", name: "Jo Park", numeral: "7", position: "C" },
+              { personId: "p3", name: "Dunlop", numeral: "7", position: "C" },
               {
                 personId: "p4",
-                name: "Alex Wu",
-                numeral: "22",
+                name: "Wu",
+                numeral: "16",
                 position: "RW",
               },
             ],
-            goalie: { personId: "p6", name: "Remy Boucher", numeral: "31" },
+            goalie: { personId: "p6", name: "Gaffney", numeral: "6" },
           }
         : null,
   };
@@ -251,7 +251,14 @@ export const iceSession = (now, o = {}) => ({
   ...o,
 });
 
-const OPPONENTS = ["Wolves", "Owls", "Hawks", "Bears", "Stars", "Ice Hogs"];
+const OPPONENTS = [
+  "Wolves",
+  "Wolves",
+  "Fog Hawks",
+  "Lakers",
+  "Stars",
+  "Northshore",
+];
 
 /**
  * The schedule for any asked range, made from the calendar so every month has the same pattern:
@@ -271,7 +278,7 @@ export function eventFixtures(startsAt, answers = {}) {
     return {
       id,
       teamId: "t1",
-      teamName: "Blue Team",
+      teamName: "Ice Owls",
       myAnswerVersion: answer ? 0 : null,
       title,
       startsAt: startsAt[id],
@@ -438,7 +445,7 @@ export function schedulePayload({
         event: {
           id: `e-${date}`,
           teamId: "t1",
-          teamName: "Blue Team",
+          teamName: "Ice Owls",
           myAnswerVersion: null,
           title: "Team dinner",
           startsAt: at(date, "18:30"),
@@ -644,12 +651,12 @@ export function homePayload(
     endsAt: now + 4 * DAY + 3 * HOUR,
     previousStartsAt: now + 4 * DAY,
     reconfirm: true,
-    opponent: "Hawks",
+    opponent: "Fog Hawks",
   });
   const unanswered = game("g-open", now, {
     startsAt: now + 5 * DAY,
     endsAt: now + 5 * DAY + HOUR,
-    opponent: "Bears",
+    opponent: "Lakers",
     mine: null,
   });
   const last = game("g-last", now, {
@@ -682,7 +689,7 @@ export function homePayload(
           until: now + 12 * HOUR,
           closesAt: askGame.startsAt - 1800,
           turnEnded: false,
-          asker: "Vic",
+          asker: "Huff",
           counts: {
             skaters: { in: 11, max: 15 },
             goalies: { in: 1, max: 1 },
@@ -778,20 +785,20 @@ export function gamesPayload(segment, now, team, season) {
       waitlist: { place: 2, seat: "skater" },
     }),
     game("u3", now, {
-      opponent: "Hawks",
+      opponent: "Fog Hawks",
       startsAt: now + 3 * DAY + 2 * HOUR,
       endsAt: now + 3 * DAY + 3 * HOUR,
       previousStartsAt: now + 3 * DAY,
       reconfirm: true,
     }),
     game("u4", now, {
-      opponent: "Bears",
+      opponent: "Lakers",
       startsAt: now + 4 * DAY,
       endsAt: now + 4 * DAY + HOUR,
       mine: null,
     }),
     game("u5", now, {
-      opponent: "Owls",
+      opponent: "Wolves",
       startsAt: now + 40 * DAY,
       endsAt: now + 40 * DAY + HOUR,
     }),
@@ -834,7 +841,7 @@ export function gamesPayload(segment, now, team, season) {
       myLine: line({ goals: 0, assists: 0, points: 0 }),
     }),
     game("r3", now, {
-      opponent: "Hawks",
+      opponent: "Fog Hawks",
       startsAt: now - 17 * DAY,
       endsAt: now - 17 * DAY + HOUR,
       state: "final",
@@ -869,13 +876,13 @@ export function gamesPayload(segment, now, team, season) {
     }),
   ];
   const skaters = [
-    ["p2", "Sam Ortiz", 12, 9, 4],
-    ["p1", "Kim Lee", 12, 7, 6],
-    ["p3", "Jo Park", 11, 5, 8],
-    ["p4", "Alex Wu", 12, 4, 6],
-    ["p5", "Riley Fox", 10, 4, 3],
-    ["p7", "Max Hill", 12, 2, 5],
-    ["p8", "Dana Cruz", 9, 1, 2],
+    ["p2", "Dolo", 3, 9, 4],
+    ["p1", "Hollander", 24, 7, 6],
+    ["p3", "Dunlop", 7, 5, 8],
+    ["p4", "Wu", 16, 4, 6],
+    ["p5", "Conway", 96, 4, 3],
+    ["p7", "Reilly", 68, 2, 5],
+    ["p8", "Barrett", 12, 1, 2],
   ].map(([personId, name, games, goals, assists], index) => ({
     personId,
     name,
@@ -919,11 +926,11 @@ export function gamesPayload(segment, now, team, season) {
             goalies: [
               {
                 personId: "p6",
-                name: "Remy Boucher",
+                name: "Gaffney",
                 games: 10,
                 saves: 220,
                 savePct: ".912",
-                numeral: "31",
+                numeral: "6",
                 shutouts: 2,
               },
             ],
@@ -936,8 +943,8 @@ export function gamesPayload(segment, now, team, season) {
 /** The register form's saved values and choices, as the `me` read carries them. */
 export const registration = {
   memberships: [],
-  name: "Kim Lee",
-  number: "19",
+  name: "Hollander",
+  number: "24",
   teamId: "t1",
   customTeam: "",
   hollow: "radius-1_2",
@@ -993,25 +1000,25 @@ export function meFields(now, o = {}) {
       subPositions: ["C", "D"],
       reminders: "gameday",
     },
-    nextGame: game("g-next", now, { opponent: "Hawks" }),
+    nextGame: game("g-next", now, { opponent: "Fog Hawks" }),
     timeZone: zone,
     teams: [
       {
         ...teams[0],
         logo: "/team-logos/blue.png",
         role: "captain",
-        numeral: "19",
+        numeral: "24",
       },
-      { ...teams[1], logo: null, role: null, numeral: "19" },
+      { ...teams[1], logo: null, role: null, numeral: "24" },
     ],
     lastGames: [
       last("lg1", 3, "Wolves", "Won 5–3", "won"),
-      last("lg2", 10, "Owls", "Lost 1–2", "lost", {
+      last("lg2", 10, "Wolves", "Lost 1–2", "lost", {
         points: 0,
         assists: 0,
         goals: 0,
       }),
-      last("lg3", 17, "Bears", "Tied 2–2", "tied"),
+      last("lg3", 17, "Lakers", "Tied 2–2", "tied"),
     ],
     ...o,
   };
@@ -1050,11 +1057,11 @@ export function sharpeningPayload(now, o = {}) {
         game: {
           id: "g1",
           teamId: "t1",
-          teamName: "Blue Team",
+          teamName: "Ice Owls",
           opponent: "Wolves",
           teamLogo: "/team-logos/blue.png",
           opponentLogo: null,
-          name: "Blue Team vs Wolves",
+          name: "Ice Owls vs Wolves",
         },
       },
       {
@@ -1336,12 +1343,12 @@ export async function mockPlayer(page, origin, initial = {}) {
           server: { id: guildId, name: "Ice Owls", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
-            name: "Kim",
-            display_name: "Kim",
+            name: "Hollander",
+            display_name: "Hollander",
             person: {
               id: "p1",
-              name: "Kim",
-              number: "19",
+              name: "Hollander",
+              number: "24",
               team_override: null,
             },
             team: null,

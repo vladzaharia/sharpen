@@ -175,7 +175,7 @@ const open = async (
     // The calendar's days start shut: the strip asks, one press opens it.
     if (path === "/schedule")
       await page
-        .getByRole("button", { expanded: false, name: /Blue Team/ })
+        .getByRole("button", { expanded: false, name: /Ice Owls/ })
         .tap();
   };
   const button = (name) =>
