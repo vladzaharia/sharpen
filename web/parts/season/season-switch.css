@@ -77,7 +77,8 @@
   /* Beside a task the column is half the room: one width for every view, with or without one. */
   @media (min-width: 68.75em) {
     .parts-season-switch {
-      inline-size: min(35rem, 50vw - 190px);
+      /* The last is what a view beside a list has room for, so every view is as wide. */
+      inline-size: min(35rem, 50vw - 190px, 100vw - 818px);
       /* With large text the column is narrower than that. */
       max-inline-size: 100%;
     }
