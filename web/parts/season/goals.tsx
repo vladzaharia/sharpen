@@ -48,7 +48,7 @@ import { useSeasonLinks } from "./links";
 const at = (share: number) => ({ "--p": share }) as CSSProperties;
 const FRAME = "M5 50V22Q5 5 24 5H64Q83 5 83 22V50";
 const Net = () => (
-  <svg className="season-goals__net" viewBox="0 0 88 52" aria-hidden="true">
+  <svg className="parts-goals__net" viewBox="0 0 88 52" aria-hidden="true">
     <path data-sheet d={FRAME} />
     <path
       data-mesh
@@ -58,7 +58,7 @@ const Net = () => (
   </svg>
 );
 const Lamp = () => (
-  <svg className="season-goals__lamp" viewBox="0 0 34 22" aria-hidden="true">
+  <svg className="parts-goals__lamp" viewBox="0 0 34 22" aria-hidden="true">
     <path data-light d="M7 20V13a10 10 0 0 1 20 0v7z" />
     <path data-foot d="M4 21h26" />
     <path data-rays d="M1 8-4 5M33 8l5-3M8 0 5-5M26 0l3-5" />
@@ -74,7 +74,7 @@ const [LEFT_EDGE, RIGHT_EDGE] = [-6, 6].map((side) =>
 );
 const Wake = () => (
   <svg
-    className="season-goals__wake"
+    className="parts-goals__wake"
     viewBox="0 0 100 100"
     preserveAspectRatio="none"
     aria-hidden="true"
@@ -113,29 +113,29 @@ function Ice({
   return (
     <div
       ref={ice}
-      className="season-goals__ice"
+      className="parts-goals__ice"
       data-empty={any ? undefined : ""}
       data-trying={trying ? "" : undefined}
     >
-      <i className="season-goals__line" style={at(0.3)} />
-      <i className="season-goals__line" data-red style={at(0.5)} />
-      <i className="season-goals__line" style={at(0.7)} />
-      <i className="season-goals__line" data-goal style={at(1)} />
+      <i className="parts-goals__line" style={at(0.3)} />
+      <i className="parts-goals__line" data-red style={at(0.5)} />
+      <i className="parts-goals__line" style={at(0.7)} />
+      <i className="parts-goals__line" data-goal style={at(1)} />
       {any &&
         Array.from({ length: all }, (_, index) => (
           <i
             // biome-ignore lint/suspicious/noArrayIndexKey: the games of a season, in their order
             key={index}
-            className="season-goals__game"
+            className="parts-goals__game"
             data-played={index < any.played ? "" : undefined}
             style={at((index + 1) / all)}
           />
         ))}
       {any && share !== null && (
         <>
-          {!over && <i className="season-goals__today" style={at(share)} />}
+          {!over && <i className="parts-goals__today" style={at(share)} />}
           <span
-            className="season-goals__count"
+            className="parts-goals__count"
             style={at(share)}
             aria-hidden="true"
           >
@@ -144,14 +144,14 @@ function Ice({
         </>
       )}
       <div
-        className="season-goals__lanes"
+        className="parts-goals__lanes"
         style={{ "--n": Math.max(1, goals.length) } as CSSProperties}
       >
         {goals.map((goal, index) => (
           <button
             key={goal.kind}
             type="button"
-            className="season-goals__lane"
+            className="parts-goals__lane"
             data-goal={goal.kind}
             data-state={goal.state}
             data-dim={trying && trying !== goal.kind ? "" : undefined}
@@ -161,33 +161,33 @@ function Ice({
             onClick={() => onTell(goal.kind)}
             style={{ "--i": index, ...at(farOf(goal)) } as CSSProperties}
           >
-            <span className="season-goals__aim">
+            <span className="parts-goals__aim">
               <b>
                 {numberWords(goal.kind, goal.number)}
                 {GOAL_KINDS[goal.kind].atMost && <small>max</small>}
               </b>
               {unitOf(goal.kind)}
             </span>
-            <i className="season-goals__crease" />
+            <i className="parts-goals__crease" />
             <Net />
             <Wake />
             {goal.state === "reached" && <Lamp />}
-            <span className="season-goals__puck">
+            <span className="parts-goals__puck">
               {nowWords(goal.kind, goal.now)}
             </span>
           </button>
         ))}
         {!any && (
           <span
-            className="season-goals__lane"
+            className="parts-goals__lane"
             style={{ "--i": 0, "--p": 0 } as CSSProperties}
           >
-            <i className="season-goals__crease" />
+            <i className="parts-goals__crease" />
             <Net />
           </span>
         )}
       </div>
-      {children && <div className="season-goals__stand">{children}</div>}
+      {children && <div className="parts-goals__stand">{children}</div>}
     </div>
   );
 }
@@ -220,9 +220,9 @@ function useLamp(
       const [kind = "", game = ""] = entry.split("/");
       if (!firstLook(`sharpen-goal/${whose}/${kind}`, game) || still) return [];
       const lane = ice.current?.querySelector(`[data-goal="${kind}"]`);
-      const net = lane?.querySelector(".season-goals__net");
+      const net = lane?.querySelector(".parts-goals__net");
       lane
-        ?.querySelector(".season-goals__puck")
+        ?.querySelector(".parts-goals__puck")
         ?.animate(
           [
             { translate: "-50% 190px" },
@@ -232,7 +232,7 @@ function useLamp(
           { duration: 460, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
         );
       lane
-        ?.querySelector(".season-goals__lamp")
+        ?.querySelector(".parts-goals__lamp")
         ?.animate([{ opacity: 0.2 }, { opacity: 1 }], {
           duration: 240,
           iterations: 6,
@@ -384,10 +384,10 @@ export function GoalTold({
             : []),
       ];
   return (
-    <div className="season-goals__told">
+    <div className="parts-goals__told">
       <Styles href={styles} />
       {name && <h2>{SEASON_GOAL_NAMES[kind]}</h2>}
-      <p className="season-goals__tally">
+      <p className="parts-goals__tally">
         {nowWords(kind, now)}
         <small>
           {atMost
@@ -398,7 +398,7 @@ export function GoalTold({
         </small>
       </p>
       <div
-        className="season-goals__nights"
+        className="parts-goals__nights"
         role="img"
         aria-label={
           left === null
@@ -460,7 +460,7 @@ export function GoalTold({
           </RowList>
         </Group>
       )}
-      {children && <div className="season-goals__do">{children}</div>}
+      {children && <div className="parts-goals__do">{children}</div>}
     </div>
   );
 }
@@ -484,7 +484,7 @@ export function GoalSheet({
 export const stripWords = (goals: SeasonGoal[]) =>
   [SEASON_GOALS, ...goals.map(goalWords)].join(". ");
 
-/** The same ice across a page of the season. It stands in a link of class `season-goals__strip`. */
+/** The same ice across a page of the season. It stands in a link of class `parts-goals__strip`. */
 export function GoalsStrip({ goals }: { goals: SeasonGoal[] }) {
   const put = (x: number, y: number) =>
     ({
@@ -494,25 +494,25 @@ export function GoalsStrip({ goals }: { goals: SeasonGoal[] }) {
     }) as CSSProperties;
   return (
     <>
-      <span className="season-goals__strip-ice">
+      <span className="parts-goals__strip-ice">
         <i style={{ "--x": "30%" } as CSSProperties} />
         <i data-red style={{ "--x": "48%" } as CSSProperties} />
         <i style={{ "--x": "66%" } as CSSProperties} />
         <i data-goal style={{ "--x": "83.5%" } as CSSProperties} />
       </span>
-      <span className="season-goals__strip-net" style={put(0.845, 12)}>
+      <span className="parts-goals__strip-net" style={put(0.845, 12)}>
         <svg viewBox="0 0 30 50" aria-hidden="true">
           <path data-frame d="M2 3H16Q28 3 28 14V36Q28 47 16 47H2" />
           <path data-mesh d="M9 5V45M17 5V45M4 15H26M4 25H26M4 35H26" />
         </svg>
       </span>
-      <span className="season-goals__strip-name" style={put(0.05, 13)}>
+      <span className="parts-goals__strip-name" style={put(0.05, 13)}>
         {SEASON_GOALS}
       </span>
       {stripPlaces(goals).map(({ goal, x }) => (
         <span
           key={goal.kind}
-          className="season-goals__strip-puck"
+          className="parts-goals__strip-puck"
           data-state={goal.state}
           style={put(x, 28)}
         >

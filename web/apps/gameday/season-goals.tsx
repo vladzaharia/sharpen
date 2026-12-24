@@ -64,7 +64,7 @@ export function TeamStrip({ guild, team }: { guild: string; team: string }) {
     <>
       <StripStyles />
       <Link
-        className="season-goals__strip"
+        className="parts-goals__strip"
         data-over="team"
         aria-label={stripWords(goals)}
         to="/apps/gameday/team/$view"
@@ -283,7 +283,7 @@ export function GoalTask({
     >
       <Form
         id="gd-season-goal"
-        className="season-goals__form"
+        className="parts-goals__form"
         onSubmit={(event) => {
           event.preventDefault();
           if (!wrong && !busy && online) void save();

@@ -54,7 +54,7 @@ export function SeasonGoalsLink({
     <>
       <StripStyles />
       <Link
-        className="season-goals__strip"
+        className="parts-goals__strip"
         data-over={over}
         aria-label={stripWords(goals)}
         to={playerPaths.profile}
