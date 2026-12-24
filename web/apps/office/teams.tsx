@@ -12,6 +12,8 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import type { Team } from "../../../src/profiles";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { clubCrest } from "../../brand";
 import {
   appHref,
   embedded,
@@ -42,12 +44,13 @@ import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { fetchLeague } from "./league-changes";
 import { ModuleOffSwitch } from "./module-switch";
+import { GameName } from "./parts/game-name";
 import { useSwap } from "./parts/office-pane";
 import { NameCell, orNone, PersonCellStyles } from "./parts/person-cells";
 import { playersQuery } from "./players-query";
 import { leagueState } from "./sync-words";
 import { TeamPane } from "./team";
-import { gameTime, useNextGames } from "./team-data";
+import { useNextGames } from "./team-data";
 import { type Open, TeamDialog } from "./team-dialog";
 import css from "./teams.css?url";
 import { linkOf, useTeams } from "./teams-data";
@@ -471,10 +474,18 @@ function TeamList({
               ),
               games &&
                 (game ? (
-                  <span key="game" className="office-teams__game">
-                    {game.opponent}{" "}
-                    <small>{gameTime(game.startsAt, zone)}</small>
-                  </span>
+                  <GameName
+                    key="game"
+                    at={game.startsAt}
+                    timeZone={zone ?? DEFAULT_TIMEZONE}
+                    opponent={clubCrest({
+                      name: game.opponent,
+                      logo: game.opponentLogo,
+                      color: game.opponentColor,
+                    })}
+                    practice={game.kind === "practice"}
+                    away={game.home === false}
+                  />
                 ) : (
                   orNone()
                 )),

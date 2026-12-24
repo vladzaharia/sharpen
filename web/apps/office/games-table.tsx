@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { TrafficCone } from "lucide-react";
 import { Crest, DataTable } from "../../../packages/ui/src";
 import {
+  AWAY,
   lockerRoomName,
   NO_GOALIE,
   OPPONENT_FALLBACK,
@@ -99,14 +100,6 @@ function Opponent({
           tabIndex={-1}
           data-tour={next ? "office-next-game" : undefined}
         >
-          {!practice && game.home === 0 && (
-            <>
-              <span aria-hidden className="office-games__away">
-                @{" "}
-              </span>
-              <span className="sr-only">Away at </span>
-            </>
-          )}
           {name}
           <span className="sr-only">
             {" "}
@@ -114,6 +107,7 @@ function Opponent({
           </span>
         </Link>
         <small>
+          {!practice && game.home === 0 && <span className="office-games__road">{AWAY}</span>}
           {marksOf(game).map((mark) => (
             <b key={mark.word} data-tone={mark.tone}>
               {mark.word}

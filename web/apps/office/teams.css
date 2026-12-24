@@ -21,10 +21,6 @@
     flex: none;
     gap: 8px;
   }
-  .office-teams__game small {
-    color: var(--muted);
-    font-size: inherit;
-  }
   .office-teams__team {
     display: flex;
     align-items: center;
@@ -107,9 +103,6 @@
       tr
       > .ui-data-table__extra:nth-child(5) {
       display: table-cell;
-    }
-    .office-teams__table .office-teams__game small {
-      display: block;
     }
   }
 }

@@ -117,7 +117,6 @@ export function LeaguePlace({
   const navigate = useNavigate();
   const count = data ? (data.heldTotal ?? data.held.length) : 0;
   const recovery = data && canRecover(data, administrator);
-  const sources = data?.features.sources ?? [];
   const link = (part?: string) => scopedSearch(search, guild, { part });
   const go = (to: LeagueAt) => {
     const step = () =>

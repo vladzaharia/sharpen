@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { WasNow } from "../../../packages/ui/src";
+import { AWAY } from "../../../src/copy";
 import {
   clock,
   gameDateTime,
@@ -15,6 +16,7 @@ export type LaneItem = {
   /** Seconds. */
   at: number;
   name: string;
+  away?: boolean;
   /** The opponent's crest. */
   mark?: ReactElement;
   under?: ReactNode;
@@ -107,6 +109,7 @@ export function Lanes({
                           <span className="office-week__lane-who">
                             {item.mark}
                             <span>{item.name}</span>
+                            {item.away && <small>{AWAY}</small>}
                           </span>
                           {item.under && <small>{item.under}</small>}
                         </Item>
@@ -147,10 +150,16 @@ export function Lanes({
                 }
                 name={item.name}
                 meta={
-                  item.name === lane.name && !item.under ? undefined : (
+                  item.name === lane.name &&
+                  !item.under &&
+                  !item.away ? undefined : (
                     <>
-                      {item.name !== lane.name &&
-                        `${lane.name}${item.under ? " · " : ""}`}
+                      {[item.away && AWAY, item.name !== lane.name && lane.name]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      {item.under &&
+                        (item.away || item.name !== lane.name) &&
+                        " · "}
                       {item.under}
                     </>
                   )
