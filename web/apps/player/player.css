@@ -2,6 +2,7 @@
 @layer tokens, base, components, layout, features, print;
 @import "../../brand/css/game-figures.css";
 @import "../calendar/row.css";
+@import "./ahead-row.css";
 @import "../game-announcements.css";
 @import "../../rinks/report.css";
 @import "./css/shared.css";

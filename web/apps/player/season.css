@@ -1,4 +1,5 @@
 @import "../calendar/row.css";
+@import "./ahead-row.css";
 @layer screens {
   /* ---------- the page: a field that reaches up behind the header ---------- */
   .stride-season {
