@@ -282,7 +282,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     // The next session stands on the page's face; the rest are listed under it.
     const band = page.locator(".grind-sessions__band");
     await band.getByText("Friday practice", { exact: true }).waitFor();
-    await checkUnreadRefresh(page, "Couldn’t load sessions.", band);
+    await checkUnreadRefresh(page, "Couldn’t load sessions", band);
     const upcoming = page.locator("section", {
       has: by("heading", "After that"),
     });
@@ -292,7 +292,7 @@ export async function checkGrindTools(browser, origin, fixture) {
       "Holiday skate",
     ]);
     await by("radio", "Past").click();
-    await by("heading", "Past sessions").waitFor();
+    await by("heading", "Sessions").waitFor();
     await page.getByText("Sunday night", { exact: true }).waitFor();
     await upcoming.waitFor({ state: "hidden" });
     await by("radio", "All").click();

@@ -89,13 +89,13 @@
   .grind-bench__last .grind-pair__trio small {
     color: inherit;
   }
-  .grind-bench__hollow .grind-bench__ring {
+  .grind-bench__hollow .hollows-ring {
     inline-size: var(--ring);
   }
-  .grind-bench__tiles .grind-bench__ring {
+  .grind-bench__tiles .hollows-ring {
     inline-size: 54px;
   }
-  .grind-bench__picks .grind-bench__ring {
+  .grind-bench__picks .hollows-ring {
     inline-size: 58px;
   }
   /* The player of the open pair, beside the number. */

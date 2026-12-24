@@ -1,13 +1,13 @@
 @layer screens {
-  .grind-requests-page__want .grind-bench__ring,
-  .grind-requests-page__record .grind-bench__ring {
+  .grind-requests-page__want .hollows-ring,
+  .grind-requests-page__record .hollows-ring {
     display: block;
     flex: none;
     inline-size: 40px;
     block-size: auto;
   }
-  .grind-requests-page__want .grind-bench__ring text,
-  .grind-requests-page__record .grind-bench__ring text {
+  .grind-requests-page__want .hollows-ring text,
+  .grind-requests-page__record .hollows-ring text {
     font: 900 17px / 1 var(--heading);
     font-stretch: 80%;
   }
@@ -41,7 +41,7 @@
     gap: 8px;
     margin: 0;
   }
-  .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+  .grind-requests-page__want .hollows-ring.hollows-ring {
     inline-size: 100px;
     animation: grind-roll 620ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
@@ -75,7 +75,7 @@
   .grind-requests-page__lanes li:last-child {
     border: 0;
   }
-  .grind-requests-page__lanes li > .grind-bench__ring {
+  .grind-requests-page__lanes li > .hollows-ring {
     inline-size: 42px;
   }
   .grind-requests-page__lanes p {
@@ -176,7 +176,7 @@
     }
   }
   @media (min-width: 768px) {
-    .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+    .grind-requests-page__want .hollows-ring.hollows-ring {
       inline-size: 150px;
     }
     .grind-requests-page__want figure {
@@ -185,7 +185,7 @@
     .grind-requests-page__want button {
       max-inline-size: min(340px, 58cqi);
     }
-    .grind-requests-page__lanes li > .grind-bench__ring {
+    .grind-requests-page__lanes li > .hollows-ring {
       inline-size: 48px;
     }
     .grind-requests-page__lanes p {
@@ -209,15 +209,14 @@
     .grind-requests-page__under {
       padding-block-start: 56px;
     }
-    .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+    .grind-requests-page__want .hollows-ring.hollows-ring {
       inline-size: 200px;
     }
     .grind-requests-page__want figure {
       inset-block-start: calc(var(--rise) + 48px);
       inset-inline-end: 24%;
     }
-    .grind-requests-page__want[data-beside]
-      .grind-bench__ring.grind-bench__ring {
+    .grind-requests-page__want[data-beside] .hollows-ring.hollows-ring {
       inline-size: min(130px, 21cqi);
     }
     .grind-requests-page__want[data-beside] figure {
@@ -225,7 +224,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+    .grind-requests-page__want .hollows-ring.hollows-ring {
       animation: none;
     }
   }

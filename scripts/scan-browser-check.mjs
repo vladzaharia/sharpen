@@ -423,7 +423,6 @@ try {
   for (const [label, path, title] of [
     ["Hollows", "hollows", "Hollows"],
     [/^Sessions( \d+ ahead)?$/, "sessions", "Sessions"],
-    ["Past sessions", "history", "Past sessions"],
     ["Reports", "reports", "Reports"],
     ["Hollow requests", "requests", "Hollow requests"],
   ]) {

@@ -3950,7 +3950,7 @@ try {
         };
       });
       await page
-        .getByRole("button", { name: "New batch", exact: true })
+        .getByRole("button", { name: "Add batch", exact: true })
         .click();
       // Above 1100 px a task stands in the side pane, below it in a sheet.
       const beside = width >= 1100;
@@ -3973,7 +3973,7 @@ try {
           `${label} scrolls sideways`,
         );
       };
-      const create = task("New batch");
+      const create = task("Add batch");
       await create
         .getByRole("textbox", { name: "Labels", exact: true })
         .fill("3");

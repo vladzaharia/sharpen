@@ -23,7 +23,7 @@ export function Ring({
     <>
       <Styles href={css} />
       <svg
-        className="grind-bench__ring"
+        className="hollows-ring"
         data-small={small || undefined}
         viewBox="0 0 100 100"
         aria-hidden="true"

@@ -1,14 +1,14 @@
 @layer screens {
-  .grind-bench__ring {
+  .hollows-ring {
     display: block;
     inline-size: 48px;
     block-size: auto;
   }
-  .grind-bench__ring text {
+  .hollows-ring text {
     font: 900 17px / 1 var(--heading);
     font-stretch: 80%;
   }
-  .grind-bench__ring[data-small][data-small] {
+  .hollows-ring[data-small][data-small] {
     display: inline-block;
     inline-size: 24px;
     margin-inline-end: 4px;
