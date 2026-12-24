@@ -14,6 +14,7 @@ import {
   Actions,
   Button,
   ConfirmDialog,
+  IconButton,
   Empty,
   Foot,
   Group,
@@ -38,7 +39,8 @@ import {
 } from "../../../../src/training/away/workout";
 import { compareTraining } from "../../../../src/training/platform";
 import { plural } from "../../../team/format";
-import { FiltersTask, used } from "./filters";
+import { SortMenu } from "../find";
+import { FiltersTask, sortsOf, used } from "./filters";
 import { LogRow } from "./log-parts";
 import {
   dateOf,
@@ -280,6 +282,13 @@ export function Workouts(room: Browse) {
       <Group
         name={first ? "Pick your own" : "All workouts"}
         fact={String(list.length)}
+        action={
+          <SortMenu
+            sort={filters.sort ?? "Easiest"}
+            options={sortsOf("workouts")}
+            setSort={(sort) => filter({ ...filters, sort })}
+          />
+        }
       >
         <Ruler
           label="Up to"
@@ -363,11 +372,13 @@ export function Seek({
           filter({ ...filters, query: e.currentTarget.value || undefined })
         }
       />
-      <Button onClick={more}>
-        <SlidersHorizontal aria-hidden />
-        Filters
-        {count > 0 && <b>{count}</b>}
-      </Button>
+      <IconButton
+        label={count ? `Filters, ${count} on` : "Filters"}
+        aria-haspopup="dialog"
+        onClick={more}
+      >
+        <SlidersHorizontal size={20} aria-hidden />
+      </IconButton>
     </div>
   );
 }

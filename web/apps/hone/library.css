@@ -142,21 +142,6 @@
   .hone-library__duo > .button:first-child {
     flex-grow: 2.4;
   }
-  /* The filters open outside the page's own root. */
-  .hone-library__ends {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    inline-size: 100%;
-  }
-  .hone-library__ends > * {
-    padding-inline: 8px;
-    white-space: nowrap;
-  }
-  .hone-library__pick .ui-chips__chip[aria-pressed="true"] {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
   .hone-library__plan {
     display: grid;
     gap: 9px;
@@ -766,14 +751,6 @@
   }
 }
 @layer screens {
-  .hone-library__picks {
-    display: grid;
-    gap: 22px;
-  }
-  .hone-library__pick > p {
-    margin: 0 0 10px;
-    font: 750 1rem / 1 var(--heading);
-  }
   .hone-library__head {
     margin: 28px 0 4px;
     font: 850 1.375rem / 1 var(--heading);

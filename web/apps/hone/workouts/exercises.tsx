@@ -15,7 +15,8 @@ import {
 import { compareTraining } from "../../../../src/training/platform";
 import { BodyMap } from "../away/moving";
 import { useWide } from "../replay/use-wide";
-import { FiltersTask, used } from "./filters";
+import { SortMenu } from "../find";
+import { FiltersTask, sortsOf, used } from "./filters";
 import {
   type Filters,
   lineOf,
@@ -88,7 +89,17 @@ export function Exercises(room: Browse) {
         </>
       }
     >
-      <Group name="Exercises" fact={String(list.length)}>
+      <Group
+        name="Exercises"
+        fact={String(list.length)}
+        action={
+          <SortMenu
+            sort={filters.sort ?? "Easiest"}
+            options={sortsOf("exercises")}
+            setSort={(sort) => filter({ ...filters, sort })}
+          />
+        }
+      >
         <Seek
           label="Search exercises"
           {...{ filters, filter, count: used(filters, room.role) }}

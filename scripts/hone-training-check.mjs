@@ -146,17 +146,13 @@ async function sift({ page }, picks, left) {
     .getByRole("dialog", { name: "Filters" })
     .or(page.getByRole("region", { name: "Filters" }));
   await task.waitFor();
-  await task.getByRole("button", { name: "Clear filters" }).click();
-  for (const [group, option] of picks) {
-    if (group === "Equipment") {
-      await task.getByRole("combobox", { name: group, exact: true }).click();
-      await page.getByRole("option", { name: option, exact: true }).click();
-    } else
-      await task
-        .getByRole("radiogroup", { name: group, exact: true })
-        .getByRole("radio", { name: option, exact: true })
-        .check();
-  }
+  const clear = task.getByRole("button", { name: "Clear", exact: true });
+  if (await clear.isEnabled()) await clear.click();
+  for (const [group, option] of picks)
+    await task
+      .getByRole("group", { name: group, exact: true })
+      .getByRole("button", { name: option, exact: true })
+      .click();
   await task.getByRole("button", { name: `Show ${left}`, exact: true }).click();
   await task.waitFor({ state: "hidden" });
 }
@@ -938,13 +934,13 @@ export function checkAway(capture) {
       .getByRole("dialog", { name: "Filters" })
       .or(page.getByRole("region", { name: "Filters" }));
     for (const [group, option] of [
-      ["Difficulty", "Hard"],
+      ["Difficulty", "Advanced"],
       ["Intensity", "High"],
     ])
       await task
-        .getByRole("radiogroup", { name: group, exact: true })
-        .getByRole("radio", { name: option, exact: true })
-        .check();
+        .getByRole("group", { name: group, exact: true })
+        .getByRole("button", { name: option, exact: true })
+        .click();
     await task.getByRole("button", { name: "Show 7 workouts" }).click();
     await task.waitFor({ state: "hidden" });
     const cards = page
@@ -952,7 +948,7 @@ export function checkAway(capture) {
       .getByRole("listitem");
     await cards.first().waitFor();
     for (const card of await cards.allTextContents())
-      assert.match(card, /Hard/);
+      assert.match(card, /Advanced/);
     assert.equal(await cards.count(), 7);
     // The row has room for how hard; how intense stands on the workout's page.
     await cards.first().getByRole("button").click();

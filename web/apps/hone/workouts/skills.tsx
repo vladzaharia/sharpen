@@ -22,7 +22,8 @@ import { plural } from "../../../team/format";
 import { MovingStage } from "../away/moving";
 import { DrillStill } from "../film/drills";
 import { useWide } from "../replay/use-wide";
-import { FiltersTask, used } from "./filters";
+import { SortMenu } from "../find";
+import { FiltersTask, sortsOf, used } from "./filters";
 import {
   type Filters,
   HARD,
@@ -178,7 +179,17 @@ export function Skills(room: Browse & Ice) {
       fact={plural(skill.moves.length, "exercise")}
       field={<Hero {...{ skill, open, ice }} />}
     >
-      <Group name="All skills" fact={String(list.length)}>
+      <Group
+        name="All skills"
+        fact={String(list.length)}
+        action={
+          <SortMenu
+            sort={filters.sort ?? "Easiest"}
+            options={sortsOf("skills")}
+            setSort={(sort) => filter({ ...filters, sort })}
+          />
+        }
+      >
         <Seek
           label="Search skills"
           {...{ filters, filter, count: used(filters, room.role) }}

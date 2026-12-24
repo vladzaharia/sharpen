@@ -1,0 +1,24 @@
+@layer screens {
+  .hone-find__ends {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    inline-size: 100%;
+  }
+  .hone-find__ends > * {
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+  .hone-find__picks {
+    display: grid;
+    gap: 22px;
+  }
+  .hone-find__pick > p {
+    margin: 0 0 10px;
+    font: 750 1rem / 1 var(--heading);
+  }
+  .hone-find__pick .ui-chips__chip[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
