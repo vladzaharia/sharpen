@@ -1713,7 +1713,7 @@ async function checkHealth(platform, staff) {
     await button(page, "Pause").click();
     await button(page, "Resume").waitFor();
     await context.clock.fastForward("00:45");
-    await button(page, "Go on").click();
+    await button(page, "Resume").click();
     await button(page, "Pause").waitFor();
     await context.clock.fastForward("01:25");
     await button(page, "Finish workout").click();

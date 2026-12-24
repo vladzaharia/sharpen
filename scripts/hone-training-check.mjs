@@ -344,7 +344,7 @@ export function checkProgress(capture) {
     assert.equal(await summary.locator(".hr-advice").textContent(), notes);
     if (staff) {
       await controls(t).audience(/Blue Team/);
-      await heading("Team film");
+      await heading("Reviews");
       assert.equal(await summary.count(), 0);
       await controls(t).audience(/Kim Lee/);
       await summary.waitFor();
@@ -378,7 +378,7 @@ export function checkCoaching(capture) {
     await visitHone(page, "Reviews");
     const title = staff ? "Player review" : "My review";
     if (staff) {
-      await heading("Team film");
+      await heading("Reviews");
       await controls(t).audience(/Kim Lee/);
     }
     await heading(title);
