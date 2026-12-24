@@ -62,6 +62,26 @@
   --th-cloth-ink: #000;
   --th-head-ink: #fff;
 }
+/* The answer: gold, bronze and pewter, with a flight of steps at the foot of the gold. */
+[data-worn="new-year"] {
+  --th-answer: #2a1e00;
+  --th-answer-ink: #fff8dc;
+  --th-answer-rim: #ffcc00;
+  --th-answer-yes: #ffcc00;
+  --th-answer-yes-ink: #0b0a08;
+  --th-answer-maybe: #dfa24c;
+  --th-answer-maybe-ink: #0b0a08;
+  --th-answer-no: #9a937f;
+  --th-answer-no-ink: #0b0a08;
+  --th-answer-touch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8'%3E%3Cpath fill='%230b0a08' d='M0 8V6h4V4h4V2h8v2h4v2h4v2z'/%3E%3C/svg%3E")
+    0 100% / 24px 8px repeat-x;
+}
+[data-worn="new-year"][data-worn-scheme="light"] {
+  --th-answer: #0b0a08;
+  --th-answer-rim: #0b0a08;
+  --th-answer-seam: #ffcc00;
+}
 
 /* A thick line and a thin one along each strip, and what hangs from them. */
 [data-worn="new-year"] .ui-stack__block {

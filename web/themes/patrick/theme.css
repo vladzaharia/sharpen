@@ -52,6 +52,26 @@
   --th-num-rim: #f6ffd6;
   --th-cloth-ink: #000;
 }
+/* The answer: clover lime over a braid, and a little gold. */
+[data-worn="patrick"] {
+  --th-answer: #102b01;
+  --th-answer-ink: #f7ffe2;
+  --th-answer-rim: #93c414;
+  --th-answer-yes: #c9ea5a;
+  --th-answer-yes-ink: #081500;
+  --th-answer-maybe: #e0ad2f;
+  --th-answer-maybe-ink: #081500;
+  --th-answer-no: #8f9c83;
+  --th-answer-no-ink: #081500;
+  --th-answer-touch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'%3E%3Cpath fill='none' stroke='%232f6d00' stroke-width='2' d='M0 5q5-7 10 0t10 0M0 5q5 7 10 0t10 0'/%3E%3C/svg%3E")
+    0 100% / 20px 10px repeat-x;
+}
+[data-worn="patrick"][data-worn-scheme="light"] {
+  --th-answer: #235200;
+  --th-answer-rim: #235200;
+  --th-answer-seam: #c9ea5a;
+}
 
 /* Each waiting strip is held by a stem with its leaves, and something of the clover
  * hangs from it. */

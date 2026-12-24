@@ -59,6 +59,26 @@
   --th-head-ink: #fff;
   --th-plate-ink: #fff;
 }
+/* The answer: polished silver in hard bands, engraved at its foot. */
+[data-worn="cup"] {
+  --th-answer: #0b1013;
+  --th-answer-ink: #fff;
+  --th-answer-rim: #dce3e8;
+  --th-answer-yes: #eef2f5;
+  --th-answer-yes-ink: #0b1013;
+  --th-answer-maybe: #95badb;
+  --th-answer-maybe-ink: #0b1013;
+  --th-answer-no: #97928d;
+  --th-answer-no-ink: #0b1013;
+  --th-answer-touch:
+    linear-gradient(#1f282f 0 0) 0 calc(100% - 7px) / 100% 1px no-repeat,
+    linear-gradient(#a9b5bf 0 0) 0 100% / 100% 11px no-repeat;
+}
+[data-worn="cup"][data-worn-scheme="light"] {
+  --th-answer: #1f282f;
+  --th-answer-rim: #1f282f;
+  --th-answer-seam: #dce3e8;
+}
 /* Light on the metal, in hard bands. A calm page keeps its plain slab. */
 [data-worn="cup"]:not([data-volume="calm"])
   :is(
