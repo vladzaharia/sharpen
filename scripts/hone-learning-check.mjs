@@ -104,7 +104,8 @@ export function checkTeaching(capture) {
     assert.equal(await picker.textContent(), selected);
     await capture(t, staff ? "rally-resources" : "stride-resources");
     const onice = resources.getByRole("button", { name: "OnIce · Low outlet" });
-    await onice.click();
+    // Safari gives a pressed button no focus, so only a key leaves one to come back to.
+    await onice.press("Enter");
     await page
       .getByRole("heading", { name: "Low outlet", exact: true })
       .waitFor();
