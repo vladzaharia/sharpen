@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Band, DateField, Page } from "../../../packages/ui/src";
+import { DateField, Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -52,7 +52,7 @@ import { accessRefused } from "../../query-client";
 import { grindPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
 import { useSessionClock } from "../../session-clock";
-import { useArrival } from "../../shell/place";
+import { Place } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { zoneLabel } from "../../team/format";
@@ -167,32 +167,34 @@ export function Plan() {
     >
       <Sheets />
       {settled ? (
-        <div className="grind-rings-page__none">
-          <h2>
-            {!scheduler || allowed
-              ? "Scheduling access required"
-              : "Sharpening access required"}
-          </h2>
-          {!scheduler || allowed ? (
-            <Link
-              className={buttonClass({ variant: "secondary" })}
-              to={grindPaths.sessions}
-              search={scopedSearch(search, guild)}
-            >
-              Sessions
-            </Link>
-          ) : (
-            <a
-              className={buttonClass({ variant: "secondary" })}
-              href={publicUrl("/apps", location.origin)}
-            >
-              My apps
-            </a>
-          )}
-        </div>
+        <Empty
+          poster
+          action={
+            !scheduler || allowed ? (
+              <Link
+                className={buttonClass({ variant: "secondary" })}
+                to={grindPaths.sessions}
+                search={scopedSearch(search, guild)}
+              >
+                Sessions
+              </Link>
+            ) : (
+              <a
+                className={buttonClass({ variant: "secondary" })}
+                href={publicUrl("/apps", window.location.origin)}
+              >
+                My apps
+              </a>
+            )
+          }
+        >
+          {!scheduler || allowed
+            ? "Scheduling access required"
+            : "Sharpening access required"}
+        </Empty>
       ) : (
         <Unread
-          said="Couldn’t load the schedule."
+          said="Couldn’t load the schedule"
           retry={() => void query.refetch()}
         />
       )}
@@ -355,10 +357,6 @@ function PlanForm({
     }
   }
 
-  const heading = useArrival(
-    importing ? "Import schedule" : "Schedule",
-    importing ? "Import schedule" : "Schedule",
-  );
   useTop("accent");
   const start = read?.plan?.dates[0]?.startsAt;
   const timed = input.time ? split12(clockOf(input.time)) : undefined;
@@ -401,26 +399,15 @@ function PlanForm({
   return (
     <>
       <Sheets />
-      <div className="shell-place">
-        <Band
-          className="grind-sessions__band"
-          paint="accent"
-          sign={importing ? <Upload /> : <CalendarPlus />}
-          name={
-            importing ? "Import schedule" : input.description || "New session"
-          }
-          fact={fact || undefined}
-          heading="p"
-        >
+      <Place
+        id={importing ? "Import schedule" : "Schedule"}
+        title={importing ? "Import schedule" : "Schedule"}
+        paint="accent"
+        sign={importing ? <Upload /> : <CalendarPlus />}
+        fact={fact || undefined}
+        wide
+        poster={
           <div className="grind-plan__face">
-            <h1
-              id="shell-heading"
-              className="sr-only"
-              tabIndex={-1}
-              ref={heading}
-            >
-              {importing ? "Import schedule" : "Schedule"}
-            </h1>
             <p
               key={big.join()}
               className="grind-plan__big"
@@ -450,9 +437,8 @@ function PlanForm({
               </ol>
             )}
           </div>
-        </Band>
-      </div>
-      <Page wide>
+        }
+      >
         {receipt > 0 && (
           <p className="grind-plan__receipt" role="status">
             <Check size={20} aria-hidden />
@@ -671,11 +657,7 @@ function PlanForm({
                   >
                     {importing ? "Schedule" : "Import"}
                   </Link>
-                ) : (
-                  <Button onClick={leave} disabled={busy}>
-                    Cancel
-                  </Button>
-                )}
+                ) : null}
                 <Button
                   variant="primary"
                   type="submit"
@@ -690,7 +672,7 @@ function PlanForm({
             </div>
           </Form>
         </div>
-      </Page>
+      </Place>
     </>
   );
 }
@@ -978,9 +960,9 @@ function Calendar({
       ? at
       : value && inside(value)
         ? value
-        : first < today
-          ? today
-          : first;
+        : first > today
+          ? first
+          : today;
   const page = (weeksOn: number) => {
     const to = moved(first, weeksOn * 7);
     // biome-ignore lint/complexity/useMathMinMax: these are days, not numbers

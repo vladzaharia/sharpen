@@ -238,13 +238,14 @@
 
   /* The other doors */
   .grind-rings-page__doors {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-block-start: 18px;
   }
-  .grind-rings-page__doors > :first-child:nth-last-child(odd) {
-    grid-column: 1 / -1;
+  .grind-rings-page__doors > * {
+    flex: 1 0 auto;
+    white-space: nowrap;
   }
   .grind-rings-page__twins {
     display: none;
@@ -749,7 +750,11 @@
     .grind-rings-page__acts .grind-rings-page__wide {
       display: inline-flex;
     }
-    .grind-rings-page__doors {
+    .grind-rings-page__doors > * {
+      flex: none;
+    }
+    /* The list of the replaced rings leads to the history. */
+    .grind-rings-page__doors > .grind-rings-page__past {
       display: none;
     }
     .grind-rings-page__twins {

@@ -1,5 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download } from "lucide-react";
+import { Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import { hollowLabel } from "../../../src/hollows";
@@ -44,7 +45,7 @@ export function Reports() {
       <StockGate
         title={TITLE}
         sign={<Sign of="numbers" />}
-        unread="Couldn’t load reports."
+        unread="Couldn’t load reports"
       >
         {(data, failed) => <Report data={data} failed={failed} />}
       </StockGate>
@@ -128,16 +129,20 @@ function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
           />
         </div>
         {!done && !persons.length ? (
-          <div className="grind-rings-page__none">
-            <h2>No sharpenings yet</h2>
-            <Link
-              className={buttonClass({ variant: "primary" })}
-              to="/apps/sharpening"
-              search={scopedSearch(search, guild)}
-            >
-              Open the bench
-            </Link>
-          </div>
+          <Empty
+            poster
+            action={
+              <Link
+                className={buttonClass({ variant: "primary" })}
+                to="/apps/sharpening"
+                search={scopedSearch(search, guild)}
+              >
+                Open the bench
+              </Link>
+            }
+          >
+            No sharpenings yet
+          </Empty>
         ) : (
           <>
             <p className="grind-reports__sum">
@@ -190,13 +195,10 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
               <th scope="col">Hollow</th>
               <th scope="col">Reserved</th>
               <th scope="col">Sharpened</th>
-              <th scope="col">{CYCLES_LEFT}</th>
             </tr>
           </thead>
           <tbody>
             {hollows.map((item) => {
-              const left = cyclesLeft(item);
-              const full = item.cycle_capacity ?? 0;
               return (
                 <tr key={item.id}>
                   <th scope="row">
@@ -210,18 +212,6 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
                   </td>
                   <td data-none={!item.completed || undefined}>
                     {item.completed}
-                  </td>
-                  <td>
-                    <span>
-                      <i
-                        aria-hidden="true"
-                        style={{
-                          ["--part" as string]: full ? left / full : 0,
-                        }}
-                      />
-                      {left}
-                      <small> of {full}</small>
-                    </span>
                   </td>
                 </tr>
               );

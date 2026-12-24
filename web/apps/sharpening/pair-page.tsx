@@ -25,9 +25,9 @@ import { passes as passesWord, WALK_IN } from "../../../src/copy";
 import { awayZone, clock } from "../../../src/core/game-clock";
 import { clubCrest } from "../../brand";
 import type { EventRoster, ProfileContext } from "../../client";
+import { Ring as Drawn } from "../../hollows/ring";
 import { HollowConfirmation } from "../../sharpening";
 import { Task } from "../../shell/side";
-import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { inches } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
@@ -270,7 +270,7 @@ export function PairPage({
         )}
       </Actions>
       {layer === "history" && (
-        <Sheet title={`${name}’s hollows`} onClose={() => setLayer(undefined)}>
+        <Task title={`${name}’s hollows`} onClose={() => setLayer(undefined)}>
           <RowList label={`${name}’s hollows`} cells={{ lead: true }}>
             {recent(profile.history).map((item) => (
               <ListRow
@@ -282,11 +282,15 @@ export function PairPage({
                     ? passesWord(item.passes_per_blade)
                     : undefined
                 }
-                fact={inches(item.hollow_id)}
+                fact={
+                  <>
+                    <Drawn id={item.hollow_id} small /> {inches(item.hollow_id)}
+                  </>
+                }
               />
             ))}
           </RowList>
-        </Sheet>
+        </Task>
       )}
       {layer === "skip" && (
         <ConfirmDialog

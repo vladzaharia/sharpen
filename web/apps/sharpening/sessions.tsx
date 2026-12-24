@@ -107,7 +107,7 @@ export function Sessions() {
     <StockGate
       title="Sessions"
       sign={<Sign of="sessions" />}
-      unread="Couldn’t load sessions."
+      unread="Couldn’t load sessions"
     >
       {(data) => <Directory key={guild} data={data} />}
     </StockGate>

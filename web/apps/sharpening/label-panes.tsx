@@ -135,7 +135,7 @@ export function NewBatch({
   const count = Math.min(LIMIT, Math.max(1, Number(value) || 1));
   return (
     <Pane
-      title="New batch"
+      title="Add batch"
       busy={busy}
       onClose={onClose}
       footer={
@@ -508,7 +508,7 @@ const nameOf = (profile: Profile) =>
 function Person({ profile }: { profile: Profile }) {
   const { number } = profile.person;
   return number ? (
-    <Plate number={number} size={40} label={wornWords(number)} />
+    <Plate number={number} label={wornWords(number)} />
   ) : (
     <i aria-hidden="true" />
   );

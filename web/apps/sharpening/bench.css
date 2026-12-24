@@ -89,15 +89,6 @@
   .grind-bench__last .grind-pair__trio small {
     color: inherit;
   }
-  .grind-bench__ring {
-    display: block;
-    inline-size: 48px;
-    block-size: auto;
-  }
-  .grind-bench__ring text {
-    font: 900 17px / 1 var(--heading);
-    font-stretch: 80%;
-  }
   .grind-bench__hollow .grind-bench__ring {
     inline-size: var(--ring);
   }

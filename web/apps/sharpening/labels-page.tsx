@@ -10,7 +10,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus, Printer, QrCode, TriangleAlert } from "lucide-react";
+import { Printer, QrCode, TriangleAlert } from "lucide-react";
 import {
   type CSSProperties,
   useEffect,
@@ -19,8 +19,10 @@ import {
   useState,
 } from "react";
 import {
+  AddButton,
   Button,
   Chips,
+  Empty,
   SearchField,
   Table,
   toast,
@@ -40,6 +42,7 @@ import {
 } from "../../client";
 import { accessRefused } from "../../query-client";
 import { grindPaths } from "../../routes";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
@@ -78,7 +81,7 @@ declare module "@tanstack/react-router" {
 }
 
 const TITLE = "Labels";
-const SIGN = <QrCode aria-hidden />;
+const SIGN = <Sign of="labels" />;
 const PAGE = 100;
 
 type Opened = "new" | "all" | "print";
@@ -308,7 +311,7 @@ function Inventory({ guild }: { guild: string }) {
         });
       else create();
     } catch {
-      if (!left()) toast("Couldn’t load labels.", "error");
+      if (!left()) toast("Couldn’t load labels", "error");
     } finally {
       setLooking(false);
     }
@@ -317,15 +320,15 @@ function Inventory({ guild }: { guild: string }) {
   const beside = Boolean(opened || code) || undefined;
   const missing = id && !player && !target.isFetching;
   const newBatch = (
-    <Button
+    <AddButton
       data-tour={grind ? "grind-new-batch" : "office-new-batch"}
       aria-haspopup="dialog"
       variant="primary"
       disabled={sheet.printing}
       onClick={create}
     >
-      <Plus size={18} aria-hidden /> New batch
-    </Button>
+      Add batch
+    </AddButton>
   );
   const everyone = (label: string) => (
     <Link
@@ -340,39 +343,43 @@ function Inventory({ guild }: { guild: string }) {
     accessRefused(inventory.error) || (id && accessRefused(target.error));
 
   const body = refused ? (
-    <div className="grind-rings-page__none" role="alert">
-      <h2>You can’t open labels here any more</h2>
-      <a
-        className={buttonClass({ variant: "secondary" })}
-        href={publicUrl("/apps", window.location.origin)}
+    <div role="alert">
+      <Empty
+        poster
+        action={
+          <a
+            className={buttonClass({ variant: "secondary" })}
+            href={publicUrl("/apps", window.location.origin)}
+          >
+            My apps
+          </a>
+        }
       >
-        My apps
-      </a>
+        You can’t open labels here any more
+      </Empty>
     </div>
   ) : inventory.error && !data ? (
     <Unread
-      said="Couldn’t load labels."
+      said="Couldn’t load labels"
       retry={() => void inventory.refetch()}
     />
   ) : missing &&
     !(target.error instanceof ApiError && target.error.status < 500) &&
     target.error ? (
     <Unread
-      said="Couldn’t load this player."
+      said="Couldn’t load this player"
       retry={() => void target.refetch()}
     />
   ) : missing ? (
-    <div className="grind-rings-page__none">
-      <h2>Player not found</h2>
-      {everyone("Show all labels")}
-    </div>
+    <Empty poster action={everyone("Show all labels")}>
+      Player not found
+    </Empty>
   ) : !data || (id && !player) ? (
     <Ghosts />
   ) : empty ? (
-    <div className="grind-rings-page__none">
-      <h2>No labels yet</h2>
-      {newBatch}
-    </div>
+    <Empty poster action={newBatch}>
+      No labels yet
+    </Empty>
   ) : (
     <div className="grind-labels-page">
       {player ? (
@@ -383,9 +390,9 @@ function Inventory({ guild }: { guild: string }) {
           />
           <div>
             {everyone("Show everyone")}
-            <Button disabled={looking} onClick={() => void another()}>
-              <Plus size={18} aria-hidden /> New label
-            </Button>
+            <AddButton disabled={looking} onClick={() => void another()}>
+              Add label
+            </AddButton>
           </div>
         </div>
       ) : (
@@ -491,7 +498,7 @@ function Inventory({ guild }: { guild: string }) {
       </div>
       {(player ? Boolean(query) && free.error : inventory.error) ? (
         <Unread
-          said="Couldn’t load labels."
+          said="Couldn’t load labels"
           retry={() => void (player ? free : inventory).refetch()}
         />
       ) : !rows ? (
@@ -509,14 +516,11 @@ function Inventory({ guild }: { guild: string }) {
           })}
         />
       ) : player && !own?.length && !query ? (
-        <div className="grind-rings-page__none">
-          <h2>{player.person?.name ?? "This player"} has no labels</h2>
-        </div>
+        <Empty>{player.person?.name ?? "This player"} has no labels</Empty>
       ) : (
-        <div className="grind-rings-page__none">
-          <h2>No matching labels</h2>
-          <Button onClick={clear}>Clear filters</Button>
-        </div>
+        <Empty action={<Button onClick={clear}>Clear filters</Button>}>
+          No matching labels
+        </Empty>
       )}
       {!reading &&
         !batch &&
@@ -660,11 +664,7 @@ export function Owner({ profile, said }: { profile: Profile; said: string }) {
   return (
     <div className="grind-labels-page__owner">
       {person?.number ? (
-        <Plate
-          number={person.number}
-          size={40}
-          label={wornWords(person.number)}
-        />
+        <Plate number={person.number} label={wornWords(person.number)} />
       ) : (
         <i aria-hidden="true" />
       )}
@@ -717,7 +717,7 @@ function List({
             cells: [
               <span key="player" className="grind-labels-page__who">
                 {number ? (
-                  <Plate number={number} size={40} label={wornWords(number)} />
+                  <Plate number={number} label={wornWords(number)} />
                 ) : (
                   <i
                     data-open={revoked ? undefined : true}

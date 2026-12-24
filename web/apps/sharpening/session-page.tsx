@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarClock, ClipboardList, Clock3 } from "lucide-react";
-import { Plate } from "../../../packages/ui/src";
+import { Empty, Plate } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import { cycles, pairs, passes, WALK_IN } from "../../../src/copy";
@@ -10,9 +10,10 @@ import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
 import { ApiError, type EventRoster } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { type SessionParts, SessionWork } from "../../event-view";
-import { Ring } from "../../hollows/ring";
+import { Ring as Drawn, Ring } from "../../hollows/ring";
 import { grindPaths } from "../../routes";
 import { sessionWhen } from "../../session-clock";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, SearchField } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -22,7 +23,7 @@ import { Rack } from "./session-parts";
 import sessions from "./sessions.css?url";
 import { cutWords, StockPlace, Unread } from "./stock-parts";
 
-const SIGN = <CalendarClock aria-hidden />;
+const SIGN = <Sign of="sessions" />;
 
 /** One session: who is booked, in their order, and what their skates took. */
 export function SessionPage({ eventId }: { eventId: string }) {
@@ -63,19 +64,23 @@ export function SessionPage({ eventId }: { eventId: string }) {
             <i />
           </div>
         ) : missing ? (
-          <div className="grind-rings-page__none">
-            <h2>That session is gone</h2>
-            <Link
-              className={buttonClass({ variant: "secondary" })}
-              to={grindPaths.history}
-              search={scopedSearch(search, guild)}
-            >
-              Sessions
-            </Link>
-          </div>
+          <Empty
+            poster
+            action={
+              <Link
+                className={buttonClass({ variant: "secondary" })}
+                to={grindPaths.sessions}
+                search={scopedSearch(search, guild)}
+              >
+                Sessions
+              </Link>
+            }
+          >
+            Session not found
+          </Empty>
         ) : (
           <Unread
-            said="Couldn’t load this session."
+            said="Couldn’t load this session"
             retry={() => void query.refetch()}
           />
         )}
@@ -164,18 +169,21 @@ function Roster({
     !event.walkIns.length
   )
     return (
-      <div className="grind-rings-page__none">
-        <h2>No reservations</h2>
-        {canScan && (
-          <Link
-            className={buttonClass({ variant: "secondary" })}
-            to={grindPaths.walkIn}
-            search={scopedSearch(search, guild, { event: event.id })}
-          >
-            {WALK_IN}
-          </Link>
-        )}
-      </div>
+      <Empty
+        action={
+          canScan ? (
+            <Link
+              className={buttonClass({ variant: "secondary" })}
+              to={grindPaths.walkIn}
+              search={scopedSearch(search, guild, { event: event.id })}
+            >
+              {WALK_IN}
+            </Link>
+          ) : undefined
+        }
+      >
+        No reservations
+      </Empty>
     );
   const rows = [
     ...[...filter.reservations]
@@ -256,12 +264,18 @@ function Roster({
           {rows.map((row) => (
             <li key={row.id} data-chosen={selected === row.id || undefined}>
               <time>{row.time}</time>
-              <Plate number={row.number} size={40} />
+              <Plate number={row.number} />
               <div>
                 <strong>{row.name}</strong>
                 {row.small && <small>{row.small}</small>}
               </div>
-              <b>{row.hollow && cutWords(row.hollow)}</b>
+              <b>
+                {row.hollow && (
+                  <>
+                    <Drawn id={row.hollow} small /> {cutWords(row.hollow)}
+                  </>
+                )}
+              </b>
               <Button
                 data-player={row.id}
                 aria-label={`${row.act}, ${row.name}`}
@@ -280,21 +294,22 @@ function Roster({
           ))}
         </ul>
       ) : (
-        <div className="grind-rings-page__none">
-          <h2>
-            {review === "pending" && !term.trim()
-              ? "Every pair is done"
-              : "Nobody like that"}
-          </h2>
-          <Button
-            onClick={() => {
-              setTerm("");
-              setReview("all");
-            }}
-          >
-            Show everybody
-          </Button>
-        </div>
+        <Empty
+          action={
+            <Button
+              onClick={() => {
+                setTerm("");
+                setReview("all");
+              }}
+            >
+              Show everybody
+            </Button>
+          }
+        >
+          {review === "pending" && !term.trim()
+            ? "Every pair is done"
+            : "Nobody like that"}
+        </Empty>
       )}
     </>
   );
@@ -322,7 +337,13 @@ function Side({ review }: Parameters<SessionParts["Side"]>[0]) {
           <li key={ring.hollow}>
             {ring.hollow && <Ring id={ring.hollow} />}
             <strong>
-              {ring.hollow ? cutWords(ring.hollow) : "Unknown hollow"}
+              {ring.hollow ? (
+                <>
+                  <Drawn id={ring.hollow} small /> {cutWords(ring.hollow)}
+                </>
+              ) : (
+                "Unknown hollow"
+              )}
               <small>
                 {ring.entries
                   .map((work) =>

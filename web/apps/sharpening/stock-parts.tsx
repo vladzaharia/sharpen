@@ -1,4 +1,4 @@
-import { CircleAlert, Minus, Plus, TriangleAlert } from "lucide-react";
+import { CircleAlert, Minus, Plus } from "lucide-react";
 import {
   type CSSProperties,
   createContext,
@@ -7,7 +7,7 @@ import {
   useContext,
   useId,
 } from "react";
-import { Button, IconButton, Sheet } from "../../../packages/ui/src";
+import { IconButton, type Sheet } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { counted, cyclesLeft } from "../../../src/copy";
 import { hollowLabel } from "../../../src/hollows";
@@ -17,7 +17,7 @@ import { Ring as Drawn } from "../../hollows/ring";
 import { FrameContext } from "../../shell/frame";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
-import { PageHeading } from "../../ui";
+import { Failure, PageHeading } from "../../ui";
 import { Alert } from "./alert";
 import { life, type Ring } from "./stock";
 
@@ -87,10 +87,7 @@ type PaneProps = {
 
 /** Something to do on these pages: beside the page in the frame, else a sheet. */
 export function Pane({ fact, ...props }: PaneProps) {
-  if (useContext(FrameContext))
-    return <Task className="grind-rings-page__pane" fact={fact} {...props} />;
-  const { sheet: Layer = Sheet, tools, unsaved, ...rest } = props;
-  return <Layer {...rest} />;
+  return <Task className="grind-rings-page__pane" fact={fact} {...props} />;
 }
 
 /** The hollow as it is said, with FIRE smaller behind the size. */
@@ -288,15 +285,7 @@ export function Refusal({ children }: { children: ReactNode }) {
 
 /** A page that could not be read. */
 export function Unread({ said, retry }: { said: string; retry: () => void }) {
-  return (
-    <div className="grind-rings-page__unread" role="alert">
-      <TriangleAlert size={22} aria-hidden />
-      <strong>{said}</strong>
-      <Button variant="quiet" onClick={retry}>
-        Try again
-      </Button>
-    </div>
-  );
+  return <Failure error={new Error(said)} retry={retry} />;
 }
 
 export const reserved = (count: number) => `${count} reserved`;
