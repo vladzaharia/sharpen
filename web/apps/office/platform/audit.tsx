@@ -52,7 +52,7 @@ const value = (minimum: NonNullable<PlatformAudit["app"]>["to"]) =>
   !minimum
     ? "any"
     : minimum.day
-      ? `${minimum.build} from ${dateLabel(minimum.day, null)}`
+      ? `${minimum.held ? `${minimum.held}, ` : ""}${minimum.build} from ${dateLabel(minimum.day, null)}`
       : String(minimum.build);
 const changed = ({ from, to }: NonNullable<PlatformAudit["app"]>) =>
   `${value(from)} to ${value(to)}`;

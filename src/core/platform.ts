@@ -403,7 +403,7 @@ const ACCOUNT_ACTIONS = new Set(["sign-out-everywhere", "remove-method"]);
 function appChange(detail: string): AppChange {
   const { app, system, from, to } = JSON.parse(detail) as AppChange;
   const minimum = (value: AppChange["to"]) =>
-    value && { build: value.build, day: value.day };
+    value && { build: value.build, day: value.day, held: value.held };
   return { app, system, from: minimum(from), to: minimum(to) };
 }
 

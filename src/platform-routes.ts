@@ -145,6 +145,7 @@ const APP_REFUSED = {
   changed: "This changed since you opened it. Look again.",
   unknown: "No build is known for this app yet.",
   "too-new": "Choose a build no higher than the newest one.",
+  "below-minimum": "A minimum is set or planned above that build.",
 };
 
 /** Each app on each system: its minimum and the newest build known to exist. */
@@ -162,7 +163,9 @@ async function appVersions(env: Env): Promise<AppVersion[]> {
       return {
         app,
         system,
-        minimum: row ? { build: row.build, day: row.day } : null,
+        minimum: row
+          ? { build: row.build, day: row.day, held: row.held }
+          : null,
         newest:
           system === "iOS"
             ? last
@@ -170,6 +173,7 @@ async function appVersions(env: Env): Promise<AppVersion[]> {
               : null
             : (released[index] ?? null),
         seenAt: last ? last.seen_at : null,
+        typed: Boolean(last && last.typed),
       };
     }),
   );
@@ -179,9 +183,11 @@ async function appVersions(env: Env): Promise<AppVersion[]> {
 function asMinimum(value: unknown): Minimum | null | undefined {
   if (value === null) return null;
   if (!value || typeof value !== "object") return;
-  const { build, day } = value as Record<string, unknown>;
-  return isBuild(build) && (day === null || isDay(day))
-    ? { build, day }
+  const { build, day, held } = value as Record<string, unknown>;
+  return isBuild(build) &&
+    (day === null || isDay(day)) &&
+    (held === undefined || held === null || isBuild(held))
+    ? { build, day, held }
     : undefined;
 }
 
@@ -196,7 +202,11 @@ async function appWrite(
   const app = APP_IDS.find((id) => id === body?.app);
   if (!body || !app) return stale();
   const directory = env.WORKSHOPS.getByName("member-directory");
-  let result: "saved" | "changed" | "unknown" | "too-new";
+  let result: | "saved"
+    | "changed"
+    | "unknown"
+    | "too-new"
+    | "below-minimum";
   if (path === "/api/platform/apps/newest") {
     const { build, seen } = body;
     if (!isBuild(build) || (seen !== null && !isBuild(seen)))

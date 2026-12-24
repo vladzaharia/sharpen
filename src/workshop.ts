@@ -1503,6 +1503,7 @@ export class Workshop extends DurableObject<Env> {
       !SYSTEM_IDS.includes(entry.system) ||
       (entry.to &&
         (!isBuild(entry.to.build) ||
+          (entry.to.held != null && !isBuild(entry.to.held)) ||
           (entry.to.day !== null && !isDay(entry.to.day))))
     )
       throw new InputError("Unknown action.");

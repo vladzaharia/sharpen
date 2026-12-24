@@ -12,7 +12,12 @@ export type SystemId = (typeof SYSTEM_IDS)[number];
 export const FIRST_RELEASE = 1001;
 
 /** An oldest build, and the day it starts in America/Los_Angeles; no day means at once. */
-export type Minimum = { build: number; day: string | null };
+export type Minimum = {
+  build: number;
+  day: string | null;
+  /** While `day` is ahead, the build already required. */
+  held?: number | null;
+};
 export type AppMinimum = Minimum & { app: AppId; system: SystemId };
 export type AppVersion = {
   app: AppId;
@@ -22,6 +27,8 @@ export type AppVersion = {
   newest: number | null;
   /** When the platform administrator was last seen with the newest iOS build. */
   seenAt: number | null;
+  /** That build was entered by hand, and no app has shown it. */
+  typed?: boolean;
 };
 
 export const isBuild = (value: unknown): value is number =>
@@ -45,15 +52,18 @@ export const startOfDay = (day: string) =>
   Temporal.PlainDate.from(day).toZonedDateTime("America/Los_Angeles")
     .epochMilliseconds;
 
+export const dayAhead = (day: string | null, now = Date.now()) =>
+  day !== null && now < startOfDay(day);
+
 export const minimumRows = (storage: DurableObjectStorage) =>
   storage.sql
-    .exec<AppMinimum>("SELECT app, system, build, day FROM app_minimums")
+    .exec<AppMinimum>("SELECT app, system, build, day, held FROM app_minimums")
     .toArray();
 
 export const seenBuilds = (storage: DurableObjectStorage) =>
   storage.sql
-    .exec<{ app: AppId; build: number; seen_at: number }>(
-      "SELECT app, build, seen_at FROM app_seen_builds",
+    .exec<{ app: AppId; build: number; seen_at: number; typed: number }>(
+      "SELECT app, build, seen_at, typed FROM app_seen_builds",
     )
     .toArray();
 
@@ -85,7 +95,9 @@ export type AppChange = {
 };
 
 const same = (a: Minimum | null, b: Minimum | null) =>
-  a?.build === b?.build && a?.day === b?.day;
+  a?.build === b?.build &&
+  a?.day === b?.day &&
+  (a?.held ?? null) === (b?.held ?? null);
 
 export type SetMinimum = {
   operatorId: string;
@@ -108,20 +120,39 @@ export function setMinimum(
     const row = minimumRows(storage).find(
       (item) => item.app === app && item.system === system,
     );
-    const from = row ? { build: row.build, day: row.day } : null;
+    const from = row
+      ? { build: row.build, day: row.day, held: row.held }
+      : null;
     if (!same(from, seen)) return "changed";
-    if (same(from, to)) return "saved";
-    if (to) {
+    const inForce = !from
+      ? null
+      : dayAhead(from.day, now)
+        ? (from.held ?? null)
+        : from.build;
+    // A later day keeps what is in force; Undo names what it puts back.
+    const next = to && {
+      build: to.build,
+      day: to.day,
+      held: dayAhead(to.day, now)
+        ? to.held === undefined
+          ? inForce
+          : to.held
+        : null,
+    };
+    if (same(from, next)) return "saved";
+    if (next) {
       const newest = system === "iOS" ? seenBuild(storage, app) : released;
       if (newest === null) return "unknown";
-      if (to.build > newest) return "too-new";
+      if (Math.max(next.build, next.held ?? 0) > newest) return "too-new";
       storage.sql.exec(
-        `INSERT INTO app_minimums (app, system, build, day) VALUES (?, ?, ?, ?)
-         ON CONFLICT(app, system) DO UPDATE SET build = excluded.build, day = excluded.day`,
+        `INSERT INTO app_minimums (app, system, build, day, held) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(app, system) DO UPDATE SET build = excluded.build, day = excluded.day,
+           held = excluded.held`,
         app,
         system,
-        to.build,
-        to.day,
+        next.build,
+        next.day,
+        next.held,
       );
     } else
       storage.sql.exec(
@@ -129,7 +160,18 @@ export function setMinimum(
         app,
         system,
       );
-    audit(storage, operatorId, "app-minimum", { app, system, from, to }, now);
+    // History names a held build only while it was in force.
+    const was = from && {
+      ...from,
+      held: dayAhead(from.day, now) ? from.held : null,
+    };
+    audit(
+      storage,
+      operatorId,
+      "app-minimum",
+      { app, system, from: was, to: next },
+      now,
+    );
     return "saved";
   });
 }
@@ -143,8 +185,10 @@ export function seeBuild(
 ) {
   storage.sql.exec(
     `INSERT INTO app_seen_builds (app, build, seen_at) VALUES (?, ?, ?)
-     ON CONFLICT(app) DO UPDATE SET build = excluded.build, seen_at = excluded.seen_at
-     WHERE excluded.build > app_seen_builds.build`,
+     ON CONFLICT(app) DO UPDATE SET build = excluded.build, seen_at = excluded.seen_at,
+       typed = 0
+     WHERE excluded.build > app_seen_builds.build
+       OR (excluded.build = app_seen_builds.build AND app_seen_builds.typed = 1)`,
     app,
     build,
     now,
@@ -161,14 +205,19 @@ export function correctBuild(
     seen: number | null;
   },
   now: number,
-): "saved" | "changed" {
+): "saved" | "changed" | "below-minimum" {
   return storage.transactionSync(() => {
     const from = seenBuild(storage, entry.app);
     if (from !== entry.seen) return "changed";
     if (from === entry.build) return "saved";
+    const required = minimumRows(storage)
+      .filter((row) => row.app === entry.app && row.system === "iOS")
+      .flatMap((row) => [row.build, row.held ?? 0]);
+    if (entry.build < Math.max(0, ...required)) return "below-minimum";
     storage.sql.exec(
-      `INSERT INTO app_seen_builds (app, build, seen_at) VALUES (?, ?, ?)
-       ON CONFLICT(app) DO UPDATE SET build = excluded.build, seen_at = excluded.seen_at`,
+      `INSERT INTO app_seen_builds (app, build, seen_at, typed) VALUES (?, ?, ?, 1)
+       ON CONFLICT(app) DO UPDATE SET build = excluded.build, seen_at = excluded.seen_at,
+         typed = 1`,
       entry.app,
       entry.build,
       now,

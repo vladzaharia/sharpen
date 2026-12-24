@@ -10,8 +10,8 @@ import {
 } from "../../../../packages/ui/src";
 import {
   type AppVersion,
+  dayAhead,
   type Minimum,
-  startOfDay,
 } from "../../../../src/core/app-versions";
 import { dateLabel, today } from "../../../../src/core/game-clock";
 import { get, post } from "../../../client";
@@ -31,22 +31,27 @@ export const systemName = (system: AppVersion["system"]) =>
 const systemLabel = (system: AppVersion["system"]) =>
   system === "Android" ? "Android, every store" : systemName(system);
 const id = (row: AppVersion) => `${row.app} ${row.system}`;
-const ahead = (day: string | null) =>
-  Boolean(day) && Date.now() < startOfDay(day ?? "");
-
 export const minimumWords = (minimum: Minimum | null) => {
   if (!minimum) return "Any version";
-  const { build, day } = minimum;
-  if (day && ahead(day)) return `Build ${build} from ${dateLabel(day, null)}`;
-  return `Build ${build} and newer`;
+  const { build, day, held } = minimum;
+  if (!day || !dayAhead(day)) return `Build ${build} and newer`;
+  const from = `from ${dateLabel(day, null)}`;
+  return held
+    ? `Build ${held} and newer, ${build} ${from}`
+    : `Build ${build} ${from}`;
 };
-const newestWords = ({ system, newest, seenAt }: AppVersion) => {
+export const newestWords = ({
+  system,
+  newest,
+  seenAt,
+  typed,
+}: AppVersion) => {
   if (newest === null)
     return system === "iOS"
       ? `Open the newest one on your iPhone while signed in`
       : "Newest build unavailable";
   return seenAt
-    ? `Newest build ${newest}, seen ${dayOf(seenAt)}`
+    ? `Newest build ${newest}, ${typed ? "entered" : "seen"} ${dayOf(seenAt)}`
     : `Newest build ${newest}`;
 };
 
@@ -124,9 +129,11 @@ function Versioned({
   const client = useQueryClient();
   const { app, system, minimum, newest } = row;
   const [build, setBuild] = useState(String(minimum?.build ?? ""));
-  const [day, setDay] = useState(minimum?.day ?? "");
+  const planned = minimum?.day && dayAhead(minimum.day) ? minimum.day : null;
+  const [day, setDay] = useState(planned ?? "");
   const [seenBuild, setSeenBuild] = useState(String(newest ?? ""));
   const [asked, ask] = useState<{ to: Minimum | null }>();
+  const [raised, raise] = useState<number>();
   const sending = useRef(false);
   const refresh = () =>
     Promise.all([
@@ -141,12 +148,15 @@ function Versioned({
     onSuccess: async (_, sent) => {
       await refresh();
       if (sent.path === "/newest") {
+        raise(undefined);
         toast("Newest build corrected", "success", "platform:apps");
         return;
       }
       const { to, seen } = sent.body;
       close();
-      toast(to ? "Minimum set" : "Minimum removed", "success", {
+      const dropped = planned && to && !to.day && to.build === seen?.held;
+      const said = dropped ? "Plan dropped" : to ? "Minimum set" : "Minimum removed";
+      toast(said, "success", {
         scope: "platform:apps",
         undo: () =>
           void send({ path: "", body: { ...sent.body, to: seen, seen: to } })
@@ -173,19 +183,49 @@ function Versioned({
     write.mutate(request);
   };
   const who = `${app} on ${systemName(system)}`;
+  const held = planned ? (minimum?.held ?? null) : null;
+  const inForce = planned ? held : (minimum?.build ?? null);
+  const sendNewest = (next: number) =>
+    submit({ path: "/newest", body: { app, build: next, seen: newest } });
+  if (raised !== undefined)
+    return (
+      <ConfirmDialog
+        title={`Newest ${app} build ${raised}?`}
+        confirm={`Set build ${raised}`}
+        cancel="Back"
+        tone="primary"
+        busy={write.isPending}
+        error={write.error}
+        onClose={() => {
+          write.reset();
+          raise(undefined);
+        }}
+        onConfirm={() => sendNewest(raised)}
+      />
+    );
   if (asked) {
     const { to } = asked;
-    const later = to?.day && ahead(to.day) ? to.day : null;
+    const later = to?.day && dayAhead(to.day) ? to.day : null;
+    // Taking back the planned build alone leaves the one in force.
+    const drop = held !== null && to?.build === held && !to.day;
     return (
       <ConfirmDialog
         title={
-          to
-            ? `Require ${app} build ${to.build}?`
+          drop
+            ? `Drop build ${minimum?.build} from ${dateLabel(planned ?? "", null)}?`
+            : to
+              ? `Require ${app} build ${to.build}?`
             : `Remove the ${app} minimum?`
         }
-        confirm={to ? "Set minimum" : "Remove minimum"}
+        confirm={
+          drop
+            ? `Drop ${minimum?.build}`
+            : to
+              ? "Set minimum"
+              : "Remove minimum"
+        }
         cancel="Back"
-        tone={to && !later ? "danger" : "primary"}
+        tone={to && !later && !drop ? "danger" : "primary"}
         busy={write.isPending}
         error={write.error}
         onClose={() => {
@@ -199,10 +239,14 @@ function Versioned({
           })
         }
       >
-        {!to ? (
+        {drop ? (
+          <p>Build {held} and newer stays required.</p>
+        ) : !to ? (
           <p>Everyone can use {who} again within a minute.</p>
         ) : later ? (
           <p>
+            {inForce !== null &&
+              `Build ${inForce} stays required until then. `}
             From {dateLabel(later, null)}, people with an older {who} must
             update before they can go on. Until then they see “Update by{" "}
             {dateLabel(later, null)}”.
@@ -213,7 +257,7 @@ function Versioned({
             signed in or not.
           </p>
         )}
-        {to && (
+        {to && !drop && (
           <p>
             Check that every store has build {to.build}.
             {system === "Android" && " Google Play and F-Droid can take days."}
@@ -232,6 +276,11 @@ function Versioned({
         <>
           {minimum && (
             <Button onClick={() => ask({ to: null })}>Remove minimum</Button>
+          )}
+          {held !== null && (
+            <Button onClick={() => ask({ to: { build: held, day: null } })}>
+              Drop {minimum?.build}
+            </Button>
           )}
           <Button
             type="submit"
@@ -282,10 +331,9 @@ function Versioned({
         <Form
           onSubmit={(event) => {
             event.preventDefault();
-            submit({
-              path: "/newest",
-              body: { app, build: Number(seenBuild), seen: newest },
-            });
+            const next = Number(seenBuild);
+            if (next > newest) raise(next);
+            else sendNewest(next);
           }}
         >
           <Field label="Newest build">
