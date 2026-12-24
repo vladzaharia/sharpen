@@ -10,6 +10,7 @@ import { playersQuery, readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { AddFirst, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
 import { PlayerPage } from "../roster-player";
+import { TeamStrip } from "../season-goals";
 import { rallySeasonLinks } from "../season-tabs";
 
 export const title = "Players";
@@ -99,12 +100,15 @@ export default function Players({ team, guild, today }: ViewProps) {
           action={count > 0 && <AddFirst onAdd={add} />}
         >
           {count ? (
-            <Rail
-              groups={groups}
-              me={viewer?.personId}
-              colors={list.dark}
-              open={open}
-            />
+            <>
+              <TeamStrip guild={guild} team={team.id} />
+              <Rail
+                groups={groups}
+                me={viewer?.personId}
+                colors={list.dark}
+                open={open}
+              />
+            </>
           ) : (
             <NoPlayers team={team.name} onAdd={add} />
           )}

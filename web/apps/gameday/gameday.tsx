@@ -27,7 +27,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { RULEBOOK, SEASON, SUB_LIST, SUBS } from "../../../src/copy";
+import {
+  RULEBOOK,
+  SEASON,
+  SEASON_GOALS,
+  SUB_LIST,
+  SUBS,
+} from "../../../src/copy";
 import { ApiError } from "../../client";
 import { useRinkTab } from "../../rinks/browse";
 import type { Search } from "../../router";
@@ -101,6 +107,7 @@ const VIEW_NAMES: Record<string, string> = {
   events: "Team events",
   duties: "Duties",
   "find-sub": "Find sub",
+  goals: SEASON_GOALS,
   hone: "Hone",
   players: "Players",
   rules: RULEBOOK,
@@ -229,7 +236,9 @@ function TeamView({ view }: { view: string }) {
   // These run to the edges and carry the first words themselves. Without a team there is no field to
   // stand on, and the words keep their margin.
   const field =
-    ["players", "rules", "season", "discipline", "events"].includes(view) &&
+    ["players", "goals", "rules", "season", "discipline", "events"].includes(
+      view,
+    ) &&
     !list.error &&
     (!today || !!team);
   usePageDefaults({ guild, team: team?.id });

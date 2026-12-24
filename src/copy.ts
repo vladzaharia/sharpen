@@ -36,6 +36,31 @@ export const AWAY = "Away";
 export const CHOOSE_GAME = "Choose a game.";
 export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
+/** What a team plays for in a season. */
+export const SEASON_GOALS = "Season goals";
+export const SEASON_GOAL = "Season goal";
+export const SEASON_GOAL_ADD = "Add season goal";
+export const SEASON_GOAL_SAVED = "Season goal saved";
+export const SEASON_GOAL_REMOVE = "Remove goal";
+export const SEASON_GOAL_WHO = "The team sees it.";
+export const SEASON_GOAL_NAMES = {
+  wins: "Wins",
+  points: "Points",
+  gf: "Goals a game",
+  ga: "Goals against a game",
+  pp: "Power play goals",
+  pk: "Power play goals against",
+  pen: "Penalties a game",
+  in: "In the evening before",
+} as const;
+/** Over the ice, by what the season has made of the goals. */
+export const SEASON_GOAL_HEADS = {
+  going: ["Pucks deep"],
+  none: ["Nothing to", "shoot at"],
+  reached: ["Top shelf"],
+  out: ["Net’s off"],
+  missed: ["Shot wide"],
+} as const;
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;

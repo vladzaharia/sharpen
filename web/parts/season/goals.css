@@ -1,0 +1,456 @@
+@layer screens {
+  .season-goals__ice,
+  .season-goals__strip {
+    --sheet: var(--rink-floor);
+    --cold: color-mix(in srgb, var(--rink-blue) 32%, var(--black));
+    --puck: color-mix(in srgb, var(--steel) 12%, var(--black));
+    --edge: color-mix(in srgb, var(--rink-boards) 60%, var(--black));
+    --focus: var(--cold);
+    color: var(--cold);
+  }
+
+  /* ---------- the sheet, from the start of the season at the bottom to the nets ---------- */
+  .season-goals__ice {
+    --z: 168px;
+    --b0: 34px;
+    --r: calc(100cqi * var(--tan));
+    --run: calc(100cqb - var(--r) - var(--z) - var(--b0));
+    --y: calc(var(--b0) + var(--p) * var(--run));
+    position: relative;
+    container-type: size;
+    flex: 1 0 400px;
+    margin-block-start: 4px;
+    background: var(--sheet);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    overflow: clip;
+  }
+  .season-goals__ice[data-empty] {
+    --z: 72px;
+    --b0: 112px;
+  }
+  .season-goals__ice > i,
+  .season-goals__count {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: calc(var(--b0) + var(--p) * var(--run));
+  }
+  .season-goals__line {
+    inset-inline-end: 0;
+    block-size: 14px;
+    margin-block-end: -7px;
+    background: var(--rink-blue);
+    opacity: 0.3;
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .season-goals__line[data-red] {
+    background: var(--ice-red);
+  }
+  .season-goals__line[data-goal] {
+    block-size: 5px;
+    margin-block-end: -2.5px;
+    background: var(--ice-red);
+    opacity: 1;
+  }
+  .season-goals__today {
+    inset-inline-end: 0;
+    block-size: 3px;
+    margin-block-end: -1.5px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--cold) 0 9px,
+      transparent 9px 16px
+    );
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .season-goals__game {
+    inline-size: 9px;
+    block-size: 4px;
+    margin-block-end: -2px;
+    background: color-mix(in srgb, var(--cold) 25%, transparent);
+  }
+  .season-goals__game[data-played] {
+    inline-size: 15px;
+    background: var(--cold);
+  }
+  .season-goals__count {
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    min-inline-size: 30px;
+    block-size: 28px;
+    margin-block-end: -14px;
+    padding-inline: 7px 9px;
+    background: var(--cold);
+    color: var(--white);
+    font: 850 1.0625rem / 1 var(--heading);
+    font-stretch: 78%;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  }
+
+  /* ---------- one goal: its net, the puck and the way behind it ---------- */
+  .season-goals__lanes {
+    position: absolute;
+    inset: 0 0 0 8cqi;
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  }
+  .season-goals__lane {
+    --f: calc(0.08 + 0.92 * (var(--i) + 0.5) / var(--n));
+    --up: calc(var(--b0) + var(--f) * var(--r));
+    position: relative;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: center;
+    outline-offset: -4px;
+  }
+  .season-goals__lane[data-dim] {
+    opacity: 0.4;
+  }
+  .season-goals__lane > * {
+    position: absolute;
+    inset-inline-start: 50%;
+    translate: -50% 0;
+  }
+  @media (min-width: 1100px) {
+    .season-goals__lane[aria-pressed="true"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: color-mix(in srgb, var(--cold) 7%, transparent);
+    }
+  }
+  @media (hover: hover) {
+    button.season-goals__lane:hover::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: color-mix(in srgb, var(--cold) 5%, transparent);
+    }
+  }
+  .season-goals__aim {
+    inset-block-end: calc(var(--up) + var(--run) + 62px);
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    inline-size: max-content;
+    max-inline-size: calc(100% - 10px);
+    font: 750 1rem / 1 var(--heading);
+    font-stretch: 80%;
+  }
+  .season-goals__aim b {
+    font: 900 2.5rem / 0.86 var(--heading);
+    font-stretch: 66%;
+    letter-spacing: -0.01em;
+  }
+  .season-goals__aim small {
+    margin-inline-start: 4px;
+    font: 800 1rem / 1 var(--heading);
+    font-stretch: 80%;
+    letter-spacing: 0;
+  }
+  .season-goals__net {
+    inset-block-end: calc(var(--up) + var(--run) - 2px);
+    inline-size: 88px;
+    block-size: 52px;
+    overflow: visible;
+    transform-origin: 50% 100%;
+  }
+  .season-goals__net path,
+  .season-goals__wake path,
+  .season-goals__strip-net path {
+    fill: none;
+  }
+  .season-goals__net [data-sheet],
+  .season-goals__strip-net [data-frame] {
+    fill: var(--white);
+  }
+  .season-goals__net [data-mesh],
+  .season-goals__strip-net [data-mesh] {
+    stroke: var(--rink-post);
+    stroke-width: 1.4;
+  }
+  .season-goals__net [data-frame],
+  .season-goals__strip-net [data-frame] {
+    stroke: var(--ice-red);
+    stroke-width: 5;
+    stroke-linecap: round;
+  }
+  .season-goals__crease {
+    inset-block-end: calc(var(--up) + var(--run) - 24px);
+    inline-size: 78px;
+    block-size: 24px;
+    border-radius: 0 0 39px 39px;
+    background: var(--rink-crease);
+  }
+  .season-goals__wake {
+    inset-block-end: var(--up);
+    inline-size: 46px;
+    block-size: calc(var(--p) * var(--run));
+    overflow: visible;
+  }
+  .season-goals__wake path {
+    stroke: var(--rink-post);
+    stroke-width: 2.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .season-goals__puck {
+    z-index: 2;
+    inset-block-end: calc(var(--up) + var(--p) * var(--run));
+    display: grid;
+    place-items: center;
+    inline-size: 62px;
+    block-size: 62px;
+    margin-block-end: -31px;
+    border-radius: 50%;
+    background: var(--puck);
+    box-shadow: 0 5px 0 var(--edge);
+    color: var(--white);
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 70%;
+    letter-spacing: -0.01em;
+  }
+  .season-goals__lane[data-state="reached"] {
+    .season-goals__puck {
+      margin-block-end: -12px;
+    }
+    .season-goals__aim {
+      inset-block-end: calc(var(--up) + var(--run) + 92px);
+    }
+    .season-goals__crease {
+      background: color-mix(in srgb, var(--ice-red) 78%, var(--white));
+    }
+  }
+  .season-goals__lamp {
+    z-index: 3;
+    inset-block-end: calc(var(--up) + var(--run) + 52px);
+    inline-size: 34px;
+    block-size: 22px;
+    overflow: visible;
+    fill: none;
+    stroke-width: 3;
+  }
+  .season-goals__lamp [data-light] {
+    fill: var(--ice-red);
+  }
+  .season-goals__lamp [data-foot] {
+    stroke: var(--cold);
+  }
+  .season-goals__lamp [data-rays] {
+    stroke: var(--ice-red);
+    stroke-linecap: round;
+  }
+  .season-goals__lane:is([data-state="out"], [data-state="settled"])
+    .season-goals__puck {
+    background: var(--rink-boards);
+    box-shadow: 0 5px 0 var(--rink-post);
+  }
+  .season-goals__lane[data-state="out"] {
+    .season-goals__net {
+      transform: translate(15px, -9px) rotate(21deg);
+    }
+    .season-goals__crease {
+      opacity: 0.45;
+    }
+    .season-goals__aim b {
+      text-decoration: line-through 4px var(--ice-red);
+    }
+  }
+  .season-goals__stand {
+    position: absolute;
+    z-index: 3;
+    inset-inline: var(--pad) var(--pad-r);
+    inset-block-end: 20px;
+    display: grid;
+  }
+  @media (min-width: 1100px) {
+    .season-goals__stand {
+      max-inline-size: 380px;
+    }
+  }
+  @media (max-width: 379px) {
+    .season-goals__aim {
+      font-size: 0.9375rem;
+    }
+    .season-goals__puck {
+      inline-size: 56px;
+      block-size: 56px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .season-goals__today,
+    .season-goals__count,
+    .season-goals__puck {
+      transition: inset-block-end 420ms var(--ease);
+    }
+    .season-goals__net {
+      transition: transform 420ms var(--ease);
+    }
+  }
+
+  /* ---------- the same ice across a page of the season ---------- */
+  .season-goals__strip {
+    --h: 74px;
+    position: relative;
+    z-index: 2;
+    display: block;
+    flex: none;
+    container-type: inline-size;
+    block-size: calc(var(--h) + var(--rise));
+    margin-block-end: calc(var(--rise) * -1);
+    text-decoration: none;
+  }
+  .season-goals__strip > span {
+    position: absolute;
+    inset-inline-start: var(--x);
+    inset-block-start: calc(var(--rise) * (1 - var(--xf)) + var(--y));
+  }
+  .season-goals__strip > .season-goals__strip-ice {
+    inset: 0;
+    background: var(--sheet);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% var(--h), 0 100%);
+  }
+  .season-goals__strip-ice > i {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--x);
+    inline-size: 9px;
+    background: var(--rink-blue);
+    opacity: 0.32;
+    transform: skewX(var(--slant));
+  }
+  .season-goals__strip-ice > [data-red] {
+    background: var(--ice-red);
+  }
+  .season-goals__strip-ice > [data-goal] {
+    inline-size: 4px;
+    background: var(--ice-red);
+    opacity: 1;
+  }
+  .season-goals__strip-net {
+    inline-size: 30px;
+    block-size: 50px;
+  }
+  .season-goals__strip-net > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+  .season-goals__strip-net [data-frame] {
+    stroke-width: 4;
+  }
+  .season-goals__strip-name {
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .season-goals__strip-puck {
+    display: grid;
+    place-items: center;
+    inline-size: 38px;
+    block-size: 38px;
+    margin-inline-start: -19px;
+    border-radius: 50%;
+    background: var(--puck);
+    box-shadow: 0 3px 0 var(--edge);
+    color: var(--white);
+    font: 900 1.125rem / 1 var(--heading);
+    font-stretch: 72%;
+  }
+  .season-goals__strip-puck[data-state="reached"] {
+    box-shadow: 0 0 0 4px var(--ice-red);
+  }
+  .season-goals__strip-puck:is([data-state="out"], [data-state="settled"]) {
+    background: var(--rink-boards);
+    box-shadow: 0 3px 0 var(--rink-post);
+  }
+  .season-goals__strip[data-over="team"] {
+    margin-block-start: 8px;
+  }
+  @media (min-width: 1100px) {
+    .season-goals__strip[data-over="team"] {
+      margin-block-start: calc(var(--rise) * -0.35);
+    }
+  }
+  @media (hover: hover) {
+    .season-goals__strip:hover .season-goals__strip-name {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+
+  /* ---------- one goal, told ---------- */
+  .season-goals__told > h2 {
+    margin: 0 0 14px;
+  }
+  .season-goals__tally {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    margin: 0 0 14px;
+    font: 900 5.5rem / 0.76 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+  }
+  .season-goals__tally small {
+    font: 800 var(--t-title) / 1 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: 0;
+  }
+  .season-goals__nights {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 8px 6px;
+    margin-block-end: 18px;
+  }
+  .season-goals__nights > i {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    max-inline-size: 32px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px
+      color-mix(in srgb, currentColor 45%, transparent);
+    font: 850 1rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .season-goals__nights > [data-good] {
+    background: var(--ink);
+    color: var(--block);
+    box-shadow: none;
+  }
+  .season-goals__nights > [data-left] {
+    box-shadow: none;
+  }
+  .season-goals__nights > [data-left]::before {
+    content: "";
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: color-mix(in srgb, currentColor 50%, transparent);
+  }
+  .season-goals__do {
+    margin-block-start: 18px;
+  }
+
+  /* ---------- choosing a goal and its number ---------- */
+  .season-goals__form {
+    display: grid;
+    gap: 16px;
+  }
+  .season-goals__form p {
+    margin: 0;
+  }
+  .season-goals__do-now {
+    display: grid;
+    gap: 10px;
+  }
+}
