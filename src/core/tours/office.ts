@@ -7,7 +7,6 @@ export const OFFICE_PAGES = {
     "apps/office/sessions/reports.tsx",
     "apps/sharpening/plan.tsx",
     "apps/sharpening/session-page.tsx",
-    "apps/sharpening/schedule.tsx",
   ],
   "/events/$eventId": ["event-view.tsx"],
   "/hollows": [

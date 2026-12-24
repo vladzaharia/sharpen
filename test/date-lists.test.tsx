@@ -6,7 +6,7 @@ import {
   SessionTask,
 } from "../web/apps/sharpening/bench/sessions";
 import type { OtherSession } from "../web/apps/sharpening/jobs";
-import { SchedulePreview } from "../web/apps/sharpening/schedule";
+import { Dated } from "../web/apps/sharpening/plan";
 
 vi.mock("../web/workspace", async (original) => ({
   ...(await original<object>()),
@@ -51,28 +51,22 @@ afterEach(() => {
 });
 
 describe("a list of dates further than a week away", () => {
-  it.each([true, false])(
-    "heads the preview by month (import %s)",
-    (import_) => {
-      const html = renderToStaticMarkup(
-        createElement(SchedulePreview, {
-          dates: (import_ ? starts : [NOW, ...starts]).map((startsAt) => ({
-            description: "Skate",
-            startsAt,
-            slots: 8,
-            publishAt: NOW,
-            publicAt: null,
-          })),
-          importing: import_,
-          timeZone: ZONE,
-          now: NOW,
-        }),
-      );
-      expect(
-        headings(html).filter((text) => text !== "Following dates"),
-      ).toEqual(MONTHS);
-    },
-  );
+  it("names the month of each date on the schedule's preview", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        "ul",
+        null,
+        starts.map((at) =>
+          createElement(Dated, { key: at, at, zone: ZONE } as never, "Skate"),
+        ),
+      ),
+    );
+    expect(
+      [...html.matchAll(/<b>(\d+)<\/b>([^<]+)/g)].map(
+        ([, day, month]) => `${month} ${day}`,
+      ),
+    ).toEqual(["Dec 19", "Jan 2", "Feb 6"]);
+  });
 
   it("heads the bench's list by month", () => {
     const html = renderToStaticMarkup(

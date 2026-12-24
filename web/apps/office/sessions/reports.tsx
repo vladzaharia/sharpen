@@ -10,11 +10,11 @@ import { accessRefused } from "../../../query-client";
 import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
-import { RowsWaiting } from "../../sharpening/rows-waiting";
 import { Failure } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { ExportCsv, ReportBody, useReport } from "../../sharpening/reports";
 import css from "../../sharpening/reports.css?url";
+import { RowsWaiting } from "../../sharpening/rows-waiting";
 
 /** Reports brings its own head, also while it is read, refused or out of reach. */
 function ReportsPlace({

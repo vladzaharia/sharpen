@@ -1205,7 +1205,7 @@ function Calendar({
   );
 }
 
-function Dated({
+export function Dated({
   at,
   zone,
   children,
