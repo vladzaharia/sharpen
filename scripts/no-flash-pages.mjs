@@ -236,6 +236,9 @@ const stridePages = [
   stride("rules", "/rules"),
   stride("blocked people", "/blocked", { edit: blocks }),
   stride("next, worn Holidays", "", { wear: "holidays" }),
+  stride("season goals", "/profile?team=t1&view=goals", {
+    mock: { goals: "three", meFields: {} },
+  }),
   stride("my season, worn Holidays", "/profile", {
     wear: "holidays",
     mock: { meFields: {} },
@@ -347,6 +350,11 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  rally("season goals", "/team/goals", {
+    setup: (server) => {
+      server.goals = "three";
+    },
+  }),
   rally("open ice", "/team/hone?section=ice"),
   rally("team findings", "/team/hone?team=t1&section=team", {
     film: { tier: "plus", drawn: true },

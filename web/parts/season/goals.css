@@ -5,8 +5,16 @@
     --cold: color-mix(in srgb, var(--rink-blue) 32%, var(--black));
     --puck: color-mix(in srgb, var(--steel) 12%, var(--black));
     --edge: color-mix(in srgb, var(--rink-boards) 60%, var(--black));
+    --faint: color-mix(in srgb, var(--cold) 25%, transparent);
+    --shade: color-mix(in srgb, var(--cold) 7%, transparent);
+    --lit: color-mix(in srgb, var(--ice-red) 78%, var(--white));
     --focus: var(--cold);
     color: var(--cold);
+  }
+
+  .parts-goals__head {
+    flex: none;
+    padding-inline: var(--pad) var(--pad-r);
   }
 
   /* ---------- the sheet, from the start of the season at the bottom to the nets ---------- */
@@ -15,7 +23,6 @@
     --b0: 34px;
     --r: calc(100cqi * var(--tan));
     --run: calc(100cqb - var(--r) - var(--z) - var(--b0));
-    --y: calc(var(--b0) + var(--p) * var(--run));
     position: relative;
     container-type: size;
     flex: 1 0 400px;
@@ -52,12 +59,16 @@
     background: var(--ice-red);
     opacity: 1;
   }
+  .parts-goals__ice > :is(.parts-goals__today, .parts-goals__count) {
+    inset-block-end: var(--b0);
+    translate: 0 calc(var(--p) * var(--run) * -1);
+  }
   .parts-goals__today {
     inset-inline-end: 0;
     block-size: 3px;
     margin-block-end: -1.5px;
     background: repeating-linear-gradient(
-      90deg,
+      to right,
       var(--cold) 0 9px,
       transparent 9px 16px
     );
@@ -68,7 +79,7 @@
     inline-size: 9px;
     block-size: 4px;
     margin-block-end: -2px;
-    background: color-mix(in srgb, var(--cold) 25%, transparent);
+    background: var(--faint);
   }
   .parts-goals__game[data-played] {
     inline-size: 15px;
@@ -121,15 +132,15 @@
       content: "";
       position: absolute;
       inset: 0;
-      background: color-mix(in srgb, var(--cold) 7%, transparent);
+      background: var(--shade);
     }
   }
   @media (hover: hover) {
-    button.parts-goals__lane:hover::before {
+    .parts-goals__lane[data-goal]:hover::before {
       content: "";
       position: absolute;
       inset: 0;
-      background: color-mix(in srgb, var(--cold) 5%, transparent);
+      background: var(--shade);
     }
   }
   .parts-goals__aim {
@@ -158,7 +169,6 @@
     inline-size: 88px;
     block-size: 52px;
     overflow: visible;
-    transform-origin: 50% 100%;
   }
   .parts-goals__net path,
   .parts-goals__wake path,
@@ -200,15 +210,15 @@
   }
   .parts-goals__puck {
     z-index: 2;
-    inset-block-end: calc(var(--up) + var(--p) * var(--run));
+    inset-block-end: var(--up);
+    translate: -50% calc(var(--p) * var(--run) * -1);
     display: grid;
     place-items: center;
     inline-size: 62px;
     block-size: 62px;
     margin-block-end: -31px;
-    border-radius: 50%;
-    background: var(--puck);
-    box-shadow: 0 5px 0 var(--edge);
+    --side: 5px;
+    isolation: isolate;
     color: var(--white);
     font: 900 1.75rem / 1 var(--heading);
     font-stretch: 70%;
@@ -222,7 +232,7 @@
       inset-block-end: calc(var(--up) + var(--run) + 92px);
     }
     .parts-goals__crease {
-      background: color-mix(in srgb, var(--ice-red) 78%, var(--white));
+      background: var(--lit);
     }
   }
   .parts-goals__lamp {
@@ -246,13 +256,27 @@
   }
   .parts-goals__lane:is([data-state="out"], [data-state="settled"])
     .parts-goals__puck {
-    background: var(--rink-boards);
-    box-shadow: 0 5px 0 var(--rink-post);
+    --puck: var(--rink-boards);
+    --edge: var(--rink-post);
+  }
+  /* A puck's side under its face. */
+  .parts-goals__puck::before,
+  .parts-goals__puck::after,
+  .parts-goals__strip-puck::before,
+  .parts-goals__strip-puck::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--puck);
+  }
+  .parts-goals__puck::before,
+  .parts-goals__strip-puck::before {
+    background: var(--edge);
+    translate: 0 var(--side);
   }
   .parts-goals__lane[data-state="out"] {
-    .parts-goals__net {
-      transform: translate(15px, -9px) rotate(21deg);
-    }
     .parts-goals__crease {
       opacity: 0.45;
     }
@@ -266,6 +290,15 @@
     inset-inline: var(--pad) var(--pad-r);
     inset-block-end: 20px;
     display: grid;
+  }
+  /* The page's foot is cut below the pane's width: the button stands clear of it. */
+  @media (max-width: 1099px) {
+    .parts-goals__ice[data-empty] {
+      --b0: calc(112px + var(--rise));
+    }
+    .parts-goals__stand {
+      inset-block-end: calc(20px + var(--rise));
+    }
   }
   @media (min-width: 1100px) {
     .parts-goals__stand {
@@ -285,10 +318,7 @@
     .parts-goals__today,
     .parts-goals__count,
     .parts-goals__puck {
-      transition: inset-block-end 420ms var(--ease);
-    }
-    .parts-goals__net {
-      transition: transform 420ms var(--ease);
+      transition: translate 420ms var(--ease);
     }
   }
 
@@ -357,26 +387,34 @@
     inline-size: 38px;
     block-size: 38px;
     margin-inline-start: -19px;
+    --side: 3px;
     border-radius: 50%;
-    background: var(--puck);
-    box-shadow: 0 3px 0 var(--edge);
+    isolation: isolate;
     color: var(--white);
     font: 900 1.125rem / 1 var(--heading);
     font-stretch: 72%;
   }
   .parts-goals__strip-puck[data-state="reached"] {
-    box-shadow: 0 0 0 4px var(--ice-red);
+    --side: 0px;
+    outline: 4px solid var(--ice-red);
   }
   .parts-goals__strip-puck:is([data-state="out"], [data-state="settled"]) {
-    background: var(--rink-boards);
-    box-shadow: 0 3px 0 var(--rink-post);
+    --puck: var(--rink-boards);
+    --edge: var(--rink-post);
   }
   .parts-goals__strip[data-over="team"] {
     margin-block-start: 8px;
   }
+  /* A line of words under it stands clear of the cut. */
+  .parts-goals__strip:has(+ p) {
+    margin-block-end: calc(10px - var(--rise));
+  }
   @media (min-width: 1100px) {
     .parts-goals__strip[data-over="team"] {
       margin-block-start: calc(var(--rise) * -0.35);
+    }
+    .parts-goals__strip:has(+ p) {
+      margin-block-end: calc(var(--rise) * -0.5);
     }
   }
   @media (hover: hover) {
@@ -387,6 +425,9 @@
   }
 
   /* ---------- one goal, told ---------- */
+  .parts-goals__told {
+    --grey: color-mix(in srgb, currentColor 45%, transparent);
+  }
   .parts-goals__told > h2 {
     margin: 0 0 14px;
   }
@@ -417,8 +458,7 @@
     max-inline-size: 32px;
     aspect-ratio: 1;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 2px
-      color-mix(in srgb, currentColor 45%, transparent);
+    box-shadow: inset 0 0 0 2px var(--grey);
     font: 850 1rem / 1 var(--heading);
     font-stretch: 78%;
   }
@@ -435,7 +475,7 @@
     inline-size: 7px;
     block-size: 7px;
     border-radius: 50%;
-    background: color-mix(in srgb, currentColor 50%, transparent);
+    background: var(--grey);
   }
   .parts-goals__do {
     margin-block-start: 18px;
@@ -448,6 +488,11 @@
   }
   .parts-goals__form p {
     margin: 0;
+  }
+  .parts-goals__form .parts-goals__who {
+    margin-block-start: -8px;
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   .parts-goals__do-now {
     display: grid;

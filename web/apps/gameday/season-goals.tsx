@@ -278,6 +278,17 @@ export function GoalTask({
           >
             Save
           </Button>
+          {goal && (
+            <Button
+              variant="danger"
+              wide
+              disabled={busy}
+              blocked={blocked}
+              onClick={() => void remove()}
+            >
+              {SEASON_GOAL_REMOVE}
+            </Button>
+          )}
         </>
       }
     >
@@ -310,18 +321,8 @@ export function GoalTask({
             setFailure(null);
           }}
         />
-        <p>{SEASON_GOAL_WHO}</p>
+        <p className="parts-goals__who">{SEASON_GOAL_WHO}</p>
         {count && <Stands count={count} />}
-        {goal && (
-          <Button
-            variant="danger"
-            disabled={busy}
-            blocked={blocked}
-            onClick={() => void remove()}
-          >
-            {SEASON_GOAL_REMOVE}
-          </Button>
-        )}
       </Form>
     </Task>
   );

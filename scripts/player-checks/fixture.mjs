@@ -4,6 +4,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { serverIcon } from "../browser-media.mjs";
 import { creditFixture } from "../credit-checks.mjs";
 import { mockAccount } from "../my-sign-in-check.mjs";
+import { goalsPayload, withLoss } from "../season-goals-fixture.mjs";
 
 // The seeded member for every Player check: a fixture-mocked API, since the preview signs nobody in.
 // Two teams, an upcoming game, a final game, a duty, a sub ask and one ice pick.
@@ -1459,6 +1460,22 @@ export async function mockPlayer(page, origin, initial = {}) {
       const segment = url.searchParams.get("segment") ?? "upcoming";
       const team = url.searchParams.get("team") || undefined;
       state.gamesRequests?.push(url.search);
+      // `goals` names the set of season goals the Blue Team has.
+      if (segment === "goals")
+        return route.fulfill({
+          json: {
+            ...base,
+            ...goalsPayload(
+              (team === "t1" && state.goals) || "none",
+              state.now,
+              {
+                team,
+                season: url.searchParams.get("season") || seasons[0].id,
+                seasons,
+              },
+            ),
+          },
+        });
       if (state.empty)
         return route.fulfill({
           json: {
@@ -1474,12 +1491,14 @@ export async function mockPlayer(page, origin, initial = {}) {
       return route.fulfill({
         json: answered(state, {
           ...base,
-          ...gamesPayload(
-            segment,
-            state.now,
-            team,
-            url.searchParams.get("season") || undefined,
-          ),
+          ...(state.goals && segment === "results"
+            ? withLoss(gamesPayload(segment, state.now, team), state.now)
+            : gamesPayload(
+                segment,
+                state.now,
+                team,
+                url.searchParams.get("season") || undefined,
+              )),
         }),
       });
     }

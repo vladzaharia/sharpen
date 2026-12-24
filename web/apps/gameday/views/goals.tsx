@@ -122,6 +122,7 @@ export default function Goals({ team, guild, today }: ViewProps) {
   const edit = (goal: SeasonGoal) =>
     canEdit && (
       <Button
+        wide
         aria-haspopup="dialog"
         blocked={blocked}
         onClick={() => detail.open(`edit-${goal.kind}`)}

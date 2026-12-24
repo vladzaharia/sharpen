@@ -89,11 +89,11 @@ export const goalWords = (goal: SeasonGoal) =>
 const COUNTED = ["None", "One", "Two", "Three"];
 /** The two or three words over the ice, and the line above them. */
 export function headOf(
-  { goals, over }: Pick<SeasonGoals, "over"> & { goals: SeasonGoal[] },
+  { goals, over, counts }: Pick<SeasonGoals, "over" | "goals" | "counts">,
   season?: string,
   record?: string,
 ): { lede?: string; lines: readonly string[] } {
-  const [any] = goals;
+  const any = goals[0] ?? counts?.[0];
   const all = any && any.left !== null ? any.played + any.left : null;
   const game = !any
     ? season
@@ -102,7 +102,7 @@ export function headOf(
       : any.played
         ? `Game ${any.played} of ${all}`
         : plural(all, "game");
-  if (!any) return { lede: game, lines: SEASON_GOAL_HEADS.none };
+  if (!goals.length) return { lede: game, lines: SEASON_GOAL_HEADS.none };
   if (over) {
     const met = goals.filter(({ state }) => state === "reached").length;
     return {

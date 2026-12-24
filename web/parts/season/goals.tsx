@@ -34,6 +34,7 @@ import {
   countsUp,
   didItsPart,
   farOf,
+  type GoalCounts,
   goalWords,
   headOf,
   nowWords,
@@ -47,14 +48,17 @@ import { useSeasonLinks } from "./links";
 
 const at = (share: number) => ({ "--p": share }) as CSSProperties;
 const FRAME = "M5 50V22Q5 5 24 5H64Q83 5 83 22V50";
-const Net = () => (
+/** Out of reach, it stands off its pegs. */
+const Net = ({ off }: { off?: boolean }) => (
   <svg className="parts-goals__net" viewBox="0 0 88 52" aria-hidden="true">
-    <path data-sheet d={FRAME} />
-    <path
-      data-mesh
-      d="M16 50V12M28 50V6M40 50V6M52 50V6M64 50V6M75 50V12M6 18H82M5 29H83M5 40H83"
-    />
-    <path data-frame d={FRAME} />
+    <g transform={off ? "translate(15 -9) rotate(21 44 52)" : undefined}>
+      <path data-sheet d={FRAME} />
+      <path
+        data-mesh
+        d="M16 50V12M28 50V6M40 50V6M52 50V6M64 50V6M75 50V12M6 18H82M5 29H83M5 40H83"
+      />
+      <path data-frame d={FRAME} />
+    </g>
   </svg>
 );
 const Lamp = () => (
@@ -93,6 +97,7 @@ function Ice({
   sheet,
   onTell,
   ice,
+  count,
   children,
 }: {
   goals: SeasonGoal[];
@@ -105,16 +110,18 @@ function Ice({
   sheet: boolean;
   onTell: (kind: GoalKind) => void;
   ice: RefObject<HTMLDivElement | null>;
+  /** How far the season is while no goal says it. */
+  count?: GoalCounts;
   children?: ReactNode;
 }) {
-  const [any] = goals;
+  const any = goals[0] ?? count;
   const share = any ? shareOf(any) : null;
   const all = any?.left != null ? any.played + any.left : 0;
   return (
     <div
       ref={ice}
       className="parts-goals__ice"
-      data-empty={any ? undefined : ""}
+      data-empty={goals.length ? undefined : ""}
       data-trying={trying ? "" : undefined}
     >
       <i className="parts-goals__line" style={at(0.3)} />
@@ -169,7 +176,7 @@ function Ice({
               {unitOf(goal.kind)}
             </span>
             <i className="parts-goals__crease" />
-            <Net />
+            <Net off={goal.state === "out"} />
             <Wake />
             {goal.state === "reached" && <Lamp />}
             <span className="parts-goals__puck">
@@ -177,7 +184,7 @@ function Ice({
             </span>
           </button>
         ))}
-        {!any && (
+        {!goals.length && (
           <span
             className="parts-goals__lane"
             style={{ "--i": 0, "--p": 0 } as CSSProperties}
@@ -225,9 +232,9 @@ function useLamp(
         ?.querySelector(".parts-goals__puck")
         ?.animate(
           [
-            { translate: "-50% 190px" },
-            { translate: "-50% -8px", offset: 0.72 },
-            { translate: "-50% 0" },
+            { transform: "translateY(190px)" },
+            { transform: "translateY(-8px)", offset: 0.72 },
+            { transform: "none" },
           ],
           { duration: 460, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
         );
@@ -305,17 +312,20 @@ export function GoalsField({
       : [...goals, trying];
   useLamp(ice, goals, `${guild}/${whose}/${teamId}/${data.goals.season}`);
   const { lede, lines } = headOf(
-    { goals, over },
+    data.goals,
     data.seasons?.find(({ id }) => id === data.goals.season)?.name,
     record,
   );
   return (
     <>
       <Styles href={styles} />
-      <Poster lede={lede} lines={[...lines]} cap={0.2} />
+      <div className="parts-goals__head">
+        <Poster lede={lede} lines={[...lines]} cap={0.2} />
+      </div>
       <Ice
         ice={ice}
         goals={shown}
+        count={data.goals.counts?.[0]}
         over={over}
         pressed={pressed}
         trying={trying?.kind}
