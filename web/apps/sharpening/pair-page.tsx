@@ -158,7 +158,7 @@ export function PairPage({
   return (
     <Task
       title={name}
-      className={`grind-pair${behind && asked ? " grind-pair--behind" : ""}${trouble ? " grind-pair--said" : ""}`}
+      className={`grind-pair${quiet ? " grind-pair--quiet" : ""}${behind && asked ? " grind-pair--behind" : ""}${trouble ? " grind-pair--said" : ""}`}
       fact={<WorkTours />}
       busy={busy}
       unsaved={held ? false : undefined}
@@ -248,6 +248,7 @@ export function PairPage({
         data-tour="grind-requested"
         hidden={skipping}
       >
+        {quiet && <h3 aria-hidden="true">Hollow</h3>}
         <HollowTiles
           catalog={hollows}
           rings={context.equipment?.rings}

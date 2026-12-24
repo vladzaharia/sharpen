@@ -303,6 +303,29 @@
       block-size: 38px;
     }
   }
+  /* Front Office records at a desk: the tiles are one row, so passes, the
+     ring's bar and the note stay in view under them. */
+  .grind-pair--quiet .grind-pair__rings {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  .grind-pair--quiet.shell-side--task .grind-pair__rings button {
+    flex: 1 0 68px;
+    scroll-snap-align: center;
+    min-block-size: 88px;
+  }
+  .grind-pair--quiet.shell-side--task .grind-pair__rings .hollows-ring {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+  .grind-pair--quiet .grind-pair__group {
+    padding-block-start: 14px;
+  }
+  .grind-pair--quiet .grind-pair__facts + .grind-pair__group {
+    padding-block-start: 0;
+  }
   @media (prefers-reduced-motion: reduce) {
     .grind-pair__rings button,
     .grind-pair__meter i {
