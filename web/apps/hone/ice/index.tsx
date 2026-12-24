@@ -1,15 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  Button,
   Empty,
-  IconButton,
+  Group,
   InFlight,
   Notice,
   Pending,
 } from "../../../../packages/ui/src";
-import { ICE_JERSEY } from "../../../../src/copy";
 import {
   type IcePrint,
   iceHighlights,
@@ -19,10 +18,15 @@ import { ApiError, workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
 import { useSide } from "../../../shell/area";
 import { PageBack } from "../../../shell/back";
+import { usePane } from "../../../shell/frame";
+import { Place } from "../../../shell/place";
+import { Touches } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { useAccount, useClub } from "../cost-sheet";
 import { CREDITS_TAB } from "../credits";
+import { plusPaint } from "../film";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
 import {
@@ -32,8 +36,10 @@ import {
   publication,
   type Review,
   sameRecording,
+  standing,
 } from "./model";
-import { Confirm, Session, Sessions } from "./session";
+import { Confirm, Session } from "./session";
+import { Sessions } from "./sessions";
 
 type Props = Scope & {
   session?: string;
@@ -79,7 +85,10 @@ function Workspace(props: Props) {
   const query = useQuery(options);
   const request = useMutation(iceAction(props));
   const [review, show] = useState<Review>();
-  const payer = review && "preview" in review ? review.preview.payer : "team";
+  const own = props.staff ? "team" : "player";
+  const payer = review && "preview" in review ? review.preview.payer : own;
+  // Someone ordered it before: the poster says so, there is nothing to confirm.
+  const already = !!review && "preview" in review && review.preview.duplicate;
   const account = useAccount(props, payer);
   const club = useClub(props);
   const [error, fail] = useState<Error>();
@@ -87,6 +96,7 @@ function Workspace(props: Props) {
     !query.error && query.isFetchedAfterMount ? query.data?.events : undefined;
   const event =
     session !== undefined ? events?.find((e) => e.id === session) : events?.[0];
+  const { pane } = usePane();
   const details = useRef<HTMLElement>(null);
   const focus = useRef<string>(undefined);
   const published = useRef<string>(undefined);
@@ -104,6 +114,11 @@ function Workspace(props: Props) {
       });
     }
   }, [review, busy]);
+
+  // The button that asked is gone from the poster that answers.
+  useLayoutEffect(() => {
+    if (already) details.current?.focus({ preventScroll: true });
+  }, [already]);
 
   // Pin the first session so a new listing never silently replaces it on refresh.
   useEffect(() => {
@@ -144,7 +159,7 @@ function Workspace(props: Props) {
   }, [events, refresh, currentPage]);
 
   function pick(id: string) {
-    if (locked.current || review || !currentPage()) return;
+    if (locked.current || (review && !already) || !currentPage()) return;
     if (session === id) {
       details.current?.focus();
       return;
@@ -258,29 +273,75 @@ function Workspace(props: Props) {
     }
   }
 
+  const again = () => void query.refetch();
+  const list = events && events.length > 0 && (
+    <Sessions
+      events={events}
+      selected={event?.id}
+      busy={busy}
+      fetching={query.isFetching}
+      select={pick}
+      refresh={again}
+    />
+  );
+
   function content() {
     if (query.error)
       return (
-        <Failure
-          error={failure(query.error, "Couldn’t load open ice.")}
-          retry={() => void query.refetch()}
-        />
+        <div className="hi-alone">
+          <Failure
+            error={failure(query.error, "Couldn’t load open ice.")}
+            retry={again}
+          />
+        </div>
       );
-    if (!events) return <Pending />;
-    if (!events.length) return <Empty>No recent sessions.</Empty>;
+    if (!events)
+      return (
+        <div className="hi-alone">
+          <Pending />
+        </div>
+      );
+    if (!events.length)
+      return (
+        <div className="hi-alone">
+          <Empty
+            action={
+              <Button disabled={query.isFetching} onClick={again}>
+                Refresh
+              </Button>
+            }
+          >
+            No recent sessions
+          </Empty>
+        </div>
+      );
     return (
-      <div className="hi-workspace">
+      <>
         <section
           className="hi-details"
           ref={details}
           tabIndex={-1}
           aria-label="Session details"
         >
+          {(error || stage === "watch") && (
+            <div className="hi-news">
+              {error ? (
+                <Notice tone="error">{error.message}</Notice>
+              ) : (
+                <InFlight>Opening replay</InFlight>
+              )}
+            </div>
+          )}
           {event ? (
             <Session
+              key={JSON.stringify([event.id, event.replay, event.version])}
               event={event}
               busy={busy}
               checking={stage === "preview"}
+              staff={props.staff}
+              club={club?.name}
+              left={account?.left}
+              already={already ? () => show(undefined) : undefined}
               analyze={() => void act("preview")}
               camera={() => props.camera(event.id)}
               play={(print, start) => void act("watch", print, start)}
@@ -293,18 +354,13 @@ function Workspace(props: Props) {
               }}
             />
           ) : (
-            <Empty>Session unavailable.</Empty>
+            <div className="hi-alone">
+              <Empty>Session unavailable</Empty>
+            </div>
           )}
-          {stage === "watch" && <InFlight>Opening replay</InFlight>}
-          {error && <Notice tone="error">{error.message}</Notice>}
         </section>
-        <Sessions
-          events={events}
-          selected={event?.id}
-          busy={busy}
-          select={pick}
-        />
-        {review && (
+        {!pane && <Group name="Sessions">{list}</Group>}
+        {review && !already && (
           <Confirm
             review={review}
             current={event}
@@ -335,35 +391,29 @@ function Workspace(props: Props) {
             club={club}
           />
         )}
-      </div>
+      </>
     );
   }
+  const state = event && !already && standing(event, props.staff).state;
+  const plain = state === "failed" || state === "held";
   return (
-    <div className="app-content hone-ice">
-      {styles && <link rel="stylesheet" href={styles} precedence="hone-ice" />}
-      <header className="hi-heading">
-        <PageBack onBack={onBack} disabled={busy}>
-          <IconButton
-            label="Back"
-            variant="quiet"
-            disabled={busy}
-            onClick={onBack}
-          >
-            <ChevronLeft size={22} aria-hidden />
-          </IconButton>
-        </PageBack>
-        <h1>Open ice</h1>
-        <IconButton
-          label="Refresh"
-          variant="quiet"
-          disabled={busy || query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RotateCw size={18} aria-hidden />
-        </IconButton>
-      </header>
-      <p className="hi-info">{ICE_JERSEY}</p>
-      {content()}
-    </div>
+    <>
+      <Styles href={styles} />
+      <PageBack onBack={onBack} disabled={busy} />
+      <Place
+        bare
+        id="hone-ice"
+        title="Open ice"
+        paint={plusPaint}
+        low={!events?.length || !event || plain}
+      >
+        <div className="hone-ice">{content()}</div>
+      </Place>
+      {pane && (
+        <Touches of="hone.ice" title="Open ice" paint={plusPaint} beside>
+          {list || <Pending />}
+        </Touches>
+      )}
+    </>
   );
 }

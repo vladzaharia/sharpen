@@ -1,16 +1,18 @@
 import { GOING, KIND_NAMES } from "../../../../src/copy";
 import type { IceSession as CalendarSession } from "../../../../src/player/views";
-import type {
-  IceAction,
-  IceCatalog,
-  IcePreview,
-  IcePrint,
-  IceSession,
+import {
+  type IceAction,
+  type IceCatalog,
+  type IcePreview,
+  type IcePrint,
+  type IceSession,
+  iceHighlights,
 } from "../../../../src/team/coaching/ice-api";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   printKey,
   printLabel,
+  shirtColors,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { sampleTime } from "../../../../src/team/coaching/time";
@@ -105,6 +107,88 @@ export function recording(event: IceSession) {
   return { kind, time, rink, label };
 }
 
+export type Standing = {
+  state:
+    | "new"
+    | "starting"
+    | "reviewing"
+    | "held"
+    | "failed"
+    | "off"
+    | "goalie"
+    | "match"
+    | "done"
+    | "unclear";
+  /** The one big line. */
+  lines: string[];
+};
+
+/** Where a session stands. The poster and its row in the list both ask here. */
+export function standing(event: IceSession, staff = false): Standing {
+  const { status, replay } = event;
+  if (status === "reserved") return { state: "starting", lines: ["Starting"] };
+  if (status === "running")
+    return { state: "reviewing", lines: ["Being", "reviewed"] };
+  if (status === "uncertain")
+    return { state: "held", lines: ["Needs", "review"] };
+  if (status === "failed") return { state: "failed", lines: ["Review failed"] };
+  if (canStart(event)) return { state: "new", lines: ["Not reviewed"] };
+  if (replay) {
+    const [best] = iceHighlights(event);
+    const prints = jerseys(event);
+    if (
+      event.version &&
+      prints.some((p) => !p.taken) &&
+      !prints.some((p) => p.mine) &&
+      (!best || (event.going && !staff))
+    )
+      return { state: "match", lines: ["Which one", "is you?"] };
+    if (best) {
+      const own = event.patterns?.find((p) => p.key === best.key);
+      const { hits, seen } = (best.example && own?.mine) || own || {};
+      return { state: "done", lines: [`${hits} of ${seen}`] };
+    }
+    if (event.observations || event.personal)
+      return { state: "done", lines: ["Reviewed"] };
+    return status === "complete"
+      ? { state: "unclear", lines: ["No clear", "read"] }
+      : { state: "new", lines: ["Not reviewed"] };
+  }
+  if (status === "complete")
+    return { state: "unclear", lines: ["No clear", "read"] };
+  if (event.goalieCamera) return { state: "goalie", lines: ["In net"] };
+  return { state: "off", lines: ["Analysis", "unavailable"] };
+}
+
+/** What a row says of its session, only when there is something to say. */
+export function rowState(event: IceSession) {
+  const { state } = standing(event);
+  if (state === "starting") return "Starting";
+  if (state === "reviewing") return "Being reviewed";
+  if (state === "held") return "Needs review";
+  if (state === "failed") return "Failed";
+  if (event.status === "complete") return "Reviewed";
+}
+
+/** The calendar knows it: they said they would go, and it is over. */
+export const went = (event: IceSession, now: number) =>
+  event.going && (event.endsAt <= now ? "You went" : GOING);
+
+/** The person's own sessions and everything that was reviewed, then the days.
+ * Newest first in both. */
+export function shelves(events: IceSession[], now: number) {
+  const mine: IceSession[] = [];
+  const days = new Map<string, IceSession[]>();
+  for (const event of events.toSorted((a, b) => b.startsAt - a.startsAt)) {
+    if (event.going || event.replay || rowState(event)) mine.push(event);
+    else {
+      const day = dayLabel(event.startsAt, now);
+      days.set(day, [...(days.get(day) ?? []), event]);
+    }
+  }
+  return { mine, days: [...days] };
+}
+
 export function reviewSummary({
   reviewed,
   reviewedSeconds,
@@ -124,7 +208,32 @@ export function reviewSummary({
 
 export const jerseyKey = (p: IcePrint) => String(printKey(p.number, p.color));
 export const jerseyName = (p: IcePrint) =>
-  printLabel(printKey(p.number, p.color));
+  `${shirtColors[p.color]} ${p.number}`;
+
+/** The cloth of each color a jersey can be read as, and what is sewn on it. */
+const cloth = [
+  ["#3a4247", "#ffffff"],
+  ["#f3f5f6", "#20272b"],
+  ["#1b1f22", "#f3f5f6"],
+  ["#8a9399", "#ffffff"],
+  ["#c62834", "#ffffff"],
+  ["#ea6a1c", "#1b1f22"],
+  ["#f2cf1d", "#1b1f22"],
+  ["#1f8a4c", "#ffffff"],
+  ["#0f8f8c", "#ffffff"],
+  ["#2461c4", "#ffffff"],
+  ["#17305e", "#ffffff"],
+  ["#643a94", "#ffffff"],
+  ["#e77fae", "#1b1f22"],
+  ["#74202f", "#ffffff"],
+  ["#84bfe6", "#17305e"],
+  ["#c99a2e", "#1b1f22"],
+  ["#a5d32d", "#1b1f22"],
+] as const;
+export function jerseyCloth({ color }: IcePrint) {
+  const [primary, secondary] = cloth[color] ?? cloth[0];
+  return { primary, secondary };
+}
 
 // Never infer the color from the number, even if there's only one option.
 // Keep the viewer's own sweater first without treating a taken pair as theirs.
