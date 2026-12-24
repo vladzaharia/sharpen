@@ -32,8 +32,13 @@ function standing(
       personId,
     )
     .toArray()[0];
+  const named = () =>
+    ranksReady(sql) &&
+    (addedByHand(sql, personId, teamId) ||
+      (leagueRoster ?? currentRoster(sql))(personId, teamId));
+  // Without an account nothing opens, but the person may be on the team and hold a letter.
   if (!profile)
-    return { account: false, onTeam: false, byRole: false, roles: [] };
+    return { account: false, onTeam: named(), byRole: false, roles: [] };
   const held = roles ?? (JSON.parse(profile.roles) as string[]);
   const teamRoles = sql
     .exec<{ role_id: string }>(
@@ -44,11 +49,7 @@ function standing(
   const byRole = teamRoles.some((row) => held.includes(row.role_id));
   return {
     account: true,
-    onTeam:
-      byRole ||
-      (ranksReady(sql) &&
-        (addedByHand(sql, personId, teamId) ||
-          (leagueRoster ?? currentRoster(sql))(personId, teamId))),
+    onTeam: byRole || named(),
     byRole,
     roles: held,
   };
