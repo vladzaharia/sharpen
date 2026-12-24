@@ -1,3 +1,4 @@
+import { spellingsOf } from "../people/facts";
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
@@ -73,18 +74,7 @@ export function identifier(sql: Sql, game: PenaltyGame) {
       .toArray()
       .map((row) => [row.player_ref, row.person_id]),
   );
-  const roster = new Map<string, string[]>();
-  for (const row of sql
-    .exec<{ id: string; name: string }>(
-      "SELECT p.id, p.name FROM people p JOIN team_players t ON t.person_id = p.id WHERE t.team_id = ?",
-      game.team_id,
-    )
-    .toArray()
-    .filter((row) => isOnTeam(sql, NO_RANKS, row.id, game.team_id)))
-    roster.set(normalizeName(row.name), [
-      ...(roster.get(normalizeName(row.name)) ?? []),
-      row.id,
-    ]);
+  const roster = spelledOnTeam(sql, game.team_id);
   return (
     row: Pick<Stored, "person_id" | "player_ref" | "sheet_name">,
   ): string => {
@@ -233,22 +223,28 @@ const peopleOf = (rows: PenaltyRow[]) => [
   ...new Set(rows.flatMap((row) => (row.person ? [row.person] : []))),
 ];
 
-/** An uploaded row without a league id names its player by name within the team. */
-function personByName(sql: Sql, teamId: string, name: string): string | null {
-  const key = normalizeName(name);
-  if (!key) return null;
-  const found = sql
-    .exec<{ id: string; name: string }>(
-      "SELECT p.id, p.name FROM people p JOIN team_players t ON t.person_id = p.id WHERE t.team_id = ?",
+/** Who on the team each spelling of a name means: their own, Discord's or the league's. */
+function spelledOnTeam(sql: Sql, teamId: string) {
+  const ids = sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM team_players WHERE team_id = ?",
       teamId,
     )
     .toArray()
-    .filter(
-      (row) =>
-        normalizeName(row.name) === key &&
-        isOnTeam(sql, NO_RANKS, row.id, teamId),
-    );
-  return found.length === 1 ? (found[0] as { id: string }).id : null;
+    .map((row) => row.person_id)
+    .filter((id) => isOnTeam(sql, NO_RANKS, id, teamId));
+  const found = new Map<string, string[]>();
+  for (const [id, spellings] of spellingsOf(sql, ids))
+    for (const key of new Set(spellings.map(normalizeName)))
+      found.set(key, [...(found.get(key) ?? []), id]);
+  return found;
+}
+
+/** An uploaded row without a league id names its player by name within the team. */
+function personByName(sql: Sql, teamId: string, name: string): string | null {
+  const key = normalizeName(name);
+  const found = key ? (spelledOnTeam(sql, teamId).get(key) ?? []) : [];
+  return found.length === 1 ? (found[0] as string) : null;
 }
 
 /** Writes one version of a game's rows by id, deletes the ones of that source it no longer lists, and returns whether anything changed. */
