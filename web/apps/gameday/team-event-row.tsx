@@ -3,7 +3,7 @@ import { PartyPopper } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Badge, DayBlock, ListRow } from "../../../packages/ui/src";
 import { EVENT_CANCELLED_BADGE, EVENT_TO_SEND } from "../../../src/copy";
-import { clock, dayLabel } from "../../team/format";
+import { blockWeekday, clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import type { EventRow } from "./event-model";
@@ -22,7 +22,7 @@ export function RowLead({
   return (
     <span className="list-row__dated">
       <DayBlock
-        weekday={dayLabel(at, Date.now() / 1000, zone).slice(0, 3)}
+        weekday={blockWeekday(at, Date.now() / 1000, zone)}
         date={Number(calendarDay(at, zone).slice(8))}
       />
       <span className="list-row__sign">{children}</span>

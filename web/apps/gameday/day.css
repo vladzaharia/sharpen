@@ -420,6 +420,19 @@
     display: none;
   }
 
+  /* The one action stays on the line of its heading; the name wraps. */
+  .rally-day__silent > .ui-group__head {
+    flex-wrap: nowrap;
+  }
+  .rally-day__silent .ui-group__action {
+    flex: none;
+  }
+  /* A day of another month says it, so every block takes that room. */
+  .rally-day__own ~ .ui-group .list-row__dated .nr-day,
+  .rally-day__own .list-row__dated .nr-day {
+    inline-size: 3.75rem;
+  }
+
   .rally-day__own .list-row__last .icon-button {
     min-inline-size: 44px;
     min-block-size: 44px;

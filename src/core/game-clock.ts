@@ -111,6 +111,19 @@ export const shortDay = (seconds: number, timeZone = DEFAULT_TIMEZONE) => {
   const date = gameDateTime(seconds, timeZone);
   return `${weekdayOf(date)} ${date.day}`;
 };
+/** The word over the number of a row's day block: "Sat", and "Sat, Feb" when
+ * the day stands in another month than `now`. */
+export const blockWeekday = (
+  seconds: number,
+  now: number,
+  timeZone = DEFAULT_TIMEZONE,
+) => {
+  const date = gameDateTime(seconds, timeZone);
+  const here = gameDateTime(now, timeZone);
+  return date.month === here.month && date.year === here.year
+    ? weekdayOf(date)
+    : `${weekdayOf(date)}, ${monthOf(date)}`;
+};
 /** "September 2026" */
 export const monthLabel = (seconds: number, timeZone = DEFAULT_TIMEZONE) =>
   monthAndYear(gameDateTime(seconds, timeZone));

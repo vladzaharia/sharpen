@@ -215,6 +215,7 @@ export function GamesPane() {
         const { count, people } = game.standing.nudge;
         return (
           <Group
+            className="rally-day__silent"
             key={game.id}
             name={titleOf(game)}
             fact={noReplyCount(count)}
