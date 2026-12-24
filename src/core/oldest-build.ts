@@ -5,11 +5,22 @@ import { type AppMinimum, isBuild, isDay, startOfDay } from "./app-versions";
 const FRESH_MS = 60_000;
 /** The longest a request waits for the setting. */
 const WAIT_MS = 1000;
+/** With no good read for this long, the last value is dropped and everyone is let in. */
+const TRUSTED_MS = 3_600_000;
 /** A read still unanswered after this long is given up on and made again. */
 const STUCK_MS = 10_000;
 
-let kept: { at: number; rows: AppMinimum[] } | undefined;
+/** `at` is the last try, `good` the last read that answered. */
+let kept: { at: number; good: number; rows: AppMinimum[] } | undefined;
 let pending: { at: number; read: Promise<void> } | undefined;
+
+const trusted = () =>
+  kept && Date.now() - kept.good < TRUSTED_MS ? kept.rows : [];
+const unanswered = () => ({
+  at: Date.now(),
+  good: kept?.good ?? 0,
+  rows: kept?.rows ?? [],
+});
 
 /** Drops what this instance holds, so the next request reads again. */
 export function forgetMinimums() {
@@ -19,37 +30,46 @@ export function forgetMinimums() {
 
 /**
  * The minimums as this instance last read them: one shared read a minute. A read that fails or is
- * slow leaves the last value, and with none everyone is let in.
+ * slow leaves the last good value for up to an hour, and with none everyone is let in.
  */
 async function minimums(env: Env): Promise<AppMinimum[]> {
   const now = Date.now();
-  if (kept && now - kept.at < FRESH_MS) return kept.rows;
+  if (kept && now - kept.at < FRESH_MS) return trusted();
   if (!pending || now - pending.at >= STUCK_MS) {
-    const read = (async () => {
+    const mine = { at: now, read: Promise.resolve() };
+    pending = mine;
+    mine.read = (async () => {
+      let rows: AppMinimum[] | undefined;
       try {
-        const rows =
-          await env.WORKSHOPS.getByName("member-directory").platformMinimums();
-        kept = { at: Date.now(), rows: [...rows] };
+        rows = [
+          ...(await env.WORKSHOPS.getByName(
+            "member-directory",
+          ).platformMinimums()),
+        ];
       } catch {
-        kept = { at: Date.now(), rows: kept?.rows ?? [] };
         console.error(JSON.stringify({ event: "app_minimums_unread" }));
       }
+      // A save since it began, or a newer read, makes this one out of date.
+      if (pending !== mine) return;
       pending = undefined;
+      kept = rows
+        ? { at: Date.now(), good: Date.now(), rows }
+        : unanswered();
     })();
-    pending = { at: now, read };
-    waitUntil(read);
+    waitUntil(mine.read);
   }
+  const current = pending;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = await Promise.race([
-    pending.read.then(() => false),
+    current?.read.then(() => false),
     new Promise<boolean>((done) => {
       timer = setTimeout(() => done(true), WAIT_MS);
     }),
   ]);
   clearTimeout(timer);
   // Later requests go on with the last value instead of each waiting in turn.
-  if (late) kept = { at: Date.now(), rows: kept?.rows ?? [] };
-  return kept?.rows ?? [];
+  if (late && pending === current) kept = unanswered();
+  return trusted();
 }
 
 async function minimum(env: Env, app: string, system: string) {
@@ -69,8 +89,10 @@ export async function oldestBuild(
   platform: string,
 ): Promise<number | null> {
   const row = await minimum(env, product, platform);
-  if (!row || (row.day && Date.now() < startOfDay(row.day))) return null;
-  return row.build;
+  if (!row) return null;
+  if (!row.day || Date.now() >= startOfDay(row.day)) return row.build;
+  // Until the planned day, the minimum already in force stays.
+  return isBuild(row.held) ? row.held : null;
 }
 
 /** The day this build stops working, while that day is still ahead. */

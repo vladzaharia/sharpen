@@ -9,8 +9,10 @@ import {
   oldestBuild,
   updateBy,
 } from "../src/core/oldest-build";
+import type { AppVersion } from "../src/core/app-versions";
 import type { Env } from "../src/env";
 import worker from "../src/index";
+import { newestWords } from "../web/apps/office/platform/versions";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
@@ -410,5 +412,207 @@ describe("a setting that cannot be read", () => {
     expect(await answer).toBeNull();
     end([]);
     forgetMinimums();
+  });
+});
+
+describe("planning the next minimum", () => {
+  const at = (instant: string) => vi.setSystemTime(Date.parse(instant));
+  const oldest = async () => {
+    forgetMinimums();
+    return oldestBuild(bindings, "Stride", "Android");
+  };
+  const row = async () =>
+    (await rows("SELECT build, day, held FROM app_minimums"))[0] ?? null;
+  const change = (
+    admin: Awaited<ReturnType<typeof operator>>,
+    to: unknown,
+    seen: unknown,
+  ) => admin.post({ app: "Stride", system: "Android", to, seen });
+  const now = { build: 1040, day: null, held: null };
+  const plan = { build: 1045, day: "2027-01-12" };
+  const planned = { ...plan, held: 1040 };
+  const start = async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at("2026-12-24T20:00:00Z");
+    const admin = await operator();
+    await change(admin, { build: 1040, day: null }, null);
+    expect((await change(admin, plan, now)).status).toBe(200);
+    return admin;
+  };
+
+  it("keeps the one in force until the day", async () => {
+    await start();
+    expect(await row()).toEqual(planned);
+    expect(await oldest()).toBe(1040);
+    expect(await updateBy(bindings, "Stride", "Android", 1042)).toBe(plan.day);
+    at("2027-01-12T08:00:00Z");
+    expect(await oldest()).toBe(1045);
+  });
+
+  it("keeps the one in force over a second plan, and Undo puts each back", async () => {
+    const admin = await start();
+    const second = { build: 1050, day: "2027-02-01" };
+    await change(admin, second, planned);
+    expect(await row()).toEqual({ ...second, held: 1040 });
+    await change(admin, planned, { ...second, held: 1040 });
+    expect(await row()).toEqual(planned);
+    // Undo of the only plan brings the one before back alone.
+    await change(admin, now, planned);
+    expect(await row()).toEqual(now);
+    expect((await history()).at(-1)).toMatchObject({
+      detail: expect.stringContaining('"held":1040'),
+    });
+  });
+
+  it("removes both, and Undo of that brings both back", async () => {
+    const admin = await start();
+    await change(admin, null, planned);
+    expect(await row()).toBeNull();
+    await change(admin, planned, null);
+    expect(await row()).toEqual(planned);
+    const audit = await directory().platformAudit();
+    expect(audit[1]?.app).toMatchObject({ from: planned, to: null });
+  });
+
+  it("takes no newest iPhone build below a minimum set or planned", async () => {
+    const admin = await operator();
+    await directory().platformSeeBuild("Stride", 1050);
+    await admin.post(set("Stride", "iOS", 1040));
+    await admin.post(set("Stride", "iOS", 1045, "2099-01-12", now));
+    const path = "/api/platform/apps/newest";
+    for (const build of [1039, 1044]) {
+      const refused = await admin.post(
+        { app: "Stride", build, seen: 1050 },
+        path,
+      );
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({
+        error: "A minimum is set or planned above that build.",
+      });
+    }
+    const taken = await admin.post(
+      { app: "Stride", build: 1045, seen: 1050 },
+      path,
+    );
+    expect(taken.status).toBe(200);
+  });
+
+  it("says a typed build was entered, until an app shows it", async () => {
+    const admin = await operator();
+    await directory().platformSeeBuild("Stride", 1040);
+    await admin.post(
+      { app: "Stride", build: 1060, seen: 1040 },
+      "/api/platform/apps/newest",
+    );
+    const first = async () => {
+      const page = await (await admin.get()).json<{ apps: AppVersion[] }>();
+      return newestWords(page.apps[0]!);
+    };
+    expect(await first()).toMatch(/^Newest build 1060, entered /);
+    await directory().platformSeeBuild("Stride", 1060);
+    expect(await first()).toMatch(/^Newest build 1060, seen /);
+  });
+
+  it("starts at once for today or a past date", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at("2026-12-24T20:00:00Z");
+    const admin = await operator();
+    let seen: unknown = null;
+    for (const [build, day] of [
+      [1041, "2026-12-24"],
+      [1042, "2026-01-01"],
+    ] as const) {
+      await change(admin, { build, day }, seen);
+      seen = { build, day, held: null };
+      expect(await row()).toEqual(seen);
+      expect(await oldest()).toBe(build);
+    }
+  });
+
+  it("starts at midnight on both days the clocks change", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (const [day, midnight] of [
+      ["2027-03-14", "2027-03-14T08:00:00Z"],
+      ["2027-11-07", "2027-11-07T07:00:00Z"],
+    ] as const) {
+      await runInDurableObject(directory(), (_, { storage }) => {
+        storage.sql.exec(
+          "INSERT OR REPLACE INTO app_minimums (app, system, build, day, held) VALUES ('Stride', 'Android', 1045, ?, 1040)",
+          day,
+        );
+      });
+      at(new Date(Date.parse(midnight) - 1000).toISOString());
+      expect(await oldest(), day).toBe(1040);
+      at(midnight);
+      expect(await oldest(), day).toBe(1045);
+    }
+  });
+
+  it("refuses Undo after somebody else's change", async () => {
+    const admin = await operator();
+    await admin.post(set("Stride", "Android", 1010));
+    await admin.post(
+      set("Stride", "Android", 1020, null, {
+        build: 1010,
+        day: null,
+        held: null,
+      }),
+    );
+    // The first page's Undo still shows 1010.
+    const undo = await change(admin, null, {
+      build: 1010,
+      day: null,
+      held: null,
+    });
+    expect(undo.status).toBe(409);
+    expect(await row()).toMatchObject({ build: 1020 });
+  });
+});
+
+describe("a minimum that can no longer be read", () => {
+  const rowOf = (build: number) => [
+    { app: "Stride", system: "iOS", build, day: null },
+  ];
+  const given = (read: () => Promise<unknown>) =>
+    ({
+      WORKSHOPS: { getByName: () => ({ platformMinimums: read }) },
+    }) as unknown as Env;
+  const ask = (read: () => Promise<unknown>) =>
+    oldestBuild(given(read), "Stride", "iOS");
+  const down = async (): Promise<unknown> => {
+    throw new Error("down");
+  };
+
+  it("is dropped an hour after the last good read, and comes back", async () => {
+    expectLogs("app_minimums_unread");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+    expect(await ask(async () => rowOf(1020))).toBe(1020);
+    vi.setSystemTime(start + 59 * 60_000);
+    expect(await ask(down)).toBe(1020);
+    // Removed meanwhile, with no read getting through.
+    vi.setSystemTime(start + 3_600_000);
+    expect(await ask(down)).toBeNull();
+    vi.setSystemTime(start + 3_700_000);
+    expect(await ask(async () => [])).toBeNull();
+    vi.setSystemTime(start + 3_800_000);
+    expect(await ask(async () => rowOf(1021))).toBe(1021);
+  });
+
+  it("ignores a read that a save overtook", async () => {
+    let end = (_rows: unknown[]) => {};
+    const late = ask(
+      () =>
+        new Promise<unknown[]>((done) => {
+          end = done;
+        }),
+    );
+    await Promise.resolve();
+    // The save: this instance forgets, and the next read sees the new rows.
+    forgetMinimums();
+    expect(await ask(async () => [])).toBeNull();
+    end(rowOf(1020));
+    await late;
+    expect(await ask(down)).toBeNull();
   });
 });
