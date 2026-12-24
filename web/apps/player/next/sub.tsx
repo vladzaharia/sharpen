@@ -39,7 +39,7 @@ import {
   RinkDoor,
 } from "./parts";
 import { hereTimes, SUB_ASKED, SUB_ENDED, subDeadline } from "./sub-words";
-import { dayWord, teamPaint, timeParts } from "./words";
+import { dayWord, teamPaint } from "./words";
 
 /** A guest is asked by the other team, so it is that team's block. */
 export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
@@ -55,7 +55,7 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
           : ended
             ? "Invite closed"
             : "Can you sub?",
-      fact: `${dayWord(startsAt, now, zone)} ${timeParts(startsAt, zone).time}`,
+      fact: `${dayWord(startsAt, now, zone)} ${clock(startsAt, zone)}`,
     },
     opened: gameLine(
       game,
@@ -153,14 +153,6 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
               <LaterAction {...turn} />
               <DirectionsAction rink={game.rink} />
               <DetailsPlace />
-              <BlockButton
-                more
-                guild={guild}
-                target={{ source: "ask", askId: ask.askId }}
-                onBlocked={() =>
-                  void client.invalidateQueries({ queryKey: playerKey(guild) })
-                }
-              />
             </>
           )}
         </Actions>
@@ -187,6 +179,16 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           )}
           <ComingUp rows={ahead} />
           <IceNear />
+          {/* Behind "Details" on a phone, so the page has one set of three dots. */}
+          <Actions>
+            <BlockButton
+              guild={guild}
+              target={{ source: "ask", askId: ask.askId }}
+              onBlocked={() =>
+                void client.invalidateQueries({ queryKey: playerKey(guild) })
+              }
+            />
+          </Actions>
         </Touches>
       )}
     </>

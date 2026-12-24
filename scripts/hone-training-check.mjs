@@ -343,7 +343,7 @@ export function checkProgress(capture) {
     await summary.waitFor();
     assert.equal(await summary.locator(".hr-advice").textContent(), notes);
     if (staff) {
-      await controls(t).audience(/Blue Team/);
+      await controls(t).audience(/Ice Owls/);
       await heading("Reviews");
       assert.equal(await summary.count(), 0);
       await controls(t).audience(/Kim Lee/);
@@ -961,7 +961,7 @@ export function checkWorkout(capture) {
     const field = (/** @type {string} */ name) =>
       page.getByRole("textbox", { name, exact: true });
     const row = "Set 1 · Bodyweight squat · ";
-    await field(`${row}kg`).fill("14.5");
+    await field(`${row}lb`).fill("14.5");
     await field(`${row}reps`).fill("9");
     await button("Complete set 1 · Bodyweight squat").click();
     await button("Undo set 1 · Bodyweight squat").waitFor();
@@ -975,7 +975,7 @@ export function checkWorkout(capture) {
     );
     await page.reload();
     await button("Resume").waitFor();
-    assert.equal(await field(`${row}kg`).inputValue(), "14.5");
+    assert.equal(await field(`${row}lb`).inputValue(), "14.5");
     await button("Back").click();
     await workoutsPlace(page);
     await button("Workout guide").click();
@@ -983,7 +983,7 @@ export function checkWorkout(capture) {
     await button("Resume My workout").click();
     await button("Resume").click();
     await button("Pause").waitFor();
-    assert.equal(await field(`${row}kg`).inputValue(), "14.5");
+    assert.equal(await field(`${row}lb`).inputValue(), "14.5");
     assert.equal(await field(`${row}reps`).inputValue(), "9");
     await button("Add set").click();
     await button("Complete set 3 · Bodyweight squat").waitFor();
@@ -1013,10 +1013,10 @@ export function checkWorkout(capture) {
         .count(),
       1,
     );
-    await page.getByText(/14.5 kg × 9 reps · Feet planted/).waitFor();
+    await page.getByText(/14.5 lb × 9 reps · Feet planted/).waitFor();
     await button("Repeat workout").click();
     await button("Complete set 1 · Bodyweight squat").waitFor();
-    assert.equal(await field(`${row}kg`).inputValue(), "14.5");
+    assert.equal(await field(`${row}lb`).inputValue(), "14.5");
     assert.equal(await field(`${row}reps`).inputValue(), "9");
     assert.equal(await button("Complete set 2 · Bodyweight squat").count(), 0);
     await button("Discard").click();

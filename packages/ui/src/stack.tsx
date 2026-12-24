@@ -14,7 +14,7 @@ import {
 } from "react";
 import { onResize } from "./climb.js";
 import { feel } from "./feel.js";
-import { byHand, intoView, scrollOn } from "./in-view.js";
+import { byHand, intoView, scrollOn, topOf } from "./in-view.js";
 import {
   climbOf,
   comeBack,
@@ -184,8 +184,8 @@ export type StackProps = {
   shuts?: boolean;
   /** How the open job leaves when it is no longer among the children. */
   leaving?: Leaving;
-  /** For a list in a fixed order: the open one is brought into view, and a
-   * pressed line stays under the finger. `ready` is false while rows are still
+  /** For a list in a fixed order: the open one is brought into view, and what
+   * stands above it keeps its place. `ready` is false while rows are still
    * coming. `left` is the one a reader comes back to, who is put where they
    * were. */
   inView?: { ready: boolean; left?: string };
@@ -413,20 +413,29 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     for (const motion of this.running) motion.stop();
   }
 
-  /** A pressed line stays under the finger while the open one above it folds. */
+  /** Whatever a press opens, the lines above it keep their place, and it comes
+   * whole into view in the same move. */
   private hold(root: HTMLElement, { blocks }: Before) {
-    const { open } = this.state;
-    const mine = open !== null && this.asked === open;
+    const { jobs, open } = this.state;
+    const item = open !== null && this.asked === open && block(root, open);
     this.asked = null;
-    const item = mine && block(root, open);
-    const was = mine && blocks.get(open);
-    if (!item || !was) return;
-    const inside = insideOf(item);
-    const line =
-      inside.getBoundingClientRect().top +
-      Number.parseFloat(getComputedStyle(inside).paddingTop);
-    scrollOn(root, line - was.line);
-    this.sighted = open;
+    const head = item && item.querySelector<HTMLElement>(".ui-strip");
+    if (!head) return;
+    const edge = topOf(root);
+    for (const { id } of jobs) {
+      const was = blocks.get(id);
+      const stands = was && was.line >= edge && block(root, id);
+      if (!stands) continue;
+      const inside = insideOf(stands);
+      const line =
+        inside.getBoundingClientRect().top +
+        Number.parseFloat(getComputedStyle(inside).paddingTop);
+      scrollOn(root, line - was.line);
+      break;
+    }
+    intoView(head, item, "instant");
+    // Brought once: what grows while the move runs does not scroll it again.
+    if (this.props.inView?.ready) this.sighted = open;
   }
 
   /** The open one comes into view once it is drawn and nothing moves any more. */

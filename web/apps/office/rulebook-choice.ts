@@ -47,7 +47,9 @@ export function playsBy(books: readonly Book[], chosen: readonly BookId[]) {
 
 /** A team's row: what it plays by, and whether that is the server's choice. */
 export const teamLine = (books: readonly Book[], team: BookTeam) =>
-  `${playsBy(books, team.selected)}${team.id ? ` · ${team.inherited ? "As the server" : "Its own"}` : ""}`;
+  team.id && !team.inherited && !team.selected.length
+    ? "No rulebook, set by the team"
+    : `${playsBy(books, team.selected)}${team.id ? ` · ${team.inherited ? "As the server" : "Its own"}` : ""}`;
 
 /** A book's row: its edition, and the teams that keep it from turning off. */
 export function usedLine(book: Book, teams: readonly BookTeam[]) {

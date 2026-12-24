@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
@@ -20,7 +19,6 @@ import { Task, Touches } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { usePageDefaults, usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
-import { gameQuery } from "../player/api";
 import { FindIce } from "../player/next/clear";
 import { ROW } from "../player/rows";
 import { failureText } from "./bridge";
@@ -34,12 +32,13 @@ import roadStyles from "./road.css?url";
 import { nightOf } from "./road-map";
 import styles from "./trip.css?url";
 import { Alone, CalendarAction } from "./trip-alone";
-import { planName, TripRow } from "./trip-list";
+import { namedGame, useChangedWords } from "./trip-changed";
+import { TripRow } from "./trip-list";
 import { WithPhone } from "./trip-night";
 import { SETTING_PAGES, type SettingPage, TripSettings } from "./trip-settings";
 import { TripStage } from "./trip-stage";
 import { OpenGame } from "./trip-tools";
-import { changedWords, lostTrip } from "./trip-words";
+import { lostTrip } from "./trip-words";
 
 /** The way to the ice and back: the trip that the address names, or the next one. */
 export default function TripPage({ phone }: { phone: Phone }) {
@@ -297,19 +296,6 @@ export default function TripPage({ phone }: { phone: Phone }) {
   );
 }
 
-/** The game the address names, also when the phone no longer has a plan for it. */
-const namedGame = (id: string | undefined, agenda: Agenda) =>
-  agenda.entries.find((e) => e.plan.id === id)?.gameId ??
-  (id?.startsWith("game-") ? id.slice("game-".length) : undefined);
-function useNamedGame(id: string | undefined, agenda: Agenda) {
-  const { guild } = useWorkspace();
-  const gameId = namedGame(id, agenda);
-  const read = useQuery({
-    ...gameQuery(guild, gameId ?? ""),
-    enabled: !!gameId,
-  }).data;
-  return read?.game.id === gameId ? read?.game : undefined;
-}
 /** Which game, and what became of it. Nothing counts down to it. */
 function Changed({
   id,
@@ -324,8 +310,7 @@ function Changed({
   left: number;
   now: number;
 }) {
-  const row = useNamedGame(id, agenda);
-  const said = changedWords(plan, row, now);
+  const said = useChangedWords(id, plan, agenda, now);
   if (!said)
     return (
       <Poster
@@ -333,10 +318,9 @@ function Changed({
         lines={[left ? "Choose another" : "Night off"]}
       />
     );
-  const name = said.name ?? (plan ? planName(plan) : undefined);
   return (
     <Poster
-      lede={said.moved ? `${name} is now` : name}
+      lede={said.moved ? `${said.name} is now` : said.name}
       lines={said.lines}
       aside={said.aside}
     />

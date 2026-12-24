@@ -225,9 +225,8 @@ export const weekTitle = (jobs: readonly Job[], reads: Reads) =>
       ? "To set up"
       : "To fix";
 
-/** How many things wait: a row that stands for several counts for all of them. */
-export const jobCount = (jobs: readonly Job[]) =>
-  jobs.reduce((sum, job) => sum + (job.kind === "changes" ? job.count : 1), 0);
+/** How many rows wait, which is what the list beside the number shows. */
+export const jobCount = (jobs: readonly Job[]) => jobs.length;
 
 /** The week's group. Without a team it still holds the sessions of someone who sharpens. */
 export function weekGroup(

@@ -115,7 +115,13 @@ function Frame({
       low
       sign={<Users />}
       fact={fact}
-      action={action && <div className="office-players__do">{action}</div>}
+      action={
+        action && (
+          <div className="office-players__do" data-holds-line>
+            {action}
+          </div>
+        )
+      }
       wide
     >
       <Styles href={css} />
@@ -329,6 +335,11 @@ function Players({
     !filtering && detail.value
       ? data.players.find((row) => playerRef(row) === detail.value)
       : undefined;
+  // An old link to a player who has since gone.
+  const gone =
+    !!detail.value &&
+    !!everyone &&
+    !everyone.some((row) => playerRef(row) === detail.value);
   const joinRow = data.players.find((row) => row.key === joining);
   const review = data.matchReview?.matches.length
     ? data.matchReview
@@ -390,10 +401,15 @@ function Players({
             disabled={filtering || write.isPending}
             onClick={() => show({ kind: "all", review })}
           >
-            Review {counted(review.matches.length, "match", "matches")}
+            Accept {counted(review.matches.length, "match", "matches")}
           </Button>
         )}
       </PlayerFilters>
+      {gone && (
+        <Empty action={<Button onClick={detail.close}>Close</Button>}>
+          Player not found
+        </Empty>
+      )}
       {filtering ? (
         <Pending />
       ) : shown.length === 0 ? (

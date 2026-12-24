@@ -159,12 +159,7 @@ function resources(
   const arg = `${scope}.${option.value}`;
   if (pick.practice)
     return {
-      panel: lesson(
-        c,
-        ice.i,
-        drill,
-        c.button("scrim-study", "Back to example", arg),
-      ),
+      panel: lesson(c, ice.i, drill, c.id("scrim-study", arg)),
     };
   const replay = watch(c, s, jump.at);
   const id = exerciseIds[away];

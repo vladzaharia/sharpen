@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Flag, UserX } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
   Checkbox,
-  SelectField,
+  DataTable,
   toast,
 } from "../../../../packages/ui/src";
+import { Slab } from "../../../../packages/ui/src/slab";
 import { DELETION_REQUESTS, USER_REPORTS } from "../../../../src/core/app-head";
 import type {
   PlatformDeletion,
@@ -16,6 +17,16 @@ import type {
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { ApiError, get, request } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
+import {
+  SideArea,
+  SideLink,
+  type SideProps,
+  type Sides,
+  useSide,
+} from "../../../shell/area";
+import { useFrame } from "../../../shell/frame";
+import { Task } from "../../../shell/side";
+import { lately } from "./days";
 import { CopyRow, Refreshable, Screen } from "./parts";
 
 const day = new Intl.DateTimeFormat("en-US", {
@@ -70,23 +81,20 @@ export function pageOf(search: string) {
 /** A later page with nothing left on it says nothing about the pages before. */
 export const stepsBack = (page: number, rows: number) => page > 1 && !rows;
 
-function Cases<
-  Name extends "reports" | "requests",
-  Row extends { id: unknown },
->({
-  name,
-  path,
-  read,
-  empty,
-  children,
-}: {
-  name: Name;
-  path: string;
-  read: string;
-  empty: string;
-  children: (row: Row, csrf: string) => ReactNode;
-}) {
-  const router = useRouter();
+type Inbox = { name: "reports" | "requests"; path: string; read: string };
+const REPORTS: Inbox = {
+  name: "reports",
+  path: USER_REPORTS,
+  read: "/api/platform/reports",
+};
+const REQUESTS: Inbox = {
+  name: "requests",
+  path: DELETION_REQUESTS,
+  read: "/api/platform/deletions",
+};
+
+/** One page of an inbox, as its list and whatever is open beside it read it. */
+function useInbox<Name extends Inbox["name"], Row>({ name, read }: Inbox) {
   const page = useLocation({
     select: (location) => pageOf(location.searchStr),
   });
@@ -96,6 +104,21 @@ function Cases<
     queryFn: ({ signal }) =>
       get<Page<Name, Row>>(read, { values: { page }, signal }),
   });
+  return { page, query };
+}
+
+function Cases<Name extends Inbox["name"], Row>({
+  inbox,
+  empty,
+  children,
+}: {
+  inbox: Inbox & { name: Name };
+  empty: string;
+  children: (rows: Row[], csrf: string) => ReactNode;
+}) {
+  const { name, path } = inbox;
+  const router = useRouter();
+  const { page, query } = useInbox<Name, Row>(inbox);
   const turn = (to: number, replace = false) =>
     void router.navigate({
       to: path,
@@ -114,13 +137,7 @@ function Cases<
         return (
           <div className="platform-section">
             {rows.length ? (
-              <ul className="platform-cases">
-                {rows.map((row) => (
-                  <li className="platform-case" key={String(row.id)}>
-                    {children(row, data.csrf)}
-                  </li>
-                ))}
-              </ul>
+              children(rows, data.csrf)
             ) : stepsBack(page, 0) ? null : (
               <Refreshable>{empty}</Refreshable>
             )}
@@ -141,59 +158,165 @@ function Cases<
   );
 }
 
-function Report({ report, csrf }: { report: PlatformReport; csrf: string }) {
-  const [outcome, setOutcome] = useState("");
+const kindOf = (report: PlatformReport) =>
+  report.kind === "user" ? "User" : "Team content";
+const beside = (id: string) => `report/${id}`;
+
+function ReportRows({ rows }: { rows: PlatformReport[] }) {
+  const side = useSide();
+  const open = side.name === "report" ? side.rest : undefined;
+  return (
+    <DataTable
+      label="Reports"
+      size={10000}
+      columns={[
+        { key: "about", label: "About" },
+        { key: "report", label: "Report", extra: true, width: "54%" },
+        { key: "sent", label: "Sent", num: true, width: "8rem" },
+      ]}
+      onOpen={(id) =>
+        open ? side.replace(beside(String(id))) : side.open(beside(String(id)))
+      }
+      rows={rows.map((report) => ({
+        id: report.id,
+        name: report.subject,
+        current: report.id === open,
+        cells: [
+          <SideLink
+            key="about"
+            className="platform-who"
+            side={beside(report.id)}
+            replace={!!open}
+          >
+            <span>
+              <bdi>{report.subject}</bdi>
+              <small>
+                {kindOf(report)}, <bdi>{report.context}</bdi>
+              </small>
+            </span>
+          </SideLink>,
+          <span key="report" className="platform-line" dir="auto">
+            {report.details}
+          </span>,
+          lately(report.submittedAt),
+        ],
+      }))}
+    />
+  );
+}
+
+type Outcome = "action" | "no-violation" | "duplicate";
+
+/** One report beside the list. When it is gone from the list, whoever closed it, the next one
+ * takes its place where there is room for both. */
+function ReportSide({ rest: id, onClose }: SideProps) {
+  const { replace } = useSide();
+  const wide = useFrame().pane !== null;
+  const { query } = useInbox<"reports", PlatformReport>(REPORTS);
   const answer = useAnswer(
     "reports",
     USER_REPORTS,
     "Report resolved",
     "Report already closed.",
-    csrf,
+    query.data?.csrf ?? "",
   );
+  const [chosen, setChosen] = useState<{ id: string; outcome: Outcome }>();
+  const outcome = chosen?.id === id ? chosen.outcome : null;
+  const rows = query.data?.reports;
+  const at = rows?.findIndex((row) => row.id === id) ?? -1;
+  const report = rows?.[at];
+  const place = useRef(-1);
+  const mark = useRef<HTMLSpanElement>(null);
+  const answered = answer.variables?.report === id;
+  const next =
+    rows && place.current >= 0
+      ? rows[Math.min(place.current, rows.length - 1)]?.id
+      : undefined;
+  useEffect(() => {
+    if (at >= 0) place.current = at;
+  }, [at]);
+  const gone = !!rows && !report && !query.isFetching;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only its leaving the list decides
+  useEffect(() => {
+    if (!gone) return;
+    if (!answered) toast("Report already closed.", "error");
+    if (!wide || !next) return onClose();
+    replace(beside(next));
+    // The button that was pressed waits for another outcome now, so the title takes the focus.
+    mark.current
+      ?.closest(".shell-side")
+      ?.querySelector("h2")
+      ?.focus({ preventScroll: true });
+  }, [gone, id]);
   return (
-    <>
-      <div className="platform-told">
-        <h2>
-          {report.kind === "user" ? "User" : "Team content"} ·{" "}
-          <bdi>{report.subject}</bdi>
-        </h2>
-        <p className="platform-id">
-          <bdi>{report.context}</bdi> · {day.format(report.submittedAt)}
-        </p>
-        <p className="platform-words" dir="auto">
-          {report.details}
-        </p>
-      </div>
-      <div className="platform-deal">
-        <CopyRow label="Reporter’s Discord ID" value={report.discordId} />
-        <CopyRow label="Report ID" value={report.id} />
-        <form
-          className="platform-answer"
-          onSubmit={(event) => {
-            event.preventDefault();
-            answer.mutate({ report: report.id, outcome });
-          }}
-        >
-          <SelectField
-            label="Review outcome"
-            hideLabel
-            empty="Choose an outcome"
-            value={outcome}
-            onValueChange={setOutcome}
-            options={[
-              { value: "action", label: "Action taken" },
-              { value: "no-violation", label: "No violation" },
-              { value: "duplicate", label: "Duplicate" },
-            ]}
-          />
-          <Button type="submit" disabled={!outcome || answer.isPending}>
+    <Task
+      title={report?.subject ?? (query.isError ? "Report" : "")}
+      fact={report && kindOf(report)}
+      unsaved={false}
+      onClose={onClose}
+      footer={
+        report && (
+          <Button
+            variant="primary"
+            wide
+            disabled={!outcome || answer.isPending}
+            onClick={() =>
+              outcome && answer.mutate({ report: report.id, outcome })
+            }
+          >
             Resolve report
           </Button>
-        </form>
-      </div>
-    </>
+        )
+      }
+    >
+      <span hidden ref={mark} />
+      <PrivateRead query={query}>
+        {() =>
+          report && (
+            <div className="office-platform platform-pane platform-report">
+              <p className="platform-id">
+                <bdi>{report.context}</bdi>
+                <br />
+                {day.format(report.submittedAt)}
+              </p>
+              <p className="platform-words" dir="auto">
+                {report.details}
+              </p>
+              <Slab<Outcome>
+                label="Outcome"
+                value={outcome}
+                onChange={(picked) => setChosen({ id, outcome: picked })}
+                disabled={answer.isPending}
+                options={[
+                  { value: "action", label: "Action taken" },
+                  { value: "no-violation", label: "No violation" },
+                  { value: "duplicate", label: "Duplicate" },
+                ]}
+              />
+              {outcome && (
+                <p className="platform-problem">
+                  Resolving deletes what was written.
+                </p>
+              )}
+              <div className="platform-ids">
+                <CopyRow
+                  label="Reporter’s Discord ID"
+                  value={report.discordId}
+                />
+                <CopyRow label="Report ID" value={report.id} />
+              </div>
+            </div>
+          )
+        }
+      </PrivateRead>
+    </Task>
   );
 }
+
+/** What opens beside the reports: `?side=report/<id>`. */
+export const reportSides: Sides = {
+  report: { title: "Report", with: USER_REPORTS, Side: ReportSide },
+};
 
 function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
   const [removed, setRemoved] = useState(false);
@@ -239,16 +362,26 @@ function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
 }
 
 export function ReportsPage() {
+  const { page, query } = useInbox<"reports", PlatformReport>(REPORTS);
+  const read = query.data;
   return (
-    <Screen title="Reports" sign={<Flag size={22} aria-hidden />}>
+    <Screen
+      title="Reports"
+      sign={<Flag size={22} aria-hidden />}
+      // Other pages hold more than this one can count.
+      fact={
+        page === 1 && read && !read.more && read.reports.length
+          ? read.reports.length
+          : undefined
+      }
+    >
       <Cases<"reports", PlatformReport>
-        name="reports"
-        path={USER_REPORTS}
-        read="/api/platform/reports"
+        inbox={{ ...REPORTS, name: "reports" }}
         empty="No open reports."
       >
-        {(report, csrf) => <Report report={report} csrf={csrf} />}
+        {(rows) => <ReportRows rows={rows} />}
       </Cases>
+      <SideArea sides={reportSides} place={USER_REPORTS} />
     </Screen>
   );
 }
@@ -257,12 +390,18 @@ export function DeletionsPage() {
   return (
     <Screen title="Deletion requests" sign={<UserX size={22} aria-hidden />}>
       <Cases<"requests", PlatformDeletion>
-        name="requests"
-        path={DELETION_REQUESTS}
-        read="/api/platform/deletions"
+        inbox={{ ...REQUESTS, name: "requests" }}
         empty="No pending requests."
       >
-        {(asked, csrf) => <Deletion asked={asked} csrf={csrf} />}
+        {(rows, csrf) => (
+          <ul className="platform-cases">
+            {rows.map((asked) => (
+              <li className="platform-case" key={asked.id}>
+                <Deletion asked={asked} csrf={csrf} />
+              </li>
+            ))}
+          </ul>
+        )}
       </Cases>
     </Screen>
   );

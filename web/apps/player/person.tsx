@@ -174,17 +174,21 @@ function Ready({
               ) : (
                 <p>{mates.season}</p>
               )}
-              <Link
-                to={playerPaths.profile}
-                search={clubSearch(guild, {
-                  view: "team",
-                  ...(club && { team: club.id }),
-                })}
-              >
-                <Shirt aria-hidden />
-                {mates.mates.length ? "Played this season" : "Team"}
-              </Link>
             </>
+          )
+        }
+        action={
+          (line || clubs.length > 1) && (
+            <Link
+              to={playerPaths.profile}
+              search={clubSearch(guild, {
+                view: "team",
+                ...(club && { team: club.id }),
+              })}
+            >
+              <Shirt aria-hidden />
+              {mates.mates.length ? "Played this season" : "Team"}
+            </Link>
           )
         }
         beside={

@@ -16,7 +16,7 @@
 | Background    | [Blue line](background.png)   | 2048 × 1152 PNG            |
 | Video preview | [From In to won](preview.mp4) | 640 × 360 MP4, 9.6 seconds |
 
-The [Activity shelf](https://docs.discord.com/developers/activities/development-guides/assets-and-metadata) can show the cover at 16∶9 or 13∶11. In the preview a ticket arrives, Lu presses In, Remy fills the empty net and Ice Owls win. The silent H.264 loop is under 1 MB.
+The [Activity shelf](https://docs.discord.com/developers/activities/development-guides/assets-and-metadata) can show the cover at 16∶9 or 13∶11. In the preview a ticket arrives, Conway presses In, Gaffney fills the empty net and Ice Owls win. The silent H.264 loop is under 1 MB.
 
 ## App directory
 

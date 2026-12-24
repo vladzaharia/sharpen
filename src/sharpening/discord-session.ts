@@ -147,15 +147,18 @@ export function renderSession(
     });
   if (lifecycle === "working") {
     const left = bookings.length - done.length - not.length;
-    const names3 =
-      done.length > 3
-        ? `${done.slice(0, 3).map(who).join(", ")} and ${done.length - 3} more`
-        : list(done.map(who));
+    const ready = done.map(who);
+    const rest = left ? `. ${pairs(left)} to go` : "";
+    const said = (named: number) =>
+      `${named < ready.length ? `${ready.slice(0, named).join(", ")} and ${ready.length - named} more` : list(ready)} ${ready.length > 1 ? "are" : "is"} done${rest}`;
+    // Three names, or fewer when long ones would push the line past 60 characters.
+    let named = Math.min(3, ready.length);
+    while (named > 1 && said(named).length > 60) named--;
     return post({
       word: bookings.length
         ? `${done.length} of ${bookings.length} done`
         : time,
-      say: `${done.length ? `${names3} ${done.length > 1 ? "are" : "is"} done` : "Sharpening has started"}${left ? `. ${pairs(left)} to go` : ""}`,
+      say: done.length ? said(named) : `Sharpening has started${rest}`,
       note: before,
       facts: taken,
       buttons: [slots],

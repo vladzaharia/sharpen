@@ -23,7 +23,14 @@ import { honeView } from "../src/team/coaching/view";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  nextId,
+  shown,
+  userId,
+  workshop,
+} from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
@@ -71,7 +78,7 @@ function record(sql: SqlStorage, game: string) {
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
     home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
     SELECT 'job-'||id,team_id,id,id,'own',kind,'staff','complete',ends_at,ends_at,starts_at,ends_at,
-    team_id,json_array('name','wolves'),'Blue Team','Wolves','home','{}','{}',1 FROM games WHERE id=?`,
+    team_id,json_array('name','wolves'),'Ice Owls','Wolves','home','{}','{}',1 FROM games WHERE id=?`,
     game,
   );
 }
@@ -153,7 +160,7 @@ function press(custom_id: string, id = me, value?: string, flags = 64) {
   });
 }
 async function handle(i: Interaction) {
-  const response: object = await workshop().handle(i);
+  const response: object = await shown(await workshop().handle(i));
   const { data, type } = response as { data: Message; type: number };
   expect([4, 7]).toContain(type);
   expect(data.flags).toBe(32832);
@@ -269,7 +276,7 @@ describe("Private focus in Discord", () => {
     link(choice, "All examples", "focus", card.id);
     link(choice, "Animated lesson", "2", "2s");
     link(choice, "Movement demo", "away", "band-press");
-    link(await click(choice.id("OnIce")), "Animated lesson", "2", "2s");
+    link(await click(choice.id("OnIce")), "Open it", "2", "2s");
     link(
       await click(choice.id("TrainAway")),
       "Movement demo",
@@ -1078,7 +1085,7 @@ describe("Focus authorization and changes", () => {
       });
       const basic = await click(personal);
       expect(basic.has("My focus")).toBe(false);
-      expect(basic.has("Drill library")).toBe(true);
+      expect(basic.has("More training")).toBe(true);
       expect((await click(group, captain)).has("Game focus")).toBe(false);
       const refused = await click(before.id("Set my focus"));
       expect(refused.text).toContain("Focus unavailable");
@@ -1243,15 +1250,18 @@ describe("Focus examples", () => {
     );
     link(session, "Open in app", "sessions", "f2-2s");
     const drill = await click(session.id("View a drill"), me, "2.2s");
-    link(drill, "Animated lesson", "2", "2s");
-    expect((await click(drill.id("Back to session"))).text).toBe(session.text);
+    link(drill, "Open it", "2", "2s");
+    expect((await click(drill.id("Back"))).text).toBe(session.text);
     const workout = await click(choice.id("Workout"));
     expect(workout.text).toContain("Passing from a turn");
-    expect(workout.has("Start workout")).toBe(true);
+    expect(workout.has("Start")).toBe(true);
+    const how = workout
+      .options("More on this workout")
+      .find((o) => o.value.startsWith("away-show:band-press_"));
     const move = await click(
-      workout.id("Choose an exercise"),
+      workout.id("More on this workout"),
       me,
-      "band-press",
+      how?.value,
     );
     link(move, "Movement demo", "away", "band-press");
     expect(
@@ -1262,7 +1272,7 @@ describe("Focus examples", () => {
     });
     for (const id of [
       choice.id("OnIce session"),
-      session.id("Use session"),
+      session.id("Use this plan"),
       choice.id("Workout"),
     ])
       expect((await click(id)).text).toContain("unavailable");
@@ -1270,28 +1280,26 @@ describe("Focus examples", () => {
 
   it("previews a replacement and keeps the existing plan until the session is confirmed once", async () => {
     const initial = await click(`${personal}-session:0`);
-    await click(initial.id("Use session"));
+    await click(initial.id("Use this plan"));
     const plan = () => db((sql) => honeView(sql, actor()).practice);
     const before = await plan();
     expect(before.plan).toMatchObject({ people: 1, drills: [16, 21, 23] });
     const choice = await choose(await open(), topics.touch.name);
     const session = await click(choice.id("OnIce session"));
-    const preview = await click(session.id("Use session"));
+    const preview = await click(session.id("Use this plan"));
     expect(preview.text).toContain("Replace your plan?");
     const lesson = topicLesson("touch");
     const expected = lesson && lessonSession(lesson);
     expect.assert(expected);
-    expect(preview.text).toContain(expected.title);
-    expect(preview.text).toContain("Catch in stride");
-    expect(preview.text).toContain("2 skaters");
+    expect(preview.text).toContain(`**New:** ${expected.drills.length} drills`);
     expect(await plan()).toEqual(before);
-    const back = await click(preview.id("Back"));
+    const back = await click(preview.id("Keep my plan"));
     expect(back.text).toBe(session.text);
     expect(await plan()).toEqual(before);
-    const confirm = await click(back.id("Use session"));
-    const request = press(confirm.id("Replace plan"));
+    const confirm = await click(back.id("Use this plan"));
+    const request = press(confirm.id("Replace it"));
     const saved = await handle(request);
-    expect(saved.has("Start session")).toBe(true);
+    expect(saved.has("Start")).toBe(true);
     await evictDurableObject(workshop());
     expect((await handle(request)).text).toBe(saved.text);
     expect(await plan()).toMatchObject({
@@ -1302,20 +1310,20 @@ describe("Focus examples", () => {
         drills: expected.drills,
       },
     });
-    expect((await click(preview.id("Replace plan"))).text).toContain(
+    expect((await click(preview.id("Replace it"))).text).toContain(
       "plan changed",
     );
   });
 
   it("refuses a withdrawn lesson at every replacement step without dropping the existing plan", async () => {
     const initial = await click(`${personal}-session:0`);
-    await click(initial.id("Use session"));
+    await click(initial.id("Use this plan"));
     const plan = () => db((sql) => honeView(sql, actor()).practice);
     const before = await plan();
     const review = await click(`${personal}-review`);
     const choice = await click(review.id("My focus"));
     const session = await click(choice.id("OnIce session"));
-    const preview = await click(session.id("Use session"));
+    const preview = await click(session.id("Use this plan"));
     await db((sql) => {
       sql.exec("UPDATE hone_numbers SET disputed=1 WHERE person_id='t-a'");
     });
@@ -1323,9 +1331,9 @@ describe("Focus examples", () => {
     expect((await click(review.id("My focus"))).text).toContain("unavailable");
     for (const button of [
       choice.id("OnIce session"),
-      session.id("Use session"),
-      preview.id("Back"),
-      preview.id("Replace plan"),
+      session.id("Use this plan"),
+      preview.id("Keep my plan"),
+      preview.id("Replace it"),
     ])
       expect((await click(button)).text).toContain("Session unavailable");
     expect(
@@ -1364,7 +1372,7 @@ describe("Focus examples", () => {
       link(session, "Open in app", "sessions", "f48-3g", staff);
       link(
         await click(session.id("View a drill"), id, "48.3g"),
-        "Animated lesson",
+        "Open it",
         "48",
         "3g",
         staff,
@@ -1375,18 +1383,12 @@ describe("Focus examples", () => {
         );
       link(
         await click(card.id("Practice solo"), id),
-        "Animated lesson",
+        "Open it",
         "28",
         "1g",
         staff,
       );
-      link(
-        await click(card.id("OnIce"), id),
-        "Animated lesson",
-        "48",
-        "3g",
-        staff,
-      );
+      link(await click(card.id("OnIce"), id), "Open it", "48", "3g", staff);
     }
   });
 

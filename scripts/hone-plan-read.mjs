@@ -1,7 +1,7 @@
 // Hone+ team reads with a plan and shared sessions in them, for the layout and no-flash checks.
 const roster = [
-  { id: "p1", name: "Alex Kim", number: "8" },
-  { id: "p2", name: "Sam Ortiz", number: "17" },
+  { id: "p1", name: "Haas", number: "11" },
+  { id: "p2", name: "Dolo", number: "3" },
   { id: "p3", name: "Priya Raghunathan", number: "91" },
 ];
 

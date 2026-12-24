@@ -16,7 +16,7 @@
   .office-team__rows > li + li {
     border-block-start: 1px solid var(--rule);
   }
-  .office-team__rows > li > :is(a, button) {
+  .office-team__rows > li > :is(a, button, div) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

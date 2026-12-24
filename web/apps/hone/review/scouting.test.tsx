@@ -76,7 +76,7 @@ function sample(key: Metric, id = "one"): Finding {
   return {
     key,
     ...count,
-    games: [{ id, title: "Bears", at: game.startsAt, ...count, clips: [] }],
+    games: [{ id, title: "Lakers", at: game.startsAt, ...count, clips: [] }],
   };
 }
 
@@ -99,7 +99,7 @@ function build(keys: Metric[]) {
   return {
     data: {
       team: "b",
-      name: "Bears",
+      name: "Lakers",
       now: game.endsAt,
       hone: true,
       plus: true,

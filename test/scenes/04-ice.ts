@@ -38,7 +38,7 @@ const FRESH: IceTime[] = [
   ice(20, "09:00", { left: 16 }),
   ice(20, "18:15", { left: 16 }),
 ];
-const THREE: Person[] = ["Kim", "Rae", "Tay"];
+const THREE: Person[] = ["Hollander", "Germaine", "Jonesy"];
 /** The week on Thursday: with who goes Saturday at 12:30 PM, and how many spots it has left. */
 const week = (going: Person[], left = 5): IceTime[] => [
   ...FRESH.slice(0, 5),
@@ -89,7 +89,7 @@ const NAMED: IceTime[] = [
   named(18, "12:00", 3, 0, {
     group: "named",
     name: "Lunch hockey",
-    going: ["Sam"],
+    going: ["Dunlop"],
   }),
   named(19, "20:30", 11, 2, { group: "45-plus" }),
   named(20, "10:00", 0, 0, { group: "female", name: "Women's" }),
@@ -138,7 +138,7 @@ const both = week(THREE);
 const TONIGHT_AND_SATURDAY = [key("2026-12-17T20:45"), key("2026-12-19T12:30")];
 const choose = async (bench: Bench) => {
   await bench.press("sp:going");
-  return bench.press("sp:going-pick", "Bo", TONIGHT_AND_SATURDAY);
+  return bench.press("sp:going-pick", "Moreau", TONIGHT_AND_SATURDAY);
 };
 
 const scenes: Scene[] = [
@@ -150,7 +150,7 @@ const scenes: Scene[] = [
         "2026-12-15T18:00",
         game({ rink: "Iceplex, Rink 2" }),
         sharpening(),
-        skates("Bo"),
+        skates("Moreau"),
       ),
       async (bench) => {
         bench.at("2026-12-17T10:06");
@@ -173,7 +173,7 @@ const scenes: Scene[] = [
   ),
   post(
     "Saturday, the last spot is gone",
-    week([...THREE, "Bo"], 0),
+    week([...THREE, "Moreau"], 0),
     "2026-12-19T09:10",
   ),
   {
@@ -188,7 +188,7 @@ const scenes: Scene[] = [
     page: "04",
     title: "Over, and the next week is late",
     ...stored(
-      club(SUNDAY, iceTimes(week([...THREE, "Bo"], 0))),
+      club(SUNDAY, iceTimes(week([...THREE, "Moreau"], 0))),
       async (bench) => {
         expectLogs("module_tick_failed");
         bench.rinks = fakeRinks({
@@ -202,9 +202,9 @@ const scenes: Scene[] = [
   },
   post("Three skaters, no goalie", DROP),
   post(
-    "Dee is in goal",
+    "Goldberg is in goal",
     DROP.map((time) =>
-      time.going ? { ...time, goalies: 1, goal: ["Dee"] } : time,
+      time.going ? { ...time, goalies: 1, goal: ["Goldberg"] } : time,
     ),
     "2026-12-17T18:10",
   ),
@@ -306,7 +306,7 @@ const scenes: Scene[] = [
   }),
   pressed("A list left open too long", both, async (bench) => {
     await bench.press("sp:going");
-    return bench.press("sp:going-pick", "Bo", ["gone"]);
+    return bench.press("sp:going-pick", "Moreau", ["gone"]);
   }),
   pressed("The same times again", both, async (bench) => {
     await choose(bench);

@@ -825,12 +825,12 @@ async function staffReview(t, traffic) {
   // The call is announced only when its live region outlasts the cue.
   const live = bench.locator("[aria-live]");
   await live.evaluate((node) => node.setAttribute("data-kept", ""));
-  const visits = await page.evaluate(() => history.length);
   await cues.getByRole("radio", { name: /^2, / }).check({ force: true });
   await bench.getByText("Their inside pressure").waitFor({ state: "hidden" });
   assert.equal(await bench.locator("[aria-live][data-kept]").count(), 1);
   await cues.getByRole("radio", { name: /^1, / }).check({ force: true });
   await bench.getByText("Their inside pressure").waitFor();
+  const visits = await page.evaluate(() => history.length);
   await button(page, "Close").click();
   // Closing is no new visit, so Back does not enter the bench again.
   assert.ok((await page.evaluate(() => history.length)) <= visits);
@@ -1203,7 +1203,7 @@ async function gated(t, traffic, { staff, tier }) {
     entry.searchParams.set("team", "outside");
     await page.goto(entry.href);
     await page.getByRole("heading", { name: /^No team ?selected$/ }).waitFor();
-    await page.getByRole("link", { name: "Blue Team", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Ice Owls", exact: true }).waitFor();
     assert.equal(
       traffic.reads,
       reads,
@@ -1466,9 +1466,15 @@ async function draftKeepsTeam(t) {
   await visitHone(page, "OnIce practice");
   await page.getByRole("radio", { name: "Drills", exact: true }).click();
   await page.getByRole("button", { name: /^Group plan/ }).click();
-  await page
-    .getByRole("spinbutton", { name: "Minutes", exact: true })
-    .fill("42");
+  // The setup is a sheet over the plan, and the plan keeps its draft.
+  await button(page, "Build a plan").click();
+  const minutes = page.getByRole("spinbutton", {
+    name: "Minutes",
+    exact: true,
+  });
+  await minutes.fill("42");
+  await button(page, "Close").click();
+  await minutes.waitFor({ state: "detached" });
   const before = page.url();
   const account = await openAccount(page);
   const team = account.getByRole("group", { name: "Team", exact: true });

@@ -263,6 +263,7 @@
   .hone-prep__words {
     outline: none;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     align-content: start;
     min-inline-size: 0;
@@ -350,7 +351,6 @@
   }
   .hone-prep__duo > * {
     flex: 1 1 auto;
-    min-inline-size: max-content;
   }
 
   /* The habits under the open one, each with its count. */

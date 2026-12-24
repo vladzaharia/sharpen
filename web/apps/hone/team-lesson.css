@@ -2,6 +2,7 @@
 @layer screens {
   .hone-team-lesson__turn {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     font-size: var(--t-body);
@@ -10,7 +11,12 @@
   }
   .hone-team-lesson__turn > span:first-child {
     flex: 1;
-    min-inline-size: 0;
+  }
+  .hone-team-lesson__step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
   }
   .hone-team-lesson__limit {
     margin: 0;

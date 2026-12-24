@@ -47,6 +47,7 @@ import {
   previousTime,
   subSeat,
   useAnswerer,
+  waitlistPromise,
 } from "../shared";
 import { useNews } from "./news";
 import { roomOf } from "./room";
@@ -180,7 +181,7 @@ export function TonightBody() {
           <div data-tour="player-waiting">
             <Climb>
               {ordinal(row.waitlist.place)} on the {row.waitlist.seat} waitlist
-              <small>You’re still In</small>
+              <small>{waitlistPromise(row.waitlist)}</small>
             </Climb>
           </div>
         )}

@@ -7,6 +7,7 @@ import {
   suggestionText,
 } from "../../team-links";
 import { Empty, Modal, toast } from "../../ui";
+import { Suggestions } from "./suggestions";
 import { TeamChannel, TeamRoles } from "./team-discord";
 import { TeamForm } from "./team-form";
 import { linkOf, type TeamDialogKind } from "./teams-data";
@@ -47,13 +48,21 @@ export function TeamDialog({
         }}
       />
     );
+  if (dialog.kind === "suggestions")
+    return acceptEach ? (
+      <Suggestions
+        data={data}
+        accepting={accepting}
+        acceptEach={acceptEach}
+        onClose={onClose}
+      />
+    ) : null;
   if (dialog.kind === "accept")
     return (
       <AcceptDialog
         data={data}
         items={dialog.items}
         individual={
-          dialog.team &&
           acceptEach && {
             name: dialog.team.name,
             busy: accepting,

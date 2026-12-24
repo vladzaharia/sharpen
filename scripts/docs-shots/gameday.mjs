@@ -22,8 +22,8 @@ export const people = [
   ...players,
   {
     id: "p13",
-    name: "Pat",
-    number: "14",
+    name: "Mendoza",
+    number: "22",
     suspended: false,
     issues: [],
   },
@@ -96,9 +96,9 @@ const drinks = {
   counts: { in: 5, maybe: 1, out: 1 },
 };
 const watch = [
-  { name: "Dane", games: 9, goals: 8, assists: 5, points: 13 },
-  { name: "Mo", games: 7, goals: 3, assists: 6, points: 9 },
-  { name: "Lee", games: 8, goals: 0, assists: 7, points: 7 },
+  { name: "Rozanov", games: 9, goals: 8, assists: 5, points: 13 },
+  { name: "Hunter", games: 7, goals: 3, assists: 6, points: 9 },
+  { name: "Pike", games: 8, goals: 0, assists: 7, points: 7 },
 ];
 function games(h) {
   const answers = players.map(({ id }) => ({
@@ -132,7 +132,7 @@ function games(h) {
       revision: 3,
       published: {
         at: pinned - 1800,
-        by: "Kim",
+        by: "Hollander",
         slots: slots.map(({ slot, personId }) => ({ slot, personId })),
         open: [],
       },
@@ -306,7 +306,7 @@ export function mark(s, ids) {
       personId,
       status: personId === "p11" ? "late" : "here",
       source: "roll-call",
-      by: "Kim",
+      by: "Hollander",
       byId: people[0].discordId,
       at: personId === "p11" ? start + 900 : pinned - 120,
       deviceAt: null,
@@ -323,7 +323,7 @@ export function finished(s, g) {
     s,
     players.map((p) => p.id),
   );
-  g.rollCall = { by: "Kim", at: start + 960 };
+  g.rollCall = { by: "Hollander", at: start + 960 };
   g.status = "final";
   g.result = {
     goalsFor: 5,
@@ -341,8 +341,8 @@ export function finished(s, g) {
       {
         id: "ca:g1:a",
         personId: "p4",
-        number: "8",
-        name: "Bo",
+        number: "18",
+        name: "Moreau",
         period: "2",
         clock: "5:18",
         infraction: "Tripping",
@@ -354,8 +354,8 @@ export function finished(s, g) {
       {
         id: "ca:g1:b",
         personId: "p9",
-        number: "55",
-        name: "Gus",
+        number: "44",
+        name: "Reed",
         period: "3",
         clock: "4:08",
         infraction: "Holding",

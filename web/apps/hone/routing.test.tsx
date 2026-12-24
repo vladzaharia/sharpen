@@ -548,11 +548,11 @@ describe("Animated lesson links", () => {
 });
 
 describe("Back from a review drill", () => {
-  const self = { id: "me", name: "Alex" };
+  const self = { id: "me", name: "Wu" };
   const other = { id: "teammate", name: "Robin" };
   const recent = {
     id: "new",
-    title: "Bears",
+    title: "Lakers",
     at: 1800000000,
     hits: 1,
     seen: 2,
@@ -562,7 +562,7 @@ describe("Back from a review drill", () => {
   const old = {
     ...recent,
     id: "old",
-    title: "Hawks",
+    title: "Fog Hawks",
     at: recent.at - 86400,
     seen: 5,
     clips: [
@@ -662,7 +662,7 @@ describe("Back from a review drill", () => {
       data: { ...staff.data, evidence: undefined },
     });
     expect(withdrawn).toContain("Game review unavailable");
-    expect(withdrawn).not.toMatch(/Robin|Alex|1 of 5/);
+    expect(withdrawn).not.toMatch(/Robin|Wu|1 of 5/);
   });
 
   it("keeps the staff player and film history without replaying the watch request", () => {

@@ -24,6 +24,7 @@ import {
   trainingOptions,
 } from "../../../../src/training/away/session";
 import {
+  DEFAULT_LOAD_UNIT,
   doseText,
   type LoadUnit,
   movementFor,
@@ -251,13 +252,21 @@ export function RoutineDetail(props: Tools & { item: SavedWorkout }) {
             {state.active ? "Resume workout" : "Start workout"}
           </Button>
           {!state.active && (
-            <ToWatch create={() => strengthOffer(item, state.unit ?? "kg")} />
+            <ToWatch
+              create={() =>
+                strengthOffer(item, state.unit ?? DEFAULT_LOAD_UNIT)
+              }
+            />
           )}
           <Button disabled={busy} onClick={() => editRoutine(item, item.id)}>
             Edit routine
           </Button>
         </section>
-        <SheetList open={open} unit={state.unit ?? "kg"} sheet={item} />
+        <SheetList
+          open={open}
+          unit={state.unit ?? DEFAULT_LOAD_UNIT}
+          sheet={item}
+        />
       </div>
     </>
   );
@@ -378,13 +387,21 @@ export function Generator({
               {!state.active && (
                 <ToWatch
                   create={() =>
-                    strengthOffer(sheet, state.unit ?? "kg", sheet.name)
+                    strengthOffer(
+                      sheet,
+                      state.unit ?? DEFAULT_LOAD_UNIT,
+                      sheet.name,
+                    )
                   }
                 />
               )}
             </div>
             <p className="hp-meta">{safety}</p>
-            <SheetList sheet={sheet} unit={state.unit ?? "kg"} open={open} />
+            <SheetList
+              sheet={sheet}
+              unit={state.unit ?? DEFAULT_LOAD_UNIT}
+              open={open}
+            />
           </section>
         ) : (
           <Empty

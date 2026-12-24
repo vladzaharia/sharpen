@@ -54,6 +54,8 @@ describe("the books a team plays by", () => {
     expect(teamLine(books, { ...team, id: "" } as never)).toBe(
       "Plays by: usah",
     );
+    const own = { ...team, inherited: false, selected: [] };
+    expect(teamLine(books, own as never)).toBe("No rulebook, set by the team");
   });
 
   it("names the teams that keep a book on", () => {

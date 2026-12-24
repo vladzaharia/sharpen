@@ -804,7 +804,7 @@ async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await openDoor(page, "Scouting");
   await button(page, "Ice Hogs Opponents").click();
-  await button(page, "Ice Hogs vs Blue Team").click();
+  await button(page, "Ice Hogs vs Ice Owls").click();
   const watch = button(page, "Game film · 2:44 · Inside pressure");
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);

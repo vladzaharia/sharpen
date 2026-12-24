@@ -4,9 +4,6 @@
   .rally-roster.stride-season {
     margin-block-start: 0;
   }
-  .rally-roster .rally-roster__all {
-    margin-inline-start: auto;
-  }
   /* Slanted with the racks, from the page's own edge. */
   .rally-roster__counts {
     margin: var(--rise) var(--pad-r) 0 var(--pad);

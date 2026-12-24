@@ -37,7 +37,7 @@ vi.mock("./film/moments.css?url", () => ({ default: "/moments.css" }));
 vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
 
 const now = 1800000000;
-const self = { id: "self", name: "Alex", number: "0" };
+const self = { id: "self", name: "Wu", number: "0" };
 
 function read(key: Metric, at = 37): Finding {
   const count = { hits: 2, seen: 3, unclear: 1 };
@@ -75,7 +75,7 @@ function fixture(
     role,
     unit: [
       { ...self, position: "Center", self: true },
-      { number: "17", name: "Sam", position: "Left wing", self: false },
+      { number: "3", name: "Dolo", position: "Left wing", self: false },
     ],
   };
   const side = {
