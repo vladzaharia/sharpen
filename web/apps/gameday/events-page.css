@@ -230,19 +230,4 @@
       margin-block-start: auto;
     }
   }
-  .rally-events-page__swap {
-    min-block-size: 44px;
-    margin-inline-start: 8px;
-    padding: 0 4px;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-weight: 750;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .rally-events-page__swap:disabled {
-    opacity: 0.5;
-  }
 }

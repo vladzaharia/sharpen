@@ -18,7 +18,7 @@ export async function run(h, size) {
   // The default follows the clock: the roll call and the wrap up are pages of their own.
   const page = (t, step) =>
     t.page.getByRole("region", {
-      name: step === "roll" ? "Roll call" : "Wrap up",
+      name: step === "roll" ? "Roll call" : "Wrap-up",
       exact: true,
     });
   const arrived = async (t, step) => {

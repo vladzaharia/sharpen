@@ -1448,7 +1448,7 @@ export const SUB_REMOVE = "Remove";
 export const SUB_ACCEPTED = "Accepted";
 export const SUB_UP_NOW = "Up now";
 export const SUB_NEXT = "Next";
-export const SUB_SKIPPED = "Passed over";
+export const SUB_SKIPPED = "Not asked";
 export const SUB_ANSWER = {
   asked: "Asked",
   yes: "Yes",
@@ -1460,6 +1460,17 @@ export const SUB_ASK_FAILED = "Couldn't ask";
 /** A noted yes that no message can pass on. */
 export const subNotTold = (name: string) =>
   `${name} is in, but couldn't be messaged. Tell them yourself`;
+/** An answer that changed nothing: how the sub stands instead. */
+export const subReplyStood = (
+  stands: "subbing" | "taken" | "passed" | "closed",
+  name: string,
+) =>
+  ({
+    subbing: `${name} already said yes`,
+    passed: `${name} already said no`,
+    taken: "The spot is taken",
+    closed: "This ask has closed",
+  })[stands];
 const SUB_CHANGE_WORDS = {
   add: "add",
   remove: "remove",

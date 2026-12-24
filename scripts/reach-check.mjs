@@ -385,15 +385,14 @@ async function visit(browser, engine, { places, app, ahead, failed, plan }) {
           );
         }, text);
         let { found: lines, untested } = await page.evaluate(blocked);
-        // A poster measures itself again after the window changes, and a side turns from a sheet to
-        // a pane: ask once more before saying so.
-        if (lines.length || untested.length) {
-          await page.waitForTimeout(300);
-          ({ found: lines, untested } = await page.evaluate(blocked));
-        }
-        // WebKit can say the window's new size before the page scrolls in it. A page that never
-        // scrolls to its last control still fails.
-        for (let asked = 0; untested.length && asked < 15; asked++) {
+        // A poster measures itself again after the window changes, a side turns from a sheet to a
+        // pane, and WebKit can say the window's new size before the page scrolls in it: ask until
+        // the page rests. What stays covered or never scrolls into view still fails.
+        for (
+          let asked = 0;
+          (lines.length || untested.length) && asked < 15;
+          asked++
+        ) {
           await page.waitForTimeout(300);
           ({ found: lines, untested } = await page.evaluate(blocked));
         }

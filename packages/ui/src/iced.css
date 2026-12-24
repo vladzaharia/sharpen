@@ -240,11 +240,16 @@
     background: var(--ice-open);
     color: var(--ink);
   }
-  .ui-iced__spot:is([data-state="open"], [data-state="asked"]) .ui-iced__who {
+  .ui-iced__spot:is(
+      [data-state="open"],
+      [data-state="asked"],
+      [data-state="out"]
+    )
+    .ui-iced__who {
     background: var(--ink);
     color: var(--ice-open);
   }
-  .ui-iced__spot[data-state="asked"] .ui-iced__face {
+  .ui-iced__spot:is([data-state="asked"], [data-state="out"]) .ui-iced__face {
     filter: grayscale(1) contrast(0.28) brightness(1.5);
   }
 
@@ -294,11 +299,16 @@
     --x: 50;
     --y: 53.53;
   }
-  .ui-iced[data-boards] .ui-iced__spot[data-me] .ui-iced__who {
+  .ui-iced[data-boards]
+    .ui-iced__spot[data-me]:not([data-state="out"])
+    .ui-iced__who {
     background: var(--ink);
     color: var(--ice);
   }
-  .ui-iced[data-boards] .ui-iced__spot[data-me] .ui-iced__who i {
+  .ui-iced[data-boards]
+    .ui-iced__spot[data-me]:not([data-state="out"])
+    .ui-iced__who
+    i {
     background: var(--accent);
     color: var(--on-accent);
   }

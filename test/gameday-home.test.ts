@@ -410,6 +410,19 @@ describe("home: standing", () => {
       expect(standing[id]?.nudge.count).toBe(game.nudgeable.length);
     }
     expect(standing[silent]?.nudge.count).toBeGreaterThan(0);
+    // The goalie who stands in the lineup is named before the answer too.
+    await inServer((sql) =>
+      sql.exec(
+        "DELETE FROM availability WHERE game_id = ? AND person_id = 'me'",
+        lined,
+      ),
+    );
+    expect(
+      (await home(alternate)).upcoming.find((g) => g.id === lined)?.standing,
+    ).toMatchObject({
+      goalie: standing[lined]?.goalie,
+      goalieSilent: true,
+    });
   });
 
   it("lists the last games played with their result and what wrap-up is left", async () => {

@@ -29,15 +29,17 @@ const PERIODS = ["1", "2", "3", "OT"].map((value) => ({
 const when = (row: Pick<PenaltyLine, "period" | "clock">) =>
   [row.period && `P${row.period}`, row.clock].filter(Boolean).join(" ");
 
-const detail = (row: PenaltyLine) =>
+const call = (row: PenaltyLine) =>
   [
     row.infraction,
     row.class === "unknown" ? null : PENALTY_CLASS_NAMES[row.class],
     row.minutes === null ? null : `${row.minutes} min`,
-    when(row),
   ]
     .filter(Boolean)
     .join(" · ");
+
+const detail = (row: PenaltyLine) =>
+  [call(row), when(row)].filter(Boolean).join(" · ");
 
 function Who({ row }: { row: PenaltyLine }) {
   return <Jersey number={row.number} />;
@@ -150,9 +152,13 @@ export function Penalties({
                               {row.number ? `#${row.number} ` : ""}
                               {row.name}
                             </strong>
-                            <small className="penalty-detail">
-                              {detail(row)}
-                            </small>
+                            {[call(row), when(row)]
+                              .filter(Boolean)
+                              .map((line) => (
+                                <small className="penalty-detail" key={line}>
+                                  {line}
+                                </small>
+                              ))}
                           </li>
                         ))}
                       </ul>
