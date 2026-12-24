@@ -19,19 +19,33 @@ const OLD = new RegExp(`\\b(?:${OLD_NAMES.join("|")})\\b`, "g");
  */
 const KEPT: { file: RegExp; text: RegExp; why: string }[] = [];
 
-const raw = { eager: true, query: "?raw", import: "default" } as const;
-
 /** Every place words about example people are written. Add a folder here. */
 const WORDS = Object.fromEntries(
   Object.entries<string>({
-    ...import.meta.glob<string>("../web/docs/pages/**/*.{html,md}", raw),
+    ...import.meta.glob<string>("../web/docs/pages/**/*.{html,md}", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
     ...import.meta.glob<string>(
       "../web/docs/development/**/*.{html,md,ts,tsx}",
-      raw,
+      { eager: true, query: "?raw", import: "default" },
     ),
-    ...import.meta.glob<string>("../web/parts/**/*.{html,ts,tsx}", raw),
-    ...import.meta.glob<string>("../scripts/parts/**/*.mjs", raw),
-    ...import.meta.glob<string>("../assets/activity/*.md", raw),
+    ...import.meta.glob<string>("../web/parts/**/*.{html,ts,tsx}", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    ...import.meta.glob<string>("../scripts/parts/**/*.mjs", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    ...import.meta.glob<string>("../assets/activity/*.md", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
     // Tests that only need any name keep theirs.
   }).filter(([file]) => !/\.test\.tsx?$/.test(file)),
 );
