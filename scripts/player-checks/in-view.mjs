@@ -38,7 +38,8 @@ const stands = (page) =>
       box.left + 40,
       box.top + box.height / 2,
     );
-    return box.top >= 0 && box.bottom <= innerHeight && open.contains(over);
+    // A browser that scrolls by whole pixels leaves a head half a pixel over.
+    return box.top > -2 && box.bottom <= innerHeight && open.contains(over);
   });
 
 /** Nothing moves any more: no animation runs and neither the page nor the open
@@ -309,6 +310,51 @@ export default async function inView({ browser, origin, output }) {
     }
     if (height < 500)
       assert.equal((await measure(page)).fits, false, "the card is too short");
+    await context.close();
+  }
+
+  // One press is one scroll: what grows while the move runs does not scroll
+  // the page a second time.
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await mock(page, origin);
+    await page.goto(
+      `${playerUrl(origin, "/schedule")}${address}&iceTime=late-6`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await stands(page);
+    await still(page);
+    const rows = page.locator(".ui-stack button[aria-expanded]");
+    // From the foot of the screen, so that the press has to scroll.
+    await rows.nth(8).evaluate((row) => row.scrollIntoView({ block: "end" }));
+    await still(page);
+    const places = await rows.nth(8).evaluate(async (row) => {
+      const main = document.querySelector(".shell-shell__main");
+      const seen = [];
+      const note = () => seen.push(scrollY + main.scrollTop);
+      document.addEventListener("scroll", note, true);
+      const frame = () => new Promise(requestAnimationFrame);
+      row.click();
+      await frame();
+      await frame();
+      const card = row.closest(".ui-stack__block");
+      const running = document
+        .getAnimations()
+        .some((one) => one.playState === "running");
+      // As tall as the screen, while the move still runs: its end is then past
+      // the foot, wherever the card stands.
+      card.style.paddingBottom = `${innerHeight - card.offsetHeight}px`;
+      for (let at = 0; at < 120; at++) await frame();
+      card.style.removeProperty("padding-bottom");
+      document.removeEventListener("scroll", note, true);
+      return { running, seen };
+    });
+    assert(places.running, `no move to grow in at ${width}`);
+    assert.equal(places.seen.length, 1, `scrolls at ${width}: ${places.seen}`);
     await context.close();
   }
 
