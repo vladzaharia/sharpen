@@ -49,7 +49,7 @@ async function open(request: Request, env: Env, url: URL) {
     return method === "POST";
   if (pathname === "/signin")
     return (
-      url.search === "?delete=account" &&
+      (url.search === "?delete=account" || url.search === "?report=abuse") &&
       (method === "GET" || method === "POST")
     );
   // The account page holds the sign-out button, so only a signed-in person gets it.

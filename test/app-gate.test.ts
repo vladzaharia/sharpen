@@ -2,6 +2,9 @@ import { createExecutionContext, env } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { nativeClient } from "../src/core/native-client";
 import { oldestBuild } from "../src/core/oldest-build";
+import { classifyGameday, classifyTeamWrite } from "../web/apps/gameday/ops";
+import { classify } from "../web/apps/player/answers";
+import { ApiError } from "../web/client";
 import type { Env } from "../src/env";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
@@ -163,6 +166,7 @@ describe("the Update page", () => {
       ).text();
       expect(page, `${product} ${system}`).toContain(href);
       expect(page).not.toContain("Sign out");
+      expect(page).toContain('href="mailto:support@sharpen.here"');
     }
   });
 
@@ -199,6 +203,8 @@ describe("what stays open", () => {
       ["https://auth.sharpen.here/auth/logout", "POST"],
       ["https://auth.sharpen.here/signin?delete=account", "GET"],
       ["https://auth.sharpen.here/signin?delete=account", "POST"],
+      ["https://auth.sharpen.here/signin?report=abuse", "GET"],
+      ["https://auth.sharpen.here/signin?report=abuse", "POST"],
       ["https://stride.sharpen.here/health", "GET"],
       ["https://stride.sharpen.here/.well-known/assetlinks.json", "GET"],
       ["https://stride.sharpen.here/native/callback", "GET"],
@@ -220,8 +226,19 @@ describe("what stays open", () => {
       ["https://stride.sharpen.here/api/session", "GET"],
       ["https://auth.sharpen.here/signin?delete=account&next=%2F", "GET"],
       ["https://auth.sharpen.here/signin?next=%2F&delete=account", "GET"],
+      ["https://auth.sharpen.here/signin?report=abuse&next=%2F", "GET"],
     ] as const)
       expect(await gated(await send(url, OLD, { method })), url).toBe(true);
+  });
+
+  it("gives a stopped app no live connection", async () => {
+    const response = await send(
+      "https://rally.sharpen.here/api/gameday",
+      agent("Rally", SYSTEMS[0], "424241"),
+      { headers: { Upgrade: "websocket", Connection: "Upgrade" } },
+    );
+    expect(response.status).toBe(426);
+    expect(response.webSocket).toBeFalsy();
   });
 
   it("opens the account page only to a signed-in person", async () => {
@@ -328,5 +345,26 @@ describe("writes a page keeps for later", () => {
       );
       expect(response.status, path).toBe(503);
     }
+  });
+
+  it("are not given up by any queue", async () => {
+    const response = await send(
+      "https://rally.sharpen.here/api/gameday/bench/events",
+      agent("Rally", SYSTEMS[0], "424241"),
+      { method: "POST", body: "{}" },
+    );
+    const { error, code } = await response.json<{
+      error: string;
+      code: string;
+    }>();
+    const refusal = new ApiError(
+      error,
+      response.status,
+      undefined,
+      undefined,
+      code,
+    );
+    for (const sort of [classify, classifyGameday, classifyTeamWrite])
+      expect(sort(refusal), sort.name).not.toBe("drop");
   });
 });
