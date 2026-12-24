@@ -96,7 +96,8 @@
 
 /* On the sweater of My apps a crust runs across the hem, off both sides; at
    the door the pie stands beside the lock. */
-[data-worn="thanksgiving"] .home-apps__cut::before {
+[data-worn="thanksgiving"]
+  .home-apps__page:not([aria-busy]) .home-cloth__cut::before {
   content: "";
   position: absolute;
   inset: auto 0 var(--th-edge-h) 0;

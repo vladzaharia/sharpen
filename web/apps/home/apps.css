@@ -80,6 +80,12 @@
       }
     }
   }
+  /* A special day's art on the sweater is not in the frame: it comes in with the name. */
+  @media (prefers-reduced-motion: no-preference) {
+    .home-apps__page:not([aria-busy]) .home-cloth__cut::before {
+      animation: home-apps-in 320ms ease-out backwards;
+    }
+  }
   @keyframes home-apps-in {
     from {
       opacity: 0;
