@@ -42,14 +42,7 @@ final class Cover: UIView {
         indicator.accessibilityLabel = "Loading"
         retry.configuration?.title = "Try again"
         for button in [retry, home] {
-            // The web pages' button: its typeface and corners, 48 high.
-            button.configuration?.cornerStyle = .fixed
-            button.configuration?.background.cornerRadius = 8
-            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
-                var attributes = $0
-                attributes.font = BrandType.font(16, weight: 700, style: .body)
-                return attributes
-            }
+            BrandType.shape(button)
         }
         retry.configuration?.baseForegroundColor = UIColor(named: "Ink")
         retry.configuration?.baseBackgroundColor = UIColor(named: "AccentColor")
@@ -146,6 +139,17 @@ enum BrandType {
         guard let url = Bundle.main.url(forResource: "archivo", withExtension: "ttf") else { return }
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }()
+
+    /// The web pages' button: its typeface and corners. The caller holds it 48 high.
+    static func shape(_ button: UIButton) {
+        button.configuration?.cornerStyle = .fixed
+        button.configuration?.background.cornerRadius = 8
+        button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
+            var attributes = $0
+            attributes.font = font(16, weight: 700, style: .body)
+            return attributes
+        }
+    }
 
     static func font(_ size: CGFloat, weight: Int, style: UIFont.TextStyle) -> UIFont {
         _ = registered

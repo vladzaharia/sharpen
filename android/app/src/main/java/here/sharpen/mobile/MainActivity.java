@@ -130,6 +130,13 @@ public class MainActivity extends ComponentActivity {
         type(R.id.problem, 800);
         type(R.id.retry, 700);
         type(R.id.home, 700);
+        // The offline plan card stands in the same place, in the same type.
+        type(R.id.game_title, 800);
+        type(R.id.game_start, 700);
+        type(R.id.directions, 700);
+        type(R.id.game_place, 500);
+        type(R.id.game_details, 500);
+        type(R.id.game_updated, 500);
         recovery.setVisibility(View.GONE);
         recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
