@@ -41,6 +41,10 @@
     stroke: var(--ice-sheet);
     stroke-width: 1.5;
   }
+  /* Alone on the page, with no header to clear, it still starts under the clock. */
+  #root > .page-heading:has(+ .shell-missing--calm) {
+    padding-block-start: var(--safe-top);
+  }
   .shell-missing--calm {
     --wide: 60px;
     align-items: flex-start;
