@@ -6,7 +6,6 @@ import { ROLE_SLOT_COPY, SLOT_COPY } from "../src/copy";
 import { DELETE_ACCOUNT } from "../src/core/app-head";
 import {
   APP_ACCENT,
-  APP_INK,
   APP_NAMES,
   APP_SNOW,
   type AppId,
