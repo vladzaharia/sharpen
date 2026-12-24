@@ -356,7 +356,7 @@ final class SessionPrivacyTests: XCTestCase {
     private struct NeverHeld: Error { let failure: String }
 
     @MainActor
-    func testAnOwedClearEndsWithTheNextVerifiedSession() async throws {
+    func testAnOwedClearEndsWithTheNextVerifiedSession() throws {
         let blank = try XCTUnwrap(URL(string: "about:blank"))
         let owner = AppController(start: blank)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -365,15 +365,14 @@ final class SessionPrivacyTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        try await open(web)
+        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
+        try until("The page never loaded") { !web.isLoading && web.url?.host() == Product.current.host }
         // A clear that failed or ran out of time leaves this behind.
         UserDefaults.standard.set(true, forKey: "site-data-owed")
         owner.verifiedSession()
         window.rootViewController = AppController(start: blank)
         window.layoutIfNeeded()
-        for _ in 0..<200 where AppWebSession.owesClear { try await Task.sleep(for: .milliseconds(50)) }
-        XCTAssertFalse(AppWebSession.owesClear)
-        await AppWebSession.clearSiteData().value
+        try until("The owed clear never ended") { !AppWebSession.owesClear }
     }
 
     /// Rally with Teams off syncs no plan: this is how its owed clear ends.
