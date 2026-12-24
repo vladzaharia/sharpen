@@ -244,7 +244,7 @@ export function TrainAway({
     return <Workouts {...tools} {...browsing("sessions")} />;
   }
   return (
-    <div ref={root} tabIndex={-1}>
+    <div ref={root} className="hone-away-root" tabIndex={-1}>
       <Stale value={stale}>
         <Running
           value={

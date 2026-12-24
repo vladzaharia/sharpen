@@ -31,38 +31,20 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .hone-drill-page__beats,
-  .hone-drill-page__steps {
+  .hone-drill-page__beats {
     margin: 10px 0 0;
     padding: 0;
     list-style: none;
-    counter-reset: step;
   }
-  .hone-drill-page__beats > li,
-  .hone-drill-page__steps > li {
+  .hone-drill-page__beats > li {
     position: relative;
     isolation: isolate;
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr);
-    gap: 7px;
     padding-block: 9px;
-    counter-increment: step;
     text-wrap: pretty;
   }
-  .hone-drill-page__beats > li + li,
-  .hone-drill-page__steps > li + li {
+  .hone-drill-page__beats > li + li {
     border-block-start: 1px solid var(--rule);
-  }
-  .hone-drill-page__beats > li::before,
-  .hone-drill-page__steps > li::before {
-    content: counter(step);
-    justify-self: start;
-    align-self: start;
-    min-inline-size: 22px;
-    padding: 3px 0;
-    font: 800 1rem / 1 var(--heading);
-    text-align: center;
-    clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
   }
   .hone-drill-page__beats > li {
     border-color: var(--paint-off);
@@ -80,10 +62,6 @@
   }
   .hone-drill-page__beats > li[data-lit] {
     font-weight: 700;
-  }
-  .hone-drill-page__beats > li[data-lit]::before {
-    background: var(--paint-on);
-    color: var(--paint-on-ink);
   }
   .hone-drill-page__beats button {
     color: var(--paint-dim);
@@ -153,10 +131,6 @@
   }
   .hone-drill-page__peek .hone-drill-page__beats > li[data-lit] button {
     color: inherit;
-  }
-  .hone-drill-page__peek .hone-drill-page__beats > li[data-lit]::before {
-    background: var(--snow);
-    color: var(--ground);
   }
   .hone-drill-page__more {
     display: grid;

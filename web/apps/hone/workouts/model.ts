@@ -60,7 +60,7 @@ export type Work = {
   own?: SavedWorkout;
 };
 
-export const HARD = ["", "Easy", "Medium", "Hard"];
+export const HARD = ["", "Beginner", "Intermediate", "Advanced"];
 export const TENSE = ["", "Low", "Medium", "High"];
 export const LONGEST = 20;
 export const lower = (text: string) =>

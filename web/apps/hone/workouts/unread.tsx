@@ -11,7 +11,7 @@ export function AwayUnread({
 }: {
   detail?: string;
   back: () => void;
-  error: Error;
+  error: Error | string;
   retry: () => void;
 }) {
   const tab: Tab | undefined =

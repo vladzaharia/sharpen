@@ -43,6 +43,8 @@ export async function check({ page }) {
       name,
     );
   await on("North");
+  // The list answers the arrows once it has marked where one stands.
+  await list.locator("[data-highlighted]", { hasText: /^North/ }).waitFor();
   await page.keyboard.press("ArrowDown");
   await on("The very long");
   await page.keyboard.press("Enter");

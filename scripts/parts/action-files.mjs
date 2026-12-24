@@ -22,6 +22,8 @@ export async function check({ page }) {
   await copy.press("Space");
   const text = page.getByLabel("Copy manually");
   await text.waitFor();
+  // It is selected once it has the focus.
+  await text.and(page.locator(":focus")).waitFor();
   assert.equal(
     await text.evaluate((node) =>
       node.value.slice(node.selectionStart, node.selectionEnd),

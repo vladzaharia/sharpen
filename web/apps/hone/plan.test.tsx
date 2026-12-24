@@ -120,12 +120,12 @@ describe("The plan", () => {
   });
   it("shows the drills in order, their minutes and what is left for warm-up", () => {
     const html = render(editor(group));
-    expect(html).toContain("14 of 18 min");
+    expect(html).toContain("14 min");
     expect(html).toContain("4 min for warm-up");
     expect(html).toMatch(/Across and set.*Post to angle/);
     expect(html).not.toContain("Add to plan");
-    expect(html.match(/aria-label="Remove from plan/g)).toHaveLength(2);
-    expect(control(html, "Reorder")).toBeDefined();
+    expect(html.match(/aria-label="Actions for /g)).toHaveLength(2);
+    expect(html.match(/aria-label="Move [^"]*, arrow keys"/g)).toHaveLength(2);
     expect(control(html, "Start session")).not.toContain("disabled");
   });
   it("offers the shortest workable setup and filters saved drills against space and time", () => {
@@ -164,7 +164,7 @@ describe("The plan", () => {
     const plan = { ...group, minutes: 17, drills: [31, 7, 16, 200] };
     const saved = render(editor(plan));
     expect(saved).toContain("Skaters only");
-    expect(saved).toContain("Remove from plan · Unavailable drill");
+    expect(saved).toContain("Actions for Drill unavailable");
     expect(saved).toContain("Use 24 min");
     expect(control(saved, "Start session")).toContain("disabled");
     const changed = render(editor(plan), true);
@@ -268,7 +268,14 @@ describe("Session history", () => {
       },
     ];
     const html = markup(
-      <LogPage editor={e} open={noop} pick={noop} tabs={null} />,
+      <LogPage
+        editor={e}
+        open={noop}
+        pick={noop}
+        tabs={null}
+        goalie={false}
+        openSession={noop}
+      />,
     );
     expect(html).toContain("19 min");
     const older = {
@@ -281,7 +288,14 @@ describe("Session history", () => {
     };
     e.state.rallyHistory = { revision: 3, ice: [older] };
     const past = markup(
-      <LogPage editor={e} open={noop} pick={noop} tabs={null} />,
+      <LogPage
+        editor={e}
+        open={noop}
+        pick={noop}
+        tabs={null}
+        goalie={false}
+        openSession={noop}
+      />,
     );
     expect(past).toContain("Saved in Rally");
     expect(past).toContain("19 min");
