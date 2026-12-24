@@ -286,6 +286,10 @@ const VIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...CALENDAR_HANDLERS,
   ...everythingHandlers(ownViews),
   ...CHANGE_HANDLERS,
+  stats: statsHandler,
+  leaders: leadersHandler,
+  "leaders-figure": leadersFigure,
+  "season-term": seasonTerm,
 };
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -305,11 +309,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "not-me": meNotMe,
   link: meLink,
   "ask-access": meAskAccess,
-  stats: statsHandler,
   film: filmHandler,
-  leaders: leadersHandler,
-  "leaders-figure": leadersFigure,
-  "season-term": seasonTerm,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {

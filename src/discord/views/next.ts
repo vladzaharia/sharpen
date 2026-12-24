@@ -346,9 +346,8 @@ function started(context: TeamContext, mine: Seat, game: CardGame) {
   });
 }
 
-/** Their newest game that is over, in one line with the score; a DM has no stats to open. */
+/** Their newest game that is over, in one line with the score. */
 function lastGame(context: TeamContext, mine: Seat): Part[] {
-  if (context.dm) return [];
   const sql = context.core.storage.sql;
   const last = sql
     .exec<{ id: string }>(
@@ -371,7 +370,7 @@ function lastGame(context: TeamContext, mine: Seat): Part[] {
           content: fact("stats", "Your last game", `${score.text}${against}`),
         },
       ],
-      accessory: press("mine", "tm:me:-:stats"),
+      accessory: press("mine", idOf(context, "stats")),
     } as Part,
   ];
 }

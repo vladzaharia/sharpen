@@ -28,6 +28,7 @@ import {
   answerTo,
   clock,
   idOf,
+  subjectOf,
   under,
   weekday,
 } from "../discord/views/private";
@@ -50,6 +51,7 @@ import {
 import { keyOf } from "./coaching/discord-controls";
 import { discordFilmFacts } from "./coaching/discord-review";
 import type { TeamContext } from "./discord";
+import { dmRows } from "./dm";
 import { playerFilm } from "./film";
 import { filmPlan } from "./film-plan";
 import { gameWho } from "./games";
@@ -115,7 +117,8 @@ function lineFacts(line: Omit<StatLine, "pim"> & { pim?: number }): string[] {
   return facts;
 }
 
-const refuse = (title: string) => privateReply(title, [myGamesRow()]);
+const refuse = (title: string, context?: TeamContext) =>
+  privateReply(title, context?.dm ? dmRows() : [myGamesRow()]);
 
 /** Whether the person is on any team: the guard on another player's stats. */
 const onATeam = (context: TeamContext, personId: string) => {
@@ -163,12 +166,16 @@ const nextGame = (sql: SqlStorage, teams: readonly { id: string }[]) =>
     )
     .toArray()[0];
 
+const hasTraining = (context: TeamContext, viewer: string) =>
+  !context.dm && trainingTeams(context, viewer).length > 0;
+
 /** Before the sheet has a line of his: when it starts, and the answer if it is still owed. */
 function noStats(context: TeamContext, viewer: string): Message {
   const sql = context.core.storage.sql;
   const game = nextGame(sql, teamsOf(context, viewer));
   const ways = under(context, "everything");
-  const training = trainingTeams(context, viewer).length
+  // Training is built on the server's own controls.
+  const training = hasTraining(context, viewer)
     ? [row([press("training", idOf(context, "film"))])]
     : [];
   if (!game)
@@ -409,7 +416,7 @@ function mySeason(
             ),
           ]
         : []),
-      trainingTeams(context, viewer).length
+      hasTraining(context, viewer)
         ? row([
             press("board", idOf(context, "leaders")),
             press("training", idOf(context, "film")),
@@ -456,14 +463,15 @@ function theirStats(
 
 /** `tm:me:-:stats` (My season) and `tm:me:<personId>:stats` (Player stats); a pick from Game stats arrives as a value. */
 export function statsHandler(context: TeamContext) {
-  const { core, i, actor, target } = context;
+  const { core, i, actor } = context;
   const sql = core.storage.sql;
   const viewer = personOf(sql, actor.id);
-  if (!viewer || !onATeam(context, viewer)) return refuse("Not on a team");
-  const subject =
-    i.data?.values?.[0] ?? (target.subject === "-" ? viewer : target.subject);
+  if (!viewer || !onATeam(context, viewer))
+    return refuse("Not on a team", context);
+  const asked = subjectOf(context);
+  const subject = i.data?.values?.[0] ?? (asked === "-" ? viewer : asked);
   const named = people(sql).get(subject);
-  if (!named) return refuse("Player not found");
+  if (!named) return refuse("Player not found", context);
   return show(
     context,
     subject === viewer
@@ -475,7 +483,8 @@ export function statsHandler(context: TeamContext) {
 /** `tm:me:-:season-term`: the same season, another term. */
 export function seasonTerm(context: TeamContext) {
   const viewer = personOf(context.core.storage.sql, context.actor.id);
-  if (!viewer || !onATeam(context, viewer)) return refuse("Not on a team");
+  if (!viewer || !onATeam(context, viewer))
+    return refuse("Not on a team", context);
   return show(context, mySeason(context, viewer, context.i.data?.values?.[0]));
 }
 
@@ -673,15 +682,15 @@ function showBoard(context: TeamContext, team: string, figure: Figure) {
     viewer && onATeam(context, viewer)
       ? board(context, viewer, team, figure)
       : undefined;
-  return message ? show(context, message) : refuse("Not on a team");
+  return message ? show(context, message) : refuse("Not on a team", context);
 }
 
 /** `tm:me:-:leaders`: the leaders of one of his teams; a pick from the team select arrives as a value. */
 export function leadersHandler(context: TeamContext) {
-  const { i, target } = context;
+  const asked = subjectOf(context);
   return showBoard(
     context,
-    i.data?.values?.[0] ?? (target.subject === "-" ? "" : target.subject),
+    context.i.data?.values?.[0] ?? (asked === "-" ? "" : asked),
     "points",
   );
 }
@@ -691,7 +700,7 @@ export function leadersFigure(context: TeamContext) {
   const value = context.i.data?.values?.[0];
   return showBoard(
     context,
-    context.target.subject,
+    subjectOf(context),
     FIGURES.find(([known]) => known === value)?.[0] ?? "points",
   );
 }
