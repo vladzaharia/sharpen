@@ -175,7 +175,8 @@ export async function checkGrindStock({
   await confirm.press("Enter");
   await confirm.and(page.locator('[aria-disabled="true"]:focus')).waitFor();
   await page.keyboard.press("Enter");
-  await confirm.click({ force: true });
+  // Not the mouse: in WebKit its press takes the focus off any button.
+  await confirm.dispatchEvent("click");
   held.resolve();
   await replace.getByRole("alert").getByText("Still saving.").waitFor();
   assert.equal(writes.length, sent + 1);
