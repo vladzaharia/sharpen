@@ -2,7 +2,7 @@ import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
-import { MY_SEASON, UPCOMING } from "../../../src/copy";
+import { UPCOMING } from "../../../src/copy";
 import { SeasonSwitch } from "../../parts/season/season-switch";
 import { SEASON_VIEWS } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
@@ -19,7 +19,8 @@ import { useSeasonPlace } from "./season-read";
 type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
 export const VIEWS: { value: SeasonView; label: string }[] = [
   { value: "upcoming", label: UPCOMING },
-  { value: "me", label: MY_SEASON },
+  // Short, so that five views stand whole on a phone. The page is "My season".
+  { value: "me", label: "Me" },
   ...SEASON_VIEWS,
 ];
 
