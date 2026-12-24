@@ -13,6 +13,7 @@ import { initSweaters } from "./coaching/scrimmage-sweaters";
 import {
   filmEndTriggers,
   initAnalysis,
+  initClipStills,
   initReplayCleanup,
   initReviewedFrames,
   initSweaterColors,
@@ -2162,4 +2163,5 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         sql.exec("ALTER TABLE sub_ask_people ADD COLUMN tapped_at INTEGER");
     },
   },
+  { name: "team-0077-clip-stills", run: initClipStills },
 ];
