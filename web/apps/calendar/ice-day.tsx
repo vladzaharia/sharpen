@@ -11,14 +11,10 @@ import {
 import { useContext } from "react";
 import {
   Action,
-  Actions,
   Button,
   Choice,
   Climb,
-  Facts,
   Failure,
-  Foot,
-  Poster,
 } from "../../../packages/ui/src";
 import { colors } from "../../../packages/ui/src/tokens";
 import { FULL, IM_GOING } from "../../../src/copy";
@@ -46,6 +42,7 @@ import {
 } from "./ice-listings";
 import { useSkateTrip } from "./ice-search";
 import type { DayLook } from "./model";
+import { Opened } from "./opened";
 import { IceGuide } from "./row";
 import { GoalNet, Stick } from "./signs";
 import { underway } from "./waits";
@@ -148,100 +145,108 @@ export function IceDay({
     choice === "going" ? [] : [choice],
   );
   return (
-    <>
-      <Poster
-        lede={expired ?? (going ? `${day}, ${going}` : day)}
-        lines={[expired ? day : clock(startsAt, timeZone)]}
-        width={expired ? 1 : 0.6}
-        cap={found && !expired ? 0.125 : undefined}
-        aside={
-          expired ? undefined : (
-            <>
-              Until {clockFrom(startsAt, session.endsAt, timeZone)}
-              {trip && (
-                <>
-                  <br />
-                  Leave {clockFrom(startsAt, trip.leave, timeZone)}
-                </>
-              )}
-              {trip?.back && (
-                <>
-                  <br />
-                  Home {clockFrom(startsAt, trip.back, timeZone)}
-                </>
-              )}
-            </>
-          )
-        }
-      />
-      {!mine && !expired && !session.canGo && spots && <Climb>{spots}</Climb>}
-      <Facts
-        items={[
-          {
-            icon: MapPin,
-            text: eventVenue(venue) ? (
-              <span className="calendar-schedule__place">
-                <RinkPlace {...venue}>{place}</RinkPlace>
-              </span>
-            ) : (
-              place
-            ),
-          },
-          ...[about, restriction]
-            .filter(Boolean)
-            .map((text) => ({ icon: Info, text })),
-          ...(session.goingCount > 0
-            ? [{ icon: Users, text: `${session.goingCount} going` }]
-            : []),
-          ...(gear ? [{ icon: Shirt, text: gear }] : []),
-          ...(visitor ? [{ icon: Info, text: visitor }] : []),
-        ]}
-      />
-      <Foot className="calendar-schedule__foot">
-        {error && (
-          <Failure
-            error={new Error(error.message)}
-            retry={() => void save(error.choice)}
-          />
-        )}
-        {!expired && (
-          <div
-            className="calendar-ice-beside__answer"
-            data-tour={guide ? "player-ice-going" : undefined}
-          >
-            {kind === "drop-in" && roles.some(available) ? (
-              <Choice<"skater" | "goalie">
-                answer
-                label={`Going to ${title}, ${day}`}
-                options={roles.map((role) => ({
-                  value: role,
-                  label: iceRole(role),
-                  disabled: !available(role),
-                }))}
-                value={current === "going" ? null : current}
-                pending={
-                  pending === "skater" || pending === "goalie" ? pending : null
-                }
-                blocked={noSignal}
-                onChange={(role) => void save(role)}
-              />
-            ) : (
-              !mine && (
-                <Button
-                  variant="primary"
-                  size="big"
-                  wide
-                  blocked={noSignal}
-                  disabled={!available("going") || !!pending}
-                  onClick={() => void save("going")}
-                >
-                  {IM_GOING}
-                </Button>
-              )
+    <Opened
+      lede={expired ?? (going ? `${day}, ${going}` : day)}
+      lines={[expired ? day : clock(startsAt, timeZone)]}
+      width={expired ? 1 : 0.6}
+      cap={found && !expired ? 0.125 : undefined}
+      aside={
+        expired ? undefined : (
+          <>
+            Until {clockFrom(startsAt, session.endsAt, timeZone)}
+            {trip && (
+              <>
+                <br />
+                Leave {clockFrom(startsAt, trip.leave, timeZone)}
+              </>
             )}
-          </div>
-        )}
-        <Actions>
+            {trip?.back && (
+              <>
+                <br />
+                Home {clockFrom(startsAt, trip.back, timeZone)}
+              </>
+            )}
+          </>
+        )
+      }
+      place={[
+        {
+          icon: MapPin,
+          text: eventVenue(venue) ? (
+            <span className="calendar-schedule__place">
+              <RinkPlace {...venue}>{place}</RinkPlace>
+            </span>
+          ) : (
+            place
+          ),
+        },
+      ]}
+      who={
+        session.goingCount > 0
+          ? [{ icon: Users, text: `${session.goingCount} going` }]
+          : []
+      }
+      facts={[
+        ...[about, restriction]
+          .filter(Boolean)
+          .map((text) => ({ icon: Info, text })),
+        ...(gear ? [{ icon: Shirt, text: gear }] : []),
+        ...(visitor ? [{ icon: Info, text: visitor }] : []),
+      ]}
+      mine={
+        !mine && !expired && !session.canGo && spots && <Climb>{spots}</Climb>
+      }
+      answer={
+        <>
+          {error && (
+            <Failure
+              error={new Error(error.message)}
+              retry={() => void save(error.choice)}
+            />
+          )}
+          {!expired && (
+            <div
+              className="calendar-ice-beside__answer"
+              data-tour={guide ? "player-ice-going" : undefined}
+            >
+              {kind === "drop-in" && roles.some(available) ? (
+                <Choice<"skater" | "goalie">
+                  answer
+                  label={`Going to ${title}, ${day}`}
+                  options={roles.map((role) => ({
+                    value: role,
+                    label: iceRole(role),
+                    disabled: !available(role),
+                  }))}
+                  value={current === "going" ? null : current}
+                  pending={
+                    pending === "skater" || pending === "goalie"
+                      ? pending
+                      : null
+                  }
+                  blocked={noSignal}
+                  onChange={(role) => void save(role)}
+                />
+              ) : (
+                !mine && (
+                  <Button
+                    variant="primary"
+                    size="big"
+                    wide
+                    blocked={noSignal}
+                    disabled={!available("going") || !!pending}
+                    onClick={() => void save("going")}
+                  >
+                    {IM_GOING}
+                  </Button>
+                )
+              )}
+            </div>
+          )}
+        </>
+      }
+      actions={
+        <>
           {mine && !expired && (
             <Action
               sign={<CalendarX aria-hidden />}
@@ -264,8 +269,9 @@ export function IceDay({
             </Action>
           )}
           <DetailsPlace />
-        </Actions>
-      </Foot>
+        </>
+      }
+    >
       <Styles href={beside} />
       <IceBeside
         session={session}
@@ -275,6 +281,6 @@ export function IceDay({
         over={expired ?? undefined}
         offline={offline}
       />
-    </>
+    </Opened>
   );
 }

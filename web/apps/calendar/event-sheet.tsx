@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import type { ReactElement } from "react";
-import { Actions, Choice, Facts, Foot, Poster } from "../../../packages/ui/src";
+import { Choice } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { eventRinkGuide } from "../../../src/core/rink-guides";
 import { RinkPlace } from "../../rinks/event";
@@ -33,6 +33,7 @@ import {
 import { untilWords } from "./dates";
 import { hereFact } from "./here";
 import type { DayLook } from "./model";
+import { Opened } from "./opened";
 import { asking, isUnderway, underway } from "./waits";
 import { dayAnd, eventCountsWords, linkedGameWords } from "./words";
 
@@ -108,37 +109,29 @@ export function EventDay({
   const canReply = event.canAnswer && !event.cancelled && now < event.endsAt;
   const who = eventCountsWords(counts);
   const game = event.game?.id === event.gameId ? event.game : null;
+  const ended = now >= event.endsAt;
+  const said = value
+    ? { in: "You’re in", maybe: "Maybe", out: "You’re out" }[value]
+    : canReply
+      ? "In or out?"
+      : null;
   return (
-    <>
-      {event.cancelled ? (
-        <Poster lede={day} lines={["Cancelled"]} cap={0.15} />
-      ) : (
-        <Poster
-          lede={dayAnd(
-            day,
-            now >= event.endsAt
-              ? "Ended"
-              : value
-                ? { in: "You’re in", maybe: "Maybe", out: "You’re out" }[value]
-                : canReply
-                  ? "In or out?"
-                  : null,
-          )}
-          lines={[clock(event.startsAt, zone)]}
-          width={0.6}
-          aside={untilWords(event.startsAt, event.endsAt, zone)}
-        />
-      )}
-      <Facts
-        items={[
-          ...(event.place ? [eventPlace(event.place)] : []),
-          ...(who ? [{ icon: Users, text: who }] : []),
-          ...(event.cancelled ? [] : hereFact(event.startsAt, zone)),
-        ]}
-      />
-      {event.note && <p className="calendar-schedule__note">{event.note}</p>}
-      <Foot className="calendar-schedule__foot">
-        {canReply && (
+    <Opened
+      {...(event.cancelled
+        ? { lede: day, lines: ["Cancelled"], cap: 0.15, width: 1 }
+        : {
+            lede: dayAnd(day, ended ? "Ended" : said),
+            lines: [clock(event.startsAt, zone)],
+            aside: untilWords(event.startsAt, event.endsAt, zone),
+          })}
+      place={event.place ? [eventPlace(event.place)] : []}
+      who={who ? [{ icon: Users, text: who }] : []}
+      facts={event.cancelled ? [] : hereFact(event.startsAt, zone)}
+      mine={
+        event.note && <p className="calendar-schedule__note">{event.note}</p>
+      }
+      answer={
+        canReply && (
           <Choice
             answer
             label={`Your answer for ${event.title}`}
@@ -151,8 +144,10 @@ export function EventDay({
             blocked={noSignal}
             onChange={(status) => void answer(status)}
           />
-        )}
-        <Actions>
+        )
+      }
+      actions={
+        <>
           {game && (
             <GameDetailsLink
               origin="schedule"
@@ -163,9 +158,9 @@ export function EventDay({
             </GameDetailsLink>
           )}
           <DirectionsAction rink={event.place || undefined} />
-        </Actions>
-      </Foot>
-    </>
+        </>
+      }
+    />
   );
 }
 
@@ -197,21 +192,16 @@ export function SharpeningDay({
 }) {
   const { guild } = useWorkspace();
   return (
-    <>
-      <Poster
-        lede={dayWord(slot.startsAt, now, timeZone)}
-        lines={[clock(slot.startsAt, timeZone)]}
-        width={0.6}
-      />
-      <Facts
-        items={[
-          { icon: Layers, text: slot.hollow },
-          { icon: Ticket, text: `Slot ${slot.slot}` },
-          ...(slot.description ? [{ icon: Info, text: slot.description }] : []),
-          ...hereFact(slot.startsAt, timeZone),
-        ]}
-      />
-      <Foot className="calendar-schedule__foot">
+    <Opened
+      lede={dayWord(slot.startsAt, now, timeZone)}
+      lines={[clock(slot.startsAt, timeZone)]}
+      place={[{ icon: Layers, text: slot.hollow }]}
+      facts={[
+        { icon: Ticket, text: `Slot ${slot.slot}` },
+        ...(slot.description ? [{ icon: Info, text: slot.description }] : []),
+        ...hereFact(slot.startsAt, timeZone),
+      ]}
+      answer={
         <Link
           className={buttonClass({
             variant: "primary",
@@ -223,7 +213,7 @@ export function SharpeningDay({
         >
           Details
         </Link>
-      </Foot>
-    </>
+      }
+    />
   );
 }
