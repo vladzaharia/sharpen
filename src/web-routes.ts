@@ -56,9 +56,19 @@ import {
   type Product,
 } from "./core/app-names.ts";
 import { markPaths } from "./core/clean-mark.ts";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  PLAY_STORE,
+  TESTFLIGHT,
+} from "./core/downloads.ts";
 import { availableEditions, EDITIONS, editionNames } from "./core/editions.ts";
 import { type JerseyHint, jerseyColors } from "./core/jerseys.ts";
-import { canOpenSignIn } from "./core/native-client.ts";
+import {
+  canOpenSignIn,
+  nativeClient,
+  nativeUpdateHref,
+} from "./core/native-client.ts";
 import {
   chooseJersey,
   entryApp,
@@ -991,25 +1001,32 @@ const BARE = {
 >;
 
 /** The page an app that is too old gets on its own address. It works without a script. */
-export function updatePage({
-  request,
-  app,
-}: {
-  request: Request;
-  app: "player" | "gameday";
-  platform: string;
-  channel?: string;
-  account?: string;
-}) {
+export function updatePage(
+  request: Request,
+  app: "player" | "gameday",
+  account?: string,
+) {
   const name = APP_NAMES[app];
+  const userAgent = request.headers.get("User-Agent") ?? "";
+  const client = nativeClient(userAgent);
+  const { origin } = new URL(request.url);
+  // TestFlight hands out the iOS builds until the apps are in the App Store.
+  const href =
+    client?.platform === "iOS"
+      ? TESTFLIGHT[app]
+      : client?.channel === "play"
+        ? PLAY_STORE[app]
+        : client?.channel === "fdroid"
+          ? FDROID_URL
+          : (nativeUpdateHref(app, { origin }, userAgent) ?? DOWNLOADS_URL);
   return shell({
     title: `Update ${name}`,
     status: 426,
     stage: { step: "say", lines: ["Update", name], emblem: { app } },
-    actions: "",
+    actions: `<a class="button button--primary" href="${escapeHtml(href)}">${sign("smartphone", "")}Update</a>${account ? `<div class="auth-acts"><a href="${escapeHtml(account)}">${sign("logout")}<span>Sign out</span></a></div>` : ""}`,
     theme: readWorn(request),
     app,
-    origin: new URL(request.url).origin,
+    origin,
   });
 }
 

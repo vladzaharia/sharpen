@@ -92,15 +92,13 @@ export async function appGate(
   const signedIn = (request.headers.get("Cookie") ?? "").includes(
     `${SESSION_TOKEN_COOKIE}=`,
   );
-  return updatePage({
+  return updatePage(
     request,
     app,
-    platform: client.platform,
-    channel: client.channel,
-    account: signedIn
+    signedIn
       ? hostMode(url.hostname) === "single"
         ? PINNED_ACCOUNT
         : `${originOf(url.origin, "auth")}/`
       : undefined,
-  });
+  );
 }

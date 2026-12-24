@@ -143,6 +143,40 @@ for (const app of APPS)
       });
     });
 
+describe("the Update page", () => {
+  it("leads to where each app is updated", async () => {
+    for (const [product, host, system, href] of [
+      ["Stride", "stride", "iOS", "testflight.apple.com/join/kBH7vWuW"],
+      ["Rally", "rally", "iOS", "testflight.apple.com/join/5sNtjwdU"],
+      ["Stride", "stride", "Android play", "id=here.sharpen.stride"],
+      ["Rally", "rally", "Android play", "id=here.sharpen.rally"],
+      ["Stride", "stride", "Android fdroid", "/fdroid/repo/"],
+      ["Rally", "rally", "Android direct", "sharpen.here/native/updates"],
+    ] as const) {
+      const [platform = "", tail] = system.split(" ");
+      const ua = agent(product, {
+        platform,
+        tail: tail ? ` ${tail}` : "",
+      });
+      const page = await (
+        await send(`https://${host}.sharpen.here/`, ua)
+      ).text();
+      expect(page, `${product} ${system}`).toContain(href);
+      expect(page).not.toContain("Sign out");
+    }
+  });
+
+  it("offers Sign out to a signed-in person, on the account page", async () => {
+    const { cookie } = await signedIn({ id: "100000000000000097" });
+    const response = await send("https://stride.sharpen.here/", OLD, {
+      headers: { Cookie: cookie },
+    });
+    expect(await response.text()).toContain(
+      '<a href="https://auth.sharpen.here/">',
+    );
+  });
+});
+
 describe("what stays open", () => {
   it("never checks a browser or Discord", async () => {
     for (const ua of ["Mozilla/5.0 Safari/605.1.15", "Discordbot/2.0", ""]) {
