@@ -514,8 +514,7 @@ export function checkCoaching(capture) {
       await review.first().click();
       await back("Reviewed clips");
       await whose(1);
-      assert.equal(await review.count(), 0);
-      await button("Team findings").waitFor();
+      assert.equal(await review.count(), 1);
       await whose(0);
       await night.waitFor();
     } else {

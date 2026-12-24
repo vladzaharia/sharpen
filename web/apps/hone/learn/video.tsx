@@ -969,14 +969,16 @@ export function Video(
                 Follow-up
               </Action>
             )}
-            {!scout && choices.some((p) => p.subject.kind === "team") && (
-              <Action
-                sign={staff ? <ClipboardList /> : <Users />}
-                onClick={() => go("team", current.id)}
-              >
-                {TEAM_FINDINGS}
-              </Action>
-            )}
+            {!mine &&
+              !scout &&
+              choices.some((p) => p.subject.kind === "team") && (
+                <Action
+                  sign={staff ? <ClipboardList /> : <Users />}
+                  onClick={() => go("team", current.id)}
+                >
+                  {REVIEWS}
+                </Action>
+              )}
             {manage}
           </Actions>
         </Foot>

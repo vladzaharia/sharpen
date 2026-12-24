@@ -604,7 +604,7 @@ describe("Player coaching opened by a player", () => {
     expect(html).toContain("For Captains");
     for (const way of ["Reviews", "Reviewed clips", "Drills"])
       expect(html).toContain(`>${way}<`);
-    expect(html).not.toContain(topics.touch.title);
+    expect(html).not.toContain(topics.touch.name);
     expect(html).not.toContain(other.name);
     expect(clip).not.toHaveBeenCalled();
     const query = honeQuery("guild", "club", false);
