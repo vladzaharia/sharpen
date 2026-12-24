@@ -250,6 +250,7 @@ export function training(
           "single",
           "finish",
           "complete",
+          "logged",
         ].includes(action))
     )
       return privateReply("Personal training", [
@@ -262,6 +263,7 @@ export function training(
           "built",
           "edited",
           "sharing",
+          "logged",
           "away-find",
           "away-settings",
           "away-store",

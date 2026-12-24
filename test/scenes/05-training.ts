@@ -187,7 +187,7 @@ const loggedSkate = async (bench: Bench) => {
   await planned(bench);
   await more(bench, "plan");
   await bench.press(id("more"), "Bo", ["finish"]);
-  await bench.press(id("complete"), "Bo");
+  await bench.submit({}, "Bo");
   return bench.press(id("entry"), "Bo", [first(bench)]);
 };
 
@@ -301,7 +301,7 @@ const scenes: Scene[] = [
     await planned(bench);
     await more(bench, "plan");
     await bench.press(id("more"), "Bo", ["finish"]);
-    return bench.press(id("complete"), "Bo");
+    return bench.submit({}, "Bo");
   }),
   scene("A set", begun),
   scene("Rest", async (bench) => {

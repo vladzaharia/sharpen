@@ -229,6 +229,27 @@ function form(page: Page, fields: Record<string, string>, member = me) {
     ),
   );
 }
+/** Sends "Log Saturday" with everything left checked. */
+const logForm = (page: Page, member = me) => {
+  expect(page.type).toBe(9);
+  const fields = page.data.components as unknown as {
+    component: { custom_id: string; options: { value: string }[] };
+  }[];
+  return press(
+    String(page.data.custom_id),
+    member,
+    undefined,
+    64,
+    fields.map(({ component }) => ({
+      type: 18,
+      component: {
+        type: 22,
+        custom_id: component.custom_id,
+        values: component.options.map((o) => o.value),
+      },
+    })),
+  );
+};
 /** Submits "Share the plan" with these people picked. */
 const shareWith = (form: Page, members: (typeof me)[], member = me) =>
   handle(
@@ -672,7 +693,9 @@ describe("Practice sessions in Discord", () => {
     expect(run.text).toContain("In net");
     for (let n = 1; n < (quickSessions[9]?.drills.length ?? 0); n++)
       run = await click(run.id("Done, next drill"));
-    const finish = press(run.id("Log it"));
+    const logging = await click(run.id("Log it"));
+    expect((await state()).log).toEqual([]);
+    const finish = logForm(logging);
     await Promise.all([handle(finish), handle(finish)]);
     expect((await state()).log).toMatchObject([
       { drills: quickSessions[9]?.drills, minutes: quickSessions[9]?.work },
@@ -832,7 +855,7 @@ describe("Ice plans from Discord", () => {
     const session = await state();
     for (let i = 1; i < (session.plan?.drills.length ?? 0); i++)
       now = await click(now.id("Done, next drill"));
-    const result = await click(now.id("Log it"));
+    const result = await handle(logForm(await click(now.id("Log it"))));
     expect(result.text).toContain("Tuesday is logged");
     expect((await state()).log[0]).toMatchObject({
       people: 3,

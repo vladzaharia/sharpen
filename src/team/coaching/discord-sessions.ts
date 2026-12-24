@@ -1,4 +1,5 @@
 import {
+  CheckboxGroupBuilder,
   LabelBuilder,
   ModalBuilder,
   TextInputBuilder,
@@ -512,23 +513,70 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
         : null;
   check(session?.drills.length, "Choose a drill first.");
   const { people, goalie, drills } = session;
+  // The whole plan is logged from its form; nothing is kept before it is sent.
+  if (raw === undefined) {
+    // A button pressed again after the session was logged says so.
+    check(
+      action !== "complete" || arg === c.stamp(),
+      "Your plan changed. Open it again.",
+    );
+    return logForm(c, drills);
+  }
   if (action === "complete") {
     c.change({ op: "complete", people, goalie, drills });
     return history(c, false, 0, `${weekday(c.data.now)} is logged`, "p");
   }
   return panel(c, {
-    title: raw === undefined ? "Log session?" : "Log drill?",
+    title: "Log drill?",
     lines: [
       groupLabel(people, goalie),
       ...drills.map((i) => activity(i, people, goalie).title),
     ],
     body: [some(press("confirmlog", c.id("complete", arg)))],
     // One drill is logged from its own page, which Back returns to.
-    back:
-      raw === undefined
-        ? c.id("plan")
-        : c.id("drill", `${raw}.${size}${from && `_${from}`}`),
+    back: c.id("drill", `${raw}.${size}${from && `_${from}`}`),
   });
+}
+
+/** "Log Saturday": the plan's drills, those done checked. */
+function logForm(c: Training, drills: number[]) {
+  const plan = c.practice.plan as IcePlan;
+  const modal = new ModalBuilder()
+    .setTitle(`Log ${weekday(c.data.now)}`)
+    .setCustomId(c.id("logged", c.stamp()));
+  // A checkbox group holds ten.
+  for (let at = 0; at < drills.length; at += 10)
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel(at ? "And" : "What you did")
+        .setCheckboxGroupComponent(
+          new CheckboxGroupBuilder()
+            .setCustomId(`done${at}`)
+            .setRequired(false)
+            .setMinValues(0)
+            .addOptions(
+              drills.slice(at, at + 10).map((i) => ({
+                label: cut(activity(i, plan.people, plan.goalie).title, 100),
+                value: String(i),
+                default: true,
+              })),
+            ),
+        ),
+    );
+  return { type: 9, data: modal.toJSON() };
+}
+
+function logged(c: Training) {
+  const plan = c.practice.plan;
+  check(plan && c.arg === c.stamp(), "Your plan changed. Open it again.");
+  const picked = plan.drills.flatMap(
+    (_, n) => modalValue(c.context.i, `done${n * 10}`)?.values ?? [],
+  );
+  const drills = plan.drills.filter((i) => picked.includes(String(i)));
+  check(drills.length, "Choose what you did.");
+  const { people, goalie } = plan;
+  c.change({ op: "complete", people, goalie, drills });
+  return history(c, false, 0, `${weekday(c.data.now)} is logged`, "p");
 }
 
 export function sessionAction(c: Training, action: string) {
@@ -564,6 +612,8 @@ export function sessionAction(c: Training, action: string) {
     case "finish":
     case "complete":
       return finish(c, action);
+    case "logged":
+      return logged(c);
     case "run":
     case "runpart":
       return runDrill(c, action === "run" && c.arg.split(".").length > 2);
