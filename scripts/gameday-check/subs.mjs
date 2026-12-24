@@ -748,7 +748,7 @@ export async function run(h, size) {
     ];
     await t.page.goto(find);
     await t.page.getByText("Accepted", { exact: true }).waitFor();
-    await t.page.getByText("Passed over").waitFor();
+    await t.page.getByText("Not asked").waitFor();
     assert.equal(
       await t.page.getByRole("button", { name: "Start asking" }).count(),
       0,

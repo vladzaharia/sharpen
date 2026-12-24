@@ -1419,7 +1419,7 @@ export const SUB_REMOVE = "Remove";
 export const SUB_ACCEPTED = "Accepted";
 export const SUB_UP_NOW = "Up now";
 export const SUB_NEXT = "Next";
-export const SUB_SKIPPED = "Passed over";
+export const SUB_SKIPPED = "Not asked";
 export const SUB_ANSWER = {
   asked: "Asked",
   yes: "Yes",

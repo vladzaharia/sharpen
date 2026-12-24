@@ -318,7 +318,7 @@ function Pool({
   ));
 }
 
-/** Who was asked and how each answered, who is up and next, and who was passed over. */
+/** Who was asked and how each answered, who is up and next, and who was not asked. */
 function Answers({
   ask,
   title,
