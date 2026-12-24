@@ -688,8 +688,11 @@ export function NotFound() {
 export function WorkspaceRedirect({
   guild,
   to = "/profile",
+  sticker,
 }: {
   guild: string;
+  /** Whose skate sticker sent the reader here. */
+  sticker?: "mine" | "other";
   to?:
     | "/profile"
     | typeof HOME_ME
@@ -699,7 +702,8 @@ export function WorkspaceRedirect({
     | "/sessions"
     | typeof playerPaths.home
     | typeof playerPaths.profile
-    | typeof playerPaths.schedule;
+    | typeof playerPaths.schedule
+    | typeof playerPaths.sharpening;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -710,10 +714,10 @@ export function WorkspaceRedirect({
     redirected.current = target;
     void navigate({
       to,
-      search: scopedSearch(search, guild),
+      search: { ...scopedSearch(search, guild), sticker },
       replace: true,
     });
-  }, [guild, navigate, search, to]);
+  }, [guild, navigate, search, sticker, to]);
   return <Pending page />;
 }
 
@@ -1098,6 +1102,21 @@ function WorkspaceScope() {
     manager,
     embedded,
   });
+  // A sticker on a skate opens the scanner for a sharpener; anybody else reads why on My skates.
+  if (directScan && !embedded && !operator && own.data.player)
+    return (
+      <WorkspaceRedirect
+        guild={guild}
+        to={playerPaths.sharpening}
+        sticker={
+          own.data.profile.codes.some(
+            (item) => item.code === code?.toUpperCase(),
+          )
+            ? "mine"
+            : "other"
+        }
+      />
+    );
   // Scheduling alone grants only the limited Front Office form, even via a Grind link.
   if (
     !operator &&

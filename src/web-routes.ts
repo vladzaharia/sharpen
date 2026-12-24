@@ -22,6 +22,8 @@ import {
   EMAIL_ALREADY,
   EMAIL_INVALID,
   EMAIL_LABEL,
+  SCAN_STICKER,
+  SKATE_LABEL,
   EMAIL_LIMITED,
   EMAIL_TAKEN,
   LINK_CANCEL,
@@ -493,7 +495,12 @@ function emailForm(
 }
 
 /** What the stage says at each step. The code's field stands on it, under the words. */
-function stepStage(app: ReturnType<typeof entryApp>, step: SignInStep): Stage {
+function stepStage(
+  app: ReturnType<typeof entryApp>,
+  step: SignInStep,
+  /** Signing in from a skate sticker. */
+  sticker = false,
+): Stage {
   const emblem = { app: app ?? "auth" } as const;
   if (step.kind === "password")
     return {
@@ -508,6 +515,13 @@ function stepStage(app: ReturnType<typeof entryApp>, step: SignInStep): Stage {
       lines: ["Enter", "your code"],
       emblem,
       below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 \\-]{8,20}" maxlength="20" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error"' : ""}${step.error === "wrong" ? ' aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error && (step.error === "wrong" ? CODE_WRONG : EMAIL_LIMITED))}${addressLine(step.address, CODE_SENT_TO)}`,
+    };
+  if (sticker)
+    return {
+      step: "signin",
+      lines: SKATE_LABEL.split(" "),
+      emblem,
+      below: `<p class="auth-why">${SCAN_STICKER}</p>`,
     };
   return {
     step: "signin",
@@ -564,7 +578,12 @@ export function signInPage(
   env?: Env,
 ) {
   const app = entryApp(next);
-  const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
+  const sticker = step.kind === "email" && /^\/s\//i.test(next);
+  const title = sticker
+    ? SKATE_LABEL
+    : app
+      ? `Sign in to ${APP_NAMES[app]}`
+      : "Sign in";
   // After an unsuccessful POST the destination came from the form body.
   const posted =
     step.kind !== "email" || step.error
@@ -588,7 +607,7 @@ export function signInPage(
           : step.error
             ? 400
             : 200,
-    stage: stepStage(app, step),
+    stage: stepStage(app, step, sticker),
     server,
     actions: signInActions(next, origin, step, userAgent, sheet, env),
     themeAction: posted,

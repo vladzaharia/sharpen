@@ -364,6 +364,10 @@ export const RULEBOOK_NAMES: Record<BookId, string> = {
   "bc-hockey": "BC Hockey",
   khl: "Kraken Hockey League",
 };
+/** What a skate sticker says to somebody who is not there to sharpen. */
+export const SKATE_LABEL = "Skate label";
+export const SCAN_STICKER = "Sharpeners scan this sticker.";
+export const SCAN_STICKER_OTHER = "Not yours. Sharpeners scan it.";
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
 export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} are off`;

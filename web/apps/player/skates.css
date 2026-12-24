@@ -563,6 +563,39 @@
 
   /* Why the shop said no. */
   /* Black under a red line, on the cut, right over the buttons. */
+  .stride-skates__sticker {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: var(--surface);
+    font-weight: 700;
+  }
+  .stride-skates__sticker > svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--accent);
+  }
+  .stride-skates__sticker p {
+    flex: 1;
+    margin: 0;
+    padding-block: 10px;
+  }
+  .stride-skates__sticker button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
   .stride-skates__refused {
     grid-column: 1 / -1;
     display: flex;
