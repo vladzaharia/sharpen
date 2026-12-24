@@ -396,7 +396,7 @@ function Players({
             disabled={filtering || write.isPending}
             onClick={() => show({ kind: "all", review })}
           >
-            Review {counted(review.matches.length, "match", "matches")}
+            Accept {counted(review.matches.length, "match", "matches")}
           </Button>
         )}
       </PlayerFilters>

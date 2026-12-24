@@ -177,6 +177,13 @@ export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 export const SETTINGS_STALE =
   "Someone changed these settings. Check the new values, then save again.";
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
+/** What the empty choice of a channel says where an empty channel follows another. */
+export const CHANNEL_FOLLOWS: Record<string, string> = {
+  announcementChannelId: "Same as announcements",
+  gamesChannelId: "Same as announcements",
+  panelChannelId: "Same as session posts",
+};
+
 export const ROLE_UNSET = {
   administrators: "Administrators only",
   "server permissions": "Discord permissions",

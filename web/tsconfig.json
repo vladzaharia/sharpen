@@ -83,6 +83,8 @@
     "../test/office-setup-findings.test.tsx",
     "../test/office-menu-reads.test.tsx",
     "../test/office-places.test.ts",
+    "../test/post-example-words.test.tsx",
+    "../test/settings-channel-blank.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

@@ -184,7 +184,7 @@ export async function checkPlayerDecisions({
     await page.goto(`${path}&team=red`);
     await button(list, "Rae Holm").waitFor();
     assert.equal(await button(list, "Cara Lind").count(), 0);
-    await button(page, "Review 1 match").click();
+    await button(page, "Accept 1 match").click();
     const matches = dialog("Accept 1 match?");
     await matches.getByText("All teams", { exact: true }).waitFor();
     await matches.getByText(/^Blue Team · Kraken Blue\. /).waitFor();
@@ -202,7 +202,7 @@ export async function checkPlayerDecisions({
     assert.equal(await button(matches, "Accept 1").count(), 0);
     await button(matches, "Back").click();
     await closed(matches);
-    await button(page, "Review 1 match").click();
+    await button(page, "Accept 1 match").click();
     await matches.getByText(/Caroline Lind/).waitFor();
     assert.equal((await submit(matches, "Accept 1")).expectedMatches, "second");
     const rae = await open("Rae Holm");

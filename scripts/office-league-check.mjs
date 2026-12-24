@@ -56,6 +56,7 @@ export async function checkLeagueControls({
         summary: "1 player added",
         rows: 2,
         added: 1,
+        adds: ["Ada"],
         skipped: 1,
         warnings: ["Row 2 needs a name."],
       },
@@ -155,6 +156,21 @@ export async function checkLeagueControls({
         url.searchParams.get("part") === "review" &&
         !url.searchParams.has("change"),
     );
+    // Cancelling a game asks first, and says who is told.
+    const gone = heldRow("gone", "missing", {
+      tells: { players: 2, channel: false },
+    });
+    const settled = data;
+    data = { ...data, held: [gone], heldTotal: 1 };
+    await page.reload();
+    await changes.locator(".office-changes__what > button").click();
+    await button("Cancel game", task(gone.opponent)).click();
+    const sure = page.getByRole("dialog", { name: /^Cancel / });
+    await sure.getByText("Tells 2 players who are in or maybe").waitFor();
+    await sure.getByRole("button", { name: "Cancel", exact: true }).click();
+    data = settled;
+    await page.reload();
+    await page.getByText("Nothing to decide").waitFor();
     assert.deepEqual(
       updates.slice(2).map(({ decision, seenAt }) => [decision, seenAt]),
       [
@@ -199,6 +215,7 @@ export async function checkLeagueControls({
     await submit.click();
     // The file is shown before anything is added.
     await form.getByText("2 players in the file").waitFor();
+    await form.getByText("To add 1").waitFor();
     assert.equal(uploads[1].check, true);
     await form.getByRole("button", { name: "Add 1 player" }).click();
     // The task keeps its name and says whose roster it is.
