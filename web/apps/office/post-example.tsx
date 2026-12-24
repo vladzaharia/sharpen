@@ -304,8 +304,14 @@ export function Example({
         {failed && (
           <Failure error={read.error} retry={() => void read.refetch()} />
         )}
-        {out ?? (data && <Sent sent={data.out} data={data} />)}
-        {below}
+        {/* What stands under the post waits for it, so it starts where it stays. Without a signal
+            nothing is coming, and it stands at once. */}
+        {!read.isLoading && (
+          <>
+            {out ?? (data && <Sent sent={data.out} data={data} />)}
+            {below}
+          </>
+        )}
       </div>
     </Touches>
   );

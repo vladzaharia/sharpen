@@ -143,7 +143,8 @@ export function SectionContent({
                 }
             : // The form never waits for its picture: only the picture's place is held.
               nextWaits
-              ? { title: "Next game", body: <Pending />, last: true }
+              ? // No words until the game is known: its title names the day and the team.
+                { title: "\u00a0", body: <Pending />, last: true }
               : ringsWait
                 ? { title: "Rings", body: <Pending />, last: true }
                 : defaults
