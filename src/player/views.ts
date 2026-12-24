@@ -332,7 +332,7 @@ export type PlayerGames = GameDayFlag & {
   seasons?: { id: string; name: string }[];
   season?: string | null;
   /** The goals segment: the named or first team's, in the season read or else the one it is in. */
-  goals?: ReturnType<typeof goalsView> & { canEdit: boolean };
+  goals?: ReturnType<typeof goalsView>;
   /** Upcoming: rows from this instant on are one line. */
   divider: number | null;
   leaders: {

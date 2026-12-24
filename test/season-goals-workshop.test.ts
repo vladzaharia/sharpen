@@ -1,4 +1,4 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 import {
   afterAll,
   afterEach,
@@ -12,7 +12,8 @@ import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { eveningBefore } from "../src/team/season-goal-evenings";
 import { admin, guildId, userId, workshop } from "./helpers";
-import { expectLogs } from "./setup";
+import { signedIn } from "./session";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -405,5 +406,150 @@ describe("reading season goals", () => {
     expect(await read(rival, "t2")).toMatchObject({
       goals: { teamId: "t2", goals: [] },
     });
+  });
+
+  it("is for whoever may write them, and tells nobody else anything", async () => {
+    await seed();
+    await set(captain, "wins", 6);
+    const mine = {
+      goals: { teamId: "t1", canEdit: true, goals: [{ number: 6 }] },
+    };
+    expect(await read(manager)).toMatchObject(mine);
+    expect(await read(alternate)).toMatchObject(mine);
+    const refused = (who: Actor, team = "t1", segment = "goals") =>
+      runInDurableObject(workshop(), (instance) =>
+        expect(
+          instance.player(who, "games", { team, segment }),
+        ).rejects.toThrow("Team not found."),
+      );
+    const stranger = actor("100000000000000209", "Stranger", []);
+    // Off the team: the record of having played for it is still there.
+    const former = { ...player, roles: [] };
+    for (const who of [
+      stranger,
+      former,
+      rival,
+      { ...captain, roles: [captainRole] },
+    ])
+      await refused(who);
+    await refused(manager, "nope");
+    // The manager's way in is for the goals only.
+    await refused(manager, "t1", "results");
+    for (const who of [stranger, former])
+      expect(
+        await workshop().player(who, "games", { segment: "goals" }),
+      ).not.toHaveProperty("goals");
+    await inServer((sql) =>
+      sql.exec("UPDATE teams SET archived_at = 1 WHERE id = 't1'"),
+    );
+    await refused(manager);
+    await inServer((sql) =>
+      sql.exec("UPDATE teams SET archived_at = NULL WHERE id = 't1'"),
+    );
+  });
+
+  it("tells who may set one where each kind stands, as the goal then counts", async () => {
+    await seed();
+    await inServer((sql) => {
+      final(sql, "g1", "W");
+      addGame(sql, "g2", "t1", "2030-01-11");
+    });
+    expect(await read(player)).not.toHaveProperty("goals.counts");
+    const goalsOf = async () => {
+      const reply = await read(captain);
+      if (!reply || !("goals" in reply) || !reply.goals)
+        throw new Error("None");
+      return reply.goals;
+    };
+    const { counts = [], offered } = await goalsOf();
+    expect(counts.map(({ kind }) => kind)).toEqual(offered);
+    for (const [kind, number] of [
+      ["wins", 6],
+      ["gf", 4],
+      ["ga", 2],
+    ] as const)
+      expect(await set(captain, kind, number)).toHaveProperty("result.saved");
+    const { goals: held } = await goalsOf();
+    expect(held).toHaveLength(3);
+    for (const { kind, now, played, left, rate } of held)
+      expect(counts).toContainEqual({ kind, now, played, left, rate });
+    expect(held).toContainEqual(
+      expect.objectContaining({ kind: "gf", now: 3 }),
+    );
+  });
+});
+
+describe("the route of season goals", () => {
+  /** What Discord says of the signed-in person's roles. */
+  const roles = (held: string[]) =>
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith(`/members/${userId}`))
+        return Response.json({ roles: held, user: { username: "Me" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "0" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      throw new Error("Unexpected network request");
+    });
+
+  it("saves for a Captain and refuses a player, a stale page and a number already there", async () => {
+    await seed();
+    await inServer((sql) => {
+      final(sql, "g1", "W");
+      addGame(sql, "g2", "t1", "2030-01-11");
+    });
+    const { cookie, csrf } = await signedIn({ id: userId, name: "Me" });
+    const send = async (input: Record<string, unknown>, token = csrf) => {
+      const response = await SELF.fetch(
+        `https://sharpen.example/api/gameday/bench/goals?guild=${guildId}`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: cookie,
+            Origin: "https://sharpen.example",
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token,
+          },
+          body: JSON.stringify({
+            team: "t1",
+            season: "",
+            kind: "wins",
+            requestId: crypto.randomUUID(),
+            ...input,
+          }),
+        },
+      );
+      return { status: response.status, body: await response.json() };
+    };
+    roles([blueRole]);
+    expect(await send({ action: "goal-set", number: 6 })).toMatchObject({
+      status: 403,
+      body: { code: "not-captain" },
+    });
+    vi.setSystemTime((NOW + 61) * 1000);
+    roles([blueRole, captainRole]);
+    expect(
+      await send({ action: "goal-set", number: 6 }, "wrong"),
+    ).toMatchObject({ body: { code: "stale-page" } });
+    expect(await send({ action: "goal-set", number: 1 })).toMatchObject({
+      status: 400,
+      body: { error: "Already at 1", field: "number" },
+    });
+    expect(await goals()).toEqual([]);
+    expect(await send({ action: "goal-set", number: 6 })).toMatchObject({
+      status: 200,
+      body: { saved: true, current: { number: 6, version: 1 } },
+    });
+    expect(
+      await send({ action: "goal-change", number: 7, version: 1 }),
+    ).toMatchObject({ body: { current: { number: 7, version: 2 } } });
+    const stale = await send({ action: "goal-change", number: 8, version: 1 });
+    expect(stale.body).toMatchObject({
+      conflict: { current: { number: 7, version: 2 } },
+    });
+    expect(await goals()).toMatchObject([{ number: 7, version: 2 }]);
   });
 });
