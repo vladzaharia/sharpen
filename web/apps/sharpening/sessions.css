@@ -103,7 +103,7 @@
     --rise: calc(100cqi * var(--tan, 0));
   }
   /* The same distance under the head as every poster keeps. */
-  .ui-band__line + .grind-sessions__next {
+  .grind-sessions__next:is(.ui-band__line + *) {
     margin-block-start: calc(var(--rise) + 6px);
   }
   .grind-sessions__time {
