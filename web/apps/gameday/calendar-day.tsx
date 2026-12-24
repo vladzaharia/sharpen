@@ -197,12 +197,13 @@ function GameDay({
           ? [
               {
                 icon: MapPin,
-                text: (
+                text: rallyPlaceLink(
+                  game.rink,
+                  shortRink(rinkGuideFor(game.rink), game.rink),
+                  "cal-place rink-place-link",
+                ) ?? (
                   <span className="cal-place">
-                    {rallyPlaceLink(
-                      game.rink,
-                      shortRink(rinkGuideFor(game.rink), game.rink),
-                    ) ?? shortRink(rinkGuideFor(game.rink), game.rink)}
+                    {shortRink(rinkGuideFor(game.rink), game.rink)}
                   </span>
                 ),
               },
