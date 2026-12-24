@@ -9037,7 +9037,6 @@ export class Workshop extends DurableObject<Env> {
     }
     this.dirtyPanels();
   }
-  /** Takes one request off the list and tells its player; false when it is no longer there as it was seen. */
   /** Marks done each request shown that still stands; one made since stays open. */
   private answerAsked(asked: unknown, hollow: string): number {
     const shown = (Array.isArray(asked) ? asked : []).map((one: unknown) => {
@@ -9064,6 +9063,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("The request changed.", "expectedCreatedAt");
     return answered;
   }
+  /** Takes one request off the list and tells its player; false when it is no longer there as it was seen. */
   private answerRequest(
     userId: string,
     hollow: string,
