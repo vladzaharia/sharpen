@@ -1,0 +1,92 @@
+@layer screens {
+  /* A game's duties as places: mine, somebody's, or open to take. */
+  .player-crates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+    gap: 5px;
+    margin: 0;
+    padding: 12px 6px;
+    list-style: none;
+  }
+  .player-crates > li {
+    display: grid;
+    min-width: 0;
+    transform: skewY(var(--cut));
+  }
+  .player-crate {
+    position: relative;
+    isolation: isolate;
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 142px;
+    padding: 12px 4px;
+    border: 0;
+    background: none;
+    color: var(--solid-ink);
+    font: inherit;
+    text-align: center;
+  }
+  .player-crate > i {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--solid-ink);
+    transform: skewX(var(--slant));
+  }
+  .player-crates [data-state="held"] .player-crate {
+    color: var(--black);
+  }
+  .player-crates [data-state="mine"] .player-crate {
+    color: var(--black);
+  }
+  .player-crates [data-state="mine"] i {
+    background: var(--accent);
+  }
+  .player-crates [data-state="open"] .player-crate {
+    color: var(--ink);
+  }
+  .player-crates [data-state="open"] i {
+    background: none;
+    border: 3px dashed currentcolor;
+  }
+  .player-crate > svg:not(.sweater) {
+    width: 22px;
+    height: 22px;
+  }
+  .player-crate > .sweater {
+    width: min(100%, 76px);
+    height: auto;
+  }
+  .player-crate > strong {
+    font-size: min(1.4rem, 28cqi);
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+  .player-crate > span {
+    max-width: 100%;
+    font-size: min(var(--t-small), 13.5cqi);
+    white-space: nowrap;
+    font-weight: 750;
+  }
+  button.player-crate {
+    cursor: pointer;
+  }
+  button.player-crate:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  button.player-crate:enabled:hover > span {
+    text-decoration: underline;
+  }
+  button.player-crate:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+  .player-crates__pass {
+    width: 100%;
+  }
+}

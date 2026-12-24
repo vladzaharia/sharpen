@@ -376,6 +376,8 @@ export type PlayerGame = GameDayFlag & {
     personId: string | null;
     /** The holder's name; null while nobody holds it. */
     holder: string | null;
+    /** Their number on this team, as the lineup shows it. Absent in an older copy. */
+    number?: string;
     mine: boolean;
     /** I hold it and the game has not started: I may pass it. */
     mayPass: boolean;

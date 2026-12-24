@@ -508,6 +508,7 @@ const gameFields = (data: Read<PlayerGame>) => ({
       "mayPass",
       "mayTake",
       "version",
+      "number",
     ]),
     holder: duty.holder && withoutIds(duty.holder),
   })),

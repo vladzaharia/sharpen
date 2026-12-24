@@ -1065,7 +1065,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   const { game: gameRowView, lockerRoom } = detailRow(ctx, row);
   const stage = heroStage(row, ctx.now)?.stage ?? stageAfter(row, ctx.now);
   const asks = invitationFor(gameRowView);
-  const names = people(ctx.sql);
+  const names = people(ctx.sql, row.team_id);
   const viewer = ctx.personId ?? "";
   const who = whoIsIn(ctx.sql, id, viewer, row.guest ? "counts" : undefined);
   const published = who.viewerIsSub ? null : playerSlots(ctx, row);
@@ -1081,6 +1081,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       duty: d.duty,
       personId: d.personId,
       holder: d.personId ? (names.get(d.personId)?.name ?? "Player") : null,
+      number: names.get(d.personId ?? "")?.number ?? "",
       mine,
       mayPass: mine && gameRowView.state === "scheduled",
       mayTake: takes && !d.personId,

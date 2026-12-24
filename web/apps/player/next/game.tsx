@@ -15,6 +15,7 @@ import {
 import {
   RUNNING_LATE,
   runningLateWords,
+  shortLateWords,
   waitlistLine,
 } from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
@@ -170,7 +171,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     return {
       // The hour under it has already moved by what I said.
       lede: lateBy(row)
-        ? `Leave, ${runningLateWords(lateBy(row))}`
+        ? `Leave, ${shortLateWords(lateBy(row))}`
         : leaveWords(leave, home.now),
       lines: [timeParts(leave, timeZone).time],
     };

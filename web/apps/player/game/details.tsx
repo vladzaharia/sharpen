@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Clock3, Globe, MapIcon, StickyNote } from "lucide-react";
 import { Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
@@ -9,9 +10,12 @@ import { calendarTime } from "../../calendar/dates";
 import { PhoneButton } from "../../device/phone";
 import { PlayerCoach } from "../../hone/entry";
 import { RulebookLink } from "../../rulebook-link";
+import { useWorkspace } from "../../../workspace";
 import { AfterEvent } from "../after";
 import { Duties } from "../duties";
 import { timingOf } from "../game-reply";
+import { meQuery } from "../api";
+import { kitOf } from "../next/parts";
 import { ROW } from "../rows";
 import { currentOffer, dateShort, OfferRow } from "../shared";
 import { News } from "./news";
@@ -36,6 +40,9 @@ export function Details({
   const view = useView();
   const { data, now, state, team } = view;
   const { game } = data;
+  const { guild } = useWorkspace();
+  // What the app already holds about me has the team's kit; nothing is read for it.
+  const me = useQuery({ ...meQuery(guild), enabled: false }).data;
   const active = state === "scheduled" || state === "started";
   const events = eventsOf(view);
   const offer =
@@ -71,6 +78,8 @@ export function Details({
         <Duties
           gameId={game.id}
           count={game.dutyCount}
+          places
+          colors={kitOf(game, me)}
           // Nothing is passed on once the puck has dropped.
           rows={data.duties.map((row) => ({
             ...row,
