@@ -155,11 +155,11 @@
     text-wrap: balance;
   }
   /* The link's touch height must not push the state away from the name. */
-  .ui-data-table tbody .office-games__who a {
+  .office-games .office-games__who a {
     position: relative;
     min-block-size: 0;
   }
-  .ui-data-table tbody .office-games__who a::after {
+  .office-games .office-games__who a::after {
     position: absolute;
     inset-inline: 0;
     inset-block-start: calc(50% - 22px);
