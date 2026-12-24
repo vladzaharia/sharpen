@@ -106,7 +106,7 @@ describe("the name of a page that is on its way", () => {
         "Calendar",
       );
       expect(placeName("player", `/apps/player/games?segment=${word}`)).toBe(
-        "All games",
+        "Upcoming",
       );
       expect(placeName("gameday", `/apps/gameday/g1?tab=${word}`)).toBe("Game");
       expect(placeName("sharpening", `/apps/sharpening${word}`)).toBe("Grind");

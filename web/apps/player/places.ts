@@ -5,6 +5,7 @@ import {
   OPPONENT_FALLBACK,
   RULEBOOK,
   TRAINING_TITLES,
+  UPCOMING,
 } from "../../../src/copy";
 import { CREDITS_NAME } from "../../../src/credits/catalog";
 import type { PlayerGameRow, PlayerHome } from "../../../src/player/views";
@@ -147,7 +148,7 @@ export function stridePlaces(
     add(
       "games",
       "icon:swords",
-      "All games",
+      UPCOMING,
       games(),
       "upcoming schedule skip away vacation",
     );

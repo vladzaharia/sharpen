@@ -8,8 +8,8 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Chips } from "../../../packages/ui/src/chips";
 import { paintProps } from "../../../packages/ui/src/paint";
-import { Slab } from "../../../packages/ui/src/slab";
 import { Sweater } from "../../../packages/ui/src/sweater";
 import {
   LEADERS_EMPTY,
@@ -136,14 +136,15 @@ export function Leaders({
       <Styles href={styles} />
       {top && (
         <div className="stride-leaders__top" {...paintProps("snow")}>
-          <Slab
-            className="stride-leaders__by"
-            views
-            label="Leaders by"
-            options={STATS.map(({ value, label }) => ({ value, label }))}
-            value={by}
-            onChange={setBy}
-          />
+          <div className="stride-leaders__by">
+            <Chips
+              label="Leaders by"
+              single
+              options={STATS.map(({ value, label }) => ({ value, label }))}
+              value={[by]}
+              onChange={([next]) => next && setBy(next)}
+            />
+          </div>
           <div
             className="stride-leaders__art"
             data-tie={tie && Math.min(tied.length, 3)}

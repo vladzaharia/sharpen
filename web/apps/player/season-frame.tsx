@@ -1,6 +1,7 @@
 import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
+import { MY_SEASON, UPCOMING } from "../../../../src/copy";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { SeasonSwitch } from "../../parts/season/season-switch";
 import { SEASON_VIEWS } from "../../parts/season/top";
@@ -17,12 +18,12 @@ import { useSeasonPlace } from "./season-read";
 
 type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
 export const VIEWS: { value: SeasonView; label: string }[] = [
-  { value: "upcoming", label: "Upcoming" },
-  { value: "me", label: "Me" },
+  { value: "upcoming", label: UPCOMING },
+  { value: "me", label: MY_SEASON },
   ...SEASON_VIEWS,
 ];
 
-/** Where each view of the season is, for the season page and All games. */
+/** Where each view of the season is, for the season page and Upcoming. */
 export function useOpenView(picked?: string) {
   const { guild, search, season, go } = useSeasonPlace();
   const navigate = useNavigate();
