@@ -55,6 +55,7 @@ import {
   myPaint,
   netFacts,
   placeFacts,
+  sixFacts,
   spotFact,
   whoFact,
 } from "./parts";
@@ -261,22 +262,21 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         sign: dutySign(duty),
         text: dutyWords(duty),
       }));
-  // Six facts fit. A duty and my own spot always have their place.
   const spot = out || goalie ? [] : spotFact(row);
-  const shown = [
-    ...[
+  const shown = sixFacts(
+    [
       ...(goalie ? netFacts(job) : []),
       ...placeFacts(job, {
         arrive: out ? undefined : trip?.arrive,
         jersey: !out,
       }),
-    ].slice(0, 6 - duties.length - spot.length),
-    ...spot,
-    ...duties,
-    ...(row.waitlist && seat?.max
+    ],
+    spot,
+    duties,
+    row.waitlist && seat?.max
       ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-      : whoFact(job, noGoalie)),
-  ].slice(0, 6);
+      : whoFact(job, noGoalie),
+  );
   return (
     <>
       {noGoalie && <NoGoalie />}

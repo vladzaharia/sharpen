@@ -181,11 +181,13 @@ function Ready({
                   aria-haspopup="dialog"
                   onClick={() => setTask("pick")}
                 >
-                  {season.name ?? "Season"}
+                  <span>{season.name ?? "Season"}</span>
                   <ChevronDown data-chevron aria-hidden />
                 </button>
               ) : (
-                <p>{season.name}</p>
+                <p>
+                  <span>{season.name}</span>
+                </p>
               )}
             </>
           )

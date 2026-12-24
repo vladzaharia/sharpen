@@ -13,14 +13,25 @@
   }
   .parts-season-switch__row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     column-gap: 8px;
     min-block-size: 44px;
     margin-block-start: 4px;
     margin-inline: -8px;
   }
+  /* One line at any text size: the season's name is cut, never the view pushed down. */
+  .parts-season-switch__row :is(button, a, p) {
+    min-inline-size: 0;
+  }
+  .parts-season-switch__row :is(button, p) > span:not(.sr-only) {
+    overflow: hidden;
+    min-inline-size: 0;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .parts-season-switch__action {
+    flex: none;
     margin-inline-start: auto;
   }
   .parts-season-switch__row :is(button, a, p) {
@@ -42,6 +53,7 @@
     cursor: pointer;
   }
   .parts-season-switch__row svg {
+    flex: none;
     inline-size: 18px;
     block-size: 18px;
     stroke-width: 2.6;
@@ -60,6 +72,16 @@
   @media (min-width: 68.75em) {
     .parts-season-switch {
       inline-size: min(35rem, 50vw - 190px);
+    }
+    /* Where the switch stands, for both apps: they never part. */
+    :is(.stride-season, .calendar-results):has(.parts-season-switch) {
+      margin-block-start: -16px;
+    }
+    .stride-season__over:has(.parts-season-switch) {
+      inset-block-start: 20px;
+    }
+    .calendar-results__hero:has(.parts-season-switch) {
+      padding-block-start: 20px;
     }
   }
 }

@@ -983,7 +983,11 @@ export function Reconfirm({
         disabled={busy !== null}
         onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
       >
-        {previous === "in" ? CONFIRM_IN : "In"}
+        {previous === "in"
+          ? CONFIRM_IN
+          : previous === "maybe"
+            ? "I’m in"
+            : "In"}
       </Button>
       <Button
         disabled={busy !== null}

@@ -122,6 +122,15 @@ export const gameLine = (game: PlayerGameRow, fact?: ReactNode) => ({
   ),
 });
 
+/** Six facts fit. My own spot and my duties always have their place. */
+export const sixFacts = <T,>(way: T[], spot: T[], duties: T[], who: T[]): T[] =>
+  [
+    ...way.slice(0, 6 - duties.length - spot.length),
+    ...spot,
+    ...duties,
+    ...who,
+  ].slice(0, 6);
+
 /** The way to the rink and what to bring. A place we have a guide for opens it. */
 export function placeFacts(
   { game, hero }: Night,
