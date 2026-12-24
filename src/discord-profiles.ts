@@ -359,11 +359,10 @@ export function historyMessage(
           Date.now() / 1000,
           zone,
         ).split(" ");
-        const year = yearOf(one.created_at);
         const passes = one.passes_per_blade
           ? `, ${passesPerBlade(Math.round(one.passes_per_blade))}`
           : "";
-        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}${year === thisYear ? "" : `, ${year}`}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
+        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
       }),
       buttons: [
         ...(at > 0 ? [press("newer", turn(at - 1))] : []),

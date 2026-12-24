@@ -1,5 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { DEFAULT_TIMEZONE } from "./zones.ts";
+import type { Temporal } from "@js-temporal/polyfill";
 /** Shared wording for the web client and the Discord messages. */
 
 import { APP_NAMES } from "./core/app-names.ts";
@@ -63,8 +62,12 @@ export const assistsOf = (count: number) => counted(count, "assist");
 export const pointsOf = (count: number) => counted(count, "point");
 
 /** A suspension named for a person choosing among them: "3 games from Dec 1". */
-export const suspensionFrom = (games: number | null, date: string) =>
-  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`;
+export const suspensionFrom = (
+  games: number | null,
+  date: string,
+  today: Temporal.PlainDate,
+) =>
+  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date, today)}`;
 
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
