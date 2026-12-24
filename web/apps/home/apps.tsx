@@ -528,8 +528,9 @@ function Hem({ club, outline }: { club?: Club; outline?: Club }) {
     if (!cut || unseen() || !hem.current) return;
     move(
       hem.current,
-      { clipPath: "inset(-5px 0 -5px 0)" },
-      { from: { clipPath: "inset(-5px 100% -5px 0)" }, ms: 480 },
+      // A special day's art stands just above or under the stripes and is wiped in with them.
+      { clipPath: "inset(-80px 0 -80px 0)" },
+      { from: { clipPath: "inset(-80px 100% -80px 0)" }, ms: 480 },
     );
   }, [cut]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the words of another club come in as the first ones did.

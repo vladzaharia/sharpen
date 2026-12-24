@@ -74,8 +74,8 @@
   --th-num: #24415c;
   --th-num-rim: #fff;
   --th-cloth-ink: #000;
-  --th-head-ink: #000;
-  --th-plate-ink: #000;
+  --th-head-ink: #fff;
+  --th-plate-ink: #fff;
 }
 /* Room for the tails of g, j, p, q and y in the cut-out. */
 [data-worn="winter-classic"] :is(.ui-poster__line, .auth-big > span) {

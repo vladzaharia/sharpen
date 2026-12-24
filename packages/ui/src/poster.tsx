@@ -11,8 +11,10 @@ const FACE = "900 1em Archivo";
 /** What the words run in the face that is on the screen, or null when they
  * have no place there. */
 function measure(text: HTMLElement): number | null {
-  const size = Number.parseFloat(getComputedStyle(text).fontSize);
   text.dataset.measure = "";
+  // Read while measuring: a theme's room for its drawing sets the words
+  // smaller, and only off the measure.
+  const size = Number.parseFloat(getComputedStyle(text).fontSize);
   const width = Math.max(
     ...[...text.querySelectorAll<HTMLElement>(".ui-poster__line")].map(
       (line) => line.offsetWidth,

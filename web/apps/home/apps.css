@@ -80,6 +80,13 @@
       }
     }
   }
+  /* A special day's art on the sweater is not in the frame: it comes in with the name. */
+  @media (prefers-reduced-motion: no-preference) {
+    .home-apps__page:not([aria-busy])
+      :is(.home-cloth__cut, .home-apps__you)::before {
+      animation: home-apps-in 320ms ease-out backwards;
+    }
+  }
   @keyframes home-apps-in {
     from {
       opacity: 0;
@@ -856,6 +863,16 @@
       clip-path: none;
       opacity: 0.18;
       animation: none;
+    }
+  }
+}
+
+/* A mark is a shape cut out of its own ink, which forced colours would turn
+   into the page's ground. */
+@layer screens {
+  @media (forced-colors: active) {
+    .home-apps__mark {
+      background: LinkText;
     }
   }
 }
