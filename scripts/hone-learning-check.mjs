@@ -250,7 +250,7 @@ export function checkTeaching(capture) {
       });
       assert.equal(await mine.getByRole("listitem").count(), 3);
       assert.match((await mine.textContent()) ?? "", /#8 · Light blue/);
-      // A reviewed date opens My review; its shift chart is the scrimmage report.
+      // A reviewed date opens Reviews; its shift chart is the scrimmage report.
       await mine.getByRole("button", { name: /Jan 12/ }).click();
       await page
         .getByRole("button", { name: "Shift chart", exact: true })

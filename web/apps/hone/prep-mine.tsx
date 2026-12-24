@@ -11,6 +11,7 @@ import {
   SegmentTime,
   Strip,
 } from "../../../packages/ui/src";
+import { REVIEWS } from "../../../src/copy";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../src/team/coaching/view";
@@ -438,7 +439,7 @@ function More({
           sign={<UserRound />}
           onClick={() => open({ name: "review", game: game.id })}
         >
-          My review
+          {REVIEWS}
         </Action>
       )}
       {replay && surface.replay && (
