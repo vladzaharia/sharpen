@@ -81,7 +81,12 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.doesNotMatch(film.href, /hogs|clip|watch/i);
   await page.reload();
   await heading("Teaching example");
-  assert.equal(await button("Counter").getAttribute("aria-pressed"), "true");
+  assert.equal(
+    await page
+      .getByRole("radio", { name: "What to do", exact: true })
+      .isChecked(),
+    true,
+  );
   assert.equal(
     (await page.locator(".hr-finding .hr-count").textContent())?.trim(),
     "1 of 2",

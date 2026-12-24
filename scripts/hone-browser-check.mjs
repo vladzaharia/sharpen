@@ -781,28 +781,15 @@ async function player(t, traffic) {
   await button(page, "Film room").click();
   await heading(page, "Film room");
   await clips(t, traffic);
-  await button(page, "Staggered entry").click();
+  await page
+    .getByRole("button", { name: /^Staggered entry/ })
+    .first()
+    .click();
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
   // The drill page writes its steps out; no track stands over them.
   await heading(page, "Steps");
-}
-
-/** The range can cover part of Setup even when hit testing and the boxes
- * are correct. Removing only the track should leave the steps identical.
- * @param {Page} page */
-async function checkStepPaint(page) {
-  const steps = page.getByRole("group", { name: "Jump to step" });
-  const track = page.locator(".hone-seek svg");
-  await track.waitFor();
-  await page.evaluate(() => document.fonts.ready);
-  await steps.scrollIntoViewIfNeeded();
-  const shown = await steps.screenshot();
-  const hidden = await steps.screenshot({
-    style: ".hone-seek svg { visibility: hidden !important }",
-  });
-  assert.ok(shown.equals(hidden), "Replay track paints over the step labels");
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
@@ -843,22 +830,23 @@ async function staffReview(t, traffic) {
   await page
     .getByRole("button", { name: "Examples · Inside pressure" })
     .click();
-  await heading(page, "How to counter");
-  const choice = button(page, "Counter");
-  const board = page.locator(".hone-board");
-  const original = await board.getAttribute("aria-label");
-  await button(page, "Avoid").click();
-  assert.notEqual(await board.getAttribute("aria-label"), original);
+  await page.getByText("How to counter", { exact: true }).waitFor();
+  const choice = radio(page, "What to do");
+  assert.equal(await choice.isChecked(), true);
+  // The film and the drawn play stand in one place, one of them at a time.
+  const film = page.locator('.hr-film[data-side="film"]');
+  await radio(page, "What happened").click();
+  await film.waitFor();
   await choice.click();
-  assert.equal(await choice.getAttribute("aria-pressed"), "true");
-  await checkStepPaint(page);
-  await button(page, "Finish").click();
-  assert.equal(
-    await page.getByRole("slider", { name: "Rink replay" }).inputValue(),
-    "100",
-  );
+  await film.waitFor({ state: "detached" });
+  assert.equal(await choice.isChecked(), true);
+  const last = page.locator(".hr-film__strip button").last();
+  await last.click();
+  await page
+    .locator('.hr-film__strip button:last-child[aria-current="step"]')
+    .waitFor();
   if (t.size[0] === "desktop") await capture(t, "counter");
-  await button(page, "Catch in stride").click();
+  await page.getByRole("button", { name: /^Catch in stride/ }).click();
   await heading(page, "Catch in stride");
   assert.deepEqual(traffic.clips, []);
   await page.goto(home);

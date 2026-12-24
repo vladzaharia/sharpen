@@ -868,8 +868,15 @@ async function scoutReplay(page, traffic, capture) {
   paired(reads, 226, 14);
   await playback(page, "Play").click();
   await advancing(page, 160);
-  await button(page, "Avoid").click();
-  await playback(page, "Play").waitFor();
+  await page.getByRole("radio", { name: "What to do", exact: true }).click();
+  // The drawn play takes the film's place, so the film must have stopped.
+  await page
+    .locator('.hr-film[data-side="do"]')
+    .first()
+    .waitFor({ state: "attached" });
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("video")].every((v) => v.paused),
+  );
   await privateScreen(page);
   for (const heading of ["Game review", "Scouting"]) {
     await button(page, "Back").click();

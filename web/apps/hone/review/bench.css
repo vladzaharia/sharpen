@@ -186,6 +186,29 @@
     }
   }
 
+  /* With nobody on it the rink takes the height the words leave. */
+  .hr-quiet .ui-stack__block {
+    min-block-size: calc(
+      100dvh -
+      var(--nav, 0px) -
+      var(--safe-bottom, 0px) -
+      var(--head, 0px) -
+      var(--safe-top, 0px)
+    );
+  }
+  .hr-quiet .hone-frame__ice {
+    flex: 1 0 auto;
+  }
+  @media (min-width: 68.75em) {
+    .hr-quiet .hone-frame__ice {
+      justify-items: start;
+      padding-inline: var(--pad);
+    }
+    .hr-quiet .hone-frame__ice svg {
+      inline-size: calc(100% - var(--lean, 0px));
+    }
+  }
+
   /* The drills at the side */
   .hr-units {
     display: grid;
