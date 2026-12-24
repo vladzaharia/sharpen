@@ -3142,6 +3142,14 @@ try {
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();
       // The menu entry says what waits, as the title does.
+      // A phone reads the count when its menu is first opened.
+      {
+        const places = await openOffice(page);
+        await places
+          .locator("a[aria-current=page]", { hasText: "2 to decide" })
+          .waitFor();
+        await closeOfficeMenu(places);
+      }
       assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(await page.locator(".badge").count(), 0);
       // Columns with nothing in them are left out; the budget shows only near its limit.
