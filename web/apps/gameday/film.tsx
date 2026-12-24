@@ -20,6 +20,7 @@ const missingFilm: Record<FilmSkip, [fact: string, action: string]> = {
   opponent: ["The opponent is missing.", "Order film"],
   credits: ["Not enough monthly team credits.", "Order film"],
   rink: ["No LiveBarn at this rink.", "Upload video"],
+  reviewed: ["Film for this ice time is already ordered.", "Open review"],
   unavailable: ["Film could not be ordered.", "Order film"],
 };
 export function GameFilm({
@@ -71,9 +72,16 @@ export function GameFilm({
       {film.missing && (
         <div className="gd-film-missing">
           <p>{missingFilm[film.missing][0]}</p>
-          <HoneLink staff team={game.teamId} section="video" game={game.id}>
-            {missingFilm[film.missing][1]}
-          </HoneLink>
+          {(film.missing !== "reviewed" || film.reviewed) && (
+            <HoneLink
+              staff
+              team={game.teamId}
+              section="video"
+              game={film.reviewed ?? game.id}
+            >
+              {missingFilm[film.missing][1]}
+            </HoneLink>
+          )}
         </div>
       )}
       {film.note && <p>{film.note}</p>}

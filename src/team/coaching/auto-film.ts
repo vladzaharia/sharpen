@@ -1,13 +1,8 @@
 /** Orders each finished game's film by itself: one game at a time, the oldest
  * first. `admitGame` decides and writes; this only picks and delivers. */
 import type { Core } from "../../core/module";
-import {
-  admitGame,
-  FILM_DELAY,
-  FILM_KEPT,
-  FILM_RETRY,
-  unbought,
-} from "./admission";
+import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
+import { unbought } from "./film-standing";
 import { lifecycle, runner } from "./jobs";
 
 type Sql = Pick<SqlStorage, "exec">;

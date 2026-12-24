@@ -1091,3 +1091,133 @@ it("says what an automatic order lacked until there is a review or the switch is
     expect(order(storage, now + 7 * HOUR)).toHaveProperty("dispatch");
     expect(missing()).toBeUndefined();
   }));
+
+// The game as a second row: the same ice and people, no league reference.
+function copyGame(sql: SqlStorage, id: string, set = "") {
+  const columns = rows<{ name: string }>(
+    sql,
+    "SELECT name FROM pragma_table_info('games') WHERE name<>'id'",
+  ).map((c) => c.name);
+  const values = columns.map((c) =>
+    c === "provider" || (c.endsWith("_ref") && c !== "opponent_ref")
+      ? "NULL"
+      : c,
+  );
+  sql.exec(
+    `INSERT INTO games(id,${columns.join()}) SELECT ?,${values.join()} FROM games WHERE id='game'`,
+    id,
+  );
+  if (set) sql.exec(`UPDATE games SET ${set} WHERE id=?`, id);
+}
+const orderFor = (
+  storage: DurableObjectStorage,
+  gameId: string,
+  at = now,
+  teamId = "t",
+  env = runtime,
+) => admitGame(storage, env, { guildId, teamId, gameId }, at);
+const view = (sql: SqlStorage, id: string) => {
+  const [game] = rows<Parameters<typeof filmView>[1] & SqlRow>(
+    sql,
+    `SELECT * FROM games WHERE id='${id}'`,
+  );
+  return filmView(sql, game as NonNullable<typeof game>, now, []);
+};
+
+it("buys a game that stands twice on the schedule once", () =>
+  run((storage) => {
+    const { sql } = storage;
+    copyGame(sql, "again");
+    copyGame(sql, "third");
+    for (const id of ["game", "again", "third"]) orderFor(storage, id);
+    expect(jobs(sql)).toHaveLength(1);
+    expect(spent(sql)).toBe(15);
+    expect(orderFor(storage, "again", now + 7 * HOUR)).toEqual({
+      reason: "reviewed",
+    });
+  }));
+
+it("passes over a copy added after the order and shows the review", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    copyGame(sql, "again");
+    expect(orderFor(storage, "again")).toEqual({ reason: "reviewed" });
+    expect(view(sql, "again")).toMatchObject({
+      missing: "reviewed",
+      reviewed: "game",
+    });
+    // An upload names no recording: the game's own rink says which ice it was.
+    sql.exec(
+      "UPDATE hone_jobs SET owner=?,request=json_remove(request,'$.recording')",
+      userId,
+    );
+    expect(orderFor(storage, "again", now + 7 * HOUR)).toEqual({
+      reason: "reviewed",
+    });
+    // A review on a game that is gone is bought, but cannot be opened.
+    sql.exec("UPDATE games SET archived_at=1 WHERE id='game'");
+    expect(view(sql, "again").missing).toBe("reviewed");
+    expect(view(sql, "again")).not.toHaveProperty("reviewed");
+  }));
+
+it("orders the copy once the first order failed unpaid", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const first = order(storage)?.dispatch;
+    copyGame(sql, "again");
+    expect(orderFor(storage, "again")).toEqual({ reason: "reviewed" });
+    lifecycle(
+      sql,
+      { guildId, teamId: "t", id: first?.id as string },
+      runtime,
+      // Begun too late: the reservation is cancelled and the credits come back.
+      now + 1801,
+      true,
+      { action: "begin" },
+      storage,
+    );
+    expect(jobs(sql)).toMatchObject([{ state: "cancelled" }]);
+    expect(view(sql, "again").missing).toBeUndefined();
+    expect(orderFor(storage, "again", now + 7 * HOUR)).toHaveProperty(
+      "dispatch",
+    );
+    expect(orderFor(storage, "game", now + 7 * HOUR)).toEqual({
+      reason: "reviewed",
+    });
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("orders both of two games that only touch, and of two sheets", () =>
+  run((storage) => {
+    const { sql } = storage;
+    copyGame(sql, "next", "starts_at=ends_at,ends_at=ends_at+3600");
+    copyGame(sql, "beside", "rink='Sno-King Renton Small Ice'");
+    for (const id of ["game", "next", "beside"])
+      expect(orderFor(storage, id)).toHaveProperty("dispatch");
+    expect(spent(sql)).toBe(45);
+  }));
+
+it("lets another team on the same sheet order its own", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const [policy] = JSON.parse(runtime.HONE_VIDEO_POLICY as string);
+    const both = {
+      ...runtime,
+      HONE_VIDEO_POLICY: JSON.stringify([policy, { ...policy, teamId: "u" }]),
+    };
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('u',1,1,1)",
+    );
+    copyGame(
+      sql,
+      "theirs",
+      "team_id='u',home=0,opponent='Team t',opponent_ref=NULL,opponent_team_id='t'",
+    );
+    expect(orderFor(storage, "game", now, "t", both)).toHaveProperty(
+      "dispatch",
+    );
+    expect(orderFor(storage, "theirs", now, "u", both)).toHaveProperty(
+      "dispatch",
+    );
+  }));
