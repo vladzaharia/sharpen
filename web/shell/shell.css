@@ -396,10 +396,10 @@
   }
 
   /* A theme that is put on reaches the calm menu and bar too. */
-  [data-night]:is(:root[data-worn][data-volume="calm"] *) {
-    --ground: var(--theme-ground, #0e1113);
-    --surface: var(--theme-surface, #161b1e);
-    --raised: var(--theme-raised, #23292d);
+  .shell-shell [data-night]:is(:root[data-worn][data-volume="calm"] *) {
+    --ground: var(--theme-ground);
+    --surface: var(--theme-surface);
+    --raised: var(--theme-raised);
   }
 
   .shell-shell__page[data-volume="calm"] .shell-shell__main {
