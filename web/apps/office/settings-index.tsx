@@ -1,5 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
+import { ChevronRight, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Fault } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -136,6 +136,7 @@ function Row({
         <strong>{entry.label}</strong>
         {detail && <span data-bad={bad || undefined}>{detail}</span>}
       </span>
+      <ChevronRight aria-hidden className="office-settings__arrow" />
     </>
   );
   return (
@@ -296,6 +297,7 @@ export function SettingsIndex({
                 <strong>{team.name}</strong>
                 {!team.on && <span>Off</span>}
               </span>
+              <ChevronRight aria-hidden className="office-settings__arrow" />
             </Link>
           </li>
         ))}

@@ -27,10 +27,16 @@ const DEPENDS_ON: Record<string, string> = { groups: "area", follow: "area" };
 
 export type GroupView = {
   title?: string;
-  part?: "area" | "rinks" | "schedule" | "destinations" | "restricted";
+  part?: "area" | "rinks" | "schedule" | "restricted";
+  /** Where the fields are kept, when that is not the section of the page they stand on. */
+  section?: SectionDescriptor;
   fields: readonly SectionField[];
 };
-export type FormRow = RowView & { stored: unknown; diffs: Diff[] };
+export type FormRow = RowView & {
+  section: SectionDescriptor["id"];
+  stored: unknown;
+  diffs: Diff[];
+};
 
 export const same = (a: unknown, b: unknown) =>
   JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
@@ -61,8 +67,8 @@ export function rowsOf({
 }) {
   const env = envOf(data);
   const own = ownOf(data);
-  const source = own[section.id];
-  const row = (field: SectionField): FormRow[] => {
+  const row = (field: SectionField, of: SectionDescriptor): FormRow[] => {
+    const source = own[of.id];
     const renderer = rendererOf(field);
     const said = source?.[LABEL_LINES[field.id] ?? ""];
     const label =
@@ -80,13 +86,13 @@ export function rowsOf({
     const stored = storedValue(
       field,
       { settings: data.settings, own },
-      section.id,
+      of.id,
       renderer,
     );
     const saved = draftOf(stored, renderer, env);
     const editable =
       mayEdit(field.editor, data.access) &&
-      !sectionOff(section.owner, data) &&
+      !sectionOff(of.owner, data) &&
       !sectionOff(field.module, data);
     const edit = editable ? edits[field.id] : undefined;
     const draft = edit ? edit.draft : saved;
@@ -119,6 +125,7 @@ export function rowsOf({
     return [
       {
         field,
+        section: of.id,
         renderer,
         stored,
         saved,
@@ -131,6 +138,11 @@ export function rowsOf({
     ];
   };
   return groups
-    .map((group) => ({ ...group, rows: group.fields.flatMap(row) }))
+    .map((group) => ({
+      ...group,
+      rows: group.fields.flatMap((field) =>
+        row(field, group.section ?? section),
+      ),
+    }))
     .filter((group) => group.rows.length);
 }

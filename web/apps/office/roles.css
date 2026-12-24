@@ -29,6 +29,11 @@
   .office-roles__row:is(button) {
     cursor: pointer;
   }
+  .office-roles__row > svg:last-child {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--muted);
+  }
   .office-roles__row:is(button):hover b {
     text-decoration: underline;
     text-underline-offset: 3px;

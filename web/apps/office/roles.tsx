@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
 import { ROLE_SLOT_COPY, ROLE_UNSET, UNKNOWN_ROLE } from "../../../src/copy";
@@ -106,6 +107,7 @@ export function RolesPage({
                     onClick={() => setOpen(row.field.id)}
                   >
                     {body}
+                    <ChevronRight aria-hidden size={18} />
                   </button>
                 ) : (
                   <div className="office-roles__row">{body}</div>

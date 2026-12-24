@@ -3,7 +3,6 @@ import {
   KIND_NAMES,
   POST_EXAMPLE,
   UNKNOWN_CHANNEL,
-  WEEKDAY_NAMES,
 } from "../../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import type { PageData } from "../../../settings/data";
@@ -244,7 +243,7 @@ function Weekly({ data, values }: { data: PageData; values: Values }) {
               </small>
             </span>
             <span className="office-extra__rows-value">
-              {named(data, set(values, field))}
+              {named(data, String(own?.[field] ?? ""))}
             </span>
           </li>
         );
@@ -258,7 +257,6 @@ export function sectionPicture(
   data: PageData,
   values: Values,
 ): Picture | undefined {
-  const day = WEEKDAY_NAMES[Number(values.postDay)];
   const picture =
     "captainsChannelId" in values || "announcementsChannelId" in values
       ? {
@@ -273,7 +271,7 @@ export function sectionPicture(
             ? { title: "Offers", body: <Offers values={values} /> }
             : "postDay" in values
               ? {
-                  title: day ? `Posts ${day}` : "What is posted",
+                  title: POST_EXAMPLE.out,
                   body: <Weekly data={data} values={values} />,
                 }
               : undefined;

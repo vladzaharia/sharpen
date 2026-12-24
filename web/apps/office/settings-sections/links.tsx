@@ -1,7 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarPlus, ChevronRight, Globe, Hash, MapPin } from "lucide-react";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { hourName, WEEKDAY_NAMES } from "../../../../src/copy";
+import { hourName, KIND_NAMES, WEEKDAY_NAMES } from "../../../../src/copy";
 import { DEFAULT_TIMEZONE, zoneLabel } from "../../../../src/zones";
 import { envOf, ownOf, type PageData } from "../../../settings/data";
 import { Styles } from "../../../shell/styles";
@@ -100,6 +100,40 @@ export function SessionLinks({ data }: { data: PageData }) {
           <ChevronRight aria-hidden />
         </Link>
       ))}
+    </div>
+  );
+}
+
+/** Where the two weekly posts go, both chosen on Channels. */
+export function ChannelLinks({ data }: { data: PageData }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const own = ownOf(data)["ice-times"] ?? {};
+  const rows = [
+    ["stick-puck", "channelId"],
+    ["drop-in", "dropInChannelId"],
+  ] as const;
+  return (
+    <div className="office-extra__links">
+      <Styles href={css} />
+      {rows.map(([kind, field]) => {
+        const channel = envOf(data).channels.find(
+          (item) => item.id === own[field],
+        );
+        return (
+          <Link
+            key={kind}
+            to="/settings/$section"
+            params={{ section: "channels" }}
+            search={scopedSearch(search, guild, {})}
+          >
+            <Hash aria-hidden />
+            <strong>{`${KIND_NAMES[kind]} channel`}</strong>
+            <span>{channel ? `#${channel.name}` : "None"}</span>
+            <ChevronRight aria-hidden />
+          </Link>
+        );
+      })}
     </div>
   );
 }
