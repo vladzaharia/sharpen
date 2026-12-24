@@ -72,6 +72,7 @@ export async function run(h, size) {
     { ...same, id: "gone", cancelled: true, place: "Closed" },
   ];
   const writes = [];
+  const receipts = new Map();
   const sync = () => {
     for (const event of events) {
       const fixture = games.find((g) => g.id === event.gameId);
@@ -116,6 +117,10 @@ export async function run(h, size) {
       });
     }
     const body = request.postDataJSON();
+    // A page that leaves before the answer sends its change again. The server
+    // knows the request and gives the first answer.
+    if (receipts.has(body.requestId))
+      return route.fulfill({ json: receipts.get(body.requestId) });
     writes.push(body);
     assert.equal(body.team, "t1");
     assert.ok(body.requestId);
@@ -160,9 +165,9 @@ export async function run(h, size) {
     if (add) events.push(current);
     sync();
     const { answers, counts, ...receipt } = current;
-    return route.fulfill({
-      json: { saved: true, changed: true, current: receipt },
-    });
+    const json = { saved: true, changed: true, current: { ...receipt } };
+    receipts.set(body.requestId, json);
+    return route.fulfill({ json });
   });
 
   // The game's own events stand on its page: beside it, or behind Details below the desktop width.
