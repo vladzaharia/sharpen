@@ -174,6 +174,8 @@ const detail = (server, patch = {}) => ({
 for (const [platform, unknown] of [
   ["/platform", "/nothing-here"],
   ["/platform/audit", "/nothing-here"],
+  ["/platform/apps", "/nothing-here"],
+  ["/api/platform/apps", "/api/nothing-here"],
   ["/platform/promotion", "/nothing-here"],
   ["/api/platform/promotion?country=US", "/api/nothing-here"],
   ["/platform/accounts", "/nothing-here"],
@@ -1429,6 +1431,7 @@ try {
           ["/platform/accounts", "Accounts"],
           ["/platform/reports", "Complaints"],
           ["/platform/deletions", "Deletion requests"],
+          ["/platform/apps", "App versions"],
           ["/platform/audit", "Audit"],
           ["/platform/promotion", "Promotions"],
         ]) {
@@ -1453,6 +1456,7 @@ try {
               "Accounts",
               "Complaints",
               "Deletion requests",
+              "App versions",
               "Audit",
               "Promotions",
             ].map((label) => [label, 1, label === here ? "page" : null]),

@@ -45,6 +45,7 @@ export const operatorPaths = [
   ["a server", "/platform/servers/100000000000000009"],
   ["accounts", "/platform/accounts"],
   ["an account", "/platform/accounts/100000000000000061"],
+  ["app versions", "/platform/apps"],
   ["audit", "/platform/audit"],
   ["operator reports", "/platform/reports"],
   ["deletions", "/platform/deletions"],

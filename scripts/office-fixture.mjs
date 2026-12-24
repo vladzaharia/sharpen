@@ -1330,6 +1330,23 @@ export async function operatorReads(page) {
     avatar: null,
   };
   const answers = [
+    [
+      /\/apps$/,
+      {
+        apps: [
+          ["Stride", "iOS", { build: 1031, day: null }, 1048],
+          ["Stride", "Android", { build: 1040, day: "2031-01-12" }, 1050],
+          ["Rally", "iOS", null, null],
+          ["Rally", "Android", null, 1050],
+        ].map(([app, system, minimum, newest]) => ({
+          app,
+          system,
+          minimum,
+          newest,
+          seenAt: system === "iOS" && newest ? now - day : null,
+        })),
+      },
+    ],
     [/\/servers$/, { servers, next: "second" }],
     [
       /\/servers\/\d+$/,
@@ -1369,6 +1386,20 @@ export async function operatorReads(page) {
             action: "suspend",
             guildId: servers[1].id,
             name: servers[1].name,
+          },
+          {
+            id: 2,
+            at: now - 2 * day,
+            operatorId: "100000000000000900",
+            action: "app-minimum",
+            guildId: null,
+            name: null,
+            app: {
+              app: "Stride",
+              system: "Android",
+              from: null,
+              to: { build: 1040, day: "2031-01-12" },
+            },
           },
         ],
       },

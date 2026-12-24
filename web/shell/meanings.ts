@@ -4,6 +4,7 @@
 export const MEANINGS = {
   account: "key-round",
   announcement: "megaphone",
+  appVersions: "smartphone",
   audit: "history",
   basics: "graduation-cap",
   blocked: "user-x",
