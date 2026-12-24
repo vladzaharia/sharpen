@@ -502,12 +502,19 @@ function uploadPlayers(
         .toArray().length;
       const number = record.number.trim();
       // The number is the person's on every team: an upload changes it only while it is still the one it wrote.
+      // What it wrote is compared with the stored number; `person.number` is the one worn.
+      const stored = sql
+        .exec<{ number: string | null }>(
+          "SELECT number FROM people WHERE id = ?",
+          found.id,
+        )
+        .toArray()[0]?.number;
       if (
         person &&
         mine &&
         number &&
         !sameNumber(numberOf(sql, found.id, teamId), number) &&
-        core.storage.kv.get<string>(numberKey(found.id)) === person.number
+        core.storage.kv.get<string>(numberKey(found.id)) === stored
       ) {
         sql.exec("UPDATE people SET number = ? WHERE id = ?", number, found.id);
         core.storage.kv.put(numberKey(found.id), number);
