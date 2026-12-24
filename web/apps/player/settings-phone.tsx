@@ -123,7 +123,7 @@ export function usePhone(data: PlayerMe) {
         )}
         <div className="stride-settings__foot">
           <p className="stride-settings__says" id={who}>
-            {source ? `${source} ${PHONE_WHO}` : PHONE_WHO}
+            {source ? `${source} ${PHONE_WHO}.` : `${PHONE_WHO}.`}
           </p>
           {saved && (
             <Button

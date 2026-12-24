@@ -273,7 +273,7 @@ function searchCard(
       : undefined,
     back:
       others.length > MAX
-        ? press("browse", lib.id(page, "results", queryId(query)), {
+        ? press("rulelist", lib.id(page, "results", queryId(query)), {
             label: "Search results",
           })
         : undefined,
@@ -299,7 +299,7 @@ function searchPage(
     ),
     links([
       ...pageButtons(page, pages, pageId),
-      press("browse", lib.id("-", "browse"), { label: "Browse rules" }),
+      press("rulelist", lib.id("-", "browse")),
     ]),
   ]);
 }
