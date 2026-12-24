@@ -1,7 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
-import { webUrl } from "../src/discord-layout";
 import { answer, requestReconfirm } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
@@ -543,12 +542,12 @@ describe("game stats", () => {
     );
     expect(asPlayer).toMatchObject({ type: 4, data: { flags: 32832 } });
     expect(text(asPlayer)).toContain("Kim Skater");
-    expect(text(asPlayer)).toContain("2 goals");
-    expect(text(asPlayer)).not.toContain("penalty minute");
+    expect(text(asPlayer)).toContain("Kim Skater 2");
+    expect(text(asPlayer)).not.toContain("Penalties");
     const asCaptain = text(
       await workshop().handle(click(`tm:game:${g}:game-stats`)),
     );
-    expect(asCaptain).toContain("4 penalty minutes");
+    expect(asCaptain).toContain("4 minutes");
   });
 
   /** A sheet with a linked line for each person: their goals and penalty minutes. */
@@ -585,17 +584,18 @@ describe("game stats", () => {
     const view = async (who: ReturnType<typeof member>) =>
       text(await workshop().handle(click(`tm:game:${g}:game-stats`, who)));
     const asA = await view(member(discordOf(a), "A"));
-    expect(asA).toContain("3 penalty minutes");
-    expect(asA).not.toContain("5 penalty minutes");
+    expect(asA).toContain("3 minutes");
+    expect(asA).not.toContain("5 minutes");
+    expect(asA).not.toContain("8 minutes");
     const asCaptain = await view(captain);
-    expect(asCaptain).toContain("3 penalty minutes");
-    expect(asCaptain).toContain("5 penalty minutes");
+    expect(asCaptain).toContain("12 minutes");
+    expect(asCaptain).toMatch(/Player \d+ 5, Kim Skater 4, Player \d+ 3/);
     const asStranger = await view({
       user: { id: "100000000000000999", username: "Nobody" },
       roles: [],
       permissions: "0",
     });
-    expect(asStranger).not.toContain("penalty minute");
+    expect(asStranger).not.toContain("Penalties");
     expect(asStranger).toContain("Not on");
   });
 
@@ -734,7 +734,7 @@ describe("game stats", () => {
       ),
     );
     expect(withoutSheet).not.toContain("game-stats");
-    expect(withoutSheet).toContain("tm:me:-:stats");
+    expect(withoutSheet).toContain(`tm:game:${g}:my-stats`);
     await sheet(g);
     const withSheet = await inServer((sql, core) =>
       text(
@@ -747,40 +747,41 @@ describe("game stats", () => {
     expect(withSheet).toContain(`tm:game:${g}:game-stats`);
   });
 
-  it("Game stats carries Open Sharpen to the game page; the public cards do not", async () => {
+  it("My stats answers with the presser's part in that game and their season", async () => {
     await seed();
     const g = await game(true);
-    const p = await person();
-    await sheet(g);
-    const url = webUrl(`/apps/player/games/${g}`, guildId);
-    expect(url).toMatch(
-      new RegExp(`/apps/player/games/${g}\\?guild=${guildId}&sig=`),
-    );
-    const stats = JSON.stringify(
-      await workshop().handle(
-        click(`tm:game:${g}:game-stats`, member(discordOf(p), "Player")),
-      ),
-    );
-    expect(stats).toContain(JSON.stringify(url).slice(1, -1));
-    expect(stats).toContain('"label":"Open Sharpen"');
-    expect(stats).toContain("tm:me:-:my-games");
-    const open = await game(false);
-    const cards = await inServer((sql, core) => [
-      text(
-        cardMessage(
-          core,
-          sql.exec(`${GAME_SQL} WHERE games.id = ?`, open).one() as never,
-          NOW,
-        ),
-      ),
-      text(
-        finalTicket(
-          core,
-          sql.exec(`${GAME_SQL} WHERE games.id = ?`, g).one() as never,
-        ),
-      ),
+    const [a, b] = [await person(), await person()];
+    await linked(g, [
+      [a, 2, 0],
+      [b, 0, 0],
     ]);
-    for (const card of cards) expect(card).not.toContain("apps/player");
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO game_goals (provider, league_ref, game_ref, seq, source, league_team_ref, period, clock, scorer_ref, assist1_ref)
+         VALUES ('khl', 'L1', ?, 1, 'league', 'ours', '1', '12:04', ?, ?),
+                ('khl', 'L1', ?, 2, 'league', 'ours', '3', '3:40', ?, ?)`,
+        g,
+        `r-${a}`,
+        `r-${b}`,
+        g,
+        `r-${a}`,
+        `r-${b}`,
+      ),
+    );
+    const press = async (id: string) =>
+      text(
+        await workshop().handle(
+          click(`tm:game:${g}:${id}`, member(discordOf(a), "A")),
+        ),
+      );
+    const mine = await press("my-stats");
+    expect(mine).toContain("2 goals in");
+    expect(mine).toContain("first period, 12:04, and third, 3:40");
+    expect(mine).toContain("both times");
+    expect(mine).toContain("tm:me:-:next");
+    const box = await press("game-stats");
+    expect(box).toContain("12:04 ");
+    expect(box).toContain(`tm:game:${g}:my-stats`);
   });
 
   it("the private answer never has a row over five buttons and loses no control", async () => {

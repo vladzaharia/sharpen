@@ -121,7 +121,7 @@ export function finalTicket(core: Core, card: CardGame): Message | null {
       ...(sheet.goalies.length + sheet.skaters.length
         ? [press("stats", `tm:game:${game.id}:game-stats`)]
         : []),
-      press("mine", "tm:me:-:stats"),
+      press("mine", `tm:game:${game.id}:my-stats`),
     ] as unknown as Buttons,
   });
 }
