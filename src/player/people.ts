@@ -1,6 +1,6 @@
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
-import { numberOf } from "../people/facts";
+import { nextTeam, numberOf, sameNumber } from "../people/facts";
 import { opponentLogoPath } from "../team/card";
 import { coachingView } from "../team/coaching/practice";
 import { cannotContact } from "../team/contact";
@@ -108,9 +108,24 @@ export function personView(
     (t) => personId === me || onTeam(ctx, t.id, personId),
   );
   if (!teams.length) return null;
-  const known = namesOf(ctx.sql).get(personId);
-  if (!known) return null;
+  // A teammate's page says nothing of a team the two do not share.
   const shared = new Set(teams.map((t) => t.id));
+  const on = [...shared].flatMap((id) => {
+    const person = namesOf(ctx.sql, id).get(personId);
+    return person ? [{ id, ...person }] : [];
+  });
+  const soonest = on.every((one) => sameNumber(one.number, on[0]?.number ?? ""))
+    ? undefined
+    : nextTeam(
+        ctx.sql,
+        on.map((one) => one.id),
+        ctx.now,
+      );
+  const known =
+    ctx.teamOn === false
+      ? namesOf(ctx.sql).get(personId)
+      : (on.find((one) => one.id === soonest) ?? on[0]);
+  if (!known) return null;
   const stats = playerStats(
     ctx.sql,
     me,

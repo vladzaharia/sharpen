@@ -1095,7 +1095,6 @@ export function detectAlerts(core: Core, now: number) {
   const present = new Set<string>();
   const mark = (kind: AlertKind, game: CardGame) =>
     present.add(`${kind}|${game.team_id}|${game.id}`);
-  const names = people(sql);
   const lateNow = new Set<string>();
   for (const game of upcoming(core, now)) {
     const live = game.status === "scheduled" && game.starts_at > now;
@@ -1104,7 +1103,7 @@ export function detectAlerts(core: Core, now: number) {
     const base = { teamId: game.team_id, gameId: game.id, now } as const;
     const vs = escapeMarkdown(versus(game));
     if (live && published && away <= 72 * HOUR) {
-      const goalie = goalieOut(core, game, names);
+      const goalie = goalieOut(core, game);
       if (goalie) {
         mark("goalie-out", game);
         raiseAlert(core, {
@@ -1471,11 +1470,10 @@ function lateAlerts(
 function goalieOut(
   core: Core,
   game: CardGame,
-  names: Map<string, { name: string; number: string }>,
 ): { name: string; number: string; at: number } | undefined {
   const dropped = lastGoalieOut(core.storage.sql, game);
   if (!dropped) return undefined;
-  const person = names.get(dropped.person_id);
+  const person = people(core.storage.sql, game.team_id).get(dropped.person_id);
   return {
     name: person?.name ?? "Goalie",
     number: person?.number ?? "",

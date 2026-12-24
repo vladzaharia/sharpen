@@ -125,7 +125,7 @@ export function registrationModal(
               input(
                 "number",
                 "Jersey number",
-                profile.person.number,
+                profile.person.stored_number || profile.person.number,
                 2,
                 true,
                 others.length

@@ -158,7 +158,7 @@ export function whoIsIn(
       !teamMembership(sql as SqlStorage, game.team_id).some(
         (m) => m.personId === viewerId && (m.discord || m.league || m.manual),
       ));
-  const names = people(sql);
+  const names = people(sql, game.team_id);
   const dutiesHeld = new Map<string, string[]>();
   for (const d of gameDuties(sql, gameId))
     if (d.personId)

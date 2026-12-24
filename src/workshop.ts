@@ -310,7 +310,7 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
-import { accountNumbers, sameNumber, storedNumber } from "./people/facts";
+import { accountNumbers, numberKey, sameNumber } from "./people/facts";
 import {
   type Drawn,
   NOTICES,
@@ -1016,7 +1016,9 @@ export class Workshop extends DurableObject<Env> {
   }
 
   private get profiles() {
-    return new Profiles(this.ctx.storage.sql);
+    return new Profiles(this.ctx.storage.sql, () =>
+      this.enabledModules().has("team"),
+    );
   }
 
   async claimLabel(code: string, guildId: string, labelId: string) {
@@ -1128,18 +1130,9 @@ export class Workshop extends DurableObject<Env> {
   // An unrelated booking or hollow change must not invalidate a label.
   private reviewedLabel(code: string) {
     const label = this.profiles.label(code);
-    const stored = label.profile_id
+    const profile = label.profile_id
       ? this.profiles.read(label.profile_id)
       : null;
-    // A label prints the number every other surface shows.
-    const profile = stored && {
-      ...stored,
-      person: {
-        ...stored.person,
-        number:
-          this.numbersWorn([label.profile_id!]).get(label.profile_id!) ?? "",
-      },
-    };
     const revision = sha256Hex(
       new TextEncoder().encode(
         JSON.stringify([
@@ -1150,7 +1143,7 @@ export class Workshop extends DurableObject<Env> {
           label.revoked_at,
           profile?.registered_at,
           profile?.person.name,
-          profile?.person.number,
+          profile?.person.stored_number,
           profile?.team_name,
           profile?.team?.logo_emoji_id,
           profile?.team?.label_color,
@@ -7460,7 +7453,7 @@ export class Workshop extends DurableObject<Env> {
       const holder =
         !league && wanted && wanted !== kept
           ? this.teammateNumbers(actor, override ? "" : teamId).get(
-              storedNumber(wanted),
+              numberKey(wanted),
             )
           : undefined;
       this.profiles.register(
@@ -7505,7 +7498,7 @@ export class Workshop extends DurableObject<Env> {
         memberships.length > 0 && memberships.every((t) => t.numeral);
       const holder = league
         ? undefined
-        : this.teammateNumbers(actor).get(storedNumber(wanted));
+        : this.teammateNumbers(actor).get(numberKey(wanted));
       if (holder !== undefined)
         return this.respond(
           i,
@@ -8883,8 +8876,8 @@ export class Workshop extends DurableObject<Env> {
     return new Map(
       [...new Set(userIds)].map((userId) => {
         const worn = sql
-          .exec<{ person_id: string; number: string; roles: string }>(
-            "SELECT p.id AS person_id, p.number, f.roles FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?",
+          .exec<{ person_id: string; roles: string }>(
+            "SELECT p.id AS person_id, f.roles FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?",
             userId,
           )
           .toArray()[0];
@@ -8908,7 +8901,7 @@ export class Workshop extends DurableObject<Env> {
           : ranks.includes("alternate")
             ? "A"
             : undefined;
-        return [userId, { number: worn?.number ?? "", letter }];
+        return [userId, { letter }];
       }),
     );
   }
@@ -10446,7 +10439,11 @@ export class Workshop extends DurableObject<Env> {
         completed: eventTotal("completed", h.id),
       })),
       sessions,
-      requests: requests.map((r) => ({ ...r, ...plates.get(r.user_id) })),
+      requests: this.numbered(requests).map(({ player_number, ...r }) => ({
+        ...r,
+        number: player_number ?? "",
+        ...plates.get(r.user_id),
+      })),
       ringHistory: this.ctx.storage.sql
         .exec("SELECT * FROM ring_history ORDER BY replaced_at DESC LIMIT 100")
         .toArray(),

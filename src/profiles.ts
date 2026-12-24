@@ -7,7 +7,7 @@ import {
 import { logoEmoji, TeamLogos } from "./core/team-logos";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
-import { storedNumber } from "./people/facts";
+import { numberKey, numbersOf, sameNumber, storedNumber } from "./people/facts";
 import { agreedNumber, type Membership } from "./player/registration";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
@@ -33,7 +33,10 @@ type ProfileDetail = "identity" | "sharpening";
 export type Person = {
   id: string;
   name: string;
+  /** The number they wear, as every screen shows it. */
   number: string;
+  /** The saved one, where it differs: only an edit form reads it. */
+  stored_number?: string;
   team_id: string | null;
   team_override: string;
 };
@@ -193,7 +196,10 @@ export function repointProfile(
 
 // All callers run writes within the Workshop's synchronous transaction.
 export class Profiles {
-  constructor(private sql: SqlStorage) {}
+  constructor(
+    private sql: SqlStorage,
+    private teamOn: () => boolean = () => true,
+  ) {}
 
   /** The shared people and teams tables, created before anything reads or alters them. */
   createTables() {
@@ -462,6 +468,11 @@ export class Profiles {
       )
       .one().total;
   }
+  private wearing(number: string) {
+    return [
+      ...numbersOf(this.sql, undefined, undefined, { teamOn: this.teamOn() }),
+    ].flatMap(([id, worn]) => (sameNumber(worn, number) ? [id] : []));
+  }
   list(
     query = "",
     offset = 0,
@@ -470,12 +481,14 @@ export class Profiles {
     number?: string,
   ) {
     const found = number
-      ? "people.number = ?"
+      ? "people.id IN (SELECT value FROM json_each(?))"
       : "instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0";
     const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
       WHERE ${registered ? `${registeredProfile} AND` : ""}
       ${found}`;
-    const term = (number || query).slice(0, 100);
+    const term = number
+      ? JSON.stringify(this.wearing(number.slice(0, 100)))
+      : query.slice(0, 100);
     const start = Math.floor(offset);
     const rows = this.sql
       .exec<ProfileRow>(
@@ -488,7 +501,7 @@ export class Profiles {
     const teams = this.teams();
     return {
       teams,
-      profiles: rows.map((row) => this.profile(row, detail, teams)),
+      profiles: this.profilesOf(rows, detail, teams),
       total: this.sql
         .exec<{ total: number }>(`SELECT COUNT(*) AS total ${matches}`, term)
         .one().total,
@@ -502,7 +515,27 @@ export class Profiles {
       )
       .toArray()[0];
     if (!row) throw new InputError("Profile not found.");
-    return this.profile(row, detail, this.teams());
+    const [profile] = this.profilesOf([row], detail, this.teams());
+    return profile as Profile;
+  }
+  /** Each with the number they wear; the saved one is beside it, for the form that changes it. */
+  private profilesOf(
+    rows: ProfileRow[],
+    detail: ProfileDetail,
+    teams: Team[],
+  ): Profile[] {
+    const worn = numbersOf(
+      this.sql,
+      rows.map((row) => row.person_id),
+      undefined,
+      { teamOn: this.teamOn() },
+    );
+    return rows.map((row) => {
+      const profile = this.profile(row, detail, teams);
+      profile.person.stored_number = profile.person.number;
+      profile.person.number = worn.get(row.person_id) || profile.person.number;
+      return profile;
+    });
   }
   private profile(
     row: ProfileRow,
@@ -591,30 +624,42 @@ export class Profiles {
     if (!row.profile_id) throw new InputError("QR code is unassigned.");
     return row.profile_id;
   }
-  /** The numbers the others of these teams wear, with who wears each. */
+  /** The numbers the others of these teams wear, by comparing key, with who wears each. */
   numbersTaken(
     personId: string,
     teamIds: readonly string[],
     members: (teamId: string) => readonly string[],
   ) {
     const taken = new Map<string, string>();
-    for (const teamId of teamIds)
-      for (const row of this.sql
-        .exec<{ number: string; name: string }>(
-          "SELECT number, name FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL AND number != ''",
+    const teamOn = this.teamOn();
+    for (const teamId of teamIds) {
+      const others = this.sql
+        .exec<{ id: string; name: string }>(
+          "SELECT id, name FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL",
           teamId,
           JSON.stringify(members(teamId)),
           personId,
         )
-        .toArray())
-        taken.set(storedNumber(row.number), row.name);
-    // The league's current roster number is the one registration prefers.
+        .toArray();
+      const worn = numbersOf(
+        this.sql,
+        others.map((row) => row.id),
+        teamId,
+        { teamOn },
+      );
+      for (const row of others) {
+        const number = worn.get(row.id);
+        if (number) taken.set(numberKey(number), row.name);
+      }
+    }
+    if (!teamOn) return taken;
+    // Somebody on the league's roster with no account here still wears theirs.
     const mine = new Set(
       currentRoster(this.sql, personId).map((r) => r.player_ref),
     );
     for (const row of currentRoster(this.sql))
       if (teamIds.includes(row.team_id) && !mine.has(row.player_ref))
-        taken.set(storedNumber(row.roster_number), row.name);
+        taken.set(numberKey(row.roster_number), row.name);
     return taken;
   }
   register(

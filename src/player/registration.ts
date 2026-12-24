@@ -51,9 +51,9 @@ export function ownPlayerIdentity(
   });
   const ids = teams.map((team) => team.id);
   // Where the teams' numbers differ, the sweater is that of the next game.
-  const agreed = teams.every((team) =>
-    sameNumber(team.numeral || number, number),
-  );
+  // The numbers compared are those numberOf compared: a team's, else the saved one.
+  const worn = teams.flatMap((team) => team.numeral || row.number || []);
+  const agreed = worn.every((one) => sameNumber(one, number));
   const next = agreed ? undefined : nextTeam(sql, ids, now);
   if (!row.name?.trim() && !number) return undefined;
   const jersey = signInJersey(sql, now, next ? [next] : ids);
@@ -111,7 +111,7 @@ export function registrationTeams(
 }
 
 export function agreedNumber(numbers: string[]) {
-  return numbers.every((number) => number === numbers[0])
+  return numbers.every((number) => sameNumber(number, numbers[0] ?? ""))
     ? (numbers[0] ?? "")
     : "";
 }

@@ -7,29 +7,35 @@ const NUMBER = /^\d{1,2}$/;
 
 /** Numbers compare as whole numbers: "07" is "7" and "00" is "0". An empty one matches nothing. */
 export function sameNumber(a: string, b: string) {
-  const x = a.replace(/^0+(?=\d)/, "").trim();
-  const y = b.replace(/^0+(?=\d)/, "").trim();
-  return x !== "" && x === y;
+  const x = numberKey(a);
+  return x !== "" && x === numberKey(b);
 }
+
+/** The key two numbers that compare the same share. */
+export const numberKey = (number: string) =>
+  number.trim().replace(/^0+(?=\d)/, "");
 
 /** A number as it is saved: "07" is "7", while "00" is a number of its own. */
 export const storedNumber = (number: string) =>
-  number === "00" ? number : number.replace(/^0(?=\d)/, "");
+  number === "00" ? number : number.replace(/^0+(?=\d)/, "");
+
+/** The teams with a game to come, the one that plays first at the head. */
+function comingTeams(sql: Sql, now: number) {
+  return sql
+    .exec<{ team_id: string }>(
+      `SELECT team_id FROM games
+       WHERE archived_at IS NULL AND status = 'scheduled' AND kind IN ('game', 'playoff') AND starts_at >= ?
+       GROUP BY team_id ORDER BY MIN(starts_at), MIN(id)`,
+      now,
+    )
+    .toArray()
+    .map((row) => row.team_id);
+}
 
 /** The team of the player's next game, or the first one while nothing is scheduled. */
 export function nextTeam(sql: Sql, teamIds: readonly string[], now: number) {
   if (teamIds.length < 2) return teamIds[0];
-  const next = sql
-    .exec<{ team_id: string }>(
-      `SELECT team_id FROM games
-       WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL
-         AND status = 'scheduled' AND kind IN ('game', 'playoff') AND starts_at >= ?
-       ORDER BY starts_at, id LIMIT 1`,
-      JSON.stringify(teamIds),
-      now,
-    )
-    .toArray()[0];
-  return next?.team_id ?? teamIds[0];
+  return comingTeams(sql, now).find((id) => teamIds.includes(id)) ?? teamIds[0];
 }
 
 /** The league's number on each current roster, by person and team. Of two league players on one team,
@@ -64,7 +70,11 @@ export function leagueNumbers(sql: Sql, personIds?: readonly string[]) {
       );
       return link && NUMBER.test(row.roster_number) ? [{ ...row, link }] : [];
     })
-    .sort((a, b) => a.link.confirmed_at - b.link.confirmed_at);
+    .sort(
+      (a, b) =>
+        a.link.confirmed_at - b.link.confirmed_at ||
+        a.link.player_ref.localeCompare(b.link.player_ref),
+    );
   for (const { link, team_id, roster_number } of rows) {
     const teams = found.get(link.person_id) ?? new Map<string, string>();
     found.set(link.person_id, teams.set(team_id, roster_number));
@@ -97,15 +107,18 @@ function teamsOf(
       "SELECT team_id, role_id FROM team_roles",
     )
     .toArray();
-  const held = new Map(
-    sql
-      .exec<{ person_id: string; roles: string }>(
-        "SELECT person_id, roles FROM profiles WHERE person_id IN (SELECT value FROM json_each(?))",
-        personIds,
-      )
-      .toArray()
-      .map((row) => [row.person_id, JSON.parse(row.roles) as string[]]),
-  );
+  // A person with two accounts holds the roles of both.
+  const held = new Map<string, string[]>();
+  for (const row of sql
+    .exec<{ person_id: string; roles: string }>(
+      "SELECT person_id, roles FROM profiles WHERE person_id IN (SELECT value FROM json_each(?))",
+      personIds,
+    )
+    .toArray())
+    held.set(row.person_id, [
+      ...(held.get(row.person_id) ?? []),
+      ...(JSON.parse(row.roles) as string[]),
+    ]);
   const hand = new Set(
     sql
       .exec<{ team_id: string; person_id: string }>(
@@ -160,6 +173,8 @@ export function numbersOf(
   }
   const places = teamsOf(sql, JSON.stringify([...own.keys()]), league, roles);
   const at = now ?? Math.floor(Date.now() / 1000);
+  // Read once, and only when somebody's teams disagree.
+  let coming: string[] | undefined;
   for (const [id, typed] of own) {
     const worn = places(id).flatMap((team) => {
       const number = league.get(id)?.get(team) ?? typed;
@@ -170,11 +185,8 @@ export function numbersOf(
     if (worn.every((w) => sameNumber(w.number, first.number)))
       own.set(id, first.number);
     else {
-      const next = nextTeam(
-        sql,
-        worn.map((w) => w.team),
-        at,
-      );
+      coming ??= comingTeams(sql, at);
+      const next = coming.find((team) => worn.some((w) => w.team === team));
       own.set(id, worn.find((w) => w.team === next)?.number ?? first.number);
     }
   }
