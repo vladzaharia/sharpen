@@ -8,6 +8,8 @@ import {
   Link2,
   List,
   MessageCircle,
+  Pin,
+  Replace,
   Shield,
   ShieldAlert,
   Trophy,
@@ -485,19 +487,34 @@ export function PersonPane({
       end: s.claim ? STATE_WORDS.waiting.word : undefined,
     },
     ...(s.holder
-      ? [{ key: "holder", name: "Linked to", end: otherPlayer(s.holder) }]
+      ? [
+          {
+            key: "holder",
+            sign: <Link2 aria-hidden size={20} />,
+            name: "Linked to",
+            end: otherPlayer(s.holder),
+          },
+        ]
       : []),
     ...(s.others.length
       ? [
           {
             key: "others",
+            sign: <Users aria-hidden size={20} />,
             name: "Also suggested",
             end: s.others.map(otherPlayer).join(", "),
           },
         ]
       : []),
     ...(previousLink(s)
-      ? [{ key: "previous", name: "Replaces", end: previousLink(s)?.name }]
+      ? [
+          {
+            key: "previous",
+            sign: <Replace aria-hidden size={20} />,
+            name: "Replaces",
+            end: previousLink(s)?.name,
+          },
+        ]
       : []),
     ...(s.url
       ? [
@@ -586,7 +603,7 @@ export function PersonPane({
           sign: <Shield aria-hidden size={18} />,
           name: label,
           under: unlinked
-            ? [`${RANK_NAME[rank]} once linked to Discord`, "Not linked"]
+            ? [`${RANK_NAME[rank]} once linked to Discord`]
             : waits
               ? [`${RANK_NAME[rank]} waits for a manager`]
               : undefined,
@@ -619,6 +636,7 @@ export function PersonPane({
       ? [
           {
             key: "keep",
+            sign: <Pin aria-hidden size={18} />,
             name: "Keep on team",
             end: (
               <Switch
