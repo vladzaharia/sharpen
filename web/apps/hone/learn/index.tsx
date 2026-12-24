@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "../../../../packages/ui/src";
-import { MANAGE_FILM } from "../../../../src/copy";
+import { MANAGE_FILM, REVIEWS } from "../../../../src/copy";
 import { sample } from "../../../../src/team/coaching/practice-reads";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { skills } from "../../../../src/training/skills";
@@ -93,7 +93,7 @@ export function Learn({
       />
     );
   const title = {
-    goalies: "Reviews",
+    goalies: REVIEWS,
     development: "Skill plan",
     path: skill?.title ?? "Skills",
     findings:
@@ -103,7 +103,7 @@ export function Learn({
       !props.filters.game &&
       !props.filters.topic
         ? "Team film"
-        : "Reviews",
+        : REVIEWS,
     coaching: "What to practice",
     watch: "Reviewed clips",
   }[page];

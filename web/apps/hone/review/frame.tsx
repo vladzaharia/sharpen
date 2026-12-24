@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { Fragment, type ReactNode, useContext, useState } from "react";
 import {
-  Block,
   Button,
   Crest,
   IconButton,
@@ -18,7 +17,6 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
-import { RinkLines } from "../../../../packages/ui/src/rink-lines";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { count, type DateRow } from "../../../../src/team/coaching/reads";
 import {
@@ -31,18 +29,13 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { clubCrest } from "../../../brand";
 import { PaneContext } from "../../../shell/frame";
-import { useArrival } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
-import { StageContext, useTop } from "../../../shell/stage";
 import { momentStills } from "../film";
-import { FilmStyles } from "../film/styles";
 import { iceStyle } from "../lesson/ice";
-import { PlusMark } from "../mark";
 import { Still } from "../replay/clips-list";
-import css from "./frame.css?url";
+import { Band, MINE, Rink } from "./band";
 import { observationTime } from "./model";
 
-const TITLE = "Reviews";
 /** The latest games that stand beside Overall. The rest are behind the filter button. */
 const TABS = 2;
 /** Games drawn under the result. Numbers has them all. */
@@ -59,43 +52,6 @@ export function sidesOf(key: Metric) {
     : { missed, made, judged: true };
 }
 
-/** The five circles, the dots between them and the two creases. */
-function Marks() {
-  const ends = [31, 169].flatMap((x) => [20.5, 64.5].map((y) => [x, y]));
-  const dots = [80, 120].flatMap((x) => [20.5, 64.5].map((y) => [x, y]));
-  return (
-    <g className="hone-frame__ice-marks">
-      <circle cx="100" cy="42.5" r="15" data-blue="" />
-      {ends.map(([x, y]) => (
-        <circle key={`${x}-${y}`} cx={x} cy={y} r="15" />
-      ))}
-      {[...ends, ...dots].map(([x, y]) => (
-        <circle key={`dot-${x}-${y}`} cx={x} cy={y} r="1" data-dot="" />
-      ))}
-      <path d="M11 38.5h4.5a6 6 0 0 1 0 8H11zM189 38.5h-4.5a6 6 0 0 0 0 8h4.5z" />
-    </g>
-  );
-}
-
-/** The shell learns the page's name and the color under its header. */
-function Told({ quiet }: { quiet: boolean }) {
-  useTop(quiet ? "steel" : "plus");
-  const title = useArrival("hone.reviews", TITLE);
-  return (
-    <h1 className="sr-only" data-spoken ref={title}>
-      {TITLE}
-    </h1>
-  );
-}
-
-function Name({ quiet }: { quiet: boolean }) {
-  return useContext(StageContext) ? (
-    <Told quiet={quiet} />
-  ) : (
-    <h1 className="sr-only">{TITLE}</h1>
-  );
-}
-
 function Games({
   dates,
   overall,
@@ -106,7 +62,8 @@ function Games({
 }: {
   dates: DateRow[];
   overall: boolean;
-  game?: string;
+  /** None is chosen when the page of a game is gone. */
+  game: string | null;
   day: (at: number) => string;
   busy?: boolean;
   choose: (game?: string) => void;
@@ -126,7 +83,7 @@ function Games({
         buttons
         views
         disabled={busy}
-        value={game ?? ""}
+        value={game}
         options={[
           ...(overall ? [{ value: "", label: "Overall" }] : []),
           ...shown.map((d) => ({ value: d.id, label: day(d.at) })),
@@ -146,7 +103,7 @@ function Games({
           {every.map(({ id, name, title }) => (
             <MenuItem
               key={id}
-              disabled={id === (game ?? "")}
+              disabled={id === game}
               onClick={() => choose(id || undefined)}
             >
               {[name, title].filter(Boolean).join(" · ")}
@@ -380,7 +337,7 @@ function AlsoRows({
   );
 }
 
-export type Act = { label: string; go: () => void };
+export type Act = { label: string; sign?: LucideIcon; go: () => void };
 
 export function ReviewFrame({
   positions,
@@ -404,7 +361,7 @@ export function ReviewFrame({
   picker?: ReactNode;
   dates: DateRow[];
   overall: boolean;
-  game?: string;
+  game: string | null;
   day: (at: number) => string;
   fact?: string;
   findings: Finding[];
@@ -436,14 +393,7 @@ export function ReviewFrame({
   );
   return (
     <div className="hone-frame" style={iceStyle}>
-      <FilmStyles href={css} />
-      <Name quiet={!focus} />
-      <Block
-        id="reviews"
-        paint={focus ? "plus" : "steel"}
-        dress={!focus}
-        shut={{ sign: <PlusMark label="Hone+" tag />, name: TITLE, fact }}
-      >
+      <Band head={MINE} paint={focus ? "plus" : "steel"} fact={fact}>
         {positions}
         {picker && <div className="hone-frame__picker">{picker}</div>}
         <Games
@@ -474,14 +424,7 @@ export function ReviewFrame({
           </Fragment>
         ) : (
           <Fragment>
-            <div className="hone-frame__ice" aria-hidden>
-              <svg viewBox="0 0 200 85" focusable="false">
-                <title>Rink</title>
-                <rect x="0.5" y="0.5" width="199" height="84" rx="28" />
-                <RinkLines px={0.2} />
-                <Marks />
-              </svg>
-            </div>
+            <Rink />
             <Poster lines={empty} cap={0.16} />
             {act && (
               <Button
@@ -490,15 +433,15 @@ export function ReviewFrame({
                 className="hone-frame__act"
                 onClick={act.go}
               >
-                <Play size={20} aria-hidden />
+                {act.sign && <act.sign size={20} aria-hidden />}
                 {act.label}
               </Button>
             )}
           </Fragment>
         )}
-      </Block>
+      </Band>
       {wide ? (
-        <Touches of="hone.reviews" title={TITLE} paint="plus" beside>
+        <Touches of={MINE.id} title={MINE.title} paint="plus" beside>
           {side}
         </Touches>
       ) : (

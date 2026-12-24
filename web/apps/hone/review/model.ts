@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { REVIEWS } from "../../../../src/copy";
 import { clock, monthDay } from "../../../../src/core/game-clock";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import {
@@ -191,6 +192,8 @@ export type Surface = Pick<ReviewProps, "data" | "staff" | "color" | "logo"> & {
   /** Leaves a page without adding it to the way back. */
   stepOut?: (to: Page) => void;
   report: (game: string) => (() => void) | undefined;
+  /** The game whose jersey was reported as wrong on this visit. */
+  reported?: string;
 };
 
 export function reviewScope({
@@ -319,7 +322,7 @@ export function resolve(data: HoneData, subject: Subject) {
   switch (subject.kind) {
     case "personal":
       return {
-        title: data.practice.self?.name ?? "Reviews",
+        title: data.practice.self?.name ?? REVIEWS,
         findings: e?.personal,
       };
     case "team":

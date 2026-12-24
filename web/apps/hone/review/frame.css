@@ -46,6 +46,12 @@
     --thumb-fill: var(--snow);
   }
 
+  /* The place of the choice, before the games are known */
+  .hone-frame__games-wait {
+    height: 48px;
+    background: color-mix(in srgb, currentcolor 12%, transparent);
+  }
+
   /* The result */
   .hone-frame__rate {
     width: min(100%, 23rem);
@@ -234,6 +240,18 @@
     fill: var(--waiting);
     stroke: var(--rink-boards);
     stroke-width: 0.9;
+  }
+  .hone-frame__ice .hone-frame__ice-lap {
+    fill: none;
+    stroke: var(--hone);
+    stroke-width: 2;
+    stroke-dasharray: 16 84;
+    animation: hone-frame__lap 2.4s linear infinite;
+  }
+  @keyframes hone-frame__lap {
+    to {
+      stroke-dashoffset: -100;
+    }
   }
   .hone-frame__act {
     align-self: start;
@@ -426,6 +444,12 @@
       );
     }
   }
+  /* Beside the side area the band ends on a slant, and the rink keeps clear of it. */
+  @container (min-width: 480px) {
+    .hone-frame__ice svg {
+      width: min(84%, 34rem);
+    }
+  }
   @container (min-width: 600px) {
     .hone-frame__plot {
       --who: 96px;
@@ -449,7 +473,8 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .hone-frame__plot-game i {
+    .hone-frame__plot-game i,
+    .hone-frame__ice .hone-frame__ice-lap {
       animation: none;
     }
   }

@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
+import { REVIEWS } from "../../../../src/copy";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { PageBack } from "../../../shell/back";
 import { Styles } from "../../../shell/styles";
@@ -13,6 +14,7 @@ import prep from "../prep.css?url";
 import { MyPrep } from "../prep-mine";
 import { Meeting, Opponent, Scouting } from "../prep-scout";
 import { Match, Matchups } from "../prep-versus";
+import { TEAM } from "./band";
 import { Film } from "./findings";
 import { JerseyDispute } from "./jersey-dispute";
 import {
@@ -79,11 +81,11 @@ function title(page: Page, staff: boolean) {
     case "prep":
       return staff ? "Opponent brief" : "Game prep";
     case "review":
-      return "Reviews";
+      return REVIEWS;
     case "players":
       return "Player coaching";
     case "team":
-      return "Team findings";
+      return TEAM.title;
     case "film":
       return "Film room";
     case "scouting":
@@ -197,6 +199,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
   }
   const view = pages?.current?.review ?? initial;
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
+  const [reported, setReported] = useState<string>();
   const { page } = view;
   const reports = allowed && page.name === "review" ? props.reports : undefined;
 
@@ -353,6 +356,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
+    reported,
     stepOut(to) {
       const prior = pages?.previous?.review?.page;
       const begun = data.next && data.next.startsAt <= data.now;
@@ -487,6 +491,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
           send={dispute}
           onClose={() => ask(undefined)}
           onSuccess={() => {
+            setReported(pending.id);
             if (page.name === "film") back();
           }}
         />

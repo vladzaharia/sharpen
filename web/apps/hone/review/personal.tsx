@@ -4,6 +4,7 @@ import {
   CirclePlay,
   Clapperboard,
   ClipboardList,
+  Play,
   Shirt,
   Snowflake,
   TrendingUp,
@@ -463,7 +464,7 @@ export function PlayerReview({
       (staff && !gone && self && <strong>{self.name}</strong>),
     dates,
     overall: reviewed.length > 0,
-    game: gone ? undefined : (date?.id ?? ""),
+    game: gone ? null : (date?.id ?? ""),
     day,
     busy: surface.busy,
     choose: (next?: string) => select({ name: "review", player, game: next }),
@@ -494,7 +495,11 @@ export function PlayerReview({
           empty={["No clear", "observations"]}
           act={
             surface.replay && replay
-              ? { label: "Watch replay", go: () => surface.replay?.(replay) }
+              ? {
+                  label: "Watch replay",
+                  sign: Play,
+                  go: () => surface.replay?.(replay),
+                }
               : undefined
           }
           also={present([
@@ -531,7 +536,13 @@ export function PlayerReview({
         <ReviewFrame
           {...frame}
           findings={[]}
-          empty={gone ? ["Recording", "unavailable"] : ["No film", "yet"]}
+          empty={
+            !gone
+              ? ["No film", "yet"]
+              : game && game === surface.reported
+                ? ["Jersey", "reported"]
+                : ["Recording", "unavailable"]
+          }
           act={
             gone
               ? missing
@@ -598,7 +609,11 @@ export function PlayerReview({
     (jersey && validColor(sweater) ? shirtColors[sweater] : undefined);
   const watchReplay =
     surface.replay && destination
-      ? { label: "Watch replay", go: () => surface.replay?.(destination) }
+      ? {
+          label: "Watch replay",
+          sign: Play,
+          go: () => surface.replay?.(destination),
+        }
       : undefined;
 
   return (

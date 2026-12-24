@@ -1,4 +1,4 @@
-import { MANAGE_FILM } from "../../../src/copy";
+import { MANAGE_FILM, REVIEWS } from "../../../src/copy";
 import {
   clipSources,
   profiles,
@@ -50,7 +50,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
         ? [
             staff
               ? { name: "Team findings", sign: "findings", go: ["team"] }
-              : { name: "Reviews", sign: "findings", go: ["findings"] },
+              : { name: REVIEWS, sign: "findings", go: ["findings"] },
             !!data.replays?.length && {
               name: "Game replays",
               sign: "replays",
@@ -109,7 +109,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
               },
             (staff || goalie) &&
               profiles(data, staff, true).length > 0 && {
-                name: "Reviews",
+                name: REVIEWS,
                 sign: "findings",
                 go: ["goalies", "findings"],
               },

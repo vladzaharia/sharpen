@@ -45,6 +45,7 @@ import { ReplayAccess } from "./replay/access";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
+import { FindingsUnread, FindingsWaiting, findingsAt } from "./review/waiting";
 import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
@@ -216,7 +217,22 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   // when a newer read does not come, unless refused.
   const refused = query.error instanceof ApiError && query.error.status < 500;
   const kept = (page === "away" || training) && read && !refused;
+  const findings = findingsAt(visit, staff);
+  const waiting = findings ? (
+    <FindingsWaiting head={findings} onBack={back} />
+  ) : (
+    <Pending page />
+  );
   if (query.error && !kept) {
+    if (findings)
+      return (
+        <FindingsUnread
+          head={findings}
+          error={query.error}
+          retry={retry}
+          onBack={back}
+        />
+      );
     if (page !== "away" || refused)
       return (
         <Unread
@@ -239,7 +255,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       </Suspense>
     );
   }
-  if (!query.isFetchedAfterMount || !data || !read) return <Pending page />;
+  if (!query.isFetchedAfterMount || !data || !read) return waiting;
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
@@ -664,7 +680,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       >
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
           <HonePages.Provider value={nested}>
-            <Suspense fallback={<Pending page />}>{screen()}</Suspense>
+            <Suspense fallback={waiting}>{screen()}</Suspense>
           </HonePages.Provider>
         </WatchTraining>
       </ReplayAccess>

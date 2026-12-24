@@ -10,6 +10,7 @@ import {
   ListRow,
   RowList,
 } from "../../../../packages/ui/src";
+import { REVIEWS } from "../../../../src/copy";
 import { goalieCounters } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import { topics } from "../../../../src/team/coaching/topics";
@@ -198,7 +199,7 @@ function Body({
             sign={<Eye />}
             onClick={() => go(staff ? "team" : "findings")}
           >
-            {staff ? "Team findings" : "Reviews"}
+            {staff ? "Team findings" : REVIEWS}
           </Action>
           {data.learning?.cards[0] && (
             <Action

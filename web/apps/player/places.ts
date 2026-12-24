@@ -3,6 +3,7 @@ import {
   BLOCKED_PEOPLE,
   MY_PROFILE,
   OPPONENT_FALLBACK,
+  REVIEWS,
   RULEBOOK,
   TRAINING_TITLES,
   UPCOMING,
@@ -235,13 +236,7 @@ export function stridePlaces(
       "practice drills plan",
     );
     if (plus) {
-      add(
-        "training",
-        signFor("film"),
-        "Reviews",
-        hone("findings"),
-        "film clips",
-      );
+      add("training", signFor("film"), REVIEWS, hone("findings"), "film clips");
       const reviews = entries.at(-1);
       // One player's review is this page too.
       if (reviews) reviews.also = [hone("review"), hone("players")];
