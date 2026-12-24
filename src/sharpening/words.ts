@@ -1,7 +1,6 @@
 /** How a session, its slots and its hollows are said to players, and the drawings that go with them. */
 import {
   clock,
-  dayLabel,
   daysAway,
   gameDateTime,
   gameDay,
@@ -128,10 +127,8 @@ export function sessionGame(
 
 /* ---- drawings */
 const stubOf = (at: number, zone: string) => {
-  const [day = "", , date = ""] = dayLabel(at, Date.now() / 1000, zone).split(
-    " ",
-  );
-  return { day, date };
+  const date = gameDateTime(at, zone);
+  return { day: weekdayOf(date), date: String(date.day) };
 };
 const plain = (words: string) => words.replaceAll("\u00a0", " ");
 
