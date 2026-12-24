@@ -194,9 +194,16 @@
   .hone-scrim__sheet[aria-disabled] {
     cursor: not-allowed;
   }
-  .hone-scrim__ice:has(:focus-visible) {
-    outline: 3px solid var(--black);
-    outline-offset: -5px;
+  /* The ring goes around the whole ice, not only the part that slides. */
+  .hone-scrim__ring {
+    position: absolute;
+    inset: 2px;
+    border: 3px solid var(--black);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .hone-scrim__sheet:focus-visible + .hone-scrim__ring {
+    opacity: 1;
   }
   .hone-scrim__tabs {
     position: relative;
@@ -237,10 +244,12 @@
     block-size: var(--stair);
   }
   .hone-scrim__steps [data-lead="ours"] {
-    fill: color-mix(in oklab, var(--day-blue) 45%, var(--snow));
+    fill: var(--day-blue);
+    fill-opacity: 0.45;
   }
   .hone-scrim__steps [data-lead="theirs"] {
-    fill: color-mix(in oklab, var(--black) 26%, var(--snow));
+    fill: var(--black);
+    fill-opacity: 0.26;
   }
   .hone-scrim__steps .hone-scrim__even,
   .hone-scrim__steps .hone-scrim__edge {
@@ -734,8 +743,14 @@
     gap: 12px;
     min-block-size: 54px;
     padding-block: 6px;
-    border-block-end: 1px solid
-      color-mix(in oklab, currentColor 28%, transparent);
+  }
+  .hone-scrim__bench li::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 1px;
+    background: currentColor;
+    opacity: 0.28;
   }
   .hone-scrim__bench button,
   .hone-scrim__nights button,
@@ -757,8 +772,9 @@
     z-index: 1;
     inset: 0;
   }
-  :is(.hone-scrim__bench, .hone-scrim__nights, .hone-scrim__rows)
-    button:focus-visible::after {
+  .hone-scrim__bench button:focus-visible::after,
+  .hone-scrim__nights button:focus-visible::after,
+  .hone-scrim__rows button:focus-visible::after {
     outline: 3px solid currentColor;
     outline-offset: -3px;
   }
@@ -901,16 +917,18 @@
     clip-path: polygon(0 6px, 100% 0, 100% calc(100% - 6px), 0 100%);
   }
   .hone-scrim__lead rect {
-    fill: color-mix(in oklab, var(--day-blue) 45%, var(--snow));
+    fill: var(--day-blue);
+    fill-opacity: 0.45;
   }
   .hone-scrim__lead [data-lead="theirs"] {
-    fill: color-mix(in oklab, var(--black) 40%, var(--snow));
+    fill: var(--black);
+    fill-opacity: 0.4;
   }
   .hone-scrim__lead path {
     stroke: var(--day-red);
     stroke-width: 1.5;
   }
-  .list-row:has([aria-current="date"]) :is(.list-row__name, .hone-scrim__sum) {
+  .hone-scrim__chosen {
     color: var(--hone);
   }
   .hone-scrim__sum {

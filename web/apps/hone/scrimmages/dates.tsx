@@ -12,6 +12,8 @@ import { Figures } from "./person";
 import { scoring } from "./score";
 import { Lead, Track } from "./track";
 
+const chosen = (on: boolean) => (on ? "hone-scrim__chosen" : "");
+
 /** Every evening on film, with how it went. */
 export function Dates({
   sessions,
@@ -32,11 +34,17 @@ export function Dates({
         {sessions.map((session) => (
           <ListRow
             key={session.date}
-            name={dayLabel(session.startsAt)}
+            name={
+              <span className={chosen(session.date === current)}>
+                {dayLabel(session.startsAt)}
+              </span>
+            }
             meta={`vs ${session.opponent}`}
             lead={<Lead goals={goalsOf(session)} length={lengthOf(session)} />}
             menu={
-              <strong className="hone-scrim__sum">
+              <strong
+                className={`hone-scrim__sum ${chosen(session.date === current)}`}
+              >
                 {scoring(session).score}
               </strong>
             }

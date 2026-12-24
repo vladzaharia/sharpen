@@ -294,6 +294,7 @@ export function Hour({
           </div>
           <Flag seconds={seconds} length={length} />
         </div>
+        <i className="hone-scrim__ring" aria-hidden="true" />
       </div>
     </div>
   );
