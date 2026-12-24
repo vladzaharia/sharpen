@@ -1,7 +1,6 @@
 import { ChevronLeft, RotateCw } from "lucide-react";
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { Button, IconButton, Poster } from "../../../../packages/ui/src";
-import { clock } from "../../../../src/core/game-clock";
 import { ApiError } from "../../../client";
 import { PageBack } from "../../../shell/back";
 import { PaneContext } from "../../../shell/frame";
@@ -95,9 +94,6 @@ export function FindingsUnread({
   retry: () => void;
   onBack: () => void;
 }) {
-  const [at] = useState(() =>
-    clock(Date.now() / 1000, Intl.DateTimeFormat().resolvedOptions().timeZone),
-  );
   const off = !navigator.onLine;
   const refused =
     error instanceof ApiError &&
@@ -107,7 +103,7 @@ export function FindingsUnread({
   return (
     <div className="hone-frame">
       <Back onBack={onBack} />
-      <Band head={head} paint="steel" fact={off || refused ? undefined : at}>
+      <Band head={head} paint="steel">
         <Rink />
         <div role="alert">
           <Poster
