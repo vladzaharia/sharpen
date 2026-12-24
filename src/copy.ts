@@ -1946,4 +1946,5 @@ export const FIND_SERVER = "Find a server";
 export const FIND_ACCOUNT = "Find an account";
 export const FIND_ACTION = "Find an action";
 export const FIND_ROLE = "Find a role";
+export const FIND_RULE = "Find a rule";
 export const FIND_CHANNEL = "Find a channel";

@@ -29,6 +29,7 @@ import {
   RULES_OPEN_FILE,
   RULES_PUBLISH,
   RULES_PUBLISHED,
+  FIND_RULE,
   RULES_SEARCH,
   RULES_VERSION_ADDED,
   rulesCopyLabel,
@@ -465,9 +466,9 @@ function Rules({
       <search>
         <Toolbar label={RULES_SEARCH}>
           <SearchField
-            label={RULES_SEARCH}
+            label={FIND_RULE}
             hideLabel
-            placeholder={RULES_SEARCH}
+            placeholder={FIND_RULE}
             name="q"
             value={text}
             onChange={(event) => link.select({ text: event.target.value })}

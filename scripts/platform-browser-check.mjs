@@ -616,9 +616,7 @@ try {
       await filter("Removed");
       assert.equal(await rows.count(), 1);
       await search.fill("Harbor");
-      await page
-        .getByText(`No matches in the first ${servers.length} servers.`)
-        .waitFor();
+      await page.getByText("No matching servers.").waitFor();
       await button("Clear filters").click();
       assert.equal(await rows.count(), servers.length);
       await search.fill(servers[1].id);
@@ -626,9 +624,7 @@ try {
       await rows.getByRole("link", { name: servers[1].name }).waitFor();
       await rows.getByText(servers[1].id, { exact: true }).waitFor();
       await search.fill("  zULU  ");
-      await page
-        .getByText(`No matches in the first ${servers.length} servers.`)
-        .waitFor();
+      await page.getByText("No matching servers.").waitFor();
       await page.getByRole("button", { name: "Load more" }).click();
       await rows.getByText("Zulu Rink").waitFor();
       assert.equal(

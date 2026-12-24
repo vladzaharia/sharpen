@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -73,8 +78,22 @@ export function pageOf(search: string) {
   return Number.isSafeInteger(page) && page >= 1 ? page : 1;
 }
 
-/** A later page with nothing left on it says nothing about the pages before. */
-export const stepsBack = (page: number, rows: number) => page > 1 && !rows;
+/** The first `pages` of an inbox as one list. It stops where there is no more, and a row that
+ * moved between two reads stands once. */
+export async function readPages<
+  Name extends string,
+  Row extends { id: unknown },
+>(name: Name, pages: number, read: (page: number) => Promise<Page<Name, Row>>) {
+  const rows = new Map<unknown, Row>();
+  let number = 1;
+  let last = await read(number);
+  for (;;) {
+    for (const row of last[name] as Row[]) rows.set(row.id, row);
+    if (number >= pages || !last.more) break;
+    last = await read(++number);
+  }
+  return { ...last, [name]: [...rows.values()] } as Page<Name, Row>;
+}
 
 type Inbox = { name: "reports" | "requests"; path: string; read: string };
 const REPORTS: Inbox = {
@@ -88,8 +107,11 @@ const REQUESTS: Inbox = {
   read: "/api/platform/deletions",
 };
 
-/** One page of an inbox, as its list and whatever is open beside it read it. */
-function useInbox<Name extends Inbox["name"], Row>({ name, read }: Inbox) {
+/** What is loaded of an inbox, as its list and whatever is open beside it read it. */
+function useInbox<Name extends Inbox["name"], Row extends { id: unknown }>({
+  name,
+  read,
+}: Inbox) {
   const page = useLocation({
     select: (location) => pageOf(location.searchStr),
   });
@@ -97,12 +119,15 @@ function useInbox<Name extends Inbox["name"], Row>({ name, read }: Inbox) {
     refetchOnWindowFocus: "always",
     queryKey: ["platform", name, page],
     queryFn: ({ signal }) =>
-      get<Page<Name, Row>>(read, { values: { page }, signal }),
+      readPages<Name, Row>(name as Name, page, (number) =>
+        get<Page<Name, Row>>(read, { values: { page: number }, signal }),
+      ),
+    placeholderData: keepPreviousData,
   });
   return { page, query };
 }
 
-function Cases<Name extends Inbox["name"], Row>({
+function Cases<Name extends Inbox["name"], Row extends { id: unknown }>({
   inbox,
   empty,
   children,
@@ -114,37 +139,25 @@ function Cases<Name extends Inbox["name"], Row>({
   const { name, path } = inbox;
   const router = useRouter();
   const { page, query } = useInbox<Name, Row>(inbox);
-  const turn = (to: number, replace = false) =>
+  const load = () =>
     void router.navigate({
       to: path,
-      search: { page: to },
-      replace,
+      search: { page: page + 1 },
+      replace: true,
     } as never);
-  const count = query.data?.[name].length;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the page and what it holds decide
-  useEffect(() => {
-    if (count !== undefined && stepsBack(page, count)) turn(page - 1, true);
-  }, [page, count]);
   return (
     <PrivateRead query={query}>
       {(data) => {
         const rows: Row[] = data[name];
         return (
-          <div className="platform-section">
-            {rows.length ? (
-              children(rows)
-            ) : stepsBack(page, 0) ? null : (
-              <Refreshable>{empty}</Refreshable>
-            )}
-            {(page > 1 || data.more) && (
-              <nav className="platform-actions" aria-label="Pages">
-                {page > 1 && (
-                  <Button onClick={() => turn(page - 1)}>Previous</Button>
-                )}
-                {data.more && (
-                  <Button onClick={() => turn(page + 1)}>Next</Button>
-                )}
-              </nav>
+          <div className="platform-section platform-inbox">
+            {rows.length ? children(rows) : <Refreshable>{empty}</Refreshable>}
+            {data.more && (
+              <div className="platform-more">
+                <Button disabled={query.isFetching} onClick={load}>
+                  Load more
+                </Button>
+              </div>
             )}
           </div>
         );

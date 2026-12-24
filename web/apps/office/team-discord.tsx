@@ -1,3 +1,4 @@
+import { FIND_CHANNEL, FIND_ROLE } from "../../../src/copy";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
@@ -90,9 +91,9 @@ function Search({
   return (
     <>
       <SearchField
-        label={`Search ${what}`}
+        label={what === "roles" ? FIND_ROLE : FIND_CHANNEL}
         hideLabel
-        placeholder={`Search ${what}`}
+        placeholder={what === "roles" ? FIND_ROLE : FIND_CHANNEL}
         value={query}
         onChange={(event) => onChange(event.target.value)}
       />

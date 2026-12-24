@@ -184,7 +184,7 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
           }),
           String(held || DEFAULT_TIMEZONE),
           change,
-          "Search time zones",
+          "Find a time zone",
         ),
     };
   if (field.kind === "integer" && field.id !== "postHour") {
