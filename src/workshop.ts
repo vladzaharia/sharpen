@@ -4365,7 +4365,7 @@ export class Workshop extends DurableObject<Env> {
       this.profiles.ensure(actor);
       recordVerified(this.ctx.storage, verified);
       if (action === "rank-set" || action === "rank-clear")
-        writeRank(sql, access, actor, payload);
+        writeRank(sql, access, actor, payload, this.settings());
       else if (action === "positions") {
         const person = positionsPerson(sql, {
           off: this.teamOff(),
@@ -4757,6 +4757,7 @@ export class Workshop extends DurableObject<Env> {
           computeAccess(actor, this.settings(), this.sharpeningOn()),
           actor,
           payload,
+          this.settings(),
         );
       } else if (String(payload.action).startsWith("team-link"))
         extra = this.teamLinkWrite(actor, payload);
@@ -7077,8 +7078,7 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      | (MemberStatus & { nick?: string | null; roles?: string[] })
-      | null;
+      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7703,9 +7703,7 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            | "overview"
-            | "hollows"
-            | "people",
+            "overview" | "hollows" | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -7994,11 +7992,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);

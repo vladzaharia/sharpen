@@ -67,10 +67,19 @@ type Spec = {
   external?: boolean;
   /** On a collision the row with the later value of this column stays; `to`'s is dropped when `from`'s is newer. */
   newest?: string;
+  /** On a collision `from`'s row replaces `to`'s where this says so; `to`'s is dropped, and Unlink restores it. */
+  replaces?: (from: Row, to: Row) => boolean;
 };
 const ROWS: Spec[] = [
   { table: "team_players", column: "person_id", key: ["team_id"] },
-  { table: "team_rank_overrides", column: "person_id", key: ["team_id"] },
+  {
+    table: "team_rank_overrides",
+    column: "person_id",
+    key: ["team_id"],
+    // "Player" set on an account is a manager's answer; a letter that still waits does not undo it.
+    replaces: (from, to) =>
+      from.rank === "player" && String(to.set_by).startsWith(WAITING),
+  },
   {
     table: "position_ranks",
     column: "person_id",
@@ -544,7 +553,7 @@ function moveRows(
           .toArray().length > 0;
     // Where `to` holds a row too and `from`'s is newer, `to`'s goes (kept in `dropped` for Unlink) and `from`'s moves.
     let fromNewer = false;
-    if (collides && s.newest) {
+    if (collides && (s.newest || s.replaces)) {
       const theirs = sql
         .exec<Row>(
           `SELECT * FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
@@ -552,7 +561,11 @@ function moveRows(
           ...unique.values,
         )
         .toArray()[0];
-      fromNewer = !!theirs && Number(row[s.newest]) > Number(theirs[s.newest]);
+      fromNewer =
+        !!theirs &&
+        (s.newest
+          ? Number(row[s.newest]) > Number(theirs[s.newest])
+          : !!s.replaces?.(row, theirs));
       if (theirs && fromNewer) {
         sql.exec(
           `DELETE FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,

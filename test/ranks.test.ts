@@ -5,7 +5,7 @@ import { runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { gamedayPlayers } from "../src/team/gameday-home";
 import { personFacts } from "../src/team/list-people";
-import { linkAccount } from "../src/team/merge";
+import { linkAccount, unlinkAccount } from "../src/team/merge";
 import {
   effectiveRank,
   requestMemberSync,
@@ -325,6 +325,63 @@ describe("a letter that waits for an account", () => {
       expect(seen()).toEqual(["player", "player"]);
       setOverride(sql, manager, team, player, "captain", "m");
       expect(seen()).toEqual(["captain", "captain"]);
+    }));
+
+  it("keeps 'None' beside a waiting letter where a Discord role would give one", () =>
+    waiting(({ sql, team, player, link, seen }) => {
+      link();
+      sql.exec(`UPDATE profiles SET roles = '["b","cap"]'`);
+      setOverride(
+        sql,
+        manager,
+        team,
+        player,
+        "player",
+        "m",
+        undefined,
+        settings,
+      );
+      expect(seen()).toEqual(["player", "player"]);
+    }));
+
+  it("clears a waiting letter on 'None' where no role gives one", () =>
+    waiting(({ sql, team, player, link }) => {
+      link();
+      sql.exec(`UPDATE profiles SET roles = '["b"]'`);
+      setOverride(
+        sql,
+        manager,
+        team,
+        player,
+        "player",
+        "m",
+        undefined,
+        settings,
+      );
+      expect(
+        sql.exec("SELECT 1 FROM team_rank_overrides").toArray(),
+      ).toHaveLength(0);
+    }));
+
+  it("keeps an account's 'Player' over the waiting letter it is linked to, and Unlink restores both", () =>
+    waiting(({ sql, team, link, seen }) => {
+      const account = sql
+        .exec<{ person_id: string }>("SELECT person_id FROM profiles")
+        .one().person_id;
+      sql.exec(`UPDATE profiles SET roles = '["b","cap"]'`);
+      setOverride(sql, manager, team, account, "player", "m");
+      const stored = () =>
+        sql
+          .exec(
+            "SELECT person_id, rank, set_by FROM team_rank_overrides ORDER BY rank",
+          )
+          .toArray();
+      const before = stored();
+      link();
+      expect(seen()[0]).toBe("player");
+      expect(stored()).toHaveLength(1);
+      unlinkAccount(sql, "123456789012345678", "m", 1);
+      expect(stored()).toEqual(before);
     }));
 
   it("takes effect with a link that names it", () =>

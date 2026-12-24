@@ -214,6 +214,8 @@ export function setOverride(
   rank: Rank | null,
   actorId: string,
   leagueRoster?: LeagueRoster,
+  /** The server's rank roles: "None" beside a waiting letter is stored where one of them would give a letter. */
+  settings: RankRoles = { captainRoleId: "", alternateRoleId: "" },
 ) {
   if (!access.administrator && !access.manager)
     throw new InputError("Only a manager can change a rank.");
@@ -230,13 +232,19 @@ export function setOverride(
   if (rank !== null && !who.onTeam)
     throw new InputError(`Not on ${team.name}.`);
   // Without an account there are no roles to overrule: "Player" just clears the letter.
-  // "None" beside a letter that waits clears it too.
-  if (
-    rank === "player" &&
-    (!who.account ||
-      (stored?.set_by.startsWith(WAITING) && stored.rank !== "player"))
-  )
-    rank = null;
+  // "None" beside a letter that waits clears it too, unless a role would then give one.
+  const waiting =
+    stored?.set_by.startsWith(WAITING) && stored.rank !== "player";
+  if (rank === "player" && (!who.account || waiting)) {
+    const roleGives = rankInForce(
+      settings,
+      null,
+      who.account ? who.roles : undefined,
+      who.byRole,
+      who.onTeam,
+    ).fromRoles;
+    if (roleGives !== "captain" && roleGives !== "alternate") rank = null;
+  }
   const confirms = who.account && !!stored?.set_by.startsWith(WAITING);
   if (rank === before && !confirms) return;
   if (rank === null)

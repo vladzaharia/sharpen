@@ -247,6 +247,7 @@ export function writeRank(
   access: Access,
   actor: Actor,
   payload: Record<string, unknown>,
+  settings: RankRoles,
 ) {
   const rank =
     payload.action === "team-rank-clear" || payload.action === "rank-clear"
@@ -261,5 +262,7 @@ export function writeRank(
     String(payload.personId ?? ""),
     rank as Rank | null,
     actor.id,
+    undefined,
+    settings,
   );
 }
