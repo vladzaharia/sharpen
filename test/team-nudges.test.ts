@@ -15,6 +15,7 @@ import {
 import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
+import { movedMessage } from "../src/team/dm-messages";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
@@ -1502,6 +1503,37 @@ describe("moves and cancellations", () => {
       await callOff(g);
       expect(await dms()).toHaveLength(2);
     }
+  });
+
+  it("asks a Maybe for I’m in or Still maybe, each button answering what it says", () => {
+    const buttons = (status: "in" | "maybe") =>
+      [
+        ...JSON.stringify(
+          movedMessage(
+            {
+              id: "g",
+              starts_at: GAME,
+              previous_starts_at: GAME - 86400,
+              time_zone: "America/Los_Angeles",
+              opponent: "wolves",
+              team_name: "Hogs",
+            } as Parameters<typeof movedMessage>[0],
+            "1",
+            true,
+            undefined,
+            { status, reconfirm: 1 },
+          ),
+        ).matchAll(/"label":"([^"]+)","custom_id":"[^"]*:([a-z-]+)"/g),
+      ].map(([, label, action]) => [label, action]);
+    expect(buttons("maybe")).toEqual([
+      ["I’m in", "in"],
+      ["Still maybe", "maybe"],
+      ["Out", "out"],
+    ]);
+    expect(buttons("in")).toEqual([
+      ["Confirm I’m in", "still-in"],
+      ["Out", "out"],
+    ]);
   });
 
   it("drops a moved DM when the game moved again or the player answered, and a cancelled one after a restore", async () => {

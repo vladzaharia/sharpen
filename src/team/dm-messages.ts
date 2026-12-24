@@ -513,8 +513,8 @@ export function cancelledMessage(game: DmGame, guildId: string): Message {
 export type MovedState = Pick<AnswerRow, "status" | "reconfirm"> | null;
 
 /**
- * The Moved DM (design 8.7). A date change asks again: Still In keeps what the
- * player said and Out drops them. A change on the same day keeps the answers,
+ * The Moved DM (design 8.7). A date change asks again: Confirm I’m in keeps a yes,
+ * a Maybe is asked for I’m in or Still maybe, and Out drops them. A change on the same day keeps the answers,
  * so Out and the card are what is left. After an answer the DM shows it and
  * keeps the other choice; it is never turned into another message.
  */
@@ -534,7 +534,7 @@ export function movedMessage(
     const [emoji, state] = STATES[mine.status];
     lines.push(`${textEmoji(emoji)} ${state}`);
   }
-  const button = (action: "still-in" | "in" | "out", label: string) =>
+  const button = (action: "still-in" | "in" | "maybe" | "out", label: string) =>
     ({
       type: 2,
       style: 2,
@@ -543,7 +543,12 @@ export function movedMessage(
     }) as const;
   const choices =
     reask && !answered
-      ? [button("still-in", CONFIRM_IN), button("out", "Out")]
+      ? [
+          ...(mine?.status === "maybe"
+            ? [button("in", "I’m in"), button("maybe", "Still maybe")]
+            : [button("still-in", CONFIRM_IN)]),
+          button("out", "Out"),
+        ]
       : mine?.status === "out"
         ? [button("in", "In")]
         : [button("out", "Out")];
