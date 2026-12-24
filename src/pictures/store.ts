@@ -68,7 +68,7 @@ async function readyStill(
     range: { offset, length: bytes },
   });
   const data = file && new Uint8Array(await file.arrayBuffer());
-  if (data?.byteLength !== bytes || imageProblem(data) || !imageSize(data))
+  if (data?.byteLength !== bytes || data[0] !== 0xff || !imageSize(data))
     throw new Error("The still could not be read");
   return dataUrl(data.buffer, "image/jpeg");
 }
