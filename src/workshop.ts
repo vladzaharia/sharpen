@@ -7012,8 +7012,7 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      | (MemberStatus & { nick?: string | null; roles?: string[] })
-      | null;
+      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7637,9 +7636,7 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            | "overview"
-            | "hollows"
-            | "people",
+            "overview" | "hollows" | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -7932,11 +7929,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);
@@ -8279,6 +8272,18 @@ export class Workshop extends DurableObject<Env> {
     if (!booking) throw new InputError(RESERVATION_CHANGED);
     return booking;
   }
+  /** The hollow on each player's blades now, in one read. */
+  private currentHollows(userIds: string[]) {
+    return Object.fromEntries(
+      this.ctx.storage.sql
+        .exec<{ discord_id: string; current_hollow: string | null }>(
+          "SELECT discord_id, current_hollow FROM profiles WHERE discord_id IN (SELECT value FROM json_each(?))",
+          JSON.stringify(userIds),
+        )
+        .toArray()
+        .map((row) => [row.discord_id, row.current_hollow]),
+    );
+  }
   /** What the sharpener's list of a session is drawn from. */
   private turnOf(config: SessionConfig): Queue {
     const kv = this.ctx.storage.kv;
@@ -8286,13 +8291,10 @@ export class Workshop extends DurableObject<Env> {
     return {
       config,
       ...pairs,
-      from: Object.fromEntries(
+      from: this.currentHollows(
         [...pairs.bookings, ...pairs.walkIns]
           .filter((pair) => pair.hollow_change)
-          .map((pair) => [
-            pair.user_id,
-            this.profiles.read(pair.user_id).current_hollow,
-          ]),
+          .map((pair) => pair.user_id),
       ),
       zone: this.settings().timeZone,
       passes: this.settings().cyclesPerBlade,

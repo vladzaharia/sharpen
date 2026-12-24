@@ -1170,6 +1170,10 @@ function openAlertViews(
   roster?: ReturnType<typeof readRoster>,
 ) {
   const games = new Map<string, ReturnType<typeof lateOccurrences>>();
+  const claimers = spellingsOf(
+    sql,
+    rows.flatMap((row) => (row.claimed_by ? [row.claimed_by] : [])),
+  );
   return rows.flatMap((row) => {
     const detail = JSON.parse(row.detail) as {
       key?: string;
@@ -1202,7 +1206,7 @@ function openAlertViews(
         id: row.id,
         kind: row.kind,
         gameId: row.game_id,
-        claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+        claimedBy: claimers.get(row.claimed_by ?? "")?.[0] ?? null,
         claimedById: row.claimed_by,
         claimedAt: row.claimed_at,
         slot: late?.slot ?? null,

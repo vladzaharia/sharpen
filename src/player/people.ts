@@ -25,6 +25,7 @@ import { honeTier, lineupSettings } from "../team/smartmatch/method";
 import { lastGames, playerStats } from "../team/stats";
 import { teamMarks } from "../team/team-marks";
 import { people as namesOf } from "../team/whos-in";
+import { namesOf as namesById } from "../people/facts";
 import {
   gameDayFlag,
   gameRow,
@@ -110,10 +111,14 @@ export function personView(
   if (!teams.length) return null;
   // A teammate's page says nothing of a team the two do not share.
   const shared = new Set(teams.map((t) => t.id));
-  const on = [...shared].flatMap((id) => {
-    const person = namesOf(ctx.sql, id).get(personId);
-    return person ? [{ id, ...person }] : [];
-  });
+  const name = namesById(ctx.sql, [personId]).get(personId);
+  const on = name
+    ? [...shared].map((id) => ({
+        id,
+        name,
+        number: numberOf(ctx.sql, personId, id),
+      }))
+    : [];
   const soonest = on.every((one) => sameNumber(one.number, on[0]?.number ?? ""))
     ? undefined
     : nextTeam(
