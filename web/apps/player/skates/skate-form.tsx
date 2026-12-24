@@ -118,7 +118,7 @@ export function SkateForm({
               wide
               disabled={busy || !pair}
             >
-              {entry ? "Save changes" : "Log a skate"}
+              {entry ? "Save" : "Log a skate"}
             </Button>
             {entry && (
               <Button

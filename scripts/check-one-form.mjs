@@ -328,9 +328,6 @@ export const WAITING = {
     "web/apps/hone/practice/setup.tsx": 1,
     "web/apps/player/profile-sheet.tsx": 1,
     "web/apps/player/season-tasks.tsx": 1,
-    "web/apps/player/shared.tsx": 1,
-    "web/apps/player/skates/pair-form.tsx": 1,
-    "web/apps/player/skates/skate-form.tsx": 1,
   },
   segmented: {
     "web/apps/hone/away/editor.tsx": 1,

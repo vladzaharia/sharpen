@@ -1386,7 +1386,7 @@ export function ReserveLayer({
         Go back
       </Button>
       <Button type="submit" form={form} variant="primary" disabled={working}>
-        {editing ? "Save changes" : "Confirm reservation"}
+        {editing ? "Save" : "Confirm reservation"}
       </Button>
     </>
   );
