@@ -43,15 +43,9 @@
     font-size: var(--t-small);
     font-weight: 400;
   }
-  .office-people__pages {
+  .office-people__more {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+    justify-content: center;
     margin-block-start: 14px;
-  }
-  .office-people__pages > :first-child:not(a) {
-    margin-inline-end: auto;
-    color: var(--muted);
   }
 }
