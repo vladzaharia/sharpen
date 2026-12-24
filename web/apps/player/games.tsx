@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { ApiError } from "../../client";
-import { NextPane, SeasonGames } from "../../parts/season/games";
+import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { teamField } from "../../parts/season/results";
 import { SeasonPick } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
@@ -113,19 +113,27 @@ export function GamesPage() {
         ? teams[0]?.name
         : "All teams"
       : selected?.name;
-  const color =
-    teams.length === 1 || picked !== ALL
+  const waiting = games.isPending || ahead || !!missingTeam || !!missingSeason;
+  const failed = games.isError;
+  const bare =
+    results || !waiting
+      ? !(failed && !results) && seasonBare(segment, results ? shown : data)
+      : false;
+  const mine = me.data?.teams.find(({ id }) => id === data?.leaders?.teamId);
+  const color = leaders
+    ? mine?.color
+    : teams.length === 1 || picked !== ALL
       ? shown?.games.find((game) => !game.guest)?.teamColor
       : undefined;
   const skip = (segment === "upcoming" ? data : coming.data)?.skip ?? [];
-  // The results take their team's color: before they are in, the page has none.
-  const field = results
-    ? shown || games.isError
-      ? teamField(color)
-      : undefined
-    : leaders
-      ? "snow"
-      : "black";
+  // Every view stands on its team's color, and one without games on steel. Before it is in,
+  // the page has none. The games to come are a list on black.
+  const field =
+    failed || (results ? shown : !waiting && !(leaders && firstRead(me)))
+      ? segment === "upcoming" && !bare
+        ? "black"
+        : teamField(bare ? undefined : color)
+      : undefined;
   useTop(field ?? null);
   if (
     data &&
@@ -139,7 +147,6 @@ export function GamesPage() {
         <NoGames teams={teams} />
       </PlayerPage>
     );
-  const waiting = games.isPending || ahead || missingTeam || missingSeason;
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
@@ -209,15 +216,13 @@ export function GamesPage() {
           retry: () => void games.refetch(),
         }}
         shown={shown}
-        waiting={!!waiting}
+        waiting={waiting}
+        bare={bare}
         team={club === "All teams" ? undefined : club}
-        colors={
-          me.data?.teams.find(({ id }) => id === data?.leaders?.teamId)
-            ?.jerseyColors?.home
-        }
+        colors={mine?.jerseyColors?.home}
         empty={
           <Link
-            className={`calendar-results__action ${buttonClass({ variant: "primary" })}`}
+            className={buttonClass({ variant: "primary" })}
             to={playerPaths.schedule}
             search={clubSearch(guild)}
           >
@@ -225,7 +230,7 @@ export function GamesPage() {
           </Link>
         }
       >
-        {segment === "upcoming" && (
+        {segment === "upcoming" && !bare && (
           <div className="calendar-results__list player-games">
             {waiting ? (
               <PlayerLoading hero={false} />
@@ -242,7 +247,7 @@ export function GamesPage() {
       </SeasonGames>
       {beside && (
         <NextPane
-          waiting={!!waiting}
+          waiting={waiting}
           read={{
             data: coming.data,
             error: coming.error,

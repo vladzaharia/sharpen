@@ -6,6 +6,8 @@
     --rise: calc(100cqi * var(--tan));
     container-type: inline-size;
     position: relative;
+    /* Its own levels: the views that stand across the page stay above all of them. */
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -36,6 +38,14 @@
     color: var(--ink);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     overflow: clip;
+  }
+  /* A theme's edge runs along the cut, as under the results. */
+  .stride-season__hero[data-dress] {
+    overflow: visible;
+  }
+  .stride-season__hero[data-dress]::after {
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
   }
   /* Beside the card on a wide screen, under it anywhere else. */
   .stride-season__rest {
@@ -481,12 +491,6 @@
     inline-size: min(74cqi, 28dvh);
     margin: 0 auto 4px;
   }
-  .stride-season__none[data-new] > .ui-sweater {
-    opacity: 0.9;
-  }
-  .stride-season__none[data-lone] > .ui-sweater {
-    inline-size: min(66cqi, 29dvh);
-  }
   /* On a theme's field the accent may be the field itself. */
   .stride-season__hero[data-dress]:where(:root[data-worn] *)
     .stride-season__stand {
@@ -859,8 +863,7 @@
       column-gap: 48px;
       padding-block-end: 20px;
     }
-    .stride-season__none > .ui-sweater,
-    .stride-season__none[data-lone] > .ui-sweater {
+    .stride-season__none > .ui-sweater {
       grid-area: 1 / 2 / -1 / 3;
       align-self: center;
       justify-self: center;
@@ -934,9 +937,6 @@
     }
     .stride-season__none > .ui-sweater {
       inline-size: 20dvh;
-    }
-    .stride-season__none[data-lone] > .ui-sweater {
-      inline-size: 21dvh;
     }
   }
   /* Large text */
