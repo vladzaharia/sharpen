@@ -117,7 +117,7 @@ function Matrix({
   const open = columns.find((team) => team.id === editing);
   return (
     <>
-      <RowList label="Teams" cells={{ lead: true, action: true }}>
+      <RowList label="Teams" cells={{ lead: true, last: true }}>
         {columns.map((team) => (
           <ListRow
             key={team.id}
@@ -138,9 +138,10 @@ function Matrix({
             }
             name={team.name}
             meta={teamLine(data.books, team)}
-            action={
-              (team.id || administrator) && (
-                <Button
+            open={
+              team.id || administrator ? (
+                <button
+                  type="button"
                   id={`team-rulebook-${team.id || "server"}`}
                   aria-label={`Change the books of ${team.id ? team.name : "the server"}`}
                   aria-pressed={editing === team.id || undefined}
@@ -153,10 +154,8 @@ function Matrix({
                       ? setNext(team.id)
                       : setEditing(team.id)
                   }
-                >
-                  Change
-                </Button>
-              )
+                />
+              ) : undefined
             }
           />
         ))}

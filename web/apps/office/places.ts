@@ -80,7 +80,7 @@ const faces: Record<string, Face> = {
     sign: signFor("channels"),
     words: "discord",
   },
-  "sharpening/posts": { group: "settings", sign: signFor("posts") },
+  "sharpening/posts": { group: "sharpening", sign: signFor("posts") },
   "teams/defaults": { group: "settings", sign: signFor("teamDefaults") },
   "teams/league": { group: "settings", sign: signFor("feeds") },
   "teams/rulebooks": { group: "settings", sign: signFor("rulebooks") },

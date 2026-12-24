@@ -15,7 +15,11 @@ import type {
   AccountSummary,
   PublicAccount,
 } from "../../../../src/accounts/directory";
-import { ACCOUNTS_HEADING, NO_MATCHING_ACCOUNTS } from "../../../../src/copy";
+import {
+  ACCOUNTS_HEADING,
+  FIND_ACCOUNT,
+  NO_MATCHING_ACCOUNTS,
+} from "../../../../src/copy";
 import { ApiError, appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { Task } from "../../../shell/side";
@@ -53,9 +57,9 @@ export function AccountPage({ open }: { open?: string }) {
     <Screen title={ACCOUNTS_HEADING} sign={<Sign of="members" />}>
       <search className="platform-bar">
         <SearchField
-          label="Search accounts by name or Discord ID"
+          label={`${FIND_ACCOUNT} by name or Discord ID`}
           hideLabel
-          placeholder="Search accounts"
+          placeholder={FIND_ACCOUNT}
           value={text}
           maxLength={100}
           autoComplete="off"

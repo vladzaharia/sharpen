@@ -2,6 +2,8 @@ import { ChevronRight, Radius, Shield, Snowflake } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
   CHANNEL_FOLLOWS,
+  FIND_CHANNEL,
+  FIND_ROLE,
   MODULE_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -185,7 +187,7 @@ export function DiscordPicker(
     >
       {tip && <p className="setting-scope">{tip}</p>}
       {items.length > 0 && (
-        <Field label={channel ? "Search channels" : "Search roles"}>
+        <Field label={channel ? FIND_CHANNEL : FIND_ROLE}>
           <input
             type="search"
             value={search}

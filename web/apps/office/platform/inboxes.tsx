@@ -109,7 +109,7 @@ function Cases<Name extends Inbox["name"], Row>({
 }: {
   inbox: Inbox & { name: Name };
   empty: string;
-  children: (rows: Row[], csrf: string) => ReactNode;
+  children: (rows: Row[]) => ReactNode;
 }) {
   const { name, path } = inbox;
   const router = useRouter();
@@ -132,7 +132,7 @@ function Cases<Name extends Inbox["name"], Row>({
         return (
           <div className="platform-section">
             {rows.length ? (
-              children(rows, data.csrf)
+              children(rows)
             ) : stepsBack(page, 0) ? null : (
               <Refreshable>{empty}</Refreshable>
             )}
@@ -162,7 +162,7 @@ function ReportRows({ rows }: { rows: PlatformReport[] }) {
   const open = side.name === "report" ? side.rest : undefined;
   return (
     <DataTable
-      label="Reports"
+      label="Complaints"
       size={10000}
       columns={[
         { key: "about", label: "About" },
@@ -308,53 +308,122 @@ function ReportSide({ rest: id, onClose }: SideProps) {
   );
 }
 
-/** What opens beside the reports: `?side=report/<id>`. */
-export const reportSides: Sides = {
-  report: { title: "Report", with: USER_REPORTS, Side: ReportSide },
-};
+const asking = (id: number | string) => `request/${id}`;
+const STILL = "Account still exists";
 
-function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
-  const [removed, setRemoved] = useState(false);
+function RequestRows({ rows }: { rows: PlatformDeletion[] }) {
+  const side = useSide();
+  const open = side.name === "request" ? side.rest : undefined;
+  return (
+    <DataTable
+      label="Deletion requests"
+      size={10000}
+      columns={[
+        { key: "account", label: "Account" },
+        { key: "asked", label: "Asked", num: true, width: "8rem" },
+        { key: "state", label: "State", width: "34%" },
+      ]}
+      onOpen={(id) => (open ? side.replace(asking(id)) : side.open(asking(id)))}
+      rows={rows.map((asked) => ({
+        id: asked.id,
+        name: asked.accountId,
+        current: String(asked.id) === open,
+        cells: [
+          <SideLink
+            key="account"
+            className="platform-who"
+            side={asking(asked.id)}
+            replace={!!open}
+          >
+            <bdi>{asked.accountId}</bdi>
+          </SideLink>,
+          lately(asked.requestedAt),
+          asked.removed ? (
+            ""
+          ) : (
+            <span key="state" className="platform-problem">
+              {STILL}
+            </span>
+          ),
+        ],
+      }))}
+    />
+  );
+}
+
+/** One request beside the list; it closes when the request has left it. */
+function RequestSide({ rest: id, onClose }: SideProps) {
+  const { query } = useInbox<"requests", PlatformDeletion>(REQUESTS);
   const answer = useAnswer(
     "requests",
     DELETION_REQUESTS,
     "Marked fulfilled",
     "Request changed or account still exists.",
-    csrf,
+    query.data?.csrf ?? "",
   );
+  const [ticked, setTicked] = useState<string>();
+  const removed = ticked === id;
+  const rows = query.data?.requests;
+  const asked = rows?.find((row) => String(row.id) === id);
+  const gone = !!rows && !asked && !query.isFetching;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only its leaving the list decides
+  useEffect(() => {
+    if (gone) onClose();
+  }, [gone]);
   return (
-    <>
-      <div className="platform-told">
-        <h2>{day(asked.requestedAt)}</h2>
-        {!asked.removed && (
-          <p className="platform-problem">Account still exists</p>
-        )}
-      </div>
-      <div className="platform-deal">
-        <CopyRow label="Account ID" value={asked.accountId} />
-        <CopyRow label="Discord ID" value={asked.discordId} />
-        {asked.removed && (
-          <form
-            className="platform-answer"
-            onSubmit={(event) => {
-              event.preventDefault();
-              answer.mutate({ request: String(asked.id), done: "yes" });
-            }}
+    <Task
+      title="Deletion request"
+      fact={asked && day(asked.requestedAt)}
+      unsaved={false}
+      onClose={onClose}
+      footer={
+        asked?.removed && (
+          <Button
+            variant="primary"
+            wide
+            disabled={!removed || answer.isPending}
+            onClick={() =>
+              answer.mutate({ request: String(asked.id), done: "yes" })
+            }
           >
-            <Checkbox
-              label="I removed the account"
-              checked={removed}
-              onCheckedChange={setRemoved}
-            />
-            <Button type="submit" disabled={!removed || answer.isPending}>
-              Mark fulfilled
-            </Button>
-          </form>
-        )}
-      </div>
-    </>
+            Mark fulfilled
+          </Button>
+        )
+      }
+    >
+      <PrivateRead query={query}>
+        {() =>
+          asked && (
+            <div className="office-platform platform-pane platform-request">
+              {!asked.removed && <p className="platform-problem">{STILL}</p>}
+              <div className="platform-ids">
+                <CopyRow label="Account ID" value={asked.accountId} />
+                <CopyRow label="Discord ID" value={asked.discordId} />
+              </div>
+              {asked.removed && (
+                <Checkbox
+                  label="I removed the account"
+                  checked={removed}
+                  onCheckedChange={(on) => setTicked(on ? id : undefined)}
+                />
+              )}
+            </div>
+          )
+        }
+      </PrivateRead>
+    </Task>
   );
 }
+
+/** What opens beside an inbox: `?side=report/<id>` or `?side=request/<id>`. */
+export const inboxSides: Sides = {
+  report: { title: "Report", with: USER_REPORTS, Side: ReportSide },
+  request: {
+    title: "Deletion request",
+    with: DELETION_REQUESTS,
+    Side: RequestSide,
+  },
+};
 
 export function ReportsPage() {
   const { page, query } = useInbox<"reports", PlatformReport>(REPORTS);
@@ -376,7 +445,7 @@ export function ReportsPage() {
       >
         {(rows) => <ReportRows rows={rows} />}
       </Cases>
-      <SideArea sides={reportSides} place={USER_REPORTS} />
+      <SideArea sides={inboxSides} place={USER_REPORTS} />
     </Screen>
   );
 }
@@ -388,16 +457,9 @@ export function DeletionsPage() {
         inbox={{ ...REQUESTS, name: "requests" }}
         empty="No pending requests."
       >
-        {(rows, csrf) => (
-          <ul className="platform-cases">
-            {rows.map((asked) => (
-              <li className="platform-case" key={asked.id}>
-                <Deletion asked={asked} csrf={csrf} />
-              </li>
-            ))}
-          </ul>
-        )}
+        {(rows) => <RequestRows rows={rows} />}
       </Cases>
+      <SideArea sides={inboxSides} place={DELETION_REQUESTS} />
     </Screen>
   );
 }

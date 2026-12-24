@@ -37,7 +37,6 @@ const TOUR_CONTROL = {
   area: AREA,
   rinks: ".office-extra__rinks",
   schedule: '[role="combobox"]',
-  destinations: ".office-form__choose",
   restricted: undefined,
 };
 
@@ -177,19 +176,23 @@ export function SettingsForm({
     const last = changed.at(-1)?.field.id;
     try {
       if (changed.length) {
-        await write.mutateAsync({
-          action: "settings-section",
-          section: section.id,
-          values: Object.fromEntries(
-            changed.map(({ field, props, renderer }) => [
-              field.id,
-              valueOfDraft(props.draft, renderer, env),
-            ]),
-          ),
-          base: Object.fromEntries(
-            changed.map((row) => [row.field.id, row.stored ?? ""]),
-          ),
-        });
+        // One write for each place the changed fields are kept.
+        for (const id of new Set(changed.map((row) => row.section))) {
+          const rows = changed.filter((row) => row.section === id);
+          await write.mutateAsync({
+            action: "settings-section",
+            section: id,
+            values: Object.fromEntries(
+              rows.map(({ field, props, renderer }) => [
+                field.id,
+                valueOfDraft(props.draft, renderer, env),
+              ]),
+            ),
+            base: Object.fromEntries(
+              rows.map((row) => [row.field.id, row.stored ?? ""]),
+            ),
+          });
+        }
         await refetch();
         setEdits({});
       }
@@ -349,11 +352,9 @@ export function SettingsForm({
                   ? "office-ice-follow"
                   : group.part === "schedule"
                     ? "office-ice-schedule"
-                    : group.part === "destinations"
-                      ? "office-ice-destinations"
-                      : group.part === "restricted"
-                        ? "office-access-limited"
-                        : undefined
+                    : group.part === "restricted"
+                      ? "office-access-limited"
+                      : undefined
             }
             data-tour-control={group.part && TOUR_CONTROL[group.part]}
           >

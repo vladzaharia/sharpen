@@ -32,3 +32,16 @@ export function zoneLabel(timeZone: string, at = Date.now()): string {
 /** The zone without the word "time", for a label that already says time: "Pacific", "Eastern". */
 export const zoneName = (timeZone: string, at = Date.now()): string =>
   zoneLabel(timeZone, at).replace(/ time$/, "");
+
+/** A zone as a choice in a long list: its city, then its name. */
+export function zoneChoiceName(id: string) {
+  const city = id.split("/").pop()?.replaceAll("_", " ") ?? id;
+  if (id === "UTC") return "UTC";
+  const part = new Intl.DateTimeFormat("en-US", {
+    timeZone: id,
+    timeZoneName: "longGeneric",
+  })
+    .formatToParts(0)
+    .find((item) => item.type === "timeZoneName")?.value;
+  return part ? `${city} · ${part}` : city;
+}

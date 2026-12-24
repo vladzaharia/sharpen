@@ -101,6 +101,14 @@
   .office-platform .platform-named--large > :last-child {
     flex: 1;
   }
+  .office-platform .platform-fix {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    text-align: start;
+  }
   .office-platform .platform-problem {
     color: var(--warning);
     font-weight: 600;
@@ -357,70 +365,20 @@
       text-align: right;
     }
   }
-  .office-platform .platform-case {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    padding-block: 16px;
-  }
-  .office-platform :is(.platform-told, .platform-deal) {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-  }
-  /* What was asked on the left, what to do about it at the right edge. */
-  @container platform (min-width: 45rem) {
-    .office-platform .platform-case {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
-      align-items: start;
-      gap: 40px;
-    }
-    .office-platform .platform-deal {
-      gap: 0;
-    }
-    .office-platform .platform-deal > .platform-answer {
-      padding-block-start: 8px;
-    }
-  }
-  .office-platform .platform-case:first-child {
-    padding-top: 0;
-  }
-  .office-platform .platform-case + .platform-case {
-    border-top: 1px solid var(--rule);
-  }
-  .office-platform.platform-report {
+  .office-platform:is(.platform-report, .platform-request) {
     container: platform / inline-size;
   }
-  .office-platform.platform-report p {
+  .office-platform:is(.platform-report, .platform-request) p {
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .office-platform.platform-report .platform-ids {
+  .office-platform:is(.platform-report, .platform-request) .platform-ids {
     border-block-start: 1px solid var(--rule);
   }
   .office-platform .platform-ids > * + * {
     border-block-start: 1px solid var(--rule);
   }
-  .office-platform .platform-case :is(h2, p) {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
   .office-platform .platform-words {
     white-space: pre-wrap;
-  }
-  .office-platform .platform-answer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
-  }
-  .office-platform .platform-answer > :first-child {
-    flex: 1 1 14rem;
-    max-width: 24rem;
-    margin-right: auto;
   }
 }
