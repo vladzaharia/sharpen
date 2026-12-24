@@ -213,7 +213,9 @@ function GameDay({
           ? [
               {
                 icon: Users,
-                text: `${skatersWords(standing)}${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
+                text: standing.noReply
+                  ? `${standing.skaters} in, ${standing.noReply} no reply`
+                  : skatersWords(standing),
               },
             ]
           : []
