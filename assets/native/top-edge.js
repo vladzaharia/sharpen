@@ -173,7 +173,10 @@
       );
     // A stylesheet or picture that arrives does not bubble to the window.
     document.addEventListener("load", later, true);
-    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", later);
+    matchMedia("(prefers-color-scheme: dark)").addEventListener(
+      "change",
+      later,
+    );
     addEventListener("pageshow", () => {
       told = undefined;
       later();
