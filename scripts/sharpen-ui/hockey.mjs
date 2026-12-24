@@ -147,7 +147,7 @@ async function checkClock(page) {
     await result.evaluate((node) => getComputedStyle(node).fontFeatureSettings),
     choice,
   );
-  await group.getByText("Won in overtime").waitFor();
+  await group.getByText("Won OT", { exact: true }).waitFor();
   assert.equal(await group.locator(".facts-row__item").count(), 1);
   await focused(page, button(group, "Next game"));
   await button(group, "Next game").click();

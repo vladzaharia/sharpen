@@ -124,12 +124,12 @@ export function GameFace({
       <Facts
         items={[
           ...(was !== null &&
-          dayLabel(was, Date.now() / 1000, data.timeZone) !==
-            dayLabel(data.starts_at, Date.now() / 1000, data.timeZone)
+          dayLabel(was, now, data.timeZone) !==
+            dayLabel(data.starts_at, now, data.timeZone)
             ? [
                 {
                   icon: CalendarClock,
-                  text: `Moved from ${stamp(was, Date.now() / 1000, data.timeZone)}`,
+                  text: `Moved from ${stamp(was, now, data.timeZone)}`,
                   tone: "warning" as const,
                 },
               ]

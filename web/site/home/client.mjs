@@ -474,7 +474,7 @@ const PLANS = [
   },
   {
     day: "Fri, Dec 18, 9:45 PM",
-    what: "Drop in",
+    what: "Drop-in",
     facts: [at("Iceplex Rink 2"), [glyph("goalie-mask"), "1 goalie spot"]],
     open: true,
   },

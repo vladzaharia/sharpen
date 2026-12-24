@@ -42,7 +42,7 @@ import {
   NO_REPLY,
   TEAM_EVENTS,
 } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { clock, nightWord } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
 import { RinkPlace } from "../../rinks/place";
 import { useFrame } from "../../shell/frame";
@@ -53,12 +53,7 @@ import { dayLabel } from "../../team/format";
 import { Button, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay } from "../calendar/dates";
-import {
-  type EventRow,
-  type ListedEvent,
-  noReply,
-  todayWord,
-} from "./event-model";
+import { type EventRow, type ListedEvent, noReply } from "./event-model";
 import { useTeamEvents } from "./events";
 import styles from "./events-page.css?url";
 import { gameLink } from "./game-links";
@@ -437,7 +432,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const lede = off
     ? EVENT_CANCELLED_BADGE
     : day === today.date
-      ? todayWord(event.startsAt, zone)
+      ? nightWord(event.startsAt, zone)
       : dayLabel(event.startsAt, Date.now() / 1000, zone);
   /** A time, with its day where the game has moved to another one. */
   const when = (at: number) =>

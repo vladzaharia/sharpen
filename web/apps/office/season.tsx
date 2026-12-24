@@ -30,6 +30,7 @@ import {
   gamesOfMinimum,
   MARK_EXEMPT,
   REMOVE_EXEMPTION,
+  RULEBOOK,
   SEASON_TYPE,
   SEASON_TYPE_CHANGE,
   SEASON_TYPES,
@@ -403,7 +404,7 @@ function Season({
                         )?.label ?? "",
                       ],
                       [
-                        "Rules",
+                        RULEBOOK,
                         data.rules.options.length
                           ? (data.rules.options.find(
                               (set) => set.id === data.rules.value,
@@ -438,7 +439,7 @@ function Season({
                     )}
                     {data.rules.options.length > 0 && (
                       <SelectField
-                        label="Rules"
+                        label={RULEBOOK}
                         empty="No rules"
                         value={data.rules.value ?? ""}
                         disabled={write.isPending}
@@ -450,7 +451,7 @@ function Season({
                           if (value === (data.rules.value ?? "")) return;
                           send(
                             { action: "season-rules", setId: value || null },
-                            "Rules saved.",
+                            "Rulebook saved.",
                           );
                         }}
                       />

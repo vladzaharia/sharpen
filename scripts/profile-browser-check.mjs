@@ -3219,8 +3219,8 @@ try {
       const said = (words) =>
         teams.getByText(words).filter({ visible: true }).first();
       await said(/^(Schedule failed|Failed)$/).waitFor();
-      // The day stands before the time, as for every time of this list.
-      await said(/^Retrying .*\d:\d\d/).waitFor();
+      // The day stands before the time. 20 minutes on, late in the evening, is tomorrow.
+      await said(/^Retrying (today |tomorrow )?\d/).waitFor();
       await screenshot("league-failed");
       leagueState = leagueStates.stopped;
       await page.goto(`${origin}/league?guild=${guildId}`);
@@ -3982,7 +3982,7 @@ try {
       const status = (name) =>
         page
           .getByLabel("Status", { exact: true })
-          .getByText(new RegExp(`^${name}( \\d+)?$`))
+          .getByRole("button", { name: new RegExp(`^${name} ?\\d*$`) })
           .click();
       await codeLink(extraLabel.code).click();
       const extraEditor = taskWith(extraLabel.code);

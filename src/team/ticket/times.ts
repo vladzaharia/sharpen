@@ -2,6 +2,8 @@ import { Temporal } from "@js-temporal/polyfill";
 import {
   clock as clockOf,
   dayAndTime,
+  LATE_NIGHT,
+  nightWord,
   shortDay,
   weekdayOf,
 } from "../../core/game-clock";
@@ -18,11 +20,7 @@ export const EDITED_FOR = 14 * 24 * 60 * 60;
 /** How long a ticket says that its game moved. */
 export const MOVED_FOR = 48 * 60 * 60;
 
-/** A game that starts before this hour belongs to the evening before. */
-const LATE_NIGHT = 5;
 const AFTERNOON = 15;
-/** A game from this hour on is played at night. */
-const EVENING = 17;
 
 const zoned = (at: number, timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(
@@ -56,8 +54,7 @@ export const lateFrom = (startsAt: number, timeZone: string) =>
 /** "Tonight", "Today" for a game in daylight, "Tomorrow" the evening before an early one. */
 export function eveningWord(startsAt: number, timeZone: string, now: number) {
   if (now < gameDayFrom(startsAt, timeZone)) return "Tomorrow";
-  const { hour } = zoned(startsAt, timeZone);
-  return hour >= LATE_NIGHT && hour < EVENING ? "Today" : "Tonight";
+  return nightWord(startsAt, timeZone);
 }
 
 /** "9:30 PM" */
