@@ -1,4 +1,5 @@
 import { type Candidate, suggest } from "../../core/links";
+import { sameNumber } from "../../people/facts";
 import type { LeagueRoster } from "../ranks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -214,12 +215,6 @@ export type Person = {
 };
 export type RosterPlayer = { name: string; number: string };
 export type Scored = { confidence: number; evidence: Evidence[] };
-
-const sameNumber = (a: string, b: string) => {
-  const x = a.replace(/^0+(?=\d)/, "").trim();
-  const y = b.replace(/^0+(?=\d)/, "").trim();
-  return x !== "" && x === y;
-};
 
 /**
  * One person against one league roster row, or null when they are not a candidate. An equal number adds a

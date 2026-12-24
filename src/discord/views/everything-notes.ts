@@ -2,7 +2,9 @@
  * What each line of Everything says about the person: a fact, nothing where there is none, or false
  * where they have nothing in it and the line is left out.
  */
+
 import { DUTY_NAMES, POSITION_NAMES, SUB_REQUEST_WORDS } from "../../copy";
+import { numberOf } from "../../people/facts";
 import type { TeamContext } from "../../team/discord-controls";
 import { dutiesOn, dutyOptIns } from "../../team/duties";
 import { playerPrefs } from "../../team/player-prefs";
@@ -58,12 +60,7 @@ export function everythingNotes(
   const at = sheet.points.findIndex((row) => row.personId === personId);
   const kind = playerKind(sql, personId, team);
   const ranked = rankedPositions(kind, skaterPositions(sql, personId, team));
-  const number = sql
-    .exec<{ number: string | null }>(
-      "SELECT number FROM people WHERE id = ?",
-      personId,
-    )
-    .toArray()[0]?.number;
+  const number = numberOf(sql, personId, team);
   const hollow = sql
     .exec<{ preferred_hollow: string | null }>(
       "SELECT preferred_hollow FROM profiles WHERE discord_id = ?",

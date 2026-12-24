@@ -1,6 +1,7 @@
 import { PLAYER_NAME_MAX as NAME_MAX } from "../copy";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
+import { numbersOf, sameNumber } from "../people/facts";
 import { cleanName } from "../profiles";
 import type { Who } from "./games";
 import { teamMembership } from "./league/matching";
@@ -28,22 +29,22 @@ export type ManualPlayer = {
   confirm?: boolean;
 };
 
-/** A player as the team shows them: their own name, or the Discord member's, and their number. */
+/** A player as the team shows them: their own name, or the Discord member's. */
 const shown = (sql: Sql, personId: string) =>
   sql
-    .exec<{ name: string; number: string }>(
-      "SELECT COALESCE(NULLIF(TRIM(people.name), ''), members.name, 'Player') AS name, people.number FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",
+    .exec<{ name: string }>(
+      "SELECT COALESCE(NULLIF(TRIM(people.name), ''), members.name, 'Player') AS name FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",
       personId,
     )
-    .toArray()[0] ?? { name: "Player", number: "" };
+    .toArray()[0] ?? { name: "Player" };
 
-/** The jersey as stored: "7" for 7 or "07"; empty for none. Refuses anything but 0 to 99. */
+/** The jersey as stored: "7" for 7 or "07", and "00" as it is; empty for none. Refuses anything but 0 to 99. */
 export function jerseyOf(raw: string | number | null | undefined) {
   const text = String(raw ?? "").trim();
   if (!text) return "";
   if (!/^\d{1,2}$/.test(text))
     throw new InputError("Jersey number is 0 to 99.", "jersey");
-  return String(Number(text));
+  return text === "00" ? text : String(Number(text));
 }
 
 /**
@@ -76,11 +77,14 @@ export function addManualPlayer(
   const jersey = jerseyOf(input.jersey);
   const kind = PLAYER_KINDS.find((k) => k === input.kind);
   if (!kind) throw new InputError("Choose Skater or Goalie.", "kind");
-  const members = teamMembership(sql, teamId).map((m) =>
-    shown(sql, m.personId),
-  );
+  const ids = teamMembership(sql, teamId).map((m) => m.personId);
+  const numbers = numbersOf(sql, ids, teamId);
+  const members = ids.map((id) => ({
+    ...shown(sql, id),
+    number: numbers.get(id) ?? "",
+  }));
   if (jersey) {
-    const holder = members.find((m) => m.number === jersey);
+    const holder = members.find((m) => sameNumber(m.number, jersey));
     if (holder)
       throw new InputError(`${holder.name} has number ${jersey}.`, "jersey");
   }

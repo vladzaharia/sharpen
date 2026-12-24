@@ -310,6 +310,7 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
+import { accountNumbers, sameNumber, storedNumber } from "./people/facts";
 import {
   type Drawn,
   NOTICES,
@@ -1097,7 +1098,17 @@ export class Workshop extends DurableObject<Env> {
     this.operator(actor);
     this.sharpeningRefusal();
     const guildId = this.serverIdOrNull() ?? "";
-    const read = () => this.profiles.labels(query, state, batch, offset);
+    const read = () => {
+      const page = this.profiles.labels(query, state, batch, offset);
+      const worn = this.numbersWorn(page.labels.map((l) => l.profile_id ?? ""));
+      return {
+        ...page,
+        labels: page.labels.map((l) => ({
+          ...l,
+          player_number: worn.get(l.profile_id ?? "") ?? l.player_number,
+        })),
+      };
+    };
     await this.publishLabels(
       batch ? this.profiles.batch(batch) : read().labels,
       guildId,
@@ -1117,9 +1128,18 @@ export class Workshop extends DurableObject<Env> {
   // An unrelated booking or hollow change must not invalidate a label.
   private reviewedLabel(code: string) {
     const label = this.profiles.label(code);
-    const profile = label.profile_id
+    const stored = label.profile_id
       ? this.profiles.read(label.profile_id)
       : null;
+    // A label prints the number every other surface shows.
+    const profile = stored && {
+      ...stored,
+      person: {
+        ...stored.person,
+        number:
+          this.numbersWorn([label.profile_id!]).get(label.profile_id!) ?? "",
+      },
+    };
     const revision = sha256Hex(
       new TextEncoder().encode(
         JSON.stringify([
@@ -4943,7 +4963,7 @@ export class Workshop extends DurableObject<Env> {
         outcome: string | null;
         note: string;
       }>(
-        `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
+        `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, m.avatar,
       r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.actual_pairs, r.outcome, r.confirmation_note AS note FROM reservations r
       LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
       WHERE r.session_id=? ORDER BY r.slot`,
@@ -4954,6 +4974,9 @@ export class Workshop extends DurableObject<Env> {
     const lastNotes = this.lastNotes(eventId);
     const last = (userId: string) => lastNotes.get(userId) ?? "";
     const sharpened = this.eventWalkIns(eventId);
+    const worn = this.numbersWorn(
+      [...reservations, ...sharpened].map((row) => row.user_id),
+    );
     const plates = this.plates(
       [...reservations, ...walkIns, ...sharpened].map((row) => row.user_id),
     );
@@ -4972,12 +4995,17 @@ export class Workshop extends DurableObject<Env> {
       workOpen: workOpen(event),
       reservations: reservations.map((r) => ({
         ...r,
+        number: worn.get(r.user_id) ?? "",
         ...lettered(r.user_id),
         last_note: last(r.user_id),
       })),
       offers: offerCounts(this.ctx.storage.sql, event.id),
       /** Walk-ins that were sharpened. */
-      walkups: sharpened.map((w) => ({ ...w, ...lettered(w.user_id) })),
+      walkups: sharpened.map((w) => ({
+        ...w,
+        number: worn.get(w.user_id) ?? "",
+        ...lettered(w.user_id),
+      })),
       /** Walk-ins still waiting, or not sharpened. */
       walkIns: walkIns
         .filter((w) => w.outcome !== "sharpened")
@@ -5018,7 +5046,7 @@ export class Workshop extends DurableObject<Env> {
         completed_at: number | null;
         note: string;
       }>(
-        `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
+        `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, m.avatar,
          e.hollow_id, e.created_at, u.cycles, u.cycles / NULLIF(2 * u.uses, 0) AS passes_per_blade,
          w.completed_at, COALESCE(w.confirmation_note,'') AS note
          FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
@@ -5032,15 +5060,29 @@ export class Workshop extends DurableObject<Env> {
 
   /** The Walk-ins of a session in the order they came: waiting, or settled there. */
   private walkIns(sessionId: string) {
-    return this.ctx.storage.sql
+    const rows = this.ctx.storage.sql
       .exec<WalkIn & { avatar: string | null }>(
         `SELECT w.*, f.current_hollow IS NOT w.hollow_id AS hollow_change, m.name AS user_name, m.avatar,
-         NULLIF(p.name,'') AS player_name, NULLIF(p.number,'') AS player_number FROM walkins w
+         NULLIF(p.name,'') AS player_name FROM walkins w
          LEFT JOIN members m ON m.id=w.user_id LEFT JOIN profiles f ON f.discord_id=w.user_id LEFT JOIN people p ON p.id=f.person_id
          WHERE w.session_id=? ORDER BY w.added_at, w.user_id`,
         sessionId,
       )
       .toArray();
+    return this.numbered(rows);
+  }
+  /** The jersey number of each account. */
+  private numbersWorn(userIds: readonly string[]) {
+    return accountNumbers(this.ctx.storage.sql, userIds, {
+      teamOn: this.enabledModules().has("team"),
+    });
+  }
+  private numbered<T extends { user_id: string }>(rows: T[]) {
+    const worn = this.numbersWorn(rows.map((row) => row.user_id));
+    return rows.map((row) => ({
+      ...row,
+      player_number: worn.get(row.user_id) || null,
+    }));
   }
   /** What sharpeners wrote on the latest settled pair of each player here, from any other session. */
   private lastNotes(sessionId: string): Map<string, string> {
@@ -6223,12 +6265,13 @@ export class Workshop extends DurableObject<Env> {
     return row ? JSON.parse(row.config) : undefined;
   }
   private bookings(id: string): Reservation[] {
-    return this.ctx.storage.sql
+    const rows = this.ctx.storage.sql
       .exec<Reservation>(
-        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name, (SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=reservations.user_id) AS player_name, (SELECT NULLIF(p.number,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=reservations.user_id) AS player_number FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
+        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name, (SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=reservations.user_id) AS player_name FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
         id,
       )
       .toArray();
+    return this.numbered(rows);
   }
   private save(config: SessionConfig): void {
     this.ctx.storage.sql.exec(
@@ -7416,7 +7459,9 @@ export class Workshop extends DurableObject<Env> {
         memberships.length > 0 && memberships.every((t) => t.numeral);
       const holder =
         !league && wanted && wanted !== kept
-          ? this.teammateNumbers(actor, override ? "" : teamId).get(wanted)
+          ? this.teammateNumbers(actor, override ? "" : teamId).get(
+              storedNumber(wanted),
+            )
           : undefined;
       this.profiles.register(
         actor.id,
@@ -7460,7 +7505,7 @@ export class Workshop extends DurableObject<Env> {
         memberships.length > 0 && memberships.every((t) => t.numeral);
       const holder = league
         ? undefined
-        : this.teammateNumbers(actor).get(wanted);
+        : this.teammateNumbers(actor).get(storedNumber(wanted));
       if (holder !== undefined)
         return this.respond(
           i,
@@ -11782,11 +11827,18 @@ export class Workshop extends DurableObject<Env> {
     saved: string,
     news: boolean,
   ) {
-    if (!saved)
+    const numerals = memberships.map((team) => team.numeral);
+    // Teams that disagree are all said: no one number is the answer.
+    if (
+      !saved ||
+      (numerals.length > 0 &&
+        numerals.every(Boolean) &&
+        !numerals.every((n) => sameNumber(n, numerals[0] ?? "")))
+    )
       return `The league has you at ${memberships
         .map((t) => `${escapeMarkdown(t.name)} ${t.numeral}`)
         .join(", ")}`;
-    if (wanted && wanted !== saved)
+    if (wanted && !sameNumber(wanted, saved))
       return `The league's number stands: ${saved}`;
     return news ? `Number ${saved} is yours` : undefined;
   }

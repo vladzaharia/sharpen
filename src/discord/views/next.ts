@@ -1,4 +1,5 @@
 /** Next: the nearest thing, dealt one at a time, with its answer. */
+
 import {
   LabelBuilder,
   ModalBuilder,
@@ -10,6 +11,7 @@ import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { type EmojiName, textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
+import { numberOf } from "../../people/facts";
 import { teamClub } from "../../pictures/club";
 import {
   clashPicture,
@@ -244,8 +246,8 @@ export function ownPicture(
 ) {
   const sql = context.core.storage.sql;
   const person = sql
-    .exec<{ name: string; number: string | null }>(
-      "SELECT name, number FROM people WHERE id = ?",
+    .exec<{ name: string }>(
+      "SELECT name FROM people WHERE id = ?",
       mine.personId,
     )
     .one();
@@ -254,7 +256,7 @@ export function ownPicture(
   );
   return yoursPicture(context.core, game, {
     who: person.name,
-    number: person.number ?? undefined,
+    number: numberOf(sql, mine.personId, game.team_id) || undefined,
     word: line
       ? `${line.pair ? "Pair" : "Line"} ${line.number}`
       : goalie

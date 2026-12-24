@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
+import { numbersOf } from "../people/facts";
 import {
   dismissedAnnouncements,
   type GameAnnouncement,
@@ -1387,6 +1388,7 @@ export function gamedaySnapshot(
     const rank = effectiveRank(sql, links.ranks, personId, game.team_id);
     return rank === "captain" || rank === "alternate" ? rank : null;
   };
+  const numbers = numbersOf(sql, ids, game.team_id);
   const people = ids
     .map(
       (id) =>
@@ -1394,10 +1396,9 @@ export function gamedaySnapshot(
           .exec<{
             id: string;
             name: string;
-            number: string;
             discord_id: string | null;
           }>(
-            "SELECT people.id, people.name, people.number, profiles.discord_id FROM people LEFT JOIN profiles ON profiles.person_id = people.id WHERE people.id = ?",
+            "SELECT people.id, people.name, profiles.discord_id FROM people LEFT JOIN profiles ON profiles.person_id = people.id WHERE people.id = ?",
             id,
           )
           .toArray()[0],
@@ -1406,7 +1407,7 @@ export function gamedaySnapshot(
     .map((row) => ({
       id: row.id,
       name: row.name,
-      number: row.number,
+      number: numbers.get(row.id) ?? "",
       discordId: limited.people.has(row.id) ? null : row.discord_id,
       suspended: suspended.has(row.id),
       /** The letter the player wears on this team. */

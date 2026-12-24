@@ -1,3 +1,4 @@
+import { numbersOf } from "../people/facts";
 import { type BudgetConfig, monthConfig } from "../team/coaching/budget";
 import { teamMemberIds } from "../team/whos-in";
 import type { CreditEntry } from "./catalog";
@@ -26,15 +27,24 @@ function teamsForReport(sql: CreditSql) {
 }
 
 function roster(sql: CreditSql, teamId: string) {
-  return sql
-    .exec<{ userId: string; name: string; number: string }>(
-      `SELECT f.discord_id userId,coalesce(nullif(p.name,''),nullif(m.name,''),f.discord_id) name,p.number
+  const rows = sql
+    .exec<{ userId: string; personId: string; name: string }>(
+      `SELECT f.discord_id userId,p.id personId,coalesce(nullif(p.name,''),nullif(m.name,''),f.discord_id) name
      FROM profiles f JOIN people p ON p.id=f.person_id LEFT JOIN members m ON m.id=f.discord_id
      WHERE p.id IN (SELECT value FROM json_each(?)) AND p.merged_into IS NULL AND m.left_at IS NULL
      ORDER BY name COLLATE NOCASE,userId`,
       JSON.stringify(teamMemberIds(sql, teamId)),
     )
     .toArray();
+  const worn = numbersOf(
+    sql,
+    rows.map((row) => row.personId),
+    teamId,
+  );
+  return rows.map(({ personId, ...row }) => ({
+    ...row,
+    number: worn.get(personId) ?? "",
+  }));
 }
 
 type FilmRates = (teamId: string) => BudgetConfig | undefined;

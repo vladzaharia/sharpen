@@ -12,6 +12,7 @@ import { teamPostChannel, verifiedChannels } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { numberOf } from "../people/facts";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { type CardGame, GAME_SQL, gameExtrasRows, gameName } from "./card";
 import {
@@ -281,10 +282,10 @@ const mvpOf = (sql: Sql, gameId: string) =>
     .toArray()[0]?.person_id ?? null;
 
 /** A person by their Discord mention when they have an account still in the server, else jersey and name. */
-function person(sql: Sql, personId: string, mention: boolean) {
+function person(sql: Sql, personId: string, teamId: string, mention: boolean) {
   const row = sql
-    .exec<{ name: string; number: string; discord_id: string | null }>(
-      "SELECT people.name, people.number, (SELECT discord_id FROM profiles WHERE person_id = people.id AND discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL) LIMIT 1) AS discord_id FROM people WHERE people.id = ?",
+    .exec<{ name: string; discord_id: string | null }>(
+      "SELECT people.name, (SELECT discord_id FROM profiles WHERE person_id = people.id AND discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL) LIMIT 1) AS discord_id FROM people WHERE people.id = ?",
       personId,
     )
     .toArray()[0];
@@ -292,8 +293,9 @@ function person(sql: Sql, personId: string, mention: boolean) {
   if (row.discord_id && mention)
     return { text: `<@${row.discord_id}>`, id: row.discord_id };
   const name = escapeMarkdown(row.name || "Player");
+  const number = numberOf(sql, personId, teamId);
   return {
-    text: row.number ? `${jerseyEmoji(row.number)} ${name}` : name,
+    text: number ? `${jerseyEmoji(number)} ${name}` : name,
     id: null,
   };
 }
@@ -395,7 +397,7 @@ export function resultMessage(
     scoreLine(game),
     ...(mvp
       ? [
-          `${textEmoji("mvp")} MVP ${mention(person(sql, mvp, true), names.used)}`,
+          `${textEmoji("mvp")} MVP ${mention(person(sql, mvp, game.team_id, true), names.used)}`,
         ]
       : []),
   ].join(" · ");
@@ -442,7 +444,11 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   const mvp = mvpOf(sql, full.id);
   const head = [
     scoreLine(full),
-    ...(mvp ? [`${textEmoji("mvp")} MVP ${person(sql, mvp, false).text}`] : []),
+    ...(mvp
+      ? [
+          `${textEmoji("mvp")} MVP ${person(sql, mvp, full.team_id, false).text}`,
+        ]
+      : []),
   ].join(" · ");
   const mine = sheet ? [...sheet.players.values()].filter((p) => p.ours) : [];
   const penalties = mine.reduce((sum, p) => sum + (p.pim ?? 0), 0);

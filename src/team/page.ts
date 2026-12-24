@@ -6,6 +6,7 @@ import {
 } from "../copy";
 import type { Access } from "../core/access";
 import { InputError } from "../model";
+import { numbersOf } from "../people/facts";
 import type { Actor } from "../settings";
 import { teamMembership } from "./league/matching";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
@@ -113,18 +114,18 @@ export function teamPage(
       .exec<{
         id: string;
         name: string;
-        number: string;
         discord_id: string | null;
         member_name: string | null;
         avatar: string | null;
       }>(
-        `SELECT people.id, people.name, people.number, profiles.discord_id, members.name AS member_name, members.avatar
+        `SELECT people.id, people.name, profiles.discord_id, members.name AS member_name, members.avatar
          FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
          WHERE people.merged_into IS NULL`,
       )
       .toArray()
       .map((row) => [row.id, row]),
   );
+  const numbers = numbersOf(sql, [...candidates], teamId);
   const members: Member[] = [];
   for (const personId of candidates) {
     const person = people.get(personId);
@@ -133,7 +134,7 @@ export function teamPage(
     members.push({
       personId,
       name: person.name || person.member_name || "Unnamed",
-      number: person.number,
+      number: numbers.get(personId) ?? "",
       discordId: person.discord_id,
       avatar: person.avatar,
       rank: detail.effective,

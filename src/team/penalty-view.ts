@@ -1,3 +1,4 @@
+import { numbersOf } from "../people/facts";
 import type { PenaltyClass, PenaltySource } from "./evaluate";
 import type { LeagueSheetRecord, Side } from "./league/provider";
 import { reviveSheet } from "./league/source";
@@ -46,13 +47,12 @@ export function penaltyView(sql: Sql, gameId: string): PenaltyView {
     )
     .one();
   const who = identifier(sql, game);
+  const numbers = numbersOf(sql, undefined, game.team_id);
   const people = new Map(
     sql
-      .exec<{ id: string; name: string; number: string }>(
-        "SELECT id, name, number FROM people",
-      )
+      .exec<{ id: string; name: string }>("SELECT id, name FROM people")
       .toArray()
-      .map((row) => [row.id, row]),
+      .map((row) => [row.id, { ...row, number: numbers.get(row.id) ?? "" }]),
   );
   const line = (
     row: Omit<Stored, "source" | "superseded_at"> & { source: PenaltySource },

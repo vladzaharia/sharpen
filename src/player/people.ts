@@ -1,5 +1,6 @@
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
+import { numberOf } from "../people/facts";
 import { opponentLogoPath } from "../team/card";
 import { coachingView } from "../team/coaching/practice";
 import { cannotContact } from "../team/contact";
@@ -32,11 +33,7 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
-import {
-  agreedNumber,
-  registrationTeams,
-  savedRegistration,
-} from "./registration";
+import { registrationTeams, savedRegistration } from "./registration";
 import type {
   MyTeam,
   PlayerMe,
@@ -373,11 +370,11 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       ? 0
       : Math.ceil(testDmAvailableAtMs(ctx.core.storage, ctx.actorId) / 1000);
   const known = namesOf(ctx.sql).get(me);
-  const memberships = form.registration.memberships;
-  const fallback = known?.number ?? "";
-  const numeral = memberships.length
-    ? agreedNumber(memberships.map((t) => t.numeral || fallback))
-    : fallback;
+  const numeral = numberOf(ctx.sql, me, undefined, {
+    teamOn: ctx.teamOn !== false,
+    roles: ctx.roles ?? [],
+    now: ctx.now,
+  });
   const ids = new Set(teams.map((t) => t.id));
   return {
     ...form,
@@ -402,8 +399,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
         role: roleOn(ctx, t.id),
         ...tier,
         ...(view && { coachingView: view }),
-        numeral:
-          memberships.find((team) => team.id === t.id)?.numeral || fallback,
+        numeral: numberOf(ctx.sql, me, t.id, { teamOn: ctx.teamOn !== false }),
         logo: marks.get(t.id)?.logo ?? null,
         color: marks.get(t.id)?.color,
         jerseyColors: marks.get(t.id)?.jerseyColors,

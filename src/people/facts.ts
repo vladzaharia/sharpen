@@ -1,0 +1,212 @@
+/** A fact about a person has one answer, worked out here for every screen and message. */
+import { currentRoster } from "../team/league/matching";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+const NUMBER = /^\d{1,2}$/;
+
+/** Numbers compare as whole numbers: "07" is "7" and "00" is "0". An empty one matches nothing. */
+export function sameNumber(a: string, b: string) {
+  const x = a.replace(/^0+(?=\d)/, "").trim();
+  const y = b.replace(/^0+(?=\d)/, "").trim();
+  return x !== "" && x === y;
+}
+
+/** A number as it is saved: "07" is "7", while "00" is a number of its own. */
+export const storedNumber = (number: string) =>
+  number === "00" ? number : number.replace(/^0(?=\d)/, "");
+
+/** The team of the player's next game, or the first one while nothing is scheduled. */
+export function nextTeam(sql: Sql, teamIds: readonly string[], now: number) {
+  if (teamIds.length < 2) return teamIds[0];
+  const next = sql
+    .exec<{ team_id: string }>(
+      `SELECT team_id FROM games
+       WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL
+         AND status = 'scheduled' AND kind IN ('game', 'playoff') AND starts_at >= ?
+       ORDER BY starts_at, id LIMIT 1`,
+      JSON.stringify(teamIds),
+      now,
+    )
+    .toArray()[0];
+  return next?.team_id ?? teamIds[0];
+}
+
+/** The league's number on each current roster, by person and team. Of two league players on one team,
+ * the later confirmed link stands. */
+export function leagueNumbers(sql: Sql, personIds?: readonly string[]) {
+  const links = new Map(
+    sql
+      .exec<{
+        person_id: string;
+        provider: string;
+        league_ref: string;
+        player_ref: string;
+        confirmed_at: number;
+      }>(
+        `SELECT person_id, provider, league_ref, player_ref, confirmed_at FROM player_league_links
+         WHERE conflict IS NULL AND (? IS NULL OR person_id IN (SELECT value FROM json_each(?)))`,
+        personIds ? 1 : null,
+        JSON.stringify(personIds ?? []),
+      )
+      .toArray()
+      .map((row) => [
+        JSON.stringify([row.provider, row.league_ref, row.player_ref]),
+        row,
+      ]),
+  );
+  const found = new Map<string, Map<string, string>>();
+  if (!links.size) return found;
+  const rows = currentRoster(sql)
+    .flatMap((row) => {
+      const link = links.get(
+        JSON.stringify([row.provider, row.league_ref, row.player_ref]),
+      );
+      return link && NUMBER.test(row.roster_number) ? [{ ...row, link }] : [];
+    })
+    .sort((a, b) => a.link.confirmed_at - b.link.confirmed_at);
+  for (const { link, team_id, roster_number } of rows) {
+    const teams = found.get(link.person_id) ?? new Map<string, string>();
+    found.set(link.person_id, teams.set(team_id, roster_number));
+  }
+  return found;
+}
+
+export type NumberOptions = {
+  /** Off, a number is the person's own, and no team table is read. */
+  teamOn?: boolean;
+  /** The roles of this request, when the one person asked about is the actor. */
+  roles?: readonly string[];
+  now?: number;
+};
+
+/** The teams of each person: the league's roster, a role, or added by hand. */
+function teamsOf(
+  sql: Sql,
+  personIds: string,
+  league: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  roles?: readonly string[],
+) {
+  const teams = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM teams WHERE archived_at IS NULL ORDER BY name, id",
+    )
+    .toArray();
+  const byRole = sql
+    .exec<{ team_id: string; role_id: string }>(
+      "SELECT team_id, role_id FROM team_roles",
+    )
+    .toArray();
+  const held = new Map(
+    sql
+      .exec<{ person_id: string; roles: string }>(
+        "SELECT person_id, roles FROM profiles WHERE person_id IN (SELECT value FROM json_each(?))",
+        personIds,
+      )
+      .toArray()
+      .map((row) => [row.person_id, JSON.parse(row.roles) as string[]]),
+  );
+  const hand = new Set(
+    sql
+      .exec<{ team_id: string; person_id: string }>(
+        "SELECT team_id, person_id FROM team_players WHERE person_id IN (SELECT value FROM json_each(?))",
+        personIds,
+      )
+      .toArray()
+      .map((row) => JSON.stringify([row.team_id, row.person_id])),
+  );
+  return (personId: string) => {
+    const worn = new Set(roles ?? held.get(personId));
+    return teams
+      .map((team) => team.id)
+      .filter(
+        (id) =>
+          league.get(personId)?.has(id) ||
+          hand.has(JSON.stringify([id, personId])) ||
+          byRole.some((row) => row.team_id === id && worn.has(row.role_id)),
+      );
+  };
+}
+
+/**
+ * The jersey number of each person, "" where none is known: on a team, the league's and else their own.
+ * Without a team, the one their teams agree on, else that of the next game's team. Without ids, everybody's.
+ * A fixed number of statements however many are asked for.
+ */
+export function numbersOf(
+  sql: Sql,
+  personIds?: readonly string[],
+  teamId?: string,
+  { teamOn = true, roles, now }: NumberOptions = {},
+): Map<string, string> {
+  const own = new Map(
+    sql
+      .exec<{ id: string; number: string | null }>(
+        "SELECT id, number FROM people WHERE ? IS NULL OR id IN (SELECT value FROM json_each(?))",
+        personIds ? 1 : null,
+        JSON.stringify(personIds ?? []),
+      )
+      .toArray()
+      .map(({ id, number }) => [id, number ?? ""]),
+  );
+  if (!teamOn || !own.size) return own;
+  const league = leagueNumbers(sql, personIds);
+  if (teamId !== undefined) {
+    for (const [id, teams] of league) {
+      const worn = teams.get(teamId);
+      if (worn && own.has(id)) own.set(id, worn);
+    }
+    return own;
+  }
+  const places = teamsOf(sql, JSON.stringify([...own.keys()]), league, roles);
+  const at = now ?? Math.floor(Date.now() / 1000);
+  for (const [id, typed] of own) {
+    const worn = places(id).flatMap((team) => {
+      const number = league.get(id)?.get(team) ?? typed;
+      return number ? [{ team, number }] : [];
+    });
+    const first = worn[0];
+    if (!first) continue;
+    if (worn.every((w) => sameNumber(w.number, first.number)))
+      own.set(id, first.number);
+    else {
+      const next = nextTeam(
+        sql,
+        worn.map((w) => w.team),
+        at,
+      );
+      own.set(id, worn.find((w) => w.team === next)?.number ?? first.number);
+    }
+  }
+  return own;
+}
+
+export const numberOf = (
+  sql: Sql,
+  personId: string,
+  teamId?: string,
+  options?: NumberOptions,
+) => numbersOf(sql, [personId], teamId, options).get(personId) ?? "";
+
+/** The same answer for people known by their Discord account, as a booking is. */
+export function accountNumbers(
+  sql: Sql,
+  discordIds: readonly string[],
+  options?: NumberOptions,
+) {
+  const accounts = sql
+    .exec<{ discord_id: string; person_id: string }>(
+      "SELECT discord_id, person_id FROM profiles WHERE discord_id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(discordIds),
+    )
+    .toArray();
+  const numbers = numbersOf(
+    sql,
+    accounts.map((row) => row.person_id),
+    undefined,
+    options,
+  );
+  return new Map(
+    accounts.map((row) => [row.discord_id, numbers.get(row.person_id) ?? ""]),
+  );
+}

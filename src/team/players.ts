@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
+import { numbersOf } from "../people/facts";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -401,6 +402,7 @@ export function playersView(
       )
       .toArray();
 
+  const worn = numbersOf(sql);
   const rows: PlayerRow[] = [];
   const shownPeople = new Set<string>();
   for (const p of people) {
@@ -505,7 +507,7 @@ export function playersView(
       key: p.id,
       personId: p.id,
       name: p.name || p.member || "",
-      number: p.number,
+      number: worn.get(p.id) ?? "",
       discord:
         p.discord_id &&
         (who.access.manager || ownTeams.length || ownClaims.length)
@@ -659,7 +661,7 @@ export function playersView(
             discordId: p.discord_id as string,
             personId: p.id,
             name: p.name || p.member || "",
-            number: p.number,
+            number: worn.get(p.id) ?? "",
             team: teamText(p),
             // Preserve the exact references, even for players with the same name.
             leagueLinkRefs: Object.fromEntries(

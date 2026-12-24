@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { scheduleRange } from "../core/calendar-range";
+import { numbersOf } from "../people/facts";
 import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import { contactLimits } from "./contact";
@@ -184,20 +185,25 @@ type GameRow = Record<string, SqlStorageValue> &
   };
 
 /** The people of a set of ids, by id: one query for a whole request. */
-function peopleOf(sql: Sql, ids: string[]): Map<string, PersonRef> {
+function peopleOf(
+  sql: Sql,
+  ids: string[],
+  teamId?: string,
+): Map<string, PersonRef> {
   const found = new Map<string, PersonRef>();
+  const numbers = numbersOf(sql, ids, teamId);
   for (let at = 0; at < ids.length; at += ID_BATCH) {
     const chunk = ids.slice(at, at + ID_BATCH);
     for (const row of sql
-      .exec<{ id: string; name: string; number: string }>(
-        `SELECT id, name, number FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
+      .exec<{ id: string; name: string }>(
+        `SELECT id, name FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
         ...chunk,
       )
       .toArray())
       found.set(row.id, {
         id: row.id,
         name: row.name || "Player",
-        number: row.number,
+        number: numbers.get(row.id) ?? "",
       });
   }
   return found;
@@ -425,26 +431,22 @@ export function gameRoster(
     waitingFor(sql, gameId).map((waiter) => [waiter.personId, waiter.place]),
   );
   const positionsOf = rankedPositionsOf(sql, teamId);
-  const people = new Map<
-    string,
-    { name: string; number: string; merged: boolean }
-  >();
+  const numbers = numbersOf(sql, everyone, teamId);
+  const people = new Map<string, { name: string; merged: boolean }>();
   for (let at = 0; at < everyone.length; at += ID_BATCH) {
     const chunk = everyone.slice(at, at + ID_BATCH);
     for (const row of sql
       .exec<{
         id: string;
         name: string;
-        number: string;
         merged_into: string | null;
       }>(
-        `SELECT id, name, number, merged_into FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        `SELECT id, name, merged_into FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
         ...chunk,
       )
       .toArray())
       people.set(row.id, {
         name: row.name,
-        number: row.number,
         merged: row.merged_into !== null,
       });
   }
@@ -462,7 +464,7 @@ export function gameRoster(
         {
           personId,
           name: person?.name || "Player",
-          number: person?.number ?? "",
+          number: numbers.get(personId) ?? "",
           kind: member
             ? ("member" as const)
             : row?.guest === 1
@@ -666,7 +668,7 @@ export function gamedayHome(
     members,
     kinds,
     reach,
-    names: peopleOf(sql, [...new Set([...reach.values()].flat())]),
+    names: peopleOf(sql, [...new Set([...reach.values()].flat())], id),
   };
   const marks = teamMarks(
     sql,
@@ -885,18 +887,16 @@ export function gamedayPlayers(
     inBatches<{
       id: string;
       name: string;
-      number: string;
       member_name: string | null;
     }>(
       sql,
       ids,
-      (
-        marks,
-      ) => `SELECT people.id, people.name, people.number, members.name AS member_name
+      (marks) => `SELECT people.id, people.name, members.name AS member_name
          FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
          WHERE people.merged_into IS NULL AND people.id IN (${marks})`,
     ).map((row) => [row.id, row]),
   );
+  const numbers = numbersOf(sql, ids, id);
   const members = ids.flatMap((personId) => {
     const person = named.get(personId);
     if (!person) return [];
@@ -905,7 +905,7 @@ export function gamedayPlayers(
     const player: GamedayPlayer = {
       personId,
       name: person.name || person.member_name || "Player",
-      number: person.number,
+      number: numbers.get(personId) ?? "",
       rank: rankOf(personId),
       positions: positions.map((p) => p.position),
       hasContact:

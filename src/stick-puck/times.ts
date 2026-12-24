@@ -1,9 +1,12 @@
 // An arena's week as a player reads it: its times, who from the club goes, and the words both share.
+
 import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
 import type { Core } from "../core/module";
 import { list } from "../discord/parts";
+import { accountNumbers } from "../people/facts";
 import { teamClub } from "../pictures/club";
 import type { PictureClub } from "../pictures/spec";
+import { teamOn } from "../team/discord-controls";
 import { type ArenaWeek, listedSessions } from "./arena-week";
 import { iceAudience } from "./labels";
 import { localDate } from "./time";
@@ -198,11 +201,14 @@ export function skatingOf(core: Core, week: ArenaWeek): Skating {
     .toArray()
     .map(({ id }) => id);
   const votes = new Map<string, number>();
-  for (const id of new Set([...week.going.values()].flat())) {
+  const ids = [...new Set([...week.going.values()].flat())];
+  const worn = accountNumbers(sql, ids, {
+    teamOn: teamOn({ storage: core.storage }),
+  });
+  for (const id of ids) {
     const known = sql
-      .exec<{ team: string | null; name: string | null; number: string }>(
-        `SELECT people.team_id AS team, COALESCE(NULLIF(people.name, ''), NULLIF(members.name, '')) AS name,
-           COALESCE(people.number, '') AS number
+      .exec<{ team: string | null; name: string | null }>(
+        `SELECT people.team_id AS team, COALESCE(NULLIF(people.name, ''), NULLIF(members.name, '')) AS name
          FROM (SELECT ? AS id) AS asked
          LEFT JOIN members ON members.id = asked.id
          LEFT JOIN profiles ON profiles.discord_id = asked.id
@@ -211,7 +217,7 @@ export function skatingOf(core: Core, week: ArenaWeek): Skating {
       )
       .toArray()[0];
     if (known?.name)
-      people.set(id, { name: known.name, number: String(known.number) });
+      people.set(id, { name: known.name, number: worn.get(id) ?? "" });
     if (known?.team) votes.set(known.team, (votes.get(known.team) ?? 0) + 1);
   }
   const team = teams.reduce<string | undefined>(

@@ -1,3 +1,4 @@
+import { numbersOf } from "../people/facts";
 import { heldAnswersFor, isLate, leavesEarly, noReply } from "./availability";
 import { gameDuties } from "./duties";
 import { teamMembership } from "./league/matching";
@@ -25,14 +26,16 @@ export const playerName = (sql: Sql, id: string) =>
   sql.exec<Person>(`${NAMED_PEOPLE} WHERE people.id = ?`, id).toArray()[0]
     ?.name ?? "Player";
 
-export function people(sql: Sql): Map<string, Person> {
+/** Everyone here, each with the number they wear on the team, when one is named. */
+export function people(sql: Sql, teamId?: string): Map<string, Person> {
+  const numbers = numbersOf(sql, undefined, teamId);
   return new Map(
     sql
       .exec<Person & { id: string }>(
         `${NAMED_PEOPLE} WHERE people.merged_into IS NULL`,
       )
       .toArray()
-      .map(({ id, name, number }) => [id, { name, number }]),
+      .map(({ id, name }) => [id, { name, number: numbers.get(id) ?? "" }]),
   );
 }
 

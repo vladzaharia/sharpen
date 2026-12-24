@@ -2,6 +2,7 @@ import { ordinal } from "../copy";
 import type { Core } from "../core/module";
 import { textEmoji } from "../emojis";
 import { localDate } from "../local-time";
+import { numbersOf } from "../people/facts";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { raiseAlert, resolveAlert } from "./alerts";
 import { plural } from "./league/upload-team";
@@ -152,8 +153,8 @@ export function playoffView(
         .map((e) => [e.person_id, e.by]),
     );
     const people = sql
-      .exec<{ id: string; name: string; number: string | null }>(
-        `SELECT DISTINCT p.id, p.name, p.number FROM people p
+      .exec<{ id: string; name: string }>(
+        `SELECT DISTINCT p.id, p.name FROM people p
            WHERE p.id IN (SELECT person_id FROM attendance a JOIN games g ON g.id = a.game_id WHERE g.team_id = ? AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ?)
               OR p.id IN (SELECT pl.person_id FROM player_league_links pl JOIN game_player_stats s ON s.provider = pl.provider AND s.league_ref = pl.league_ref AND s.player_ref = pl.player_ref
                           JOIN games g ON g.provider = s.provider AND g.league_ref = s.league_ref AND g.game_ref = s.game_ref
@@ -167,6 +168,11 @@ export function playoffView(
         counted.season_ref,
       )
       .toArray();
+    const numbers = numbersOf(
+      sql,
+      people.map((person) => person.id),
+      team.team_id,
+    );
     return [
       {
         minimumGames: minimum,
@@ -184,7 +190,7 @@ export function playoffView(
           return {
             personId: person.id,
             name: person.name,
-            number: person.number ?? "",
+            number: numbers.get(person.id) ?? "",
             skaterGames: games.skater,
             goalieGames: games.goalie,
             fromRollCall: games.fromRollCall,
