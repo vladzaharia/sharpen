@@ -103,10 +103,6 @@
     .calendar-schedule__head-days {
       gap: 0;
     }
-    .calendar-schedule__head-days:has(> :nth-child(5))
-      .calendar-schedule__head-name {
-      font-size: var(--t-name);
-    }
     .calendar-schedule__head-tools {
       flex-wrap: nowrap;
       gap: 6px;
@@ -115,6 +111,12 @@
       padding-inline: 5px;
       font-size: 0.875rem;
       letter-spacing: -0.01em;
+    }
+  }
+  /* The month has one size in both apps, whatever stands beside it. */
+  @container calendar-head (inline-size < 22rem) {
+    .calendar-schedule__head-name {
+      font-size: var(--t-name);
     }
   }
   /* Too narrow for three words beside two tools: the switch has the row. */
