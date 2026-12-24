@@ -37,8 +37,6 @@ export type Viewer = {
 };
 export type Where = {
   name: string;
-  /** The club of a team. */
-  detail?: string;
   sign: ReactElement;
   /** Only where the bench chooses its session. */
   menu?: Opener;
@@ -132,12 +130,14 @@ export function Header({
   );
   const place: ReactNode = where && (
     <>
-      <span className="shell-header__sign" aria-hidden="true">
-        {where.sign}
-      </span>
       <span className="shell-header__team">
         <span>{where.name}</span>
-        {where.detail && <small>{where.detail}</small>}
+      </span>
+      {where.menu && (
+        <ChevronDown className="shell-header__more" aria-hidden="true" />
+      )}
+      <span className="shell-header__sign" aria-hidden="true">
+        {where.sign}
       </span>
     </>
   );
@@ -193,7 +193,6 @@ export function Header({
             className={`${button} shell-header__where`}
           >
             {place}
-            <ChevronDown className="shell-header__more" aria-hidden="true" />
           </button>
         ) : (
           where && (

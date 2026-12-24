@@ -4,9 +4,11 @@
 // fetches the files that list names from the live site and ships them too. Older generations are dropped.
 // Everything here is best effort: any failure means this build ships alone.
 export const MANIFEST = "asset-generations.json";
-export const MAX_FILES = 400;
-export const MAX_BYTES = 20 * 1024 * 1024;
-export const MAX_LIST_BYTES = 256 * 1024;
+// Far above a build's size: a file that is left out breaks the pages people have open. The deploy warns when one is.
+export const MAX_FILES = 4000;
+export const MAX_BYTES = 100 * 1024 * 1024;
+export const MAX_LIST_BYTES = 1024 * 1024;
+const AT_ONCE = 8;
 
 export type Generations = { current: string[]; previous: string[] };
 export type Init = { signal: AbortSignal; redirect: "error" };
@@ -116,12 +118,11 @@ export async function carryPrevious(
   const files = new Map<string, Uint8Array>();
   if (!secure(origin)) return files;
   const have = new Set(currentNames);
-  let attempts = 0;
+  const wanted = (live?.current ?? [])
+    .filter((name) => !have.has(name) && clean(name))
+    .slice(0, limits.files);
   let bytes = 0;
-  for (const name of live?.current ?? []) {
-    if (limits.signal.aborted || attempts >= limits.files) break;
-    if (have.has(name) || !clean(name)) continue;
-    attempts++;
+  const load = async (name: string) => {
     try {
       const response = await get(
         `${origin}/assets/${name}`,
@@ -132,16 +133,22 @@ export async function carryPrevious(
         !response ||
         (response.headers.get("Content-Type") ?? "").startsWith("text/html")
       )
-        continue;
-      const body = await readCapped(
-        response,
-        limits.bytes - bytes,
-        limits.signal,
-      );
-      if (!body) continue;
+        return null;
+      return await readCapped(response, limits.bytes - bytes, limits.signal);
+    } catch {
+      return null;
+    }
+  };
+  for (let at = 0; at < wanted.length; at += AT_ONCE) {
+    if (limits.signal.aborted) break;
+    const names = wanted.slice(at, at + AT_ONCE);
+    const bodies = await Promise.all(names.map(load));
+    for (const [index, name] of names.entries()) {
+      const body = bodies[index];
+      if (!body || bytes + body.length > limits.bytes) continue;
       bytes += body.length;
       files.set(name, body);
-    } catch {}
+    }
   }
   return files;
 }

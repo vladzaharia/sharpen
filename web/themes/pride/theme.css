@@ -46,8 +46,6 @@
   /* One roll wound in the six, its end along the cut, where a page is empty. */
   --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 220'%3E%3Cpath fill='%23ff455b' d='M112 210C162 210 210 192 312 178L306 171 313 167 305 161 311 156C240 164 210 176 152 186z' stroke='%230e142c' stroke-width='6' stroke-linejoin='round'/%3E%3Ccircle cx='112' cy='112' r='98' fill='%23ff455b' stroke='%230e142c' stroke-width='6'/%3E%3Ccircle cx='112' cy='112' r='86' fill='%23ff9423'/%3E%3Ccircle cx='112' cy='112' r='74' fill='%23ffe033'/%3E%3Ccircle cx='112' cy='112' r='62' fill='%2331e278'/%3E%3Ccircle cx='112' cy='112' r='50' fill='%2346a0ff'/%3E%3Ccircle cx='112' cy='112' r='38' fill='%23bc81ff'/%3E%3Ccircle cx='112' cy='112' r='26' fill='%230e142c' stroke='%23e3b67c' stroke-width='9'/%3E%3C/svg%3E");
   --th-empty-h: 220px;
-  --th-rail: var(--six-across);
-  --th-rail-h: 4px;
   --th-cloth: #0e142c;
   --th-yoke: #0e142c;
   --th-pipe: #fffaff;

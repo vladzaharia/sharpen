@@ -9,7 +9,6 @@
   --th-off: #c9bfda;
   --th-line: #f3f7f8;
   --th-rim: 6px;
-  --th-rail: linear-gradient(#ff8a1f 0 0);
   --th-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 60'%3E%3Cg id='w' transform='translate(-52)'%3E%3Cpath fill='%23ff8a1f' d='M-2 0H106V60H-2z'/%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.8' d='M52 7L104 24M52 7L104 45M52 7L93 64M52 7L74 74M52 7L52 77M52 7L30 74M52 7L11 64M52 7L0 45M52 7L0 24M63 7Q61 8 62 10Q60 11 61 13Q59 14 58 16Q56 15 55 17Q53 16 52 18Q51 16 49 17Q48 15 46 16Q45 14 43 13Q44 11 42 10Q43 8 41 7M72 7Q69 10 71 13Q67 15 68 19Q64 19 64 23Q60 22 58 26Q55 24 52 27Q49 24 46 26Q44 22 40 23Q40 19 36 19Q37 15 33 13Q35 10 32 7M83 7Q78 11 81 17Q75 19 77 25Q70 25 70 32Q64 30 62 36Q56 33 52 38Q48 33 42 36Q40 30 34 32Q34 25 27 25Q29 19 23 17Q26 11 21 7M96 7Q89 13 94 21Q85 24 88 33Q78 33 78 43Q69 40 66 49Q58 44 52 51Q46 44 38 49Q35 40 26 43Q26 33 16 33Q19 24 10 21Q15 13 8 7'/%3E%3Cpath fill='%23f4eefc' d='M-2 0H106V7H-2z'/%3E%3C/g%3E%3Cuse href='%23w' x='104'/%3E%3C/svg%3E");
   --th-edge-h: 30px;
   --th-letters: #f4eefc;
