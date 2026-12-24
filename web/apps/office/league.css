@@ -39,7 +39,7 @@
   }
   .office-league__places > :first-child:not(:last-child),
   .office-league__places > :only-child {
-    flex: 0 1 624px;
+    flex: 1 1 624px;
     min-inline-size: 0;
     & > * {
       flex: 1 1 0;

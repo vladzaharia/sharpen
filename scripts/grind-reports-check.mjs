@@ -35,7 +35,7 @@ export async function checkGrindReports({
     return readFile(await download.path(), "utf8");
   };
   for (const [link, people, switcher] of [
-    [office("people"), officePeople, "button"],
+    [office("people"), officePeople, "radio"],
     [url("reports", { by: "people" }), grindPeople, "radio"],
   ]) {
     await page.goto(link);

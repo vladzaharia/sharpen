@@ -222,13 +222,12 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       `${origin}/sync-history?guild=${north}&source=${encodeURIComponent(source)}`,
     );
     await page.getByRole("heading", { name: "Results" }).waitFor();
-    const retry = main.getByRole("button", { name: "Refresh", exact: true });
     rows = [history[1]];
-    await retry.click();
+    await refresh();
     await page.waitForURL((url) => !url.searchParams.has("source"));
     await sources.getByRole("button", { name: "Discord" }).waitFor();
     rows = [];
-    await retry.click();
+    await refresh();
     await main.getByText("Nothing has synced yet").waitFor();
     await main
       .getByRole("radio", { name: "Failed", exact: true })

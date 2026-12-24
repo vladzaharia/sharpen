@@ -230,9 +230,10 @@ async function enter(t, options) {
   // Under 768 px training is one of the bar's places; wider it is a group of the side.
   const phone = size[1] < 768;
   const side = places(page);
+  const place = side.getByRole("link", { name, exact: true });
   const link = phone
-    ? side.getByRole("link", { name, exact: true })
-    : side.getByRole("button", { name, exact: true });
+    ? place
+    : side.getByRole("button", { name, exact: true }).or(place);
   await link.waitFor();
   await assertTouchLink(link);
   const colors = themeVariables(staff ? "gameday" : "player", theme ?? "app", {
@@ -271,8 +272,12 @@ async function enter(t, options) {
   } else assert.equal(await page.locator(".hone-footer").count(), 0);
   // The bar goes to the hub; the side opens its group, whose first place is the hub.
   await link.click();
-  const overview = side.getByRole("link", { name: "Overview", exact: true });
-  if (!phone) await overview.click();
+  // With nothing beside it the hub is the group, and has its name.
+  const alone = !phone && (await place.count()) === 1;
+  const overview = alone
+    ? place
+    : side.getByRole("link", { name: "Overview", exact: true });
+  if (!phone && !alone) await overview.click();
   // The page's first load hides the frame for a moment; its links are read once it is back.
   await page.locator(".hone-root").waitFor();
   if (plus) {
@@ -446,10 +451,11 @@ async function enter(t, options) {
         getComputedStyle(node.querySelector(".shell-everything__name") ?? node)
           .fontWeight,
       );
-    // Every other written row of the side: a team without Hone+ may have the hub alone here.
+    // Every other written row of the side, but for one that stands for its whole group
+    // and is written like a heading. A team without Hone+ may have the hub alone here.
     const others = await page
       .locator(
-        ".shell-everything [data-group] a:not([aria-current]) .shell-everything__name",
+        ".shell-everything [data-group]:not([data-alone]) a:not([aria-current]) .shell-everything__name",
       )
       .evaluateAll((names) =>
         names.map((name) => Number(getComputedStyle(name).fontWeight)),
