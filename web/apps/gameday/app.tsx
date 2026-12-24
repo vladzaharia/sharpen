@@ -6,7 +6,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { dayLabel } from "../../../src/core/game-clock";
+import { daysAway } from "../../../src/core/game-clock";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, type CrestTeam, clubCrest } from "../../brand";
 import { ApiError, appsQuery, embedded } from "../../client";
@@ -102,7 +102,7 @@ export function RallyFrame() {
   const zone = day?.timeZone;
   const announced = zone
     ? next?.announcements?.filter(
-        ({ createdAt }) => dayLabel(createdAt, zone) === dayLabel(now, zone),
+        ({ createdAt }) => daysAway(createdAt, now, zone) === 0,
       ).length
     : undefined;
   const events =

@@ -119,10 +119,7 @@ export function EventRest({
         />
       )}
       {picker.failed && (
-        <Failure
-          error={new Error("Couldn’t load games.")}
-          retry={picker.retry}
-        />
+        <Failure error="Couldn’t load games." retry={picker.retry} />
       )}
       <p className="rally-entry__who">{EVENT_WHO}</p>
     </>

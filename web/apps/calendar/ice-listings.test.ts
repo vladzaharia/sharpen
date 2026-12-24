@@ -134,8 +134,8 @@ const start = Date.parse("2026-12-15T07:45:00Z") / 1000;
 const session: IceSession = {
   kind: "drop-in",
   key: "a",
-  kindName: "Drop in",
-  title: "Drop in · Arena",
+  kindName: "Drop-in",
+  title: "Drop-in · Arena",
   rinkId: "a",
   rinkName: "Arena",
   monday,
@@ -179,7 +179,7 @@ it("names each kind and keeps personal role and club intentions separate from ca
   expect(iceCount({ ...session, kind: "stick-puck", goingCount: 1 })).toBe(
     "1 player",
   );
-  expect(iceName("drop-in")).toBe("Drop-In");
+  expect(iceName("drop-in")).toBe("Drop-in");
   expect(iceName("stick-puck")).toBe("Stick and Puck");
   expect(iceRole(null)).toBe("Going");
   expect(iceRole("goalie")).toBe("Goalie");
@@ -199,20 +199,20 @@ it("retains the class name and supplied restrictions without guessing the age or
   });
   expect(
     iceLabels({ ...session, name: "40+ hockey", group: "45 and over" }).row,
-  ).toBe("Drop-In · 40+ hockey");
+  ).toBe("Drop-in · 40+ hockey");
   expect(
-    iceLabels({ ...session, name: "Drop in", group: "Invite only" }).row,
-  ).toBe("Drop-In · Invite only");
+    iceLabels({ ...session, name: "Drop-in", group: "Invite only" }).row,
+  ).toBe("Drop-in · Invite only");
   expect(iceLabels({ ...session, name: "Rink 2", surface: "Rink 2" }).row).toBe(
-    "Drop-In",
+    "Drop-in",
   );
   expect(iceLabels({ ...session, name: "Rink 2" })).toMatchObject({
-    title: "Drop-In",
+    title: "Drop-in",
     subtitle: "Rink 2",
   });
   expect(
     iceLabels({ ...session, name: "Rink 1", group: "Invite only" }).row,
-  ).toBe("Drop-In · Rink 1 · Invite only");
+  ).toBe("Drop-in · Rink 1 · Invite only");
   expect(
     iceLabels({ ...session, name: "Pad B", group: "45 and over" }).subtitle,
   ).toBe("Pad B · 45 and over");

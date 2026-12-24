@@ -7,8 +7,9 @@ import {
   GAME_SERVED,
   gamesLeft,
   issueTag,
-  SUSPENSIONS_TITLE,
+  SUSPENSIONS,
 } from "../../../src/copy";
+import { today } from "../../../src/core/game-clock";
 import { dateLabel } from "../../team/format";
 import { Badge } from "../../ui";
 import { scopedSearch } from "../../workspace";
@@ -38,8 +39,8 @@ export function PlayerDiscipline({
   );
   if (!rows.length) return null;
   return (
-    <section className="gd-player-discipline" aria-label="Discipline">
-      <h3 className="player-group">Discipline</h3>
+    <section className="gd-player-discipline" aria-label={SUSPENSIONS}>
+      <h3 className="player-group">{SUSPENSIONS}</h3>
       <ul className="gd-player-discipline-rows">
         {rows.map((row) => {
           const next = row.matches.find((match) => !match.state);
@@ -53,21 +54,21 @@ export function PlayerDiscipline({
               </strong>
               {next && (
                 <span>
-                  Next vs {next.opponent} {dateLabel(next.date)}
+                  Next vs {next.opponent} {dateLabel(next.date, today())}
                 </span>
               )}
               {row.matches
                 .filter((match) => match.state)
                 .map((match) => (
                   <span key={match.gameId}>
-                    {dateLabel(match.date)} vs {match.opponent}{" "}
+                    {dateLabel(match.date, today())} vs {match.opponent}{" "}
                     <Badge tone="neutral">
                       {STATE_WORDS[match.state ?? ""] ?? match.state}
                     </Badge>
                   </span>
                 ))}
               {row.appealSentOn && (
-                <span>{appealSent(dateLabel(row.appealSentOn))}</span>
+                <span>{appealSent(dateLabel(row.appealSentOn, today()))}</span>
               )}
             </li>
           );
@@ -79,7 +80,7 @@ export function PlayerDiscipline({
         params={{ view: "discipline" }}
         search={scopedSearch(scope, guild, { team })}
       >
-        {SUSPENSIONS_TITLE}
+        {SUSPENSIONS}
       </Link>
     </section>
   );
@@ -113,7 +114,7 @@ export function GameSuspensions({
   if (!rows.length) return null;
   return (
     <section className="player-section gd-after-suspensions">
-      <h3 className="player-group">{SUSPENSIONS_TITLE}</h3>
+      <h3 className="player-group">{SUSPENSIONS}</h3>
       <ul className="player-rows">
         {rows.map(({ person, tags }) => (
           <li className="player-row" key={person.id}>
@@ -137,7 +138,7 @@ export function GameSuspensions({
         params={{ view: "discipline" }}
         search={scopedSearch(scope, guild, { team: game.teamId })}
       >
-        {SUSPENSIONS_TITLE}
+        {SUSPENSIONS}
       </Link>
     </section>
   );

@@ -16,6 +16,7 @@ import {
 } from "react";
 import {
   Actions,
+  AddButton,
   Block,
   Button,
   type Fact,
@@ -158,7 +159,7 @@ export function ByeWeek() {
           { icon: UserPlus, text: plural(home.subs, "sub") },
         ]}
       >
-        <Button
+        <AddButton
           variant="primary"
           size="big"
           wide
@@ -166,7 +167,7 @@ export function ByeWeek() {
           onClick={() => setAdding(true)}
         >
           Add game
-        </Button>
+        </AddButton>
         <Actions>
           <button
             type="button"

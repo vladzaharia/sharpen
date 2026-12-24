@@ -115,6 +115,26 @@
     inline-size: 100%;
     margin-block-start: 12px;
   }
+  /* On a phone the hollow stands over the button, so the words keep their room. */
+  @media (max-width: 767.98px) {
+    .grind-session-page__list li {
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+    }
+    .grind-session-page__list b {
+      grid-area: 1 / 3;
+      justify-self: end;
+    }
+    .grind-session-page__list .button {
+      grid-area: 2 / 3;
+    }
+    .grind-session-page__list li:not(:has(b)) .button {
+      grid-area: 1 / 3 / span 2;
+    }
+    .grind-session-page__list time {
+      grid-area: 2 / 2;
+      align-self: start;
+    }
+  }
   @media (min-width: 768px) {
     .grind-session-page__list li {
       grid-template-columns: 84px 40px minmax(0, 1fr) auto auto;

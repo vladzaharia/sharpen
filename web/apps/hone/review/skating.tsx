@@ -113,13 +113,18 @@ export function CompareShifts({
       <div className="hr-shift-list">
         {[...perDate].map(([day, items]) => (
           <div className="hr-shift-row" key={day}>
-            <strong>{dayLabel((items[0] ?? first).session.startsAt)}</strong>
+            <strong>
+              {dayLabel(
+                (items[0] ?? first).session.startsAt,
+                Date.now() / 1000,
+              )}
+            </strong>
             <div className="hr-shift-actions">
               {items.map((e) => (
                 <Button
                   key={e.route.shift}
                   disabled={surface.busy}
-                  aria-label={`Watch ${dayLabel(e.session.startsAt)} · Shift ${e.route.shift} · ${replayClock(e.route.at)}`}
+                  aria-label={`Watch ${dayLabel(e.session.startsAt, Date.now() / 1000)} · Shift ${e.route.shift} · ${replayClock(e.route.at)}`}
                   onClick={() => surface.visit?.(skatingVisit(e))}
                 >
                   {replayClock(e.route.at)}

@@ -1,6 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { parseLocalTime } from "../../../src/local-time";
-import { minutes } from "../../../src/mobile/planner";
 
 export type Interval = { start: number; end: number };
 export type IcePeriod = "today" | "tomorrow" | "week" | Interval;

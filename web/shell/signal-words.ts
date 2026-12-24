@@ -1,16 +1,13 @@
-const time = new Intl.DateTimeFormat("en-US", {
-  hour: "numeric",
-  minute: "2-digit",
-});
-const day = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-});
+import { Temporal } from "@js-temporal/polyfill";
+import { clock, daysAway, monthDay } from "../../src/core/game-clock";
 
-const savedWords = (at: number, now: number) =>
-  new Date(at).toDateString() === new Date(now).toDateString()
-    ? `Saved at ${time.format(at)}.`
-    : `Saved ${day.format(at)}.`;
+const savedWords = (at: number, now: number) => {
+  const [then, today] = [at / 1000, now / 1000];
+  const here = Temporal.Now.timeZoneId();
+  return daysAway(then, today, here) === 0
+    ? `Saved at ${clock(then, here)}.`
+    : `Saved ${monthDay(then, today, here)}.`;
+};
 
 /** What the strip says, in two parts. */
 export function signalWords(

@@ -1,5 +1,6 @@
 import { OPPONENT_FALLBACK, POST_FAILED_LABEL } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
+import { resultWords } from "../../../src/core/results";
 import type { gamesView, readGame } from "../../../src/team/games";
 import { calledOffKey } from "../../team/format";
 
@@ -57,29 +58,29 @@ export const scoreOf = (game: {
     ? { ours: game.goals_for, theirs: game.goals_against }
     : null;
 
-/** "Won 4–2", "Lost 2–3 OT" */
-export function resultWords(game: ListedGame) {
+/** "Won 4–2", "Lost 2–3 OT", or null while there is no score. */
+export function resultOf(game: ListedGame) {
   const score = scoreOf(game);
-  if (!score) return null;
-  const { ours, theirs } = score;
-  const word = ours > theirs ? "Won" : ours < theirs ? "Lost" : "Tied";
-  const late = game.decided_in && game.decided_in !== "REG";
-  return `${word} ${ours}–${theirs}${late ? ` ${game.decided_in}` : ""}`;
+  return (
+    score &&
+    resultWords(score.ours, score.theirs, {
+      status: game.status,
+      result: game.result,
+      decidedIn: game.decided_in,
+    })
+  );
 }
 
-/** A day of the list. The year shows only when it could be mistaken. */
-export function dayOf(seconds: number, now: number, timeZone: string) {
-  const at = gameDateTime(seconds, timeZone);
-  const far = Math.abs(seconds - now) > 300 * 86_400;
-  return {
-    date: at.toPlainDate().toString(),
-    day: `${at.toLocaleString("en-US", { weekday: "short" })} ${at.day}`,
-    month: at.toLocaleString("en-US", {
-      month: "short",
-      ...(far ? { year: "numeric" } : {}),
-    }),
-  };
-}
+/** A day of the list, "Sat Dec 26". */
+export const dayOf = (seconds: number, now: number, timeZone: string) => ({
+  date: gameDateTime(seconds, timeZone).toPlainDate().toString(),
+  words: dayLabel(seconds, null, timeZone),
+  /** Only when it is another one. It stands under the day, and only there. */
+  year:
+    gameDateTime(seconds, timeZone).year === gameDateTime(now, timeZone).year
+      ? undefined
+      : gameDateTime(seconds, timeZone).year,
+});
 
 export const crestOf = (
   team:

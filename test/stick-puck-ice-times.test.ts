@@ -296,7 +296,7 @@ describe("iceTimes", () => {
       sticks.arenas[0]?.sessions.every((s) => s.kind === "stick-puck"),
     ).toBe(true);
     await expect(read({ kinds: ["x" as SessionKind] })).rejects.toThrow(
-      "Choose Stick and Puck or Drop in.",
+      "Choose Stick and Puck or Drop-in.",
     );
   });
 
@@ -650,7 +650,7 @@ describe("iceTimes", () => {
     ).rejects.toThrow(InputError);
     await expect(
       read({ kinds: "drop-in" as unknown as SessionKind[] }),
-    ).rejects.toThrow("Choose Stick and Puck or Drop in.");
+    ).rejects.toThrow("Choose Stick and Puck or Drop-in.");
   });
 
   it("answers nothing while the module is off", async () => {

@@ -189,7 +189,7 @@ export async function checkLeagueControls({
     await page.goto(url);
     // With no source to update, the file is the page's own button and not in its menu.
     await button("More").click();
-    await page.getByRole("menuitem", { name: "Rules" }).waitFor();
+    await page.getByRole("menuitem", { name: "Rulebook" }).waitFor();
     assert.equal(
       await page.getByRole("menuitem", { name: "Add from a file" }).count(),
       0,

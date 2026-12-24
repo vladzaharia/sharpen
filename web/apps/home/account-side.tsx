@@ -33,7 +33,7 @@ export function AccountSide({ onClose }: SideProps) {
             <section className="staff-section">
               <h2>{SIGN_IN_METHODS_HEADING}</h2>
               <Failure
-                error={new Error("Account unavailable offline.")}
+                error="Account unavailable offline."
                 retry={() => void read.refetch()}
               />
             </section>

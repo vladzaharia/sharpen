@@ -1,10 +1,10 @@
 import { OPPONENT_FALLBACK } from "../../../../src/copy";
 import type { skatersIn, Trouble } from "../jobs";
 
+export { dayWord } from "../../../../src/core/game-clock";
 export {
   apart,
   dayInWords,
-  dayWord,
   leftWords,
   teamPaint,
   timeParts,

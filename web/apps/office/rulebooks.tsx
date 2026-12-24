@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Building2, ClipboardCheck } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -21,6 +21,7 @@ import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { QueryContent } from "../../dashboard";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { scopedSearch, teamOverviewQuery, useWorkspace } from "../../workspace";
@@ -52,7 +53,7 @@ export function RulebooksPage({
       title="Rulebooks"
       paint="snow"
       low
-      sign={<ClipboardCheck />}
+      sign={<Sign of="rulebooks" />}
       fact={books && `${books.filter((book) => book.enabled).length} on`}
       wide
     >

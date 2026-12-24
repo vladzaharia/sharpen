@@ -590,6 +590,7 @@ export function offerMessage(
   hollow: string | null,
   zone: string,
   game?: Message | null,
+  now?: number,
 ): Message {
   // Without a server the ids are the server forms: Reserve Slot opens the hollow modal, No Thanks is a team control.
   const control = (action: string) =>
@@ -598,10 +599,14 @@ export function offerMessage(
       : action === "reserve"
         ? `sharpen:reserve:${config.id}`
         : `tm:offer:${config.id}:${action}`;
-  const offer = offerTail(config, free, hollow, zone, {
-    reserve: control("reserve"),
-    no: control("no-thanks"),
-  });
+  const offer = offerTail(
+    config,
+    free,
+    hollow,
+    zone,
+    { reserve: control("reserve"), no: control("no-thanks") },
+    now,
+  );
   // A DM names the game it is for above the offer.
   return {
     flags: COMPONENTS_V2,

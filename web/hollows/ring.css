@@ -1,0 +1,17 @@
+@layer screens {
+  .hollows-ring {
+    display: block;
+    inline-size: 48px;
+    block-size: auto;
+  }
+  .hollows-ring text {
+    font: 900 17px / 1 var(--heading);
+    font-stretch: 80%;
+  }
+  .hollows-ring[data-small][data-small] {
+    display: inline-block;
+    inline-size: 24px;
+    margin-inline-end: 4px;
+    vertical-align: middle;
+  }
+}

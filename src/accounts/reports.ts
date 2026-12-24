@@ -2,13 +2,13 @@ import { appDocument } from "../app-install";
 import { loginSession, secretMatches } from "../auth";
 import { base64url } from "../bytes";
 import { REPORT_ABUSE, USER_REPORTS } from "../core/app-head";
+import { gameDateTime, monthOf } from "../core/game-clock";
 import type { PlatformReport } from "../core/platform";
 import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { requirePlatformOperator } from "../platform-routes";
 import { ownAccount } from "../server-brand";
-import { DEFAULT_TIMEZONE } from "../zones";
 import {
   demoPage,
   type PastReport,
@@ -34,13 +34,6 @@ type Receipt = {
 };
 const kindLabel = (kind: Receipt["kind"]) =>
   kind === "user" ? "User" : "Team content";
-const part = (ms: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    ...options,
-    timeZone: DEFAULT_TIMEZONE,
-  }).format(ms);
-
-const year = (ms: number) => part(ms, { year: "numeric" });
 
 async function history(env: Env, accountId: string): Promise<PastReport[]> {
   const { results } = await env.ACCOUNTS.prepare(`
@@ -48,17 +41,18 @@ async function history(env: Env, accountId: string): Promise<PastReport[]> {
     WHERE reporter_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 5`)
     .bind(accountId)
     .all<Receipt>();
-  return results.map((row) => ({
-    id: row.id,
-    kind: kindLabel(row.kind),
-    day: part(row.submitted_at, { day: "numeric" }),
-    month: part(row.submitted_at, {
-      month: "short",
-      ...(year(row.submitted_at) !== year(Date.now()) && { year: "numeric" }),
-    }),
-    date: new Date(row.submitted_at).toISOString(),
-    reviewed: row.resolved_at !== null,
-  }));
+  const thisYear = gameDateTime(Date.now() / 1000).year;
+  return results.map((row) => {
+    const sent = gameDateTime(row.submitted_at / 1000);
+    return {
+      id: row.id,
+      kind: kindLabel(row.kind),
+      day: String(sent.day),
+      month: `${monthOf(sent)}${sent.year === thisYear ? "" : ` ${sent.year}`}`,
+      date: new Date(row.submitted_at).toISOString(),
+      reviewed: row.resolved_at !== null,
+    };
+  });
 }
 
 function field(form: URLSearchParams, name: string, multiline = false) {

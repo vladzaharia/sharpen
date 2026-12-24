@@ -46,7 +46,7 @@ function Sample({
 }) {
   const { scope, card } = selection;
   const privateView = !staff && scope !== "team" && scope !== "recap";
-  const when = stamp(s.startsAt);
+  const when = stamp(s.startsAt, Date.now() / 1000);
   function link(target?: LearningJump, other = false) {
     if (!target) return;
     const outcome =
@@ -259,7 +259,9 @@ export function Practice({
       {progress && (
         <div className="hf-progress">
           <h3>Private practice</h3>
-          <span className="hf-meta">Since {stamp(focus.since)}</span>
+          <span className="hf-meta">
+            Since {stamp(focus.since, Date.now() / 1000)}
+          </span>
           <div className="hf-media">
             <Button disabled={busy} onClick={() => go("log")}>
               {plural(progress.ice, "OnIce session")}

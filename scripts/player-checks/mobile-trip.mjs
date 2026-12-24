@@ -1051,11 +1051,11 @@ async function calendarSearch(options) {
     await roles(page).first().waitFor();
     assert.ok(await found.getByRole("radio", { name: "Tomorrow" }).isChecked());
     await found.getByRole("button", { name: "Filters, 2" }).click();
-    assert.equal(await session.textContent(), "Drop-In");
+    assert.equal(await session.textContent(), "Drop-in");
     assert.equal(await rink.textContent(), "Iceplex");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    await refine(session, "Drop-In · Goalie");
+    await refine(session, "Drop-in · Goalie");
     assert.deepEqual(await roles(page).allTextContents(), ["Goalie"]);
     await snap(t, "narrow");
     let hours = await openHours(page);
@@ -1083,7 +1083,7 @@ async function calendarSearch(options) {
       .allTextContents();
     assert.equal(order.length, 3);
     assert.match(order[1], /Stick and Puck.*7:00/);
-    assert.match(order[2], /Drop-In.*12:00/);
+    assert.match(order[2], /Drop-in.*12:00/);
     await found.getByRole("radio", { name: "Tomorrow" }).click();
     hours = await openHours(page);
     await hours.getByLabel("Leave after").fill("20:00");

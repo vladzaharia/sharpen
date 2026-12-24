@@ -96,7 +96,7 @@
 }
 @layer screens {
   /* The bar of a settings form stands at the bottom of the screen, on a short form too. */
-  .office-frame .shell-shell__main:has(.office-form__save) {
+  .office-frame .shell-shell__main:has(.shell-save-bar) {
     display: flex;
     flex-direction: column;
     min-block-size: 100dvh;
@@ -114,7 +114,7 @@
     }
   }
   @media (max-width: 767px) {
-    .office-frame .shell-shell__main:has(.office-form__save) > .ui-frame__page {
+    .office-frame .shell-shell__main:has(.shell-save-bar) > .ui-frame__page {
       padding-block-end: calc(var(--nav) + var(--safe-bottom));
     }
   }

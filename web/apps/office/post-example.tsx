@@ -191,7 +191,7 @@ const Post = ({
       <p className="office-post-example__who">
         <strong>Sharpen</strong>
         <span>APP</span>
-        <time>{stamp(post.at, timeZone)}</time>
+        <time>{stamp(post.at, Date.now() / 1000, timeZone)}</time>
       </p>
       <div className="office-post-example__parts">
         <Parts parts={post.parts} />
@@ -217,7 +217,7 @@ const Sent = ({
               <strong>{post.label}</strong>
               <small>
                 {post.messageId ? "Sent " : ""}
-                {stamp(post.at, data.timeZone)}
+                {stamp(post.at, Date.now() / 1000, data.timeZone)}
               </small>
             </span>
             {post.channelId && post.messageId && (

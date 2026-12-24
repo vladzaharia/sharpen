@@ -49,7 +49,10 @@ export function GamePosts({
     !data.seasonDeleted &&
     (post.key === "result" || data.ends_at > now);
   const words = (post: Post) => {
-    const at = post.at === null ? null : stamp(post.at, data.timeZone);
+    const at =
+      post.at === null
+        ? null
+        : stamp(post.at, Date.now() / 1000, data.timeZone);
     if (post.state === "failed")
       return (
         <>

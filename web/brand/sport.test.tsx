@@ -91,14 +91,14 @@ describe("game clock", () => {
     const htmlScore = html(<GameHero {...game} {...matchup} />);
     expect(htmlScore).toContain('aria-label="City B vs City A"');
     expect(htmlScore).toContain('aria-label="2 to 3"');
-    expect(htmlScore).toContain("Won in overtime");
+    expect(htmlScore).toContain('<span class="sr-only">Won in overtime</span>');
     expect(htmlScore).toContain("Unofficial");
     expect(htmlScore).toContain("Away");
     expect(htmlScore).not.toContain("Dark jersey");
     expect(
       gameTime({ ...game, state: "forfeit", score: { left: 0, right: 1 } })
         .detail,
-    ).toBe("Lost by forfeit");
+    ).toBe("Lost, forfeit");
     expect(html(<GameHero {...game} state="forfeit" />)).toContain("Forfeit");
     expect(
       gameTime({ ...game, state: "final", score: { left: 0, right: 0 } })
@@ -109,8 +109,8 @@ describe("game clock", () => {
         ...game,
         state: "final",
         score: { left: 1, right: 2, decidedIn: "SO" },
-      }).detail,
-    ).toBe("Lost in a shootout");
+      }),
+    ).toMatchObject({ detail: "Lost SO", spoken: "Lost in a shootout" });
   });
   it("keeps our club first when the fixture side and decision are unknown", () => {
     for (const decidedIn of ["unknown", "REG", "constructor", null]) {

@@ -187,10 +187,10 @@ describe("a pasted schedule", () => {
   });
 });
 
-it("starts the calendar on a Monday", () => {
+it("starts the calendar on a Sunday", () => {
   const days = weeks("2026-12-17", 5);
   expect(days).toHaveLength(35);
-  expect(days[0]).toBe("2026-12-14");
+  expect(days[0]).toBe("2026-12-13");
 });
 
 it("lights the days of a repeat", () => {

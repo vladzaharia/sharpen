@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, History, RefreshCw, Shuffle, Trophy } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { IconButton, Menu, MenuItem, MenuLink } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useTeamOverview, useWorkspace } from "../../workspace";
 import css from "./league.css?url";
@@ -15,10 +16,14 @@ import { UploadFile } from "./upload";
 export type LeagueAt = "teams" | "review" | "seasons" | "history";
 
 const PLACES = {
-  teams: { title: "League sync", word: "Sync", sign: <RefreshCw /> },
-  review: { title: "League changes", word: "Changes", sign: <Shuffle /> },
-  seasons: { title: "Seasons", word: "Seasons", sign: <Trophy /> },
-  history: { title: "Sync history", word: "History", sign: <History /> },
+  teams: { title: "League sync", word: "Sync", sign: <Sign of="league" /> },
+  review: {
+    title: "League changes",
+    word: "Changes",
+    sign: <Sign of="changes" />,
+  },
+  seasons: { title: "Seasons", word: "Seasons", sign: <Sign of="seasons" /> },
+  history: { title: "Sync history", word: "History", sign: <Sign of="past" /> },
 } as const;
 
 /** The league as its manager reads it. Not every server has one. */

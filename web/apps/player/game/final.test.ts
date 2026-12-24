@@ -140,7 +140,7 @@ describe("a final", () => {
     expect(hasReport(data(null, { played: null }), true)).toBe(false);
     expect(headWords({ forfeit: true, goalsFor: 0, goalsAgainst: 1 })).toEqual({
       word: "Forfeit",
-      line: "Lost 0–1 by forfeit",
+      line: "Lost 0–1, forfeit",
     });
     expect(headWords(null)).toEqual({
       word: "Final",

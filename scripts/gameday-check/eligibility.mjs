@@ -248,14 +248,14 @@ export async function run(h, size) {
     await named("Kim Lee").waitFor();
     await t.page.getByRole("heading", { name: "Record" }).waitFor();
     assert.equal(
-      await t.page.getByRole("heading", { name: "Discipline" }).count(),
+      await t.page.getByRole("heading", { name: "Suspensions" }).count(),
       0,
     );
     await t.page.getByRole("button", { name: "All 2" }).click();
     await t.page.getByRole("link", { name: /Sam/ }).click();
     await named("Sam Ortiz").waitFor();
-    const sheet = t.page.getByRole("region", { name: "Discipline" });
-    await sheet.getByRole("heading", { name: "Discipline" }).waitFor();
+    const sheet = t.page.getByRole("region", { name: "Suspensions" });
+    await sheet.getByRole("heading", { name: "Suspensions" }).waitFor();
     await sheet.getByText("Next vs Owls").waitFor();
     await sheet.getByText("Appeal sent").waitFor();
     await noOverflow(t, "elig-player");

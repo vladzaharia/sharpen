@@ -716,7 +716,7 @@ it("opens the exact ice session or jersey clip while keeping viewer identity sep
   const game = {
     id: "game-one",
     game: "one",
-    opponent: "Drop in",
+    opponent: "Drop-in",
     seconds: 1800,
     startsAt: 1,
     sessionId,

@@ -39,6 +39,7 @@ const event: TeamEvent = {
   version: 2,
   counts: { in: 1, maybe: 1, out: 0 },
 };
+const TODAY = "2027-01-05";
 const fields = {
   title: event.title,
   place: event.place,
@@ -71,7 +72,7 @@ describe("Rally gatherings", () => {
 
   it("names every field that is missing or wrong at once", () => {
     const wrong = (change: object) =>
-      eventFaults({ ...fields, ...change }, zone).map(
+      eventFaults({ ...fields, ...change }, zone, TODAY).map(
         ({ field, message }) => `${field}: ${message}`,
       );
     expect(wrong({})).toEqual([]);
@@ -113,12 +114,14 @@ describe("Rally gatherings", () => {
       end: "01:15",
     });
     expect(fieldsOf(event, zone)).toEqual(fields);
-    expect(eventTimes(fields, zone)).toEqual({
+    expect(eventTimes(fields, zone, TODAY)).toEqual({
       ok: true,
       startsAt,
       endsAt: end,
     });
-    expect(eventTimes({ ...fields, endDate: undefined }, zone)).toMatchObject({
+    expect(
+      eventTimes({ ...fields, endDate: undefined }, zone, TODAY),
+    ).toMatchObject({
       ok: false,
       field: "end",
     });
@@ -129,14 +132,18 @@ describe("Rally gatherings", () => {
   ])("refuses an invalid clock at either end on %s", (date, time, why) => {
     for (const field of ["start", "end"] as const)
       expect(
-        eventTimes({ ...fields, date, endDate: date, [field]: time }, zone),
+        eventTimes(
+          { ...fields, date, endDate: date, [field]: time },
+          zone,
+          TODAY,
+        ),
       ).toMatchObject({
         ok: false,
         field,
         message: expect.stringContaining(why),
       });
     expect(
-      eventTimes({ ...fields, endDate: "2027-02-29" }, zone),
+      eventTimes({ ...fields, endDate: "2027-02-29" }, zone, TODAY),
     ).toMatchObject({ ok: false, field: "endDate" });
   });
   it("omits untouched associations and changes only the relationship for a detach, review or move", () => {

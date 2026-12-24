@@ -45,7 +45,7 @@ describe("Sync now from Game Day", () => {
     await linked();
     expect(await sync()).toHaveProperty("result.saved", true);
     const soon = await sync();
-    expect(soon.error).toMatch(/^Synced at \d+:\d\d\. Try again after /);
+    expect(soon.error).toMatch(/^Synced at \d+:\d\d [AP]M\. Try again after /);
     for (const minutes of [14, 16]) {
       vi.setSystemTime(START + minutes * MINUTE);
       const again = await sync();

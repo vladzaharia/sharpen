@@ -523,7 +523,13 @@
   .grind-preview > :is(h2, h3) {
     margin-block: 16px 12px;
   }
-  .grind-dates > li {
+  .grind-dates h3,
+  .grind-dates h4 {
+    padding-block-start: 14px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .grind-dates li {
     display: grid;
     align-items: center;
     gap: 14px;
@@ -531,10 +537,10 @@
     padding-block: 10px;
     overflow-wrap: anywhere;
   }
-  .grind-dates > li + li {
+  .grind-dates li + li {
     border-block-start: 1px solid var(--line);
   }
-  .grind-dates > li > span:last-child {
+  .grind-dates li > span:last-child {
     display: grid;
     gap: 3px;
   }

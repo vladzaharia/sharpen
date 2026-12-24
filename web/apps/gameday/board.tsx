@@ -138,10 +138,12 @@ export function Lineup(props: ScreenProps) {
     roster,
     opens:
       beforeStart && !lineupOpen && time.opens
-        ? stamp(time.opens, game.timeZone)
+        ? stamp(time.opens, Date.now() / 1000, game.timeZone)
         : null,
     at: said
-      ? (Date.now() / 1000 - said < 64800 ? clock : stamp)(said, game.timeZone)
+      ? Date.now() / 1000 - said < 64800
+        ? clock(said, game.timeZone)
+        : stamp(said, Date.now() / 1000, game.timeZone)
       : null,
   });
   const next = nextOf({ enabled, beforeStart, roster, board });

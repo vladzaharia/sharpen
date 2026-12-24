@@ -1,3 +1,4 @@
+import { answerWord } from "../../../src/core/answers";
 import {
   gameDaySlotOrder,
   onIce,
@@ -140,23 +141,10 @@ export function effectiveAnswers(game: Game, ops: { payload: object }[]) {
   return answers;
 }
 
-export const ANSWER_WORDS: Record<string, string> = {
-  in: "In",
-  maybe: "Maybe",
-  out: "Out",
-  scratch: "Out",
-};
-export const answerWord = (status: string | null | undefined) =>
-  (status && ANSWER_WORDS[status]) || "No reply";
+export { answerWord };
 /** The answer as it reads inside a sentence. */
-const ANSWER_PHRASES: Record<string, string> = {
-  in: "in",
-  maybe: "maybe",
-  out: "out",
-  scratch: "out",
-};
 export const answerPhrase = (status: string | null | undefined) =>
-  (status && ANSWER_PHRASES[status]) || "no reply";
+  answerWord(status).toLowerCase();
 
 export type GameAlert = Game["alerts"][number];
 /** The alerts the Lineup tab shows as banners. */

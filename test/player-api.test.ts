@@ -1258,7 +1258,7 @@ describe("Player app fields", () => {
         decidedIn: "OT",
         forfeit: false,
         unofficial: true,
-        score: "Won 3–2 in overtime",
+        score: "Won 3–2 OT",
       },
     });
     await inServer((sql) => {

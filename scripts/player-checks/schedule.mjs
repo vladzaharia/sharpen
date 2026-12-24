@@ -308,7 +308,7 @@ async function agenda(browser, origin, output, width) {
   await shutLine(page);
 
   await mode(page, "All events");
-  await line(page, /Drop-In.*Skaters full/s)
+  await line(page, /Drop-in.*Skaters full/s)
     .first()
     .waitFor();
   await shot(page, output, "all");
@@ -329,7 +329,7 @@ async function agenda(browser, origin, output, width) {
     "Practices",
     "Team events",
     "Stick and Puck",
-    "Drop-In",
+    "Drop-in",
     "Sharpening",
   ]);
   await only(dialog, "Games");
@@ -405,7 +405,7 @@ async function agenda(browser, origin, output, width) {
   await line(page, /Kraken/)
     .first()
     .waitFor();
-  assert.equal(await line(page, /Drop-In.*Skaters full/s).count(), 0);
+  assert.equal(await line(page, /Drop-in.*Skaters full/s).count(), 0);
   dialog = await filters(page);
   await button(dialog, "Clear").click();
   await apply(page);
@@ -426,7 +426,7 @@ async function agenda(browser, origin, output, width) {
   await expectDay(page, "2026-12-21");
   await line(page, /Cancelled/).waitFor();
   // My own plans only: no public ice beside the cancelled evening.
-  assert.equal(await line(page, /Drop-In|Stick and Puck/).count(), 0);
+  assert.equal(await line(page, /Drop-in|Stick and Puck/).count(), 0);
   // Only one rink has reached its publication horizon.
   assert.equal(await page.getByText(/rink times .*published/i).count(), 0);
   await button(page, "Next month").click();
@@ -454,7 +454,7 @@ async function agenda(browser, origin, output, width) {
 
   // Glacier lists only Stick and Puck, even on days with no sessions.
   dialog = await filters(page);
-  await only(dialog, "Drop-In");
+  await only(dialog, "Drop-in");
   await dialog.getByLabel(/^Iceplex/).waitFor();
   assert.equal(await dialog.getByLabel(/^Glacier/).count(), 0);
   await shot(page, output, "drop-in-rinks");
@@ -517,10 +517,10 @@ async function replies(browser, origin, output) {
 
   // A full skater list does not prevent a goalie pick.
   await mode(page, "All events");
-  const drop = line(page, /Drop-In.*Skaters full/s);
+  const drop = line(page, /Drop-in.*Skaters full/s);
   await drop.waitFor();
   assert.equal(await drop.getByText(/Waitlist/).count(), 0);
-  body = await openLine(page, /Drop-In.*Skaters full/s);
+  body = await openLine(page, /Drop-in.*Skaters full/s);
   await body.getByText("20 going").waitFor();
   assert.ok(await button(body, "Skater").isDisabled());
   await assertTouchLink(body.getByRole("link", { name: /Rink site/ }));
@@ -534,7 +534,7 @@ async function replies(browser, origin, output) {
   assert.ok(await button(body, "Skater").isDisabled());
   await reply(page, button(body, "Goalie"));
   await shutLine(page);
-  await line(page, /Drop-In.*Going, goalie/s).waitFor();
+  await line(page, /Drop-in.*Going, goalie/s).waitFor();
   const going = state.actions.at(-1);
   assert.equal(going.action, "ice-pick");
   assert.equal(going.going, true);
@@ -542,7 +542,7 @@ async function replies(browser, origin, output) {
   assert.match(going.requestId, /^[0-9a-f-]{36}$/);
   await mode(page, "My plans");
   await page.reload({ waitUntil: "domcontentloaded" });
-  const mine = line(page, /Drop-In.*Going, goalie/s);
+  const mine = line(page, /Drop-in.*Going, goalie/s);
   await mine.waitFor();
   assert.equal(await line(page, /Kraken/).count(), 0);
   await shot(page, output, "saved");
@@ -551,7 +551,7 @@ async function replies(browser, origin, output) {
   await button(opened(page), "Remove pick").focus();
   await page.keyboard.press("Enter");
   await mine.waitFor({ state: "detached" });
-  await line(page, /Drop-In/).waitFor({ state: "detached" });
+  await line(page, /Drop-in/).waitFor({ state: "detached" });
   await expectDay(page, "2026-12-10");
   // The line that had the focus is gone: the focus stays in the days.
   await page.waitForFunction(
@@ -697,7 +697,7 @@ async function publicIce(browser, origin, output) {
   await pinned(rinkLink(body, venue, "Main Rink"), "r2");
   await closeGuide();
 
-  body = await open(/^Drop-In 11:00/);
+  body = await open(/^Drop-in 11:00/);
   await exact(body, "Ended");
   await rinkLink(body, everett.rinkName, "Community Rink").waitFor();
   assert.equal(await body.locator("fieldset, .ice-choices").count(), 0);
@@ -790,7 +790,7 @@ async function publicIce(browser, origin, output) {
   await pinned(rinkLink(body, "Iceplex", "Rink 2"), "r2");
   await closeGuide();
 
-  await open(/^Drop-In.*3:00PM/);
+  await open(/^Drop-in.*3:00PM/);
   // Full: the pick can be taken back, but not turned into another.
   assert.ok(await button(opened(page), "Remove pick").isEnabled());
   assert.equal(await answers(opened(page)).count(), 0);
@@ -1281,7 +1281,7 @@ async function access(browser, origin, output) {
       await line(page, /Sharpening.*Slot 2/s).waitFor();
       await shot(page, output, "personal");
     } else if (ice) {
-      await line(page, /Drop-In/)
+      await line(page, /Drop-in/)
         .first()
         .waitFor();
       assert.equal(query(page).get("mode"), "all");
@@ -1295,17 +1295,17 @@ async function access(browser, origin, output) {
       const dialog = await filters(page);
       assert.equal(await chip(dialog, "Team events").count(), 0);
       assert.equal(await chip(dialog, "Sharpening").count(), Number(sharp));
-      await only(dialog, "Drop-In");
+      await only(dialog, "Drop-in");
       await apply(page);
       assert.equal(query(page).get("mode"), "all");
-      await line(page, /Drop-In/)
+      await line(page, /Drop-in/)
         .first()
         .click();
       await reply(page, button(opened(page), "Goalie"));
     }
     await nav.getByRole("link", { name: /^Next/ }).click();
     await page.getByRole("heading", { level: 1, name: "Next" }).waitFor();
-    if (ice) await line(page, /Drop-In.*Going, goalie/s).waitFor();
+    if (ice) await line(page, /Drop-in.*Going, goalie/s).waitFor();
     if (sharp) {
       const body = await openLine(page, /Sharpening/);
       await body.getByRole("link", { name: "Details" }).click();
@@ -1365,7 +1365,7 @@ async function feeds(browser, origin, output) {
   await page.goto(`${playerUrl(origin, "/schedule")}&mode=all`, {
     waitUntil: "domcontentloaded",
   });
-  await line(page, /Drop-In/)
+  await line(page, /Drop-in/)
     .first()
     .waitFor();
   // A pending feed is not yet an empty calendar.
@@ -1380,7 +1380,7 @@ async function feeds(browser, origin, output) {
 
   state.scheduleFail = true;
   await visit("&mode=all&types=team,drop-in&teams=t1");
-  await line(page, /Drop-In/)
+  await line(page, /Drop-in/)
     .first()
     .waitFor();
   await page.getByText("Couldn’t load that.").first().waitFor();
@@ -1414,7 +1414,7 @@ async function feeds(browser, origin, output) {
   assert.equal(query(page).get("types"), "team,drop-in");
   state.iceFail = false;
   await button(page, "Try again").click();
-  await line(page, /Drop-In.*Kraken/s)
+  await line(page, /Drop-in.*Kraken/s)
     .first()
     .waitFor();
 
@@ -1433,12 +1433,12 @@ async function feeds(browser, origin, output) {
   await line(page, /Team dinner/).waitFor();
   dialog = await filters(page);
   assert.equal(await dialog.getByRole("group", { name: "Rinks" }).count(), 0);
-  assert.equal(await chip(dialog, "Drop-In").count(), 0);
+  assert.equal(await chip(dialog, "Drop-in").count(), 0);
   await page.keyboard.press("Escape");
 
   state.scheduleNoIce = false;
   await visit("&view=month&day=2026-12-16");
-  await line(page, /Drop-In/)
+  await line(page, /Drop-in/)
     .first()
     .waitFor();
   assert.equal(query(page).get("mode"), "all");

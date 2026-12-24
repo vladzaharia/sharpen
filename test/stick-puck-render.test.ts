@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { publicRinkPath } from "../src/core/rink-guides";
 import { messageSize, webUrl } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
@@ -81,10 +81,19 @@ const kraken = () => {
 
 describe("dates", () => {
   it("labels a day and a week", () => {
-    expect(dayLabel("2026-12-14")).toBe("Mon, Dec 14");
-    expect(dayLabel("2026-12-20")).toBe("Sun, Dec 20");
-    expect(weekRange("2026-12-14")).toBe("Dec 14 to 20");
-    expect(weekRange("2026-12-28")).toBe("Dec 28 to Jan 3");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-10T12:00:00-08:00"));
+    try {
+      expect(dayLabel("2026-12-14")).toBe("Mon Dec 14");
+      expect(dayLabel("2026-12-20")).toBe("Sun Dec 20");
+    } finally {
+      vi.useRealTimers();
+    }
+    const today = "2026-12-10";
+    expect(weekRange("2026-12-14", today)).toBe("Dec 14 to 20");
+    expect(weekRange("2026-12-28", today)).toBe("Dec 28, 2026 to Jan 3, 2027");
+    expect(weekRange("2027-01-04", today)).toBe("Jan 4 to 10, 2027");
+    expect(weekRange("2027-01-04", "2027-01-01")).toBe("Jan 4 to 10");
   });
 });
 
@@ -178,7 +187,7 @@ describe("one arena's post", () => {
     expect(said(week)).toContain("Dec 14 to 20");
     expect(ids(message)).toEqual([]);
     const month = { ...week, monday: "2026-12-28", today: "2026-12-28" };
-    expect(said(month)).toContain("Dec 28 to Jan 3");
+    expect(said(month)).toContain("Dec 28, 2026 to Jan 3, 2027");
   });
 
   it("drops started times, then says the week is over", () => {
@@ -210,7 +219,7 @@ describe("one arena's post", () => {
       { ...week, status, sessions: [] },
       { ...week, status, sessions: gone, today: "2026-12-16", now: 4e12 },
     ]) {
-      expect(said(part)).toContain("is listed through Tue, Dec 15");
+      expect(said(part)).toContain("is listed through Tue Dec 15");
       expect(said(part)).not.toContain("over for this week");
       expect(said(part)).not.toContain("No Stick and Puck");
       expectRich(all(part));

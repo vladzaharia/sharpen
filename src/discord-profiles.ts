@@ -6,7 +6,7 @@ import {
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
 import { HOLLOW_CHANGE_DETAIL, passesPerBlade } from "./copy";
-import { dayLabel } from "./core/game-clock";
+import { dayLabel, gameDateTime, monthOf } from "./core/game-clock";
 import type { ProfileSection } from "./core/module";
 import {
   type Buttons,
@@ -40,10 +40,6 @@ const teamEmoji = (team: Team) =>
   team.logo_emoji_id
     ? { id: team.logo_emoji_id, name: team.logo_emoji_name ?? "team" }
     : componentEmoji("team");
-const teamText = (team?: Team | null) =>
-  team?.logo_emoji_id
-    ? `<:${team.logo_emoji_name}:${team.logo_emoji_id}>`
-    : textEmoji("team");
 const input = (
   id: string,
   label: string,
@@ -354,22 +350,20 @@ export function historyMessage(
     Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(zone).year;
   const thisYear = yearOf(Date.now());
   const oldest = history.at(-1)?.created_at ?? Date.now();
-  const month = new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    timeZone: zone,
-  }).format(oldest);
+  const month = monthOf(gameDateTime(oldest / 1000, zone), true);
   return only(
     ticket({
       say: `Sharpened ${history.length === 1 ? "once" : `${history.length} times`} since ${month}${yearOf(oldest) === thisYear ? "" : ` ${yearOf(oldest)}`}`,
       facts: history.slice(at * 10, at * 10 + 10).map((one) => {
-        const [week, ...date] = dayLabel(one.created_at / 1000, zone).split(
-          " ",
-        );
-        const year = yearOf(one.created_at);
+        const [week, ...date] = dayLabel(
+          one.created_at / 1000,
+          Date.now() / 1000,
+          zone,
+        ).split(" ");
         const passes = one.passes_per_blade
           ? `, ${passesPerBlade(Math.round(one.passes_per_blade))}`
           : "";
-        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}${year === thisYear ? "" : `, ${year}`}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
+        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
       }),
       buttons: [
         ...(at > 0 ? [press("newer", turn(at - 1))] : []),

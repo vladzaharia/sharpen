@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { Button, Segmented, SelectField } from "../../../packages/ui/src";
 import { UNDO_MERGE, UNLINK_LEAGUE } from "../../../src/copy";
+import { monthDay } from "../../../src/core/game-clock";
 import type { PlayerRow } from "../../../src/team/players";
 import { TeamCrest } from "../../office-roster";
 import { Styles } from "../../shell/styles";
@@ -265,18 +266,8 @@ const happened = (row: PlayerRow) =>
   ].sort((a, b) => b.at - a.at);
 
 /** A day of the record's past, with its year once that is not this one. */
-function day(at: number, timeZone: string) {
-  const year = (value: number) =>
-    new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric" }).format(
-      value,
-    );
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    month: "short",
-    day: "numeric",
-    year: year(at) === year(Date.now()) ? undefined : "numeric",
-  }).format(at);
-}
+const day = (at: number, timeZone: string) =>
+  monthDay(at / 1000, Date.now() / 1000, timeZone);
 
 /** Whether a player has a record to open. */
 export const hasHistory = (row: PlayerRow) =>

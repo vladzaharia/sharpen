@@ -28,12 +28,22 @@ import {
   useRef,
   useState,
 } from "react";
-import { Band, DateField, Page } from "../../../packages/ui/src";
+import { DateField, Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
 import { counted } from "../../../src/copy";
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import {
+  clock,
+  clockOfDay,
+  today as clubToday,
+  dateLabel,
+  dayLabel,
+  dayOfDate,
+  gameDateTime,
+  monthDay,
+  monthOf,
+} from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import { publicUrl } from "../../../src/hosts";
 import { sessionStatus } from "../../../src/session-state";
@@ -43,7 +53,7 @@ import { accessRefused } from "../../query-client";
 import { grindPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
 import { useSessionClock } from "../../session-clock";
-import { useArrival } from "../../shell/place";
+import { Place } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { zoneLabel } from "../../team/format";
@@ -106,17 +116,8 @@ const UNITS = {
   yearly: "year",
 };
 
-function day(at: number, zone: string, now: number, name = true) {
-  const date = gameDateTime(at, zone);
-  const word = date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: date.year === gameDateTime(now, zone).year ? undefined : "numeric",
-  });
-  return name
-    ? `${date.toLocaleString("en-US", { weekday: "short" })} ${word}`
-    : word;
-}
+const day = (at: number, zone: string, now: number, name = true) =>
+  (name ? dayLabel : monthDay)(at, now, zone);
 
 const Sheets = () => (
   <>
@@ -167,32 +168,34 @@ export function Plan() {
     >
       <Sheets />
       {settled ? (
-        <div className="grind-rings-page__none">
-          <h2>
-            {!scheduler || allowed
-              ? "Scheduling access required"
-              : "Sharpening access required"}
-          </h2>
-          {!scheduler || allowed ? (
-            <Link
-              className={buttonClass({ variant: "secondary" })}
-              to={grindPaths.sessions}
-              search={scopedSearch(search, guild)}
-            >
-              Sessions
-            </Link>
-          ) : (
-            <a
-              className={buttonClass({ variant: "secondary" })}
-              href={publicUrl("/apps", location.origin)}
-            >
-              My apps
-            </a>
-          )}
-        </div>
+        <Empty
+          poster
+          action={
+            !scheduler || allowed ? (
+              <Link
+                className={buttonClass({ variant: "secondary" })}
+                to={grindPaths.sessions}
+                search={scopedSearch(search, guild)}
+              >
+                Sessions
+              </Link>
+            ) : (
+              <a
+                className={buttonClass({ variant: "secondary" })}
+                href={publicUrl("/apps", window.location.origin)}
+              >
+                My apps
+              </a>
+            )
+          }
+        >
+          {!scheduler || allowed
+            ? "Scheduling access required"
+            : "Sharpening access required"}
+        </Empty>
       ) : (
         <Unread
-          said="Couldn’t load the schedule."
+          said="Couldn’t load the schedule"
           retry={() => void query.refetch()}
         />
       )}
@@ -355,10 +358,6 @@ function PlanForm({
     }
   }
 
-  const heading = useArrival(
-    importing ? "Import schedule" : "Schedule",
-    importing ? "Import schedule" : "Schedule",
-  );
   useTop("accent");
   const start = read?.plan?.dates[0]?.startsAt;
   const timed = input.time ? split12(clockOf(input.time)) : undefined;
@@ -380,13 +379,7 @@ function PlanForm({
           timed?.period ?? "",
         ]
       : ["When?", ""];
-  const fact =
-    dated &&
-    new Date(`${input.date}T12:00:00Z`).toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    });
+  const fact = dated && dateLabel(input.date, clubToday());
   const summary = importing
     ? ""
     : total?.last && start
@@ -407,26 +400,15 @@ function PlanForm({
   return (
     <>
       <Sheets />
-      <div className="shell-place">
-        <Band
-          className="grind-sessions__band"
-          paint="accent"
-          sign={importing ? <Upload /> : <CalendarPlus />}
-          name={
-            importing ? "Import schedule" : input.description || "New session"
-          }
-          fact={fact || undefined}
-          heading="p"
-        >
+      <Place
+        id={importing ? "Import schedule" : "Schedule"}
+        title={importing ? "Import schedule" : "Schedule"}
+        paint="accent"
+        sign={importing ? <Upload /> : <CalendarPlus />}
+        fact={fact || undefined}
+        wide
+        poster={
           <div className="grind-plan__face">
-            <h1
-              id="shell-heading"
-              className="sr-only"
-              tabIndex={-1}
-              ref={heading}
-            >
-              {importing ? "Import schedule" : "Schedule"}
-            </h1>
             <p
               key={big.join()}
               className="grind-plan__big"
@@ -456,9 +438,8 @@ function PlanForm({
               </ol>
             )}
           </div>
-        </Band>
-      </div>
-      <Page wide>
+        }
+      >
         {receipt > 0 && (
           <p className="grind-plan__receipt" role="status">
             <Check size={20} aria-hidden />
@@ -677,11 +658,7 @@ function PlanForm({
                   >
                     {importing ? "Schedule" : "Import"}
                   </Link>
-                ) : (
-                  <Button onClick={leave} disabled={busy}>
-                    Cancel
-                  </Button>
-                )}
+                ) : null}
                 <Button
                   variant="primary"
                   type="submit"
@@ -696,7 +673,7 @@ function PlanForm({
             </div>
           </Form>
         </div>
-      </Page>
+      </Place>
     </>
   );
 }
@@ -704,8 +681,10 @@ function PlanForm({
 /** "18:00" as "6:00 PM". */
 const clockOf = (time: string) => {
   const [hour = 0, minute = 0] = time.split(":").map(Number);
-  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+  return clockOfDay(hour * 60 + minute);
 };
+/** The days of a week, Sunday first, by the numbers a repeat knows them by. */
+const WEEK = [7, 1, 2, 3, 4, 5, 6];
 /** How wide the big words are in the display face, in ems. */
 const breadth = (text: string, small: string) =>
   [...text].reduce(
@@ -807,8 +786,8 @@ function Rhythm({
             <fieldset disabled={busy}>
               <legend>On</legend>
               <div className="grind-plan__days">
-                {dayNames.map((name, index) => {
-                  const own = index + 1;
+                {WEEK.map((own) => {
+                  const name = dayNames[own - 1] as string;
                   const on = form.weekdays.includes(own);
                   return (
                     <button
@@ -974,22 +953,17 @@ function Calendar({
     const date = localDay(session.startsAt, zone);
     held.set(date, (held.get(date) ?? 0) + 1);
   }
-  const month = (date: string, long = false) =>
-    new Date(`${date}T12:00:00Z`).toLocaleString("en-US", {
-      month: long ? "long" : "short",
-      timeZone: "UTC",
-    });
-  const year = (date: string) =>
-    date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${date.slice(0, 4)}`;
+  const year =
+    last.slice(0, 4) === today.slice(0, 4) ? "" : ` ${last.slice(0, 4)}`;
   const inside = (date: string) => date >= first && date <= last;
   const stop =
     at && inside(at)
       ? at
       : value && inside(value)
         ? value
-        : first < today
-          ? today
-          : first;
+        : first > today
+          ? first
+          : today;
   const page = (weeksOn: number) => {
     const to = moved(first, weeksOn * 7);
     // biome-ignore lint/complexity/useMathMinMax: these are days, not numbers
@@ -1015,8 +989,8 @@ function Calendar({
       <div className="grind-plan__month">
         <b aria-live="polite">
           {first.slice(0, 7) === last.slice(0, 7)
-            ? `${month(first, true)}${year(first)}`
-            : `${month(first)} to ${month(last)}${year(last)}`}
+            ? `${monthOf(first, true)}${year}`
+            : `${monthOf(first)} to ${monthOf(last)}${year}`}
         </b>
         <IconButton
           label="Earlier"
@@ -1036,20 +1010,15 @@ function Calendar({
         aria-label="Days"
         ref={grid}
       >
-        {dayNames.map((name) => (
-          <span key={name} aria-hidden="true">
-            {name.slice(0, 3)}
+        {WEEK.map((day) => (
+          <span key={day} aria-hidden="true">
+            {dayNames[day - 1]?.slice(0, 3)}
           </span>
         ))}
         {days.map((date, index) => {
           const count = held.get(date) ?? 0;
           const here = on.has(date);
-          const label = new Date(`${date}T12:00:00Z`).toLocaleString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            timeZone: "UTC",
-          });
+          const label = dayOfDate(date, clubToday());
           return (
             <button
               key={date}
@@ -1075,7 +1044,7 @@ function Calendar({
             >
               {Number(date.slice(8))}
               {(index === 0 || date.endsWith("-01")) && (
-                <small>{month(date)}</small>
+                <small>{monthOf(date)}</small>
               )}
               {count > 0 && (
                 <span aria-hidden="true">
@@ -1107,7 +1076,7 @@ function Dated({
     <li>
       <time dateTime={new Date(at * 1000).toISOString()}>
         <b>{date.day}</b>
-        {date.toLocaleString("en-US", { month: "short" })}
+        {monthOf(date)}
       </time>
       <div>{children}</div>
     </li>

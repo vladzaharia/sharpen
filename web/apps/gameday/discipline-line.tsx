@@ -1,7 +1,7 @@
 import {
-  DISCIPLINE_HEADING,
   disciplineCountsLine,
   nextThreePenaltyLine,
+  SUSPENSIONS,
 } from "../../../src/copy";
 import type { Person } from "./ops";
 
@@ -13,7 +13,7 @@ export function DisciplineLine({
 }) {
   if (!discipline) return null;
   return (
-    <section className="gd-discipline" aria-label={DISCIPLINE_HEADING}>
+    <section className="gd-discipline" aria-label={SUSPENSIONS}>
       <p className="game-line">
         {disciplineCountsLine(
           discipline.threePenalty,

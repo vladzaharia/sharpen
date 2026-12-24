@@ -6,7 +6,6 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus, Swords } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -15,7 +14,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Empty, Pagination, Pending } from "../../../packages/ui/src";
+import {
+  AddButton,
+  Button,
+  Empty,
+  Pagination,
+  Pending,
+} from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
 import { ApiError, get, workspaceKey } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
@@ -27,6 +32,7 @@ import {
   withServerClock,
 } from "../../session-clock";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { gamePage, gameSearch } from "../../team/schedule";
 import { useTourPlan } from "../../tour/context";
@@ -55,7 +61,7 @@ function Frame({
       title="Games"
       paint="snow"
       low
-      sign={<Swords />}
+      sign={<Sign of="games" />}
       fact={fact}
       action={action && <div className="office-games__do">{action}</div>}
       wide
@@ -186,7 +192,7 @@ function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
         ) : (
           <Frame>
             <QueryFailure
-              error={new Error("Server changed.")}
+              error="Server changed."
               retry={() => void query.refetch()}
             />
           </Frame>
@@ -399,14 +405,13 @@ function Games({
           : `${total.toLocaleString("en-US")} ${upcoming ? "ahead" : "played"}`
       }
       action={
-        <Button
+        <AddButton
           variant={adding || gameId ? "secondary" : "primary"}
           data-tour="games-add"
           onClick={add}
         >
-          <Plus aria-hidden />
           Add game
-        </Button>
+        </AddButton>
       }
     >
       <span className="sr-only" aria-live="polite">

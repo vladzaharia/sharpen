@@ -168,7 +168,7 @@ describe("game film from a review", () => {
       sessionId: "a".repeat(32),
       startsAt: recent.at,
       seconds: 3600,
-      opponent: "Drop in · West",
+      opponent: "Drop-in · West",
       myNumber: 0,
       myColor: 9,
     };

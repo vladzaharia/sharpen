@@ -11,7 +11,7 @@ import { expectLogs } from "./setup";
 // drawing its isolate is asked for.
 const spec: PictureSpec = {
   face: "announced",
-  alt: "Thu, Dec 17, 9:30 PM, Ice Owls practice, Rink 2",
+  alt: "Thu Dec 17, 9:30 PM, Ice Owls practice, Rink 2",
   data: {
     us: { name: "Ice Owls", short: "IO", primary: "#14532d" },
     what: "Practice",

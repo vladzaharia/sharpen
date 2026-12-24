@@ -95,6 +95,13 @@ import {
   recordKindFailure,
   runModuleStep,
 } from "./core/delivery";
+import {
+  dayAndTime,
+  daysAway,
+  gameDateTime,
+  monthDay,
+  monthOf,
+} from "./core/game-clock";
 import { isMutationId, pruneWebReceipts, runMutation } from "./core/ledger";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
@@ -3335,16 +3342,7 @@ export class Workshop extends DurableObject<Env> {
     }
     const zone = this.settings().timeZone;
     return out.replace(/<t:(\d+)(?::[a-zA-Z])?>/g, (_, at: string) => {
-      const when = Temporal.Instant.fromEpochMilliseconds(
-        Number(at) * 1000,
-      ).toZonedDateTimeISO(zone);
-      return when.toLocaleString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
+      return dayAndTime(Number(at), Date.now() / 1000, zone, "context");
     });
   }
   private playerEnv(actor: Actor): PlayerEnv {
@@ -4865,9 +4863,13 @@ export class Workshop extends DurableObject<Env> {
         description: string;
         startsAt: number;
         endsAt: number;
+        capacity: number;
+        booked: number;
       }>(
         `SELECT s.id, json_extract(s.config, '$.description') AS description, json_extract(s.config, '$.startsAt') AS startsAt,
-       json_extract(s.config, '$.startsAt') + COALESCE(json_extract(s.config, '$.capacity'), 1) * COALESCE(json_extract(s.config, '$.slotMinutes'), 5) * 60 + ${WORK_GRACE_SECONDS} AS endsAt
+       COALESCE(json_extract(s.config, '$.capacity'), 1) AS capacity,
+       json_extract(s.config, '$.startsAt') + COALESCE(json_extract(s.config, '$.capacity'), 1) * COALESCE(json_extract(s.config, '$.slotMinutes'), 5) * 60 + ${WORK_GRACE_SECONDS} AS endsAt,
+       (SELECT COUNT(*) FROM reservations r WHERE r.session_id = s.id) AS booked
        FROM sessions s WHERE endsAt > ? AND COALESCE(json_extract(s.config, '$.cancelled'), 0) = 0
        AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id=s.id AND e.user_id=? AND e.kind='completed')
        ORDER BY startsAt`,
@@ -4890,14 +4892,10 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()
       .map((row) => JSON.parse(row.config) as SessionConfig);
-    const rinkDay = new Intl.DateTimeFormat("en-CA", {
-      timeZone: this.settings().timeZone,
-    });
+    const { timeZone } = this.settings();
     const next = sessions.find((s) => workEndsAt(s) > now);
     const tonight =
-      next && rinkDay.format(next.startsAt * 1000) <= rinkDay.format(now * 1000)
-        ? next
-        : undefined;
+      next && daysAway(next.startsAt, now, timeZone) <= 0 ? next : undefined;
     const pairs = tonight ? this.bookings(tonight.id) : [];
     const walkIns = tonight ? this.walkIns(tonight.id) : [];
     const wanted = new Map<string, number>();
@@ -7870,10 +7868,6 @@ export class Workshop extends DurableObject<Env> {
       if (days === undefined && config.channelId === i.channel_id)
         return { type: 5 };
       const zone = this.settings().timeZone;
-      const shown = (at: number, options: Intl.DateTimeFormatOptions) =>
-        new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).format(
-          at * 1000,
-        );
       const where =
         config.channelId === i.channel_id
           ? "here"
@@ -7882,8 +7876,8 @@ export class Workshop extends DurableObject<Env> {
         i,
         only(
           sentence({
-            say: `Sharpening is set for ${shown(config.startsAt, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/ at /, ", ")}`,
-            note: `${counted(config.capacity, "slot")}. Posted ${where}${config.publishAt > Date.now() / 1000 ? ` on ${shown(config.publishAt, { month: "short", day: "numeric" })}` : ""}`,
+            say: `Sharpening is set for ${dayAndTime(config.startsAt, Date.now() / 1000, zone, "context")}`,
+            note: `${counted(config.capacity, "slot")}. Posted ${where}${config.publishAt > Date.now() / 1000 ? ` on ${monthDay(config.publishAt, Date.now() / 1000, zone)}` : ""}`,
             // The list and Cancel answer only where the session is posted.
             buttons:
               config.channelId === i.channel_id
@@ -9303,9 +9297,10 @@ export class Workshop extends DurableObject<Env> {
     return {
       ...counted,
       ...(first && {
-        since: Temporal.Instant.fromEpochMilliseconds(first)
-          .toZonedDateTimeISO(this.settings().timeZone)
-          .toLocaleString("en-US", { month: "long" }),
+        since: monthOf(
+          gameDateTime(first / 1000, this.settings().timeZone),
+          true,
+        ),
       }),
       pairs: used.reduce((sum, ring) => sum + ring.pairs, 0),
       cycles: used.reduce((sum, ring) => sum + ring.cycles, 0),

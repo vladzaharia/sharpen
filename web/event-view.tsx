@@ -643,7 +643,7 @@ function SessionPlayer({
         <Failure error={profile.error} retry={refresh} />
       ) : profile.data && !profile.isFetching ? (
         <Failure
-          error={new Error("This reservation is no longer available.")}
+          error="This reservation is no longer available."
           retry={refresh}
         />
       ) : (

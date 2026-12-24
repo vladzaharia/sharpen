@@ -172,7 +172,7 @@ export function observationAction(c: Training, action: string) {
   const label =
     item.number === undefined ? "Team observation" : "Your positioning";
   const response = c.page(
-    `${label} · ${dayLabel(session.startsAt)}`,
+    `${label} · ${dayLabel(session.startsAt, Date.now() / 1000)}`,
     [
       `**${cue.title}** · ${clock(item.at)}`,
       escapeText(item.text),

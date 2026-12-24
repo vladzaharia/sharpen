@@ -34,6 +34,7 @@ import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   ALERT_NOT_SAVED,
+  OUTCOME_WORDS,
   resultAction,
   UNOFFICIAL,
   wonScore,
@@ -437,7 +438,7 @@ const wonWords = (props: ScreenProps, score: Score) => {
     ? `${homeOf(props).team?.name} win`
     : side === "away"
       ? `${against(props.game)} win`
-      : "Tied";
+      : OUTCOME_WORDS.tied;
 };
 
 function FinalBody({

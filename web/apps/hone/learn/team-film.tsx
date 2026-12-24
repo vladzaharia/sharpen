@@ -93,7 +93,7 @@ export function Example({
       </div>
       <Panel className="hl-session">
         <h3>
-          {date !== undefined && <>{dayLabel(date)} · </>}
+          {date !== undefined && <>{dayLabel(date, Date.now() / 1000)} · </>}
           {card.title}
         </h3>
         {card.scene && <p>{card.scene.read}</p>}

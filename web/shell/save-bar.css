@@ -1,0 +1,131 @@
+/* The bar that keeps or drops what was typed on a page, and the lists of what was typed. */
+@layer shell {
+  .shell-save-bar__changes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+  .shell-save-bar__changes s {
+    color: var(--muted);
+  }
+  .shell-save-bar__changes:where(.ui-modal *) {
+    display: grid;
+    gap: 8px;
+  }
+  .shell-save-bar {
+    position: sticky;
+    z-index: 5;
+    inset-block-end: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-block-start: auto;
+    margin-inline: calc(-1 * var(--pad));
+    padding: 10px var(--pad);
+    border-block-start: 1px solid var(--rule);
+    background: var(--surface);
+    animation: shell-save-bar__in 200ms var(--ease);
+  }
+  .shell-save-bar__what {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .shell-save-bar__count {
+    display: none;
+    font-weight: 650;
+  }
+  .shell-save-bar__do {
+    display: flex;
+    gap: 8px;
+  }
+  .shell-save-bar__do > :last-child {
+    min-inline-size: 108px;
+  }
+  .shell-save-bar [aria-disabled="true"] {
+    cursor: progress;
+  }
+  .shell-save-bar__refused {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 650;
+  }
+  .shell-save-bar[data-refused] {
+    border-block-start: 3px solid var(--danger);
+    background: var(--ground);
+    color: var(--snow);
+  }
+  .shell-save-bar[data-refused] s {
+    color: inherit;
+    opacity: 0.75;
+  }
+  @keyframes shell-save-bar__in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (max-width: 767px) {
+    .shell-save-bar {
+      inset-block-end: calc(var(--nav) + var(--safe-bottom));
+    }
+    .shell-save-bar .shell-save-bar__changes {
+      display: none;
+    }
+    .shell-save-bar__count {
+      display: block;
+    }
+  }
+  .shell-save-bar__refused > svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+    color: var(--danger);
+  }
+  /* The buttons share a narrow line evenly, so that a longer label on one moves neither. */
+  @media (max-width: 24rem) {
+    .shell-save-bar__do {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+    }
+    /* Even shares, so that a longer label on one moves neither. */
+    .shell-save-bar__do > * {
+      flex: 1 1 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-save-bar {
+      animation: none;
+    }
+  }
+
+  .shell-save-bar__lost > p {
+    margin: 0 0 6px;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .shell-save-bar__lost dl {
+    margin: 0;
+    border-block-start: 1px solid var(--rule);
+  }
+  .shell-save-bar__lost dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding-block: 11px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .shell-save-bar__lost dd {
+    margin: 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+}

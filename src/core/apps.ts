@@ -220,7 +220,7 @@ function gameLine(
       context: `${[...new Set(onToday.map((game) => game.team))].join(" · ")} · ${plural(onToday.length, "game")} today`,
       today: true,
     };
-  const when = gameDay(next.startsAt, now, zone, "context");
+  const when = gameDay(next.startsAt, now, zone);
   return {
     context: `${next.team} vs ${next.opponent} · ${when} ${clock(next.startsAt, zone, "context")}`,
     today: day(next.startsAt).equals(today),

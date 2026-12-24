@@ -1,3 +1,4 @@
+import { SEASON } from "../../../src/copy";
 import { sideOfRink } from "../../rinks/browse";
 import type { Search } from "../../router";
 import { SideLink } from "../../shell/area";
@@ -53,7 +54,7 @@ export function gameBack(
         ...(back && { player: back }),
       }),
       replace: true,
-      label: origin === "season" ? "Season" : "Players",
+      label: origin === "season" ? SEASON : "Players",
     };
   return { to: "/apps/gameday", search: scopedSearch(search, guild, { team }) };
 }

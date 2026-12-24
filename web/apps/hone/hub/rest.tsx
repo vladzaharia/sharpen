@@ -102,7 +102,7 @@ export function prepBlock({ data, staff, go }: HomeProps): Built | undefined {
         </div>
         <Facts
           items={[
-            { text: when(next.startsAt), icon: Calendar },
+            { text: when(next.startsAt, Date.now() / 1000), icon: Calendar },
             ...(!staff && next.spot ? [{ text: next.spot, icon: Users }] : []),
           ]}
         />
@@ -219,7 +219,7 @@ export function sessionsBlock(
           {!staff && log[0] && (
             <Row
               name="Training log"
-              meta={`${when(log[0].at)} · ${log[0].minutes} min`}
+              meta={`${when(log[0].at, Date.now() / 1000)} · ${log[0].minutes} min`}
               onOpen={() => go("log")}
             />
           )}
@@ -293,7 +293,7 @@ export function scrimmageBlock({
               <Row
                 key={s.date}
                 lead={<strong>{scoring(s).score}</strong>}
-                name={`${when(s.startsAt)}, ${s.opponent}`}
+                name={`${when(s.startsAt, Date.now() / 1000)}, ${s.opponent}`}
                 meta={
                   me
                     ? `${sessionJersey(s, me.number)} · ${clock(me.seconds)} on ice · ${plural(me.shifts, "shift")}`
@@ -325,7 +325,7 @@ export function gamesBlock(props: HomeProps): Built | undefined {
   const line = {
     sign: <Trophy />,
     name: "Games",
-    fact: `${when(game.startsAt)}, ${game.title}`,
+    fact: `${when(game.startsAt, Date.now() / 1000)}, ${game.title}`,
   };
   return {
     paint: "snow",
@@ -374,7 +374,7 @@ function Games({ data, staff }: HomeProps) {
                   ? "Game report"
                   : (!staff && g.spot) || "Game details"
               }
-              meta={`${when(g.startsAt)} · ${g.title}`}
+              meta={`${when(g.startsAt, Date.now() / 1000)} · ${g.title}`}
               open={
                 staff ? (
                   <Link
@@ -582,7 +582,7 @@ export function workBlock(props: HomeProps): Built | undefined {
       ? "Started"
       : plan?.length
         ? plural(plan.length, "exercise")
-        : latest && when(latest.at),
+        : latest && when(latest.at, Date.now() / 1000),
   };
   return {
     paint: "steel",

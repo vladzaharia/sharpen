@@ -1,9 +1,11 @@
 import fs from "node:fs/promises";
 import { APP_NAMES } from "../../src/core/app-names.ts";
-import { signedInPage } from "../../src/web-routes.ts";
 import { accountPanel } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
+import { officeRead } from "../office-home-fixture.mjs";
 import { administrator } from "../staff-fixture.mjs";
+import { button, capturePages } from "./admin.mjs";
+import { team } from "./admin-mock.mjs";
 import {
   capture,
   contextOptions,
@@ -13,7 +15,7 @@ import {
   wanted,
 } from "./common.mjs";
 import { LEAGUE_SOURCES, ONBOARDING } from "./office-data.mjs";
-import { accountShots } from "./start-account.mjs";
+import { accountReads, accountShots } from "./start-account.mjs";
 
 const sources = Object.values(LEAGUE_SOURCES).filter(
   (source) => source.link === "team-url",
@@ -96,6 +98,28 @@ const apps = Object.entries(grants).map(([id, grant]) => ({
   servers: [{ ...club, ...grant }, ...(id === "player" ? [otherClub] : [])],
 }));
 
+// The league of each team is set in Settings; setup's Teams step opens it.
+// A desktop keeps the side area in the page; a phone lifts it as a sheet.
+const SIDE = { desktop: ".shell-side", phone: ".shell-side--sheet" };
+const setupLeague = (kind) => ({
+  name: "setup-league",
+  file: `start-setup-league-${kind}`,
+  path: "/settings/teams",
+  act: async (page) => {
+    await button(page, "League for Ice Owls").click();
+    const side = page.locator(SIDE[kind]);
+    await side.getByRole("heading", { name: "Ice Owls" }).waitFor();
+    await side.getByText("Rink schedule").first().waitFor();
+    // A link typed in, so that Save is ready; then only as tall as the pane holds.
+    const link = side.getByLabel("Team link", { exact: true });
+    await link.fill("https://league.example.test/team/ice-owls");
+    await link.blur();
+    if (kind === "desktop")
+      await page.setViewportSize({ width: 1440, height: 760 });
+  },
+  photo: { selector: SIDE[kind], pad: 0 },
+});
+
 export async function run(kinds) {
   const { chromium } = await import("../browsers.mjs");
   const browser = await chromium.launch({ headless: true });
@@ -114,6 +138,7 @@ export async function run(kinds) {
       return { context, page };
     };
     if (kind === "phone") await accountShots(browser, fresh);
+    await capturePages([kind], [setupLeague(kind)]);
     if (wanted(`start-sign-in-${kind}`)) {
       const { context, page } = await fresh();
       await page.goto(`${origin}/signin?next=%2Fdashboard`);
@@ -134,7 +159,8 @@ export async function run(kinds) {
         .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       await page
-        .locator(".app-row")
+        .getByRole("navigation", { name: "Apps" })
+        .getByRole("link")
         .nth(apps.length - 1)
         .waitFor();
       await capture(page, `start-launcher-${kind}`);
@@ -148,29 +174,14 @@ export async function run(kinds) {
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "hidden" });
 
-        // Keep the preview's account policy. Supply the signed-in body from the same renderer.
-        const accountUrl = `${origin}/account?guild=${guildId}`;
-        await page.route(accountUrl, async (route) => {
-          const account = signedInPage(
-            {
-              id: "100000000000000010",
-              name: "Hollander",
-              csrf: "fixture-csrf",
-            },
-            origin,
-            { guild: guildId, identity, server: club },
-          );
-          await route.fulfill({
-            response: await route.fetch(),
-            body: await account.text(),
-          });
-        });
+        await accountReads(page);
         // On a phone My apps keeps the account under More.
         await page.getByRole("button", { name: "More", exact: true }).click();
         await page.getByRole("button", { name: /^My account/ }).click();
         const own = accountPanel(page);
         await own.getByRole("link", { name: "Account", exact: true }).click();
         await page.getByRole("button", { name: "Sign out" }).waitFor();
+        await page.getByRole("button", { name: "Add email" }).waitFor();
         await capture(page, "start-account-phone");
       }
       await context.close();
@@ -184,7 +195,6 @@ export async function run(kinds) {
         "modules",
         "basics",
         "teams",
-        "league",
         "sharpening",
         "ice-times",
         "final-steps",
@@ -281,13 +291,50 @@ export async function run(kinds) {
         json: { manager: true, players: true, games: true, teams: [] },
       }),
     );
-    await page.route(`${origin}/api/settings**`, (r) =>
-      r.fulfill({
-        json: {
+    await page.route(`${origin}/api/settings**`, (r) => {
+      const params = new URL(r.request().url()).searchParams;
+      const enabled = MODULES.map((item) => item.id);
+      return r.fulfill({
+        json: officeRead(params, dashboard, enabled) ?? {
           ...dashboard,
           scope: "manager",
-          enabledModules: MODULES.map((item) => item.id),
+          access: { manager: true, administrator: true, sharpener: true },
+          enabledModules: enabled,
           channels: CHANNELS,
+          csrf: "fixture-csrf",
+        },
+      });
+    });
+    for (const [path, json] of [
+      ["overview-games", { games: [] }],
+      ["suspensions", { suspended: [] }],
+      ["players", { players: [] }],
+    ])
+      await page.route(`${origin}/api/team/${path}?**`, (r) =>
+        r.fulfill({ json }),
+      );
+    await page.route(`${origin}/api/teams?**`, (r) =>
+      r.fulfill({
+        json: {
+          teams: [
+            {
+              ...team,
+              id: "5c4533ae-612f-4a56-9e89-249a55dac16d",
+              role_ids: [ROLES[1].id],
+            },
+            {
+              ...team,
+              id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
+              name: "Barn Owls",
+              role_ids: [ROLES[1].id],
+              logo_emoji_id: null,
+              logo_emoji_name: null,
+            },
+          ],
+          roles: ROLES,
+          records: {},
+          honePlus: {},
+          games: {},
           csrf: "fixture-csrf",
         },
       }),
@@ -390,42 +437,31 @@ export async function run(kinds) {
       page.locator("main").getByRole("button", { name, exact: true });
     const step = async (name, slug) => {
       await heading(name);
-      if (slug === "teams")
-        await page
-          .getByRole("button", { name: "League for Ice Owls" })
-          .waitFor();
-      // Crop long phone forms after the last complete group above the dock.
-      const groups = { teams: 2, sharpening: 1, "ice-times": 2 };
-      const boundary = groups[slug];
-      let options = { selector: ".setup", pad: kind === "desktop" ? 24 : 18 };
-      if (kind === "phone" && boundary) {
-        const top = await page.locator(".setup").boundingBox();
-        const last = await page
-          .locator(".setup .setup-section")
-          .nth(boundary - 1)
-          .boundingBox();
-        const y = Math.floor(top.y) - 16;
-        options = {
-          clip: {
-            x: 0,
-            y,
-            width: page.viewportSize().width,
-            height: Math.ceil(last.y + last.height) + 12 - y,
-          },
-        };
-      }
+      if (slug === "teams") await page.getByText("Ice Owls").first().waitFor();
+      // The whole page and no more: the desktop frame is only as tall as what it holds.
+      const view = page.viewportSize();
+      await page.setViewportSize({ width: view.width, height: 320 });
+      const need = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        return Math.ceil(main.getBoundingClientRect().top + main.scrollHeight);
+      });
+      const height = kind === "phone" ? Math.max(view.height, need) : need;
+      await page.setViewportSize({ width: view.width, height });
+      await page.evaluate(() => {
+        for (const node of document.querySelectorAll("*")) node.scrollTop = 0;
+      });
+      const options = { selector: "main", pad: 0 };
       await capture(page, `start-setup-${slug}-${kind}`, options);
+      await page.setViewportSize(view);
     };
-    if (kind === "desktop")
-      await page.setViewportSize({ width: 1440, height: 1220 });
     await page.goto(`${origin}/setup?guild=${guildId}`);
-    await step("Choose modules", "modules");
+    await step("What’s on", "modules");
     if (
       kind === "phone" &&
       (wanted("start-switch-phone") || wanted("start-theme-phone"))
     ) {
       await page
-        .getByRole("link", { name: "Front Office, Switch apps" })
+        .getByRole("button", { name: "Front Office, switch app" })
         .click();
       const chooser = page.getByRole("dialog", { name: "Switch apps" });
       await chooser.getByText("Stride", { exact: true }).waitFor();
@@ -447,39 +483,26 @@ export async function run(kinds) {
       await chooser.waitFor({ state: "hidden" });
     }
     await next("Continue").click();
-    await step("Server basics", "basics");
+    await step("Basics", "basics");
     await next("Continue").click();
     await step("Teams", "teams");
-    await page.getByRole("button", { name: "League for Ice Owls" }).click();
-    await page.getByRole("dialog").waitFor();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /Look up/ })
-      .waitFor();
-    await capture(page, `start-setup-league-${kind}`, {
-      selector: "[role=dialog]",
-      pad: kind === "phone" ? 0 : 12,
-    });
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "detached" });
     await next("Continue").click();
     await step("Sharpening", "sharpening");
     await next("Continue").click();
-    await step("Ice times", "ice-times");
+    await step("Ice Times", "ice-times");
     await next("Continue").click();
     await step("Final checks", "final-steps");
     await next("Set up").click();
     await step("Check results", "results");
     await page
-      .locator(".setup-checks")
-      .getByRole("button", { name: /Captains channel/ })
+      .getByRole("button", { name: /^Change channel: Captains/ })
       .click();
     const repair = page.getByRole("dialog");
     await repair.getByRole("radio", { name: "#team-leads" }).check();
     await repair.getByRole("button", { name: "Save", exact: true }).click();
     await next("Recheck").click();
     await next("Finish").click();
-    await page.getByRole("link", { name: "Open Home" }).waitFor();
+    await page.getByRole("link", { name: "Open Front Office" }).waitFor();
     await step("Setup complete", "complete");
     await context.close();
   }

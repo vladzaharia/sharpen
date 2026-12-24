@@ -29,7 +29,7 @@ it("tells the day the way people do", () => {
   expect(dayWord(at("21:30:00"), NOW, zone)).toBe("Tonight");
   expect(dayWord(at("13:00:00"), NOW, zone)).toBe("Today");
   expect(dayWord(at("21:30:00") + 86400, NOW, zone)).toBe("Tomorrow");
-  expect(dayWord(at("21:30:00") + 6 * 86400, NOW, zone)).toBe("Wed 23");
+  expect(dayWord(at("21:30:00") + 6 * 86400, NOW, zone)).toBe("Wed");
   expect(timeParts(at("21:30:00"), zone)).toEqual({
     time: "9:30",
     suffix: "PM",

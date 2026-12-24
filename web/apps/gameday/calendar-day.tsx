@@ -8,7 +8,6 @@ import {
   MapPin,
   Map as MapSign,
   Megaphone,
-  Plus,
   ShieldAlert,
   SquarePen,
   Trophy,
@@ -17,7 +16,7 @@ import {
 import {
   Action,
   Actions,
-  Button,
+  AddButton,
   Climb,
   Crest,
   Facts,
@@ -26,6 +25,8 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
+import { noReplyCount } from "../../../src/core/answers";
+import { dayWord } from "../../../src/core/game-clock";
 import { findInMaps, sideOfRink } from "../../rinks/browse";
 import type { Search } from "../../router";
 import { SideLink } from "../../shell/area";
@@ -42,7 +43,7 @@ import { isUnderway, underway } from "../calendar/waits";
 import { linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
 import { ACTION, inAction } from "../player/next/parts";
-import { dayWord, sameDay, teamPaint } from "../player/next/words";
+import { sameDay, teamPaint } from "../player/next/words";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";
@@ -102,7 +103,7 @@ function gameLook(
               ? [
                   {
                     sign: <CircleQuestionMark aria-hidden />,
-                    text: `${standing.noReply} to reply`,
+                    text: noReplyCount(standing.noReply),
                   },
                 ]
               : []),
@@ -154,7 +155,7 @@ function GameDay({
   const timeZone = game.timeZone || zone;
   const practice = practiceOf(game);
   const off = offOf(game);
-  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, timeZone)}`;
+  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, Date.now() / 1000, timeZone)}`;
   // Back from any of its pages opens the game again.
   const link = (tab: "game" | "lineup" | "after" | "roll") => {
     const to = gameLink(search, guild, { id, teamId: team.id }, tab, true);
@@ -208,7 +209,7 @@ function GameDay({
             ? [
                 {
                   icon: Users,
-                  text: `${skatersWords(standing)}${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
+                  text: `${skatersWords(standing)}${standing.noReply ? `, ${noReplyCount(standing.noReply)}` : ""}`,
                 },
                 ...(standing.lineupEnabled === false
                   ? []
@@ -232,9 +233,9 @@ function GameDay({
           />
         )}
         {off && !game.restorable && (
-          <Button variant="primary" size="big" wide onClick={actions.add}>
-            <Plus aria-hidden /> Add game
-          </Button>
+          <AddButton variant="primary" size="big" wide onClick={actions.add}>
+            Add game
+          </AddButton>
         )}
         {active && !!standing.nudgeCount && (
           <ListNudge
@@ -407,7 +408,7 @@ export function eventItem(
               <Action
                 sign={<SquarePen aria-hidden />}
                 disabled={pending}
-                aria-label={`Change ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Change ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.edit}
               >
                 Change
@@ -417,7 +418,7 @@ export function eventItem(
               <Action
                 sign={<CalendarX aria-hidden />}
                 disabled={pending}
-                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.cancel}
               >
                 Cancel

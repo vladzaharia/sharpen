@@ -223,7 +223,10 @@ export function Film({
           ? "Team adjustment"
           : "Next shift";
   const first = finding.games[0];
-  const scope = game && first ? dayLabel(first.at) : sampleLabel(finding);
+  const scope =
+    game && first
+      ? dayLabel(first.at, Date.now() / 1000)
+      : sampleLabel(finding);
   const pauseFilm = () => root.current?.querySelector("video")?.pause();
 
   return (

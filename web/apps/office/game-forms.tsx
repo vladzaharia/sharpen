@@ -138,7 +138,11 @@ export function EditGame({
   return (
     <OfficePane
       title={practice ? "Edit practice" : `Edit ${sides(data).them.name}`}
-      fact={dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0")}
+      fact={dayLabel(
+        data.starts_at,
+        Date.now() / 1000,
+        data.timeZone,
+      ).replaceAll(" ", "\u00a0")}
       busy={write.isPending}
       unsaved={touched}
       onClose={onClose}
@@ -255,7 +259,11 @@ export function ScorePane({
   return (
     <OfficePane
       title={them.name}
-      fact={dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0")}
+      fact={dayLabel(
+        data.starts_at,
+        Date.now() / 1000,
+        data.timeZone,
+      ).replaceAll(" ", "\u00a0")}
       busy={write.isPending}
       unsaved={score !== saved.score || ended !== saved.ended}
       onClose={onClose}

@@ -173,7 +173,7 @@ export function Fixes({
         const { game } = job;
         return {
           name: gameName(team(game.teamId)?.name, game.opponent),
-          since: `Game post failed · ${stamp(game.startsAt, zone)}`,
+          since: `Game post failed · ${stamp(game.startsAt, Date.now() / 1000, zone)}`,
           sign: crest(team(game.teamId), <MessageSquareWarning />),
           action: go(
             "Open game",
@@ -274,7 +274,7 @@ export function Fixes({
         const { warning } = job;
         return {
           name: `Likely suspension: ${warning.name}`,
-          since: `${warning.offence}, ${dayLabel(Date.parse(`${warning.date}T12:00:00Z`) / 1000, "UTC")}`,
+          since: `${warning.offence}, ${dayLabel(Date.parse(`${warning.date}T12:00:00Z`) / 1000, Date.now() / 1000, "UTC")}`,
           sign: crest(team(warning.teamId), <TriangleAlert />),
           action: go(
             "Review",
@@ -316,7 +316,7 @@ export function Fixes({
               ),
           since:
             job.names && job.since
-              ? `${named(job.names)} · since ${dayLabel(job.since / 1000, zone)}`
+              ? `${named(job.names)} · since ${dayLabel(job.since / 1000, Date.now() / 1000, zone)}`
               : undefined,
           sign: <Inbox />,
           action: go("Answer", <Link to="/requests" search={link} />, first),

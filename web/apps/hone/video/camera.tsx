@@ -522,7 +522,7 @@ export function Camera({
             {game && (
               <>
                 <h2>{gameTitle(game)}</h2>
-                <span>{stamp(game.startsAt)} PT</span>
+                <span>{stamp(game.startsAt, Date.now() / 1000)} PT</span>
                 <FixtureVenue game={game} surface={session?.surface} />
               </>
             )}
@@ -574,7 +574,10 @@ export function Camera({
                   const title = player
                     ? `${player.name} · ${gameTitle(source)}`
                     : gameTitle(source);
-                  const time = stamp(source.startsAt + Math.max(0, c.offset));
+                  const time = stamp(
+                    source.startsAt + Math.max(0, c.offset),
+                    Date.now() / 1000,
+                  );
                   return (
                     <ListRow
                       key={c.id}

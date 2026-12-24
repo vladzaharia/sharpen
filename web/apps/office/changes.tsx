@@ -9,7 +9,7 @@ import {
   toast,
   WasNow,
 } from "../../../packages/ui/src";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { gameDateTime, monthOf } from "../../../src/core/game-clock";
 import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
@@ -145,9 +145,7 @@ export function ChangeList({ data }: { data: LeagueData }) {
                   {day && (
                     <>
                       <b>{day.day}</b>
-                      <small>
-                        {day.toLocaleString("en-US", { month: "short" })}
-                      </small>
+                      <small>{monthOf(day)}</small>
                     </>
                   )}
                 </time>
@@ -346,7 +344,9 @@ function ChangePane({
             {!several && row.candidates[0] && (
               <div>
                 <dt>Ours</dt>
-                <dd>{stamp(row.candidates[0].startsAt, zone)}</dd>
+                <dd>
+                  {stamp(row.candidates[0].startsAt, Date.now() / 1000, zone)}
+                </dd>
               </div>
             )}
           </dl>
@@ -358,7 +358,7 @@ function ChangePane({
             onValueChange={setTarget}
             options={row.candidates.map((one) => ({
               value: one.id,
-              label: `${one.opponent} · ${stamp(one.startsAt, zone)}`,
+              label: `${one.opponent} · ${stamp(one.startsAt, Date.now() / 1000, zone)}`,
             }))}
           />
         )}

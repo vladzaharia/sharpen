@@ -4,6 +4,7 @@ import {
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
 } from "../copy";
+import { clock, shortDay } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { subWindows } from "../core/sub-window";
 import {
@@ -16,7 +17,6 @@ import {
   view,
 } from "../discord/parts";
 import { answerTo, idOf, subjectOf, under } from "../discord/views/private";
-import { dayOf } from "../discord/views/what-changed";
 import { escapeMarkdown } from "../discord-layout";
 import { privateReply } from "../discord-ui";
 import { positionEmoji } from "../emojis";
@@ -143,7 +143,7 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
               fact(
                 "calendar",
                 "Your turn",
-                `${dayOf(next.starts_at, "America/Los_Angeles")}, ${DUTY_NAMES[next.duty].toLowerCase()}`,
+                `${shortDay(next.starts_at, "America/Los_Angeles")}, ${DUTY_NAMES[next.duty].toLowerCase()}`,
               ),
             ),
           ]
@@ -245,7 +245,7 @@ function subView(context: TeamContext, seat: Seat, done?: string) {
             fact(
               "clock",
               "Free",
-              `before ${new Date(until * 1000).toLocaleTimeString("en-US", { timeZone: zone ?? "America/Los_Angeles", hour: "numeric", minute: "2-digit" })}. Those Captains see it`,
+              `before ${clock(until, zone ?? undefined, "context")}. Those Captains see it`,
             ),
         ]
           .filter(Boolean)

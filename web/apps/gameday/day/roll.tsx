@@ -10,7 +10,7 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
-import { PlaceSign } from "../../../shell/sign";
+import { Sign } from "../../../shell/sign";
 import { useTourPlan } from "../../../tour/context";
 import { useRollRows } from "../attendance";
 import type { ScreenProps } from "../frame";
@@ -46,7 +46,7 @@ const hereWords = ({ here, total }: RollJob["roll"]) => `${here} of ${total}`;
 export const rollLook = ({ game, roll }: RollJob, { home }: Day): Look => ({
   paint: "snow",
   shut: {
-    sign: <PlaceSign sign="icon:clipboard-check" name="" />,
+    sign: <Sign of="rollCall" />,
     name: "Roll call",
     fact: hereWords(roll),
   },

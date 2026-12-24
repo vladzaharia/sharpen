@@ -2,11 +2,12 @@ import { DELETE_ACCOUNT } from "../../src/core/app-head.ts";
 import { playerPaths } from "../../src/core/player-paths.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { signInPage } from "../../src/web-routes.ts";
+import { accountPanel, accountTrigger } from "../account-controls.mjs";
 import { people } from "./cast.mjs";
 import { capture, origin, wanted } from "./common.mjs";
 import { button, scene } from "./player-club.mjs";
 
-const address = "kim@example.com";
+const address = "hollander@example.com";
 
 // Exercise the real sign-in form. Render its next step here so no email goes out.
 async function signIn(fresh) {
@@ -25,7 +26,7 @@ async function signIn(fresh) {
     });
     await route.fulfill({ response, body: await code.text() });
   });
-  const form = { selector: ".entry-body", pad: 12 };
+  const form = { selector: "main", pad: 0 };
   await page.getByLabel("Email", { exact: true }).fill(address);
   await capture(page, "start-sign-in-email-phone", form);
   await button(page, "Continue").click();
@@ -34,7 +35,7 @@ async function signIn(fresh) {
   await context.close();
 }
 
-async function beforeOpen(page) {
+export async function accountReads(page) {
   await page.route(`${origin}/api/account/methods`, (route) =>
     route.fulfill({
       json: {
@@ -61,6 +62,7 @@ async function beforeOpen(page) {
       json: {
         players: people
           .filter(({ name }) => name !== "Hollander" && name !== "Dunlop")
+          .slice(0, 4)
           .map(({ id, name, number }) => ({ personId: id, name, number })),
         blocked: [
           {
@@ -103,30 +105,30 @@ export async function accountShots(browser, fresh) {
       "team-icon",
     ],
     "/settings",
-    { prefix: "start", trips: true, beforeOpen },
+    { prefix: "start", trips: true, beforeOpen: accountReads },
     async (page, shot) => {
-      const methods = page.locator(".staff-section:has(.my-methods)");
-      await methods.waitFor();
+      await page.getByRole("link", { name: "Sign-in and account" }).waitFor();
       // A new edition is announced in a dialog of its own, over the page.
       const unlocked = page.getByRole("dialog", { name: / icon unlocked$/ });
       if (await unlocked.isVisible())
         await unlocked.getByRole("button", { name: "Dismiss" }).click();
-      await button(page, "Theme picker").click();
-      const picker = page.getByRole("dialog", { name: "Theme picker" });
-      const choice = (name) => picker.getByRole("radio", { name, exact: true });
+      await button(page, "Close").click();
+      const card = accountPanel(page);
+      await accountTrigger(page).click();
+      await button(card, "Theme").click();
+      const choice = (name) => card.getByRole("radio", { name, exact: true });
       await choice("Team light").locator("..").click();
       await choice("App icon").check();
       await choice("Cut Steel").check();
-      const theme = { selector: "dialog[aria-label='Theme picker']", pad: 0 };
+      const theme = { selector: "[role=dialog] section[aria-label=Theme]" };
       await shot("app-icon", theme);
       await choice("Team dark").locator("..").click();
       await shot("team-icon", theme);
-      await button(picker, "Undo").click();
-      await picker.locator(".shell-theme__undo").waitFor({ state: "hidden" });
-      await button(picker, "Close").click();
-      await picker.waitFor({ state: "hidden" });
-      await button(page, "Settings sections").click();
-      await page.getByRole("menuitem", { name: "Sign-in methods" }).click();
+      await button(card, "Undo").click();
+      await button(card, "Undo").waitFor({ state: "hidden" });
+      await button(card, "Back to My account").click();
+      await card.getByRole("link", { name: "Account", exact: true }).click();
+      const methods = page.locator(".staff-section:has(.my-methods)");
       await methods.scrollIntoViewIfNeeded();
       await shot("methods", { selector: ".staff-section:has(.my-methods)" });
       await button(page, "Add email").click();
@@ -135,6 +137,8 @@ export async function accountShots(browser, fresh) {
       await button(dialog, "Send code").click();
       await button(dialog, "Send again").waitFor();
       const modal = { selector: "[role=dialog]", pad: 0 };
+      await dialog.getByLabel("Code", { exact: true }).fill("48291537");
+      await dialog.getByLabel("Code", { exact: true }).blur();
       await shot("add-email", modal);
       await button(dialog, "Cancel").click();
       await dialog.waitFor({ state: "hidden" });

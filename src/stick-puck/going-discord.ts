@@ -5,6 +5,7 @@ import {
   ICE_JERSEY,
   SCHEDULE_NOT_AVAILABLE,
 } from "../copy";
+import { today as clubToday, dateLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { publicRinkPath } from "../core/rink-guides";
@@ -332,7 +333,7 @@ function picker(
                 value: date,
                 label:
                   date === today
-                    ? `${upper(when)}, ${dayLabel(date).split(", ")[1]}`
+                    ? `${upper(when)}, ${dateLabel(date, clubToday())}`
                     : dayLabel(date),
                 note: [
                   plural(all.length, "time"),

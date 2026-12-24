@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Segmented, Switch } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -16,6 +16,7 @@ import type { GameSettings } from "../../../src/team/settings";
 import { ApiError, get, settingsQuery, workspaceKey } from "../../client";
 import type { PageData } from "../../settings/data";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { dayLabel, plural, stamp } from "../../team/format";
 import { patchOf, reversal, toValues, type Values } from "../../team/messages";
@@ -360,7 +361,7 @@ export function TeamMessages({
           params={{ gameId: next.id }}
           search={scopedSearch({}, guild)}
         >
-          {dayLabel(next.starts_at, data.timeZone)}
+          {dayLabel(next.starts_at, Date.now() / 1000, data.timeZone)}
           {next.opponent ? ` vs ${next.opponent}` : ""}
         </Link>
       </h2>
@@ -371,7 +372,7 @@ export function TeamMessages({
             <span>
               {time.at === null
                 ? "After the game"
-                : stamp(time.at, data.timeZone)}
+                : stamp(time.at, Date.now() / 1000, data.timeZone)}
             </span>
             {data.guildId && time.channelId && time.messageId && (
               <a
@@ -532,7 +533,7 @@ export function MessagesPage({
       title="Messages"
       paint="snow"
       low
-      sign={<MessageSquare />}
+      sign={<Sign of="messages" />}
       wide
     >
       <Styles href={css} />
