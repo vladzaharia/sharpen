@@ -1,5 +1,6 @@
 import { CircleAlert, Minus, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Button, IconButton, TextField } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
@@ -88,8 +89,21 @@ export function HollowTiles({
   rings?: Parameters<typeof Picks>[0]["rings"];
   work: PairWork;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  // Where the tiles stand in one row, the chosen one is brought into it.
+  useLayoutEffect(() => {
+    const chosen = row.current?.querySelector<HTMLElement>(
+      `[aria-pressed="true"][data-hollow="${CSS.escape(work.hollow)}"]`,
+    );
+    const set = chosen?.parentElement;
+    if (!chosen || !set || set.scrollWidth <= set.clientWidth) return;
+    set.scrollLeft +=
+      chosen.getBoundingClientRect().left -
+      set.getBoundingClientRect().left -
+      (set.clientWidth - chosen.offsetWidth) / 2;
+  }, [work.hollow]);
   return (
-    <div data-tour="grind-actual">
+    <div data-tour="grind-actual" ref={row}>
       <Picks
         className="grind-pair__rings"
         catalog={catalog}

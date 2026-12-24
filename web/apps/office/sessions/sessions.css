@@ -1,0 +1,350 @@
+@layer screens {
+  .office-sessions {
+    display: grid;
+    gap: 16px;
+    min-inline-size: 0;
+    container: office-sessions / inline-size;
+  }
+  .office-sessions h2 {
+    margin: 8px 0 -8px;
+    font-size: var(--text-lg);
+  }
+  .office-sessions__head {
+    display: flex;
+    gap: 8px;
+  }
+  .office-sessions__head > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  .office-sessions__phone {
+    display: none;
+  }
+  .office-sessions__faults {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-sessions__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .office-sessions__bar > :first-child {
+    flex: 1 1 14em;
+  }
+  .office-sessions__range {
+    flex: 0 0 auto;
+  }
+  .office-sessions__table,
+  .office-sessions__table :is(thead, tbody) {
+    display: block;
+    inline-size: 100%;
+  }
+  /* The columns are in rem: the head row is in smaller type and keeps the same ones. */
+  .office-sessions__table tr {
+    position: relative;
+    display: grid;
+    grid-template-columns:
+      minmax(0, 6.5rem) minmax(0, 5.25rem) minmax(0, 1fr)
+      minmax(0, 8rem) minmax(0, 11rem);
+    align-items: center;
+    column-gap: 12px;
+    min-block-size: 42px;
+    padding-inline: 12px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-sessions__table :is(th, td) {
+    display: block;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+  }
+  .office-sessions__table thead tr {
+    min-block-size: 34px;
+  }
+  .office-sessions__table thead th {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .office-sessions__table[data-past]
+    :is(thead th:last-child, .office-sessions__done) {
+    grid-column: 5;
+  }
+  .office-sessions__table tbody tr:hover,
+  .office-sessions__table tbody tr[aria-current] {
+    background: var(--raised);
+  }
+  .office-sessions__table tbody tr[aria-current] {
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  .office-sessions__day {
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  .office-sessions__day small {
+    margin-inline-start: 4px;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .office-sessions__name {
+    font-weight: 600;
+    overflow-wrap: break-word;
+  }
+  .office-sessions__time {
+    white-space: nowrap;
+  }
+  .office-sessions__name a {
+    color: inherit;
+    text-decoration: none;
+  }
+  /* The whole row opens the session beside the list. */
+  .office-sessions__name a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .office-sessions__name a:focus-visible {
+    outline: none;
+  }
+  .office-sessions__name a:focus-visible::after {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+  .office-sessions__name svg {
+    margin-inline-start: 8px;
+    color: var(--muted);
+    vertical-align: -2px;
+  }
+  .office-sessions__post {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .office-sessions__table
+    td:is(.office-sessions__booked, .office-sessions__done) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .office-sessions__ticks {
+    display: flex;
+    flex: 0 1 3rem;
+    gap: 2px;
+    block-size: 14px;
+  }
+  .office-sessions__ticks i {
+    flex: 1;
+    border-radius: 1px;
+    background: var(--rule);
+  }
+  .office-sessions__ticks i[data-on] {
+    background: var(--ink);
+  }
+  .office-sessions__table
+    tr[data-cancelled]
+    :is(.office-sessions__day, .office-sessions__time, .office-sessions__name) {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+  .office-sessions__note {
+    color: var(--muted);
+  }
+  .office-sessions__bad {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .office-sessions__warn {
+    color: var(--warning);
+    font-weight: 600;
+  }
+  /* Beside the side pane: the same columns, closer. */
+  @container office-sessions (590px <= inline-size < 740px) {
+    .office-sessions__table tr {
+      grid-template-columns:
+        minmax(0, 5.75rem) minmax(0, 5rem) minmax(0, 1fr)
+        minmax(0, 7.5rem) minmax(0, 6.5rem);
+      column-gap: 8px;
+      padding-inline: 8px;
+    }
+    .office-sessions__hour,
+    .office-sessions__done .office-sessions__note ~ .office-sessions__ticks {
+      display: none;
+    }
+    /* The column is too narrow for both on one line. */
+    .office-sessions__table
+      td.office-sessions__done:has(.office-sessions__note) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      font-size: var(--text-sm);
+      line-height: 1.3;
+    }
+  }
+  @container office-sessions (inline-size < 590px) {
+    .office-sessions h2.office-sessions__phone {
+      display: block;
+    }
+    .office-sessions__bar > * {
+      flex: 1 1 100%;
+    }
+    .office-sessions__table thead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .office-sessions__table tbody tr {
+      grid-template-columns: 3rem auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "day name name count"
+        "day time post count"
+        "day bar bar count";
+      column-gap: 10px;
+      padding: 8px 0;
+    }
+    .office-sessions__table td.office-sessions__day {
+      grid-area: day;
+      display: grid;
+      justify-items: center;
+      line-height: 1.1;
+    }
+    .office-sessions__day b {
+      grid-row: 1;
+      font-size: var(--text-lg);
+    }
+    .office-sessions__day span {
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .office-sessions__day small {
+      display: none;
+    }
+    .office-sessions__time,
+    .office-sessions__post {
+      font-size: var(--text-sm);
+    }
+    .office-sessions__time {
+      grid-area: time;
+      color: var(--muted);
+    }
+    .office-sessions__name {
+      grid-area: name;
+    }
+    .office-sessions__post {
+      grid-area: post;
+    }
+    .office-sessions__table
+      tbody
+      td:is(.office-sessions__booked, .office-sessions__done) {
+      display: contents;
+    }
+    .office-sessions__table tbody td .office-sessions__ticks {
+      grid-area: bar;
+      block-size: 8px;
+      max-inline-size: 16rem;
+    }
+    .office-sessions__table tbody td :is(.office-sessions__ticks + span) {
+      grid-area: count;
+    }
+    .office-sessions__table tbody td .office-sessions__note {
+      grid-area: count;
+    }
+    /* Cancelled after some were done: the word sits under the count. */
+    .office-sessions__table
+      tbody
+      td.office-sessions__done:has(.office-sessions__ticks)
+      .office-sessions__note {
+      grid-area: post;
+      justify-self: end;
+    }
+  }
+  .office-sessions__side {
+    display: grid;
+    gap: 16px;
+    min-inline-size: 0;
+  }
+  .office-sessions__side :is(p, h3, ul) {
+    margin: 0;
+    padding: 0;
+  }
+  .office-sessions__side h3 {
+    font-size: var(--text-lg);
+  }
+  .office-sessions__side-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .office-sessions__side-head > div {
+    display: grid;
+    gap: 4px;
+  }
+  .office-sessions__side-head .office-sessions__side-clock {
+    font-size: 2.5rem;
+  }
+  .office-sessions__side-head > p {
+    display: grid;
+    justify-items: end;
+    align-content: start;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .office-sessions__side-head b {
+    color: var(--ink);
+    font-size: var(--text-lg);
+  }
+  .office-sessions__side-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 40px;
+    list-style: none;
+    font-weight: 600;
+  }
+  .office-sessions__side-facts li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .office-sessions__side section {
+    display: grid;
+    gap: 8px;
+  }
+  .office-sessions__side-post {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block-end: 10px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-sessions__side-post p {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-sessions__side-post small {
+    color: var(--muted);
+  }
+  .office-sessions__side-post small[data-tone="failed"] {
+    color: var(--danger);
+  }
+  .office-sessions__side-post small[data-tone="retrying"] {
+    color: var(--warning);
+  }
+  .office-sessions__side-move {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

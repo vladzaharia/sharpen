@@ -80,6 +80,8 @@ type PaneProps = {
   busy?: boolean;
   /** Whether leaving loses something. By default, anything typed. */
   unsaved?: boolean;
+  /** Also asks before a link beside the pane takes the page away. */
+  links?: boolean;
   sheet?: typeof Sheet;
   tools?: ReactNode;
   children: ReactNode;

@@ -7,11 +7,17 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Clock3 } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { buttonClass } from "../packages/ui/src/buttons";
 import { cycles, pairs, passes, SHARPENER_NOTE, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
-import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
+import { HOLLOW_CATALOG, hollowSize } from "../src/hollows";
 import {
   reservationArrival,
   WORK_GRACE_SECONDS,
@@ -23,6 +29,7 @@ import {
   sessionReview,
 } from "../src/sharpening/work";
 import { useWorkProfile } from "./apps/sharpening/player-query";
+import { SessionPage } from "./apps/sharpening/session-page";
 import {
   GrindPlans,
   RosterTours,
@@ -43,6 +50,7 @@ import { grindPaths, isGrindPath } from "./routes";
 import { RowMenuItem } from "./row-menu";
 import { sessionWhen, useSessionClock } from "./session-clock";
 import { WorkFacts, WorkPane, WorkPlayer, WorkStyles } from "./sharpening";
+import type { Leaving } from "./shell/side";
 import {
   Button,
   Failure,
@@ -58,7 +66,7 @@ import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
 
 export function EventView() {
   const { eventId } = useParams({ from: "/events/$eventId" });
-  return <Session eventId={eventId} />;
+  return <SessionPage eventId={eventId} quiet />;
 }
 export function Session({ eventId }: { eventId: string }) {
   const grind = useLocation({ select: (l) => isGrindPath(l.pathname) });
@@ -154,6 +162,16 @@ export type SessionParts = {
     onSelect: (id: string) => void;
   }) => ReactNode;
   Side: (props: { review: ReturnType<typeof sessionReview> }) => ReactNode;
+  /** The page's own way to record a reservation. */
+  Player?: (props: {
+    event: EventRoster;
+    player: string;
+    leaving: Ref<Leaving>;
+    name: string;
+    close: () => void;
+    error: Error | null;
+    retry: () => void;
+  }) => ReactNode;
 };
 
 export function SessionWork({
@@ -246,8 +264,15 @@ export function SessionWork({
     guild,
     event.id,
   ]);
+  // What is set on the open pair is asked about before another takes its place.
+  const leaving = useRef<Leaving>(null);
   function selectPlayer(id?: string) {
     if (busy) return;
+    if (id && id !== player && leaving.current)
+      return leaving.current(() => takeUp(id));
+    takeUp(id);
+  }
+  function takeUp(id?: string) {
     if (id === player && id && inline) {
       editor.current?.focus();
       return;
@@ -410,7 +435,9 @@ export function SessionWork({
       )}
       <div
         className={
-          page ? "session-work grind-session-page" : "app-content session-work"
+          page
+            ? `session-work grind-session-page${page.Player ? " grind-session-page--quiet" : ""}`
+            : "app-content session-work"
         }
       >
         <div className="session-work__columns">
@@ -427,7 +454,7 @@ export function SessionWork({
             tabIndex={-1}
           >
             <h2 className="sr-only">Skates</h2>
-            {OFFERS_LIVE && event.offers.sent > 0 && (
+            {!page?.Player && OFFERS_LIVE && event.offers.sent > 0 && (
               <div className="muted">
                 Offers: {event.offers.sent} sent, {event.offers.reserved}{" "}
                 reserved, {event.offers.open} open
@@ -458,30 +485,49 @@ export function SessionWork({
             {!page && <FactsRow items={facts} />}
           </section>
           <div className="session-work__side">
-            {player && !removed && inline !== undefined && (
-              <div
-                ref={editor}
-                className="session-work__editor"
-                tabIndex={inline ? -1 : undefined}
-              >
-                <SessionPlayer
+            {page?.Player &&
+              player &&
+              booking &&
+              !removed &&
+              event.status !== "cancelled" && (
+                <page.Player
                   key={player}
+                  leaving={leaving}
                   event={event}
+                  player={player}
+                  name={booking.name}
+                  close={close}
                   error={error}
                   retry={retry}
-                  id={player}
-                  inline={inline}
-                  close={close}
-                  setBusy={setBusy}
-                  filtered={
-                    Boolean(filter.term.trim()) || filter.review !== "all"
-                  }
-                  next={
-                    pending ? () => selectPlayer(pending.user_id) : undefined
-                  }
                 />
-              </div>
-            )}
+              )}
+            {!(page?.Player && booking && event.status !== "cancelled") &&
+              player &&
+              !removed &&
+              inline !== undefined && (
+                <div
+                  ref={editor}
+                  className="session-work__editor"
+                  tabIndex={inline ? -1 : undefined}
+                >
+                  <SessionPlayer
+                    key={player}
+                    event={event}
+                    error={error}
+                    retry={retry}
+                    id={player}
+                    inline={inline}
+                    close={close}
+                    setBusy={setBusy}
+                    filtered={
+                      Boolean(filter.term.trim()) || filter.review !== "all"
+                    }
+                    next={
+                      pending ? () => selectPlayer(pending.user_id) : undefined
+                    }
+                  />
+                </div>
+              )}
             {page ? (
               <page.Side review={review} />
             ) : (
@@ -690,7 +736,7 @@ function RingUsage({
             <header className="session-work__heading">
               <h3>
                 {image && <RingImage ring={image} size={32} />}
-                {ring.hollow ? hollowLabel(ring.hollow) : "Unknown hollow"}
+                {ring.hollow ? hollowSize(ring.hollow) : "Unknown hollow"}
               </h3>
               {ring.cycles !== null && <strong>{cycles(ring.cycles)}</strong>}
             </header>
@@ -776,7 +822,7 @@ function UnsharpenedWalkIn({
       <dl className="work-facts">
         <div>
           <dt>Hollow</dt>
-          <dd>{hollowLabel(work.hollow_id)}</dd>
+          <dd>{hollowSize(work.hollow_id)}</dd>
         </div>
         {work.note && (
           <div>

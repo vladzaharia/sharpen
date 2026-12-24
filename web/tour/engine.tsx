@@ -80,6 +80,17 @@ function scrollParent(anchor: HTMLElement) {
   return document.scrollingElement;
 }
 
+/** The top edge of a foot the page holds over the anchor's lower end. */
+function heldTop(anchor: HTMLElement, box: DOMRect) {
+  let node: Element | null | undefined = document
+    .elementsFromPoint(box.left + box.width / 2, box.bottom - 1)
+    .find((over) => !over.closest(".coach"));
+  for (; node && !node.contains(anchor); node = node.parentElement)
+    if (["fixed", "sticky"].includes(getComputedStyle(node).position))
+      return node.getBoundingClientRect().top;
+  return Number.POSITIVE_INFINITY;
+}
+
 /** A fixed app frame clips its contents. scrollIntoView would scroll that
  * clipping ancestor too, carrying the header and the switcher off screen. */
 function reveal(anchor: HTMLElement) {
@@ -123,7 +134,8 @@ function reveal(anchor: HTMLElement) {
     height: innerHeight,
   });
   const box = anchor.getBoundingClientRect();
-  if (box.top < frame.top || box.bottom > frame.top + frame.height)
+  const end = Math.min(frame.top + frame.height, heldTop(anchor, box));
+  if (box.top < frame.top || box.bottom > end)
     window.scrollBy({ top: box.top - frame.top - 12, behavior: "instant" });
 }
 
@@ -363,7 +375,9 @@ export default function TourEngine({
         step &&
         matches(step, location) &&
         anchorOf(state.tour, state.index);
-      if (anchor && !dialogOver(anchor)) {
+      // A route still on its way scrolls to its top once drawn, undoing the reveal.
+      const moving = router.state.status !== "idle";
+      if (anchor && !moving && !dialogOver(anchor)) {
         done = true;
         reveal(anchor);
         dispatch({ type: "found" });
@@ -373,7 +387,12 @@ export default function TourEngine({
       const loading = document.querySelector(
         "main .pending, main [aria-busy=true]:not(.coach)",
       );
-      if (!resting && !loading && (!dialogOver(null) || step?.within))
+      if (
+        !resting &&
+        !loading &&
+        !moving &&
+        (!dialogOver(null) || step?.within)
+      )
         waited += LOOK_MS;
       if (waited >= SEEK_MS) {
         done = true;

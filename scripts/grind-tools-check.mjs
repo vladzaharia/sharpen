@@ -507,6 +507,8 @@ export async function checkGrindTools(browser, origin, fixture) {
     });
     await openClubs(page, "North Shore");
     await by("button", "Blue Ice", by("region", "Switch club")).click();
+    // A schedule that was begun is asked about before the club changes.
+    await by("button", "Discard").click();
     await page.waitForURL(
       (target) => target.searchParams.get("guild") === other,
     );

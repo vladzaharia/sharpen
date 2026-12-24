@@ -1,5 +1,5 @@
-// Every page of the Front Office menu, as the browser checks open it. Its Sharpening pages are
-// Grind's, and are listed with those.
+// Every page of the Front Office menu, as the browser checks open it, with the sessions pages it
+// reaches from This week.
 const guild = "guild=100000000000000002";
 const team = "/teams/5c4533ae-612f-4a56-9e89-249a55dac16c";
 
@@ -16,6 +16,10 @@ export const officePaths = [
   ["a season", "/league/seasons/77"],
   ["rules", "/rules"],
   ["sync history", "/sync-history"],
+  ["sessions", "/sessions"],
+  ["a session", "/events/100000000000000100"],
+  ["schedule", "/sessions?view=schedule"],
+  ["import", "/sessions?view=import"],
   ["reports", "/sessions?view=reports&by=hollow"],
   ["settings", "/settings"],
   ...[

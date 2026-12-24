@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
+  useBlocker,
   useLocation,
   useNavigate,
   useSearch,
@@ -28,7 +29,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { DateField, Empty } from "../../../packages/ui/src";
+import { ConfirmDialog, DateField, Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -57,6 +58,7 @@ import { Place } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { zoneLabel } from "../../team/format";
+import { useTourPlan } from "../../tour/context";
 import {
   Button,
   Field,
@@ -127,15 +129,21 @@ const Sheets = () => (
   </>
 );
 
-/** Schedule and Import: one form, for whoever may schedule. */
-export function Plan() {
+/**
+ * Schedule and Import: one form, for whoever may schedule. `quiet` is Front Office's frame:
+ * a plain head, its own address and the calendar beside the fields.
+ */
+export function Plan({ quiet = false }: { quiet?: boolean }) {
   const { pathname } = useLocation();
   const { guild, scheduler } = useWorkspace();
   const search = useSearch({ strict: false });
   // Nothing private is read for somebody who may not schedule.
   const query = useQuery({ ...dashboardQuery(guild), enabled: scheduler });
   const [saved, setSaved] = useState({ count: 0, turn: 0 });
-  const importing = pathname === grindPaths.import;
+  const importing = quiet
+    ? search.view === "import"
+    : pathname === grindPaths.import;
+  const home = quiet ? "/sessions" : grindPaths.sessions;
   const title = importing ? "Import schedule" : "Schedule";
   const { data } = query;
   const refused = accessRefused(query.error);
@@ -144,7 +152,8 @@ export function Plan() {
   if (data && allowed && scheduler)
     return (
       <PlanForm
-        key={`${guild}:${pathname}:${saved.turn}`}
+        key={`${guild}:${pathname}:${importing}:${saved.turn}`}
+        quiet={quiet}
         data={data}
         importing={importing}
         receipt={saved.count}
@@ -174,8 +183,8 @@ export function Plan() {
             !scheduler || allowed ? (
               <Link
                 className={buttonClass({ variant: "secondary" })}
-                to={grindPaths.sessions}
-                search={scopedSearch(search, guild)}
+                to={home}
+                search={scopedSearch(search, guild, { view: undefined })}
               >
                 Sessions
               </Link>
@@ -208,7 +217,9 @@ function PlanForm({
   importing,
   receipt,
   onStay,
+  quiet,
 }: {
+  quiet: boolean;
   data: Dashboard;
   importing: boolean;
   receipt: number;
@@ -246,6 +257,26 @@ function PlanForm({
     end: "never",
     until: "",
     count: "4",
+  });
+  const [begun] = useState(() => JSON.stringify([input, repeat]));
+  const scheduled = useRef(false);
+  const unsaved = JSON.stringify([input, repeat]) !== begun;
+  // Leaving with something set is asked about; not while it is being saved, nor on the way out after.
+  const question = useBlocker({
+    withResolver: true,
+    enableBeforeUnload: () => unsaved && !scheduled.current,
+    shouldBlockFn: ({ current, next }) => {
+      const to = next.search as { guild?: string; view?: string };
+      const from = current.search as { guild?: string; view?: string };
+      return (
+        unsaved &&
+        !write.isPending &&
+        !scheduled.current &&
+        (current.pathname !== next.pathname ||
+          from.view !== to.view ||
+          from.guild !== to.guild)
+      );
+    },
   });
   const [sent, setSent] = useState(0);
   const [refusal, setRefusal] = useState("");
@@ -305,10 +336,22 @@ function PlanForm({
     field.focus();
     field.setSelectionRange(from, from + text.length);
   }
+  const back = scopedSearch(search, guild, { view: undefined });
+  const other = quiet
+    ? {
+        to: "/sessions" as const,
+        search: scopedSearch(search, guild, {
+          view: importing ? "schedule" : "import",
+        }),
+      }
+    : {
+        to: importing ? grindPaths.schedule : grindPaths.import,
+        search: scopedSearch(search, guild),
+      };
   const leave = () =>
     void navigate({
-      to: grindPaths.sessions,
-      search: scopedSearch(search, guild),
+      to: quiet ? "/sessions" : grindPaths.sessions,
+      search: back,
       replace: true,
     });
 
@@ -342,6 +385,7 @@ function PlanForm({
         { queryKey: dashboardQuery(guild).queryKey },
         { cancelRefetch: false },
       );
+      scheduled.current = true;
       if (data.schedulingOnly) {
         // Nothing else is open to this person: the page says it and starts over.
         if (isCurrent()) onStay(created);
@@ -358,7 +402,21 @@ function PlanForm({
     }
   }
 
-  useTop("accent");
+  useTop(quiet ? null : "accent");
+  // A scheduler without the list starts on the form; the others come through its button.
+  const steps = [
+    ...(data.schedulingOnly ? [] : ["sessions-schedule"]),
+    "office-schedule-date",
+    "office-schedule-slots",
+    "office-schedule-post",
+    ...(channels.length ? ["office-schedule-channel"] : []),
+  ];
+  useTourPlan(
+    "officeSessions",
+    quiet && !importing
+      ? { subject: `${zone}:${!data.schedulingOnly}:${receipt}`, steps }
+      : undefined,
+  );
   const start = read?.plan?.dates[0]?.startsAt;
   const timed = input.time ? split12(clockOf(input.time)) : undefined;
   const dated = isDay(input.date);
@@ -400,44 +458,56 @@ function PlanForm({
   return (
     <>
       <Sheets />
+      {question.status === "blocked" && (
+        <ConfirmDialog
+          title="Discard changes?"
+          tone="danger"
+          confirm="Discard"
+          onConfirm={question.proceed}
+          onClose={question.reset}
+        />
+      )}
       <Place
         id={importing ? "Import schedule" : "Schedule"}
         title={importing ? "Import schedule" : "Schedule"}
-        paint="accent"
+        paint={quiet ? "snow" : "accent"}
+        low={quiet}
         sign={importing ? <Upload /> : <CalendarPlus />}
-        fact={fact || undefined}
+        fact={(!quiet && fact) || undefined}
         wide
+        action={
+          quiet && (
+            <Link className={buttonClass({ variant: "secondary" })} {...other}>
+              {importing ? (
+                <CalendarPlus size={18} aria-hidden />
+              ) : (
+                <Upload size={18} aria-hidden />
+              )}
+              {importing ? "Schedule" : "Import"}
+            </Link>
+          )
+        }
         poster={
-          <div className="grind-plan__face">
-            <p
-              key={big.join()}
-              className="grind-plan__big"
-              style={{ "--em": breadth(...big) } as CSSProperties}
-            >
-              {big[0]}
-              {big[1] && <small>{big[1]}</small>}
-            </p>
-            {!importing && (
-              <ol
-                className="grind-sessions__rack grind-plan__rack"
-                aria-hidden="true"
-                style={{ "--places": slots } as CSSProperties}
+          quiet ? undefined : (
+            <div className="grind-plan__face">
+              <p
+                key={big.join()}
+                className="grind-plan__big"
+                style={{ "--em": breadth(...big) } as CSSProperties}
               >
-                {Array.from({ length: slots }, (_, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
-                  <li key={index} data-open>
-                    <i />
-                    <time>
-                      {start && minutes
-                        ? split12(clock(start + index * minutes * 60, zone))
-                            .hour12
-                        : index + 1}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
+                {big[0]}
+                {big[1] && <small>{big[1]}</small>}
+              </p>
+              {!importing && (
+                <Rack
+                  places={slots}
+                  start={start}
+                  minutes={minutes}
+                  zone={zone}
+                />
+              )}
+            </div>
+          )
         }
       >
         {receipt > 0 && (
@@ -481,6 +551,7 @@ function PlanForm({
                 </div>
                 <div className="grind-plan__rest">
                   <Post
+                    tour={quiet}
                     input={input}
                     update={update}
                     channels={channels}
@@ -529,7 +600,10 @@ function PlanForm({
                   onPick={pick}
                 />
                 <div className="grind-plan__rest" data-tour="grind-dates">
-                  <div className="grind-plan__two">
+                  <div
+                    className="grind-plan__two"
+                    data-tour={quiet ? "office-schedule-date" : undefined}
+                  >
                     <DateField
                       label="Day"
                       name="date"
@@ -550,21 +624,24 @@ function PlanForm({
                       disabled={busy}
                     />
                   </div>
-                  <Count
-                    label="Slots"
-                    name="slots"
-                    value={input.slots}
-                    onChange={(value) => update({ slots: value })}
-                    min={1}
-                    max={settings.maxSlots}
-                    after={
-                      read?.plan?.dates[0]?.endsAt &&
-                      `Ends ${clock(read.plan.dates[0].endsAt, zone)}`
-                    }
-                    disabled={busy}
-                    error={problem("slots")}
-                  />
+                  <div data-tour={quiet ? "office-schedule-slots" : undefined}>
+                    <Count
+                      label="Slots"
+                      name="slots"
+                      value={input.slots}
+                      onChange={(value) => update({ slots: value })}
+                      min={1}
+                      max={settings.maxSlots}
+                      after={
+                        read?.plan?.dates[0]?.endsAt &&
+                        `Ends ${clock(read.plan.dates[0].endsAt, zone)}`
+                      }
+                      disabled={busy}
+                      error={problem("slots")}
+                    />
+                  </div>
                   <Rhythm
+                    titled={quiet}
                     form={repeat}
                     date={dated ? input.date : ""}
                     onChange={(next) => {
@@ -576,6 +653,7 @@ function PlanForm({
                   />
                   <h2>Post</h2>
                   <Post
+                    tour={quiet}
                     input={input}
                     update={update}
                     channels={channels}
@@ -635,6 +713,16 @@ function PlanForm({
                       now={now}
                       close={settings.bookingCloseMinutes}
                       sessions={data.sessions}
+                      rack={
+                        quiet && (
+                          <Rack
+                            places={slots}
+                            start={start}
+                            minutes={minutes}
+                            zone={zone}
+                          />
+                        )
+                      }
                     />
                   )}
                 </div>
@@ -650,11 +738,18 @@ function PlanForm({
                 <p>{summary}</p>
               )}
               <div>
-                {data.schedulingOnly ? (
+                {quiet && !data.schedulingOnly ? (
                   <Link
                     className={buttonClass({ variant: "secondary" })}
-                    to={importing ? grindPaths.schedule : grindPaths.import}
-                    search={scopedSearch(search, guild)}
+                    to="/sessions"
+                    search={back}
+                  >
+                    Cancel
+                  </Link>
+                ) : !quiet && data.schedulingOnly ? (
+                  <Link
+                    className={buttonClass({ variant: "secondary" })}
+                    {...other}
                   >
                     {importing ? "Schedule" : "Import"}
                   </Link>
@@ -678,6 +773,39 @@ function PlanForm({
   );
 }
 
+/** The session's slots on their shelf, at their times once it has a start. */
+function Rack({
+  places,
+  start,
+  minutes,
+  zone,
+}: {
+  places: number;
+  start?: number;
+  minutes?: number;
+  zone: string;
+}) {
+  return (
+    <ol
+      className="grind-sessions__rack grind-plan__rack"
+      aria-hidden="true"
+      style={{ "--places": places } as CSSProperties}
+    >
+      {Array.from({ length: places }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
+        <li key={index} data-open>
+          <i />
+          <time>
+            {start && minutes
+              ? split12(clock(start + index * minutes * 60, zone)).hour12
+              : index + 1}
+          </time>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** "18:00" as "6:00 PM". */
 const clockOf = (time: string) => {
   const [hour = 0, minute = 0] = time.split(":").map(Number);
@@ -698,12 +826,14 @@ type Update = (next: Partial<ScheduleInput>) => void;
 type Problem = (field: PlanField) => string | undefined;
 
 function Post({
+  tour,
   input,
   update,
   channels,
   problem,
   busy,
 }: {
+  tour: boolean;
   input: ScheduleInput;
   update: Update;
   channels: Dashboard["channels"];
@@ -712,50 +842,60 @@ function Post({
 }) {
   return (
     <div className="grind-plan__post" data-tour="grind-announcement">
-      <Field label="Channel" error={problem("channelId")}>
-        <Options
-          name="channelId"
-          value={input.channelId}
-          onChange={(event) => update({ channelId: event.currentTarget.value })}
-          options={[
-            ...(input.channelId ? [] : [{ id: "", name: "Choose a channel" }]),
-            ...channels.map((item) => ({ ...item, name: `#${item.name}` })),
-          ]}
-          disabled={busy}
-        />
-      </Field>
-      <Field
-        label="Post"
-        suffix="days before"
-        className="grind-plan__before"
-        error={problem("daysBefore")}
-      >
-        <input
-          name="daysBefore"
-          inputMode="numeric"
-          autoComplete="off"
-          value={input.daysBefore}
-          onChange={(event) =>
-            update({
-              daysBefore: event.currentTarget.value
-                .replace(/\D/g, "")
-                .slice(0, 3),
-            })
-          }
-          disabled={busy}
-        />
-      </Field>
+      <div data-tour={tour ? "office-schedule-channel" : undefined}>
+        <Field label="Channel" error={problem("channelId")}>
+          <Options
+            name="channelId"
+            value={input.channelId}
+            onChange={(event) =>
+              update({ channelId: event.currentTarget.value })
+            }
+            options={[
+              ...(input.channelId
+                ? []
+                : [{ id: "", name: "Choose a channel" }]),
+              ...channels.map((item) => ({ ...item, name: `#${item.name}` })),
+            ]}
+            disabled={busy}
+          />
+        </Field>
+      </div>
+      <div data-tour={tour ? "office-schedule-post" : undefined}>
+        <Field
+          label="Post"
+          suffix="days before"
+          className="grind-plan__before"
+          error={problem("daysBefore")}
+        >
+          <input
+            name="daysBefore"
+            inputMode="numeric"
+            autoComplete="off"
+            value={input.daysBefore}
+            onChange={(event) =>
+              update({
+                daysBefore: event.currentTarget.value
+                  .replace(/\D/g, "")
+                  .slice(0, 3),
+              })
+            }
+            disabled={busy}
+          />
+        </Field>
+      </div>
     </div>
   );
 }
 
 function Rhythm({
+  titled,
   form,
   date,
   onChange,
   problem,
   busy,
 }: {
+  titled: boolean;
   form: RepeatForm;
   date: string;
   onChange: (next: Partial<RepeatForm>) => void;
@@ -765,6 +905,11 @@ function Rhythm({
   const unit = UNITS[form.frequency];
   return (
     <div className="grind-plan__repeat">
+      {titled && (
+        <b className="grind-plan__titled" aria-hidden="true">
+          Repeat
+        </b>
+      )}
       <Slab
         label="Repeat"
         options={FREQUENCIES}
@@ -782,42 +927,6 @@ function Rhythm({
       />
       {form.frequency !== "once" && (
         <div className="grind-plan__rule">
-          {form.frequency === "weekly" && (
-            <fieldset disabled={busy}>
-              <legend>On</legend>
-              <div className="grind-plan__days">
-                {WEEK.map((own) => {
-                  const name = dayNames[own - 1] as string;
-                  const on = form.weekdays.includes(own);
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-label={name}
-                      aria-pressed={on}
-                      aria-invalid={!!problem("weekdays") || undefined}
-                      onClick={() => {
-                        feel("tick");
-                        onChange({
-                          weekdays: on
-                            ? form.weekdays.filter((item) => item !== own)
-                            : [...form.weekdays, own],
-                        });
-                      }}
-                    >
-                      {name.slice(0, 3)}
-                    </button>
-                  );
-                })}
-              </div>
-              {problem("weekdays") && (
-                <p className="field-error">
-                  <CircleAlert size={15} aria-hidden />
-                  {problem("weekdays")}
-                </p>
-              )}
-            </fieldset>
-          )}
           <div className="grind-plan__two">
             <Field
               label="Every"
@@ -857,60 +966,95 @@ function Rhythm({
                 disabled={busy}
               />
             </Field>
-            {form.frequency === "monthly" && (
-              <Field label="On">
-                <Options
-                  name="monthly"
-                  value={form.monthly}
-                  onChange={(event) =>
-                    onChange({
-                      monthly: event.currentTarget
-                        .value as RepeatForm["monthly"],
-                    })
-                  }
-                  options={[
-                    { id: "date", name: "Same day of the month" },
-                    { id: "weekday", name: "Same weekday of the month" },
-                  ]}
-                  disabled={busy}
-                />
-              </Field>
-            )}
-            {form.end === "date" && (
-              <DateField
-                label="Last day"
-                name="until"
-                value={form.until}
-                min={date || undefined}
-                onValueChange={(until) => onChange({ until })}
-                error={problem("until")}
+          </div>
+          {form.frequency === "weekly" && (
+            <fieldset disabled={busy}>
+              <legend>On</legend>
+              <div className="grind-plan__days">
+                {WEEK.map((own) => {
+                  const name = dayNames[own - 1] as string;
+                  const on = form.weekdays.includes(own);
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-label={name}
+                      aria-pressed={on}
+                      aria-invalid={!!problem("weekdays") || undefined}
+                      onClick={() => {
+                        feel("tick");
+                        onChange({
+                          weekdays: on
+                            ? form.weekdays.filter((item) => item !== own)
+                            : [...form.weekdays, own],
+                        });
+                      }}
+                    >
+                      {name.slice(0, 3)}
+                    </button>
+                  );
+                })}
+              </div>
+              {problem("weekdays") && (
+                <p className="field-error">
+                  <CircleAlert size={15} aria-hidden />
+                  {problem("weekdays")}
+                </p>
+              )}
+            </fieldset>
+          )}
+          {form.frequency === "monthly" && (
+            <Field label="On">
+              <Options
+                name="monthly"
+                value={form.monthly}
+                onChange={(event) =>
+                  onChange({
+                    monthly: event.currentTarget.value as RepeatForm["monthly"],
+                  })
+                }
+                options={[
+                  { id: "date", name: "Same day of the month" },
+                  { id: "weekday", name: "Same weekday of the month" },
+                ]}
                 disabled={busy}
               />
-            )}
-            {form.end === "count" && (
-              <Field
-                label="How many"
-                className="grind-plan__before"
-                suffix={form.count === "1" ? "session" : "sessions"}
-                error={problem("count")}
-              >
-                <input
-                  name="count"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={form.count}
-                  onChange={(event) =>
-                    onChange({
-                      count: event.currentTarget.value
-                        .replace(/\D/g, "")
-                        .slice(0, 4),
-                    })
-                  }
-                  disabled={busy}
-                />
-              </Field>
-            )}
-          </div>
+            </Field>
+          )}
+          {form.end === "date" && (
+            <DateField
+              label="Last day"
+              name="until"
+              value={form.until}
+              min={date || undefined}
+              onValueChange={(until) => onChange({ until })}
+              error={problem("until")}
+              disabled={busy}
+            />
+          )}
+          {form.end === "count" && (
+            <Field
+              label="How many"
+              className="grind-plan__before"
+              suffix={form.count === "1" ? "session" : "sessions"}
+              error={problem("count")}
+            >
+              <input
+                name="count"
+                inputMode="numeric"
+                autoComplete="off"
+                value={form.count}
+                onChange={(event) =>
+                  onChange({
+                    count: event.currentTarget.value
+                      .replace(/\D/g, "")
+                      .slice(0, 4),
+                  })
+                }
+                disabled={busy}
+              />
+            </Field>
+          )}
         </div>
       )}
     </div>
@@ -1062,7 +1206,7 @@ function Calendar({
   );
 }
 
-function Dated({
+export function Dated({
   at,
   zone,
   children,
@@ -1091,7 +1235,9 @@ function Dates({
   now,
   close,
   sessions,
+  rack,
 }: {
+  rack?: ReactNode;
   dates: Preview[];
   form: RepeatForm;
   total?: { count: number; last?: number };
@@ -1122,6 +1268,7 @@ function Dates({
         {repeats ? "Dates" : day(first.startsAt, zone, now)}
         {repeats && <em>{rhythm(form)}</em>}
       </h2>
+      {rack}
       <ul className="grind-plan__facts">
         <li>
           <Clock3 size={18} aria-hidden />

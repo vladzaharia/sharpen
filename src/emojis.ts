@@ -1,5 +1,7 @@
 import registered from "./discord-emoji-ids.json" with { type: "json" };
-import { hollowLabel } from "./hollows";
+import { hollowSize } from "./hollows";
+
+export { hollowSize };
 
 /**
  * Every registered custom emoji and the one meaning it carries. A message puts an emoji beside words that say
@@ -227,7 +229,6 @@ export function textHollowEmoji(id: string) {
   return [ring, size].filter(Boolean).join(" ");
 }
 /** A hollow's emojis with its size in words: the emoji pair alone does not carry the size on every theme. */
-export const hollowSize = (id: string) => hollowLabel(id).replace('"', "″");
 export function hollowWords(id: string) {
   return [textHollowEmoji(id), hollowSize(id)].filter(Boolean).join(" ");
 }

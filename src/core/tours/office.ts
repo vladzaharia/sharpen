@@ -2,10 +2,11 @@ import type { TourDescriptor, TourStep } from "../tours";
 
 export const OFFICE_PAGES = {
   "/sessions": [
-    "operations.tsx",
-    "apps/sharpening/session-list.tsx",
-    "apps/sharpening/office-session.tsx",
-    "apps/sharpening/schedule.tsx",
+    "apps/office/sessions/page.tsx",
+    "apps/office/sessions/list.tsx",
+    "apps/office/sessions/reports.tsx",
+    "apps/sharpening/plan.tsx",
+    "apps/sharpening/session-page.tsx",
   ],
   "/events/$eventId": ["event-view.tsx"],
   "/hollows": [
@@ -45,11 +46,10 @@ export const OFFICE_PAGES = {
 
 // Organizers without equipment access start directly in the form. Only a
 // person who also sees the session list needs to open a dialog first.
-function scheduleFields(inline: boolean): TourStep[] {
+function scheduleFields(): TourStep[] {
   const field = (key: string, title: string, body: string): TourStep => ({
     route: "/sessions",
-    anchor: `office-${inline ? "inline" : "schedule"}-${key}`,
-    within: inline ? undefined : "dialog",
+    anchor: `office-schedule-${key}`,
     kind: "point",
     title,
     body,
@@ -170,8 +170,7 @@ export const OFFICE_TOURS: readonly TourDescriptor[] = [
         title: "New session",
         body: "Open a draft to review booking options.",
       },
-      ...scheduleFields(false),
-      ...scheduleFields(true),
+      ...scheduleFields(),
     ],
   },
   {

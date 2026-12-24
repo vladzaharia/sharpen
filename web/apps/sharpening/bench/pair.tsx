@@ -816,6 +816,7 @@ export function Picks({
       key={item.id}
       type="button"
       aria-pressed={item.id === value}
+      data-hollow={item.id}
       data-tour={item.id === value ? tour : undefined}
       onClick={() => onPick(item.id)}
     >
