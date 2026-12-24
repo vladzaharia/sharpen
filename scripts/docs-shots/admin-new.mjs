@@ -104,7 +104,7 @@ const screens = [
       await button(p, "Complete").first().click();
       const sheet = dialog(p, "Complete sharpening");
       await sheet.getByText("Hollander", { exact: true }).waitFor();
-      await choose(p, "Actual hollow", '5/8"');
+      await choose(p, "Actual hollow", "5/8″");
       const passes = sheet.getByRole("spinbutton", {
         name: "Passes per blade",
       });
