@@ -222,6 +222,10 @@ function useAfterQuestion(wide: boolean) {
   return wide || held;
 }
 
+/** A page whose list keeps its width puts what an opened line touches behind "Details"
+ * at every width where nothing stands beside the list already. */
+export const SideInSheet = createContext(false);
+
 /** What the open thing touches: the third pane from 1100 px, below that a sheet behind
  * "Details". `of` names the thing; another one starts at its top. */
 export function Touches({
@@ -251,7 +255,10 @@ export function Touches({
   children: ReactNode;
 }) {
   const { quiet } = useFrame();
-  const { wide, pane } = useLastPane();
+  const last = useLastPane();
+  const inSheet = useContext(SideInSheet);
+  const wide = last.wide && !inSheet;
+  const pane = inSheet ? null : last.pane;
   const details = useLayer("details");
   const at = useMoving(wide ? "pane" : details.open ? "sheet" : null);
   const [scrolled, setScrolled] = useState(false);
