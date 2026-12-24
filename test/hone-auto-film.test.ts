@@ -9,7 +9,7 @@ import type { RunRequest } from "../src/team/coaching/video-api";
 import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -586,4 +586,61 @@ it("wakes when a game is next due, and not while nothing can change", () =>
     sql.exec("DELETE FROM hone_film_auto");
     sql.exec("UPDATE team_hone SET film_auto=0");
     expect(autoFilmWake(sql, now)).toEqual([]);
+  }));
+
+// The alarm reads the real clock: a game that ended 26 hours ago by it, and this
+// month's rates.
+function live(instance: object, sql: SqlStorage) {
+  const at = Math.floor(Date.now() / 1000);
+  const month = new Date().toISOString().slice(0, 7);
+  sql.exec(
+    "UPDATE games SET starts_at=?,ends_at=?",
+    at - 27 * HOUR,
+    at - 26 * HOUR,
+  );
+  const started: string[] = [];
+  const own = instance as { env: object };
+  own.env = {
+    ...own.env,
+    ...runtime,
+    HONE_VIDEO_POLICY: (runtime.HONE_VIDEO_POLICY as string).replace(
+      "2030-01",
+      month,
+    ),
+    HONE_RUNNERS: {
+      getByName: () => ({
+        start: async ({ id }: { id: string }) => void started.push(id),
+      }),
+    },
+  };
+  return started;
+}
+
+it("is ordered by the server's alarm, which comes back for a later game", () =>
+  runInDurableObject(workshop(), async (instance, { storage }) => {
+    const started = live(instance, storage.sql);
+    await instance.alarm();
+    expect(started).toHaveLength(1);
+    storage.sql.exec("DELETE FROM hone_jobs");
+    storage.sql.exec("DELETE FROM hone_film_auto");
+    const ends = Math.floor(Date.now() / 1000) - HOUR;
+    storage.sql.exec("UPDATE games SET ends_at=?", ends);
+    await storage.deleteAlarm();
+    await (instance as unknown as { schedule(): Promise<void> }).schedule();
+    expect(await storage.getAlarm()).toBeLessThanOrEqual(
+      (ends + 2 * HOUR) * 1000,
+    );
+  }));
+
+it("backs off alone when it fails, leaving the team's other work on time", () =>
+  runInDurableObject(workshop(), async (instance, { storage }) => {
+    live(instance, storage.sql);
+    storage.sql.exec("ALTER TABLE hone_film_auto RENAME TO gone");
+    expectLogs("module_tick_failed", "module_wake_failed");
+    await instance.alarm();
+    const keys = [...storage.kv.list({ prefix: "module-backoff:" })].map(
+      ([key]) => key,
+    );
+    expect(keys).toEqual(["module-backoff:film:order"]);
+    expect(await storage.getAlarm()).not.toBeNull();
   }));

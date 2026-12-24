@@ -477,6 +477,7 @@ import {
   replayCleanupWake,
 } from "./team/coaching/replay-cleanup";
 import { filmRates, videoUsage } from "./team/coaching/resources";
+import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
 import {
   coachingAccess,
   coachingPanel,
@@ -6950,8 +6951,7 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      | (MemberStatus & { nick?: string | null; roles?: string[] })
-      | null;
+      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7564,9 +7564,7 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            | "overview"
-            | "hollows"
-            | "people",
+            "overview" | "hollows" | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -7859,11 +7857,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);
@@ -11459,6 +11453,11 @@ export class Workshop extends DurableObject<Env> {
         await runModuleStep(this.ctx.storage, module.id, "tick", () =>
           module.tick(this.leagueCore()),
         );
+    // A step of its own: its backoff must not hold back any team work.
+    if (enabled.has("team") && !this.review)
+      await runModuleStep(this.ctx.storage, "film", "order", () =>
+        runAutoFilm(this.leagueCore(), Math.floor(Date.now() / 1000)),
+      );
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
@@ -12749,6 +12748,27 @@ export class Workshop extends DurableObject<Env> {
           activeBackoff(this.ctx.storage, "team", "sweeps")?.until ?? 0,
         ),
       );
+    if (enabled.has("team") && !this.review) {
+      const held = activeBackoff(this.ctx.storage, "film", "order")?.until ?? 0;
+      let film: number[];
+      try {
+        film = autoFilmWake(
+          this.ctx.storage.sql,
+          Math.floor(now / 1000),
+          this.ctx.storage.kv.get<number>("film-ran"),
+        );
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "module_wake_failed",
+            module: "film",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        film = [now + 60_000];
+      }
+      for (const time of film) times.push(Math.max(now + 100, time, held));
+    }
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
