@@ -118,7 +118,7 @@ async function checkSwitches(context, failures) {
     publicUrl(
       app.id === "player"
         ? `/apps/player/me?guild=${guild}`
-        : `/apps/me?guild=${guild}&from=app`,
+        : `/apps/me?guild=${guild}`,
       at("apex"),
     );
   // The frame's app switch is a button; a page outside it still has a link home.
