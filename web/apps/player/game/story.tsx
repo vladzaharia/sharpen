@@ -272,7 +272,12 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
         onMouseDown={(event) => event.preventDefault()}
         onContextMenu={(event) => event.preventDefault()}
       >
-        <div key={turn} className="stride-story__page" data-now>
+        <div
+          key={turn}
+          className="stride-story__page"
+          data-now
+          data-club={facts.us.name}
+        >
           {page && pictures && (
             <Drawn
               kind={page.kind}

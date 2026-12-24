@@ -153,6 +153,7 @@ function ResultBody({
         data-tour="gd-score-fields"
         // The board fills the screen: a card beside all of it would have no room.
         data-tour-control='[data-side="home"] .ui-score-entry__by'
+        data-club={homeOf(props).team?.name}
       >
         <ScoreEntry
           ref={board}

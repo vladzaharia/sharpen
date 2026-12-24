@@ -3,6 +3,7 @@
  * is not put on. A test of the calendar fills it. */
 export const themeFiles = new Set([
   "all-star",
+  "cup",
   "holidays",
   "kraken",
   "new-year",

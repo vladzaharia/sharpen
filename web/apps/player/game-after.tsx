@@ -150,6 +150,7 @@ function Score() {
       <div
         ref={board}
         className="stride-game-after__board"
+        data-club={game.teamName}
         data-playing={playing || undefined}
       >
         <ScoreEntry
