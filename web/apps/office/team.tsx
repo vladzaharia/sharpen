@@ -488,6 +488,8 @@ function Team({
         guild={guild}
         team={id}
         on={data.honePlusEnabled === true}
+        film={data.filmAuto === true}
+        changeFilm={(enabled) => void act({ action: "film-auto", enabled })}
         busy={write.isPending}
         blocked={!data.serverHoneEnabled || !data.honeEnabled}
         change={(enabled) => void act({ action: "hone-plus", enabled })}

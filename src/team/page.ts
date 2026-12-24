@@ -1,6 +1,7 @@
 import {
   discWarningDismissed,
   discWarningRestored,
+  FILM_AUTO,
   HONE_PLUS,
   LINEUP_METHOD_SWITCH_LABEL,
 } from "../copy";
@@ -49,6 +50,7 @@ export type TeamPage = {
   honeEnabled: boolean;
   serverHoneEnabled?: boolean;
   honePlusEnabled?: boolean;
+  filmAuto?: boolean;
   lineupEnabled: boolean;
   matchPositions: boolean;
   members: Member[];
@@ -61,7 +63,7 @@ const SWITCHES: Record<string, string> = {
   "lineup-positions": "Position matching",
   hone: LINEUP_METHOD_SWITCH_LABEL,
   "hone-plus": HONE_PLUS,
-  "film-auto": "LiveBarn Pano for every game",
+  "film-auto": FILM_AUTO,
 };
 const LABEL: Record<Rank, string> = {
   captain: "Captain",
@@ -161,8 +163,13 @@ export function teamPage(
     id === "migration" || id === "system"
       ? "Sharpen"
       : (names.get(id) ?? "Someone");
-  const { options, serverHoneEnabled, honePlusEnabled, honePlusGranted } =
-    lineupSettings(sql, teamId);
+  const {
+    options,
+    serverHoneEnabled,
+    honePlusEnabled,
+    honePlusGranted,
+    filmAuto,
+  } = lineupSettings(sql, teamId);
   const history = sql
     .exec<{
       id: number;
@@ -219,7 +226,8 @@ export function teamPage(
     // The page is for the team's Captains and Alternates and managers; players never reach it.
     ...wireOptions(options),
     ...(access.administrator && { serverHoneEnabled }),
-    ...(access.administrator && honePlusGranted && { honePlusEnabled }),
+    ...(access.administrator &&
+      honePlusGranted && { honePlusEnabled, filmAuto }),
     members,
     history,
   };

@@ -1358,6 +1358,7 @@ export const TEAM_LINEUPS = "Team lineups";
 export const ALLOW_HONE = "Allow Hone";
 export const HONE_PLUS = "Hone+";
 export const MANAGE_FILM = "Manage film";
+export const FILM_AUTO = "LiveBarn Pano for every game";
 export const UPLOAD_GOALIE_CLIP = "Upload goalie clip";
 export const GOALIE_TRAINING = "Goalie training";
 /** Ice training is a "plan" before the ice and a "session" on it. */

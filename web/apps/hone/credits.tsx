@@ -86,6 +86,7 @@ import {
 } from "./credit-view";
 import styles from "./credits.css?url";
 import { useCurrentFilmAccess } from "./entry";
+import { FilmAutoSwitch } from "./film-auto";
 import { iceAction, iceQuery } from "./ice/api";
 import { approval, canStart, type Review } from "./ice/model";
 import { HoneMark } from "./mark";
@@ -1068,6 +1069,14 @@ export function Credits({
           ) : (
             <Fragment key={scope.team}>
               <div className="hone-credits__main">
+                {statement.filmAuto !== undefined && (
+                  <FilmAutoSwitch
+                    guild={scope.guild}
+                    team={scope.team}
+                    on={statement.filmAuto}
+                    saved={() => query.refetch()}
+                  />
+                )}
                 {plus && (
                   <Takes
                     scope={scope}
