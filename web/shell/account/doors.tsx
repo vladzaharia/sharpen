@@ -19,6 +19,13 @@ import { deviceName } from "./words";
 
 export const door = "shell-account__door";
 
+/** The side takes the account's history entry and closes it: a side written over an entry
+ * would else keep what that entry holds. */
+export const fromAccount = {
+  replace: true,
+  state: (entry: object) => ({ ...entry, headerMenu: undefined }),
+} as const;
+
 /** What a door shows: its sign over its name. */
 export const DoorFace = ({
   sign,
@@ -83,7 +90,7 @@ export function AccountPageDoor({
   if (embedded) return null;
   if (stride && appWindow())
     return (
-      <SideLink className={door} side="account" replace>
+      <SideLink className={door} side="account" {...fromAccount}>
         {face}
       </SideLink>
     );
