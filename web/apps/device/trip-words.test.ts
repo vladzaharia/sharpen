@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Plan } from "../../../src/mobile/model";
 import type { MyAnswer } from "../../../src/player/views";
 import { carAt, minuteAt, nightOf, sceneryOf, timeAt } from "./road-map";
@@ -220,6 +220,9 @@ describe("a trip whose game changed", () => {
 });
 
 describe("a trip that is no longer ahead", () => {
+  // The suite's own clock stands in another year, which a date would name.
+  beforeEach(() => vi.setSystemTime(at("12:00")));
+  afterEach(() => vi.useRealTimers());
   const row = {
     state: "scheduled" as const,
     startsAt: at("21:30") / 1000,
@@ -244,7 +247,7 @@ describe("a trip that is no longer ahead", () => {
       before,
     );
     expect(moved && changedLine(moved)).toBe(
-      "vs Wolves is now Thu Dec 17, 9:30 PM, Twin Rinks",
+      "vs Wolves is now Thu Dec 17, 9:30\u00a0PM, Twin Rinks",
     );
     const off = changedWords({ ...kept, cancelled: true }, row, before);
     expect(off && changedLine(off)).toBe("vs Wolves: Cancelled");
@@ -255,7 +258,7 @@ describe("a trip that is no longer ahead", () => {
     ).toMatchObject({
       name: "vs Wolves",
       moved: true,
-      lines: ["Thu Dec 17", "9:30 PM"],
+      lines: ["Thu Dec 17", "9:30\u00a0PM"],
       aside: "Twin Rinks",
     });
     expect(
@@ -277,7 +280,7 @@ describe("a trip that is no longer ahead", () => {
       before,
     );
     expect(same?.moved).toBeFalsy();
-    expect(same?.lines).toEqual(["Thu Dec 17", "9:30 PM"]);
+    expect(same?.lines).toEqual(["Thu Dec 17", "9:30\u00a0PM"]);
     expect(
       changedWords({ ...kept, place: "Ice Barn" }, row, before)?.moved,
     ).toBe(true);
