@@ -1,12 +1,13 @@
 import type { Team } from "../../../src/profiles";
 import { TEAM_EDIT_REMOVED } from "../../../src/team-edit";
 import type { Teams } from "../../client";
+import { Task } from "../../shell/side";
 import {
   AcceptDialog,
   type Suggestion,
   suggestionText,
 } from "../../team-links";
-import { Empty, Modal, toast } from "../../ui";
+import { Empty, toast } from "../../ui";
 import { Suggestions } from "./suggestions";
 import { TeamChannel, TeamRoles } from "./team-discord";
 import { TeamForm } from "./team-form";
@@ -76,9 +77,9 @@ export function TeamDialog({
   const team = data.teams.find((item) => item.id === dialog.team.id);
   if (!team)
     return (
-      <Modal title="Team unavailable" onClose={onClose}>
+      <Task title="Team unavailable" onClose={onClose}>
         <Empty>{TEAM_EDIT_REMOVED}</Empty>
-      </Modal>
+      </Task>
     );
   const props = {
     data,

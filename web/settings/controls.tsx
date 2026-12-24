@@ -17,7 +17,8 @@ import {
   type RoleSlotId,
   type SlotId,
 } from "../../src/core/module-registry";
-import { Button, Empty, Field, Modal, Switch } from "../ui";
+import { Task } from "../shell/side";
+import { Button, Empty, Field, Switch } from "../ui";
 import type { ControlProps } from "./fields";
 
 const symbols = { team: Shield, sharpening: Radius, "stick-puck": Snowflake };
@@ -166,10 +167,11 @@ export function DiscordPicker(
       !items.some((item) => item.id === key) && !chosen(draft).includes(key),
   );
   return (
-    <Modal
+    <Task
       title={label}
       onClose={close}
       busy={busy}
+      unsaved={selected.join() !== chosen(draft).join()}
       footer={
         <>
           <Button disabled={busy} onClick={close}>
@@ -246,7 +248,7 @@ export function DiscordPicker(
         </Empty>
       )}
       {error}
-    </Modal>
+    </Task>
   );
 }
 
