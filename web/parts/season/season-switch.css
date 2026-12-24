@@ -75,15 +75,5 @@
       /* With large text the column is narrower than that. */
       max-inline-size: 100%;
     }
-    /* Where the switch stands, for both apps: they never part. */
-    :is(.stride-season, .calendar-results):has(.parts-season-switch) {
-      margin-block-start: -16px;
-    }
-    .stride-season__over:has(.parts-season-switch) {
-      inset-block-start: 20px;
-    }
-    .calendar-results__hero:has(.parts-season-switch) {
-      padding-block-start: 20px;
-    }
   }
 }

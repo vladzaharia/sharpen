@@ -838,6 +838,16 @@
       font-size: 1.25rem;
     }
   }
+  /* The switch stands where the calendar's does, so the two break at one width. */
+  @media (min-width: 68.75em) {
+    .stride-season {
+      /* The room above every page. */
+      margin-block-start: -16px;
+    }
+    .stride-season__over {
+      inset-block-start: 20px;
+    }
+  }
   @media (min-width: 1100px) {
     /* With nothing beside it the page keeps the same tabs. */
     .stride-season[data-full] .stride-season__over {

@@ -195,6 +195,12 @@
     .calendar-results__hero[data-alone] {
       padding-inline-end: calc(var(--pad-r) + 12rem);
     }
+    .calendar-results {
+      margin-block-start: -16px;
+    }
+    .calendar-results__hero {
+      padding-block-start: 20px;
+    }
   }
   @media (forced-colors: active) {
     .calendar-results__margins i {
