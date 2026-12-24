@@ -113,11 +113,40 @@ final class AppController: UIViewController {
         edges?.update()
     }
 
+    /// The keyboard's field bar floats below the page, so what shows around it is painted
+    /// like the bottom of the page: a sheet's colour under a sheet, else the page's.
+    private func groundBelowPage() {
+        Task { @MainActor [weak self] in
+            // The page lays itself out for its new height first.
+            try? await Task.sleep(for: .milliseconds(150))
+            let paint = """
+                (() => {
+                    const pixel = document.createElement("canvas").getContext("2d");
+                    for (let node = document.elementFromPoint(innerWidth / 2, innerHeight - 1); node;
+                        node = node.parentElement) {
+                        pixel.clearRect(0, 0, 1, 1);
+                        pixel.fillStyle = getComputedStyle(node).backgroundColor;
+                        pixel.fillRect(0, 0, 1, 1);
+                        const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+                        if (alpha === 255) return [red, green, blue];
+                    }
+                    return null;
+                })()
+                """
+            guard let value = try? await self?.web.evaluateJavaScript(paint), let rgb = value as? [Double],
+                rgb.count == 3
+            else { return }
+            self?.view.backgroundColor = UIColor(
+                red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255, alpha: 1)
+        }
+    }
+
     @objc private func keyboardChanged(_ note: Notification) {
         guard let screen = note.object as? UIScreen, screen === view.window?.windowScene?.screen else { return }
         let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
         if note.name == UIResponder.keyboardDidChangeFrameNotification, let end {
             edges?.keyboardChanged(to: view.convert(end, from: screen.coordinateSpace))
+            groundBelowPage()
         } else {
             edges?.keyboardChanged(to: .zero)
         }
