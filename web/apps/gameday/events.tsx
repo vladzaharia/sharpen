@@ -28,7 +28,12 @@ import { calendarDay, calendarTime } from "../calendar/dates";
 import { useOfflineQueue } from "../queue";
 import { CancelEntry, ChangeEvent } from "./change-event";
 import { retryRead, todayKey } from "./data";
-import { refreshEvents, useEventGrant, viewerKey } from "./event-access";
+import {
+  dropReads,
+  refreshEvents,
+  useEventGrant,
+  viewerKey,
+} from "./event-access";
 import {
   type EventPayload,
   type EventRow,
@@ -192,6 +197,7 @@ export function useEventQueue(session: QueueSession) {
         const key = viewerKey(guild, payload.team, viewer);
         const current =
           "conflict" in result ? result.conflict.current : result.current;
+        await dropReads(client, guild, payload.team);
         if (current && current.teamId === payload.team)
           client.setQueriesData<Read>(
             { queryKey: key },
