@@ -80,7 +80,10 @@ export async function checkReplies(page) {
   async function verify(reply, skaters) {
     for (const button of [
       bench.getByRole("button", { name: reply, exact: true }),
-      card.getByRole("button", { name: `${LATE}’s reply: ${reply}`, exact: true }),
+      card.getByRole("button", {
+        name: `${LATE}’s reply: ${reply}`,
+        exact: true,
+      }),
     ])
       assert.equal(await button.getAttribute("aria-pressed"), "true", reply);
     assert.equal(
@@ -114,7 +117,9 @@ export async function checkReplies(page) {
     ["Maybe", 10],
     ["In", 11],
   ]) {
-    await card.getByRole("button", { name: `${LATE}’s reply: ${reply}` }).click();
+    await card
+      .getByRole("button", { name: `${LATE}’s reply: ${reply}` })
+      .click();
     await verify(reply, skaters);
   }
 }
