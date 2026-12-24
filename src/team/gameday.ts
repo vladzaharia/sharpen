@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
+import { namesOf, numbersOf, spellingsOf } from "../people/facts";
 import {
   dismissedAnnouncements,
   type GameAnnouncement,
@@ -486,9 +487,7 @@ function nameOf(sql: Sql, discordId: string | null): string | null {
 
 /** A person's display name by person id; null when there is none. */
 export const personNameOf = (sql: Sql, personId: string): string | null =>
-  sql
-    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
-    .toArray()[0]?.name || null;
+  spellingsOf(sql, [personId]).get(personId)?.[0] ?? null;
 
 const findGame = (sql: Sql, id: string) =>
   sql.exec<Game>("SELECT * FROM games WHERE id = ?", id).toArray()[0];
@@ -1387,17 +1386,17 @@ export function gamedaySnapshot(
     const rank = effectiveRank(sql, links.ranks, personId, game.team_id);
     return rank === "captain" || rank === "alternate" ? rank : null;
   };
+  const numbers = numbersOf(sql, ids, game.team_id);
+  const names = namesOf(sql, ids);
   const people = ids
     .map(
       (id) =>
         sql
           .exec<{
             id: string;
-            name: string;
-            number: string;
             discord_id: string | null;
           }>(
-            "SELECT people.id, people.name, people.number, profiles.discord_id FROM people LEFT JOIN profiles ON profiles.person_id = people.id WHERE people.id = ?",
+            "SELECT people.id, profiles.discord_id FROM people LEFT JOIN profiles ON profiles.person_id = people.id WHERE people.id = ?",
             id,
           )
           .toArray()[0],
@@ -1405,8 +1404,8 @@ export function gamedaySnapshot(
     .filter((row) => row !== undefined)
     .map((row) => ({
       id: row.id,
-      name: row.name,
-      number: row.number,
+      name: names.get(row.id) ?? "",
+      number: numbers.get(row.id) ?? "",
       discordId: limited.people.has(row.id) ? null : row.discord_id,
       suspended: suspended.has(row.id),
       /** The letter the player wears on this team. */

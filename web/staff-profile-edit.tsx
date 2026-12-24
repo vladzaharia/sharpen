@@ -122,20 +122,21 @@ export function EditProfile({
   const { profile, guildId, teams, hollows } = data;
   const registered = !!profile.registered_at;
   const write = useWrite(guildId, data.csrf, true);
-  const savedName = profile.person.name || profile.discord_name;
+  const savedName = profile.name;
   const savedTeam =
     profile.person.team_override || profile.team_name || "Independent";
   const initial =
     profile.team?.id || (savedTeam === "Independent" ? "" : OTHER);
   const [name, setName] = useState(savedName);
-  const [number, setNumber] = useState(profile.person.number);
+  const savedJersey = profile.person.stored_number || profile.person.number;
+  const [number, setNumber] = useState(savedJersey);
   const [team, setTeam] = useState(initial);
   const [custom, setCustom] = useState(initial === OTHER ? savedTeam : "");
   const picked = profile.preferred_hollow ?? profile.current_hollow ?? "";
   const [preferred, setPreferred] = useState(picked);
   const unsaved =
     name !== savedName ||
-    number !== profile.person.number ||
+    number !== savedJersey ||
     team !== initial ||
     custom !== (initial === OTHER ? savedTeam : "") ||
     preferred !== picked;
@@ -149,7 +150,7 @@ export function EditProfile({
   const unchanged =
     registered &&
     name.trim() === savedName &&
-    number === profile.person.number &&
+    number === savedJersey &&
     (!teamOn || selected === savedTeam);
   const busy = write.isPending;
   const valid =

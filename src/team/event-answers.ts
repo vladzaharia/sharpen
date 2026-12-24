@@ -1,5 +1,6 @@
 import { EVENT_CANCELLED, EVENT_ENDED } from "../copy";
 import { InputError } from "../errors";
+import { numbersOf } from "../people/facts";
 import { ANSWERS, type Answer, type Answerer } from "./availability";
 import { teamMembership } from "./league/matching";
 
@@ -122,10 +123,11 @@ export function eventsWithAnswers<T extends { id: string }>(
   type MemberAnswer = EventAnswer & { name: string; numeral: string };
   const byId = new Map<string, MemberAnswer[]>();
   const rosters = new Map<string, Set<string>>();
+  const numbers = new Map<string, Map<string, string>>();
   if (events.length)
     for (const row of sql
-      .exec<Row & { team_id: string; name: string; number: string }>(
-        `SELECT a.event_id, a.person_id, a.status, a.set_at, a.version, e.team_id, p.name, p.number
+      .exec<Row & { team_id: string; name: string }>(
+        `SELECT a.event_id, a.person_id, a.status, a.set_at, a.version, e.team_id, p.name
        FROM event_answers a JOIN team_events e ON e.id = a.event_id
        JOIN teams t ON t.id = e.team_id AND t.archived_at IS NULL
        JOIN people p ON p.id = a.person_id
@@ -142,8 +144,17 @@ export function eventsWithAnswers<T extends { id: string }>(
       }
       if (row.person_id !== currentMemberId && !members.has(row.person_id))
         continue;
+      let worn = numbers.get(row.team_id);
+      if (!worn) {
+        worn = numbersOf(sql, undefined, row.team_id);
+        numbers.set(row.team_id, worn);
+      }
       const answers = byId.get(row.event_id) ?? [];
-      answers.push({ ...toAnswer(row), name: row.name, numeral: row.number });
+      answers.push({
+        ...toAnswer(row),
+        name: row.name,
+        numeral: worn.get(row.person_id) ?? "",
+      });
       byId.set(row.event_id, answers);
     }
   return events.map((event) => {

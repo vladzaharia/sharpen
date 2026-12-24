@@ -1,4 +1,5 @@
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import { pruneDivisionRows } from "../team/league/division-rows";
 
 /** The link kinds a person confirms (design 6). Player accounts arrive with the merge package. */
@@ -127,13 +128,8 @@ export type LeagueTeamRef = {
 };
 
 function personName(sql: Sql, id: string) {
-  const row = sql
-    .exec<{ name: string; member: string | null }>(
-      "SELECT people.name, members.name AS member FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",
-      id,
-    )
-    .toArray()[0];
-  return row ? row.name || row.member || "someone" : undefined;
+  const known = spellingsOf(sql, [id]).get(id);
+  return known && (known[0] ?? "someone");
 }
 
 /** Links a person to a league player, replacing the person's earlier player in that league. A player someone else holds is refused. */

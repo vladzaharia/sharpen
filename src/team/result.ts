@@ -12,6 +12,7 @@ import { teamPostChannel, verifiedChannels } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { nameOf, namesOf, numberOf, spellingsOf } from "../people/facts";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { type CardGame, GAME_SQL, gameExtrasRows, gameName } from "./card";
 import {
@@ -139,6 +140,12 @@ export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
       goalsAgainst: row.goals_against,
       ours: row.league_team_ref === ours,
     });
+  const known = spellingsOf(
+    sql,
+    [...players.values()].flatMap((player) => player.personId ?? []),
+  );
+  for (const player of players.values())
+    player.name = known.get(player.personId ?? "")?.[0] ?? player.name;
   const goals = sql
     .exec<{
       league_team_ref: string;
@@ -281,19 +288,20 @@ const mvpOf = (sql: Sql, gameId: string) =>
     .toArray()[0]?.person_id ?? null;
 
 /** A person by their Discord mention when they have an account still in the server, else jersey and name. */
-function person(sql: Sql, personId: string, mention: boolean) {
+function person(sql: Sql, personId: string, teamId: string, mention: boolean) {
   const row = sql
-    .exec<{ name: string; number: string; discord_id: string | null }>(
-      "SELECT people.name, people.number, (SELECT discord_id FROM profiles WHERE person_id = people.id AND discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL) LIMIT 1) AS discord_id FROM people WHERE people.id = ?",
+    .exec<{ discord_id: string | null }>(
+      "SELECT (SELECT discord_id FROM profiles WHERE person_id = people.id AND discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL) LIMIT 1) AS discord_id FROM people WHERE people.id = ?",
       personId,
     )
     .toArray()[0];
   if (!row) return { text: "Player", id: null };
   if (row.discord_id && mention)
     return { text: `<@${row.discord_id}>`, id: row.discord_id };
-  const name = escapeMarkdown(row.name || "Player");
+  const name = escapeMarkdown(nameOf(sql, personId));
+  const number = numberOf(sql, personId, teamId);
   return {
-    text: row.number ? `${jerseyEmoji(row.number)} ${name}` : name,
+    text: number ? `${jerseyEmoji(number)} ${name}` : name,
     id: null,
   };
 }
@@ -395,7 +403,7 @@ export function resultMessage(
     scoreLine(game),
     ...(mvp
       ? [
-          `${textEmoji("mvp")} MVP ${mention(person(sql, mvp, true), names.used)}`,
+          `${textEmoji("mvp")} MVP ${mention(person(sql, mvp, game.team_id, true), names.used)}`,
         ]
       : []),
   ].join(" · ");
@@ -442,7 +450,11 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   const mvp = mvpOf(sql, full.id);
   const head = [
     scoreLine(full),
-    ...(mvp ? [`${textEmoji("mvp")} MVP ${person(sql, mvp, false).text}`] : []),
+    ...(mvp
+      ? [
+          `${textEmoji("mvp")} MVP ${person(sql, mvp, full.team_id, false).text}`,
+        ]
+      : []),
   ].join(" · ");
   const mine = sheet ? [...sheet.players.values()].filter((p) => p.ours) : [];
   const penalties = mine.reduce((sum, p) => sum + (p.pim ?? 0), 0);
@@ -463,19 +475,28 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   );
 }
 
-/** The MVP's name for each of these games that has one, from one read. */
+/** The MVP's name for each of these games that has one. */
 export function mvpNames(sql: Sql, gameIds: readonly string[]) {
-  const names = new Map<string, string>();
-  if (gameIds.length === 0) return names;
-  for (const row of sql
-    .exec<{ game_id: string; name: string }>(
-      `SELECT game_awards.game_id, people.name FROM game_awards JOIN people ON people.id = game_awards.person_id
-       WHERE game_awards.award = 'mvp' AND game_awards.game_id IN (${gameIds.map(() => "?").join(",")}) ORDER BY game_awards.rowid DESC`,
-      ...gameIds,
+  if (gameIds.length === 0) return new Map<string, string>();
+  // One statement names everyone who typed a name or has a Discord one.
+  const awards = sql
+    .exec<{ game_id: string; person_id: string; name: string | null }>(
+      `SELECT a.game_id, a.person_id, COALESCE(NULLIF(trim(p.name), ''),
+         (SELECT NULLIF(trim(m.name), '') FROM profiles pr JOIN members m ON m.id = pr.discord_id
+          WHERE pr.person_id = p.id AND trim(m.name) != '' LIMIT 1)) AS name
+       FROM game_awards a JOIN people p ON p.id = a.person_id
+       WHERE a.award = 'mvp' AND a.game_id IN (SELECT value FROM json_each(?)) ORDER BY a.rowid DESC`,
+      JSON.stringify(gameIds),
     )
-    .toArray())
-    names.set(row.game_id, row.name);
-  return names;
+    .toArray();
+  const unnamed = awards.flatMap((row) => (row.name ? [] : [row.person_id]));
+  const called = unnamed.length ? namesOf(sql, unnamed) : undefined;
+  return new Map(
+    awards.flatMap((row) => {
+      const name = row.name ?? called?.get(row.person_id);
+      return name ? [[row.game_id, name] as const] : [];
+    }),
+  );
 }
 
 /** What the Game page's Result panel lists beside the score: the MVP and our goals, in plain words (no mentions). */
@@ -494,11 +515,7 @@ export function resultSummary(sql: Sql, gameId: string, viewer?: string) {
   const goalRows = teamGoals(sheet, viewer);
   return {
     score: scoreWords(game),
-    mvp: mvp
-      ? (sql
-          .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", mvp)
-          .toArray()[0]?.name ?? null)
-      : null,
+    mvp: mvp ? (namesOf(sql, [mvp]).get(mvp) ?? null) : null,
     goalRows,
     against: goalsAgainst(sheet),
     goals: goalRows.map((goal) => {

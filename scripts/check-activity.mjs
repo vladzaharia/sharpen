@@ -79,6 +79,7 @@ async function checkActivityAt(
   const own = {
     discord_id: "100000000000000010",
     discord_name: "Operator",
+    name: "Alex Skater",
     avatar: avatarHash,
     person: { name: "Alex Skater", number: "87", team_override: "" },
     team: { id: "club", name: "Ice Owls", logo_emoji_id: "100000000000000007" },
@@ -104,6 +105,7 @@ async function checkActivityAt(
     ...own,
     discord_id: booking.user_id,
     discord_name: booking.name,
+    name: booking.name,
     avatar: null,
     person: { ...own.person, name: booking.name, number: "19" },
     current_hollow: booking.hollow_id,

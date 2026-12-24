@@ -45,7 +45,7 @@ import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
 export function Identity({ profile }: { profile: Profile }) {
-  const name = profile.person.name || profile.discord_name;
+  const name = profile.name;
   return (
     <span className="identity">
       {profile.person.number ? (
@@ -525,7 +525,7 @@ export function SharpenForm({
     </>
   );
   const player = {
-    name: context.profile.person.name || context.profile.discord_name,
+    name: context.profile.name,
     number: context.profile.person.number,
   };
   const correct = latest?.booked && (
@@ -793,7 +793,7 @@ export function PlayerWorkSheet({
     useWorkspace().serverClock,
   );
   const [mode, setMode] = useState<WorkMode>(receipt ? "receipt" : "edit");
-  const name = profile.person.name || profile.discord_name;
+  const name = profile.name;
   const title = [
     profile.person.number && `Jersey ${profile.person.number}`,
     name,

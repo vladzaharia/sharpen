@@ -291,7 +291,7 @@ function Who({
   search: ReturnType<typeof scopedSearch>;
 }) {
   const { person, avatar, discord_name, discord_id } = profile;
-  const name = person.name || discord_name;
+  const name = profile.name;
   return (
     <span className="office-people__who">
       {!avatar && person.number ? (
@@ -400,7 +400,7 @@ function PeopleList({
         rows={data.profiles.map((profile) => ({
           id: profile.discord_id,
           current: profile.discord_id === open,
-          name: profile.person.name || profile.discord_name,
+          name: profile.name,
           cells: [
             <Who
               key="name"

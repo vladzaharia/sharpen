@@ -190,6 +190,7 @@ const answers = (self) => ({
     profile: {
       ...json.profile,
       discord_name: self.name,
+      name: self.name,
       person: { ...json.profile.person, ...self },
     },
   }),
