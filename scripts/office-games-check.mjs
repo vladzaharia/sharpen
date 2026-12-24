@@ -545,13 +545,25 @@ const parts = {
     await post.waitFor();
     await pick(team.name);
     await post.waitFor();
-    // Never answered: what another team was sent is gone, and the times stand.
-    await page.route(reads, () => {});
+    // Slow: what another team was sent is gone, and the times under the post wait with it, so that
+    // they start where they stay. An answer without a post still brings them.
+    let answer;
+    const answered = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await page.route(reads, async (route) => {
+      await answered;
+      await route.fulfill({ status: 500, json: { error: "Unable to load." } });
+    });
     const teams = page.getByRole("radiogroup", { name: "Team" });
     const other = teams.getByRole("radio").nth(2);
     await other.check();
     await post.waitFor({ state: "hidden" });
-    await page.locator(".office-messages__panel h2 a").first().waitFor();
+    const times = page.locator(".office-messages__panel h2 a").first();
+    assert.equal(await times.isVisible(), false, "the times came first");
+    answer();
+    await times.waitFor();
+    await retry.waitFor();
     // Nor does a form wait for the picture beside it.
     await page.route(`${origin}/api/team/overview-games**`, () => {});
     await page.goto(at("/settings/teams?part=defaults"));
