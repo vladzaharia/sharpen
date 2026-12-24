@@ -1,13 +1,15 @@
 @layer screens {
   .hone-find__ends {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    /* Large text: each takes its own row before either label covers the other. */
+    flex-wrap: wrap;
     gap: 8px;
     inline-size: 100%;
   }
   .hone-find__ends > * {
+    flex: 1 1 auto;
+    block-size: auto;
     padding-inline: 8px;
-    white-space: nowrap;
   }
   .hone-find__picks {
     display: grid;
