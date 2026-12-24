@@ -62,9 +62,9 @@ const PEOPLE_STATE = {
   "not-on-league": "not-on-league",
   "league-only": "unlinked",
 };
-/** The People list's rows: the roster's records, then members enough for a second page. */
-export const peopleRows = [
-  ...playersFixture.players.map((row) => {
+/** The People list's rows for those player records. */
+export const peopleOf = (players) =>
+  players.map((row) => {
     const linked = row.links.length > 0;
     return {
       ref: row.personId ?? `league-${keyOf(row.key)}`,
@@ -74,7 +74,11 @@ export const peopleRows = [
       discord: row.discord,
       teams: [...new Set([...row.teams, ...row.leagueTeams])],
       team: "",
-      state: PEOPLE_STATE[row.status] ?? null,
+      // A claim waits for an answer, and a suspension shows where nothing else does.
+      state:
+        row.status === "review" && row.suggestions.some((one) => one.claim)
+          ? "waiting"
+          : (PEOPLE_STATE[row.status] ?? (row.suspended ? "suspended" : null)),
       registeredAt: row.discord ? Date.UTC(2030, 0, 1, 2) : null,
       known: {
         discord: row.discord
@@ -90,7 +94,9 @@ export const peopleRows = [
       stats: { games: 12, goals: 3, assists: 4 },
       next: null,
     };
-  }),
+  });
+export const peopleRows = [
+  ...peopleOf(playersFixture.players),
   ...Array.from({ length: 101 }, (_, i) => ({
     ref: `f${i}`,
     personId: `f${i}`,
@@ -120,7 +126,7 @@ export function peopleList(query, rows = peopleRows) {
     playersFixture.teams.find((one) => one.id === id)?.name ?? "";
   const shows = {
     players: (row) => row.teams.length > 0,
-    decide: (row) => row.state === "review" || row.state === "conflict",
+    decide: (row) => ["review", "waiting", "conflict"].includes(row.state),
     unlinked: (row) => !!row.known.missing,
     registered: (row) => !!row.registeredAt,
     conflict: (row) => row.state === "conflict",
@@ -129,10 +135,12 @@ export function peopleList(query, rows = peopleRows) {
   const q = asked("q").toLowerCase();
   const found = rows.filter(
     (row) =>
-      [row.name, row.number, row.known.discord, ...row.teams.map(teamName)]
-        .join(" ")
-        .toLowerCase()
-        .includes(q) &&
+      // "#17" asks for a number, as the server reads it.
+      (row.number === q.replace(/^#/, "") ||
+        [row.name, row.number, row.known.discord, ...row.teams.map(teamName)]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)) &&
       (!asked("show") || !!shows[asked("show")]?.(row)) &&
       (!asked("team") ||
         (asked("team") === "none"

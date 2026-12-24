@@ -39,6 +39,8 @@ import {
   logo,
   messagesFixture,
   ownDisciplineFixture,
+  peopleList,
+  peopleOf,
   playersFixture,
   playoffPlayer,
   playoffSeason,
@@ -449,6 +451,55 @@ try {
     let playersMerged = false;
     await fixtureMedia(page);
     // A league logo is a different image from a team logo, so a crest that borrows the other's shows.
+    // The player records as they stand, narrowed as a read asks.
+    const playersNow = (query) =>
+      [...playersFixture.players, ...handAdded]
+        .map((p) =>
+          p.name === "Jane Doe"
+            ? {
+                ...p,
+                suspended: true,
+                history: p.history.map((entry) => ({
+                  ...entry,
+                  at: Date.parse("2026-01-02T05:30:00Z"),
+                })),
+                passedOver: p.passedOver.map((entry) => ({
+                  ...entry,
+                  at: Date.parse("2026-01-02T04:30:00Z"),
+                })),
+              }
+            : p.key === "px" && playersMerged
+              ? {
+                  ...p,
+                  status: null,
+                  discord: {
+                    id: "100000000000000407",
+                    name: "Jamie H",
+                    avatar: null,
+                  },
+                  merge: {
+                    discordId: "100000000000000407",
+                    name: "Jamie H",
+                  },
+                  history: [
+                    {
+                      at: Date.now(),
+                      before: null,
+                      after: "{}",
+                      subject: "merge",
+                    },
+                  ],
+                }
+              : p,
+        )
+        .filter(
+          (p) =>
+            !query.get("team") ||
+            [...p.teams, ...p.leagueTeams].includes(query.get("team")),
+        )
+        .filter(
+          (p) => query.get("status") !== "review" || p.status === "review",
+        );
     await page.route(`${origin}/league-logos/**`, (route) =>
       route.fulfill({ contentType: "image/webp", body: leagueImageBytes }),
     );
@@ -849,6 +900,24 @@ try {
         });
       if (u.pathname === "/api/team/suspensions")
         return route.fulfill({ json: { suspended: [], guildId: "guild" } });
+      if (u.pathname === "/api/people" || u.pathname === "/api/people/person") {
+        // The list is drawn from the same records as the roster beside it.
+        const asked = new URLSearchParams({ guild: guildId });
+        const rows = peopleOf(
+          playersEmpty ? [] : playersNow(asked).filter((p) => p.name),
+        );
+        if (u.pathname === "/api/people/person") {
+          const ref = u.searchParams.get("ref");
+          // An old profile address names the Discord account.
+          const person = rows.find(
+            (row) => row.ref === ref || row.discord?.id === ref,
+          );
+          return person
+            ? route.fulfill({ json: { ref: person.ref, person } })
+            : route.fulfill({ status: 404, json: { error: "Not found." } });
+        }
+        return route.fulfill({ json: peopleList(u.searchParams, rows) });
+      }
       if (u.pathname === "/api/team/players")
         return teamsOn
           ? route.fulfill({
@@ -875,57 +944,7 @@ try {
                         count: 2,
                         teams: [{ id: "blue", name: "Blue Team", count: 2 }],
                       },
-                      players: [...playersFixture.players, ...handAdded]
-                        .map((p) =>
-                          p.name === "Jane Doe"
-                            ? {
-                                ...p,
-                                suspended: true,
-                                history: p.history.map((entry) => ({
-                                  ...entry,
-                                  at: Date.parse("2026-01-02T05:30:00Z"),
-                                })),
-                                passedOver: p.passedOver.map((entry) => ({
-                                  ...entry,
-                                  at: Date.parse("2026-01-02T04:30:00Z"),
-                                })),
-                              }
-                            : p.key === "px" && playersMerged
-                              ? {
-                                  ...p,
-                                  status: null,
-                                  discord: {
-                                    id: "100000000000000407",
-                                    name: "Jamie H",
-                                    avatar: null,
-                                  },
-                                  merge: {
-                                    discordId: "100000000000000407",
-                                    name: "Jamie H",
-                                  },
-                                  history: [
-                                    {
-                                      at: Date.now(),
-                                      before: null,
-                                      after: "{}",
-                                      subject: "merge",
-                                    },
-                                  ],
-                                }
-                              : p,
-                        )
-                        .filter(
-                          (p) =>
-                            !u.searchParams.get("team") ||
-                            [...p.teams, ...p.leagueTeams].includes(
-                              u.searchParams.get("team"),
-                            ),
-                        )
-                        .filter(
-                          (p) =>
-                            u.searchParams.get("status") !== "review" ||
-                            p.status === "review",
-                        ),
+                      players: playersNow(u.searchParams),
                     }),
                 league: { roster: leagueOffered },
                 timeZone: "America/Toronto",
@@ -961,7 +980,7 @@ try {
             ? route.fulfill({
                 json: {
                   teams:
-                    new URL(page.url()).pathname === "/players"
+                    new URL(page.url()).pathname === "/people"
                       ? playersFixture.teams
                       : [],
                   manager: teamsManager,
@@ -2514,11 +2533,11 @@ try {
     if (part("players")) {
       // Players: matched, suggested, conflict, unlinked and empty.
       teamsOn = true;
-      await page.goto(`${origin}/players?guild=${guildId}`);
+      await page.goto(`${origin}/people?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "Players", exact: true })
+        .getByRole("heading", { name: "People", exact: true })
         .waitFor();
-      const players = page.getByRole("table", { name: "Players", exact: true });
+      const players = page.getByRole("table", { name: "People", exact: true });
       const playerRows = players.locator("tbody > tr");
       await players.waitFor();
       const teamChips = page.getByRole("group", { name: "Show" });
@@ -2565,7 +2584,7 @@ try {
         (row) => row.status === "review",
       );
       assert.equal(
-        await players.getByText(/^(Suggested link|Claimed)$/).count(),
+        await players.getByText(/^(Suggested link|Waiting)$/).count(),
         reviewRows.length,
       );
       assert.equal(
@@ -2573,15 +2592,18 @@ try {
         0,
       );
       assert.ok(reviewRows.length > 0);
-      const reviewChip = teamChips.getByRole("button", { name: /^Review/ });
+      const toDecide = playersFixture.players.filter((row) =>
+        ["review", "conflict"].includes(row.status),
+      ).length;
+      const reviewChip = teamChips.getByRole("button", { name: /^To decide/ });
       await reviewChip.click();
       await page.waitForFunction(
         (count) =>
-          document.querySelectorAll('table[aria-label="Players"] tbody > tr')
+          document.querySelectorAll('table[aria-label="People"] tbody > tr')
             .length === count,
-        reviewRows.length,
+        toDecide,
       );
-      assert.equal(await playerRows.count(), reviewRows.length);
+      assert.equal(await playerRows.count(), toDecide);
       await reviewChip.click();
       await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(
@@ -2594,18 +2616,18 @@ try {
       });
       await selectPlayers.focus();
       await page.keyboard.press("Space");
-      for (const action of ["Confirm", "Dismiss", "Hide"])
+      for (const action of ["Confirm", "Different people", "Hide"])
         await page.getByRole("button", { name: action, exact: true }).waitFor();
       await page.getByRole("button", { name: "Clear selection" }).click();
       const playerSearch = page.getByRole("searchbox", {
-        name: "Find a player",
+        name: "Search people",
       });
       // Beside the list, the add form is not left without asking about what was typed.
       if (device === "desktop") {
         await page.getByRole("button", { name: "Add player" }).first().click();
         const typed = page.getByRole("textbox", { name: "Name" });
         await typed.fill("Kept Name");
-        await page.getByRole("button", { name: "Accept 2 matches" }).click();
+        await page.getByRole("button", { name: "Review 2 matches" }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
         await asked.getByRole("button", { name: "Cancel" }).click();
@@ -2621,6 +2643,7 @@ try {
         await page.getByRole("button", { name: "Close" }).click();
       }
       await playerSearch.fill("#17");
+      await playerRows.nth(1).waitFor({ state: "detached" });
       assert.equal(await playerRows.count(), 1);
       assert.equal(await selectPlayers.isChecked(), false);
       await players
@@ -2628,8 +2651,9 @@ try {
         .waitFor();
       await playerSearch.fill("No matching player");
       await page.getByRole("button", { name: "Clear filters" }).click();
+      await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(await playerRows.count(), playersFixture.players.length);
-      await page.getByRole("button", { name: "Accept 2 matches" }).click();
+      await page.getByRole("button", { name: "Review 2 matches" }).click();
       // A task is a sheet where the list takes the width, and stands at the side of a desktop.
       const acceptDialog = task("Confirm 2 matches?");
       await acceptDialog.getByText("All teams", { exact: true }).waitFor();
@@ -2892,10 +2916,16 @@ try {
         fields: { name: "player", team: "account" },
       });
       await mergeDialog.waitFor({ state: "detached" });
-      await sheet.waitFor({ state: "detached" });
+      // The record joins the account's, and the side follows it.
+      await page.waitForURL(
+        (url) => url.searchParams.get("side") === "person/100000000000000407",
+      );
+      await sheet.waitFor();
       await page.locator(".toast").waitFor();
       await assertToastClear(page, `${device} players toast`);
       await screenshot("players-toast");
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
       await openJamie();
       await accountPart(sheet);
       assert.equal(
@@ -3077,7 +3107,7 @@ try {
         });
       playersEmpty = true;
       await page.reload();
-      await page.getByText("No players", { exact: true }).waitFor();
+      await page.getByText("No people yet", { exact: true }).waitFor();
       assert.equal(
         await page.getByRole("button", { name: /^Review \d/ }).count(),
         0,
