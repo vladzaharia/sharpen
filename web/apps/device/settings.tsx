@@ -20,7 +20,7 @@ import { Drive } from "./drive";
 import { Tags } from "./kit";
 import { menu, type PreferencePage, useCommand } from "./phone";
 import { PhoneOptions } from "./phone-options";
-import { canEstimate, firstTrip, savedDrive, upcoming } from "./plans";
+import { canEstimate, namedPlan, savedDrive, upcoming } from "./plans";
 import { usePreference } from "./preference";
 import { Filters, TravelForm } from "./preferences";
 import { PlanPicker } from "./timeline";
@@ -77,15 +77,12 @@ export default function PhoneSettings({
     else detail.open(`${initial}.${to}`);
   };
   const loaded = !!snapshot && !!agenda;
-  const options = snapshot
-    ? upcoming(snapshot, phone.supports("gameDay")).filter(
-        (p) => page !== "drive" || canEstimate(p, snapshot.at),
-      )
-    : [];
-  const plan = selected
-    ? options.find((p) => p.id === selected)
-    : firstTrip(options);
-  const lost = !!selected && !plan;
+  const ahead = snapshot ? upcoming(snapshot, phone.supports("gameDay")) : [];
+  const options = ahead.filter(
+    (p) => page !== "drive" || canEstimate(p, snapshot?.at ?? 0),
+  );
+  // A plan with no drive left to time is still there: only a gone one changed.
+  const { lost, missed, plan } = namedPlan(ahead, options, selected);
   const said = useChangedWords(
     lost ? selected : undefined,
     lost ? snapshot?.plans.find((p) => p.id === selected) : undefined,
@@ -220,7 +217,15 @@ export default function PhoneSettings({
             ) : null}
             {page === "trips" || page === "schedule" || page === "drive" ? (
               <>
-                {changed && <Empty>{changedLine(changed)}</Empty>}
+                {(changed || missed || (lost && options.length > 0)) && (
+                  <Empty>
+                    {changed
+                      ? changedLine(changed)
+                      : missed
+                        ? "No drive left to time for this trip."
+                        : "That plan changed. Choose another."}
+                  </Empty>
+                )}
                 {options.length > 0 ? (
                   <>
                     <PlanPicker
@@ -233,11 +238,8 @@ export default function PhoneSettings({
                         setProblem("");
                       }}
                     />
-                    {!plan && !changed && (
-                      <Empty>That plan changed. Choose another.</Empty>
-                    )}
                   </>
-                ) : changed ? null : (
+                ) : changed || missed ? null : (
                   <Empty>
                     {page === "drive"
                       ? "No upcoming trips with a rink."

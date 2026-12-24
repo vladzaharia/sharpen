@@ -23,7 +23,7 @@ export default function GameReply({ level = 3 }: { level?: 1 | 3 }) {
         <Title>Ice Owls vs Northshore</Title>
         <div className="actions">
           <JerseyDisc number="7" variant="me" size={40} />
-          <strong>Sam</strong>
+          <strong>Dunlop</strong>
         </div>
       </div>
       <Choice

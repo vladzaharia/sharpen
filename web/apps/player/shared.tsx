@@ -47,6 +47,8 @@ import {
   passesPerBlade,
   runningLateWords,
   TIME_CHANGED,
+  waitlistLine,
+  yesWords,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { lateFrom } from "../../../src/team/ticket/times";
@@ -261,7 +263,7 @@ function answerReceipt(
   waitlisted: number | null,
 ) {
   return waitlisted
-    ? `${ordinal(waitlisted)} on the waitlist.`
+    ? `${yesWords(waitlisted)}.`
     : `${ANSWER_WORDS[status]} for ${weekdayLong(startsAt, timeZone)}.`;
 }
 
@@ -270,9 +272,34 @@ export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
     ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
     : null;
 
+/** My answer in a word or two on a line of the game: a yes that waits for a seat is never "In". */
+export const standingWords = (row: Pick<PlayerGameRow, "waitlist" | "mine">) =>
+  row.waitlist && row.mine?.status !== "out"
+    ? waitlistLine(row.waitlist.place)
+    : row.mine
+      ? ANSWER_WORDS[row.mine.status]
+      : null;
+
 /** Waiting is no yes yet: every answer control marks itself with this, and In is not painted as In. */
 export const answerWaits = (row: Pick<PlayerGameRow, "waitlist">) =>
   row.waitlist ? true : undefined;
+
+/** What the toast says when the answer under my press had changed. */
+export function changedWords(
+  row: Pick<
+    PlayerGameRow,
+    "reconfirm" | "startsAt" | "timeZone" | "mine" | "waitlist"
+  >,
+  seenStartsAt: number,
+) {
+  const status = row.mine?.status;
+  if (row.reconfirm || row.startsAt !== seenStartsAt)
+    return `Time changed. ${dateShort(row.startsAt, row.timeZone)} · ${clock(row.startsAt, row.timeZone)}.`;
+  if (!status) return "Answers changed. You have no answer now.";
+  return row.waitlist && status === "in"
+    ? `Answers changed. ${yesWords(row.waitlist.place)}.`
+    : `Answers changed. You’re ${ANSWER_WORDS[status]} now.`;
+}
 
 /** What has to happen for a player on the waitlist to play. */
 export const waitlistPromise = ({
@@ -566,26 +593,8 @@ export function useAnswerer(
   useEffect(() => {
     if (changed === null || fetching > 0) return;
     setChanged(null);
-    const status = row.mine?.status;
-    toast(
-      row.reconfirm || row.startsAt !== changed
-        ? `Time changed. ${dateShort(row.startsAt, row.timeZone)} · ${clock(row.startsAt, row.timeZone)}.`
-        : status
-          ? `Answers changed. You’re ${ANSWER_WORDS[status]} now.`
-          : "Answers changed. You have no answer now.",
-      "neutral",
-      answerScope(guild, row.id),
-    );
-  }, [
-    guild,
-    row.id,
-    changed,
-    fetching,
-    row.mine?.status,
-    row.reconfirm,
-    row.startsAt,
-    row.timeZone,
-  ]);
+    toast(changedWords(row, changed), "neutral", answerScope(guild, row.id));
+  }, [guild, changed, fetching, row]);
 
   const respond = async (
     choice: typeof seen & { status: AnswerStatus },
@@ -974,7 +983,11 @@ export function Reconfirm({
         disabled={busy !== null}
         onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
       >
-        {previous === "in" ? CONFIRM_IN : "In"}
+        {previous === "in"
+          ? CONFIRM_IN
+          : previous === "maybe"
+            ? "I’m in"
+            : "In"}
       </Button>
       <Button
         disabled={busy !== null}

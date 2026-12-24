@@ -12,7 +12,11 @@ import {
   Poster,
   WasNow,
 } from "../../../../packages/ui/src";
-import { RUNNING_LATE, runningLateWords } from "../../../../src/copy";
+import {
+  RUNNING_LATE,
+  runningLateWords,
+  waitlistLine,
+} from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { useWorkspace } from "../../../workspace";
@@ -31,6 +35,7 @@ import {
   ordinal,
   ownTeam,
   previousTime,
+  standingWords,
   subSeat,
   useAnswerer,
   waitlistPromise,
@@ -50,6 +55,7 @@ import {
   myPaint,
   netFacts,
   placeFacts,
+  sixFacts,
   spotFact,
   whoFact,
 } from "./parts";
@@ -106,7 +112,7 @@ export function gameLook(job: GameJob, home: Home): Look {
       paint,
       shut: {
         sign,
-        name: `Waitlist, ${ordinal(game.waitlist.place)}`,
+        name: waitlistLine(game.waitlist.place),
         fact: `${day} ${time}`,
       },
       opened,
@@ -126,7 +132,7 @@ export function gameLook(job: GameJob, home: Home): Look {
           ? `${day}, leave ${clock(leave, game.timeZone)}`
           : `${day}, ${time}`
         : `${nameOf(game)}, ${day}`,
-      fact: ANSWER_WORDS[answer],
+      fact: (!game.guest && standingWords(game)) || ANSWER_WORDS[answer],
     },
     opened,
   };
@@ -256,21 +262,21 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         sign: dutySign(duty),
         text: dutyWords(duty),
       }));
-  // Six facts fit. A duty always has its place; the count gives way first.
-  const shown = [
-    ...[
+  const spot = out || goalie ? [] : spotFact(row);
+  const shown = sixFacts(
+    [
       ...(goalie ? netFacts(job) : []),
       ...placeFacts(job, {
         arrive: out ? undefined : trip?.arrive,
         jersey: !out,
       }),
-      ...(out || goalie ? [] : spotFact(row)),
-    ].slice(0, 6 - duties.length),
-    ...duties,
-    ...(row.waitlist && seat?.max
+    ],
+    spot,
+    duties,
+    row.waitlist && seat?.max
       ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-      : whoFact(job, noGoalie)),
-  ].slice(0, 6);
+      : whoFact(job, noGoalie),
+  );
   return (
     <>
       {noGoalie && <NoGoalie />}

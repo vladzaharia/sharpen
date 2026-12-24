@@ -80,7 +80,12 @@ export function GameAnswer({
         label={`Your answer for ${day}`}
         options={(again ? AGAIN : VALUES).map((status) => ({
           value: status,
-          label: again && status === "in" ? CONFIRM_IN : ANSWER_WORDS[status],
+          label:
+            again && status === "in"
+              ? held === "maybe"
+                ? "I’m in"
+                : CONFIRM_IN
+              : ANSWER_WORDS[status],
         }))}
         value={again ? null : value}
         pending={isAnswer(busy) ? busy : pending ? value : null}

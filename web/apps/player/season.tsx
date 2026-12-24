@@ -181,19 +181,25 @@ function Ready({
                   aria-haspopup="dialog"
                   onClick={() => setTask("pick")}
                 >
-                  {season.name ?? "Season"}
+                  <span>{season.name ?? "Season"}</span>
                   <ChevronDown data-chevron aria-hidden />
                 </button>
               ) : (
-                <p>{season.name}</p>
-              )}
-              {!season.season && (
-                <SideLink side="profile">
-                  <SquarePen aria-hidden />{" "}
-                  {person.registered ? "Edit" : "Register"}
-                </SideLink>
+                <p>
+                  <span>{season.name}</span>
+                </p>
               )}
             </>
+          )
+        }
+        action={
+          !inTeam &&
+          !season.season &&
+          !((fresh && (!person.personId || !line)) || lone) && (
+            <SideLink side="profile">
+              <SquarePen aria-hidden />{" "}
+              {person.registered ? "Edit" : "Register"}
+            </SideLink>
           )
         }
       >

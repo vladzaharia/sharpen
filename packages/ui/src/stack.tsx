@@ -459,6 +459,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
       break;
     }
     intoView(head, item, "instant");
+    // Brought once: what grows while the move runs does not scroll it again.
+    if (this.props.inView?.ready) this.sighted = open;
   }
 
   /** The open one comes into view once it is drawn and nothing moves any more. */

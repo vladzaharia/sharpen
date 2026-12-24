@@ -6,7 +6,8 @@ import { useWorkspace } from "../../workspace";
 
 export type TeamDialogKind =
   | { kind: "roles" | "channel"; team: Team; preselect?: string }
-  | { kind: "accept"; items: Suggestion[]; team?: Team };
+  | { kind: "accept"; items: Suggestion[]; team: Team }
+  | { kind: "suggestions" };
 
 export async function readTeams(guild: string, signal?: AbortSignal) {
   const data = await get<Teams & { guildId?: string }>("/api/teams", {

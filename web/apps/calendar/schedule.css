@@ -406,10 +406,9 @@
   /* Every row is two lines: name and time, then what it says about me and the place. */
   .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__line {
     display: grid;
-    grid-template: "sign name when" auto "sign line line" auto / auto minmax(
-        0,
-        1fr
-      ) auto;
+    grid-template:
+      "sign name when" auto "sign line line" auto / auto minmax(0, 1fr)
+      auto;
     align-content: center;
     gap: 4px 8px;
   }

@@ -44,7 +44,7 @@ async function beforeOpen(page) {
           {
             id: "discord",
             label: "Discord",
-            identity: "Kim",
+            identity: "Hollander",
             removable: false,
             action: null,
           },
@@ -60,14 +60,14 @@ async function beforeOpen(page) {
     route.fulfill({
       json: {
         players: people
-          .filter(({ name }) => name !== "Kim" && name !== "Sam")
+          .filter(({ name }) => name !== "Hollander" && name !== "Dunlop")
           .map(({ id, name, number }) => ({ personId: id, name, number })),
         blocked: [
           {
             id: "block-1",
-            name: "Sam",
+            name: "Dunlop",
             personId: "p2",
-            number: "12",
+            number: "7",
             at: Date.UTC(2026, 11, 2) / 1000,
           },
         ],
@@ -142,7 +142,7 @@ export async function accountShots(browser, fresh) {
       await account.scrollIntoViewIfNeeded();
       await shot("account-actions", { selector: ".account-settings" });
       await page.getByRole("link", { name: "Blocked people" }).first().click();
-      await button(page, "Unblock Sam").waitFor();
+      await button(page, "Unblock Dunlop").waitFor();
       await shot("blocked", { selector: ".shell-block" });
     },
   );

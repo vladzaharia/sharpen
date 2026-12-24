@@ -33,7 +33,7 @@ export function SeasonPick({
     return (
       <p className="calendar-results__season">
         {word}
-        {seasons[0]?.name}
+        <span>{seasons[0]?.name}</span>
       </p>
     );
   const names = all ? [ALL, ...seasons] : seasons;
@@ -44,7 +44,7 @@ export function SeasonPick({
       trigger={
         <button type="button" className="calendar-results__season">
           {word}
-          {names.find(({ id }) => id === season)?.name}
+          <span>{names.find(({ id }) => id === season)?.name}</span>
           <ChevronDown aria-hidden />
         </button>
       }
