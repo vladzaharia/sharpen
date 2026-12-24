@@ -257,6 +257,10 @@
   }
   /* The coaching home is a stack on the page's own edges, as on Next. */
   .old-page:has(.hone-home),
+  /* A page takes the focus when its tab changes, and shows no ring for it. */
+  .hone-away-root:focus {
+    outline: none;
+  }
   .hone-root:has(> .hone-home) {
     display: contents;
   }
