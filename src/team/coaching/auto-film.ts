@@ -69,21 +69,19 @@ export async function runAutoFilm(core: Core, now: number) {
   let failure: unknown;
   for (const { teamId, gameId, due } of open(storage.sql, now)) {
     if (due > now) continue;
+    let order: ReturnType<typeof admitGame>;
     try {
-      const dispatch = admitGame(
-        storage,
-        env,
-        { guildId, teamId, gameId },
-        now,
-      )?.dispatch;
-      if (!dispatch) continue;
-      // A lost start is delivered again by deliverReserved.
-      const ticket = { guildId, teamId, id: dispatch.id };
-      await runner(env, ticket).start(ticket);
-      break;
+      order = admitGame(storage, env, { guildId, teamId, gameId }, now);
     } catch (error) {
       failure ??= error;
+      continue;
     }
+    if (!order?.dispatch) continue;
+    // The pass ends at its one order, also when the start is lost:
+    // deliverReserved delivers it again.
+    const ticket = { guildId, teamId, id: order.dispatch.id };
+    await runner(env, ticket).start(ticket);
+    break;
   }
   if (failure) throw failure;
 }

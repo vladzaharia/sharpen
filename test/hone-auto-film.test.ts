@@ -644,6 +644,16 @@ it("delivers the same reservation again when its start was lost", () =>
     expect(spent(sql)).toBe(15);
   }));
 
+it("reserves one game when a start is lost, however many are due", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    another(storage.sql, "g2", 2, 27);
+    await expect(
+      runAutoFilm(served(storage, runtime, true).core, now),
+    ).rejects.toThrow("lost");
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
 it("orders a game again, paid once, when its order waited over 30 minutes", () =>
   runInDurableObject(workshop(), async (_, { storage }) => {
     const { sql } = storage;
