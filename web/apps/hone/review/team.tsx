@@ -39,7 +39,11 @@ import { plural } from "../../../team/format";
 import { clubDates, clubDay } from "../club-zone";
 import { gameFocus, learningVisit, opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
-import { CompareObservations, TeamObservations } from "../observations";
+import {
+  CompareObservations,
+  teamMoments,
+  TeamObservations,
+} from "../observations";
 import { Ticks } from "../prep-ticks";
 import { result } from "../prep-words";
 import { replayClock } from "../replay/clock";
@@ -189,7 +193,7 @@ export function Team({
     },
     game &&
       session &&
-      (session.teamNotes?.length ?? 0) > 0 && {
+      teamMoments(session).length > 0 && {
         name: "Team observations",
         sign: Waypoints,
         body: <TeamObservations session={session} surface={surface} />,
