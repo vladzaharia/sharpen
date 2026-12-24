@@ -28,6 +28,10 @@ const leagueCrest: Add = (bench) =>
     sql.exec(
       "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, logo_hash, seen_at) VALUES ('khl', '1', '1', '920002', 'Northshore', 'northshore', 0)",
     );
+    // A league game is asked about only once its season has started.
+    sql.exec(
+      "INSERT INTO league_seasons (provider, league_ref, season_ref, state, started_at, discovered_at) VALUES ('khl', '1', '1', 'imported', 1, 1)",
+    );
     storage.kv.put("league-logo-mime:northshore", "image/png");
   });
 
