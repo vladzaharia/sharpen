@@ -35,6 +35,8 @@ import { type Standing, standing } from "./game-discord";
 import { gameWho, mayWrite } from "./games";
 import { personOf } from "./positions";
 import { quietTimes } from "./posts";
+import { dmBlocked } from "./profile";
+import { levelSends, reminderLevel } from "./reminders";
 import { usesPositions } from "./smartmatch/method";
 import {
   type AskMode,
@@ -138,6 +140,12 @@ function askable(
   );
 }
 
+/** Somebody no direct message reaches: blocked, or on a level that sends no requests. */
+const noDirect = (sql: Sql, personId: string) =>
+  dmBlocked(sql, personId) || !levelSends(reminderLevel(sql, personId), "sub")
+    ? ` ${textEmoji("dm_blocked")} no DMs`
+    : "";
+
 const button = (customId: string, label: string, disabled = false) =>
   ({
     type: 2,
@@ -178,7 +186,7 @@ function findPanel(
     if (ask.state === "asking") {
       open.push({ askId: ask.askId, word });
       lines.push(
-        `${word} · Asking ${ask.asked} of ${ask.of}${ask.current ? ` · ${name(ask.current.personId)} until <t:${ask.current.until}:t>` : ""}`,
+        `${word} · Asking ${ask.asked} of ${ask.of}${ask.current ? ` · ${name(ask.current.personId)}${noDirect(sql, ask.current.personId)} until <t:${ask.current.until}:t>` : ""}`,
       );
     } else lines.push(`${word} · ${ENDED[ask.state]}`);
   }
@@ -189,7 +197,7 @@ function findPanel(
   for (const candidate of candidates.slice(0, 12))
     lines.push(
       [
-        name(candidate.personId),
+        `${name(candidate.personId)}${noDirect(sql, candidate.personId)}`,
         matched || kind === "goalie" ? seatWord(kind, candidate.position) : "",
         SOURCES[candidate.source],
         candidate.availableUntil

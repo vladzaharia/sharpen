@@ -7,7 +7,8 @@ import {
   EMOJI_FAMILY_MEANING,
   EMOJI_MEANING,
 } from "../src/emojis";
-import { internalPath } from "../src/hosts";
+import { hostMode, internalPath, publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { BOOKS } from "../src/team/rules/books/books";
 import { partsOf } from "./message-aggregate";
@@ -21,12 +22,18 @@ const PROPER = new Set([
   // People of the design's cast, named in the headings the scenes draw.
   "Kim",
   "Rae",
+  // Teams the tests register players on.
+  "Independent",
+  "Owls",
   "Nik",
   "Captain",
   "Captains",
   "Alternate",
   "Alternates",
   "Sharpen",
+  // The rink of the seed that has a guide.
+  "Marta",
+  "Iceplex",
   "Discord",
   "Stick",
   "Puck",
@@ -99,7 +106,7 @@ const DATA = [
     ({ name }) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
   ),
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
-  /Ice Owls|Barn Owls|Fog Hawks|Puddle Ducks|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night/g,
+  /Ice Owls|Barn Owls|Fog Hawks|Puddle Ducks|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night|Room \d+/g,
   // Opponents on the isolated mobile practice team.
   /\b(?:Lake Lanterns|Copper Kites|Gullwing Lynx)\b/g,
   // The people of the drawn scenes (test/scenes/club.ts), and the kind of ice as every message names it.
@@ -276,7 +283,10 @@ export function messageViolations(message: unknown): string[] {
       found.push(`team emoji in a title: ${line}`);
     const bare = line
       .replace(CUSTOM_EMOJI, "")
-      .replace(/<t:\d+:\w>|<[@#&]\d+>|https?:\S+|#\d+|\d+:\d+|\d{6,}/g, "");
+      .replace(
+        /\bnumber 00\b|<t:\d+:\w>|<[@#&]\d+>|https?:\S+|#\d+|\d+:\d+|\d{6,}/g,
+        "",
+      );
     if (/(?<![\d.])0\d\b/.test(bare)) found.push(`zero-padded number: ${line}`);
     if (
       /\b1 (?:pairs|slots|passes|cycles|games|players|sessions|teams|requests|hollows|rings|skaters|goalies|spares|(?:skater |goalie )?spots)\b|\((?:e?s)\)|\b(?:[02-9]|\d\d+) (?:pair|slot|pass|cycle|game|player|session|team|request|hollow|skater(?! spots?\b| and \d)|goalie(?! spots?\b)|spare|(?:skater |goalie )?spot)\b/.test(
@@ -345,6 +355,16 @@ export function messageViolations(message: unknown): string[] {
       )
         found.push(`Open dashboard that leads elsewhere: ${control.url}`);
     }
+  }
+  // A link to Sharpen, in a button, a picture or the text, is on the host that serves its page.
+  for (const [link] of JSON.stringify(message).matchAll(
+    /https:\/\/[^\s"\\)<>\]]+/g,
+  )) {
+    const url = URL.parse(link);
+    if (!url || hostMode(url.hostname) === "single") continue;
+    const served = publicUrl(internalPath(url), CANONICAL_ORIGIN);
+    if (served.split(/[?#]/)[0] !== `${url.origin}${url.pathname}`)
+      found.push(`link not built with publicUrl: ${link}`);
   }
   return found;
 }

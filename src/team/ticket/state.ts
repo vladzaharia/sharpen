@@ -4,10 +4,18 @@
  */
 import type { CardGame } from "../card";
 import { cardPostId } from "../card-post";
+import { teamRoom } from "../rink/room";
 import { readRoster } from "../roster";
 import { gameSettings } from "../settings";
 import { benchCount } from "../waitlist";
-import { EDITED_FOR, MOVED_FOR, nightFrom, sameEvening } from "./times";
+import {
+  EDITED_FOR,
+  gameDayFrom,
+  lateFrom,
+  MOVED_FOR,
+  nightFrom,
+  sameEvening,
+} from "./times";
 
 export type TicketState =
   // The week
@@ -45,6 +53,8 @@ export type TicketFacts = {
    */
   moved: { at: number; from: number; since?: number } | null;
   rinkMovedAt: number | null;
+  /** The rink the ticket named before, while that is news. */
+  rinkWas?: string;
   /** Players who said something, whatever it was. */
   answers: number;
   skaters: Bench;
@@ -63,9 +73,8 @@ const over = (status: string) => status === "final" || status === "forfeit";
 const night = (facts: TicketFacts) =>
   nightFrom(facts.startsAt, facts.timeZone, facts.linesOut);
 
-/** The night's ticket, in every state from there to the end; a practice keeps its week's. */
-export const isNight = (facts: TicketFacts, now: number) =>
-  !facts.practice && now >= night(facts);
+/** The night's ticket, in every state from there to the end. */
+export const isNight = (facts: TicketFacts, now: number) => now >= night(facts);
 
 export const ticketMoved = (state: TicketState) =>
   state === "moved_time" || state === "new_date";
@@ -125,7 +134,15 @@ export function ticketEdges(facts: TicketFacts, now: number): number[] {
   ].flatMap((at) => (at ? [at + MOVED_FOR] : []));
   const live =
     facts.status === "scheduled"
-      ? [night(facts), facts.startsAt, ...moves]
+      ? [
+          night(facts),
+          // "Tomorrow" becomes the day's own word.
+          gameDayFrom(facts.startsAt, facts.timeZone),
+          // Running late opens.
+          lateFrom(facts.startsAt, facts.timeZone),
+          facts.startsAt,
+          ...moves,
+        ]
       : [];
   return [...new Set([...live, editedUntil(facts)])]
     .filter((at) => at > now)
@@ -163,6 +180,13 @@ export function ticketFacts(
       game.moved_at && was && was.from !== game.starts_at
         ? { at: game.moved_at, from: was.from, since: was.since }
         : null,
+    rinkWas: sql
+      .exec<{ before: string }>(
+        "SELECT before FROM game_changes WHERE game_id = ? AND field = 'rink' AND COALESCE(before, '') <> '' AND at > ? ORDER BY at, id LIMIT 1",
+        game.id,
+        now - MOVED_FOR,
+      )
+      .toArray()[0]?.before,
     // The first rink a game gets is news, not a move.
     rinkMovedAt: one<{ at: number | null }>(
       "SELECT MAX(at) AS at FROM game_changes WHERE game_id = ? AND field = 'rink' AND COALESCE(before, '') <> ''",
@@ -178,7 +202,8 @@ export function ticketFacts(
           "SELECT published_at AS at FROM rosters WHERE game_id = ?",
         ).at
       : null,
-    room: game.locker_room ?? "",
+    // A finished game's room is of no use to anyone reading later.
+    room: now < game.ends_at ? (teamRoom(sql, game.id, now)?.label ?? "") : "",
     filled:
       one<{ n: number }>(
         "SELECT COUNT(*) AS n FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",

@@ -80,8 +80,6 @@ function playerLink(path: string, guildId = web.guildId) {
 }
 // Read when a link is built: the registry and this file import each other.
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
-export const playerProfileLink = (guildId?: string) =>
-  playerLink(`${playerRoute()}/profile`, guildId);
 export const playerSharpeningLink = (guildId?: string) =>
   playerLink(`${playerRoute()}/sharpening`, guildId);
 export const playerGameLink = (gameId: string, guildId?: string) =>
@@ -96,8 +94,6 @@ export const built = (message: Message) => {
 };
 /** How much of a message's text is shown before the rest is cut. */
 const TEXT_LIMIT = 3800;
-export const fitsMessage = (title: string, lines: string[]) =>
-  title.length + 4 + lines.join("\n").length <= TEXT_LIMIT;
 export type MessageImage = { url: string; description: string };
 export function richMessage(
   title: string,
@@ -152,43 +148,6 @@ export function richMessage(
   });
 }
 
-const LINK_STYLE = 5;
-/** One container: a Section whose text is "### title" and whose accessory is a link button (when link is given),
- *  then one text display per block, then `rows` through messageRows. No truncation: callers measure. noMentions. */
-export function linkedMessage(
-  title: string,
-  link: { label: string; url: string } | null,
-  blocks: string[],
-  rows: MessageRows = [],
-  color = 0x28a07c,
-): Message {
-  const heading = new TextDisplayBuilder().setContent(`### ${title}`);
-  const container = new ContainerBuilder().setAccentColor(color);
-  if (link) {
-    const button = new ButtonBuilder()
-      .setStyle(LINK_STYLE)
-      .setLabel(link.label)
-      .setURL(link.url);
-    const emoji = componentEmoji(linkEmoji(link.url));
-    if (emoji) button.setEmoji(emoji);
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(heading)
-        .setButtonAccessory(button),
-    );
-  } else container.addTextDisplayComponents(heading);
-  for (const block of blocks)
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(block),
-    );
-  for (const row of messageRows(rows)) container.addActionRowComponents(row);
-  return built({
-    flags: COMPONENTS_V2,
-    components: [container.toJSON()],
-    allowed_mentions: noMentions,
-  });
-}
-
 /** Text characters of every text display, and every component counted recursively (accessories included). */
 export function messageSize(message: Message): {
   text: number;
@@ -228,7 +187,11 @@ const applyEmoji = (slot: string[]) => {
   return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
 };
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
+  ...anyOf("pos_g", ["know"]),
+  ...anyOf("pos_s", ["bring"]),
   ...anyOf("answer_in", [
+    "inlate",
+    "ontime",
     "in",
     "in-other",
     "still-in",
@@ -300,7 +263,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("lineup_published", ["publish-anyway"]),
   ...anyOf("waitlist", ["to-waitlist"]),
   ...anyOf("mvp", ["mvp"]),
-  ...anyOf("roll_here", ["confirm-roll"]),
+  ...anyOf("roll_here", ["confirm-roll", "here"]),
   ...anyOf("sync", ["sync", "retry"]),
   ...anyOf("link_linked", ["claim", "link"]),
   ...anyOf("link_unlinked", ["not-me", "unlink"]),
@@ -373,6 +336,7 @@ const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/apps\/gameday/, "game_day"],
   [/^\/apps\/player/, "sharpen"],
   [/^\/rules/, "rules"],
+  [/^\/dashboard/, "dashboard"],
   [/^\/(?:go)?$/, "sharpen"],
 ];
 export const linkEmoji = (url: string): EmojiName => {
@@ -442,15 +406,21 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sharpen:confirm-hollow": "reserved",
   "sharpen:revise-hollow": "back",
   "sharpen:change": "hollow_change",
-  "sharpen:finish-confirm": "complete",
-  "sharpen:undo": () => undefined,
+  "sharpen:finish-confirm": () => undefined,
+  "sharpen:finish-back": "back",
+  "sharpen:undo": "undo",
+  "sharpen:unskip": "undo",
+  "sharpen:unadd": "undo",
+  "sharpen:unring": "undo",
   "sharpen:walkin": () => undefined,
   "sharpen:confirm-drop": "cancel",
-  "hollows:usage": "blade",
-  "hollows:replace": "cycles",
-  "hollows:replace-confirm": "cycles",
+  "hollows:usage": () => undefined,
+  "hollows:replace": () => undefined,
+  "hollows:replace-confirm": () => undefined,
+  "hollows:unlog": "undo",
+  "hollows:ring-back": "back",
   "hollows:remaining": "cycles",
-  "hollows:ring": ([id]) => ring(id),
+  "hollows:ring": "cycles",
   "hollows:browse": "radius_ring",
   "hollows:catalog": ([kind]) => (kind === "common" ? undefined : ring(kind)),
   "hollows:request": "request",
@@ -473,6 +443,16 @@ export function actionEmoji(customId: string): EmojiName | undefined {
 const NO_EMOJI = new WeakSet<object>();
 export const withoutEmoji = <T extends object>(button: T): T => {
   NO_EMOJI.add(button);
+  return button;
+};
+
+// A button whose emoji its builder chose: its custom id or address also serves controls that do something else.
+const CHOSEN = new WeakMap<object, EmojiName>();
+export const chosenEmoji = <T extends object>(
+  button: T,
+  emoji: EmojiName,
+): T => {
+  CHOSEN.set(button, emoji);
   return button;
 };
 
@@ -527,11 +507,13 @@ export function messageRows(rows: MessageRows): MessageRows {
         const icon =
           paging.test(label) || NO_EMOJI.has(component)
             ? undefined
-            : actionEmoji(id);
+            : (CHOSEN.get(component) ?? actionEmoji(id));
         const emoji = icon && componentEmoji(icon);
         button = emoji ? { ...plain, emoji } : plain;
       } else if (button.style === 5) {
-        const emoji = componentEmoji(linkEmoji(button.url ?? ""));
+        const emoji = componentEmoji(
+          CHOSEN.get(component) ?? linkEmoji(button.url ?? ""),
+        );
         const { emoji: _, ...plain } = button;
         button = emoji ? { ...plain, emoji } : plain;
       }

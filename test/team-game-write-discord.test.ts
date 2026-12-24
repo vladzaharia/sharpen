@@ -236,7 +236,7 @@ describe("Add game from Discord", () => {
         form.time === "7pm"
           ? "is not a time. Nothing was saved"
           : form.date === "15/1/2030"
-            ? "is not a day. Nothing was saved"
+            ? "is not a day"
             : form.date === "2030-03-10"
               ? "2:30 AM does not exist on Mar 10. Nothing was saved"
               : said(reason),

@@ -25,7 +25,7 @@ import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { entryApp } from "../src/core/sweater";
 import { hostRole, internalPath } from "../src/hosts";
 import { type Level, trainingName } from "../src/shell/level";
-import { placeName } from "../src/shell/place-names";
+import { placeBeside, placeName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { Onward } from "./onward";
@@ -53,19 +53,22 @@ export function Pending({ page }: { page?: boolean }) {
   const level = useContext(FrameContext)?.level;
   return page ? <UiPending page name={placeHere(level)} /> : <UiPending />;
 }
-function placeHere(level: Level | undefined) {
+function here() {
   const url = new URL(location.href);
   const path = internalPath(url) + url.search;
   const role = hostRole(url.hostname);
-  const name = placeName(
-    entryApp(path) ?? (role === "auth" ? "auth" : "launcher"),
-    path,
-  );
+  const app = entryApp(path) ?? (role === "auth" ? "auth" : "launcher");
+  return [app, path] as const;
+}
+function placeHere(level: Level | undefined) {
+  const name = placeName(...here());
   // A wait that began before the team was known keeps the name it began with.
   return name === TRAINING && level && !waitSays()?.endsWith(TRAINING)
     ? trainingName(level)
     : name;
 }
+/** Whether the address opens a side of Home beside the page. */
+export const sideHere = () => placeBeside(...here());
 
 /** A missing record cannot be recovered by retrying the same request. */
 export function Failure({

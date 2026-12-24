@@ -2,15 +2,12 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { SCHEDULE_REFUSED } from "../src/copy";
+import { pick } from "../src/discord/parts";
 import { refuse } from "../src/discord/refusals";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { historyMessage } from "../src/discord-profiles";
 import { myRequests } from "../src/discord-requests";
-import {
-  managementMessage,
-  privateMessage,
-  sessionModal,
-} from "../src/discord-ui";
+import { privateMessage, sessionModal } from "../src/discord-ui";
 import { textEmoji } from "../src/emojis";
 import {
   commonHollowIds,
@@ -89,7 +86,8 @@ describe("rich Discord interactions", () => {
     expect(modal.data.components).toHaveLength(5);
     const json = JSON.stringify(modal);
     expect(json).toContain('"value":"11","default":true');
-    expect(json).toContain('"label":"3 slots","value":"3","default":true');
+    expect(json).toContain('"custom_id":"slots"');
+    expect(json).toContain('"value":"3"');
   });
   it("keeps the service panel compact and gives every catalogue hollow its own guidance and thumbnail", () => {
     const panel = renderPanel(stock);
@@ -336,6 +334,30 @@ describe("player flows in Discord", () => {
       throw new Error("Unexpected network request in test");
     });
   });
+  it("links to the sessions channel when /sharpen runs elsewhere", async () => {
+    const elsewhere = "100000000000000999";
+    const sent: string[] = [];
+    outbound.mockImplementation(async (input, init) => {
+      const request = new Request(input as RequestInfo, init);
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/roles"))
+        return Response.json([{ id: guildId, permissions: "1024" }]);
+      if (request.method === "GET" && path.endsWith(`/channels/${elsewhere}`))
+        return Response.json({ id: elsewhere, guild_id: guildId, type: 0 });
+      if (request.method !== "GET") sent.push(await request.text());
+      return Response.json({ id: "100000000000000050" });
+    });
+    await registeredHandle(
+      creation(3, [{ name: "channel", type: 7, value: elsewhere }]),
+    );
+    await runDurableObjectAlarm(workshop());
+    const answer = sent.find((one) => one.includes("Sharpening is set"));
+    expect(answer).toContain(
+      `https://discord.com/channels/${guildId}/${elsewhere}`,
+    );
+    expect(answer).not.toContain("sharpen:manage");
+    expect(answer).not.toContain("sharpen:close");
+  });
   it("escapes link and heading syntax and shows Manage session only to those who can use it", () => {
     const stockAll = stock;
     const post = text(
@@ -361,7 +383,6 @@ describe("player flows in Discord", () => {
         }),
       ),
     ).toContain("sharpen:manage:session-1");
-    expect(text(managementMessage(config, []))).not.toContain("[Pay here](");
   });
   it("keeps the post live through the sharpening window and completes it when work ends", () => {
     const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
@@ -385,87 +406,18 @@ describe("player flows in Discord", () => {
   });
   it("agrees with the public post while sharpening is still open", () => {
     const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
-    const now = config.startsAt + 60;
-    const manage = text(managementMessage(config, booked, true, now));
-    expect(manage).not.toContain("Session complete");
-    expect(manage).toContain("1 left to sharpen");
-    expect(text(renderSession(config, booked, now, PLACE, stock))).toContain(
-      "1 pair to go",
-    );
     expect(
-      text(managementMessage(config, booked, true, config.startsAt + 3 * 3600)),
-    ).toContain("Session complete");
+      text(renderSession(config, booked, config.startsAt + 60, PLACE, stock)),
+    ).toContain("1 pair to go");
   });
-  it("gives a non-operator organizer controls once the session has started", () => {
-    const message = text(
-      managementMessage(config, [], false, config.startsAt + 60),
-    );
-    expect(message).toContain(`sharpen:view:${config.id}`);
-    expect(message).not.toContain("sharpen:activity");
-    expect(message).not.toContain("sharpen:complete");
-  });
-  it("labels queue entries by jersey number and profile name like the web", () => {
-    const message = text(
-      managementMessage(config, [
-        {
-          slot: 0,
-          user_id: userId,
-          hollow_id: "radius-1_2",
-          user_name: "discord",
-          player_name: "Pat Lee",
-          player_number: "87",
-        },
-      ]),
-    );
-    expect(message).toContain("#87 Pat Lee · slot 1");
-  });
-  it("lists every pair of a full session, however long their notes are", () => {
-    const pair = (n: number) => ({
-      user_id: `1000000000000001${String(n).padStart(2, "0")}`,
-      hollow_id: "radius-1_2",
-      last_note: "*".repeat(200),
-      confirmation_note: "_".repeat(200),
-    });
-    const shown = text(
-      managementMessage(
-        config,
-        Array.from({ length: 24 }, (_, slot) => ({ slot, ...pair(slot) })),
-      ),
-    );
-    for (let slot = 0; slot < 24; slot++)
-      expect(shown).toContain(`<@${pair(slot).user_id}>`);
-    expect(shown).not.toMatch(/… \d+ more/);
-    // With room to spare a note keeps its usual length.
-    const [one] = [{ slot: 0, ...pair(0), last_note: "a".repeat(200) }];
-    expect(text(managementMessage(config, one ? [one] : []))).toContain(
-      `${"a".repeat(79)}…`,
-    );
-  });
-  it("builds dashboard links from the request origin with the server", async () => {
-    const operator = interaction({ data: { name: "profile" } });
-    if (operator.member) operator.member.permissions = "32";
-    await workshop().handle(operator, "https://preview.example");
-    const profile = await workshop().handle(
-      Object.assign(interaction({ data: { name: "profile" } }), {
-        member: { user: { id: userId }, roles: [], permissions: "32" },
-      }),
-      "https://preview.example",
-    );
-    expect(text(profile)).toContain(
-      `https://preview.example/dashboard?guild=${guildId}`,
-    );
-    expect(text(profile)).not.toContain("sharpen.here");
-  });
-  it("makes ring replacement a danger button", async () => {
+  it("asks before a ring is replaced", async () => {
     const response = await workshop().handle(
       Object.assign(card("hollows:replace:radius-1_2:1"), {
         member: { user: { id: userId }, roles: [], permissions: "32" },
       }),
     );
-    const button = text(response).match(
-      /"style":(\d),"label":"Confirm new ring"/,
-    );
-    expect(button?.[1]).toBe("4");
+    const button = text(response).match(/"style":(\d),"label":"Yes, it's new"/);
+    expect(button?.[1]).toBe("3");
   });
   it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {
     const id = await reserved();
@@ -530,7 +482,7 @@ describe("player flows in Discord", () => {
           PLACE,
         ),
       );
-    expect(card(1)).toMatch(/Bring your skates at 8:33.PM, sharpened last/);
+    expect(card(1)).toMatch(/Skates in at 8:33.PM, back after the last pair/);
     expect(card(1)).toMatch(/"foot":"8:33.PM"/);
     expect(card(1)).not.toContain("8:38");
     expect(card(0)).toMatch(/Skates in at 8:38.PM/);
@@ -557,8 +509,13 @@ describe("player flows in Discord", () => {
     const operator = (channel: string) => {
       const input = card(`sharpen:view:${id}`, userId, channel);
       input.message = undefined;
+      if (input.member) input.member.permissions = "32";
       return input;
     };
+    // Whoever made the session, without the sharpener role, has no button that refuses.
+    const creator = card(`sharpen:view:${id}`, userId, channelId);
+    creator.message = undefined;
+    expect(text(await shown(creator))).not.toContain("sharpen:manage");
     const elsewhere = await shown(operator("100000000000000999"));
     expect(text(elsewhere)).not.toContain("sharpen:manage");
     const home = await shown(operator(channelId));
@@ -717,15 +674,15 @@ describe("player flows in Discord", () => {
       action: "inventory",
       ids: [...INITIAL_HOLLOWS, "radius-3_8"],
     });
-    expect(text(await notices())).toContain("Open the server");
-    expect(text(await notices())).not.toContain("Reserve slot");
+    expect(text(await notices())).toContain("Other sessions");
+    expect(text(await notices())).not.toContain("Reserve a slot");
   });
 });
 
 describe("the session form's time label", () => {
   it("names the zone as people say it", () => {
     const labels = JSON.stringify(sessionModal(DEFAULT_SETTINGS));
-    expect(labels).toContain("Time (Pacific)");
+    expect(labels).toContain('"label":"Time"');
     expect(labels).not.toContain("America/Los_Angeles");
   });
 });
@@ -775,4 +732,30 @@ it("says the passes, the session and an earlier year in the history", () => {
   expect(said).toContain("10 passes per blade, Night");
   expect(said).toContain("Sep 2, 2020**");
   expect(said).not.toContain(`, ${year}**`);
+});
+
+describe("a list that takes several", () => {
+  it("marks each present option and accepts none or all", () => {
+    const list = pick(
+      "id",
+      "Nothing",
+      [
+        { label: "Beer", value: "beer", on: true },
+        { label: "Pucks", value: "pucks" },
+        { label: "Water", value: "water", on: true },
+      ],
+      undefined,
+      true,
+    ).components[0] as {
+      min_values?: number;
+      max_values?: number;
+      options: { default?: boolean }[];
+    };
+    expect([list.min_values, list.max_values]).toEqual([0, 3]);
+    expect(list.options.map((option) => option.default ?? false)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
 });

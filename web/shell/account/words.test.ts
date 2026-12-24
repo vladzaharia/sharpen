@@ -86,7 +86,12 @@ it("shows the sent sub window until the answer, and the saved one after a refusa
 });
 
 it("offers Register only where the club has Stride", () => {
-  expect(homeProfile([{ app: { id: "player" } }])).toBe("register");
-  expect(homeProfile([{ app: { id: "gameday" } }])).toBe("profile");
-  expect(homeProfile(undefined)).toBe("profile");
+  const stride = [{ app: { id: "player" } }];
+  const rally = [{ app: { id: "gameday" } }];
+  expect(homeProfile({ rows: stride })).toBe("register");
+  expect(homeProfile({ rows: rally })).toBe("profile");
+  expect(homeProfile({ rows: stride, identity: {} })).toBe("profile");
+  const loose = { unregistered: true } as const;
+  expect(homeProfile({ rows: stride, identity: loose })).toBe("register");
+  expect(homeProfile({ rows: rally, identity: loose })).toBe("profile");
 });

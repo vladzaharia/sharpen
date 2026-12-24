@@ -1,7 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { Power } from "lucide-react";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { appHref } from "../../../client";
+import { personalHref } from "../../../own-profile";
 import { playerPaths } from "../../../routes";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { Bare, BenchState } from "./state";
@@ -24,7 +24,8 @@ export function SharpeningOff() {
               size: "big",
               wide: true,
             })}
-            href={appHref(
+            href={personalHref(
+              guild,
               `${playerPaths.profile}?${new URLSearchParams({ guild })}`,
             )}
           >

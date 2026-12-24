@@ -1,9 +1,11 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { UserRound } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { KeyRound, UserRound } from "lucide-react";
 import { MY_PROFILE } from "../../../src/copy";
-import { appHref } from "../../client";
-import { playerPaths } from "../../routes";
-import { scopedSearch } from "../../workspace";
+import {
+  homeSide,
+  preloadAccount,
+  preloadProfile,
+} from "../../apps/home/sides";
 import type { Server } from "../apps";
 import { AccountCenter } from "./center";
 import { ClubRack } from "./choices";
@@ -12,28 +14,36 @@ import {
   DoorFace,
   door,
   PhoneDoor,
-  ProfileDoor,
   SignOutDoor,
 } from "./doors";
 import { Doors, StripeFace } from "./parts";
 import { homeProfile } from "./words";
 
+/** The side takes the account's history entry and closes it: a side written over an entry
+ * would else keep what that entry holds. */
+const fromAccount = {
+  replace: true,
+  state: (entry: object) => ({ ...entry, headerMenu: undefined }),
+} as const;
+
 export function HomeAccount({
   clubs,
   selected,
   requested,
+  sided,
   onSelect,
 }: {
   clubs: readonly Server[];
   selected?: Server & { rows: readonly { app: { id: string } }[] };
   /** The club asked for, also when the list lacks it. */
   requested?: string;
+  /** Whether Home can open the account beside itself. */
+  sided: boolean;
   onSelect: (id: string) => void;
 }) {
   const guild = selected?.guildId ?? requested ?? "";
   const identity = selected?.identity;
-  const search = useSearch({ strict: false });
-  const profile = selected && !identity && homeProfile(selected.rows);
+  const profile = selected && homeProfile(selected);
   return (
     <AccountCenter
       current={guild}
@@ -49,18 +59,18 @@ export function HomeAccount({
       servers={clubs}
     >
       {profile === "register" && (
-        <a
+        <Link
           className="shell-account__stripe"
-          href={appHref(
-            `${playerPaths.home}?${new URLSearchParams({ guild, side: "profile" })}`,
-          )}
+          {...homeSide("profile", guild)}
+          {...preloadProfile}
+          {...fromAccount}
           data-paint="accent"
         >
           <StripeFace
             sign={<UserRound size={25} strokeWidth={2.4} />}
             name="Register"
           />
-        </a>
+        </Link>
       )}
       {identity && clubs.length > 1 && (
         <ClubRack
@@ -70,17 +80,28 @@ export function HomeAccount({
         />
       )}
       <Doors>
-        {identity && <ProfileDoor />}
         {profile === "profile" && (
           <Link
             className={door}
-            to="/profile"
-            search={scopedSearch(search, guild)}
+            {...homeSide("profile", guild)}
+            {...preloadProfile}
+            {...fromAccount}
           >
             <DoorFace sign={<UserRound />} name={MY_PROFILE} />
           </Link>
         )}
-        <AccountPageDoor />
+        {sided ? (
+          <Link
+            className={door}
+            {...homeSide("account", guild)}
+            {...preloadAccount}
+            {...fromAccount}
+          >
+            <DoorFace sign={<KeyRound />} name="Account" />
+          </Link>
+        ) : (
+          <AccountPageDoor />
+        )}
         <SignOutDoor />
         <PhoneDoor />
       </Doors>

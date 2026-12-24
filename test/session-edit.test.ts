@@ -216,7 +216,7 @@ describe("session edit", () => {
     const session = creation();
     await registeredHandle(session);
     const id = session.id;
-    expect(await fails(fields(id, { description: " " }))).toContain(
+    expect(await fails(fields(id, { description: "x".repeat(201) }))).toContain(
       "description",
     );
     expect(await fails(fields(id, { slots: 0 }))).toContain("slots");

@@ -71,6 +71,31 @@ export async function postNonce(
     .slice(0, 25);
 }
 
+/** Ids that are queued again once their message is out: each send is a new message to Discord. */
+const SAID_AGAIN = /^(late:|test:|game:[^:]+:(lineup|moved):)/;
+const saidKey = (id: string) => `notice-said:${id}`;
+/** How often a notice with this id has been sent. It names the nonce, so a send repeated after a restart is still the same message. */
+export const noticeSaid = (storage: DurableObjectStorage, id: string) =>
+  storage.kv.get<number>(saidKey(id)) ?? 0;
+
+/** A sent notice leaves the outbox. One rewritten while it was on its way stays and goes out next. */
+export function dropSentNotice(
+  storage: DurableObjectStorage,
+  id: string,
+  sent: string,
+) {
+  if (!SAID_AGAIN.test(id)) {
+    storage.sql.exec("DELETE FROM notices WHERE id = ?", id);
+    return;
+  }
+  storage.kv.put(saidKey(id), noticeSaid(storage, id) + 1);
+  storage.sql.exec(
+    "DELETE FROM notices WHERE id = ? AND message = ?",
+    id,
+    sent,
+  );
+}
+
 /** Queues a DM in the outbox. `ring` says how it arrives; `startsAt` (epoch seconds) is the game or session it is about, which counts as day when it is close. The id always names the recipient for a team notice; a repeated id is ignored, or with `replace` rewrites the message while it is undelivered (the debounce). */
 export function enqueueNotice(
   storage: { sql: Pick<SqlStorage, "exec"> },

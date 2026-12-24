@@ -417,9 +417,10 @@ describe("player sharpening actions", () => {
     });
     const profile = await workshop().profile(me);
     expect(profile.reservations[0]?.starts_at).toBe(startsAt + 10 * 60);
-    expect(JSON.stringify(profileMessage(profile))).toContain(
-      `Starts <t:${startsAt}:f>`,
-    );
+    // The card lists the reservation to choose and never shows the slot's own time.
+    const card = JSON.stringify(profileMessage(profile));
+    expect(card).toContain(`profile:reservation:${id}`);
+    expect(card).not.toContain(`<t:${startsAt + 10 * 60}`);
     expect(await reservations(id)).toEqual([
       expect.objectContaining({
         user_id: me.id,

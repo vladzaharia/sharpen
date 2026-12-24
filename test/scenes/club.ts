@@ -19,6 +19,7 @@ import { CRESTS } from "./crests";
 const roles = {
   team: "100000000000000301",
   captains: "100000000000000302",
+  sharpeners: "100000000000000304",
 };
 const person = (number: number, captain = false) => ({
   number,
@@ -37,7 +38,7 @@ export const PEOPLE = {
   Dee: person(31),
   Remy: person(30),
   Cole: person(35),
-  Jo: person(22),
+  Jo: { ...person(22), roles: [roles.sharpeners, roles.team] },
   Moe: person(12),
   Ola: person(2),
   Theo: person(90),
@@ -194,12 +195,16 @@ export const sharpening =
       "32",
     );
     if (config)
-      await bench.inServer((_, sql) =>
+      await bench.inServer((_, sql) => {
         sql.exec(
           "UPDATE sessions SET config = json_patch(config, ?)",
           JSON.stringify(config),
-        ),
-      );
+        );
+        // The post went out with the command; it is written again from what stands now.
+        sql.exec(
+          "UPDATE posts SET revision = revision + 1 WHERE kind = 'session'",
+        );
+      });
     // Two days ahead of the session, at its own hour.
     bench.at("2026-12-15T20:00");
     await bench.alarm();
@@ -209,6 +214,15 @@ export const sharpening =
       await bench.submit({ hollow }, name as Person);
     }
   };
+
+/** Jo sharpens: the server's sharpener role is his. */
+export const sharpener: Add = (bench) =>
+  bench.inServer(({ storage }) =>
+    storage.kv.put("settings", {
+      ...storage.kv.get<object>("settings"),
+      operatorRoleId: roles.sharpeners,
+    }),
+  );
 
 /** A profile with the hollow he skates on. */
 export const skates =

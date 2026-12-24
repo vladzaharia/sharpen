@@ -1,6 +1,7 @@
 import { lockerRoomName, ROOM_MAX } from "../../copy";
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
+import { refreshGameCard } from "../card-post";
 import { queueGameDayEdits } from "../nudges";
 import { teamAccount } from "../ranks";
 import { postedRoom } from "./assignment";
@@ -188,5 +189,7 @@ export function reportRoom(
     now,
   );
   refreshRoom(sql, gameId);
+  // The team's ticket says the room. The rink's own change redraws every post of the game itself.
+  refreshGameCard(sql, gameId);
   return memberRoom(sql, gameId, personId, now, roles);
 }

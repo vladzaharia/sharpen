@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   CalendarX2,
+  Check,
   CircleMinus,
   Clock3,
   Megaphone,
@@ -132,7 +133,10 @@ export function DetailsPane({
           </p>
           <p>
             {session.cancelled ? (
-              <b>Cancelled</b>
+              <>
+                <b>Cancelled</b>
+                {sharpened(session) > 0 && `${sharpened(session)} sharpened`}
+              </>
             ) : (
               <>
                 <b>
@@ -521,7 +525,7 @@ export function CancelDialog({
     >
       <div className="grind-sessions__cancel">
         <Named session={session} now={now} zone={zone} />
-        {session.seriesId && (
+        {session.seriesId && sessionStatus(session, now) === "scheduled" && (
           <Slab
             label="Sessions to cancel"
             value={scope}
@@ -539,6 +543,12 @@ export function CancelDialog({
             ? `${counted(gone.bookings, "booking")} ${gone.bookings === 1 ? "goes" : "go"} with ${gone.sessions > 1 ? "them" : "it"}.`
             : "Nobody booked yet."}
         </p>
+        {session.reservations.some((booking) => booking.completed_at) && (
+          <p className="grind-sessions__reach">
+            <Check size={18} aria-hidden /> What is already done stays, with no
+            Undo.
+          </p>
+        )}
         {session.messageId && channel && (
           <p className="grind-sessions__reach">
             <Megaphone size={18} aria-hidden /> The post in #{channel.name} says

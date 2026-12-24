@@ -13,6 +13,16 @@ export function ProfileFormStyles() {
   return <link rel="stylesheet" href={styles} precedence="profile-form" />;
 }
 
+/** What a form stands in, when it is neither a sheet nor a dialog of its own. */
+export type OwnLayer = ComponentType<{
+  title: string;
+  onClose: () => void;
+  busy: boolean;
+  /** Something was entered that is not saved, a pick as well as typed words. */
+  unsaved?: boolean;
+  footer: ReactNode;
+  children: ReactNode;
+}>;
 export type FormLayerProps = {
   title: string;
   onClose: () => void;
@@ -32,8 +42,10 @@ export function ProfileForm({
   title,
   initialFocus,
   sheet,
+  layer,
   busy,
   disabled,
+  unsaved,
   onSave,
   onClose,
   children,
@@ -41,15 +53,18 @@ export function ProfileForm({
   title: string;
   initialFocus?: RefObject<HTMLElement | null>;
   sheet?: boolean;
+  layer?: OwnLayer;
   busy: boolean;
   disabled: boolean;
+  /** For a `layer` of its own; a dialog and a sheet see typed words themselves. */
+  unsaved?: boolean;
   onSave: () => void;
   onClose: () => void;
   children: ReactNode;
 }) {
   const form = useId();
   const Own = useContext(FormLayer);
-  const Layer = Own ?? (sheet ? Sheet : Modal);
+  const Layer = layer ?? Own ?? (sheet ? Sheet : Modal);
   const footer = (
     <>
       {!Own && (
@@ -74,6 +89,7 @@ export function ProfileForm({
       onClose={onClose}
       busy={busy}
       footer={footer}
+      {...(layer && { unsaved })}
     >
       <Form
         id={form}

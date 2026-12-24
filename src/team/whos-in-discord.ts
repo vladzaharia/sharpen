@@ -100,7 +100,7 @@ const SPOTS: Partial<Record<GroupKey, string>> = {
 /** More than this many stand apart by where they play with a semicolon. */
 const MANY = 7;
 /** Who is in, maybe, out, late and waiting, one line each, for the ticket. `playing` is false where the lines say it. */
-export function whoFacts(who: WhosIn, playing = true): Fact[] {
+export function whoFacts(who: WhosIn, playing = true, open = 0): Fact[] {
   const rows = (...keys: GroupKey[]) =>
     who.groups.flatMap((group) => (keys.includes(group.key) ? group.rows : []));
   const said = (list: readonly WhosInRow[]) => names(list.map((r) => r.name));
@@ -148,6 +148,12 @@ export function whoFacts(who: WhosIn, playing = true): Fact[] {
   const waiting = rows("waitlist", "goalieWaitlist");
   if (waiting.length)
     facts.push(["waitlist", `${waiting.length} waiting`, said(waiting)]);
+  if (open > 0)
+    facts.push([
+      "roster_short",
+      "Open",
+      `${open} ${open === 1 ? "spot" : "spots"}`,
+    ]);
   if (seated.length > 5 && who.gap)
     facts.push(["pos_g", "Goalie", "nobody yet"]);
   return facts;
