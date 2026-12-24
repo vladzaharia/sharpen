@@ -20,6 +20,7 @@ import { cardMessage } from "../src/team/card";
 import type { GamedayCaller } from "../src/team/gameday";
 import { applyGamedayOp } from "../src/team/gameday";
 import { type GameRow, onChanged } from "../src/team/games";
+import { applySheet } from "../src/team/league/sheet";
 import { teamModule } from "../src/team/module";
 import {
   enterResult,
@@ -767,6 +768,97 @@ describe("what a final asks of the Captain", () => {
       const wakes = askWakes(core, NOW);
       expect(wakes.length).toBeGreaterThan(0);
       expect(wakes.filter((at) => at >= far)).toEqual([]);
+    });
+  });
+
+  /** The league's sheet for g1, as a sync brings it in. */
+  const sheetSays = (home: number, away: number) =>
+    inServer((core) => {
+      applySheet(
+        core,
+        {
+          id: "g1",
+          team_id: "t1",
+          provider: "p",
+          league_ref: "l",
+          season_ref: "s",
+          game_ref: "gr",
+          home: 1,
+          opponent_ref: "theirs",
+          roll_call_confirmed_at: null,
+        },
+        {
+          gameRef: "gr",
+          complete: true,
+          sections: {
+            dressed: false,
+            goals: false,
+            stats: false,
+            penalties: false,
+          },
+          teams: [],
+          dressed: [],
+          goalies: [],
+          goals: [],
+          penalties: [],
+          players: [],
+          score: { home, away },
+        },
+        "league",
+        NOW,
+      );
+    });
+
+  it("asks which score when the league's sheet comes in later and disagrees", async () => {
+    await unplayed();
+    await inServer((_, sql) => {
+      enterResult(sql, captain, NOW, {
+        gameId: "g1",
+        goalsFor: "4",
+        goalsAgainst: "2",
+      });
+    });
+    await sheetSays(4, 2);
+    expect(text(await ask())).not.toContain("Which one?");
+    await sheetSays(4, 3);
+    const notices = text(await ask());
+    expect(notices).toContain("Use 4–3");
+    expect(notices).toContain("Keep 4–2");
+  });
+
+  it("leaves one score and tells both Captains the same when the sheet lands on a press", async () => {
+    await disputed();
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'cy', 'captain', 'test', 0)",
+      ),
+    );
+    await ask();
+    const asked = ["100000000000000001", "100000000000000007"].map(
+      (who) => `final:review:r1:4–3:4–2:${who}`,
+    );
+    await inServer((core) => {
+      for (const [at, id] of asked.entries())
+        finalSent(core, id, { channelId: "1", messageId: `${at}` });
+    });
+    await Promise.all([sheetSays(4, 3), press(CA, "r1:result-keep:4-3-4-2")]);
+    await ask();
+    await inServer((_, sql) => {
+      expect(
+        sql
+          .exec(
+            "SELECT goals_for, goals_against, result_source FROM games WHERE id = 'g1'",
+          )
+          .toArray(),
+      ).toEqual([{ goals_for: 4, goals_against: 2, result_source: "ca" }]);
+      const edits = sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id LIKE 'final:edit:%'",
+        )
+        .toArray();
+      expect(edits).toHaveLength(2);
+      expect(edits[0]?.message).toContain("kept 4–2");
+      expect(edits[1]?.message).toBe(edits[0]?.message);
     });
   });
 });
