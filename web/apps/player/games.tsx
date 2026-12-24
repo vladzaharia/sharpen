@@ -193,7 +193,7 @@ export function GamesPage() {
             />
             {segment === "upcoming" && !!data?.games.length && (
               <p className="calendar-results__season">
-                {plural(data.games.length, "game")}
+                <span>{plural(data.games.length, "game")}</span>
               </p>
             )}
           </>
