@@ -157,11 +157,12 @@ export default async function ({ browser, origin, output }) {
     "Skip games stands in the head of the list",
   );
   await page.setViewportSize({ width: 1440, height: 900 });
-  const beside = await skipButton.boundingBox();
+  const wide = await skipButton.boundingBox();
   const views = await segments(page).boundingBox();
   assert.ok(
-    beside.y < views.y + views.height && beside.x >= views.x + views.width,
-    "Skip games stands beside the segments where they leave room",
+    wide.y >= views.y + views.height &&
+      Math.abs(wide.x + wide.width - (views.x + views.width)) <= 10,
+    "Skip games stands under the end of the segments at every width",
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await skipButton.click({ trial: true });

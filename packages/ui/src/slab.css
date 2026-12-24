@@ -60,6 +60,13 @@
   .ui-slab[data-answer="no"] {
     --thumb-fill: var(--solid-ink);
   }
+  /* Waiting is no yes yet: whoever marks the answer so has it in frost, without its tick. */
+  .ui-slab:is([data-waiting] > *)[data-answer="yes"] {
+    --thumb-fill: var(--frost);
+  }
+  .ui-slab:is([data-waiting] > *)[data-answer] .ui-slab__sign {
+    display: none;
+  }
   .ui-slab[data-lead] {
     --lead: 0.6;
     grid-template-columns: minmax(0, 1.6fr);
