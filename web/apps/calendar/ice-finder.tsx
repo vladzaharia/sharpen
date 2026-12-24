@@ -15,6 +15,7 @@ import {
 import type { Interval } from "../device/ice-window";
 import { PreferenceSheet } from "../device/phone";
 import { usePhone } from "../device/phone-state";
+import { usePlayerIdentity } from "../player/app";
 import { calendarDay } from "./dates";
 import {
   anyHours,
@@ -63,6 +64,7 @@ export function useIceFinder({
 }) {
   const { guild } = useWorkspace();
   const phone = usePhone();
+  const reader = usePlayerIdentity().data?.kind;
   const detail = usePageDetail("preference");
   const [hours, setHours] = useState(anyHours);
   const [trip, setTrip] = useState<Interval>();
@@ -159,7 +161,7 @@ export function useIceFinder({
       endsAt: session.endsAt,
       rinkId: session.rinkId,
       canPick: true,
-      look: iceLook(session, now, zone),
+      look: iceLook(session, now, zone, reader),
       body: (
         <IceDay
           session={session}

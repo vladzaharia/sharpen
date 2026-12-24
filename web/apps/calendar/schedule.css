@@ -371,14 +371,13 @@
     gap: 5px;
     min-inline-size: 0;
   }
-  .calendar-schedule__day-line > span > span,
-  .calendar-schedule__day-line > [data-place] {
+  .calendar-schedule__day-line > span > span {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* The place is never cut: what the line says about me gives way first. */
   .calendar-schedule__day-line > [data-place] {
-    display: block;
-    flex: 0 1000 auto;
+    flex: none;
     margin-inline-start: auto;
   }
   @container (inline-size < 26rem) {
@@ -859,18 +858,6 @@
   @media (min-width: 68.75em) {
     .calendar-schedule__month:not([data-small]) .calendar-schedule__month-day {
       block-size: 88px;
-    }
-    .calendar-schedule__days
-      .ui-strip[data-form="stripe"]:has(.calendar-schedule__day[data-versus])
-      .ui-strip__name::before {
-      content: "vs ";
-    }
-    @container (inline-size < 26rem) {
-      .calendar-schedule__days
-        .ui-strip[data-form="stripe"]:has(.calendar-schedule__day[data-versus])
-        .ui-strip__name::before {
-        content: none;
-      }
     }
   }
   @media (prefers-reduced-motion: reduce) {

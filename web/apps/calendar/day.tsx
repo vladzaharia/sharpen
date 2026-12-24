@@ -109,6 +109,7 @@ function dayBlock(
   ];
   // A result and a plan that is off say no place; the opened line does.
   const where = !look.score && !look.off && look.place;
+  const name = `${look.versus ? "vs " : ""}${look.name}`;
   return (
     <Block
       key={item.key}
@@ -119,14 +120,13 @@ function dayBlock(
       line={more}
       tour={guided ? "player-ice-time" : undefined}
       shut={{
-        name: look.name,
+        name,
         sign: (
           <span
             className="calendar-schedule__day"
             data-more={more || undefined}
             data-today={today || undefined}
             data-off={look.off && true}
-            data-versus={look.versus || undefined}
           >
             <span className="calendar-schedule__day-date">
               <small>{weekday}</small>
@@ -169,7 +169,7 @@ function dayBlock(
       }}
       opened={{
         sign: look.sign,
-        name: `${look.versus ? "vs " : ""}${look.name}`,
+        name,
         fact: look.off ? (
           <>
             <span className="calendar-day__struck">

@@ -21,7 +21,7 @@ import {
   Poster,
 } from "../../../packages/ui/src";
 import { colors } from "../../../packages/ui/src/tokens";
-import { IM_GOING } from "../../../src/copy";
+import { FULL, IM_GOING } from "../../../src/copy";
 import { eventVenue, RinkPlace } from "../../rinks/event";
 import { fullRink } from "../../rinks/short";
 import type { ServerClock } from "../../server-clock";
@@ -56,13 +56,25 @@ export const signOf = ({ kind }: IceSession, size: number) =>
 /** Open ice, cooler than the snow of a drop-in. */
 const ICE = { team: colors.frost };
 
+/** What is left for one role, of words such as "Skaters full · 1 goalie spot left". A drop-in
+ * that says nothing of the role has nothing to say to it. */
+function spotsFor(spots: string | null, role: "skater" | "goalie") {
+  const parts = spots?.split(" · ") ?? [];
+  const own = parts.find((part) => part.toLowerCase().includes(role));
+  if (own) return own.endsWith(" full") ? FULL : own;
+  return parts.find((part) => !/skater|goalie/i.test(part));
+}
+
 /** Public ice as one line of the calendar. */
 export function iceLook(
   session: IceSession,
   now: number,
   timeZone: string,
+  /** What the reader plays, where the page knows it. */
+  reader?: "skater" | "goalie" | null,
 ): DayLook {
   const { startsAt, endsAt, mine, as, kind, spots } = session;
+  const left = spotsFor(spots, reader ?? session.defaultAs);
   const { title, restriction } = iceLabels(session);
   const over = now >= endsAt;
   return {
@@ -78,8 +90,8 @@ export function iceLook(
               text: as ? `Going, ${iceRole(as).toLowerCase()}` : "Going",
             },
           ]
-        : spots && now < startsAt
-          ? [{ sign: <Ticket aria-hidden />, text: spots }]
+        : left && now < startsAt
+          ? [{ sign: <Ticket aria-hidden />, text: left }]
           : []),
       ...(restriction
         ? [{ sign: <Info aria-hidden />, text: restriction }]
