@@ -14,6 +14,10 @@
     display: flex;
     flex-direction: column;
   }
+  /* The days run to both edges; the head and the week keep their own margin. */
+  .rally-calendar.old-page--own > .gd-home:has(> .calendar-schedule) {
+    padding: 0;
+  }
   .rally-calendar.old-page--own > .gd-home:has(> .cal) {
     display: contents;
   }
