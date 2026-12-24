@@ -407,9 +407,7 @@ describe("Private training in Discord", () => {
     expect((await choose(teams, "Choose a team", me, "other")).text).toContain(
       "Red Team",
     );
-    expect((await click(menu, me, "library")).text).toContain(
-      "70 drills",
-    );
+    expect((await click(menu, me, "library")).text).toContain("70 drills");
     expect((await click(`${personal}-review`)).text).toContain(
       "Review unavailable",
     );
