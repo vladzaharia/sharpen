@@ -44,12 +44,12 @@ struct RailSpace: Equatable {
         if column.maxY - cursor > longest.upperBound - longest.lowerBound {
             longest = cursor..<column.maxY
         }
-        top = Int(ceil(longest.lowerBound - column.minY))
+        top = Int(ceil(longest.lowerBound - bounds.minY))
         // A docked keyboard already ends the WebView. Count only obstacles
         // inside that shorter frame when placing the rail.
         let end = docked(keyboard, in: bounds, safe: safe) ? keyboard.minY : bounds.maxY
         bottom = Int(ceil(end - longest.upperBound))
-        guard Int(floor(end - column.minY)) - top - bottom >= 340 else { return nil }
+        guard Int(floor(end - bounds.minY)) - top - bottom >= 340 else { return nil }
         left = Int(ceil(leading))
         right = Int(ceil(trailing))
         side = leading > trailing ? "left" : "right"

@@ -8,6 +8,10 @@ final class AppController: UIViewController {
     private let device = DeviceBridge.shared
     private let web: WKWebView
     private var edges: AdaptiveEdges?
+    private let topEdge = TopEdge()
+    private var clock = UIStatusBarStyle.lightContent {
+        didSet { setNeedsStatusBarAppearanceUpdate() }
+    }
     private let reauthentication: Bool
     private var retryURL: URL
     private var exchanging = false
@@ -29,6 +33,7 @@ final class AppController: UIViewController {
         config.websiteDataStore = AppWebSession.store
         config.applicationNameForUserAgent = product.userAgent
         SignInTap.install(in: config)
+        topEdge.install(in: config)
         config.limitsNavigationsToAppBoundDomains = true
         #if DEBUG && targetEnvironment(simulator)
             retryURL = SimulatorPreview.local(product, target: start, initial: true) ?? start
@@ -39,12 +44,13 @@ final class AppController: UIViewController {
         #endif
         web = WKWebView(frame: .zero, configuration: config)
         super.init(nibName: nil, bundle: nil)
+        topEdge.onPaint = { [weak self] in self?.clock = $0 }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var preferredStatusBarStyle: UIStatusBarStyle { clock }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -75,9 +81,11 @@ final class AppController: UIViewController {
 
         // Keep one web view and one document when folding, rotating, or
         // resizing a window. Each edge tracks its own physical obstruction.
-        let safe = view.safeAreaLayoutGuide
+        // The page runs under the clock and keeps its own room there. The sign-in
+        // sheet has a bar of its own and stays below it.
         NSLayoutConstraint.activate([
-            web.topAnchor.constraint(equalTo: safe.topAnchor),
+            web.topAnchor.constraint(
+                equalTo: reauthentication ? view.safeAreaLayoutGuide.topAnchor : view.topAnchor),
             cover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             cover.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             cover.topAnchor.constraint(equalTo: view.topAnchor),
@@ -176,6 +184,7 @@ final class AppController: UIViewController {
             reauthentication || !UIApplication.shared.isProtectedDataAvailable
             ? nil
             : OfflinePlan(card: PhoneStore.current.shown(), for: requested, now: Date().milliseconds)
+        clock = .lightContent
         cover.fail(
             message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home,
             offline: offline)
@@ -277,6 +286,26 @@ final class AppController: UIViewController {
     @objc private func forward() { web.goForward() }
     @objc private func launchTask(_ command: UIKeyCommand) {
         if let id = command.propertyList as? String { openShortcut(id) } else { goHome() }
+    }
+}
+
+/// The page reaches the top edge. A script in the client world keeps what scrolls
+/// under the clock readable and says whether the paint there is light or dark.
+@MainActor
+final class TopEdge: NSObject, WKScriptMessageHandler {
+    var onPaint: (UIStatusBarStyle) -> Void = { _ in }
+
+    func install(in configuration: WKWebViewConfiguration) {
+        guard let url = Bundle.main.url(forResource: "top-edge", withExtension: "js"),
+            let script = try? String(contentsOf: url, encoding: .utf8)
+        else { return }
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        configuration.userContentController.add(self, contentWorld: .defaultClient, name: "sharpenTop")
+    }
+
+    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+        onPaint(message.body as? String == "light" ? .darkContent : .lightContent)
     }
 }
 

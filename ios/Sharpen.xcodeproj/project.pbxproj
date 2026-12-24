@@ -21,6 +21,7 @@
 		09E453A6FDCE3B710BF796A2 /* Patrick.icon in Resources */ = {isa = PBXBuildFile; fileRef = EA50F430865C5091C2024635 /* Patrick.icon */; };
 		0A4833D6BF4A6B35D9D2CEE3 /* AdaptiveEdges.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAEDD013EDDB7359556CFA73 /* AdaptiveEdges.swift */; };
 		0AE7914B914D5AD4E10D7506 /* DriveEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74151F82D92AD7EE72EE72DA /* DriveEstimate.swift */; };
+		0BFA4487FB87C5547AEAFC09 /* top-edge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4ED23831B58A1C6548DC948B /* top-edge.js */; };
 		0C692DE582A63D2C883807ED /* SessionPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20A07E928363949B3FD3A76 /* SessionPrivacyTests.swift */; };
 		0C9691E9B9DAC6BFCB63774A /* LightTeal.icon in Resources */ = {isa = PBXBuildFile; fileRef = A435D92C6710373D6E5A20BB /* LightTeal.icon */; };
 		0DBEB4320D645D36771D9E97 /* TeamDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F502D0E6C87724E3BE3991DE /* TeamDay.swift */; };
@@ -141,6 +142,7 @@
 		79EA2DB6C1669545319225DC /* TrainingBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D84BB15A7A64C321F225CF0 /* TrainingBoard.swift */; };
 		7B002A6CC9F36A0306E01559 /* TeamOrange.icon in Resources */ = {isa = PBXBuildFile; fileRef = 062EB96ABAB4B91E07B182EC /* TeamOrange.icon */; };
 		7BAC9E62DF9E9148AF8E157A /* HapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05440FB51525126260B65D63 /* HapticsTests.swift */; };
+		7BB5DF37BB6F9B0F31E49EDE /* top-edge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4ED23831B58A1C6548DC948B /* top-edge.js */; };
 		7BD84833853C6D1787AC3EB5 /* TrainingApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26026086EA8F7F52C5DE26D1 /* TrainingApp.swift */; };
 		7CA6A992530A4E9ED640CEBA /* Holidays.icon in Resources */ = {isa = PBXBuildFile; fileRef = AE870643E9220E0DFA53546A /* Holidays.icon */; };
 		7DC71BCDD56BB90C3C042BA4 /* TrainingDiagram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D341DF6CD9FA43EA0461522 /* TrainingDiagram.swift */; };
@@ -440,6 +442,7 @@
 		4CE015BF36B1F7E9A6141F5B /* DarkCyan.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = DarkCyan.icon; sourceTree = "<group>"; };
 		4D1144DDEC5F451991EBDE43 /* TeamRose.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamRose.icon; sourceTree = "<group>"; };
 		4D341DF6CD9FA43EA0461522 /* TrainingDiagram.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingDiagram.swift; sourceTree = "<group>"; };
+		4ED23831B58A1C6548DC948B /* top-edge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "top-edge.js"; sourceTree = "<group>"; };
 		4F8E93D680C07DC43079BA8A /* StrideTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = StrideTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		51668E9543AD317103A4A75E /* Canada.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Canada.icon; sourceTree = "<group>"; };
 		5381197AA030D6C73699248E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -750,6 +753,15 @@
 			path = Rally/Icons;
 			sourceTree = "<group>";
 		};
+		735AF707CB88C9AE07774401 /* native */ = {
+			isa = PBXGroup;
+			children = (
+				4ED23831B58A1C6548DC948B /* top-edge.js */,
+			);
+			name = native;
+			path = ../assets/native;
+			sourceTree = "<group>";
+		};
 		75DE310432851272BC8567CD /* Watch */ = {
 			isa = PBXGroup;
 			children = (
@@ -769,6 +781,7 @@
 				4E72DC3656A4E39585CADEAF /* Glance */,
 				59BC96F595BBCA2A914EB81D /* Icons */,
 				C96C9FAAF4FECFD4DA6C28AE /* Icons */,
+				735AF707CB88C9AE07774401 /* native */,
 				97F4365045FF6E69A84D0960 /* Rally */,
 				4D8A5DAA60A60B40D98D4E87 /* Shared */,
 				D780B7ED15B06EE462367A81 /* Stride */,
@@ -1128,6 +1141,7 @@
 				7682566B9B1FED8FF6FD7461 /* Thanksgiving.icon in Resources */,
 				49E2F9B9E5C618DB06530955 /* Valentine.icon in Resources */,
 				5827BC53CBB595DE18D949C6 /* WinterClassic.icon in Resources */,
+				0BFA4487FB87C5547AEAFC09 /* top-edge.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1189,6 +1203,7 @@
 				B3DFF7A25942D2340EECE866 /* Thanksgiving.icon in Resources */,
 				9E258B5E310856B21D0BAD3D /* Valentine.icon in Resources */,
 				CE2C14FB463E09B637903EBB /* WinterClassic.icon in Resources */,
+				7BB5DF37BB6F9B0F31E49EDE /* top-edge.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

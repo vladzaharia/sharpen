@@ -59,6 +59,15 @@ final class RailSpaceTests: XCTestCase {
         XCTAssertEqual(dismissed.bottom, 34)
     }
 
+    /// The web view starts at the window's top, so the rail is measured from there
+    /// and still starts below the clock.
+    func testRailTopCountsTheStripAboveTheSafeArea() throws {
+        let safe = CGRect(x: 0, y: 18, width: 382, height: 626)
+        let rail = try XCTUnwrap(RailSpace(bounds: display, safe: safe, reserved: [status], keyboard: .zero))
+        XCTAssertEqual(rail.top, 174)
+        XCTAssertEqual(rail.bottom, 34)
+    }
+
     @MainActor
     func testNativeGuideIgnoresFloatingKeyboardsAndRespectsTheSafeBottom() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -71,11 +80,15 @@ final class RailSpaceTests: XCTestCase {
         let web = WKWebView(frame: .zero)
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
-        web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor).isActive = true
+        web.topAnchor.constraint(equalTo: view.topAnchor).isActive = true
         withExtendedLifetime(AdaptiveEdges(view: view, web: web)) {
             window.layoutIfNeeded()
             XCTAssertFalse(view.keyboardLayoutGuide.followsUndockedKeyboard)
-            XCTAssertEqual(web.frame, view.safeAreaLayoutGuide.layoutFrame)
+            let safe = view.safeAreaLayoutGuide.layoutFrame
+            XCTAssertEqual(web.frame.minY, view.bounds.minY)
+            XCTAssertEqual(web.frame.maxY, safe.maxY)
+            XCTAssertEqual(web.frame.minX, safe.minX)
+            XCTAssertEqual(web.frame.width, safe.width)
         }
     }
 
@@ -251,7 +264,7 @@ final class RailSpaceTests: XCTestCase {
         let safe = CGRect(x: 0, y: 18, width: 394, height: 626)
         let first = CGRect(x: 394, y: 18, width: 72, height: 286)
         let match = try XCTUnwrap(RailSpace(bounds: display, safe: safe, reserved: [first], keyboard: .zero))
-        XCTAssertEqual(match.top, 286)
+        XCTAssertEqual(match.top, 304)
         XCTAssertEqual(match.bottom, 34)
         XCTAssertNil(
             RailSpace(bounds: display, safe: safe, reserved: [first.offsetBy(dx: 0, dy: 0.2)], keyboard: .zero))
