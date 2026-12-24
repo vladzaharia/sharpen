@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { deviceKey } from "../../../src/mobile/model";
 import { hourOf } from "./ice-board";
 import type { CalendarItem } from "./model";
 import type { BoardDay, Mark } from "./week-board";
@@ -67,6 +68,22 @@ export const boardDay = (
   today: day === today,
   marks,
 });
+
+/** The id that the phone's plan of a row has: two rows may start together. */
+export function planId({
+  key,
+  kind,
+  rinkId,
+}: Pick<CalendarItem, "key" | "kind" | "rinkId">) {
+  const own = key.slice(key.indexOf("-") + 1);
+  if (kind === "event") return `event-${deviceKey(own)}`;
+  if (kind === "drop-in" || kind === "stick-puck")
+    return `ice-${deviceKey(rinkId, own)}`;
+  // The pairs of a session are one drop-off.
+  if (kind === "sharpening")
+    return `cut-${deviceKey(own.slice(0, own.lastIndexOf("-")))}`;
+  return key;
+}
 
 /** A plan as a plate, between the way there and back where the phone knows them. */
 export function planMark(

@@ -42,7 +42,7 @@ import type {
 } from "./model";
 import { Trouble } from "./trouble";
 import type { BoardHours, Mark } from "./week-board";
-import { boardDays, markLabel, tripBoard } from "./week-marks";
+import { boardDays, markLabel, planId, tripBoard } from "./week-marks";
 import { openFields } from "./words";
 
 export type IceRole = "all" | "skater" | "goalie";
@@ -197,7 +197,7 @@ export function useIceFinder({
     ice?.serverClock,
   ]);
 
-  const signs = new Map(plans.map((plan) => [plan.startsAt, plan.look]));
+  const signs = new Map(plans.map((plan) => [planId(plan), plan.look]));
   // Found once, not by looking through every skate for every plan.
   const picked = new Set(
     skates.flatMap((s) => (s.own ? [s.session.startsAt * 1000] : [])),
@@ -212,7 +212,7 @@ export function useIceFinder({
         {
           key: plan.id,
           label: markLabel(plan.title, plan.start / 1000, zone),
-          sign: signs.get(plan.start / 1000)?.sign ?? <CalendarX aria-hidden />,
+          sign: signs.get(plan.id)?.sign ?? <CalendarX aria-hidden />,
           from: hourOf(day, plan.leave ?? plan.start, zone),
           to: hourOf(day, plan.back ?? plan.end, zone),
         },
@@ -311,10 +311,8 @@ export function useIceFinder({
     visible: month ? listing.filter(({ day }) => day === first) : listing,
     byDay,
     marks: (day: string) => kept.get(day) ?? marksOf(day),
-    /** The way there and back of the plans that the phone knows, by their start. */
-    trips: new Map(
-      (snapshot?.plans ?? []).map((plan) => [plan.start / 1000, plan]),
-    ),
+    /** The way there and back of the plans that the phone knows, by their id. */
+    trips: new Map((snapshot?.plans ?? []).map((plan) => [plan.id, plan])),
     late: (key: string) => skates.some((s) => s.key === key && !s.fits),
     any,
     hours: {

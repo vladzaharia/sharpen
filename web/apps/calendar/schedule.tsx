@@ -62,7 +62,7 @@ import { StaffSwitch, staffCount } from "./staff-switch";
 import { dayKey, useRise, useSwipe, useTurn } from "./turn";
 import { type Mark, WeekBoard } from "./week-board";
 import weekBoard from "./week-board.css?url";
-import { boardDay, boardDays, planMark } from "./week-marks";
+import { boardDay, boardDays, planId, planMark } from "./week-marks";
 import {
   dayKept,
   dayStep,
@@ -276,7 +276,7 @@ export function Calendar({
         ? finds.marks(on)
         : visible.flatMap(({ item, day }) =>
             day === on
-              ? [planMark(item, on, timeZone, finder?.trips.get(item.startsAt))]
+              ? [planMark(item, on, timeZone, finder?.trips.get(planId(item)))]
               : [],
           ),
     ),

@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { deviceKey } from "../../../src/mobile/model";
 import type { CalendarItem } from "./model";
-import { boardDays, markLabel, planMark, tripBoard } from "./week-marks";
+import {
+  boardDays,
+  markLabel,
+  planId,
+  planMark,
+  tripBoard,
+} from "./week-marks";
 
 const zone = "America/Los_Angeles";
 const at = (time: string) => Date.parse(`${time}-08:00`);
@@ -29,6 +36,16 @@ describe("the week board", () => {
       );
     expect(made.mock.calls.length).toBeLessThanOrEqual(3);
     made.mockRestore();
+  });
+
+  it("gives each of two plans that start together its own way there", () => {
+    const row = (key: string, kind: CalendarItem["kind"]) =>
+      planId({ key, kind });
+    expect(row("game-9", "game")).toBe("game-9");
+    expect(row("event-9", "event")).toBe(`event-${deviceKey("9")}`);
+    expect(row("sharpening-a-b-2", "sharpening")).toBe(
+      `cut-${deviceKey("a-b")}`,
+    );
   });
 
   it("shows seven days across the end of a month", () => {
