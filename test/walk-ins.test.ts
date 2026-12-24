@@ -310,7 +310,7 @@ describe("a Walk-in that waits", () => {
     const id = await session();
     const guest = nextId();
     const form = answer(await registeredHandle(press(`sharpen:walkin:${id}`)));
-    expect(form).toContain("Note for sharpeners");
+    expect(form).toContain("Only sharpeners see it");
     const submit = press(
       `sharpen:walkin:${id}`,
       {
@@ -331,8 +331,8 @@ describe("a Walk-in that waits", () => {
       { user_id: guest, name: "Guest", note: "Loose blade" },
     ]);
     const card = answer(await registeredHandle(press(`sharpen:manage:${id}`)));
-    expect(card).toContain("Guest · Walk-in");
-    expect(card).toContain("Loose blade");
+    expect(card).toContain("Guest");
+    expect(card).toContain("Walk-in");
     // Players see neither the note nor the controls.
     const plain = answer(
       await registeredHandle(press(`sharpen:manage:${id}`, {}, 3, [])),
@@ -372,7 +372,7 @@ describe("a Walk-in that waits", () => {
     const [receipt] = await stored<{ response: string }>(
       `SELECT response FROM replies WHERE id = '${confirm.id}'`,
     );
-    expect(receipt?.response).toContain("Fixed");
+    expect(receipt?.response).toContain("Guest's 1/2″, 10 passes");
     expect(receipt?.response).toContain(`sharpen:undo:${id}:${guest}:${at}`);
     await registeredHandle(press(`sharpen:undo:${id}:${guest}:${at}`));
     expect((await roster(id)).walkIns).toMatchObject([{ note: "Loose blade" }]);
@@ -449,7 +449,7 @@ describe("a reservation cancelled for a player", () => {
     const ask = await replied(
       press(`sharpen:drop:${id}`, { values: [userId] }),
     );
-    expect(ask).toContain("Keep reservation");
+    expect(ask).toContain("Keep it");
     expect((await roster(id)).reservations).toHaveLength(1);
     await registeredHandle(press(`sharpen:confirm-drop:${id}:${userId}:0`));
     expect((await roster(id)).reservations).toEqual([]);
@@ -473,8 +473,8 @@ describe("a cancel question that is out of date", () => {
     await registeredHandle(action(id, "book", guest));
     const reply = await replied(press(walkIn));
     expect((await roster(id)).reservations).toHaveLength(2);
-    expect(reply).toContain("This changed while you had it open.");
-    expect(reply).toContain("Cancel this reservation?");
+    expect(reply).toContain("This changed while you had it open");
+    expect(reply).toMatch(/6:05\sPM slot\?/);
     await registeredHandle(
       press(/sharpen:confirm-drop:[^"]+/.exec(reply)?.[0] ?? ""),
     );
@@ -488,7 +488,7 @@ describe("a cancel question that is out of date", () => {
     await save(add(id, userId));
     const reply = await replied(press(reservation));
     expect((await roster(id)).walkIns).toHaveLength(1);
-    expect(reply).toContain("Cancel this Walk-in?");
+    expect(reply).toContain("Walk-in?");
   });
 
   it("keeps a reservation that moved to another slot", async () => {
@@ -502,13 +502,13 @@ describe("a cancel question that is out of date", () => {
     expect(await slots()).toEqual([0, 1]);
     const reply = await replied(press(reservation));
     expect(await slots()).toEqual([0, 1]);
-    expect(reply).toContain("This changed while you had it open.");
+    expect(reply).toContain("This changed while you had it open");
     expect(reply).toContain(`sharpen:confirm-drop:${id}:${userId}:1`);
   });
 });
 
 describe("the note for sharpeners", () => {
-  it("comes back with the pair, on the job card and at the next session", async () => {
+  it("comes back with the pair, and at the next session", async () => {
     const id = await session();
     await save({
       action: "profile-complete",
@@ -523,22 +523,17 @@ describe("the note for sharpeners", () => {
       note: "Left heel is soft",
       last_note: "",
     });
-    expect(
-      answer(await registeredHandle(press(`sharpen:manage:${id}`))),
-    ).toContain("Note · Left heel is soft");
     const next = await session();
     expect((await roster(next)).reservations[0]).toMatchObject({
       note: "",
       last_note: "Left heel is soft",
     });
     expect(
-      answer(await registeredHandle(press(`sharpen:manage:${next}`))),
-    ).toContain("Last note · Left heel is soft");
-    const form = answer(
-      await registeredHandle(
-        press(`sharpen:complete:${next}`, { values: [userId] }),
+      answer(
+        await registeredHandle(
+          press(`sharpen:complete:${next}`, { values: [userId] }),
+        ),
       ),
-    );
-    expect(form).toContain("Last note · Left heel is soft");
+    ).toContain("Last time: Left heel is soft");
   });
 });

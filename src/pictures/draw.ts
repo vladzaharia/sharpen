@@ -11,6 +11,8 @@ export const TAN = 0.0875;
 export const INK = "#04182e";
 export const SNOW = "#f3f7f8";
 export const WHITE = "#ffffff";
+/** Somebody is missing. */
+export const AMBER = "#ffbd60";
 
 export type Logo = { href: string; w: number; h: number; tones: string[] };
 export type Club = {
@@ -89,6 +91,44 @@ export const read = (bg: string, ...tries: (string | undefined)[]) =>
     (a, b) => contrast(bg, b) - contrast(bg, a),
   )[0] as string);
 
+/**
+ * The dark of a club that has only one colour, made in OKLCH so that it stays
+ * that colour: its hue, a lightness of 0.28 and its own chroma, at least 0.07
+ * where it is not a grey, as far as the screen's gamut goes. Cyan and light blue
+ * lean to blue, which is what their dark is called.
+ */
+export function dusk(hex: string, light = 0.28) {
+  const [, a, b] = oklab(hex);
+  const own = Math.hypot(a, b);
+  let hue = Math.atan2(b, a);
+  const degrees = ((hue * 180) / Math.PI + 360) % 360;
+  if (degrees > 180 && degrees < 262)
+    hue += (((262 - degrees) * 0.7) / 180) * Math.PI;
+  for (let c = own > 0.03 ? Math.max(own, 0.07) : own; ; c -= 0.004) {
+    const x = Math.max(c, 0) * Math.cos(hue);
+    const y = Math.max(c, 0) * Math.sin(hue);
+    const l = (light + 0.3963 * x + 0.2158 * y) ** 3;
+    const m = (light - 0.1056 * x - 0.0639 * y) ** 3;
+    const s = (light - 0.0895 * x - 1.2915 * y) ** 3;
+    const channels = [
+      4.0767 * l - 3.3077 * m + 0.231 * s,
+      -1.2684 * l + 2.6098 * m - 0.3413 * s,
+      -0.0042 * l - 0.7034 * m + 1.7076 * s,
+    ];
+    if (c > 0 && channels.some((v) => v < -0.001 || v > 1.001)) continue;
+    return `#${channels
+      .map((v) => {
+        const n = Math.min(Math.max(v, 0), 1);
+        const srgb =
+          n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055;
+        return Math.round(srgb * 255)
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("")}`;
+  }
+}
+
 /** Two fields and what is readable on each. `field` is the bright one, `deep` the dark one. */
 export function paint(club: Club) {
   const p = club.primary;
@@ -99,7 +139,7 @@ export function paint(club: Club) {
     [luminance(p) < 0.09 && p, luminance(q) < 0.05 && q].find(
       (c): c is string =>
         !!c && luminance(c) < 0.09 && distance(c, field) > 0.16,
-    ) ?? mix(field, "#02060b", 0.68);
+    ) ?? dusk(field);
   if (distance(deep, field) < 0.12) deep = mix(field, "#ffffff", 0.16);
   // Seen on Discord's dark: steps toward the club's colour, then toward a light
   // grey, which gets there from any colour.
@@ -319,17 +359,25 @@ export function fill(
   return `<path fill="${color}" ${level ? "" : CLIMB} d="${trace(l, k, at, base - (h - h * s) / 2)}"/>`;
 }
 
-/** The giant figures, set by hand: tight, with a short dash. */
-export function giant(text: string, h: number, w: number, gap = 11) {
+/** The giant figures, set by hand: tight, with a short dash. `max` lets them grow wider to fill the room. */
+export function giant(text: string, h: number, w: number, gap = 11, max = 62) {
   const k0 = h / cap();
-  const cells = [...writable(text)].map((ch) => {
-    if (ch === "–") return { dash: true, w: h * 0.3 };
-    if (ch === " ") return { w: h * 0.14 };
-    const l = line(ch, 62);
-    return { l, w: l.w * k0 };
-  });
-  const width =
-    cells.reduce((sum, c) => sum + c.w, 0) + gap * (cells.length - 1);
+  const set = (wide: number) =>
+    [...writable(text)].map((ch) => {
+      if (ch === "–") return { dash: true, w: h * 0.3 };
+      if (ch === " ") return { w: h * 0.14 };
+      const l = line(ch, wide);
+      return { l, w: l.w * k0 };
+    });
+  const long = (of: { w: number }[]) =>
+    of.reduce((sum, c) => sum + c.w, 0) + gap * (of.length - 1);
+  let cells = set(62);
+  for (let wide = 64; wide <= max; wide += 2) {
+    const wider = set(wide);
+    if (long(wider) > w) break;
+    cells = wider;
+  }
+  const width = long(cells);
   const s = Math.min(1, w / width);
   let x = 0;
   let d = "";
@@ -383,6 +431,20 @@ export const punch = (
 /** `cut` goes through the paper, like the holes. */
 export const ticket = (body: string, stubbed: string, cut = "") =>
   punch("m", body + stubbed, holes() + cut);
+
+/** Where the ticket tore, step by step from the top. */
+const TEAR = [
+  0, 7, -3, 5, -6, 3, 8, -2, 6, -5, 2, 7, -4, 5, 0, 6, -5, 3, 7, -3, 4, -6, 5,
+  1, -3,
+];
+/** The ticket after it was used: torn beside the perforation, its stub fallen to the side. */
+export function torn(body: string, stubbed: string) {
+  const edge = TEAR.map(
+    (j, i): Point => [520 + j * 0.9, Math.min(HEIGHT, i * 17)],
+  );
+  const off = edge.map(([x, y]): Point => [x + 28, y]);
+  return `<clipPath id="kept"><path d="${polygon([0, 0], ...edge, [0, HEIGHT])}"/></clipPath><g clip-path="url(#kept)">${body}</g><clipPath id="off"><path d="${polygon(...off, [WIDTH, HEIGHT], [WIDTH, 0])}"/></clipPath><g transform="translate(66 26) rotate(7 614 204) scale(.88)"><g clip-path="url(#off)">${stubbed}</g></g>`;
+}
 
 export type When = {
   day: string;
@@ -445,6 +507,9 @@ export function stub(
   );
 }
 
+/** The clock without its half of the day, for the large figures. */
+export const figures = (time: string) => time.replace(/\s*[AP]M$/, "");
+
 /* ---- a club's sign */
 const letters = (club: Club) => writable(club.short).slice(0, 4).toUpperCase();
 /** For a club none of whose letters we have: a puck. */
@@ -473,13 +538,19 @@ export function sign(club: Club, x: number, y: number, s: number) {
   return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(s / 160).toFixed(4)})">${inner}</g>`;
 }
 
+/** How high the strip is that cuts the figures. */
+const STRIP = 68;
+
 /** Figures over the whole face, cut across by a strip: what is under it stands a step lower. */
-export function split(text: string, up: string, down: string) {
-  const figures = giant(text, 254, 496);
-  const y = 200;
-  const gap = 68;
+export function split(
+  text: string,
+  up: string,
+  down: string,
+  { high = 254, y = 200, w = 496, max = 62 } = {},
+) {
+  const figures = giant(text, high, w, 11, max);
   const top = y - figures.h * 0.528;
   const half = (id: string, from: number, height: number, color: string) =>
     `<clipPath id="${id}"><path d="M-20 ${from}H${WIDTH + 40}V${height}H-20Z"/></clipPath><g clip-path="url(#${id})"><path fill="${color}" d="${figures.d}" transform="translate(26 ${f1(top)})"/></g>`;
-  return `<g ${CLIMB}>${half("up", -200, y + 0.4, up)}<g transform="translate(0 ${gap})">${half("down", y - 0.4, 900, down)}</g></g>${band(y, y + gap, WHITE)}`;
+  return `<g ${CLIMB}>${half("up", -200, y + 0.4, up)}<g transform="translate(0 ${STRIP})">${half("down", y - 0.4, 900, down)}</g></g>${band(y, y + STRIP, WHITE)}`;
 }

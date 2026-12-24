@@ -136,7 +136,9 @@ async function training(id = userId) {
   const profile = await handle(
     interaction({ member: member(id), data: { name: "profile" } }),
   );
-  return click(profile.id("Training"), id);
+  // Training is a tab under Next; Next itself answers late when it has a game to draw.
+  profile.id("Next");
+  return click("tm:me:-:train", id);
 }
 
 describe("Private scrimmage jerseys in Discord", () => {

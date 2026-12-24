@@ -2,6 +2,7 @@
 import { NOTE_TIMING_CHOICES, ordinal } from "../../copy";
 import {
   alert,
+  type Buttons,
   F,
   type Fact,
   fact,
@@ -15,7 +16,7 @@ import {
   text,
   view,
 } from "../../discord/parts";
-import type { EmojiName } from "../../emojis";
+import { type EmojiName, textEmoji } from "../../emojis";
 import { outgoing, PICTURE_FILE } from "../../pictures/spec";
 import type { Message, MessageRows } from "../../protocol";
 import type { CardGame } from "../card";
@@ -62,22 +63,47 @@ export const clashView = (
 
 /** Out or Maybe from a player others wait for, or whose place in the lines is out. */
 export const giveUp = (
-  waiting: readonly string[],
-  spot: string | undefined,
+  say: string,
+  /** What they leave behind, each part only if true. */
+  left: { mates: readonly string[]; beer: boolean; next: string | undefined },
   to: { leave: string; stay: string },
-) =>
-  only(
+) => {
+  const mates = left.mates.map((one) => name(one.split(" ")[0] || one));
+  const theirs = [
+    mates.length
+      ? `${mates.length < 2 ? mates[0] : `${mates.slice(0, -1).join(", ")} and ${mates.at(-1)}`} ${mates.length === 1 ? "is" : "are"} on it with you`
+      : "",
+    left.beer ? (mates.length ? "and beer is on you" : "Beer is on you") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const note = [theirs, left.next && `${name(left.next)} gets it at once`]
+    .filter(Boolean)
+    .join(". ");
+  return only(
     sentence({
-      say: `Give up your spot?${waiting.length ? ` ${waiting.length} ${waiting.length === 1 ? "is" : "are"} waiting` : ""}`,
-      note: waiting[0] ? `${name(waiting[0])} gets it at once` : spot,
+      say,
+      note: note || undefined,
       buttons: [press("leave", to.leave), press("stay", to.stay)],
     }),
   );
+};
 
 const SAID: Record<string, string> = {
   in: "You are in",
   maybe: "You are a maybe",
   out: "You are out",
+};
+/** The answer and the kit above an offer, whose two buttons are the only ones. */
+export const answered = (game: TicketGame, status: string): Message => {
+  const kit = kitFact(game);
+  const said = `${textEmoji("complete")} **${SAID[status]}: ${gameWords(game)}**`;
+  // Not a builder's message: the offer brings the controls before it is sent.
+  return {
+    flags: 1 << 15,
+    components: [text(kit ? `${said}\n${kit[2]}` : said)],
+    allowed_mentions: { parse: [] },
+  };
 };
 export type Mine = {
   status: string;
@@ -116,7 +142,8 @@ export const moreView = (
     duties = [],
     guide,
     rows = [],
-    next,
+    ways,
+    noted = true,
   }: {
     line?: Line;
     duties?: readonly (readonly [EmojiName, string])[];
@@ -124,7 +151,10 @@ export const moreView = (
     guide?: string;
     /** What the drawing has no place for on More: they stand as its last rows. */
     rows?: MessageRows;
-    next: string;
+    /** Next, Calendar, Training, Everything. */
+    ways: Buttons;
+    /** A note is an answer: after the puck drop none is taken. */
+    noted?: boolean;
   },
 ) => {
   const facts: (Fact | false)[] = [
@@ -146,17 +176,21 @@ export const moreView = (
   const note = press("note", `tm:game:${game.id}:note`, {
     label: mine?.note ? "Change your note" : "Add a note",
   });
+  const link = guide ? press("guide", guide) : undefined;
   return view({
     body: [
       text(
         `### ${mine?.place ? `You are ${nth(mine.place)} on the waitlist` : mine ? SAID[mine.status] : "You have not answered"}: ${gameWords(game)}`,
       ),
       ...(words ? [text(words)] : []),
-      row(guide ? [note, press("guide", guide)] : [note]),
+      ...(noted
+        ? [row(link ? [note, link] : [note])]
+        : link
+          ? [row([link])]
+          : []),
       ...rows,
     ],
-    // Piece 5's row (Next, Calendar, Training, Everything) goes here.
-    ways: [press("next", next)],
+    ways,
   });
 };
 
@@ -223,12 +257,22 @@ export const deletedTwice = (
 
 /** A ticket pressed is answered with the ticket as it is now. No picture can be sent along, so the one it carries stays. */
 export function redrawn(message: Message, pressed: unknown): Message {
-  const seen = (
-    pressed as {
-      components?: { type: number; items?: { media?: { url?: string } }[] }[];
-    }
-  )?.components?.find((part) => part.type === 12)?.items?.[0]?.media?.url;
-  const url = seen?.startsWith("https://") ? seen : undefined;
+  type Gallery = {
+    type: number;
+    items?: { media?: { url?: string }; description?: string }[];
+  };
+  const picture = (of: unknown) =>
+    (of as { components?: Gallery[] })?.components?.find(
+      (part) => part.type === 12,
+    )?.items?.[0];
+  const seen = picture(pressed);
+  // A picture that says another time or rink than the words would mislead: the settled edit brings the new one.
+  const now = picture(message)?.description;
+  const stale = !!seen?.description && !!now && seen.description !== now;
+  const url =
+    !stale && seen?.media?.url?.startsWith("https://")
+      ? seen.media.url
+      : undefined;
   const { attachments: _none, ...sent } = outgoing(
     message,
     !!url,

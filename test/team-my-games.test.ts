@@ -407,7 +407,6 @@ describe("Test DM and the profile", () => {
     const clear = text(await workshop().handle(profile()));
     expect(clear).not.toContain("DMs blocked");
     expect(clear).not.toContain("tm:me:-:testdm");
-    expect(clear).toContain("tm:me:-:my-games");
     await block();
     const blocked = text(await workshop().handle(profile()));
     expect(blocked).toContain("DMs blocked");

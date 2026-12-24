@@ -1,9 +1,8 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  PHONE_CHANGE_LABEL,
+  PHONE_CLEARED,
   PHONE_CLEARED_LINE,
-  PHONE_NONE,
   PHONE_SAVED_BY,
   PHONE_WHO,
 } from "../src/copy";
@@ -126,26 +125,23 @@ const save = (person: string, by: string, phone: string, manager = false) =>
   );
 
 describe("own phone on the Discord profile", () => {
-  it("none: says so, who sees it, and offers Add my number only", async () => {
+  it("none: says so and offers Phone number only", async () => {
     await seed();
     const shown = await profileOf(mine);
-    expect(shown).toContain(PHONE_NONE);
-    expect(shown).toContain(PHONE_WHO);
+    expect(shown).toContain("not given");
     expect(shown).toContain(`tm:dm:${guildId}:-:phone-change`);
-    expect(shown).toContain("Add my number");
+    expect(shown).toContain("Phone number");
     expect(shown).not.toContain("phone-clear");
     expect(shown).not.toContain(PHONE_CLEARED_LINE);
   });
 
-  it("own: shows the number with Change and Clear", async () => {
+  it("own: shows the number, with Delete in Something else", async () => {
     const { me } = await seed();
     await save(me, me, MINE);
     const shown = await profileOf(mine);
     expect(shown).toContain(NUMBER);
-    expect(shown).toContain(PHONE_WHO);
-    expect(shown).toContain(PHONE_CHANGE_LABEL);
-    expect(shown).not.toContain("Add my number");
-    expect(shown).toContain("phone-clear");
+    expect(shown).toContain("phone-change");
+    expect(shown).toContain("Delete my number");
     for (const line of Object.values(PHONE_SAVED_BY))
       expect(shown).not.toContain(line);
   });
@@ -159,13 +155,13 @@ describe("own phone on the Discord profile", () => {
     expect(shown).toContain("phone-clear");
   });
 
-  it("refused: no number, nobody can add one, Add my number to lift it", async () => {
+  it("refused: no number, only the person can add one again", async () => {
     const { me } = await seed();
     await save(me, me, "");
     const shown = await profileOf(mine);
-    expect(shown).toContain(PHONE_NONE);
+    expect(shown).toContain("not given");
     expect(shown).toContain(PHONE_CLEARED_LINE);
-    expect(shown).toContain("Add my number");
+    expect(shown).toContain("phone-change");
     expect(shown).not.toContain("phone-clear");
   });
 
@@ -180,7 +176,7 @@ describe("own phone on the Discord profile", () => {
     expect(text(section)).not.toContain(PHONE_WHO);
     const theirOwn = await profileOf(theirs);
     expect(theirOwn).not.toContain(NUMBER);
-    expect(theirOwn).toContain(PHONE_NONE);
+    expect(theirOwn).toContain("not given");
   });
 
   it("no notice, outbound post or log line carries a number", async () => {
@@ -240,7 +236,7 @@ describe("own phone on the Discord profile", () => {
     const { me } = await seed();
     await save(me, me, MINE);
     const reply = await press(mine, "tm:dm:100000000000000999:-:phone-clear");
-    expect(reply).not.toContain("Number cleared");
+    expect(reply).not.toContain(PHONE_CLEARED);
     expect(await ownNumber(me)).toBe(NUMBER);
   });
 
@@ -262,7 +258,7 @@ describe("own phone on the Discord profile", () => {
         user: { id: mine, username: "u" },
       } as never),
     );
-    expect(reply).toContain("Number cleared");
+    expect(reply).toContain(PHONE_CLEARED);
     expect(await ownNumber(me)).toBeNull();
   });
 
@@ -270,7 +266,7 @@ describe("own phone on the Discord profile", () => {
     const { me } = await seed();
     await save(me, me, MINE);
     const cleared = await press(mine, `tm:dm:${guildId}:-:phone-clear`);
-    expect(cleared).toContain("Number cleared");
+    expect(cleared).toContain(PHONE_CLEARED);
     expect(
       await inServer(
         (sql) =>
@@ -280,7 +276,7 @@ describe("own phone on the Discord profile", () => {
       ),
     ).toBe(0);
     const shown = await profileOf(mine);
-    expect(shown).toContain(PHONE_NONE);
+    expect(shown).toContain("not given");
     expect(shown).not.toContain(NUMBER);
   });
 });

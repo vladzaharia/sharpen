@@ -122,7 +122,7 @@ export function PhoneEditor({
               />
             </Field>
             <div className="phone-audience">
-              <p id={audience}>{mine ? PHONE_WHO : PHONE_WHO_THEIRS}</p>
+              <p id={audience}>{mine ? `${PHONE_WHO}.` : PHONE_WHO_THEIRS}</p>
               {(saved || (mine && value)) && (
                 <Button disabled={busy} onClick={() => setClearing(true)}>
                   {PHONE_CLEAR}

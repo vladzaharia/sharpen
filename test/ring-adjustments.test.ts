@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EquipmentPool } from "../src/equipment";
 import {
   admin,
+  delivered,
   guildId,
   interaction,
   namespace,
@@ -231,7 +232,16 @@ describe("remaining ring life", () => {
     expect(await ring()).toMatchObject({ generation: 2 });
     const current = `hollows:replace:${hollow}:2:e${epoch}`;
     const yes = `hollows:replace-confirm:${hollow}:2:e${epoch}`;
-    expect(await click(`hollows:ring:${hollow}`)).toContain(current);
+    expect(
+      await delivered(
+        workshop(),
+        interaction({
+          type: 3,
+          member: { user: { id: admin.id }, roles: [], permissions: "32" },
+          data: { custom_id: `hollows:ring:${hollow}` },
+        }),
+      ),
+    ).toContain(`hollows:more:${hollow}:2:e${epoch}`);
     expect(await click(current)).toContain(yes);
     await control(yes);
     expect(await click(yes)).toContain("replaced");

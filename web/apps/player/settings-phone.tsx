@@ -35,7 +35,7 @@ export function usePhone(data: PlayerMe) {
 
   const by = data.phoneSource?.by;
   const source = !data.phone
-    ? data.phoneSource?.refused && PHONE_CLEARED_LINE
+    ? data.phoneSource?.refused && `${PHONE_CLEARED_LINE}.`
     : by === "self"
       ? "Saved by you."
       : by && `${PHONE_SAVED_BY[by]}.`;
@@ -123,7 +123,7 @@ export function usePhone(data: PlayerMe) {
         )}
         <div className="stride-settings__foot">
           <p className="stride-settings__says" id={who}>
-            {source ? `${source} ${PHONE_WHO}` : PHONE_WHO}
+            {source ? `${source} ${PHONE_WHO}.` : `${PHONE_WHO}.`}
           </p>
           {saved && (
             <Button

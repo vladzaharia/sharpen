@@ -1065,6 +1065,35 @@ describe("Is this you?", () => {
     );
     expect(open).toBe(0);
   });
+  it("names no file in the profile redrawn after Not me in the server", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    // A team and a number: the profile draws this player's sweater.
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE people SET team_id = (SELECT id FROM teams LIMIT 1) WHERE id = 'pa'",
+      ),
+    );
+    const reply = text(
+      await workshop().handle(
+        interaction({
+          type: 3,
+          message: { id: "100000000000000050", flags: 64 },
+          member: {
+            user: { id: userId, username: "Skater" },
+            roles: [BLUE_ROLE],
+            permissions: "0",
+          },
+          data: {
+            custom_id: `tm:me:${target("900001").replaceAll(":", ".")}:not-me`,
+          },
+        }),
+      ),
+    );
+    expect(reply).toContain("You wear number");
+    expect(reply).not.toContain("attachment://");
+  });
 });
 
 describe("Is this you? limits", () => {
