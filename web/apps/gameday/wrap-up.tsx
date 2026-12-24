@@ -16,7 +16,6 @@ import {
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import {
   Action,
-  Actions,
   Block,
   Board,
   Climb,
@@ -39,7 +38,6 @@ import {
   UNOFFICIAL,
   wonScore,
 } from "../../../src/copy";
-import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { Button, ConfirmDialog } from "../../ui";
@@ -108,6 +106,22 @@ const teamsOf = (props: ScreenProps) => {
     },
   };
 };
+
+/** The one row of quiet actions under a job: what it adds, the game's pages, "Details". */
+function Quiet({
+  props,
+  children,
+}: {
+  props: ScreenProps;
+  children?: ReactNode;
+}) {
+  return (
+    <Ways props={props} tabs={["lineup", "roll"]}>
+      {children}
+      <BenchDetails />
+    </Ways>
+  );
+}
 
 function ResultBody({
   props,
@@ -194,9 +208,7 @@ function ResultBody({
         >
           Save score
         </Button>
-        <Actions>
-          <BenchDetails />
-        </Actions>
+        <Quiet props={props} />
       </div>
       {asking && score && (
         <ConfirmDialog
@@ -371,9 +383,7 @@ function MvpBody({
             </Button>
           )}
         </div>
-        <Actions>
-          <BenchDetails />
-        </Actions>
+        <Quiet props={props} />
       </div>
       {clear && mvp && (
         <ConfirmDialog
@@ -575,7 +585,7 @@ function FinalBody({
             Calendar
           </Link>
         )}
-        <Actions>
+        <Quiet props={props}>
           {score && !practice && onward && (
             <Link className={ACTION} {...onward}>
               {inAction(<CalendarSync aria-hidden />, "Next game")}
@@ -594,8 +604,7 @@ function FinalBody({
               {inAction(<CalendarDays aria-hidden />, "Calendar")}
             </Link>
           )}
-          <BenchDetails />
-        </Actions>
+        </Quiet>
       </div>
     </>
   );
@@ -737,9 +746,7 @@ export function WrapUp(props: ScreenProps) {
           ) : (
             <Climb as="p">No score yet</Climb>
           )}
-          <Actions>
-            <BenchDetails />
-          </Actions>
+          <Quiet props={props} />
         </>
       ),
     mvp: () => (
@@ -761,15 +768,13 @@ export function WrapUp(props: ScreenProps) {
             onFind={() => setFind(true)}
             onDone={() => go("roll")}
           />
-          <DetailsPlace />
+          <Quiet props={props} />
         </>
       ) : (
         <>
           <Poster cap={0.1} lines={["Nobody", "is in"]} />
           <div className="rally-roll__foot">
-            <Actions>
-              <BenchDetails />
-            </Actions>
+            <Quiet props={props} />
           </div>
         </>
       ),
@@ -802,9 +807,7 @@ export function WrapUp(props: ScreenProps) {
               Done
             </Button>
           </div>
-          <Actions>
-            <BenchDetails />
-          </Actions>
+          <Quiet props={props} />
         </div>
       </div>
     ),
@@ -881,9 +884,6 @@ export function WrapUp(props: ScreenProps) {
                 }
               >
                 {body[job]()}
-                {job === open && (
-                  <Ways props={props} tabs={["lineup", "roll"]} />
-                )}
               </Block>
             );
           })}

@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  blockWeekday,
   clock,
   dateLabel,
   dayAndTime,
@@ -8,7 +9,7 @@ import {
   zoneShort,
 } from "../../src/core/game-clock";
 
-export { clock, dateLabel, dayLabel, monthLabel };
+export { blockWeekday, clock, dateLabel, dayLabel, monthLabel };
 
 /** "Mon Dec 7, 7:15 PM" */
 export const stamp = dayAndTime;

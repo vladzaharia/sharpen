@@ -434,7 +434,6 @@ export function GiveDuty({
                 <Plate
                   number={person?.number}
                   letter={markLetter(person?.mark)}
-                  size={38}
                 />,
                 seat.name,
                 seat.other
@@ -447,8 +446,7 @@ export function GiveDuty({
                     ),
               );
             })}
-            {duty.holder &&
-              row(null, <Plate state="open" size={38} />, DUTY_NOBODY)}
+            {duty.holder && row(null, <Plate state="open" />, DUTY_NOBODY)}
           </ul>
         </>
       ) : (

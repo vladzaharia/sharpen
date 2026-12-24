@@ -92,10 +92,9 @@ function PlaceFacts({
   const room = roomWords(game, rallyRoom(game, guild));
   const jersey = jerseyWords(game as unknown as DayGame);
   const items: Fact[] = [
-    {
-      icon: MapPin,
-      text: rallyPlaceLink(game.rink) ?? game.rink,
-    },
+    ...(game.rink
+      ? [{ icon: MapPin, text: rallyPlaceLink(game.rink) ?? game.rink }]
+      : []),
     {
       icon: Hourglass,
       // The cover of a played game has the score, so its start is said here.
