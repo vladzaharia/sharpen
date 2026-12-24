@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, Share2, SquarePen } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
 import { Button, Failure, Sweater } from "../../../packages/ui/src";
@@ -21,7 +21,6 @@ import {
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
 import { playerPaths } from "../../routes";
-import { useSide } from "../../shell/area";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { dayWord } from "./next/words";
 import { ALL_TEAMS } from "./preferred-team";
@@ -101,7 +100,7 @@ function Ready({
   const place = useSeasonPlace();
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
-  const side = useSide();
+  const navigate = useNavigate();
   const [task, setTask] = useState<Task | null>(null);
   const close = () => setTask(null);
   const { teams } = person;
@@ -218,7 +217,12 @@ function Ready({
                 season={season}
                 lone={lone}
                 fresh={fresh}
-                onEdit={() => side.open("profile")}
+                onEdit={() =>
+                  void navigate({
+                    to: playerPaths.me,
+                    search: clubSearch(place.guild),
+                  })
+                }
               />
             ) : line ? (
               <MyCard

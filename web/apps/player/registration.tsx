@@ -27,7 +27,11 @@ export const FORM = "player-register";
 const listOf = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** Locked numbers are checked against the current roster by the same transaction as the save. */
-export function useRegistration(me: PlayerMe) {
+export function useRegistration(
+  me: PlayerMe,
+  /** What this form edits. The rest goes along as it is saved now. */
+  part: "all" | "identity" | "hollow" = "all",
+) {
   const { busy, write, reload } = useProfileWrite();
   const sharpening = moduleOn(useWorkspace(), "sharpening");
   const noSignal = useNeedsSignal(
@@ -61,6 +65,13 @@ export function useRegistration(me: PlayerMe) {
   const numberField = useRef<HTMLInputElement>(null);
   const working = busy !== null || refreshing;
   const teams = profileTeams(me);
+  // A hollow is saved with the name and number, so what they still lack is asked for with it.
+  const asksIdentity =
+    part !== "hollow" ||
+    stale ||
+    gone ||
+    !saved.name.trim() ||
+    (needsNumber && !saved.number.trim());
 
   const review = () => {
     setReviewed(signature);
@@ -83,7 +94,16 @@ export function useRegistration(me: PlayerMe) {
         ...(needsTeam && selected === CUSTOM
           ? { customTeam: custom.trim() }
           : {}),
-        ...(sharpening ? { hollow: hollow === NONE ? null : hollow } : {}),
+        ...(sharpening
+          ? {
+              hollow:
+                part === "identity"
+                  ? saved.hollow
+                  : hollow === NONE
+                    ? null
+                    : hollow,
+            }
+          : {}),
       },
       { inlineFailure: true, waitForRead: true },
     );
@@ -204,6 +224,7 @@ export function useRegistration(me: PlayerMe) {
     name,
     number,
     needsNumber,
+    asksIdentity,
     identity,
     hollow: sharpening && (
       <SelectField

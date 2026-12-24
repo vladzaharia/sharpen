@@ -1,67 +1,225 @@
 @layer screens {
-  /* The person's own sweater, on their team's colour, cut at the slope of the head above. */
-  /* What is shown, and what can be changed: side by side where there is room. */
-  .stride-profile-sheet {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
-    align-items: start;
+  /* ---------- the line over the field: the page's name, and My season ---------- */
+  .stride-me__line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-block-size: 44px;
+    margin-block-start: 4px;
+    margin-inline-end: var(--corner, 0px);
   }
-  @media (min-width: 1100px) {
-    .stride-profile-sheet:has(.stride-profile-sheet__who) {
-      grid-template-columns: minmax(0, 1fr) 24rem;
+  .stride-me__line :is(h1, b, a) {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    margin: 0;
+    color: inherit;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 80%;
+    letter-spacing: normal;
+    text-decoration: none;
+  }
+  .stride-me__line svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+    stroke-width: 2.6;
+  }
+  @media (hover: hover) {
+    .stride-me__line a:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
     }
   }
-  .stride-profile-sheet__who,
-  .stride-profile-sheet__changes {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
-    container-type: inline-size;
+
+  /* ---------- the person as a poster ---------- */
+  .stride-me {
+    --bar: calc(var(--head) + var(--safe-top) + 52px);
   }
-  /* The person's own sweater, on their team's colour. */
-  .stride-profile-sheet__head {
-    --slope: 26px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px 20px;
-    padding: 18px 18px calc(var(--slope) + 8px);
-    background: var(--paint);
-    color: var(--ink);
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--slope)), 0 100%);
+  .stride-me__hero {
+    min-block-size: 0;
+    padding-block-start: var(--bar);
   }
-  .stride-profile-sheet__head .ui-sweater {
-    --sweater: min(9.5rem, 44vi);
-    flex: none;
-    rotate: var(--cut);
+  .stride-me__card {
+    padding-block-end: calc(var(--rise) + 12px);
   }
-  .stride-profile-sheet__name {
-    display: grid;
-    flex: 1 1 8rem;
-    gap: 10px;
-    min-inline-size: 0;
-    margin: 0;
+  .stride-me__plays {
+    margin: 10px 0 0;
+    font: 800 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 80%;
     transform: skewY(var(--cut));
+    transform-origin: 0 0;
   }
-  .stride-profile-sheet__name b {
-    font: 900 clamp(1.75rem, 11cqi, 2.75rem) / 0.95 var(--heading);
-    font-stretch: 70%;
+  .stride-me__teams {
+    margin-block-start: calc(var(--rise) * -1);
+  }
+  .stride-me__teams ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stride-me__teams li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 56px;
+  }
+  .stride-me__teams li + li {
+    border-block-start: 1px solid
+      color-mix(in srgb, var(--ink) 24%, transparent);
+  }
+  .stride-me__teams b {
+    flex: 1;
+    min-inline-size: 0;
+    font: 800 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 80%;
     overflow-wrap: anywhere;
   }
-  .stride-profile-sheet__name span {
-    font-weight: 700;
-    line-height: 1.2;
+  .stride-me__teams :is(abbr, strong) {
+    flex: none;
+    font: 900 2rem / 1 var(--heading);
+    font-stretch: 70%;
+    text-decoration: none;
   }
-  .stride-profile-sheet__form,
-  .stride-profile-sheet__phone {
+  .stride-me__teams abbr {
+    font-size: 1.375rem;
+  }
+  .stride-me__teams strong {
+    min-inline-size: 2.4rem;
+    text-align: end;
+  }
+
+  /* ---------- what can be changed: one group at a time ---------- */
+  .stride-me__side {
+    --slope: calc(100cqi * var(--tan));
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+  .stride-me__groups > * + .stride-me__row {
+    border-block-start: 1px solid var(--line);
+  }
+  .stride-me__groups > .stride-me__open + .stride-me__row {
+    border-block-start: 0;
+  }
+  .stride-me__row > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 64px;
+    margin: 0;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .stride-me__row > button > span {
     display: grid;
-    gap: 16px;
+    flex: 1;
+    gap: 2px;
+    min-inline-size: 0;
   }
-  .stride-profile-sheet__phone {
+  .stride-me__row b {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .stride-me__row small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .stride-me__row em {
+    flex: none;
+    color: var(--accent);
+    font-style: normal;
+    font-weight: 700;
+  }
+  @media (hover: hover) {
+    .stride-me__row > button:hover em {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+  /* Open, it is the band of a task, from edge to edge of its column. */
+  .stride-me__open > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-inline: calc(var(--pad, 0px) * -1) calc(var(--pad-r, 0px) * -1);
+    padding: calc(100cqi * var(--tan) + 4px) var(--pad-r, 0px)
+      calc(100cqi * var(--tan) + 4px) var(--pad, 0px);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .stride-me__open > header h2 {
+    margin: 0;
+    font: 850 1.5rem / 1.1 var(--heading);
+    font-stretch: 74%;
+    /* The band climbs: its name stands lower at the start, its X higher at the end. */
+    translate: 0 calc(42cqi * var(--tan));
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .stride-me__open > header button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline-end: -10px;
+    border: 0;
+    translate: 0 calc(-42cqi * var(--tan));
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .stride-me__open > header + * {
+    padding-block: 12px 28px;
+  }
+  .stride-me__phone {
+    display: grid;
     gap: 8px;
   }
-  .stride-profile-sheet__positions h2 {
-    margin-block: 0 10px;
+
+  @media (min-width: 1100px) {
+    .stride-me__hero {
+      min-block-size: 100dvh;
+      padding-block-start: 88px;
+    }
+    .stride-me__card {
+      padding-block-end: 20px;
+    }
+    .stride-me__card > .stride-me__plays {
+      grid-area: 3 / 1;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stride-me__open {
+      animation: stride-me-open 180ms ease-out;
+    }
+  }
+  @keyframes stride-me-open {
+    from {
+      opacity: 0;
+    }
   }
 }

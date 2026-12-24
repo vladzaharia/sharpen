@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { saveSheet } from "./profile-save";
 
 const state = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://stride.sharpen.here/hone"));
@@ -159,68 +158,5 @@ describe("the sides of Settings", () => {
     expect(side("account")).toContain("stride-settings__back");
     state.teamOn = false;
     expect(side("account")).not.toContain("stride-settings__back");
-  });
-});
-
-describe("one Save for the profile", () => {
-  const run = async ({
-    typed = "",
-    refused = false,
-    choosing = false,
-    confirm = true,
-  }) => {
-    const did: string[] = [];
-    let ask: (() => void) | undefined;
-    await saveSheet(
-      {
-        unsaved: true,
-        save: async () => {
-          did.push("name");
-          return () => did.push("said");
-        },
-      },
-      {
-        unsaved: true,
-        value: typed,
-        check: (confirmed) => {
-          if (typed) return true;
-          ask = confirmed;
-          return false;
-        },
-        send: async (value) => {
-          did.push(`phone:${value}`);
-          return refused ? undefined : () => did.push("phone said");
-        },
-      },
-      {
-        choosing,
-        close: () => did.push("close"),
-        phoneRefused: () => did.push("show phone"),
-        positions: () => did.push("show positions"),
-      },
-    );
-    if (confirm) ask?.();
-    await vi.advanceTimersByTimeAsync(0);
-    return did;
-  };
-  it("saves the name too once clearing the phone is confirmed", async () => {
-    expect(await run({})).toEqual(["name", "phone:", "said", "close"]);
-    expect(await run({ confirm: false })).toEqual([]);
-  });
-  it("says the name saved when the phone is refused", async () => {
-    expect(await run({ typed: "1", refused: true })).toEqual([
-      "name",
-      "phone:1",
-      "said",
-      "show phone",
-    ]);
-  });
-  it("stays open on positions still waiting for a first choice", async () => {
-    expect(await run({ typed: "1", choosing: true })).toEqual([
-      "name",
-      "phone:1",
-      "said",
-      "show positions",
-    ]);
   });
 });
