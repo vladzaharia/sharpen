@@ -172,6 +172,7 @@ export async function run(h, size) {
       name,
       number,
       rank: null,
+      known: { discord: name, league: null, missing: null },
       positions: ["W"],
       hasContact: true,
       suspended: false,

@@ -53,6 +53,7 @@ export async function run(h, size) {
                   number: "00",
                   positions: ["C"],
                   rank: "player",
+                  known: { discord: null, league: null, missing: null },
                 },
               ],
             },

@@ -10,6 +10,7 @@ const player = (id, name, number, positions) => ({
   personId: id,
   name,
   number,
+  known: { discord: name, league: null, missing: null },
   rank: "player",
   positions,
   hasContact: true,

@@ -318,6 +318,7 @@ export async function run(h, size) {
                   name: "Jo Park",
                   number: "12",
                   rank: "player",
+                  known: { discord: "Jo Park", league: null, missing: null },
                   positions: ["C"],
                   hasContact: true,
                   suspended: true,
