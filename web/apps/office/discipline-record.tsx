@@ -518,7 +518,7 @@ export function RecordPane({
             name={`${name}${member.number ? ` ${member.number}` : ""}, ${teamName}`}
             onPress={() =>
               void navigate({
-                to: "/players",
+                to: "/people",
                 search: scopedSearch(search, guild, { player: personId }),
               })
             }

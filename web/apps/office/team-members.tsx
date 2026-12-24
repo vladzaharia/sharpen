@@ -38,8 +38,8 @@ export function TeamMembers({ data, ...rights }: { data: TeamData } & Rights) {
           rights.manager && (
             <Link
               className="button"
-              to="/players"
-              search={scopedSearch(search, guild)}
+              to="/people"
+              search={scopedSearch(search, guild, { show: "players" })}
             >
               Players
             </Link>
@@ -95,8 +95,8 @@ function MemberRow({
       <span className="office-pane__who">
         {manager && member.discordId ? (
           <Link
-            to="/profile"
-            search={scopedSearch(search, guild, { id: member.discordId })}
+            to="/people"
+            search={scopedSearch(search, guild, { player: member.discordId })}
           >
             {member.name}
           </Link>

@@ -16,7 +16,6 @@ import { reservationArrival } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { CalendarTime } from "./apps/calendar/row";
 import { MySignInMethods } from "./apps/home/sign-in";
-import { PeoplePage } from "./apps/office/people";
 import { Crest, JerseyDisc } from "./brand";
 import { type ProfileContext, profileAccessKey, profileQuery } from "./client";
 import { QueryFailure } from "./dashboard";
@@ -59,17 +58,10 @@ type View = {
 
 /** An alternate id is meaningful only on the explicit staff route. */
 export function PlayerProfile({
-  selfOnly = false,
   memberApp = false,
 }: {
-  selfOnly?: boolean;
   memberApp?: boolean;
 } = {}) {
-  const _scope = useWorkspace();
-  const search = useSearch({ strict: false });
-  const id = selfOnly || memberApp ? undefined : search.id;
-  // Another person's profile is their pane beside the People list.
-  if (id) return <PeoplePage person={id} />;
   return <OwnProfile memberApp={memberApp} />;
 }
 

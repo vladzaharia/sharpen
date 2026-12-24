@@ -39,11 +39,10 @@ const faces: Record<string, Face> = {
   },
   "/sync-history": { group: "games", sign: signFor("past") },
   "/rules": { group: "games", sign: signFor("rulebook"), words: "rules" },
-  "/players": { group: "team", sign: signFor("people"), words: "roster" },
-  "/profiles": {
+  "/people": {
     group: "team",
     sign: signFor("members"),
-    words: "members profiles",
+    words: "roster players members profiles",
   },
   "/teams": { group: "team", sign: signFor("teams") },
   "roles/": { group: "team", sign: signFor("roles"), words: "permissions" },
@@ -142,7 +141,11 @@ export function officePlaces(
       name,
       to: item.section
         ? link(`/settings/${item.section}`, { part: item.part })
-        : link(item.to, { view: item.view, part: item.part }),
+        : link(item.to, {
+            view: item.view,
+            part: item.part,
+            show: item.show,
+          }),
       words: face.words,
       ...(item.under && { under: true }),
       ...(key === "/dashboard" &&
@@ -184,7 +187,7 @@ export function officePlaces(
   });
   const front = placed.get("/dashboard") ?? placed.get("/sessions");
   const main =
-    placed.get("/players") ??
+    placed.get("/people") ??
     placed.get("/sessions") ??
     placed.get("/settings") ??
     front;

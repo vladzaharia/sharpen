@@ -15,7 +15,9 @@ import { statusOf } from "../team/players";
 import { rankedPositions, type SkaterPosition } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import {
+  type KnownSigns,
   knownFrom,
+  leagueSign,
   numbersOf,
   placesOf,
   sameNumber,
@@ -70,6 +72,7 @@ export type PeopleRow = Partial<PersonFacts> & {
   team: string;
   state: PeopleState | null;
   registeredAt: number | null;
+  known: KnownSigns;
   /** Sharpeners only. */
   currentHollow?: string;
   preferredHollow?: string;
@@ -179,6 +182,11 @@ function sharpenerEntries({ sql }: PeopleContext): Entry[] {
         preferredHollow: account.preferred_hollow ?? "",
         search: [...known, account.member ?? "", team],
         shows,
+        known: {
+          discord: account.member ?? "",
+          league: null,
+          missing: null,
+        },
         onLeague: false,
         gone,
         strong: false,
@@ -377,6 +385,14 @@ function managerEntries(context: PeopleContext): Entry[] {
         ? p.team_override || (p.team_name ?? "")
         : "";
     const only = seen.length === 1 ? seen[0] : undefined;
+    const rostered = held.flatMap((l) => onRoster.get(l.target) ?? [])[0];
+    const link = held.find((l) => onRoster.has(l.target)) ?? held[0];
+    const league = link
+      ? leagueSign(
+          link.target.split(":")[0] ?? "",
+          rostered?.roster_number ?? "",
+        )
+      : null;
     entries.push({
       ref: p.id,
       personId: p.id,
@@ -387,6 +403,11 @@ function managerEntries(context: PeopleContext): Entry[] {
       team,
       state,
       registeredAt: p.registered_at,
+      known: {
+        discord: account ? (p.member ?? "") : null,
+        league,
+        missing: unlinked ? (account ? "league" : "discord") : null,
+      },
       ...(viewer.sharpener
         ? {
             currentHollow: p.current_hollow ?? "",
@@ -427,6 +448,11 @@ function managerEntries(context: PeopleContext): Entry[] {
       team: "",
       state: hidden ? "hidden" : "unlinked",
       registeredAt: null,
+      known: {
+        discord: null,
+        league: leagueSign(first.provider, first.roster_number),
+        missing: "discord",
+      },
       search: [first.name, ...rows.map((row) => row.league_team ?? "")].concat(
         teams.map((id) => teamNames.get(id) ?? ""),
       ),

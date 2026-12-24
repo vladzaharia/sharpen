@@ -1,13 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useNavigate,
-  useRouter,
-  useSearch,
-} from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
+  AddButton,
   Button,
   DataTable,
   Empty,
@@ -17,110 +13,423 @@ import {
   Menu,
   MenuItem,
   Plate,
-  SearchField,
-  Segmented,
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { counted } from "../../../src/copy";
+import {
+  counted,
+  JOIN_RECORDS,
+  NO_REPLY,
+  NOT_LINKED,
+  PLAYER_ADD,
+} from "../../../src/copy";
+import { answerWord } from "../../../src/core/answers";
 import { monthDay } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import { playerHollow } from "../../../src/hollows";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { type Directory, directoryQuery } from "../../client";
+import type { PeopleRow, PeopleState } from "../../../src/people";
+import type { PlayerRow } from "../../../src/team/players";
+import { ApiError, directoryQuery, get, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
-import { useRosterDenial } from "../../office-roster";
+import { RosterStyles, useRosterDenial } from "../../office-roster";
+import { KnownFrom } from "../../parts/known-from";
 import { Place } from "../../shell/place";
+import type { Leaving } from "../../shell/side";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Avatar, HollowValue, Pending, StatusBadge, when } from "../../ui";
-import { useDraftPage } from "../../use-current-page";
-import { usePageDetail } from "../../use-page-search";
+import { HollowValue, Pending, when } from "../../ui";
+import { usePageDetail, usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { AddPlayer } from "./add-player";
+import { ImportPositions } from "./import";
+import { JoinPane } from "./join";
 import { useSwap } from "./parts/office-pane";
 import {
-  type CellTeam,
+  NameCell,
   orNone,
   PersonCellStyles,
   TeamCell,
 } from "./parts/person-cells";
-import css from "./people.css?url";
-import { ProfilePane } from "./person";
+import { type Narrow, PeopleFilters } from "./people-filters";
+import { peopleQuery } from "./people-query";
+import { PersonPane, ProfilePane } from "./person";
+import css from "./players.css?url";
+import {
+  type Batch,
+  type Bulk,
+  conflicted,
+  matchVerb,
+  paneStep,
+  playerName,
+  playerRef,
+  selectionKey,
+  statusWord,
+} from "./players-list";
+import { playersQuery } from "./players-query";
+import { ReviewPane } from "./review";
 
 const PAGE = 100;
+/** The most one press can act on. */
+const MOST = 200;
 
-function filters(q: string, registered: boolean, offset = 0) {
-  return {
-    q: q || undefined,
-    registered: registered ? "1" : undefined,
-    offset: offset > 0 ? String(offset) : undefined,
-  };
+/** Captain or Alternate, as the letter worn and in words. */
+function Letters({ letters }: { letters: PlayerRow["letters"] }) {
+  return [...new Set(Object.values(letters ?? {}))].sort().map((letter) => (
+    <b key={letter} className="office-players__letter">
+      <span aria-hidden>{letter}</span>
+      <span className="sr-only">
+        {letter === "C" ? "Captain" : "Alternate"}
+      </span>
+    </b>
+  ));
 }
+
+/** What they said for their next game; nothing while nobody has been asked. */
+function Reply({ next }: { next: PlayerRow["next"] }) {
+  if (!next?.asked) return orNone();
+  if (next.answer) return answerWord(next.answer);
+  return <b className="office-players__noreply">{NO_REPLY}</b>;
+}
+
+const WORDS: Record<PeopleState, { word: string; quiet?: boolean }> = {
+  conflict: { word: "Conflict" },
+  review: { word: "Suggested link" },
+  waiting: { word: "Claimed" },
+  suspended: { word: "Suspended" },
+  likely: { word: "Likely suspension" },
+  left: { word: "Left Discord" },
+  "not-on-league": { word: "Not on league" },
+  unlinked: { word: NOT_LINKED, quiet: true },
+  unregistered: { word: "Unregistered", quiet: true },
+  hidden: { word: "Hidden", quiet: true },
+};
 
 // An explicit sync clears completedAt. A scheduled pass can keep the previous date while it imports.
-function syncing(sync?: Directory["sync"]) {
-  return Boolean(
-    sync && !sync.error && (sync.completedAt === null || sync.count > 0),
-  );
-}
+const syncing = (sync?: {
+  completedAt: number | null;
+  count: number;
+  error?: string;
+}) =>
+  Boolean(sync && !sync.error && (sync.completedAt === null || sync.count > 0));
 
-export function PeoplePage({
-  person,
-}: {
-  /** Whose pane stands open, on the address of one profile. */
-  person?: string;
-} = {}) {
+export function PeoplePage() {
   const scope = useWorkspace();
   const { guild } = scope;
-  const { sharpening, people } = officeAccess(scope);
-  const search = useSearch({ strict: false });
+  const access = officeAccess(scope);
+  const { sharpening } = access;
+  const manager = scope.manager && access.teams;
+  const route = useSearch({ strict: false });
+  const client = useQueryClient();
+  const { text, change } = usePageQuery();
   const navigate = useNavigate();
-  const router = useRouter();
-  const detail = usePageDetail("player");
-  const open = person ?? detail.value;
-  const { swap, Held } = useSwap();
-  const registered = search.registered === "1";
-  const q = (search.q ?? "").slice(0, 100).trim();
-  const start = Number(search.offset);
-  const offset = Number.isSafeInteger(start) && start > 0 ? start : 0;
-  const { markInput, isDraftCurrent } = useDraftPage();
-  const [draft, setDraft] = useState({ q, text: q });
-  // History can change the search while this input is mounted.
-  if (draft.q !== q)
-    setDraft({ q, text: draft.text.trim() === q ? draft.text : q });
-  const term = draft.text.trim();
-  const typing = term !== q;
-  const query = useQuery({
-    ...directoryQuery(guild, q, offset, registered),
-    enabled: people && !typing,
-    refetchInterval: ({ state }) =>
-      sharpening && !state.error && syncing(state.data?.sync) ? 3000 : false,
-  });
-  const mismatch = query.data && query.data.guildId !== guild;
-  const data =
-    people && !typing && !query.isError && !mismatch ? query.data : undefined;
-  const sync = useSync(data, query.isFetching);
-  // Commit both filters together, including a segment change during typing.
-  useEffect(() => {
-    if (!typing || !isDraftCurrent()) return;
-    const timer = setTimeout(() => {
-      if (!isDraftCurrent()) return;
-      void navigate({
-        to: "/profiles",
-        search: scopedSearch(search, guild, filters(term, registered)),
-        replace: true,
-      });
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [term, typing, registered, guild, navigate, search, isDraftCurrent]);
-  function apply(text: string, onlyRegistered: boolean) {
-    setDraft({ q, text });
+  const value = (key: string) =>
+    String((route as Record<string, unknown>)[key] ?? "");
+  const narrow: Narrow = {
+    show: value("show") || undefined,
+    known: value("known") || undefined,
+    team: value("team") === "all" ? undefined : value("team") || undefined,
+  };
+  const sort = value("sort");
+  const dir = value("dir");
+  const offset = Math.max(0, Number(value("offset")) || 0);
+  const to = (changes: Record<string, string | undefined>, replace = false) =>
     void navigate({
-      to: "/profiles",
-      search: scopedSearch(search, guild, filters(text.trim(), onlyRegistered)),
+      to: "/people",
+      replace,
+      search: scopedSearch(route, guild, {
+        ...narrow,
+        q: text || undefined,
+        sort: sort || undefined,
+        dir: dir || undefined,
+        offset: undefined,
+        ...changes,
+      } as never),
     });
+  const asked = Object.fromEntries(
+    Object.entries({
+      q: text.trim(),
+      show: narrow.show,
+      known: narrow.known,
+      team: narrow.team,
+      sort,
+      dir,
+      offset: offset ? String(offset) : "",
+    }).filter((one): one is [string, string] => !!one[1]),
+  );
+  const query = useQuery({
+    ...peopleQuery(guild, asked),
+    enabled: access.people || manager,
+    placeholderData: (previous) =>
+      previous?.guildId === guild ? previous : undefined,
+    refetchInterval: ({ state }) =>
+      sharpening && !state.error && syncing(state.data?.sync ?? undefined)
+        ? 3000
+        : false,
+  });
+  const restoring = narrow.show === "hidden";
+  // Ticks, the side and every write stand on the team's own record.
+  const roster = useQuery({
+    ...playersQuery(guild, "", restoring ? "ignored" : ""),
+    enabled: manager,
+  });
+  const data = query.isError ? undefined : query.data;
+  const record = manager ? roster.data : undefined;
+  const csrf = data?.csrf ?? "";
+  const denied = useRosterDenial(guild, "team-players");
+  const write = useWrite(guild, record?.csrf ?? "", "team");
+  const sync = useWrite(guild, csrf, true);
+  const busy = syncing(data?.sync ?? undefined) || sync.isPending;
+  const startSync = () =>
+    sync.mutate(
+      { action: "sync-members" },
+      {
+        onSuccess: () => toast("Syncing members."),
+        onError: (error) => toast(error.message, "error"),
+      },
+    );
+  const detail = usePageDetail("player");
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [pane, setPane] = useState<"add" | "import" | Batch>();
+  const [joining, setJoining] = useState<string>();
+  // A selection holds across pages of one list.
+  const filter = JSON.stringify(narrow);
+  const [listed, setListed] = useState(filter);
+  const drop = () => {
+    setPicked(new Set());
+    // A batch on its way stays, to say how it went.
+    if (!write.isPending)
+      setPane((open) => (typeof open === "object" ? undefined : open));
+  };
+  if (listed !== filter) {
+    setListed(filter);
+    drop();
   }
+  const teams = useMemo(
+    () => new Map((record?.teams ?? []).map((item) => [item.id, item])),
+    [record],
+  );
+  const records = useMemo(
+    () => new Map((record?.players ?? []).map((row) => [playerRef(row), row])),
+    [record],
+  );
+  const chosen = (record?.players ?? []).filter(
+    (row) => row.personId && picked.has(selectionKey(row)),
+  );
+  const run = (payload: object, done?: () => void) => {
+    if (write.isPending) return;
+    write.mutate(payload, {
+      onSuccess: (result) => {
+        toast((result as { message?: string }).message || "Saved.");
+        done?.();
+      },
+      onError: (error) => {
+        if (denied(error)) return;
+        if (error instanceof ApiError && error.field === "matches")
+          void client.invalidateQueries({
+            queryKey: [...workspaceKey(guild), "team-players"],
+          });
+      },
+    });
+  };
+  const adding = useRef<Leaving>(null);
+  const close = () => {
+    write.reset();
+    setJoining(undefined);
+    setPane(undefined);
+  };
+  const show = (next?: typeof pane, then?: () => void) => {
+    const step = paneStep(pane, next, write.isPending);
+    if (step === "stay") return;
+    const go = () => {
+      write.reset();
+      setJoining(undefined);
+      setPane(next);
+      then?.();
+    };
+    if (step === "ask" && adding.current) adding.current(go);
+    else go();
+  };
+  const select = (ids: readonly (string | number)[]) => {
+    const next = ids
+      .flatMap((id) => records.get(String(id)) ?? [])
+      .filter((row) => row.personId)
+      .slice(0, MOST);
+    setPicked(new Set(next.map(selectionKey)));
+    if (typeof pane === "object") show();
+  };
+  const batch = (kind: Bulk) =>
+    show({
+      kind,
+      rows: chosen.filter(
+        (row) => kind === "player-ignore" || row.suggestions.length,
+      ),
+    });
+  const again = async () => {
+    if (typeof pane !== "object") return;
+    const now = (await roster.refetch()).data;
+    if (!now) return;
+    write.reset();
+    if (pane.kind === "all") {
+      const review = now.matchReview;
+      return setPane(
+        review?.matches.length ? { kind: "all", review } : undefined,
+      );
+    }
+    const keys = new Set(pane.rows.map((row) => row.key));
+    const rows = now.players.filter(
+      (row) =>
+        keys.has(row.key) &&
+        row.personId &&
+        (pane.kind === "player-ignore" || row.suggestions.length),
+    );
+    setPicked(new Set(rows.map(selectionKey)));
+    setPane(rows.length ? { kind: pane.kind, rows } : undefined);
+  };
+  const { swap, Held } = useSwap();
+  const open = (ref: string) => {
+    const next = () =>
+      show(undefined, () => detail.open(ref, { q: text || undefined }));
+    if (ref === detail.value) next();
+    else swap(next);
+  };
+  const ref = detail.value;
+  // An old profile address names the Discord account.
+  const openRow = ref
+    ? (records.get(ref) ??
+      record?.players.find((row) => row.discord?.id === ref))
+    : undefined;
+  const elsewhere = useQuery({
+    queryKey: [...workspaceKey(guild), "team-players", "person", ref],
+    queryFn: ({ signal }) =>
+      get<{ person: PeopleRow }>("/api/people/person", {
+        guild,
+        values: { ref: ref ?? "" },
+        signal,
+      }),
+    enabled: !!ref && !openRow && (!manager || !!record),
+    retry: false,
+  });
+  const profile = openRow ? undefined : elsewhere.data?.person.discord?.id;
+  const gone =
+    elsewhere.error instanceof ApiError && elsewhere.error.status === 404;
+  const catalog = useQuery({
+    ...directoryQuery(guild),
+    enabled: sharpening && !access.teams,
+  }).data?.hollows;
+  const joinRow = record?.players.find((row) => row.key === joining);
+  const review = record?.matchReview?.matches.length
+    ? record.matchReview
+    : undefined;
+  const canMatch = chosen.some((row) => row.suggestions.length > 0);
+  const several = (data?.teams.length ?? 0) > 1;
+  const hollows = sharpening && !access.teams;
+  const registered = narrow.show === "registered";
+  const narrowed = !!(narrow.show || narrow.known || narrow.team);
+  const people = data?.people ?? [];
+  const columns = [
+    { key: "number", label: "No.", sort: true },
+    { key: "name", label: "Name", sort: true },
+    { key: "known", label: "Known" },
+    ...(several ? [{ key: "team", label: "Team", extra: true }] : []),
+    ...(manager ? [{ key: "plays", label: "Plays", extra: true }] : []),
+    ...(registered
+      ? [{ key: "registered", label: "Registered", extra: true }]
+      : []),
+    ...(hollows ? [{ key: "hollow", label: "Hollow" }] : []),
+    ...(manager
+      ? [
+          { key: "next", label: "Next game", extra: true },
+          { key: "games", label: "Games", num: true, extra: true },
+          { key: "goals", label: "Goals", num: true, extra: true },
+          { key: "assists", label: "Assists", num: true, extra: true },
+        ]
+      : []),
+  ];
+  const cells = (person: PeopleRow) => {
+    const row = records.get(person.ref);
+    const word =
+      person.state === "conflict" && row
+        ? statusWord(row)
+        : person.state && WORDS[person.state];
+    const on = (person.teams.length ? person.teams : []).flatMap(
+      (id) =>
+        teams.get(id) ??
+        (data?.teams ?? [])
+          .filter((one) => one.id === id)
+          .map((one) => ({ ...one, logo_emoji_id: null })),
+    );
+    return [
+      <span key="number" className="office-players__plate">
+        <Plate
+          number={person.number}
+          size={36}
+          label={
+            person.number ? `${person.name}, ${person.number}` : person.name
+          }
+        />
+        <Letters letters={person.letters} />
+      </span>,
+      <NameCell
+        key="name"
+        name={person.name}
+        word={word || null}
+        under={person.positions}
+        onOpen={() => open(person.ref)}
+      />,
+      <KnownFrom
+        key="known"
+        known={person.known}
+        onLink={() => open(person.ref)}
+      />,
+      ...(several
+        ? [
+            on.length ? (
+              <TeamCell key="team" teams={on} />
+            ) : (
+              person.team || orNone()
+            ),
+          ]
+        : []),
+      ...(manager ? [orNone(person.positions)] : []),
+      ...(registered
+        ? [
+            person.registeredAt
+              ? monthDay(
+                  person.registeredAt / 1000,
+                  Date.now() / 1000,
+                  data?.timeZone ?? "",
+                )
+              : orNone(),
+          ]
+        : []),
+      ...(hollows
+        ? [
+            <HollowValue
+              key="hollow"
+              id={playerHollow({
+                current_hollow: person.currentHollow ?? "",
+                preferred_hollow: person.preferredHollow ?? "",
+              } as never)}
+              catalog={catalog ?? []}
+            />,
+          ]
+        : []),
+      ...(manager
+        ? [
+            <Reply key="next" next={person.next ?? null} />,
+            person.stats?.games ?? orNone(),
+            person.stats?.goals ?? orNone(),
+            person.stats?.assists ?? orNone(),
+          ]
+        : []),
+    ];
+  };
+  const clear = () => {
+    change("");
+    setPicked(new Set());
+    to({ show: undefined, known: undefined, team: undefined, q: undefined });
+  };
   return (
     <Place
       id="office-people"
@@ -128,10 +437,10 @@ export function PeoplePage({
       paint="snow"
       low
       sign={<Sign of="members" />}
-      fact={data?.total}
+      fact={data && (text.trim() ? `${data.total} of ${data.all}` : data.total)}
       action={
-        sharpening && (
-          <div className="office-people__do">
+        <div className="office-players__do" data-holds-line>
+          {(sharpening || manager) && (
             <Menu
               label="More"
               trigger={
@@ -140,316 +449,311 @@ export function PeoplePage({
                 </IconButton>
               }
             >
-              <MenuItem disabled={!sync.ready} onClick={sync.start}>
-                <span className="office-people__sync">
-                  Sync members
-                  {sync.last && <small>{sync.last}</small>}
-                </span>
-              </MenuItem>
+              {manager && (
+                <MenuItem onClick={() => show("import")}>
+                  Import positions
+                </MenuItem>
+              )}
+              {sharpening && (
+                <MenuItem disabled={!data || busy} onClick={startSync}>
+                  <span className="office-players__option">
+                    Sync members
+                    {data?.sync?.completedAt && (
+                      <small>
+                        Synced{" "}
+                        {when(data.sync.completedAt / 1000, data.timeZone)}
+                      </small>
+                    )}
+                  </span>
+                </MenuItem>
+              )}
             </Menu>
-          </div>
-        )
+          )}
+          {manager && (record?.teams.length ?? 0) > 0 && (
+            <AddButton
+              variant={pane ? "secondary" : "primary"}
+              onClick={() => show("add")}
+            >
+              {PLAYER_ADD}
+            </AddButton>
+          )}
+        </div>
       }
       wide
     >
       <Styles href={css} />
       <PersonCellStyles />
-      <div className="office-people">
-        {sharpening && sync.busy && <InFlight>Syncing members</InFlight>}
+      <div className="office-players" data-tour="office-people">
+        <span className="sr-only" aria-live="polite">
+          {data && counted(data.total, "person", "people")}
+        </span>
+        {sharpening && busy && <InFlight>Syncing members</InFlight>}
         {sharpening && data?.sync?.error && (
-          <Failure
-            error={data.sync.error}
-            retry={sync.ready ? sync.start : undefined}
-          />
+          <Failure error={data.sync.error} retry={startSync} />
         )}
-        <div className="office-people__filters" data-tour="office-people">
-          <SearchField
-            label="Search people"
-            hideLabel
-            placeholder="Name, number, or team"
-            value={draft.text}
-            onChange={(event) => {
-              markInput();
-              setDraft({ q, text: event.target.value.slice(0, 100) });
+        <PeopleFilters
+          data={data}
+          manager={manager}
+          narrow={narrow}
+          text={text}
+          onText={(next) => {
+            change(next);
+            if (offset) to({ q: next || undefined }, true);
+          }}
+          apply={(next) =>
+            to({ show: undefined, known: undefined, team: undefined, ...next })
+          }
+        >
+          {review && (
+            <Button
+              disabled={write.isPending}
+              onClick={() => show({ kind: "all", review })}
+            >
+              Review {counted(review.matches.length, "match", "matches")}
+            </Button>
+          )}
+        </PeopleFilters>
+        {gone && (
+          <Empty action={<Button onClick={detail.close}>Close</Button>}>
+            Person not found
+          </Empty>
+        )}
+        {query.isError || roster.isError ? (
+          <QueryFailure
+            error={(query.error ?? roster.error) as Error}
+            retry={() => {
+              void query.refetch();
+              void roster.refetch();
             }}
           />
-          <Segmented
-            label="Registration"
-            hideLabel
-            value={registered ? "registered" : "all"}
-            options={[
-              { label: "All", value: "all" },
-              { label: "Registered", value: "registered" },
-            ]}
-            onValueChange={(value) => apply(draft.text, value === "registered")}
-          />
-        </div>
-        <span className="sr-only" aria-live="polite">
-          {data && counted(data.total, "member")}
-        </span>
-        {open && people && (
-          <Held>
-            <ProfilePane
-              key={open}
-              discordId={open}
-              onClose={
-                person
-                  ? () =>
-                      // Back returns to the page whose link led to this person.
-                      router.history.canGoBack()
-                        ? router.history.back()
-                        : void navigate({
-                            to: "/profiles",
-                            search: scopedSearch(search, guild, {
-                              ...filters(q, registered, offset),
-                              id: undefined,
-                            }),
+        ) : !data ? (
+          <Pending />
+        ) : !people.length ? (
+          text.trim() || narrowed ? (
+            <Empty
+              action={
+                <Button
+                  onClick={
+                    narrowed && text.trim()
+                      ? () =>
+                          to({
+                            show: undefined,
+                            known: undefined,
+                            team: undefined,
                           })
-                  : detail.close
+                      : clear
+                  }
+                >
+                  {narrowed && text.trim()
+                    ? "Search everybody"
+                    : "Clear filters"}
+                </Button>
               }
+            >
+              No players match
+            </Empty>
+          ) : (
+            <Empty
+              action={
+                sharpening ? (
+                  <Button disabled={busy} onClick={startSync}>
+                    Sync members
+                  </Button>
+                ) : (
+                  <Link
+                    className={buttonClass({})}
+                    to="/teams"
+                    search={scopedSearch(route, guild)}
+                  >
+                    Teams
+                  </Link>
+                )
+              }
+            >
+              No people yet
+            </Empty>
+          )
+        ) : (
+          <div
+            className="office-players__table"
+            data-tour="office-player-selection"
+          >
+            <DataTable
+              label="People"
+              found={text}
+              columns={columns}
+              sort={
+                sort
+                  ? {
+                      column: sort,
+                      direction: dir === "desc" ? "descending" : "ascending",
+                    }
+                  : undefined
+              }
+              onSort={(next) =>
+                to({
+                  sort: next?.column,
+                  dir: next?.direction === "descending" ? "desc" : undefined,
+                })
+              }
+              selected={chosen.map(playerRef)}
+              onSelect={manager ? select : undefined}
+              onOpen={(id) => open(String(id))}
+              bulk={
+                <>
+                  {chosen.length === 1 && (
+                    <Button
+                      onClick={() => {
+                        show();
+                        setJoining(chosen[0]?.key);
+                      }}
+                    >
+                      {JOIN_RECORDS}
+                    </Button>
+                  )}
+                  <Button
+                    disabled={write.isPending}
+                    onClick={() => batch("player-ignore")}
+                  >
+                    {restoring ? "Unhide" : "Hide"}
+                  </Button>
+                  {canMatch && (
+                    <>
+                      <Button
+                        disabled={write.isPending}
+                        onClick={() => batch("player-dismiss")}
+                      >
+                        Dismiss
+                      </Button>
+                      <Button
+                        variant={pane ? "secondary" : "primary"}
+                        disabled={write.isPending || chosen.every(conflicted)}
+                        onClick={() => batch("player-link")}
+                      >
+                        {matchVerb(
+                          chosen
+                            .filter((row) => !conflicted(row))
+                            .map((row) => row.suggestions.some((s) => s.claim)),
+                        )}
+                      </Button>
+                    </>
+                  )}
+                </>
+              }
+              rows={people.map((person) => ({
+                id: person.ref,
+                name: person.name,
+                className: person.personId
+                  ? undefined
+                  : "office-players__league",
+                current: person.ref === ref,
+                fixed: manager && !records.get(person.ref)?.personId,
+                cells: cells(person),
+              }))}
+            />
+          </div>
+        )}
+        {data && data.total > PAGE && (
+          <nav className="office-players__pages" aria-label="People pages">
+            <span>
+              {offset + 1}–{offset + people.length} of {data.total}
+            </span>
+            <Button
+              disabled={!offset}
+              onClick={() =>
+                to({
+                  offset: offset > PAGE ? String(offset - PAGE) : undefined,
+                })
+              }
+            >
+              Previous
+            </Button>
+            <Button
+              disabled={offset + people.length >= data.total}
+              onClick={() => to({ offset: String(offset + PAGE) })}
+            >
+              Next
+            </Button>
+          </nav>
+        )}
+        {pane === "import" && record && (
+          <ImportPositions
+            guild={guild}
+            csrf={record?.csrf ?? ""}
+            onClose={close}
+          />
+        )}
+        {pane === "add" && record && record.teams.length > 0 && (
+          <AddPlayer
+            guild={guild}
+            csrf={record?.csrf ?? ""}
+            teams={record.teams}
+            selectedTeam={teams.get(narrow.team ?? "")?.id}
+            leaving={adding}
+            onClose={close}
+          />
+        )}
+        {typeof pane === "object" && record && (
+          <ReviewPane
+            batch={pane}
+            latest={review}
+            players={record.players}
+            conflicts={record.players.filter(
+              (row) => row.status === "conflict",
+            )}
+            teams={teams}
+            restoring={restoring}
+            busy={write.isPending}
+            error={write.error}
+            refresh={() => void again()}
+            submit={(payload) =>
+              run(payload, () => {
+                setPicked(new Set());
+                close();
+              })
+            }
+            onClose={close}
+          />
+        )}
+        {(joinRow || openRow) && <RosterStyles />}
+        {joinRow && record && (
+          <JoinPane
+            key={joinRow.key}
+            guild={guild}
+            csrf={record?.csrf ?? ""}
+            row={joinRow}
+            onClose={() => setJoining(undefined)}
+          />
+        )}
+        {openRow && record && !joinRow && (
+          <Held>
+            <PersonPane
+              key={selectionKey(openRow)}
+              row={openRow}
+              data={record}
+              error={write.error}
+              reset={write.reset}
+              teams={teams}
+              busy={write.isPending}
+              run={run}
+              onJoin={() => {
+                write.reset();
+                setJoining(openRow.key);
+              }}
+              onClose={detail.close}
             />
           </Held>
         )}
-        {data ? (
-          <PeopleList
-            data={data}
-            open={open}
-            pick={(id: string) => {
-              const next = () => {
-                if (!person) return detail.open(id);
-                void navigate({
-                  to: "/profiles",
-                  search: scopedSearch(search, guild, {
-                    ...filters(q, registered, offset),
-                    id: undefined,
-                    player: id,
-                  }),
-                });
-              };
-              if (id === open) next();
-              else swap(next);
-            }}
-            q={q}
-            offset={offset}
-            registered={registered}
-            clear={() => apply("", q ? registered : false)}
-            sync={
-              sharpening && (
-                <Button
-                  variant="primary"
-                  disabled={!sync.ready}
-                  onClick={sync.start}
-                >
-                  Sync members
-                </Button>
-              )
-            }
-          />
-        ) : !typing && (query.isError || mismatch) ? (
-          <QueryFailure
-            error={query.error ?? new Error("Directory unavailable.")}
-            retry={() => void query.refetch()}
-          />
-        ) : (
-          <Pending />
+        {profile && (
+          <Held>
+            <ProfilePane
+              key={profile}
+              discordId={profile}
+              onClose={detail.close}
+            />
+          </Held>
         )}
       </div>
     </Place>
-  );
-}
-
-function useSync(data: Directory | undefined, reading: boolean) {
-  const { guild } = useWorkspace();
-  const write = useWrite(guild, data?.csrf ?? "", true);
-  const denied = useRosterDenial(guild, "people");
-  const busy = syncing(data?.sync) || write.isPending;
-  return {
-    busy,
-    ready: !!data && !busy && !reading,
-    last: data?.sync?.completedAt
-      ? `Synced ${when(data.sync.completedAt / 1000, data.timeZone)}`
-      : undefined,
-    start: () =>
-      write.mutate(
-        { action: "sync-members" },
-        {
-          onSuccess: () => toast("Syncing members."),
-          onError: (error) => {
-            denied(error);
-            toast(error.message, "error");
-          },
-        },
-      ),
-  };
-}
-
-type Profile = Directory["profiles"][number];
-
-function Who({
-  profile,
-  search,
-}: {
-  profile: Profile;
-  search: ReturnType<typeof scopedSearch>;
-}) {
-  const { person, avatar, discord_name, discord_id } = profile;
-  const name = profile.name;
-  return (
-    <span className="office-people__who">
-      {!avatar && person.number ? (
-        <Plate number={person.number} size={32} />
-      ) : (
-        <Avatar
-          name={name}
-          size={32}
-          src={avatar ? `/avatars/${discord_id}/${avatar}.png` : undefined}
-        />
-      )}
-      <span>
-        <Link to="/profiles" search={search} tabIndex={-1}>
-          {name}
-        </Link>
-        {avatar && person.number && <small> #{person.number}</small>}
-        {discord_name !== name && <small> {discord_name}</small>}
-      </span>
-    </span>
-  );
-}
-
-function PeopleList({
-  data,
-  open,
-  pick,
-  q,
-  offset,
-  registered,
-  clear,
-  sync,
-}: {
-  data: Directory;
-  open?: string;
-  pick: (id: string) => void;
-  q: string;
-  offset: number;
-  registered: boolean;
-  clear: () => void;
-  /** The way out of a server nobody has read yet. */
-  sync: ReactNode;
-}) {
-  const scope = useWorkspace();
-  const { guild } = scope;
-  const { teams, sharpening } = officeAccess(scope);
-  // The hollow is the sharpener's; a manager of teams reads it on the person.
-  const hollows = sharpening && !teams;
-  const search = useSearch({ strict: false });
-  const page = (start: number) =>
-    scopedSearch(search, guild, filters(q, registered, start));
-  const more = offset + data.profiles.length < data.total;
-  const several = teams && data.teams.length > 1;
-  if (data.profiles.length === 0) {
-    const empty = offset
-      ? {
-          words: "No profiles on this page",
-          action: (
-            <Link className={buttonClass({})} to="/profiles" search={page(0)}>
-              First page
-            </Link>
-          ),
-        }
-      : q
-        ? {
-            words: "No matching profiles",
-            action: <Button onClick={clear}>Clear search</Button>,
-          }
-        : registered
-          ? {
-              words: "No registered profiles",
-              action: <Button onClick={clear}>Show all</Button>,
-            }
-          : { words: "No members yet", action: sync };
-    return <Empty action={empty.action}>{empty.words}</Empty>;
-  }
-  const team = ({ person, team: on, registered_at }: Profile) => {
-    if (!registered_at) return null;
-    if (person.team_override) return person.team_override;
-    if (!on) return orNone();
-    return several ? <TeamCell teams={[on as CellTeam]} /> : null;
-  };
-  // With one team the column would say the same on each row.
-  const withTeam =
-    several ||
-    data.profiles.some(
-      (one) => one.registered_at && (one.person.team_override || !one.team),
-    );
-  return (
-    <>
-      <DataTable
-        label="People"
-        columns={[
-          { key: "name", label: "Name" },
-          ...(withTeam ? [{ key: "team", label: "Team" }] : []),
-          hollows
-            ? { key: "hollow", label: "Hollow" }
-            : { key: "registered", label: "Registered" },
-        ]}
-        onOpen={(id) => pick(String(id))}
-        rows={data.profiles.map((profile) => ({
-          id: profile.discord_id,
-          current: profile.discord_id === open,
-          name: profile.name,
-          cells: [
-            <Who
-              key="name"
-              profile={profile}
-              search={scopedSearch(search, guild, {
-                ...filters(q, registered, offset),
-                player: profile.discord_id,
-              })}
-            />,
-            ...(withTeam ? [team(profile)] : []),
-            !profile.registered_at ? (
-              <StatusBadge key="state" status="unregistered" />
-            ) : hollows ? (
-              <HollowValue
-                key="state"
-                id={playerHollow(profile)}
-                catalog={data.hollows}
-              />
-            ) : (
-              monthDay(
-                profile.registered_at / 1000,
-                Date.now() / 1000,
-                data.timeZone ?? DEFAULT_TIMEZONE,
-              )
-            ),
-          ],
-        }))}
-      />
-      {(offset > 0 || more) && (
-        <nav className="office-people__pages" aria-label="People pages">
-          <span>
-            {offset + 1}–{offset + data.profiles.length} of {data.total}
-          </span>
-          {offset > 0 && (
-            <Link
-              className={buttonClass({})}
-              to="/profiles"
-              search={page(offset - PAGE)}
-            >
-              Previous
-            </Link>
-          )}
-          {more && (
-            <Link
-              className={buttonClass({})}
-              to="/profiles"
-              search={page(offset + PAGE)}
-            >
-              Next
-            </Link>
-          )}
-        </nav>
-      )}
-    </>
   );
 }

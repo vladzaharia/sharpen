@@ -246,8 +246,8 @@ export function PairPage({
           History
         </Action>
         <Way
-          to="/profile"
-          search={scopedSearch(search, guild, { id: player })}
+          to="/people"
+          search={scopedSearch(search, guild, { player })}
           sign={ExternalLink}
         >
           Front Office

@@ -8,6 +8,7 @@ import {
 import { type ComponentType, lazy } from "react";
 import { moduleOn } from "../src/core/module-registry";
 import { hostMode } from "../src/hosts";
+import { peopleAddress } from "../src/people/address";
 import { SetupEntry } from "./apps/office/setup/entry";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
@@ -147,9 +148,36 @@ const setup = createRoute({
     "SetupPage",
   ),
 });
-const people = createRoute({
+/** An old address of the two pages People replaced goes on before anything is drawn. */
+const moved = ({
+  location,
+}: {
+  location: { pathname: string; search: object };
+}) => {
+  const to = peopleAddress(
+    location.pathname,
+    new URLSearchParams(
+      Object.entries(location.search).map(([key, value]) => [
+        key,
+        String(value),
+      ]),
+    ),
+  );
+  if (!to) return;
+  throw redirect({
+    to: "/people",
+    replace: true,
+    search: Object.fromEntries(new URL(to, "http://x").searchParams) as Search,
+  });
+};
+const profiles = createRoute({
   getParentRoute: () => root,
   path: "/profiles",
+  beforeLoad: moved,
+});
+const people = createRoute({
+  getParentRoute: () => root,
+  path: "/people",
   component: lazyRouteComponent(
     () => import("./apps/office/people"),
     "PeoplePage",
@@ -158,6 +186,7 @@ const people = createRoute({
 const profile = createRoute({
   getParentRoute: () => root,
   path: "/profile",
+  beforeLoad: moved,
   component: lazyRouteComponent(
     () => import("./staff-profile"),
     "PlayerProfile",
@@ -187,10 +216,7 @@ const games = createRoute({
 const players = createRoute({
   getParentRoute: () => root,
   path: "/players",
-  component: lazyRouteComponent(
-    () => import("./apps/office/players"),
-    "PlayersPage",
-  ),
+  beforeLoad: moved,
 });
 const suspensions = createRoute({
   getParentRoute: () => root,
@@ -488,6 +514,7 @@ export const router = createRouter({
     settingsSection,
     setup,
     people,
+    profiles,
     suspensions,
     profile,
     teamsFrame.addChildren([teams, team]),

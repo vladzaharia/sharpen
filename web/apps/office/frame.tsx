@@ -267,7 +267,7 @@ export function OfficeFrame({
   const list = [
     all,
     ...choices,
-    ...(pathname === "/players" ? [{ id: "none", name: "No team" }] : []),
+    ...(pathname === "/people" ? [{ id: "none", name: "No team" }] : []),
   ];
   const pages = staff ? entries : [];
   const here = officeHere(scope, facts, pages, shownPath, shownSearch);
@@ -326,7 +326,7 @@ export function OfficeFrame({
             shown={
               choices.length > 1
                 ? {
-                    page: pathname === "/players" ? "Players" : "Games",
+                    page: pathname === "/people" ? "People" : "Games",
                     current:
                       list.find((item) => item.id === search.team) ?? all,
                     choices: list,
@@ -372,10 +372,9 @@ export function OfficeFrame({
             (shownPath === "/sessions" &&
               shownSearch.view === "reports" &&
               moduleOn(scope, "sharpening")) ||
-            shownPath === "/players" ||
             shownPath === "/games" ||
             shownPath.startsWith("/games/") ||
-            shownPath === "/profiles" ||
+            shownPath === "/people" ||
             shownPath === "/suspensions" ||
             shownPath === "/teams" ||
             shownPath.startsWith("/teams/") ||

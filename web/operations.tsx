@@ -294,8 +294,8 @@ function SharpeningReports({ data }: { data: Dashboard }) {
             cells: [
               <Link
                 key="person"
-                to="/profile"
-                search={scopedSearch(search, guild, { id: p.id })}
+                to="/people"
+                search={scopedSearch(search, guild, { player: p.id })}
               >
                 {p.name}
               </Link>,
@@ -330,7 +330,9 @@ function Totals() {
           <ListRow
             name="Players registered"
             fact={registered}
-            open={<Link to="/profiles" search={{ ...link, registered: "1" }} />}
+            open={
+              <Link to="/people" search={{ ...link, show: "registered" }} />
+            }
           />
         )}
         {!!teams && (
