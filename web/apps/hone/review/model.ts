@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { clock, monthDay } from "../../../../src/core/game-clock";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import {
   type DateRow,
@@ -382,4 +383,16 @@ export function counter(key: Metric, subject: Subject) {
   return subject.kind === "scout" && subject.goalie
     ? goalieCounters[key]
     : undefined;
+}
+
+/** "Dec 13": the short name of each game's day, with the time when one day had two. */
+export function gameDays(starts: number[]) {
+  const now = Date.now() / 1000;
+  const days = [...new Set(starts)].map((at) => monthDay(at, now));
+  return (at: number) => {
+    const day = monthDay(at, now);
+    return days.filter((d) => d === day).length > 1
+      ? `${clock(at)} · ${day}`
+      : day;
+  };
 }

@@ -7,13 +7,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import {
-  Fragment,
-  type ReactNode,
-  useContext,
-  useLayoutEffect,
-  useState,
-} from "react";
+import { Fragment, type ReactNode, useContext, useState } from "react";
 import {
   Block,
   Button,
@@ -39,7 +33,7 @@ import { clubCrest } from "../../../brand";
 import { PaneContext } from "../../../shell/frame";
 import { useArrival } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
-import { StageContext, useStage, useTop } from "../../../shell/stage";
+import { StageContext, useTop } from "../../../shell/stage";
 import { momentStills } from "../film";
 import { FilmStyles } from "../film/styles";
 import { iceStyle } from "../lesson/ice";
@@ -65,14 +59,27 @@ export function sidesOf(key: Metric) {
     : { missed, made, judged: true };
 }
 
+/** The five circles, the dots between them and the two creases. */
+function Marks() {
+  const ends = [31, 169].flatMap((x) => [20.5, 64.5].map((y) => [x, y]));
+  const dots = [80, 120].flatMap((x) => [20.5, 64.5].map((y) => [x, y]));
+  return (
+    <g className="hrf-ice__marks">
+      <circle cx="100" cy="42.5" r="15" data-blue="" />
+      {ends.map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="15" />
+      ))}
+      {[...ends, ...dots].map(([x, y]) => (
+        <circle key={`dot-${x}-${y}`} cx={x} cy={y} r="1" data-dot="" />
+      ))}
+      <path d="M11 38.5h4.5a6 6 0 0 1 0 8H11zM189 38.5h-4.5a6 6 0 0 0 0 8h4.5z" />
+    </g>
+  );
+}
+
 /** The shell learns the page's name and the color under its header. */
 function Told({ quiet }: { quiet: boolean }) {
-  useTop("plus", quiet);
-  const { setLit } = useStage();
-  useLayoutEffect(() => {
-    setLit(quiet ? { paint: "plus", quiet: true } : null);
-    return () => setLit(null);
-  }, [quiet, setLit]);
+  useTop(quiet ? "steel" : "plus");
   const title = useArrival("hone.reviews", TITLE);
   return (
     <h1 className="sr-only" data-spoken ref={title}>
@@ -425,8 +432,7 @@ export function ReviewFrame({
       <Name quiet={!focus} />
       <Block
         id="reviews"
-        paint="plus"
-        quiet={!focus}
+        paint={focus ? "plus" : "steel"}
         dress={!focus}
         shut={{ sign: <PlusMark label="Hone+" />, name: TITLE, fact }}
       >
@@ -465,6 +471,7 @@ export function ReviewFrame({
                 <title>Rink</title>
                 <rect x="0.5" y="0.5" width="199" height="84" rx="28" />
                 <RinkLines px={0.2} />
+                <Marks />
               </svg>
             </div>
             <Poster lines={empty} cap={0.16} />

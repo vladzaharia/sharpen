@@ -70,6 +70,7 @@ import {
   type DateRow,
   forGame,
   gameDates,
+  gameDays,
   observationTime,
   person,
   playerReplay,
@@ -581,10 +582,12 @@ export function PlayerReview({
     sign: Snowflake,
     body: openIce,
   };
-  const day = recordingDates(dates.map((d) => d.at));
+  const day = gameDays(dates.map((d) => d.at));
   const frame = {
     positions: reports?.positions,
-    picker: reports?.picker || (staff && !gone && self && <strong>{self.name}</strong>),
+    picker:
+      reports?.picker ||
+      (staff && !gone && self && <strong>{self.name}</strong>),
     dates,
     overall: reviewed.length > 0,
     game: gone ? undefined : (date?.id ?? ""),

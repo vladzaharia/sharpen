@@ -20,6 +20,15 @@
     max-width: 30rem;
   }
 
+  /* The mark stands on a black tab that comes in from the edge */
+  .hrf .ui-strip__sign {
+    margin: -6px 0 -6px calc(var(--pad) * -1);
+    padding: 9px 18px 9px var(--pad);
+    background: #000;
+    color: var(--hone);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  }
+
   /* The choice of a game */
   .hrf-games {
     display: grid;
@@ -186,7 +195,7 @@
     place-items: center;
     margin: calc(100cqi * var(--tan) * 0.4) calc(var(--pad-r) * -1) 0
       calc(var(--pad) * -1);
-    padding: calc(100cqi * var(--tan) * 0.5 + 4px) 0;
+    padding: calc(100cqi * var(--tan) * 0.94 + 2px) 0;
     background: #0c1113;
     clip-path: polygon(
       0 calc(100cqi * var(--tan)),
@@ -194,6 +203,22 @@
       100% calc(100% - 100cqi * var(--tan)),
       0 100%
     );
+  }
+  .hrf-ice__marks {
+    fill: none;
+    stroke: var(--rink-red);
+    stroke-width: 0.5;
+    opacity: 0.8;
+  }
+  .hrf-ice__marks [data-blue] {
+    stroke: var(--rink-blue);
+  }
+  .hrf-ice__marks [data-dot] {
+    fill: var(--rink-red);
+    stroke: none;
+  }
+  .hrf-ice__marks path {
+    fill: #21384d;
   }
   .hrf-ice svg {
     width: min(94%, 34rem);
@@ -260,8 +285,13 @@
     text-align: start;
     cursor: pointer;
   }
+  .hrf-clips .ui-slab {
+    --thumb-fill: var(--hone);
+    --thumb-ink: #000;
+  }
   .hrf-clips__still {
     --ratio: 1.45;
+    width: 100%;
     position: relative;
     display: block;
     overflow: hidden;
@@ -409,6 +439,15 @@
   @media (prefers-reduced-motion: reduce) {
     .hrf-plot__game i {
       animation: none;
+    }
+  }
+}
+
+@layer features {
+  /* The page brings its own top. */
+  @media (min-width: 68.75em) {
+    .old-page.old-page--own:has(.hrf) {
+      padding-block-start: 0;
     }
   }
 }
