@@ -19,7 +19,8 @@ const hooks = registerHooks({
 });
 export const { ONBOARDING } = await import("../../src/core/module-registry.ts");
 
-export const { LEAGUE_SOURCES } =
-  await import("../../src/team/league/sources.ts");
+export const { LEAGUE_SOURCES } = await import(
+  "../../src/team/league/sources.ts"
+);
 export const { assignments } = await import("../../src/core/sections.ts");
 hooks.deregister();

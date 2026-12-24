@@ -148,7 +148,7 @@ async function rallyShots() {
     );
   await shot(
     "lineup",
-    (s, g) => {
+    (_s, g) => {
       const filled = g.roster.slots.filter(({ slot }) => slot !== "G1");
       g.roster.slots = g.roster.slots.map((seat) =>
         seat.slot === "G1" ? { ...seat, personId: null } : seat,
