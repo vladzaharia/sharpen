@@ -1,6 +1,6 @@
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
-import { checkFilmCredits, filmCharge } from "../../credits/film";
+import { checkFilmCredits, filmCharge, type Payer } from "../../credits/film";
 import type { CreditCharge } from "../../credits/ledger";
 import { InputError } from "../../errors";
 import type { IceEvent } from "../../stick-puck/film-calendar";
@@ -363,6 +363,7 @@ export function admit(
   commit: boolean,
   ceiling?: unknown,
   ice?: IceEvent,
+  payer?: Payer,
 ): Decision {
   if (ice) iceAccess(sql, a);
   else mediaPermission(sql, a);
@@ -400,7 +401,7 @@ export function admit(
     teams,
     commit,
     ceiling,
-    ice ? { ice } : undefined,
+    ice ? { ice, payer } : undefined,
   );
 }
 
@@ -436,9 +437,11 @@ function consider(
   teams: TeamRef[],
   commit: boolean,
   ceiling: unknown,
-  source?: { camera: Camera; ice?: never } | { ice: IceEvent; camera?: never },
+  source?:
+    | { camera: Camera; ice?: never; payer?: never }
+    | { ice: IceEvent; payer?: Payer; camera?: never },
 ): Decision {
-  const { ice, camera } = source ?? {};
+  const { ice, camera, payer } = source ?? {};
   expectVideo(
     input &&
       isMutationId(input.id) &&
@@ -664,6 +667,7 @@ function consider(
     skills: input.skills,
     goalieSeconds: camera?.seconds,
     sessionKind: ice?.kind,
+    payer,
   });
   if (!commit) return { quote, game, charge };
   expectVideo(quote.state === "held");
