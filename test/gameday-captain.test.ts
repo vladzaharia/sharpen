@@ -604,7 +604,7 @@ describe("Game Day league changes", () => {
     expect(
       shown.map(({ id, what, league, ours }) => ({ id, what, league, ours })),
     ).toEqual([
-      { id: "rv1", what: "Result", league: "Lost 2–3 in overtime", ours: null },
+      { id: "rv1", what: "Result", league: "Lost 2–3 OT", ours: null },
       { id: "rv2", what: "Game sheet", league: null, ours: null },
     ]);
   });

@@ -14,8 +14,10 @@ import {
   EVENT_EDIT,
   EVENT_EDIT_ROW,
   EVENT_TO_SEND,
+  NO_REPLY,
   SYNC_CHECKING,
 } from "../../../../src/copy";
+import { noReplyCount } from "../../../../src/core/answers";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
 import { clock } from "../../../team/format";
 import { Button, InFlight } from "../../../ui";
@@ -193,7 +195,8 @@ export function GamesPane() {
                       {standing && (
                         <>
                           <br />
-                          {skatersWords(standing)} · {standing.noReply} no reply
+                          {skatersWords(standing)} ·{" "}
+                          {noReplyCount(standing.noReply)}
                           {standing.lineupEnabled !== false &&
                             ` · ${lineupWords(standing.lineup)}`}
                         </>
@@ -242,8 +245,8 @@ export function GamesPane() {
         {events.failure}
       </Group>
       {silent.length > 0 && (
-        <Group name="No reply">
-          <RowList label="No reply" cells={{ action: true }}>
+        <Group name={NO_REPLY}>
+          <RowList label={NO_REPLY} cells={{ action: true }}>
             {silent.map((game) => {
               const { count, people } = game.standing.nudge;
               const names = people.slice(0, 2);

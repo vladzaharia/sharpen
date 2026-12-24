@@ -17,7 +17,7 @@ import {
   type ListedGame,
   type ListedTeam,
   marksOf,
-  resultWords,
+  resultOf,
 } from "./games-list";
 import { lacksGoalie } from "./short";
 
@@ -176,7 +176,7 @@ export function GamesTable({
         rows={games.map((game) => {
           const team = teams.get(game.team_id);
           const off = calledOffKey(game.status);
-          const score = resultWords(game);
+          const score = resultOf(game);
           const rival = game.opponent_team_id
             ? teams.get(game.opponent_team_id)
             : undefined;

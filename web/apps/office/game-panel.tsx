@@ -23,6 +23,7 @@ import {
 import {
   LEAGUE_CHECK_AGAIN,
   LEAGUE_CHECKING_AGAIN,
+  NO_REPLY,
   resultAction,
 } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
@@ -296,7 +297,7 @@ function Game({
     [heads.waitlist, "waiting"],
     [heads.maybe, "maybe"],
     [heads.out, "out"],
-    [heads.noReply, "no reply"],
+    [heads.noReply, NO_REPLY.toLowerCase()],
   ]
     .filter(([count]) => count)
     .map(([count, word]) => `${count} ${word}`)

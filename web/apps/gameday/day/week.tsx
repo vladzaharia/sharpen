@@ -13,6 +13,8 @@ import {
   Strip,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { NO_REPLY } from "../../../../src/copy";
+import { noReplyCount } from "../../../../src/core/answers";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
@@ -112,7 +114,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
             ? [
                 {
                   icon: Bell,
-                  text: `${standing.noReply} no reply`,
+                  text: noReplyCount(standing.noReply),
                 },
               ]
             : []),
@@ -169,8 +171,8 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
       <Touches of={job.id} title="Games" paint="steel">
         {plus && <HoneFooter staff team={home.team.id} game={game.id} />}
         {standing.nudge.people.length > 0 && (
-          <Group name="No reply" fact={standing.noReply}>
-            <RowList label="No reply" cells={{ lead: true }}>
+          <Group name={NO_REPLY} fact={standing.noReply}>
+            <RowList label={NO_REPLY} cells={{ lead: true }}>
               {standing.nudge.people.map(({ id, name, number }) => (
                 <ListRow
                   key={id}

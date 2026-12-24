@@ -838,12 +838,16 @@ export const postRetryingIn = (channel: string) =>
 /** The post time label, with the server's zone. */
 export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
-/** How a game ended, written out once for Discord and the web: never W, OTL, OT or SO. */
+/** How a game ended, written out once for Discord and the web. `src/core/results.ts` puts it beside the digits. */
 export const OUTCOME_WORDS = {
   won: "Won",
   lost: "Lost",
   tied: "Tied",
 } as const;
+/** What one person says to a game or an event. `src/core/answers.ts` reads them. */
+export const ANSWER_WORDS = { in: "In", maybe: "Maybe", out: "Out" } as const;
+export const NO_REPLY = "No reply";
+/** Beside a scoreboard, where the digits do not stand in the same line. */
 export const DECIDED_IN_WORDS: Record<string, string> = {
   OT: "in overtime",
   SO: "in a shootout",
@@ -1406,7 +1410,7 @@ export const SUB_ANSWER = {
   asked: "Asked",
   yes: "Yes",
   no: "No",
-  "no-reply": "No reply",
+  "no-reply": NO_REPLY,
 } as const;
 export const SUB_LIST_FAILED = "Couldn't save the sub list";
 export const SUB_ASK_FAILED = "Couldn't ask";

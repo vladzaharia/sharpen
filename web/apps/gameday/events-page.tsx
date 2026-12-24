@@ -38,6 +38,7 @@ import {
   EVENT_EDIT,
   EVENT_TO_SEND,
   eventChangedKeep,
+  NO_REPLY,
 } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
@@ -135,7 +136,7 @@ function Table({
               name,
               count: counts[answer],
             })),
-            { name: "No reply", count: silent ?? 0 },
+            { name: NO_REPLY, count: silent ?? 0 },
           ]
             .filter(({ name, count }) => name === "In" || count > 0)
             .map(({ name, count }) => {

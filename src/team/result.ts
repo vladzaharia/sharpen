@@ -1,13 +1,7 @@
-import {
-  BY_FORFEIT,
-  counted,
-  DECIDED_IN_WORDS,
-  OUTCOME_WORDS,
-  RESULT_SCORE_RANGE,
-  UNOFFICIAL,
-} from "../copy";
+import { BY_FORFEIT, counted, RESULT_SCORE_RANGE, UNOFFICIAL } from "../copy";
 import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
+import { outcomeWord, resultWords } from "../core/results";
 import { teamPostChannel, verifiedChannels } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
@@ -215,30 +209,23 @@ type Scored = Pick<
 export const isUnofficial = (game: Pick<ResultGame, "result_source">) =>
   game.result_source === "ca";
 
-/** The score in words, "Won 4–2 in overtime", or null while there is none: shared by Discord and the web. */
+/** The score in words, "Won 4–2 OT", or null while there is none: shared by Discord and the web. */
 export function scoreWords(
   game: Scored,
   bold = false,
 ): { text: string; outcome: string; unofficial: boolean } | null {
   const { goals_for: gf, goals_against: ga } = game;
   if (gf === null || ga === null) return null;
-  const score = bold ? `**${gf}–${ga}**` : `${gf}–${ga}`;
-  const word =
-    gf === ga
-      ? OUTCOME_WORDS.tied
-      : gf > ga
-        ? OUTCOME_WORDS.won
-        : OUTCOME_WORDS.lost;
-  const where =
-    game.status === "forfeit"
-      ? BY_FORFEIT
-      : (DECIDED_IN_WORDS[game.decided_in ?? ""] ?? "");
+  const word = outcomeWord(gf, ga);
+  const words = resultWords(gf, ga, {
+    decidedIn: game.decided_in,
+    forfeit: game.status === "forfeit",
+  });
+  const forfeit = game.status === "forfeit";
   return {
-    text: [word, score, where].filter(Boolean).join(" "),
+    text: bold ? words.replace(/\d+–\d+/, "**$&**") : words,
     // What the digits do not say: Won, Lost or Tied, and a forfeit.
-    outcome: [word, game.status === "forfeit" ? BY_FORFEIT : ""]
-      .filter(Boolean)
-      .join(" "),
+    outcome: forfeit ? `${word} ${BY_FORFEIT}` : word,
     unofficial: isUnofficial(game),
   };
 }

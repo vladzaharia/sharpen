@@ -20,7 +20,7 @@ import {
   Foot,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { NO_GOALIE } from "../../../../src/copy";
+import { NO_GOALIE, NO_REPLY } from "../../../../src/copy";
 import { DetailsPlace } from "../../../shell/place";
 import { calendarTime, untilWords } from "../../calendar/dates";
 import { CalendarTime } from "../../calendar/row";
@@ -59,7 +59,7 @@ function Counts({ props }: { props: ScreenProps }) {
         { label: "Maybe", value: information.maybe },
         { label: "Out", value: information.out },
         { label: "Waitlist", value: information.waitlist },
-        { label: "No reply", value: information.noReply },
+        { label: NO_REPLY, value: information.noReply },
       ]}
     />
   );

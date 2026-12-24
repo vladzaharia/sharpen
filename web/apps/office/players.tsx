@@ -19,7 +19,8 @@ import {
   Plate,
   toast,
 } from "../../../packages/ui/src";
-import { counted, JOIN_RECORDS, PLAYER_ADD } from "../../../src/copy";
+import { counted, JOIN_RECORDS, NO_REPLY, PLAYER_ADD } from "../../../src/copy";
+import { answerWord } from "../../../src/core/answers";
 import type { PlayerRow } from "../../../src/team/players";
 import { ApiError, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
@@ -42,7 +43,6 @@ import {
   TeamCell,
 } from "./parts/person-cells";
 import { PersonPane } from "./person";
-import { REPLIES } from "./player-facts";
 import { PlayerFilters } from "./player-filters";
 import css from "./players.css?url";
 import {
@@ -94,8 +94,8 @@ function Letters({ letters }: { letters: PlayerRow["letters"] }) {
 /** What they said for their next game; nothing while nobody has been asked. */
 function Reply({ next }: { next: PlayerRow["next"] }) {
   if (!next?.asked) return orNone();
-  if (next.answer) return REPLIES[next.answer];
-  return <b className="office-players__noreply">No reply</b>;
+  if (next.answer) return answerWord(next.answer);
+  return <b className="office-players__noreply">{NO_REPLY}</b>;
 }
 
 function Frame({

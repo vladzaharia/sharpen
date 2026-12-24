@@ -1,10 +1,11 @@
-import { BY_FORFEIT, DECIDED_IN_WORDS, OUTCOME_WORDS } from "../../src/copy";
+import { BY_FORFEIT, DECIDED_IN_WORDS } from "../../src/copy";
 import {
   clock,
   dayLabel,
   gameDateTime,
   gameDay,
 } from "../../src/core/game-clock";
+import { outcomeWord } from "../../src/core/results";
 import { zoneLabel } from "../team/format";
 
 export { gameDay };
@@ -86,12 +87,7 @@ function outcome(
   decision: string | null | undefined,
   forfeit: boolean,
 ) {
-  const word =
-    ours === theirs
-      ? OUTCOME_WORDS.tied
-      : ours > theirs
-        ? OUTCOME_WORDS.won
-        : OUTCOME_WORDS.lost;
+  const word = outcomeWord(ours, theirs);
   const qualifier = forfeit
     ? BY_FORFEIT
     : decision && Object.hasOwn(DECIDED_IN_WORDS, decision)

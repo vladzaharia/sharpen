@@ -1,5 +1,6 @@
 import { Repeat } from "lucide-react";
 import { Plate } from "../../../../packages/ui/src";
+import { NO_REPLY } from "../../../../src/copy";
 import { firstName, markLetter } from "../day/words";
 import type { Game, Person } from "../ops";
 import { Seat } from "./ice";
@@ -13,7 +14,7 @@ export function offOf(game: Game, it: LineupState): Off[] {
   const said = (test: (status?: string | null) => boolean) =>
     left.filter(({ id }) => test(it.answers.get(id)?.status));
   return [
-    { word: "No reply", show: "none", people: said((status) => !status) },
+    { word: NO_REPLY, show: "none", people: said((status) => !status) },
     { word: "Maybe", show: "maybe", people: said((s) => s === "maybe") },
     {
       word: "Out",

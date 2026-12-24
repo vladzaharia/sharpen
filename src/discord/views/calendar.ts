@@ -6,6 +6,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
+import { NO_REPLY } from "../../copy";
 import { dateLabel, dateRange, dayLabel } from "../../core/game-clock";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
@@ -49,7 +50,7 @@ const statusOf = (mine: Seat, game: CardGame) =>
   mine.answers.get(game.id)?.status;
 const stateWord = (mine: Seat, game: CardGame) => {
   const row = mine.answers.get(game.id);
-  if (!row) return "Not answered";
+  if (!row) return NO_REPLY;
   return row.status === "out" && row.source === "away"
     ? "Out, away"
     : MARK[row.status][1];
@@ -85,7 +86,7 @@ const date = (game: CardGame) => dayLabel(game.starts_at, game.time_zone);
 const mark = (mine: Seat, game: CardGame) =>
   MARK[statusOf(mine, game) as Answer]?.[0] ?? "answer_none";
 
-/** "Started", "In, Line 2", "Not answered". */
+/** "Started", "In, Line 2", "No reply". */
 function standing(context: TeamContext, mine: Seat, game: CardGame) {
   if (game.id === mine.live?.id) return "Started";
   const seated = subSpot(context, mine, game);

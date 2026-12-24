@@ -145,7 +145,7 @@ describe("a player's games, from a My games button", () => {
     const reply = await shown(click("tm:me:-:calendar"));
     expect(reply).toContain(g);
     expect(reply).not.toContain("Seals");
-    expect(reply).toContain("Not answered");
+    expect(reply).toContain("No reply");
     expect(reply).toContain("tm:me:-:away");
     expect(reply).toContain("tm:me:-:several");
     expect(await shown(click("tm:me:-:my-games"))).toContain("In or out?");

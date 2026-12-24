@@ -1,11 +1,13 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
   KEEP_OURS,
+  OUTCOME_WORDS,
   RINK_SCHEDULE,
   USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../../../src/copy";
 import { gameDateTime, zoneExact } from "../../../src/core/game-clock";
+import { lateMark } from "../../../src/core/results";
 import type { LeagueView } from "../../../src/team/league/page";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, get, workspaceKey } from "../../client";
@@ -41,12 +43,14 @@ const STATUS_WORDS: Record<string, string> = {
   final: "Final",
   forfeit: "Forfeit",
 };
-const RESULT_WORDS: Record<string, string> = {
-  W: "Won",
-  L: "Lost",
-  T: "Tied",
-  OTL: "Lost in overtime",
-  SOL: "Lost in shootout",
+
+/** A league's letters: W, L, T, OTL, SOL. */
+const RESULTS: Record<string, string> = {
+  W: OUTCOME_WORDS.won,
+  L: OUTCOME_WORDS.lost,
+  O: OUTCOME_WORDS.lost,
+  S: OUTCOME_WORDS.lost,
+  T: OUTCOME_WORDS.tied,
 };
 
 /** "2026-12-12 20:30" in the league's zone, as seconds. */
@@ -95,8 +99,14 @@ const scoreText = (value: unknown) => {
   const one = value as Score | null;
   if (!one || typeof one.for !== "number" || typeof one.against !== "number")
     return "No score";
-  const word = one.result ? RESULT_WORDS[one.result] : undefined;
-  return `${word ? `${word} ` : ""}${one.for}–${one.against}`;
+  // The league says who won: a forfeit may stand against its digits.
+  const word = one.result ? RESULTS[one.result[0] ?? ""] : undefined;
+  const late = one.result?.endsWith("OTL")
+    ? lateMark("OT")
+    : one.result?.endsWith("SOL")
+      ? lateMark("SO")
+      : "";
+  return [word, `${one.for}–${one.against}`, late].filter(Boolean).join(" ");
 };
 
 const plain = (value: unknown) =>

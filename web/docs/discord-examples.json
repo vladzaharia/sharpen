@@ -516,10 +516,7 @@
   "result": {
     "accent": 2662524,
     "sent": "Dec 17, 10:45 PM",
-    "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:result_otw}} Won **3–2** in overtime"
-    ],
+    "lines": ["## Ice Owls vs Northshore", "{{e:result_otw}} Won **3–2** OT"],
     "rows": [
       [
         {
@@ -1141,7 +1138,7 @@
   },
   "hollowAvailable": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["### 3/8″ is here. Next sharpening Thu at 8:00 PM"],
+    "lines": ["### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"],
     "rows": [
       [
         {
@@ -1217,7 +1214,7 @@
   "priority": {
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "### Sharpening Thu at 8:00 PM. @Ice Owls book first",
+      "### Sharpening tomorrow at 8:00 PM. @Ice Owls book first",
       "Ice Owls sharpening",
       "{{e:hollow_1_2}} **8:00 PM** @Jo, 1/2″",
       "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″",
@@ -1277,7 +1274,10 @@
   },
   "cancelledSession": {
     "sent": "Dec 16, 9:30 PM",
-    "lines": ["### Thu's sharpening is cancelled", "@Jo and @Sam had slots"],
+    "lines": [
+      "### Tomorrow's sharpening is cancelled",
+      "@Jo and @Sam had slots"
+    ],
     "rows": [
       [
         {
@@ -1318,7 +1318,7 @@
   "session": {
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "### Sharpening Thu at 8:00 PM. 7 slots free",
+      "### Sharpening tomorrow at 8:00 PM. 7 slots free",
       "Ice Owls sharpening",
       "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″",
       "**Free:** 8:00 PM, 8:10 PM, 8:15 PM, 8:20 PM, 8:25 PM, 8:30 PM, 8:35 PM"
@@ -1344,7 +1344,7 @@
     "sent": "Dec 16, 9:30 PM",
     "lines": [
       "**Sharpen before the game?**",
-      "{{e:hollow_1_2}} 1/2″ on Thu Dec 17 at 8:00 PM, 7 slots left"
+      "{{e:hollow_1_2}} 1/2″ on Thu Dec 17, 2026 at 8:00 PM, 7 slots left"
     ],
     "rows": [
       [

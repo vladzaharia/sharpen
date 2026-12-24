@@ -1,4 +1,5 @@
 import {
+  NO_REPLY,
   resultChanged,
   timingWords,
   WAITLIST_CHANGED,
@@ -920,7 +921,7 @@ function withStored(
 }
 
 /** How a finished batch of changes went, in words. */
-export function resultWords(counts: {
+export function savedWords(counts: {
   saved: number;
   conflicted: number;
   held: number;
@@ -1395,7 +1396,7 @@ export function rollGroups(game: GamedaySnapshot) {
     ),
     rest("out", "Out"),
     rest("maybe", "Maybe"),
-    rest(null, "No reply"),
+    rest(null, NO_REPLY),
   ].filter((group) => group.rows.length);
   // Whoever is left over (another answer value) is listed with the unanswered.
   return { lineup, others };

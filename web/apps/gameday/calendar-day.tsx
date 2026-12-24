@@ -26,6 +26,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
+import { noReplyCount } from "../../../src/core/answers";
 import { dayWord } from "../../../src/core/game-clock";
 import { findInMaps, sideOfRink } from "../../rinks/browse";
 import type { Search } from "../../router";
@@ -103,7 +104,7 @@ function gameLook(
               ? [
                   {
                     sign: <CircleQuestionMark aria-hidden />,
-                    text: `${standing.noReply} to reply`,
+                    text: noReplyCount(standing.noReply),
                   },
                 ]
               : []),
@@ -209,7 +210,7 @@ function GameDay({
             ? [
                 {
                   icon: Users,
-                  text: `${skatersWords(standing)}${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
+                  text: `${skatersWords(standing)}${standing.noReply ? `, ${noReplyCount(standing.noReply)}` : ""}`,
                 },
                 ...(standing.lineupEnabled === false
                   ? []
