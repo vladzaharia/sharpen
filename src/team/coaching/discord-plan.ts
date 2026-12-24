@@ -67,13 +67,13 @@ export function sessionMenu(
           label: title,
           value: String(i),
           description: [
-            `${setup.minutes} min`,
+            counted(setup.minutes, "minute"),
             groupLabel(setup.people, setup.goalie),
             setup.goalie && goalieSessionPace(drills),
             ratingText(rating),
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
         },
       ];
     },
@@ -141,7 +141,17 @@ function preset(c: Training, action: string) {
       `${index}.${keyOf([step, teamId, userId, personId, staff, session, plan])}${tail}`,
     );
   if (action === "use") {
-    c.change({ op: "edit", setup, drills, participants: [] }, token("use"));
+    // The ice already chosen stays with a ready-made plan.
+    const on = plan?.on;
+    c.change(
+      {
+        op: "edit",
+        setup: { ...setup, ...(on !== undefined && { on }) },
+        drills,
+        participants: [],
+      },
+      token("use"),
+    );
     return planPage(c);
   }
   const lines = setupLines({ ...setup, drills, participants: [] });
@@ -149,7 +159,7 @@ function preset(c: Training, action: string) {
     1,
     0,
     ratingText(session.rating),
-    `Warm-up and resets · ${minutes - work} min`,
+    `Warm-up and resets, ${counted(minutes - work, "minute")}`,
   );
   if (action === "replace") {
     check(
@@ -255,9 +265,9 @@ function form(c: Training, build: boolean) {
           ...ice.map(({ starts_at }, n) => ({
             label: dateAndTime.format(starts_at * 1000),
             value: String(starts_at),
-            default: plan?.on ? starts_at === plan.on : n === 0,
+            default: plan?.on === undefined ? n === 0 : starts_at === plan.on,
           })),
-          { label: "No date", value: "0" },
+          { label: "No date", value: "0", default: plan?.on === 0 },
         ]),
       ),
     );
@@ -295,7 +305,7 @@ function setup(c: Training, build: boolean) {
     if (when !== undefined) {
       check(
         when === "0" ||
-          iceTimes(c).some((ice) => String(ice.starts_at) === when),
+          iceTimes(c, -1).some((ice) => String(ice.starts_at) === when),
         "That ice time has passed.",
       );
       setup.on = Number(when);

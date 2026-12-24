@@ -254,7 +254,6 @@ export const ACTIONS = {
   nextskill: ["Next skill", "plain"],
   coachhome: ["Coaching", "plain"],
   skillplan: ["Skill plan", "plain"],
-  drilllibrary: ["Drill library", "plain"],
   reviewedclips: ["Reviewed clips", "plain"],
   fullcoaching: ["Full coaching", "plain"],
   scrimmagelist: ["Scrimmages", "plain"],

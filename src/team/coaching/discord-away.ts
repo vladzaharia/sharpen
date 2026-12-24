@@ -488,6 +488,7 @@ function active(c: Training) {
         press(last ? "finishworkout" : "setdone", c.id("away-set", stamp)),
         press("changeset", c.id("away-fill", c.stamp(`${index}.${n - 1}`))),
         press("pause", c.id("away-pause", c.stamp())),
+        undo,
       ),
       how,
     ],

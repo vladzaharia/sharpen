@@ -231,7 +231,7 @@ export function home(c: Training, picker: object[], done?: string) {
     if (!plan?.drills.length)
       buttons.push(
         press("addplan", c.id("add", c.stamp(`${value}_h`)), {
-          label: `Set for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`,
+          label: `Set for ${local(plan?.on || next.startsAt).toLocaleString("en-US", { weekday: "long" })}`,
           look: "main",
         }),
       );

@@ -524,6 +524,7 @@ function runDrill(c: Training, swapped: boolean) {
           ? !c.staff && press("logit", c.id("complete", c.stamp()))
           : press("nextdrill", c.id("run", c.stamp(index + 1))),
         names.length === 2 &&
+          names.some(Boolean) &&
           !x.parallel &&
           x.roles.length > 0 &&
           press(

@@ -44,7 +44,7 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
           ? "No goalie footage reviewed"
           : "No observations yet"
         : "",
-      `**${drill.title}** · ${drill.minutes} min · ${drill.players}`,
+      `**${drill.title}**, ${counted(drill.minutes, "minute")}, ${drill.players}`,
       skill.cue,
       drill.target,
       `**What to watch for** ${watch}`,
@@ -107,7 +107,7 @@ function skillMenu(c: Training, goalie: boolean) {
           }),
         plus && !c.staff && press("trainaway", c.id("away", group)),
         plus && !c.staff && press("skillplan", c.id("develop", group)),
-        press("drilllibrary", c.id("library", goalie ? "g" : "s")),
+        press("library", c.id("library", goalie ? "g" : "s")),
       ),
     ],
     planned: true,
@@ -132,7 +132,7 @@ function path(c: Training, drill: boolean) {
     title: p.title,
     lines: [
       p.cue,
-      ...moves.map((x, i) => `${i + 1}. ${x.label} · ${x.description}`),
+      ...moves.map((x, i) => `${i + 1}. ${x.label}, ${x.description}`),
       offIce ? `**Off ice** ${offIce.title}` : "",
     ],
     body: [

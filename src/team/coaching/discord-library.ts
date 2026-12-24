@@ -137,7 +137,7 @@ export function drillOption(i: number, x: Activity) {
   return {
     label: x.title,
     value: drillValue(i, x),
-    description: `${x.minutes} min · ${x.players} · ${x.selectedGoalie ? goaliePace(i) : x.category}`,
+    description: `${counted(x.minutes, "minute")}, ${x.players}, ${x.selectedGoalie ? goaliePace(i) : x.category}`,
   };
 }
 function chosen(c: Training, i: number, group?: string) {
@@ -468,12 +468,13 @@ export const usClub = (c: Training) =>
   };
 
 /** The team's next three times on the ice. */
-export const iceTimes = (c: Training) =>
+export const iceTimes = (c: Training, limit = 3) =>
   c.sql
     .exec<{ starts_at: number; rink: string | null }>(
-      "SELECT starts_at,rink FROM games WHERE team_id=? AND archived_at IS NULL AND status='scheduled' AND ends_at>? ORDER BY starts_at,id LIMIT 3",
+      "SELECT starts_at,min(rink) rink FROM games WHERE team_id=? AND archived_at IS NULL AND status='scheduled' AND ends_at>? GROUP BY starts_at ORDER BY starts_at LIMIT ?",
       c.actor.teamId,
       c.data.now,
+      limit,
     )
     .toArray();
 
@@ -704,8 +705,10 @@ function receipt(c: Training, action: string) {
   if (action !== "add") return;
   const ids = c.practice.plan?.drills ?? [];
   const { next } = c.data;
-  if (ids.length === 1 && next)
-    return `Set for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`;
+  // The plan's own date, where one is chosen.
+  const on = c.practice.plan?.on ?? next?.startsAt;
+  if (ids.length === 1 && on)
+    return `Set for ${local(on).toLocaleString("en-US", { weekday: "long" })}`;
   const total = ids.reduce((sum, id) => sum + drillAt(id).minutes, 0);
   return `In your plan, ${counted(total, "minute")}`;
 }

@@ -75,7 +75,7 @@ function choose(
         page.items.map((x) => ({
           label: x.title,
           value: x.id,
-          note: `${exerciseLabel(x)} · ${x.focus} · ${equipmentLabel(x.equipment)}`,
+          note: `${exerciseLabel(x)}, ${x.focus}, ${equipmentLabel(x.equipment)}`,
         })),
       ),
       some(
@@ -311,18 +311,26 @@ export function editWorkout(c: Training, action: string) {
             false,
           ),
           menu("kind", "Kind", kinds, set.kind ?? "Working"),
-          menu(
-            "status",
-            "Done?",
-            set.order ? ["Done"] : checkOptions,
-            set.order || action === "away-fill" ? "Done" : "Not yet",
-          ),
+          // Nothing is ticked off while the workout is stopped.
+          ...(state.active?.paused === undefined
+            ? [
+                menu(
+                  "status",
+                  "Done?",
+                  set.order ? ["Done"] : checkOptions,
+                  set.order || action === "away-fill" ? "Done" : "Not yet",
+                ),
+              ]
+            : []),
         );
       }
       check(c.arg === arg);
       const weight = entry(c, "weight").replace(",", ".");
       check(!weight || /^\d+(?:\.\d{1,3})?$/.test(weight), "Check the load.");
-      const done = picked(c, "status", checkOptions) === "Done";
+      const done =
+        state.active?.paused === undefined
+          ? picked(c, "status", checkOptions) === "Done"
+          : !!set.order;
       check(!set.order || done);
       apply({
         move: done && !set.order ? "check" : "edit",

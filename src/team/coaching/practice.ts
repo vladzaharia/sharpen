@@ -579,6 +579,34 @@ function share(
       .toArray().length
   )
     return;
+  // The same drills for the same day change the copy already shared.
+  const old = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND owner_person=? AND plan<>'null' AND json_extract(plan,'$.drills')=? AND json_extract(plan,'$.on') IS ?",
+      a.teamId,
+      a.userId,
+      Number(a.staff),
+      a.personId,
+      JSON.stringify(plan.drills),
+      plan.on ?? null,
+    )
+    .toArray()[0];
+  if (old) {
+    sql.exec(
+      "UPDATE hone_skates SET plan=?,at=? WHERE id=?",
+      saved,
+      a.now,
+      old.id,
+    );
+    sql.exec("DELETE FROM hone_skaters WHERE skate=?", old.id);
+    for (const player of plan.participants)
+      sql.exec(
+        "INSERT INTO hone_skaters(skate,person_id) VALUES (?,?)",
+        old.id,
+        player,
+      );
+    return;
+  }
   check(
     sql
       .exec<{ n: number }>(

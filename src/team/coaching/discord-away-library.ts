@@ -245,7 +245,7 @@ function skills(c: Training) {
           .map((s) => ({
             value: s.id,
             label: s.title,
-            note: `${positionName(s.role)} · ${counted(s.moves.length, "exercise")}`,
+            note: `${positionName(s.role)}, ${counted(s.moves.length, "exercise")}`,
           })),
       ),
       some(press("myplan", c.id("away-plan"))),
