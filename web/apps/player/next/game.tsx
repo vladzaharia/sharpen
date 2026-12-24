@@ -31,6 +31,7 @@ import {
   ordinal,
   ownTeam,
   previousTime,
+  standingWords,
   subSeat,
   useAnswerer,
   waitlistPromise,
@@ -126,7 +127,7 @@ export function gameLook(job: GameJob, home: Home): Look {
           ? `${day}, leave ${clock(leave, game.timeZone)}`
           : `${day}, ${time}`
         : `${nameOf(game)}, ${day}`,
-      fact: ANSWER_WORDS[answer],
+      fact: (!game.guest && standingWords(game)) || ANSWER_WORDS[answer],
     },
     opened,
   };

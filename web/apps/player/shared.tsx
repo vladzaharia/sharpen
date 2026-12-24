@@ -270,6 +270,14 @@ export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
     ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
     : null;
 
+/** My answer in a word or two on a line of the game: a yes that waits for a seat is never "In". */
+export const standingWords = (row: Pick<PlayerGameRow, "waitlist" | "mine">) =>
+  row.waitlist && row.mine?.status !== "out"
+    ? `Waitlist, ${ordinal(row.waitlist.place)}`
+    : row.mine
+      ? ANSWER_WORDS[row.mine.status]
+      : null;
+
 /** Waiting is no yes yet: every answer control marks itself with this, and In is not painted as In. */
 export const answerWaits = (row: Pick<PlayerGameRow, "waitlist">) =>
   row.waitlist ? true : undefined;

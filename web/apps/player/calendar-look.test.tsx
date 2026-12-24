@@ -3,6 +3,7 @@ import { eventLook } from "../calendar/event-sheet";
 import { waitsOf } from "../calendar/waits";
 import type { PlayerGameRow } from "./api";
 import { endedWords, gameLook, wantsAnswer } from "./calendar-look";
+import { standingWords } from "./shared";
 
 const NOW = 1_797_300_000;
 const game = (more: Partial<PlayerGameRow> = {}) =>
@@ -72,6 +73,17 @@ describe("the line of a game among the days", () => {
       true,
     );
     expect(wantsAnswer(game({ state: "cancelled" }), NOW)).toBe(false);
+  });
+});
+
+describe("my answer on a line of Stride", () => {
+  const waitlist = { place: 2, seat: "skater" } as PlayerGameRow["waitlist"];
+  it("never says In for a yes on the waitlist", () => {
+    expect(standingWords(game({ mine: mine("in"), waitlist }))).toBe(
+      "Waitlist, 2nd",
+    );
+    expect(standingWords(game({ mine: mine("in") }))).toBe("In");
+    expect(standingWords(game({ mine: mine("out"), waitlist }))).toBe("Out");
   });
 });
 
