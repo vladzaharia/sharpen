@@ -148,8 +148,30 @@ function view(response: object) {
       expect(n.options?.length).toBeLessThanOrEqual(25);
     }
   }
+  // The same choice under the name the Hone+ home gives it.
+  const now = (name: string) =>
+    ({
+      Coaching: "Team review",
+      TrainAway: "Off the ice",
+      Reviews: "My review",
+      Training: "Hone+",
+    })[name];
+  // A control on the message, or a choice in "More from Hone+".
+  const named = (name?: string): Control | undefined =>
+    items.find((i) => i.label === name || i.placeholder === name) ??
+    items
+      .filter((i) => i.custom_id?.endsWith(":train-more"))
+      .flatMap((i) =>
+        (i.options ?? [])
+          .filter((o) => o.label === name)
+          .map((o) => ({ ...i, custom_id: `${i.custom_id}=${o.value}` })),
+      )[0];
+  const find = (name: string) => {
+    const other = now(name);
+    return named(name) ?? (other ? named(other) : undefined);
+  };
   const control = (name: string) => {
-    const found = items.find((i) => i.label === name || i.placeholder === name);
+    const found = find(name);
     if (!found)
       throw Error(`No ${name} in ${JSON.stringify({ lines, items })}`);
     return found;
@@ -162,8 +184,7 @@ function view(response: object) {
     control,
     id: (name: string) => String(control(name).custom_id),
     url: (name: string) => new URL(String(control(name).url)),
-    has: (name: string) =>
-      items.some((n) => n.label === name || n.placeholder === name),
+    has: (name: string) => !!find(name),
   };
 }
 const handle = async (i: Interaction) =>
@@ -174,13 +195,15 @@ const press = (
   value?: string,
   flags = 64,
   components?: ModalComponent[],
-) =>
-  interaction({
+) => {
+  [custom_id = "", value = value] = custom_id.split("=");
+  return interaction({
     type: components ? 5 : 3,
     member,
     message: { id: nextId(), flags },
     data: { custom_id, values: value ? [value] : undefined, components },
   });
+};
 const click = (id: string, member = me, value?: string, flags = 64) =>
   handle(press(id, member, value, flags));
 type Page = ReturnType<typeof view>;
@@ -301,11 +324,18 @@ function choose(page: Page, label: string, member = me, value?: string) {
   if (!selected) throw Error(`No ${value} in ${JSON.stringify(menu)}`);
   return click(String(menu.custom_id), member, selected.value);
 }
+/** The two lists under "More from Hone+", or the page itself without them. */
+const under =
+  (label: string) =>
+  (page: ReturnType<typeof view>, who = me) =>
+    page.has("More from Hone+") ? click(page.id(label), who) : page;
+const filmList = under("Open ice and scrimmages");
+const drillsOf = under("Drills and my plan");
 // The ready-made sessions sit on My plan where a team has no Hone+.
 const sessionsFrom = async (page: Page, member = me) => {
-  const plan = page.has("More training")
-    ? await choose(page, "More training", member, "plan")
-    : page;
+  const at = await drillsOf(page, member);
+  const list = ["More training", "Drills and my plan"].find((x) => at.has(x));
+  const plan = list ? await choose(at, list, member, "plan") : at;
   if (plan.has("Ready-made plans"))
     return click(plan.id("Ready-made plans"), member);
   return plan.has("More on this plan")
@@ -356,7 +386,7 @@ describe("Private training in Discord", () => {
         ).toBe("granted");
       }
     });
-    const playerButton = (await click(personal)).id("Credits");
+    const playerButton = (await drillsOf(await click(personal))).id("Credits");
     const self = await click(playerButton, me, undefined, 0);
     expect(self.type).toBe(4);
     expect(self.text).toContain("My credits");
@@ -366,7 +396,9 @@ describe("Private training in Discord", () => {
     expect((await click(playerButton, peer)).text).toContain(
       "47 credits available",
     );
-    const teamButton = (await click(staff, captain)).id("Credits");
+    const teamButton = (
+      await drillsOf(await click(staff, captain), captain)
+    ).id("Credits");
     const group = await click(teamButton, alternate);
     expect(group.text).toContain("Team credits");
     expect(group.text).toContain("325 credits available");
@@ -727,10 +759,13 @@ describe("Practice sessions in Discord", () => {
     const group = await click(mine.id("Group ice"), alternate);
     const groupList = await sessionsFrom(group, alternate);
     expect(mine.has("TrainAway")).toBe(true);
-    expect(mine.has("Training log")).toBe(true);
+    expect((await drillsOf(mine, captain)).has("Training log")).toBe(true);
     expect(group.has("TrainAway")).toBe(false);
     expect(group.has("Training log")).toBe(false);
-    const skills = await click(group.id("Goalies"), alternate);
+    const skills = await click(
+      (await drillsOf(group, alternate)).id("Goalies"),
+      alternate,
+    );
     expect(skills.has("TrainAway")).toBe(false);
     const skill = await choose(skills, "Choose a skill", alternate);
     expect(skill.has("TrainAway")).toBe(false);
@@ -1732,7 +1767,9 @@ describe("Review and game prep", () => {
   it("links only the selected game’s own replay and never promotes a scouting clip", async () => {
     await seed();
     await db(film);
-    expect((await click(personal)).has("Game replays")).toBe(false);
+    expect((await filmList(await click(personal))).has("Game replays")).toBe(
+      false,
+    );
     // A replay for the same opponent on another date is not this review.
     await db((sql) => {
       sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
@@ -1746,7 +1783,9 @@ describe("Review and game prep", () => {
         filmJob,
       );
     });
-    expect((await click(personal)).has("Game replays")).toBe(true);
+    expect((await filmList(await click(personal))).has("Game replays")).toBe(
+      true,
+    );
     expect((await click(`${personal}-review`)).has("Watch replay")).toBe(false);
     await db((sql) => {
       sql.exec(
@@ -1760,7 +1799,9 @@ describe("Review and game prep", () => {
       [staff, alternate, "/apps/gameday/team/hone", "Reviews"],
     ] as const) {
       const home = await click(scope, member);
-      appLink(home, "Game replays", path, { section: "replays" });
+      appLink(await filmList(home, member), "Game replays", path, {
+        section: "replays",
+      });
       const review = await click(home.id(label), member);
       appLink(review, "Watch replay", path, {
         section: "replays",
@@ -1781,7 +1822,9 @@ describe("Review and game prep", () => {
       sql.exec("DELETE FROM hone_clips");
       sql.exec("DELETE FROM game_film");
     });
-    expect((await click(personal)).has("Game replays")).toBe(true);
+    expect((await filmList(await click(personal))).has("Game replays")).toBe(
+      true,
+    );
     expect(
       (await click(staff, actor(userId, [role], "8"))).has("Game replays"),
     ).toBe(false);
@@ -1792,7 +1835,11 @@ describe("Review and game prep", () => {
       [personal, me],
       [staff, captain],
     ] as const) {
-      expect((await click(scope, member)).has("Game replays")).toBe(false);
+      expect(
+        (await filmList(await click(scope, member), member)).has(
+          "Game replays",
+        ),
+      ).toBe(false);
       expect((await click(`${scope}-review`, member)).has("Watch replay")).toBe(
         false,
       );
@@ -2283,6 +2330,40 @@ function insertScrimmage(sql: SqlStorage, report: ScrimmageReport) {
   );
 }
 
+describe("A player without Hone+", () => {
+  it("reads no word of it on any tab or from any old button", async () => {
+    await seed();
+    await db(film);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    const unnamed = (page: Page) =>
+      expect(JSON.stringify(page.data)).not.toMatch(/Hone ?\+|Hone plus/i);
+    for (const id of [
+      personal,
+      "tm:me:-:next",
+      "tm:me:-:calendar",
+      "tm:me:-:all",
+      ...[
+        "away",
+        "away-resume",
+        "develop",
+        "coaching",
+        "review",
+        "focus",
+        "usage",
+        "scrimmages",
+        "ice",
+        "drills",
+        "film",
+      ].map((action) => `${personal}-${action}`),
+    ])
+      unnamed(await click(id));
+    for (const value of ["drills", "film", "review", `team:${team}`])
+      unnamed(await click(`${personal}-more`, me, value));
+  });
+});
+
 describe("Player review positions in Discord", () => {
   it("opens skater findings for a registered goalie without switching training or saving a focus", async () => {
     await seed();
@@ -2299,11 +2380,14 @@ describe("Player review positions in Discord", () => {
     // A goalie's home is one drill, with the rest under "More training".
     const hub = await click(personal);
     expect(hub.has("Reviews")).toBe(false);
-    const empty = await choose(hub, "More training", me, "coaching");
+    const empty = await choose(hub, "More from Hone+", me, "coaching");
     expect(empty.text).toContain("No goalie footage reviewed");
     expect(empty.text).not.toMatch(/Wall receptions|My cue/);
     const switcher = empty.id("Skater reviews");
-    expect(hub.id("Skater reviews")).toBe(switcher);
+    expect((await click(hub.id("Skater reviews"))).text).toContain(
+      "Wall receptions",
+    );
+    expect(switcher).toContain("-review");
     const review = await click(switcher);
     expect(review.type).toBe(7);
     expect(review.text).toContain("Wall receptions");
@@ -2362,7 +2446,7 @@ describe("Player review positions in Discord", () => {
     await seed();
     await db(film);
     const home = await choose(
-      await click(personal),
+      await drillsOf(await click(personal)),
       "Coaching view",
       me,
       "goalie",
@@ -2463,7 +2547,7 @@ describe("Player review positions in Discord", () => {
       );
     });
     const hub = await choose(
-      await click(personal),
+      await drillsOf(await click(personal)),
       "Coaching view",
       me,
       "skater",
@@ -2475,7 +2559,7 @@ describe("Player review positions in Discord", () => {
     expect(goalie.text).toContain("Net cue");
     expect(goalie.text).not.toMatch(/Scrimmage|Wall receptions|My cue/);
     expect(goalie.has("Choose a game")).toBe(false);
-    expect(goalie.has("Scrimmages")).toBe(false);
+    expect((await filmList(goalie)).has("Scrimmages")).toBe(false);
     expect(goalie.control("Practice a drill").options?.[0]?.value).toMatch(
       /g$/,
     );
@@ -2495,7 +2579,12 @@ describe("Player review positions in Discord", () => {
     const back = await click(goalie.id("Skater reviews"));
     expect(back.text).toBe(overall.text);
     expect(await state()).toEqual(before);
-    const goalieHome = await choose(hub, "Coaching view", me, "goalie");
+    const goalieHome = await choose(
+      await drillsOf(hub),
+      "Coaching view",
+      me,
+      "goalie",
+    );
     const saved = await state();
     const skating = await click(goalieHome.id("Skater reviews"));
     await evictDurableObject(workshop());
@@ -2553,7 +2642,9 @@ describe("Private scrimmages in Discord", () => {
   it("opens private replays at the exact faceoff, goal lead-in or shift in Stride and Rally", async () => {
     await seed();
     await db(film);
-    expect((await click(personal)).has("Scrimmages")).toBe(false);
+    expect((await filmList(await click(personal))).has("Scrimmages")).toBe(
+      false,
+    );
     await db((sql) => {
       insertScrimmage(sql, scrimmageReport(earlier));
       insertScrimmage(sql, scrimmageReport(recent));
@@ -2563,7 +2654,12 @@ describe("Private scrimmages in Discord", () => {
       [staff, alternate, "/apps/gameday/team/hone", "Review jerseys"],
     ] as const) {
       const home = await click(scope, member);
-      const archive = await click(home.id("Scrimmages"), member, undefined, 0);
+      const archive = await click(
+        (await filmList(home, member)).id("Scrimmages"),
+        member,
+        undefined,
+        0,
+      );
       expect(archive.type).toBe(4);
       expect(archive.control(dates).options?.map((o) => o.value)).toEqual([
         recent,
@@ -2738,8 +2834,9 @@ describe("Private scrimmages in Discord", () => {
         "INSERT INTO hone_scrimmages(team_id,local_date,report) SELECT 'other',local_date,report FROM hone_scrimmages",
       );
     });
-    const hub = await sessionsFrom(await click(personal));
-    const archive = await click(hub.id("Scrimmages"));
+    const hub = await click(personal);
+    const list = await filmList(hub);
+    const archive = await click(list.id("Scrimmages"));
     const jersey = await choose(archive, jerseys);
     const goal = await choose(archive, goals);
     const group = await click(`${staff}-scrimmages`, captain);
@@ -2755,14 +2852,16 @@ describe("Private scrimmages in Discord", () => {
         /youtube|hockey\.pages|Rink 2|Player [12]|section=scrimmages/,
       );
     };
-    expect((await click("tm:me:other:train")).has("Scrimmages")).toBe(false);
+    expect(
+      (await filmList(await click("tm:me:other:train"))).has("Scrimmages"),
+    ).toBe(false);
     refused(await click(archive.id(jerseys).replace(team, "other"), me, "1"));
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id=?", team);
     });
     await evictDurableObject(workshop());
     refused(await handle(request));
-    refused(await click(hub.id("Scrimmages")));
+    refused(await click(list.id("Scrimmages")));
     refused(await choose(archive, dates));
     refused(await choose(archive, goals));
     refused(await choose(group, jerseys, captain));
@@ -2777,7 +2876,11 @@ describe("Private scrimmages in Discord", () => {
         sql.exec(change, team);
       });
       refused(await choose(jersey, shifts));
-      expect((await click(staff, captain)).has("Scrimmages")).toBe(false);
+      expect(
+        (await filmList(await click(staff, captain), captain)).has(
+          "Scrimmages",
+        ),
+      ).toBe(false);
     }
     await db((sql) => {
       sql.exec("UPDATE team_hone SET enabled=1");
@@ -2789,7 +2892,7 @@ describe("Private scrimmages in Discord", () => {
       sql.exec("DELETE FROM hone_scrimmages WHERE local_date=?", recent);
     });
     refused(await choose(archive, jerseys));
-    const remaining = await click(hub.id("Scrimmages"));
+    const remaining = await click((await filmList(hub)).id("Scrimmages"));
     expect(remaining.text).toContain("Sun Jan 7, 2024");
     expect(remaining.has(dates)).toBe(false);
     expect(outbound).not.toHaveBeenCalled();
@@ -2874,8 +2977,11 @@ describe("Private scrimmages in Discord", () => {
       [staff, captain, "/apps/gameday/team/hone"],
     ] as const) {
       const home = await click(scope, member);
-      expect(home.has("Game replays")).toBe(false);
-      const archive = await click(home.id("Scrimmages"), member);
+      expect((await filmList(home, member)).has("Game replays")).toBe(false);
+      const archive = await click(
+        (await filmList(home, member)).id("Scrimmages"),
+        member,
+      );
       expect(archive.control(dates).options?.map((o) => o.value)).toEqual(days);
       for (const game of days) {
         const selected = await choose(archive, dates, member, game);
@@ -2973,22 +3079,39 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         team,
       ),
     );
-    const home = await click(personal);
+    const home = await drillsOf(await click(personal));
     expect(home.control("Coaching view").options?.map((o) => o.label)).toEqual([
       "Skaters",
       "Goalies",
     ]);
-    expect(home.text).toContain("Stops and starts");
-    const net = await choose(home, "Coaching view", me, "goalie");
+    expect(
+      (await choose(home, "Drills and my plan", me, "develop")).text,
+    ).toContain("Stops and starts");
+    const net = await choose(
+      await drillsOf(home),
+      "Coaching view",
+      me,
+      "goalie",
+    );
     expect(net.text).toContain("No ice on your calendar");
     expect(net.has("Practice sessions")).toBe(false);
-    const skills = await choose(net, "More training", me, "goalies");
+    const skills = await choose(
+      await drillsOf(net),
+      "Drills and my plan",
+      me,
+      "goalies",
+    );
     expect(skills.control("Goalie sessions").options).toHaveLength(21);
     expect(net.has("Upload goalie clip")).toBe(false);
-    const away = await choose(net, "More training", me, "away");
+    const away = await choose(net, "More from Hone+", me, "away");
     expect(away.text).toContain("goalies");
     expect(away.control("Open one").options).toHaveLength(21);
-    const plan = await choose(net, "More training", me, "develop");
+    const plan = await choose(
+      await drillsOf(net),
+      "Drills and my plan",
+      me,
+      "develop",
+    );
     expect(plan.text).toContain("Finding center");
     expect(plan.text).toContain("What to watch for");
     expect(plan.has("Upload goalie clip")).toBe(false);
@@ -3001,20 +3124,36 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await evictDurableObject(workshop());
     const restored = await click(personal);
     expect(
-      (await choose(restored, "More training", me, "develop")).text,
+      (
+        await choose(
+          await drillsOf(restored),
+          "Drills and my plan",
+          me,
+          "develop",
+        )
+      ).text,
     ).toContain("Short-side seal");
-    await choose(restored, "Coaching view", me, "skater");
+    await choose(await drillsOf(restored), "Coaching view", me, "skater");
     expect((await state()).position).toBe("skater");
     expect((await state(peer)).position).toBeUndefined();
     expect((await state()).goals).toEqual({ goalie: "g-short-side" });
     const group = await click(staff, captain);
     expect(group.has("Coaching view")).toBe(false);
     expect(group.has("Upload goalie clip")).toBe(false);
-    expect((await choose(home, "Coaching view", me, "goalie")).text).toContain(
-      "changed",
-    );
+    expect(
+      (await choose(await drillsOf(home), "Coaching view", me, "goalie")).text,
+    ).toContain("changed");
     const skater = await click(personal);
-    expect(skater.text).toContain("Stops and starts");
+    expect(
+      (
+        await choose(
+          await drillsOf(skater),
+          "Drills and my plan",
+          me,
+          "develop",
+        )
+      ).text,
+    ).toContain("Stops and starts");
     expect(skater.has("Goalie sessions")).toBe(false);
   });
   // Each select is a self-contained journey. Open every entry through that
@@ -3100,7 +3239,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     ).not.toContain("Player 2");
     const p = await click(staff, captain);
     expect(p.has("Video")).toBe(false);
-    expect(p.url("Reviewed clips").searchParams.get("section")).toBe("watch");
+    expect(
+      (await filmList(p)).url("Reviewed clips").searchParams.get("section"),
+    ).toBe("watch");
     const teamPage = await click(p.id("Coaching"), captain);
     const menu = teamPage.control("Choose a report").options;
     const player = menu?.find((o) => o.label.includes("Player 2"));

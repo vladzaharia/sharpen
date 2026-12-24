@@ -170,6 +170,7 @@ type Choice = {
   default?: boolean;
 };
 function press(custom_id: string, id = me, value?: string, flags = 64) {
+  [custom_id = "", value = value] = custom_id.split("=");
   return interaction({
     type: 3,
     member: { user: { id, username: "Skater" }, roles: [], permissions: "0" },
@@ -186,7 +187,7 @@ async function handle(i: Interaction) {
   expect(messageSize(data).components).toBeLessThanOrEqual(40);
   expect(messageSize(data).text).toBeLessThanOrEqual(4000);
   expect(JSON.stringify(data)).not.toMatch(
-    /internal-|\.mp4|\/api\/|hone_jobs|[Mm]icros|Hone\+/,
+    /internal-|\.mp4|\/api\/|hone_jobs|[Mm]icros/,
   );
   for (const container of data.components ?? [])
     if (container.type === 17)
@@ -206,8 +207,33 @@ async function handle(i: Interaction) {
       expect(choices.length).toBeLessThanOrEqual(25);
       expect(new Set(choices.map((o) => o.value)).size).toBe(choices.length);
     }
-  const find = (name: string) =>
-    controls.find((b) => b.label === name || b.placeholder === name);
+  // The same choice under the name the Hone+ home gives it.
+  const now = (name: string) =>
+    ({
+      Coaching: "Team review",
+      TrainAway: "Off the ice",
+      Reviews: "My review",
+      Training: "Hone+",
+    })[name];
+  const named = (name?: string) =>
+    controls.find((b) => b.label === name || b.placeholder === name) ??
+    controls
+      .filter((b) => b.options)
+      .flatMap((b) =>
+        (b.options as { label: string; value: string }[])
+          .filter(
+            (o) =>
+              o.label === name && String(b.custom_id).endsWith(":train-more"),
+          )
+          .map(
+            (o) =>
+              ({ ...b, custom_id: `${b.custom_id}=${o.value}` }) as typeof b,
+          ),
+      )[0];
+  const find = (name: string) => {
+    const other = now(name);
+    return named(name) ?? (other ? named(other) : undefined);
+  };
   const get = (name: string) => {
     const b = find(name);
     if (!b)
@@ -226,6 +252,12 @@ async function handle(i: Interaction) {
 type Page = Awaited<ReturnType<typeof handle>>;
 const click = (button: string, id = me, value?: string) =>
   handle(press(button, id, value));
+/** The two lists under "More from Hone+", or the page itself without them. */
+const under =
+  (label: string) =>
+  (page: Page, who = me) =>
+    page.has("More from Hone+") ? click(page.id(label), who) : page;
+const drillsOf = under("Drills and my plan");
 async function open(id = me, staff = false) {
   const hub = await click(staff ? group : personal, id);
   return click(hub.id(staff ? "Game focus" : "My focus"), id);
@@ -617,7 +649,7 @@ describe("Discord coaching recordings", () => {
     const skater = await click((await click(personal)).id("Coaching"));
     link(skater, "Full coaching", "coaching");
     const goalies = await click(
-      (await click(personal, peer)).id("Goalies"),
+      (await drillsOf(await click(personal, peer), peer)).id("Goalies"),
       peer,
     );
     const goalie = await click(goalies.id("Goalie coaching"), peer);
@@ -1481,8 +1513,7 @@ describe("Focus examples", () => {
     const data = await guide();
     expect(data?.cards).toHaveLength(104);
     const hub = await click(personal);
-    expect(hub.text).toContain("Video moment · Completed pass");
-    expect(hub.id("My focus")).toBe(`${personal}-focus:${data?.cards[0]?.id}`);
+    expect((await click(hub.id("My focus"))).text).toContain("Completed pass");
     const first = await open();
     const saved = await click(first.id("Set my focus"));
     const seen: string[] = [];

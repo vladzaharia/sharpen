@@ -1,4 +1,4 @@
-import { counted, REVIEW_ROSTER_MATCH, TRAINING_TITLES } from "../../copy";
+import { counted, TRAINING_TITLES } from "../../copy";
 import { isReviewGuild } from "../../core/review-scope";
 import { refused } from "../../discord/refusals";
 import { escapeMarkdown } from "../../discord-layout";
@@ -6,13 +6,11 @@ import { privateMessage, privateReply } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { isSnowflake, type MessageRows } from "../../protocol";
-import { summaries } from "../../training/summary";
 import { myGamesRow, rankRoles } from "../card";
 import type { TeamContext } from "../discord";
 import { gameWho } from "../games";
 import { personOf } from "../positions";
 import { draftSummary } from "../smartmatch/reasons";
-import { development } from "./development";
 import { awayAction } from "./discord-away";
 import { cameraMenu, cameraPage } from "./discord-camera";
 import {
@@ -23,15 +21,19 @@ import {
   trainingButton,
 } from "./discord-controls";
 import { usagePage } from "./discord-credits";
-import { focusAction, focusButton, focusOptions } from "./discord-focus";
-import { home, MORE } from "./discord-home";
+import {
+  focusAction,
+  focusButton,
+  focusOptions,
+  suggestedFocus,
+} from "./discord-focus";
+import { film, home, MORE } from "./discord-home";
 import { iceAction } from "./discord-ice";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
 import { reviewAction, reviewButton } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
-import { suggestedMoment } from "./focus-cues";
 import { clipSources, trainingPosition } from "./practice-reads";
 import { coachingAccess } from "./service";
 
@@ -39,27 +41,20 @@ function hub(c: Training, picker: MessageRows) {
   const { next, plus, practice, draft } = c.data;
   const lines: string[] = [];
   const position = practice.position;
-  const role = trainingPosition(c.data, c.staff);
   const goalie = position === "goalie";
-  const personal = plus && !c.staff;
   const group = position ? (goalie ? "g" : "s") : "";
   if (next)
     lines.push(
       `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
-      !c.staff && next.spot ? escapeMarkdown(next.spot) : "",
     );
-  if (c.staff && draft) lines.push(draftSummary(draft));
+  if (draft) lines.push(draftSummary(draft));
   const plan = practice.plan;
-  const { cards, dates, latest } = focusOptions(c);
+  const { cards } = focusOptions(c);
   const showFocus =
     c.data.hone &&
     !c.actor.review &&
-    (c.staff || cards.length || c.data.learning?.recap);
-  const suggested = !c.actor.review && suggestedMoment(c.data, c.staff);
-  const example =
-    suggested && (dates.has(suggested) || !cards.includes(suggested))
-      ? latest
-      : suggested;
+    (cards.length || c.data.learning?.recap || c.staff);
+  const example = suggestedFocus(c);
   if (example) {
     const sample = example.samples[0];
     const when = sample ? `<t:${sample.startsAt}:d>` : "";
@@ -74,55 +69,18 @@ function hub(c: Training, picker: MessageRows) {
         .join(" · "),
     );
   }
-  const path =
-    personal &&
-    !plan &&
-    !example &&
-    !cards.length &&
-    development(practice, role);
-  if (path) {
-    const drill = summaries[path.step.i];
-    if (drill)
-      lines.push(
-        `**${path.skill.title}** · ${drill.title} · ${drill.minutes} min`,
-        path.watch,
-      );
-  } else
-    lines.push(
-      plan
-        ? `${plan.minutes} min · ${counted(plan.drills.length, "drill")} · ${counted(plan.people, "player")}`
-        : "No session planned",
-    );
+  lines.push(
+    plan
+      ? `${plan.minutes} min · ${counted(plan.drills.length, "drill")} · ${counted(plan.people, "player")}`
+      : "No session planned",
+  );
   const rows: MessageRows = [
     ...picker,
-    ...(personal
-      ? [
-          c.select(
-            "position",
-            "Coaching view",
-            [
-              {
-                label: "Skaters",
-                value: "skater",
-                default: position === "skater",
-              },
-              { label: "Goalies", value: "goalie", default: goalie },
-            ],
-            c.stamp(),
-          ),
-        ]
-      : []),
     ...sessionMenu(c, undefined, position ? goalie : undefined),
     row(
       ...(!goalie ? [c.button("skills", "OnIce")] : []),
       ...(!position || goalie
         ? [c.button("goalies", goalie ? "Goalie skills" : "Goalies")]
-        : []),
-      ...(personal
-        ? [
-            c.button("away", "TrainAway", role),
-            c.button("develop", "Skill plan", role),
-          ]
         : []),
     ),
     ...(plus
@@ -134,9 +92,6 @@ function hub(c: Training, picker: MessageRows) {
             c.button("coaching", "Coaching", goalie ? "g" : ""),
             ...(clipSources(c.data, c.staff).length
               ? [c.open("Reviewed clips", "watch")]
-              : []),
-            ...(!c.staff && practice.strength?.active
-              ? [c.button("away-resume", "Resume workout")]
               : []),
           ),
         ]
@@ -150,10 +105,6 @@ function hub(c: Training, picker: MessageRows) {
     ),
     row(
       c.button("shared", "Shared plans"),
-      ...(!c.staff ? [c.button("log", "Training log")] : []),
-      ...(plus && !c.staff && c.data.scrimmages?.reviewRoster
-        ? [button("tm:me:-:link", REVIEW_ROSTER_MATCH)]
-        : []),
       ...(plus && c.data.scrimmages?.sessions.length
         ? [c.button("scrimmages", "Scrimmages")]
         : []),
@@ -161,36 +112,28 @@ function hub(c: Training, picker: MessageRows) {
     ),
   ];
   const game = [];
-  if (next)
-    game.push(c.button("prep", c.staff && plus ? "Bench cues" : "Game prep"));
+  if (next) game.push(c.button("prep", plus ? "Bench cues" : "Game prep"));
   const review = reviewButton(c);
   if (review) game.push(review);
   game.push(...c.switchReviews());
-  if (c.staff && plus) game.push(c.button("scout", "Scouting"));
+  if (plus) game.push(c.button("scout", "Scouting"));
   if (plus && c.data.replays?.length)
     game.push(c.open("Game replays", "replays"));
-  if (c.staff && next)
-    game.push(button(`tm:game:${next.id}:manage`, "Manage game"));
+  if (next) game.push(button(`tm:game:${next.id}:manage`, "Manage game"));
   if (game.length) rows.push(row(...game));
   if (c.captain)
     rows.push(
       row(
-        c.staff
-          ? trainingButton(c.actor.teamId)
-          : button(c.id("", "", true), "Group ice"),
-        ...(c.staff && draft && next
-          ? [c.button("why-lines", "Why these lines")]
-          : []),
+        trainingButton(c.actor.teamId),
+        ...(draft && next ? [c.button("why-lines", "Why these lines")] : []),
       ),
     );
-  return c.page(c.staff ? "Group ice" : "Training", lines, rows);
+  return c.page("Group ice", lines, rows);
 }
 
-/** The first screen: Hone+'s card for skaters and staff, one drill for everyone else. */
+/** The first screen: the group's card for staff, one drill for a player. */
 const first = (c: Training, picker: MessageRows) =>
-  c.staff || (c.data.plus && c.practice.position !== "goalie")
-    ? hub(c, picker)
-    : home(c, picker);
+  c.staff ? hub(c, picker) : home(c, picker);
 
 // Discord staff means the current Captain or Alternate, irrespective of
 // dashboard privileges. Check both that seat and the shared app guard anew.
@@ -307,24 +250,36 @@ export function training(
       // The plan's own list also names its drills, "drill:4.2s".
       const [chosen = "", one] = (c.value ?? "").split(":");
       check(chosen === "drill" ? one : MORE.includes(chosen));
+      const to = chosen === "reviews" ? "review" : chosen;
+      // The review opens where its own button does.
+      const overall =
+        chosen === "review" &&
+        (reviewButton(c) as { custom_id?: string } | undefined)?.custom_id
+          ?.split(":")
+          .at(-1) === "overall";
       return training(
         {
           ...context,
           i: { ...i, data: { ...i.data, values: undefined } },
           target: {
             ...target,
-            action: `${staff ? "group" : "train"}-${chosen}`,
+            action: `${staff ? "group" : "train"}-${to}`,
             // These open a list: the plan's stamp is not a page number. Only
             // the plan's list carries one, so Back leads there again.
             ...(["log", "shared", "library"].includes(chosen) && {
               arg: chosen !== "library" && c.arg ? "0_p" : undefined,
             }),
-            ...(one && { arg: `${one}_p` }),
-            // A goalie's own list asks for the goalie's side of these.
-            ...(c.practice.position === "goalie" &&
-              ["away", "develop", "coaching"].includes(chosen) && {
-                arg: chosen === "coaching" ? "g" : "goalie",
-              }),
+            ...(one && { arg: chosen === "reviews" ? one : `${one}_p` }),
+            ...(overall && { arg: "overall" }),
+            ...(chosen === "focus" && {
+              arg: (suggestedFocus(c) || undefined)?.id,
+            }),
+            // These open on the side the player is on.
+            ...((chosen === "away" || chosen === "develop") && {
+              arg: trainingPosition(c.data, c.staff),
+            }),
+            ...(chosen === "coaching" &&
+              c.practice.position === "goalie" && { arg: "g" }),
           },
         } as TeamContext,
         teamId,
@@ -332,6 +287,12 @@ export function training(
       );
     }
     if (!action || action === "another") return first(c, picker);
+    if (action === "drills" || action === "film") {
+      check(!staff && c.data.plus);
+      return action === "film"
+        ? film(c)
+        : home(c, picker, undefined, undefined, true);
+    }
     if (ice) return iceAction(c, action);
     if (action === "net-games" || action === "net-game")
       return cameraPage(c, action);

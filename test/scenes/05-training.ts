@@ -62,6 +62,9 @@ const more = async (bench: Bench, what: string) => {
   return bench.press(id("more"), "Moreau", [what]);
 };
 
+/** With Hone+ the workouts at home are in "More from Hone+". */
+const offTheIce = (bench: Bench) => bench.press(id("more"), "Moreau", ["away"]);
+
 /** Two drills put into the plan. */
 const planned = async (bench: Bench) => {
   for (const drill of ["0.1s", "16.1s"]) {
@@ -79,7 +82,7 @@ const begun = async (bench: Bench) => {
     );
   });
   await home(bench);
-  await bench.press(id("away"), "Moreau");
+  await offTheIce(bench);
   await bench.press(id("away-also"), "Moreau", ["away-show:steady-start"]);
   return bench.press("Start", "Moreau");
 };
@@ -92,7 +95,7 @@ const offIce = async (bench: Bench) => {
     );
   });
   await home(bench);
-  return bench.press(id("away"), "Moreau");
+  return offTheIce(bench);
 };
 const workout = async (bench: Bench) => {
   await offIce(bench);
@@ -173,6 +176,15 @@ const sharedPlan = async (bench: Bench) => {
   );
   return bench.press(id("skate"), "Moreau", [first(bench)]);
 };
+/** The home of a player whose team has Hone+. */
+const plusHome = async (bench: Bench) => {
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('ice-owls',1,1)",
+    );
+  });
+  return home(bench);
+};
 /** A goalie's home: the view is chosen with Hone+. */
 const inNet = async (bench: Bench) => {
   await bench.inServer((_, sql) => {
@@ -181,7 +193,9 @@ const inNet = async (bench: Bench) => {
     );
   });
   await home(bench);
-  return bench.press(id("position"), "Moreau", ["goalie"]);
+  await bench.press(id("more"), "Moreau", ["drills"]);
+  await bench.press(id("position"), "Moreau", ["goalie"]);
+  return home(bench);
 };
 const loggedSkate = async (bench: Bench) => {
   await planned(bench);
@@ -192,7 +206,9 @@ const loggedSkate = async (bench: Bench) => {
 };
 
 const scenes: Scene[] = [
-  scene("A goalie", inNet, club(FRIDAY)),
+  scene("Hone+", plusHome),
+  scene("More from Hone+", plusHome),
+  scene("Hone+ in the row: A goalie", inNet, club(FRIDAY)),
   scene("No ice coming", home, club(FRIDAY)),
   scene("Set", async (bench) => {
     await home(bench);
@@ -232,7 +248,7 @@ const scenes: Scene[] = [
   scene("Off the ice, a workout under way", async (bench) => {
     await begun(bench);
     await home(bench);
-    return bench.press(id("away"), "Moreau");
+    return offTheIce(bench);
   }),
   scene("Log it", async (bench) => {
     await running(bench);
@@ -361,14 +377,14 @@ const scenes: Scene[] = [
   scene("The off-ice plan", async (bench) => {
     await planTaken(bench);
     await home(bench);
-    await bench.press(id("away"), "Moreau");
+    await offTheIce(bench);
     await bench.press("More", "Moreau");
     return also(bench, "away-plan:");
   }),
   scene("Replace the plan", async (bench) => {
     await planTaken(bench);
     await home(bench);
-    await bench.press(id("away"), "Moreau");
+    await offTheIce(bench);
     await also(bench, "away-show:edge-control");
     return bench.press("Add to my plan", "Moreau");
   }),

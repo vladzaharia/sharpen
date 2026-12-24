@@ -138,6 +138,7 @@ export const ACTIONS = {
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
+  myreview: ["My review", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
   anotherdrill: ["Another", "plain"],
