@@ -419,4 +419,9 @@
   .rally-day__own > .ui-group__head .ui-group__name:where([role="dialog"] *) {
     display: none;
   }
+
+  .rally-day__own .list-row__last .icon-button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
