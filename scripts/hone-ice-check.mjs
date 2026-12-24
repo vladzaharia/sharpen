@@ -33,6 +33,21 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   };
   /** @type {string[]} */
   const posts = [];
+  /** What the team and the person have, as each account's page reads it. */
+  const left = { team: 285, player: 40 };
+  /** @param {import("playwright").Route} route */
+  const balance = (route) =>
+    route.fulfill({
+      json: {
+        balance: {
+          available: route.request().url().includes("/api/gameday/")
+            ? left.team
+            : left.player,
+          included: 300,
+          month: "2026-12",
+        },
+      },
+    });
   /** @type {Action | undefined} */
   let approved;
   /** @type {Action | undefined} */
@@ -58,10 +73,21 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       if (body.action === "preview") {
         const { id } = body;
         assert.match(id, /^[a-f0-9-]{36}$/);
-        assert.deepEqual(body, { team, sessionId, action: "preview", id });
+        // Only a Captain or Alternate says who pays.
+        const payer = staff ? { payer: body.payer } : {};
+        assert.match(body.payer ?? "team", /^(team|player)$/);
+        assert.deepEqual(body, {
+          team,
+          sessionId,
+          action: "preview",
+          id,
+          ...payer,
+        });
         const confirmation = `20000000-0000-4000-8000-00000000000${posts.length}`;
-        pending = { action: "run", sessionId, id, confirmation };
-        return route.fulfill({ json: { ...quote, id, confirmation } });
+        pending = { action: "run", sessionId, id, confirmation, ...payer };
+        return route.fulfill({
+          json: { ...quote, ...payer, id, confirmation },
+        });
       }
       assert.ok(approved, "Only an explicit confirmation may write");
       assert.deepEqual(body, { team, ...approved });
@@ -132,7 +158,9 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       copy,
       /[$€£¢]|\b(?:usd|dollars?|fees?|prices?|pricing|paid|costs?|charges?|billing|budgets?)\b/i,
     );
-    if (name !== "review") assert.doesNotMatch(copy, /\bcredits?\b/i);
+    // Only the price and who paid may speak of credits.
+    if (!name.startsWith("review") && name !== "paid")
+      assert.doesNotMatch(copy, /(?<!(Team|Your) )\bcredits?\b/i);
     assert.deepEqual(wide, [], name);
     await page.screenshot({
       path: `${output}/hone-ice-${staff ? "rally" : "stride"}-${name}-${size[0]}.png`,
@@ -141,6 +169,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   }
 
   await page.route(routePattern, handle);
+  await page.route(/\/api\/(player|gameday)\/credits\?/, balance);
   try {
     await openDoor(page, "Open ice");
     await page.getByRole("heading", { name: "Open ice", level: 1 }).waitFor();
@@ -168,8 +197,46 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await button("Analyze session").click();
     await page.getByRole("dialog", { name: "Drop-in" }).waitFor();
     await dialog.locator(".hone-cost-sheet__cost", { hasText: "15" }).waitFor();
-    if (!staff) await dialog.getByText("Yours", { exact: true }).waitFor();
+    const radio = (/** @type {string} */ name) =>
+      dialog.getByRole("radio", { name, exact: true });
+    const choose = (/** @type {string} */ name) =>
+      dialog.locator("label", { hasText: name }).click();
+    if (staff) {
+      await radio("Team credits, 270 left")
+        .and(page.locator(":checked"))
+        .waitFor();
+      await radio("My credits, 25 left").waitFor();
+    } else {
+      await dialog.getByText("Your credits", { exact: true }).waitFor();
+      assert.equal(await dialog.getByRole("radio").count(), 0);
+    }
     await capture("review");
+    if (staff) {
+      // A change of payer asks for a new price, and is remembered.
+      await choose("My credits");
+      await radio("My credits, 25 left")
+        .and(page.locator(":checked"))
+        .waitFor();
+      await button("Analyze").and(page.locator(":enabled")).waitFor();
+      assert.equal(pending?.action === "run" && pending.payer, "player");
+      await capture("review-own");
+      await button("Cancel").click();
+      await dialog.waitFor({ state: "hidden" });
+      left.player = 3;
+      await button("Analyze session").click();
+      await radio("My credits, 12 short")
+        .and(page.locator(":checked"))
+        .waitFor();
+      assert.equal(await button("Analyze").isDisabled(), true);
+      await capture("review-short");
+      await choose("Team credits");
+      await radio("Team credits, 270 left")
+        .and(page.locator(":checked"))
+        .waitFor();
+      await button("Analyze").and(page.locator(":enabled")).waitFor();
+      left.player = 40;
+      posts.splice(1);
+    }
     await button("Cancel").click();
     await dialog.waitFor({ state: "hidden" });
     assert.deepEqual(posts, ["preview"]);
@@ -180,8 +247,13 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     approved = pending;
     drop.requestable = false;
     drop.status = "running";
+    drop.paid = staff ? "team" : "player";
     await button("Analyze").click();
     await details.getByText("Analyzing").waitFor();
+    await details
+      .getByText(staff ? "Team credits" : "Your credits", { exact: true })
+      .waitFor();
+    await capture("paid");
     assert.deepEqual(posts, ["preview", "preview", "run"]);
     assert.equal(await button("Analyze session").count(), 0);
 

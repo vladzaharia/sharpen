@@ -24,9 +24,8 @@ import { stamp } from "../../../team/format";
 import { SaveWorkout } from "../health";
 import { Choice } from "../practice/catalog";
 import { Heading } from "../practice/drill";
-import { PlannerStyles } from "../practice/planner";
 import { SheetList } from "./routines";
-import { clock, type Tools } from "./tools";
+import type { Tools } from "./tools";
 
 export function ProgressHistory({
   state,

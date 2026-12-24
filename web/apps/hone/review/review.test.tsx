@@ -1,6 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
+import {
+  briefing,
+  goalieCounters,
+  unitOf,
+} from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   type Metric,
@@ -41,6 +45,22 @@ vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../../../shell/stage", async (actual) => ({
+  ...(await actual<typeof import("../../../shell/stage")>()),
+  useTop: vi.fn(),
+}));
+vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
+vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 const now = 1800000000;
 const self = { id: "one", name: "Skater A", number: "0" };
 const other = { id: "two", name: "Skater B", number: "00" };
@@ -499,9 +519,8 @@ describe("coaching review", () => {
       expect(html).toContain(`<h2>${topics[key].name}</h2>`);
       expect(html).toContain("3 of 5");
       expect(html.indexOf("3 of 5")).toBeLessThan(html.indexOf("What counts"));
-      expect(html).toContain(topics[key].denom);
-      expect(html).not.toContain(`${topics[key].denom} · 5`);
-      expect(html).toContain("1 unclear, excluded");
+      expect(html).toContain(unitOf(key, 5));
+      expect(html).not.toContain("unclear");
       expect(html.indexOf("Teaching example")).toBeGreaterThan(0);
       expect(html.indexOf("Teaching example")).toBeLessThan(
         html.indexOf("Recent games"),

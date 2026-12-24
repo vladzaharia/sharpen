@@ -739,6 +739,10 @@ try {
   assert.equal(corrections[0].correct, true);
   assert.equal(corrections[0].hollowChangeConfirmed, true);
   await asks.waitFor({ state: "hidden" });
+  // Its sheets shut by steps back, which would cancel a goto begun before they land.
+  await page.waitForFunction(
+    () => !history.state?.layers && !history.state?.workDialog,
+  );
 
   // A reservation that moves while its pair is open leads back, not to a
   // retry that could never clear.

@@ -1,63 +1,7 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hp-catalog,
-  .hp-catalog search,
-  .hp-searchline,
-  .hp-refine,
-  .hp-facets,
-  .hp-results,
-  .hp-quick {
-    display: grid;
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--control-gap);
-    min-inline-size: 0;
-  }
-  .hp-catalog {
-    gap: var(--space);
-  }
-  .hp-catalog search {
-    margin: 0;
-  }
-  .hp-searchline:has(.hp-filter-button) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .hp-catalog .ui-search input:placeholder-shown {
-    padding-inline-end: var(--space-sm);
-  }
-  .hp-catalog .hp-filter-button[aria-expanded="true"] {
-    background: var(--selected);
-    color: var(--accent);
-  }
-  .hp-quick {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
-  }
-  .hp-facets {
-    align-items: end;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  }
-  .hp-catalog .hp-line h2 {
-    margin-inline-end: auto;
-  }
-  .hp-catalog .hp-line {
-    gap: var(--space-xs) var(--space-sm);
-  }
-  .hp-catalog .hp-line > :last-child:not(h2, .button) {
-    inline-size: min(100%, 9.5rem);
-  }
-  .hp-catalog :is(.button, .select-trigger) {
-    padding-inline: var(--space-sm);
-    gap: var(--space-xs);
-  }
-  .hp-results .list-row,
   .hp-training-rows .list-row {
     padding-block: calc(var(--space-sm) * 1.5);
-  }
-  :is(.hp-training-rows, .hp-skills) .hp-drill-meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-sm);
   }
   .hp-position {
     background: var(--steel);
@@ -73,85 +17,6 @@
   }
   .hp-training-rows .hp-drill-meta > :last-child {
     flex-basis: 100%;
-  }
-  @container practice (inline-size < 51rem) {
-    .hp-refine:not([data-open]) {
-      display: none;
-    }
-    .hp-refine:has(> .hp-quick):has(> .hone-options) {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    }
-    .hp-searchline,
-    .hp-facets {
-      grid-column: 1 / -1;
-    }
-  }
-  @container practice (inline-size < 27rem) {
-    .hp-refine:has(> .hp-quick):has(> .hone-options) {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hp-results .hp-line h2 {
-      font-size: var(--text-lg);
-    }
-    .hp-results .hp-line > .button--quiet span {
-      display: none;
-    }
-    .hp-catalog .hp-line > :last-child:not(h2, .button) {
-      inline-size: min(44%, 8rem);
-    }
-  }
-  @container practice (inline-size < 24rem) {
-    .hp-catalog {
-      gap: var(--space-sm);
-    }
-    .hp-catalog :is(.button, .select-trigger) {
-      font-size: var(--text-sm);
-      padding-inline: var(--space-xs);
-    }
-    .hp-catalog .hp-searchline .ui-search input {
-      font-size: var(--text-action);
-    }
-    .hp-catalog .hp-filter-button {
-      padding-inline: var(--space-sm);
-    }
-  }
-  @container practice (inline-size < 21rem) {
-    .hp-catalog .hp-filter-button svg {
-      display: none;
-    }
-    .hp-facets {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-    }
-  }
-  @container practice (inline-size < 18rem) {
-    .hp-searchline:has(.hp-filter-button) {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hp-catalog .hp-line > :last-child:not(h2, .button) {
-      inline-size: 100%;
-    }
-  }
-  @container practice (inline-size >= 51rem) {
-    .hp-catalog {
-      grid-template-columns: clamp(15rem, 25%, 18rem) minmax(0, 1fr);
-      column-gap: calc(1.5 * var(--space));
-    }
-    .hp-catalog search,
-    .hp-refine {
-      gap: var(--space);
-    }
-    .hp-catalog .hp-filter-button {
-      display: none;
-    }
-    .hp-catalog .hp-searchline {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hp-facets {
-      gap: var(--space);
-    }
-    .hp-results {
-      gap: var(--space);
-    }
   }
 
   .hp-drills .list-row__lead {

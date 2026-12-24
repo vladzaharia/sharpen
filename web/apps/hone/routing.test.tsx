@@ -47,6 +47,15 @@ vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
+vi.mock("./prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("./prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
+vi.mock("./team-lesson.css?url", () => ({ default: "/team-lesson.css" }));
+vi.mock("./replay/rink.css?url", () => ({ default: "/rink.css" }));
+vi.mock("./observations.css?url", () => ({ default: "/observations.css" }));
+vi.mock("./film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("./film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("./mark.css?url", () => ({ default: "/mark.css" }));
+vi.mock("./replay/answer.css?url", () => ({ default: "/answer.css" }));
 
 describe("Hone navigation", () => {
   it("keeps a skater review in its own position through dates, examples, a reload and replays only", () => {
@@ -544,11 +553,11 @@ describe("Animated lesson links", () => {
 });
 
 describe("Back from a review drill", () => {
-  const self = { id: "me", name: "Alex" };
+  const self = { id: "me", name: "Wu" };
   const other = { id: "teammate", name: "Robin" };
   const recent = {
     id: "new",
-    title: "Bears",
+    title: "Lakers",
     at: 1800000000,
     hits: 1,
     seen: 2,
@@ -558,7 +567,7 @@ describe("Back from a review drill", () => {
   const old = {
     ...recent,
     id: "old",
-    title: "Hawks",
+    title: "Fog Hawks",
     at: recent.at - 86400,
     seen: 5,
     clips: [
@@ -609,7 +618,9 @@ describe("Back from a review drill", () => {
   const render = (current: ReviewProps) =>
     renderToStaticMarkup(
       <StrictMode>
-        <ReviewSurface {...current} />
+        <StageContext value={stage}>
+          <ReviewSurface {...current} />
+        </StageContext>
       </StrictMode>,
     );
 
@@ -658,7 +669,7 @@ describe("Back from a review drill", () => {
     expect(withdrawn.replace(/<[^>]+>/g, " ")).toMatch(
       /Recording\s+unavailable/,
     );
-    expect(withdrawn).not.toMatch(/Robin|Alex|1 of 5/);
+    expect(withdrawn).not.toMatch(/Robin|Wu|1 of 5/);
   });
 
   it("keeps the staff player and film history without replaying the watch request", () => {

@@ -247,3 +247,13 @@ describe("TrainAway credit for a private scrimmage focus", () => {
     ).toBe(3);
   });
 });
+
+describe("The team's timezone", () => {
+  it("goes with the page's data", async () => {
+    await db((storage) => {
+      storage.kv.put("settings", { timeZone: "America/New_York" });
+      const data = coachingPanel(storage, player);
+      expect(data).toMatchObject({ timeZone: "America/New_York" });
+    });
+  });
+});

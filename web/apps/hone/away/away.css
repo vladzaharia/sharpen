@@ -17,23 +17,6 @@
   .hone-away .list-row__last > .icon-button {
     inline-size: var(--control-height);
   }
-  .ha-start > p {
-    flex: 1 0 100%;
-  }
-  .ha-start .button[aria-pressed="true"] {
-    background: var(--selected);
-    color: var(--accent);
-  }
-  .ha-finish {
-    display: grid;
-    gap: var(--control-gap);
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr) var(--control-height);
-  }
-  .ha-resume {
-    border-block-end: 1px solid var(--line);
-    padding-block-end: var(--space);
-  }
   .ha-guide {
     display: inline-flex;
     align-items: center;

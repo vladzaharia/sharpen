@@ -432,7 +432,7 @@ export function checkCoaching(capture) {
       0,
     );
     await unfold(page, "Follow-up");
-    await button("History and examples").click();
+    await button("Examples").click();
     await heading("Film room");
     await back(title);
     await oneGame();
@@ -592,29 +592,42 @@ export function checkNet(capture) {
     await visitHone(page, staff ? "Goalie practice" : "OnIce Training");
     await heading(staff ? "Goalie practice" : "Goalie training");
     await heading("21 sessions");
-    await button("Goalie review").click();
-    await heading("Goalie review");
-    await heading("In net");
-    const period = select("Game");
-    assert.equal(await period.textContent(), "Overall");
+    // The goalie side opens the one Reviews page.
+    await button("Reviews").click();
+    await heading("Reviews");
+    const period = page.getByRole("group", { name: "Game", exact: true });
+    const chosen = period.getByRole("button", { pressed: true });
+    await chosen.filter({ hasText: "Overall" }).waitFor();
     const markers = page.locator(".hr-trend strong > :first-child");
+    await unfold(page, "Follow-up");
+    await heading("In net");
     assert.deepEqual(await markers.allTextContents(), [
       "Set at release",
       "Pucks held",
       "Second efforts",
     ]);
     await capture(t, `${id}-goalies`);
-    await period.click();
-    await page.getByRole("option", { name: /Falcons/ }).click();
-    await heading("Set at release");
+    // The Falcons game is the older one.
+    const older = period.getByRole("button").last();
+    const oneGame = async () => {
+      await page
+        .locator(".hone-frame__plot-who", { hasText: "Falcons" })
+        .waitFor();
+      assert.equal(await older.getAttribute("aria-pressed"), "true");
+      await page.getByRole("button", { name: /Set at release/ }).waitFor();
+    };
+    await older.click();
+    await oneGame();
     assert.equal(await page.locator(".hr-overall").count(), 0);
+    await unfold(page, "Follow-up");
     await button("Across and set").click();
     await heading("Across and set");
-    await back("Goalie review");
-    assert.match((await period.textContent()) ?? "", /Falcons/);
+    await back("Reviews");
+    await oneGame();
     assert.equal(await page.locator(".hr-overall").count(), 0);
-    await period.click();
-    await page.getByRole("option", { name: "Overall", exact: true }).click();
+    await period.getByRole("button", { name: "Overall", exact: true }).click();
+    await chosen.filter({ hasText: "Overall" }).waitFor();
+    await unfold(page, "Follow-up");
     await heading("In net");
     const history = button("History · Second efforts");
     await history.press("Enter");
@@ -648,7 +661,7 @@ export function checkNet(capture) {
     ]);
     await back("What to practice");
     assert.equal(await select("Focus").inputValue(), "reset");
-    await back("Goalie review");
+    await back("Reviews");
     await back(staff ? "Goalie practice" : "Goalie training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);

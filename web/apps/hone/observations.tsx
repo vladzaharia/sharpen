@@ -14,7 +14,8 @@ import {
 import { keyOf } from "../../../src/team/coaching/report-key";
 import type { Scrimmage } from "../../../src/team/coaching/scrimmage-types";
 import { summaries } from "../../../src/training/summary";
-import { dayLabel, plural } from "../../team/format";
+import { plural } from "../../team/format";
+import { clubDay } from "./club-zone";
 import type { Visit } from "./data";
 import { Ice } from "./lesson/ice";
 import { Sweater } from "./lesson/jersey";
@@ -175,10 +176,7 @@ export function Observation({
   const setup = spacingLesson(item.kind)?.ice;
   const drill = setup && summaries[setup.i];
   const context = (m: Moment) =>
-    [
-      !dated && dayLabel(m.date, Date.now() / 1000),
-      m.shift && `Shift ${m.shift}`,
-    ]
+    [!dated && clubDay(m.date), m.shift && `Shift ${m.shift}`]
       .filter(Boolean)
       .join(" · ");
   const count = moments.length > 1;
@@ -315,13 +313,13 @@ export function CompareObservations({
         {[last, first].map(({ session, note }) => (
           <div className="ho-pair" key={session.date}>
             <div>
-              <strong>{dayLabel(session.startsAt, Date.now() / 1000)}</strong>
+              <strong>{clubDay(session.startsAt)}</strong>
               <p>{note.read}</p>
             </div>
             {visit && (
               <Button
                 disabled={busy}
-                aria-label={`Watch ${dayLabel(session.startsAt, Date.now() / 1000)} · ${replayClock(note.at)}`}
+                aria-label={`Watch ${clubDay(session.startsAt)} · ${replayClock(note.at)}`}
                 onClick={() =>
                   visit({ page: "scrimmages", game: session.date, at: note.at })
                 }

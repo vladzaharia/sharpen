@@ -71,6 +71,9 @@ export function playerReplay(
 export type ReviewProps = {
   data: HoneData;
   staff: boolean;
+  /** The team's own color. */
+  color?: string;
+  logo?: string | null;
   start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
   opponentRef?: string;
   prep?: { phase?: number; key?: Metric };
@@ -122,7 +125,8 @@ export type Subject =
 export type Page =
   | { name: "prep"; phase?: number; key?: Metric | null }
   | { name: "review"; player?: string; game?: string; move?: RouteKind }
-  | { name: "team" | "players" | "scouting" | "matchups"; game?: string }
+  | { name: "team"; game?: string; key?: Metric | null }
+  | { name: "players" | "scouting" | "matchups"; game?: string }
   | {
       name: "opponent";
       id: string;
@@ -130,12 +134,20 @@ export type Page =
       key?: Metric | null;
       lead?: Metric;
     }
-  | { name: "meeting"; game: string; reads?: Record<string, Metric | null> }
+  | {
+      name: "meeting";
+      game: string;
+      /** The club whose habits are shown. */
+      club?: string;
+      reads?: Record<string, Metric | null>;
+    }
   | {
       name: "match";
       id: string;
       game?: string;
       key?: Metric;
+      /** The skaters of the line that is chosen. */
+      line?: string[];
       counter?: Metric | null;
       other?: Metric | null;
     }
@@ -162,7 +174,7 @@ export type ReviewReturn = {
   current: ReviewVisit;
 };
 
-export type Surface = Pick<ReviewProps, "data" | "staff"> & {
+export type Surface = Pick<ReviewProps, "data" | "staff" | "color" | "logo"> & {
   busy?: boolean;
   reports?: ReviewProps["reports"];
   observations?: {
@@ -176,6 +188,8 @@ export type Surface = Pick<ReviewProps, "data" | "staff"> & {
   practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
   select: (page: Page, choice?: ObservationChoice) => void;
+  /** Leaves a page without adding it to the way back. */
+  stepOut?: (to: Page) => void;
   report: (game: string) => (() => void) | undefined;
 };
 

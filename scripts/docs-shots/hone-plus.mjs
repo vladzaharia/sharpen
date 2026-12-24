@@ -117,6 +117,7 @@ export async function run(browser) {
       .first()
       .click();
     await button(page, "Watch shift 2").click();
+    await button(page, "Watch replay").click();
     await watch(page, "Events");
     await page.getByRole("radio", { name: "My shifts" }).check({ force: true });
     await button(page, /^Watch shift · /).waitFor();

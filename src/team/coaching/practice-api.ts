@@ -22,6 +22,8 @@ export type IcePlan = IceSetup & {
   drills: number[];
   /** The first participant plays goal if goalie is set. */
   participants: PracticePerson[];
+  /** The person's own share of the saved plan, kept while it is changed. */
+  shareId?: string;
   /** How many drills the last run went past; none while it has not run. */
   ran?: number;
 };
@@ -82,6 +84,8 @@ export type PracticeChange =
   | {
       op: "complete";
       elapsed?: number;
+      /** Seconds since the session stopped, when it is logged later. */
+      ago?: number;
       drills: number[];
       people: number;
       goalie: boolean;

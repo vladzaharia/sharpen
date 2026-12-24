@@ -1,9 +1,6 @@
 import { Button, ListRow, Panel, RowList } from "../../../../packages/ui/src";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
-import {
-  exampleFor,
-  recordingDates,
-} from "../../../../src/team/coaching/practice-reads";
+import { exampleFor } from "../../../../src/team/coaching/practice-reads";
 import {
   count,
   type DateRow,
@@ -28,6 +25,7 @@ import { filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
 import { plural } from "../../../team/format";
 import { sampleScope } from "../card";
+import { clubDates } from "../club-zone";
 import { personalIce } from "../ice/model";
 import { PlayerSpacing } from "../observations";
 import { scoring } from "../scrimmages/score";
@@ -95,7 +93,7 @@ function ByGame({
   surface,
   topic,
 }: Props & { topic?: Metric }) {
-  const when = recordingDates(dates.map((d) => d.at));
+  const when = clubDates(dates.map((d) => d.at));
   const allSessions = dates.every((d) => d.id.startsWith("scrimmage-"));
   const title = allSessions ? "Recent scrimmages" : "By game";
   const player = subject.kind === "player" ? subject.id : undefined;

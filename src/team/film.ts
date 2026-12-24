@@ -1,6 +1,8 @@
 import { fixtureSide, type JerseyColors } from "../core/jerseys";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
+import type { FilmSkip } from "./coaching/admission";
+import { sheetReview } from "./coaching/film-standing";
 import { supersedeScrimmageLinks } from "./coaching/scrimmage-conflicts";
 import { disputeFilmConflicts } from "./coaching/storage";
 import { validFilmDetail } from "./film-detail";
@@ -248,7 +250,12 @@ export function playerFilm(
 
 export function filmView(
   sql: Sql,
-  game: Game & { kind: string; home: number | null },
+  game: Game & {
+    kind: string;
+    home: number | null;
+    rink: string;
+    ends_at: number;
+  },
   now: number,
   ids: string[],
   jerseyColors?: JerseyColors,
@@ -315,7 +322,21 @@ export function filmView(
   // Schedule and kit are visual hints. Neither is a reviewed identity,
   // and neither becomes part of the saved player reports.
   const expectedSide = fixtureSide(game);
+  // Why no review was ordered by itself: only while that still is so.
+  const missing = sql
+    .exec<{ reason: FilmSkip }>(
+      `SELECT a.reason FROM hone_film_auto a JOIN team_hone h ON h.team_id=a.team_id
+ WHERE a.team_id=? AND a.game_id=? AND a.job IS NULL AND a.reason IS NOT NULL AND h.film_auto=1
+ AND NOT EXISTS(SELECT 1 FROM hone_jobs j WHERE j.team_id=a.team_id AND j.game_id=a.game_id
+ AND j.request->>'$.goalieCamera' IS NULL AND j.state<>'cancelled')`,
+      game.team_id,
+      game.id,
+    )
+    .toArray()[0]?.reason;
+  const other = missing === "reviewed" ? sheetReview(sql, game) : undefined;
   return {
+    ...(missing && (missing !== "reviewed" || other) && { missing }),
+    ...(other?.gameId && { reviewed: other.gameId }),
     reviews,
     scout,
     note,

@@ -39,7 +39,8 @@ vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../shell/side", () => ({ Touches: () => null, Task: () => null }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
-vi.mock("./practice/planner.css?url", () => ({ default: "/planner.css" }));
+vi.mock("./runner.css?url", () => ({ default: "/runner.css" }));
+vi.mock("./plan.css?url", () => ({ default: "/plan.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
@@ -223,7 +224,7 @@ describe("Training home", () => {
       const html = render(data, staff);
       expect(html).toContain("Library");
       expect(html).not.toMatch(
-        /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Manage film|Game film/,
+        /On-time entries|Near-post looks|Personal coaching|hone-plus|Examples|Manage film|Game film/,
       );
     }
     data.hone = false;
@@ -257,7 +258,7 @@ describe("Training home", () => {
       kind: "scout",
       id: game.opponent,
     });
-    expect(render(data)).toContain("History and examples");
+    expect(render(data)).toContain("Examples");
     expect(render(data, true)).not.toContain("On-time entries");
     const team = { ...data, evidence: { ...data.evidence, personal: [] } };
     expect(choices(team, false)).toMatchObject({
@@ -348,8 +349,12 @@ describe("Training home", () => {
     const html = render(data);
     expect(html).toContain("Start session");
     expect(html).toContain("Game prep");
-    expect(html).not.toContain("History and examples");
-    expect(exercise(data, "", "skate")).toContain("Drill 1 of 2 · 1 skater");
+    expect(html).not.toContain("Examples");
+    const running = exercise(data, "", "skate");
+    expect(running).toContain("Drill 1 of 2");
+    expect(running).toContain("Carry over the blue line");
+    expect(running).toContain("Skater 1");
+    expect(running).not.toContain("Skater 2");
     data.practice.plan.people = 2;
     expect(choices(data, false).paired).toBe(true);
     data.practice.plan.small = true;
