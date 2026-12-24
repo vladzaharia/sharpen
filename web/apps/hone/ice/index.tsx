@@ -22,6 +22,7 @@ import { PageBack } from "../../../shell/back";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { useAccount, useClub } from "../cost-sheet";
+import type { Payer } from "../credit-view";
 import { CREDITS_TAB } from "../credits";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
@@ -33,6 +34,7 @@ import {
   type Review,
   sameRecording,
 } from "./model";
+import { keepPayer, lastPayer } from "./payer";
 import { Confirm, Session, Sessions } from "./session";
 
 type Props = Scope & {
@@ -79,8 +81,11 @@ function Workspace(props: Props) {
   const query = useQuery(options);
   const request = useMutation(iceAction(props));
   const [review, show] = useState<Review>();
-  const payer = review && "preview" in review ? review.preview.payer : "team";
-  const account = useAccount(props, payer);
+  const [asked, ask] = useState<Payer>(() => lastPayer(props));
+  const team = useAccount(props, "team");
+  const own = useAccount(props, "player");
+  const priced = review && "preview" in review && review.preview.payer;
+  const account = priced === "player" ? own : team;
   const club = useClub(props);
   const [error, fail] = useState<Error>();
   const events =
@@ -163,10 +168,16 @@ function Workspace(props: Props) {
     stage: "preview" | "save" | "watch",
     print?: IcePrint,
     start?: number,
+    payer = asked,
   ) {
     if (!event || locked.current || !currentPage()) return;
     locked.current = true;
-    if (stage === "preview" && document.activeElement instanceof HTMLElement)
+    // A change of payer asks from inside the dialog, which is not the opener.
+    if (
+      stage === "preview" &&
+      !review &&
+      document.activeElement instanceof HTMLElement
+    )
       opener.current = document.activeElement;
     setStage(stage);
     fail(undefined);
@@ -211,13 +222,19 @@ function Workspace(props: Props) {
               action: "preview" as const,
               id: crypto.randomUUID(),
               sessionId: event.id,
+              ...(props.staff && { payer }),
             }
-          : review && approval(review, current);
+          : review && approval(review, current, props.staff);
       if (!action) {
         show(undefined);
         fail(new Error("Session changed. Open it again."));
         return;
       }
+      // What each account has is read again beside every new price.
+      if (stage === "preview")
+        void client.invalidateQueries({
+          queryKey: [...workspaceKey(props.guild), "credits", "left"],
+        });
       const result = await request.mutateAsync(action);
       if (!currentPage()) return;
       if (result.preview) {
@@ -332,6 +349,21 @@ function Workspace(props: Props) {
               });
             }}
             account={account}
+            payers={
+              props.staff && priced
+                ? {
+                    value: busy ? asked : priced,
+                    team,
+                    own,
+                    choose: (payer) => {
+                      if (locked.current || payer === priced) return;
+                      ask(payer);
+                      keepPayer(props, payer);
+                      void act("preview", undefined, undefined, payer);
+                    },
+                  }
+                : undefined
+            }
             club={club}
           />
         )}

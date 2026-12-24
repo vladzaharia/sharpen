@@ -97,8 +97,10 @@ describe("the Hone+ page", () => {
 
   it("names the controls a team with Hone+ finds", () => {
     expect(page).toContain("Players open Hone+, then Reviews, in Stride.");
-    expect(page).toContain("adds a rink video. For a LiveBarn Pano recording");
-    expect(page).toContain("turn on LiveBarn Pano.");
+    expect(page).toContain(
+      "LiveBarn Pano is on for your games at rinks with LiveBarn.",
+    );
+    expect(page).toContain("presses Manage film in Rally.");
     expect(page).toContain(">Open Sharpen</a>");
     expect(page).toContain("<h3>Bench cues</h3>");
   });

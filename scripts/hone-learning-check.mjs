@@ -6,6 +6,7 @@ import { mockDesk } from "./hone-desk-fixture.mjs";
 import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
+import { dayName, scrimmagePage } from "./hone-scrimmage-page.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -36,17 +37,27 @@ export function checkTeaching(capture) {
     const review = staff ? "Team findings" : "My review";
     await openDoor(page, review);
     await page.getByRole("heading", { name: review, exact: true }).waitFor();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
+    // From a tablet up the open menu holds the way back to Hone+.
+    const listed = staff && (page.viewportSize()?.width ?? 0) >= 768;
+    await (listed
+      ? page
+          .getByRole("navigation")
+          .getByRole("link", { name: "Overview", exact: true })
+      : page.getByRole("button", { name: "Back", exact: true })
+    ).click();
     await hubHeading(page, "Hone+");
+    // Team findings opens on its film. What follows must not add to that.
+    const seen = traffic.replays.length;
     await scrimmages.locator("button.ui-strip__press").click();
     await scrimmages
       .getByRole("button", { name: `View all ${dates.length}`, exact: true })
       .click();
     const resources = page.getByRole("region", { name: "Team film" });
     const picker = resources.getByRole("combobox", { name: "Team example" });
-    const date = page.getByRole("combobox", { name: "Scrimmage date" });
-    const jersey = page.getByRole("combobox", { name: "Jersey" });
+    const scrim = scrimmagePage(page);
     const back = page.getByRole("button", { name: "Back", exact: true });
+    await scrim.shows(dates[0]);
+    await scrim.list("Team film");
     await resources.waitFor();
     assert.equal(await picker.textContent(), "Lesson 1 of 2");
     await resources
@@ -62,18 +73,20 @@ export function checkTeaching(capture) {
       !staff,
     );
     if (!staff) {
-      assert.equal(await jersey.inputValue(), "0");
-      await page.getByText("#0 · Light blue", { exact: true }).waitFor();
-      await page.getByText("Compare dates", { exact: true }).click();
-      const list = page.getByRole("list", { name: "My scrimmages by date" });
+      assert.equal(await scrim.jersey(), "0");
+      await page
+        .getByRole("button", { name: "Compare dates", exact: true })
+        .click();
+      await page.getByRole("heading", { name: "You, by date" }).waitFor();
+      const list = page.getByRole("list", { name: "Dates", exact: true });
       await list.waitFor();
       assert.equal(await list.getByRole("listitem").count(), 3);
-      await list.getByRole("button", { name: /#8/ }).click();
-      assert.equal(await date.inputValue(), dates[2]);
-      assert.equal(await jersey.inputValue(), "8");
+      await list.getByRole("button", { name: dayName(dates[2]) }).click();
+      await scrim.shows(dates[2]);
+      assert.equal(await scrim.jersey(), "8");
     }
-    await date.selectOption(dates[1] ?? "");
-    assert.equal(await jersey.inputValue(), "");
+    await scrim.toDate(dates[1]);
+    assert.equal(await scrim.jersey(), "");
     assert.equal(
       await page
         .getByRole("button", { name: "Report a wrong jersey", exact: true })
@@ -81,22 +94,24 @@ export function checkTeaching(capture) {
       0,
     );
     await resources.waitFor({ state: "detached" });
-    await date.selectOption(dates[0] ?? "");
-    if (!staff) assert.equal(await jersey.inputValue(), "0");
-    await jersey.selectOption("0");
+    await scrim.toDate(dates[0]);
+    if (!staff) assert.equal(await scrim.jersey(), "0");
+    else await scrim.toJersey("0");
+    await scrim.list("Team film");
     await resources.getByRole("button", { name: "Next example" }).click();
     await resources.getByText(outlet.cue).waitFor();
     const selected = "Lesson 2 of 2";
     assert.equal(await picker.textContent(), selected);
     await capture(t, staff ? "rally-resources" : "stride-resources");
     const onice = resources.getByRole("button", { name: "OnIce · Low outlet" });
-    await onice.click();
+    // Safari gives a pressed button no focus, so only a key leaves one to come back to.
+    await onice.press("Enter");
     await page
       .getByRole("heading", { name: "Low outlet", exact: true })
       .waitFor();
     await back.click();
     assert.equal(await picker.textContent(), selected);
-    assert.equal(await jersey.inputValue(), "0");
+    assert.equal(await scrim.jersey(), "0");
     assert.ok(await onice.evaluate((e) => e === document.activeElement));
     const away = resources.getByRole("button", { name: /^TrainAway ·/ });
     if (staff) assert.equal(await away.count(), 0);
@@ -108,16 +123,18 @@ export function checkTeaching(capture) {
       await back.click();
       assert.equal(await picker.textContent(), selected);
     }
+    // The scrimmage has its film in the page; the practice made from it has none.
+    const read = traffic.replays.length;
     await resources.getByRole("button", { name: "Practice from film" }).click();
     await page
       .getByRole("heading", { name: outlet.title, exact: true })
       .waitFor();
-    await back.click();
     assert.deepEqual(
-      traffic.replays,
+      traffic.replays.slice(read),
       [],
       "Training never loads the film itself",
     );
+    await back.click();
     await resources.getByRole("button", { name: "Watch 0:34" }).click();
     await checkAutoplay(page, outlet.start);
     await page
@@ -125,8 +142,9 @@ export function checkTeaching(capture) {
       .waitFor();
     await back.click();
     assert.equal(await picker.textContent(), selected);
-    assert.equal(await jersey.inputValue(), "0");
+    assert.equal(await scrim.jersey(), "0");
     await back.click();
+    const opened = traffic.replays.length;
     await drill.locator("button.ui-strip__press").click();
     await page.getByRole("button", { name: "Watch play", exact: true }).click();
     await checkAutoplay(page, 10.2);
@@ -149,9 +167,9 @@ export function checkTeaching(capture) {
       await page
         .getByRole("button", { name: "Set my focus", exact: true })
         .waitFor();
+    const played = traffic.replays.slice(opened);
     assert.ok(
-      traffic.replays.length &&
-        traffic.replays.every((x) => x.id === `scrimmage-${dates[0]}`),
+      played.length && played.every((x) => x.id === `scrimmage-${dates[0]}`),
     );
     assert.deepEqual(traffic.writes, []);
     if (!staff) {
@@ -179,10 +197,8 @@ export function checkTeaching(capture) {
           await page
             .getByRole("button", { name: "Shift chart", exact: true })
             .click();
-          await page
-            .getByRole("heading", { name: "Scrimmages", exact: true })
-            .waitFor();
-          assert.equal(await jersey.inputValue(), "0");
+          await scrim.date.waitFor();
+          assert.equal(await scrim.jersey(), "0");
           await page.getByRole("button", { name: "Back", exact: true }).click();
           await page
             .getByRole("heading", { name: "My review", exact: true })
@@ -217,9 +233,7 @@ export function checkTeaching(capture) {
       await page
         .getByRole("button", { name: "Shift chart", exact: true })
         .click();
-      await page
-        .getByRole("heading", { name: "Scrimmages", exact: true })
-        .waitFor();
+      await scrim.date.waitFor();
       const report = page.getByRole("button", {
         name: "Report a wrong jersey",
       });
@@ -231,13 +245,13 @@ export function checkTeaching(capture) {
       await report.click();
       await confirm.getByRole("button", { name: "Hide observations" }).click();
       await report.waitFor({ state: "detached" });
-      assert.equal(await jersey.inputValue(), "");
+      assert.equal(await scrim.jersey(), "");
       assert.deepEqual(
         traffic.writes.map((w) => w.action === "dispute" && w.game),
         [`scrimmage-${dates[0]}`],
       );
-      await date.selectOption(dates[2] ?? "");
-      assert.equal(await jersey.inputValue(), "8");
+      await scrim.toDate(dates[2]);
+      assert.equal(await scrim.jersey(), "8");
     }
     assert.deepEqual(t.errors, []);
   };
@@ -319,7 +333,7 @@ export function checkLearning(capture) {
       await link.click();
       await heading(full);
       await button(
-        staff ? "Run practice" : `Start ${kind.toLowerCase()}`,
+        staff ? "Start session" : `Start ${kind.toLowerCase()}`,
       ).waitFor();
       await capture(t, `${name}-${kind.toLowerCase()}`);
       await button("Back").click();

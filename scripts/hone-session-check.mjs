@@ -12,7 +12,6 @@ const basics = /** @type {const} */ ({
   filter: "Basics",
   count: 8,
   title: "Basics at the boards",
-  group: "1 skater",
   drills: [
     "Three-point handles",
     "Flat pass through a gate",
@@ -23,7 +22,6 @@ const goalie = /** @type {const} */ ({
   filter: "Goalie",
   count: 21,
   title: "Goalie and two skaters",
-  group: "1 goalie + 2 skaters",
   drills: ["Post to angle", "Shuffle and set", "Across and set"],
 });
 
@@ -87,7 +85,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   ]);
   await groups.getByRole("button", { name: "Any", exact: true }).click();
   await button("Show 34 sessions").click();
-  const { filter, title, group, drills, count } = staff ? goalie : basics;
+  const { filter, title, drills, count } = staff ? goalie : basics;
   if (staff) await visitHone(page, "Goalie practice");
   else await button(filter).click();
   await heading(`${count} sessions`, 2);
@@ -107,22 +105,17 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     drills,
   );
 
-  await button(staff ? "Run practice" : "Start session").click();
-  await heading(drills[0]);
+  await button("Start session").click();
+  await heading("Drill 1 of 3");
+  await page.getByText(drills[0], { exact: true }).first().waitFor();
+  await button("Next").click();
+  await heading("Drill 2 of 3");
+  await page.getByText(drills[1], { exact: true }).first().waitFor();
+  await button("End session").click();
   await page
-    .getByRole("progressbar", { name: `Drill 1 of 3 · ${group}`, exact: true })
-    .waitFor();
-  await page.getByText(`Next · ${drills[1]}`, { exact: true }).waitFor();
-  await button(staff ? "Next drill" : "Complete drill").click();
-  await heading(drills[1]);
-  await page
-    .getByRole("progressbar", { name: `Drill 2 of 3 · ${group}`, exact: true })
-    .waitFor();
-  await button("Back").click();
-  await page
-    .getByRole("dialog", { name: staff ? "End practice?" : "End session?" })
+    .getByRole("dialog", { name: "End session?" })
     .getByRole("button", {
-      name: staff ? "End practice" : "Leave without logging",
+      name: staff ? "End session" : "Leave without logging",
     })
     .click();
   await heading(title);
@@ -138,4 +131,301 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     [],
     "Leaving a preset must not save, share or log it",
   );
+}
+
+/** The plan from nothing to a session two people see, and what the tab does
+ * when the one who shares takes it back. */
+/** @param {(t: Harness, name: string) => Promise<void>} capture */
+export function checkSharing(capture) {
+  /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+  return async function sharing(t, traffic, { staff }) {
+    const { page } = t;
+    /** @param {string} name */
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    /** @param {string} name */
+    const dialog = (name) => page.getByRole("dialog", { name, exact: true });
+    /** A pane beside the plan where there is room. @param {string} name */
+    const task = (name) =>
+      dialog(name).or(page.getByRole("region", { name, exact: true }));
+    /** @param {string | RegExp} name */
+    const title = (name) =>
+      page.getByRole("heading", { name, level: 1 }).waitFor();
+    const run = "Start session";
+    const plan = new URL(page.url());
+    plan.searchParams.set("section", "plan");
+    await page.goto(plan.href);
+    await title(/^No drills ?yet$/);
+    // Beside the plan where there is a pane, a sheet over it where not.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("button")].some((b) =>
+        /^Build a plan$/.test(b.textContent ?? ""),
+      ),
+    );
+    if (!(await page.getByRole("spinbutton", { name: "Minutes" }).count()))
+      await button("Build a plan").click();
+    await page.getByRole("spinbutton", { name: "Minutes" }).fill("30");
+    await page.getByRole("radio", { name: "Pair", exact: true }).click();
+    const slots = ["Skater 1", "Skater 2"].map((name) =>
+      page.getByRole("combobox", { name, exact: true }),
+    );
+    // Names go in order: the second hook waits for the first.
+    assert.equal(await slots[1].isDisabled(), true);
+    await slots[0].selectOption({ index: 1 });
+    await button("Build a plan").click();
+    await title(/^\d+ of ?30 min$/);
+
+    const drills = page
+      .getByRole("list", { name: "Session plan", exact: true })
+      .getByRole("button", { name: /, \d+ min$/ });
+    const names = () =>
+      drills.evaluateAll((all) =>
+        all.map((b) => b.getAttribute("aria-label")?.replace(/, \d+ min$/, "")),
+      );
+    const before = await names();
+    assert.ok(before.length > 1);
+    await button("Reorder").click();
+    const order = task("Drill order");
+    assert.equal(
+      await order.getByRole("button", { name: "Apply order" }).isDisabled(),
+      true,
+    );
+    await order
+      .getByRole("button", { name: /^Move .* up$/ })
+      .last()
+      .click();
+    await order.getByRole("button", { name: "Apply order" }).click();
+    await order.waitFor({ state: "detached" });
+    const after = [...before];
+    after.splice(-2, 2, before.at(-1), before.at(-2));
+    assert.deepEqual(await names(), after);
+
+    await button("Share plan").click();
+    const share = task("Share plan");
+    await share.getByText("Name every player to share.").waitFor();
+    const send = share.getByRole("button", { name: "Share plan" });
+    assert.equal(await send.isDisabled(), true);
+    await share
+      .getByRole("combobox", { name: "Skater 2" })
+      .selectOption({ index: 1 });
+    // What is shared is what is saved.
+    await share.getByRole("button", { name: "Save", exact: true }).click();
+    await send.click();
+    await share.getByRole("button", { name: "Stop sharing" }).waitFor();
+    await capture(t, `${staff ? "rally" : "stride"}-shared`);
+    await share.getByRole("button", { name: "Close", exact: true }).click();
+
+    await button("Shared plans").click();
+    await title(/^Shared ?plans$/);
+    await button("Copy to plan").click();
+    const replace = dialog("Replace your plan?");
+    const copied = page.waitForRequest(
+      (r) => r.method() === "POST" && r.postDataJSON().change?.op === "copy",
+    );
+    await replace.getByRole("button", { name: "Copy to plan" }).click();
+    await title(/^\d+ of ?30 min$/);
+
+    await button("Shared plans").click();
+    await button(run).click();
+    await title(/^Drill 1 of/);
+    // Another tab takes the session back while this one runs it.
+    const last = (await copied).postDataJSON();
+    const status = await page.evaluate(
+      async ({ url, csrf, body }) => {
+        const answer = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": csrf },
+          body: JSON.stringify(body),
+        });
+        return answer.status;
+      },
+      {
+        url: (await copied).url(),
+        csrf: (await copied).headers()["x-csrf-token"] ?? "",
+        body: {
+          ...last,
+          requestId: crypto.randomUUID(),
+          revision: last.revision + 1,
+          change: { op: "unshare", id: "mine" },
+        },
+      },
+    );
+    assert.equal(status, 200);
+    // The session under way is still there to be finished.
+    await page.reload();
+    await title(/^Drill 1 of/);
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await capture(t, `${staff ? "rally" : "stride"}-session-stays`);
+    // A read that does not come leaves the session on the screen.
+    const reads = /\/api\/(gameday|player)\/hone\?/;
+    await page.route(reads, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 503, json: { error: "Try again later." } })
+        : route.fallback(),
+    );
+    const failed = page.waitForResponse((r) => r.status() === 503);
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await (await failed).finished();
+    await page.evaluate(
+      () =>
+        new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+    );
+    await title(/^Drill 1 of/);
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.unroute(reads);
+    assert.deepEqual(
+      traffic.writes.map((w) => w.action === "practice" && w.change.op),
+      ["build", "edit", "edit", "share", "copy", "unshare"],
+    );
+    assert.deepEqual(t.errors, []);
+  };
+}
+
+/** The plan from nothing to a logged session with the keyboard alone, with motion reduced. */
+/** @param {(t: Harness, name: string) => Promise<void>} capture */
+export function checkKeyboard(capture) {
+  /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+  return async function keyboard(t, traffic, { staff }) {
+    const { page } = t;
+    /** @param {string | RegExp} name */
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    /** @param {string | RegExp} name */
+    const title = (name) =>
+      page.getByRole("heading", { name, level: 1 }).waitFor();
+    /** Tabs until `target` holds the focus, as a person would. */
+    const reach = async (
+      /** @type {import("playwright").Locator} */ target,
+    ) => {
+      await target.waitFor();
+      for (let presses = 0; presses < 120; presses++) {
+        if (await target.evaluate((el) => el === document.activeElement))
+          return;
+        await page.keyboard.press("Tab");
+      }
+      assert.fail(`Tab never reaches ${target}`);
+    };
+    const press = async (
+      /** @type {import("playwright").Locator} */ target,
+      key = "Enter",
+    ) => {
+      await reach(target);
+      await page.keyboard.press(key);
+    };
+    const plan = new URL(page.url());
+    plan.searchParams.set("section", "plan");
+    await page.goto(plan.href);
+    await title(/^No drills ?yet$/);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("button")].some((b) =>
+        /^Build a plan$/.test(b.textContent ?? ""),
+      ),
+    );
+    if (!(await page.getByRole("spinbutton", { name: "Minutes" }).count()))
+      await press(button("Build a plan"));
+    const minutes = page.getByRole("spinbutton", { name: "Minutes" });
+    await reach(minutes);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("30");
+    // The arrows choose within the group.
+    const solo = page.getByRole("radio", { name: "Solo", exact: true });
+    const pair = page.getByRole("radio", { name: "Pair", exact: true });
+    const group = page.getByRole("radio", { checked: true }).first();
+    await reach(group);
+    for (let i = 0; i < 4 && !(await pair.isChecked()); i++)
+      await page.keyboard.press("ArrowRight");
+    assert.equal(await pair.isChecked(), true);
+    assert.equal(await solo.isChecked(), false);
+    const first = page.getByRole("combobox", { name: "Skater 1", exact: true });
+    await reach(first);
+    // Typing a name picks it without opening the list.
+    const name = await first.locator("option").nth(1).textContent();
+    await page.keyboard.type((name ?? "").slice(0, 3));
+    assert.notEqual(await first.inputValue(), "");
+    await press(button("Build a plan"));
+    await title(/^\d+ of ?30 min$/);
+
+    const drills = page
+      .getByRole("list", { name: "Session plan", exact: true })
+      .getByRole("button", { name: /, \d+ min$/ });
+    const names = () =>
+      drills.evaluateAll((all) =>
+        all.map((b) => b.getAttribute("aria-label")?.replace(/, \d+ min$/, "")),
+      );
+    const before = await names();
+    assert.ok(before.length > 1);
+    await press(button("Reorder"));
+    const order = page
+      .getByRole("dialog", { name: "Drill order", exact: true })
+      .or(page.getByRole("region", { name: "Drill order", exact: true }));
+    await press(order.getByRole("button", { name: /^Move .* up$/ }).last());
+    await press(order.getByRole("button", { name: "Apply order" }));
+    await order.waitFor({ state: "detached" });
+    const after = [...before];
+    after.splice(-2, 2, before.at(-1), before.at(-2));
+    // The list takes the new order when the save answers.
+    await page.waitForFunction(
+      (first) =>
+        document
+          .querySelector(
+            '[aria-label="Session plan"] li:nth-last-child(2) button',
+          )
+          ?.getAttribute("aria-label")
+          ?.startsWith(first ?? "-"),
+      after.at(-2),
+    );
+    assert.deepEqual(await names(), after);
+    await capture(t, `${staff ? "rally" : "stride"}-keyboard-plan`);
+
+    await press(button("Start session"));
+    await title(/^Drill 1 of/);
+    await press(button("Next"));
+    await title(/^Drill 2 of/);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === "running" &&
+              Number(a.effect?.getComputedTiming().duration) > 100,
+          )
+          .map((a) => String(/** @type {any} */ (a).animationName ?? a.id)),
+      ),
+      [],
+      "Nothing runs on by itself with motion reduced",
+    );
+    await capture(t, `${staff ? "rally" : "stride"}-keyboard-running`);
+    await press(button("End session"));
+    const asked = page.getByRole("dialog", {
+      name: "End session?",
+    });
+    // The question opens on the answer that loses nothing, and Escape is that answer.
+    await asked.getByRole("button", { name: "Keep going" }).waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.textContent === "Keep going",
+    );
+    await page.keyboard.press("Escape");
+    await asked.waitFor({ state: "hidden" });
+    await press(button("End session"));
+    await press(
+      asked.getByRole("button", {
+        name: staff ? "End session" : "Log what you did",
+      }),
+    );
+    if (!staff) {
+      await press(button("Log"));
+      await page.getByText("1 session", { exact: true }).waitFor();
+      await page
+        .getByText("Staggered entry", { exact: true })
+        .first()
+        .waitFor();
+      await capture(t, "stride-keyboard-log");
+    } else await title(/^\d+ of ?30 min$/);
+    assert.deepEqual(
+      traffic.writes.map((w) => w.action === "practice" && w.change.op),
+      staff ? ["build", "edit"] : ["build", "edit", "complete"],
+    );
+    assert.deepEqual(t.errors, []);
+  };
 }

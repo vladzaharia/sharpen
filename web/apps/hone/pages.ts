@@ -20,6 +20,8 @@ export type Nested = {
   ) => () => void;
   current?: Inner;
   previous?: Inner;
+  /** Whether the step back is to the overview. */
+  fromHome: boolean;
   open: (target: Visit, inner: Inner, from: Inner, move?: Move) => void;
 };
 export const HonePages = createContext<Nested | undefined>(undefined);

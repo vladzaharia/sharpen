@@ -122,6 +122,7 @@ export function Header({
   aside?: boolean;
 }) {
   const field = top ? paintProps(top.paint, top.quiet) : {};
+  const end = top?.far && !aside ? paintProps(top.far) : field;
   const name = APP_NAMES[app];
   const mark = (
     <>
@@ -202,7 +203,7 @@ export function Header({
           )
         )}
       </div>
-      <div {...field} className="shell-header__side shell-header__side--right">
+      <div {...end} className="shell-header__side shell-header__side--right">
         {tools.map((tool) => {
           const inside = (
             <>

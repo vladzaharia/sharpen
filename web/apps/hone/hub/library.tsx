@@ -58,6 +58,7 @@ export function Library({
               return (
                 <ListRow
                   key={i}
+                  item={title}
                   name={title}
                   lead={x && <DrillStill drill={x} cut />}
                   meta={x?.players}

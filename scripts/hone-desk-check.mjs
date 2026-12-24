@@ -11,6 +11,7 @@ import {
   sample,
   stalePreview,
 } from "./hone-desk-fixture.mjs";
+import { visitHone } from "./hone-menu.mjs";
 import { person } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -44,7 +45,9 @@ async function costs(dialog, credits) {
 
 /** @param {Page} page */
 async function noPrices(page) {
-  const screens = page.locator(".hone-video, .hone-review, [role=dialog]");
+  const screens = page.locator(
+    ".hone-video, .hone-review, .hone-prep, [role=dialog]",
+  );
   // Keep adjacent labels separate, even when their rendered text runs together.
   const copy = await screens.evaluateAll((roots) => {
     const words = [];
@@ -146,12 +149,12 @@ async function depth(ctx, desk) {
     await open.scrollIntoViewIfNeeded();
     await capture(ctx, "quick");
     await open.press("Enter");
-    const report = ctx.page.locator(".hone-review");
+    const report = ctx.page.locator(".hone-prep");
     await report
       .getByRole("heading", { name: "Scouting report", exact: true })
       .waitFor();
     await report
-      .getByRole("heading", { name: "Ice Hogs", exact: true })
+      .getByRole("button", { name: "Ice Hogs Opponents", exact: true })
       .waitFor();
     assert.equal(
       new URL(ctx.page.url()).searchParams.get("detail"),
@@ -201,23 +204,29 @@ async function kit(page, name, expected) {
 async function openDesk(ctx, desk) {
   const { page, origin } = ctx;
   await button(page, "Scouting").click();
-  const scouting = page.locator(".hone-review");
-  await scouting.getByRole("heading", { name: "Upcoming opponent" }).waitFor();
+  const scouting = page.locator(".hone-prep");
+  await scouting
+    .getByRole("heading", { name: "Scouting", exact: true })
+    .waitFor();
   await noPrices(page);
-  await button(scouting, "Ice Hogs vs Blue Team").click();
+  await button(scouting, "Ice Hogs Opponents").click();
+  await button(page, "Ice Hogs vs Blue Team").click();
   await scouting.getByRole("heading", { name: "Game review" }).waitFor();
   const sample = scouting.getByRole("button", {
     name: /^Inside pressure/,
-    expanded: true,
+    pressed: true,
   });
-  await sample.getByText("1 of 2", { exact: true }).waitFor();
-  await sample
-    .getByText(/retrievals with a second forechecker in view/)
-    .waitFor();
+  await sample.first().waitFor();
+  await scouting.getByText("1 of 2", { exact: true }).first().waitFor();
   await noPrices(page);
   await button(scouting.page(), "Back").click();
-  await scouting.getByRole("heading", { name: "Scouting" }).waitFor();
-  await button(scouting.page(), "Back").click();
+  await scouting
+    .getByRole("heading", { name: "Scouting", exact: true })
+    .waitFor();
+  // Beside the open menu no arrow leads to the overview.
+  if ((page.viewportSize()?.width ?? 0) < 768)
+    await button(page, "Back").click();
+  else await visitHone(page, "Overview");
   assert.equal(desk.reads, 0, "Saved reports are read-only");
   await button(page, "Manage film").click();
   const video = page.locator(".hone-video");

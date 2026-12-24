@@ -22,7 +22,8 @@ import { fitsSession, validSetup } from "../../../../src/training/summary";
 export type PracticeProps = {
   state: PracticeState;
   staff: boolean;
-  send: (change: PracticeChange) => Promise<boolean>;
+  /** A change sent again under the same id is taken once. */
+  send: (change: PracticeChange, id?: string) => Promise<boolean>;
   busy: boolean;
   start:
     | "onice"

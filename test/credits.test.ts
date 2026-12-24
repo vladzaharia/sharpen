@@ -234,6 +234,25 @@ it("fits the monthly schedule and two full player sessions, pricing a cached upg
   expect(filmCharge(who, quote, { kind: "scrimmage" }).amount).toBe(4);
 });
 
+it("charges open ice to the chosen account, and nothing else to a person", () => {
+  const who = { teamId: "t", userId: "captain", staff: true, now: 1 };
+  const quote = {
+    jobId: "open",
+    level: "own",
+    upgrade: false,
+    duplicate: false,
+  } as const;
+  const ice = { kind: "", sessionKind: "drop-in" };
+  expect(filmCharge(who, quote, ice).userId).toBeNull();
+  expect(filmCharge(who, quote, { ...ice, payer: "team" }).userId).toBeNull();
+  expect(filmCharge(who, quote, { ...ice, payer: "player" }).userId).toBe(
+    "captain",
+  );
+  expect(
+    filmCharge(who, quote, { kind: "game", payer: "player" }).userId,
+  ).toBeNull();
+});
+
 it("derives the plan from effective Hone+ without allowing a grant to turn film on", () =>
   run((sql) => {
     expect(creditBalance(sql, team, now)).toMatchObject({

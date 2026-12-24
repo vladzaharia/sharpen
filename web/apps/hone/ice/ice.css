@@ -143,9 +143,23 @@
       grid-column: 1 / -1;
     }
   }
+  .hi-jersey .hi-line > .button {
+    margin-inline-start: auto;
+  }
   @container hone-ice (width < 24rem) {
     .hi-actions > .button {
       flex: 1 1 auto;
+    }
+    /* A session's moments stand in one row from the left. */
+    .hi-jersey .hi-actions > .button {
+      flex-grow: 0;
+    }
+    /* A quiet button's words, not its empty box, meet the edges of the line. */
+    .hi-jersey .button.button--quiet {
+      padding-inline: 0;
+    }
+    .hi-jersey .hi-actions:has(> .button--quiet) {
+      column-gap: var(--space);
     }
   }
 }

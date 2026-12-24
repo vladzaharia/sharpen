@@ -20,6 +20,7 @@ import {
   groupFindings,
   sampleLabel,
   teachingSetup,
+  unitOf,
 } from "./reads";
 import { printKey, printLabel, validColor } from "./replay-print";
 import { overallReview } from "./review-coach";
@@ -141,7 +142,7 @@ function history(c: Training) {
 
 export function reviewButton(c: Training) {
   if (!c.data.hone || !c.data.plus || !c.data.evidence) return;
-  if (c.staff) return c.button("review", "Team review");
+  if (c.staff) return c.button("review", "Team findings");
   const { dates, overall } = history(c);
   if (dates.length)
     return c.button("review", "My review", overall ? "overall" : "");
@@ -248,7 +249,7 @@ function review(c: Training, action: string) {
   const { recaps, dates, overall } = history(c);
   const role = c.staff ? undefined : c.practice.position;
   const title = c.staff
-    ? "Team review"
+    ? "Team findings"
     : role
       ? `My ${role} review`
       : "My review";
@@ -456,7 +457,6 @@ function review(c: Training, action: string) {
     lines.push(
       "**Reviewed clips** · " +
         sampleTime(player.clock.elapsed) +
-        " visible" +
         (player.control ? ` · ${sampleTime(player.control)} on puck` : ""),
     );
   const focus =
@@ -479,7 +479,7 @@ function review(c: Training, action: string) {
       comparisonGames(overall).some((g) => g.id === date.id)
     )
       lines.push(
-        `Across ${sampleLabel(overall)} · ${overall.hits} of ${overall.seen}`,
+        `Across ${sampleLabel(overall)} · ${overall.hits} of ${overall.seen} ${unitOf(overall.key, overall.seen)}`,
       );
   }
   if (!recap && !focus && !saved.lines.length && !film)
@@ -495,7 +495,7 @@ function review(c: Training, action: string) {
         scoped.map((f) => ({
           label: topics[f.key].name,
           value: f.key,
-          description: `${f.hits} of ${f.seen} · ${topics[f.key].denom}`,
+          description: `${f.hits} of ${f.seen} ${unitOf(f.key, f.seen)}`,
           default: f === focus,
         })),
         prefix + game,

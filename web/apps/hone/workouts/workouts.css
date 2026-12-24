@@ -619,14 +619,6 @@
   .hone-workouts__seek b {
     font-weight: 850;
   }
-  .hone-workouts__long {
-    position: relative;
-  }
-  .hone-workouts__long > b {
-    font: 750 1rem / 1 var(--font-display);
-    font-stretch: 82%;
-    color: var(--muted);
-  }
   .hone-workouts__only {
     margin: 6px 0 8px;
   }
