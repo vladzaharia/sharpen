@@ -521,10 +521,8 @@ export default async function ({ browser, origin, output }) {
   await toPlace(page, "All settings");
   await page.waitForURL(/[?&]side=settings/);
   assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
-  await page
-    .locator("[data-side]:not([hidden])")
-    .getByText("My profile")
-    .first()
+  await task(page, "Settings")
+    .getByRole("link", { name: "My profile" })
     .waitFor();
   await assertStyleOrder(page, "player");
   await page.goBack();
