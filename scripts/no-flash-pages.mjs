@@ -5,10 +5,10 @@ import { fixtureMedia } from "./browser-media.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData, mockHone } from "./hone-browser-fixture.mjs";
+import { planRead } from "./hone-plan-read.mjs";
+import { sessions } from "./hone-replay-fixture.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
-import { sessions } from "./hone-replay-fixture.mjs";
-import { planRead } from "./hone-plan-read.mjs";
 import {
   guildId,
   homePayload,

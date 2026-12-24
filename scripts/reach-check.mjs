@@ -10,9 +10,9 @@ import {
   PINNED_NOW,
   viewer,
 } from "./empty-team-fixture.mjs";
+import { planRead } from "./hone-plan-read.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
-import { planRead } from "./hone-plan-read.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
