@@ -1,6 +1,7 @@
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { appHref } from "../../../client";
 import { Task } from "../../../shell/side";
+import { Sign } from "../../../shell/sign";
 import { ExternalLink } from "../../../workspace";
 import type { HomeProps } from "../hub";
 import { type Wing, wings } from "../places";
@@ -22,7 +23,7 @@ export function Doors({
         <li key={door.name}>
           {"doc" in door ? (
             <ExternalLink href={appHref(door.doc)}>
-              <door.icon aria-hidden />
+              <Sign of={door.sign} />
               {door.name}
             </ExternalLink>
           ) : (
@@ -34,7 +35,7 @@ export function Doors({
                 else visit?.(door.visit);
               }}
             >
-              <door.icon aria-hidden />
+              <Sign of={door.sign} />
               {door.name}
             </button>
           )}

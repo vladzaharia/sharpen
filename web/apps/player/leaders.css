@@ -1,10 +1,8 @@
 @layer screens {
   /* Black in the field, with the accent on what is chosen. */
   .stride-leaders__by {
-    --off: var(--ground);
-    --off-ink: var(--snow);
-    --on: var(--accent);
-    --block: var(--on-accent);
+    display: flex;
+    padding-block: 12px;
   }
   .stride-leaders__top {
     --cut-rise: calc(100cqi * var(--tan));

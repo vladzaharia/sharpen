@@ -198,7 +198,7 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(html).toMatch(/<a href="\/settings"[^>]*>Choose what’s on<\/a>/);
-    expect(html).not.toMatch(/Nothing to fix|Coming up/);
+    expect(html).not.toMatch(/Nothing to fix|Upcoming/);
   });
 
   it("shows only work for a Sharpener, with no server history read", () => {

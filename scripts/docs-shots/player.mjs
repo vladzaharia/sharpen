@@ -1,3 +1,4 @@
+import { appSwitch } from "../account-controls.mjs";
 import { gameNotice } from "../game-notice-check.mjs";
 import { playerUrl } from "../player-checks/fixture.mjs";
 import { offer } from "../tours/harness.mjs";
@@ -51,7 +52,7 @@ export async function run(browser, kinds) {
           await shot("tour-invite");
           await button(invitation, "Not now").click();
           await invitation.waitFor({ state: "detached" });
-          await page.locator(".app-switcher .app-wordmark").click();
+          await appSwitch(page).click();
           const switcher = page.getByRole("dialog", { name: "Switch apps" });
           await button(switcher, "Tours").waitFor();
           await shot("tour-entry", {

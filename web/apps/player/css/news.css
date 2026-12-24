@@ -15,6 +15,11 @@
   .stride-news__at:focus {
     outline: none;
   }
+  /* A narrow sheet never breaks the word on the button. */
+  .stride-news__one > .button {
+    flex: none;
+    white-space: nowrap;
+  }
   .stride-news__said {
     min-inline-size: 0;
     overflow-wrap: anywhere;

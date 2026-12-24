@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Button,
   Foot,
@@ -37,6 +37,20 @@ export function Late({
   const [pressed, setPressed] = useState<LateMinutes | null>(null);
   const minutes = row.mine?.runningLate?.minutes ?? null;
   const busy = isBusy("running-late");
+  const under = useRef<HTMLDivElement>(null);
+  const leave = useRef(close);
+  leave.current = close;
+  // It is opened by a press: focus goes to the minutes, and Escape is Done.
+  useEffect(() => {
+    under.current?.previousElementSibling
+      ?.querySelector<HTMLElement>("input:checked, button[aria-pressed=true]")
+      ?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) leave.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <Foot>
       <LatePick
@@ -47,7 +61,7 @@ export function Late({
           void (next === 0 ? onTime() : runningLate(next));
         }}
       />
-      <div className="stride-late">
+      <div className="stride-late" ref={under}>
         <p>Captains and Alternates see it</p>
         <Button variant="primary" onClick={close}>
           Done

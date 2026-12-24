@@ -71,9 +71,11 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
 function awayTimes({ ask, ended }: JobOf<"sub">) {
   const { startsAt, timeZone } = ask.game;
   const times = hereTimes(ask, startsAt, timeZone, !!ended);
-  return [times.deadline, times.puck].flatMap((text) =>
-    text ? [{ icon: Globe, text }] : [],
-  );
+  // One line: both are on the reader's clock, and it says so once.
+  const words = [times.deadline, times.puck]
+    .flatMap((text) => (text ? [text[0]?.toLowerCase() + text.slice(1)] : []))
+    .join(", ");
+  return words ? [{ icon: Globe, text: `Your time: ${words}` }] : [];
 }
 
 export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {

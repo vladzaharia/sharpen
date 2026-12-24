@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from "react";
-import { edgeLine } from "./blade";
 import { BladeStage, type BladeView } from "./blade-stage";
 
 /** The steel at the top of My skates. When only the chosen hollow changes, the ring cuts it. */
@@ -50,28 +49,5 @@ export function Blade({
     >
       <div ref={box} className="stride-skates__blades" />
     </div>
-  );
-}
-
-/** The foot of the blade as a small sign beside a hollow. */
-export function EdgeSign({
-  hollow,
-  className,
-}: {
-  hollow: string;
-  className?: string;
-}) {
-  const line = edgeLine(hollow);
-  return (
-    <svg
-      viewBox="0 0 100 30"
-      preserveAspectRatio="none"
-      aria-hidden
-      className={className ?? "stride-skates-rest__edge-sign"}
-    >
-      <path className="stride-skates__edge-steel" d={`M0 0V30L${line}V0Z`} />
-      <path className="stride-skates__edge-gap" d={`M${line}Z`} />
-      <path className="stride-skates__edge-line" d={`M${line}`} />
-    </svg>
   );
 }

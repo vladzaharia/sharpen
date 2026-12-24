@@ -19,7 +19,7 @@ export function factOf(context: string): Fact | undefined {
     words: context.slice(start, time.index).trim(),
     clock: {
       time: time[1] as string,
-      suffix: time[2]?.toLowerCase() === "am" ? "AM" : "PM",
+      suffix: time[2]?.toUpperCase() as "AM" | "PM",
     },
     about,
   };

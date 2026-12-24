@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import gameday from "../apps/gameday/places.ts?raw";
 import office from "../apps/office/places.ts?raw";
+import stride from "../apps/player/places.ts?raw";
 import sharpening from "../apps/sharpening/places.ts?raw";
 import { MEANINGS, type Meaning } from "./meanings";
 import { Sign } from "./sign";
@@ -24,7 +25,7 @@ describe("signs", () => {
   });
 
   it("never shows the same sign twice in one menu", () => {
-    for (const source of [gameday, office, sharpening]) {
+    for (const source of [gameday, office, sharpening, stride]) {
       const used = new Set(
         [...source.matchAll(/signFor\("(\w+)"\)/g)].map(
           (found) => found[1] as Meaning,

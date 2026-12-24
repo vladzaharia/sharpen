@@ -1,8 +1,10 @@
 import {
   Armchair,
+  CarFront,
   Clock3,
   CornerDownRight,
   DoorOpen,
+  Hourglass,
   MapPin,
   Navigation,
   ShieldHalf,
@@ -132,22 +134,56 @@ export const sixFacts = <T,>(way: T[], spot: T[], duties: T[], who: T[]): T[] =>
     ...who,
   ].slice(0, 6);
 
+/** The facts of one game, in the one order that Next and the game's page share. */
+export function gameFacts({
+  rink,
+  until,
+  room,
+  leave,
+  arrive,
+  jersey,
+  seat,
+}: {
+  rink?: ReactNode;
+  until?: string;
+  room?: ReactNode;
+  leave?: string;
+  arrive?: string;
+  jersey?: string | null;
+  /** My own seat, or the one I sub in. */
+  seat?: string | null;
+}): Fact[] {
+  return (
+    [
+      [MapPin, rink],
+      [Hourglass, until],
+      [DoorOpen, room],
+      [CarFront, leave],
+      [Clock3, arrive],
+      [Shirt, jersey && `${jersey === "dark" ? "Dark" : "Light"} jersey`],
+      [Armchair, seat],
+    ] as const
+  ).flatMap(([icon, text]) => (text ? [{ icon, text }] : []));
+}
+
 /** The way to the rink and what to bring. A place we have a guide for opens it. */
 export function placeFacts(
   { game, hero }: Night,
   {
     arrive,
+    until,
     jersey: wear = true,
     className = "stride-next__place",
   }: {
     arrive?: number;
+    /** When it ends, in words. */
+    until?: string;
     jersey?: boolean;
     className?: string;
   } = {},
 ): Fact[] {
   const room = game.room ? game.room.label : hero?.lockerRoom;
   const rink = game.rink ?? rinkOf(game, room);
-  const jersey = wear && (game.jersey ?? hero?.jersey);
   const guide = sideOfRink(game.rink);
   const linked = (words: string) =>
     guide ? (
@@ -157,33 +193,13 @@ export function placeFacts(
     ) : (
       words
     );
-  return [
-    ...(rink
-      ? [
-          {
-            icon: MapPin,
-            text: linked(shortRink(rinkGuideFor(rink), rink)),
-          },
-        ]
-      : []),
-    ...(room ? [{ icon: DoorOpen, text: room }] : []),
-    ...(arrive
-      ? [
-          {
-            icon: Clock3,
-            text: `Arrive ${clock(arrive, game.timeZone)}`,
-          },
-        ]
-      : []),
-    ...(jersey
-      ? [
-          {
-            icon: Shirt,
-            text: `${jersey === "dark" ? "Dark" : "Light"} jersey`,
-          },
-        ]
-      : []),
-  ];
+  return gameFacts({
+    rink: rink && linked(shortRink(rinkGuideFor(rink), rink)),
+    until,
+    room,
+    arrive: arrive ? `Arrive ${clock(arrive, game.timeZone)}` : undefined,
+    jersey: wear ? (game.jersey ?? hero?.jersey) : null,
+  });
 }
 /** Who is in. A net that is still open is named too. */
 export const whoFact = ({ hero }: Night, open = false): Fact[] => {
@@ -196,7 +212,7 @@ export function askedWho({ counts }: PlayerInvitation): Fact[] {
   return words ? [{ icon: Users, text: words }] : [];
 }
 export const spotFact = (game: PlayerGameRow): Fact[] =>
-  game.spot ? [{ icon: Armchair, text: game.spot }] : [];
+  gameFacts({ seat: game.spot });
 /** My net tonight, or whose it is. */
 export function netFacts({ hero }: Night): Fact[] {
   const lineup = hero?.lineup;

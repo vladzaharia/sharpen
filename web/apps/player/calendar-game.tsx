@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import {
   AlarmClock,
   Check,
-  Clock3,
   Compass,
   Globe,
   Hourglass,
@@ -167,15 +166,15 @@ function Done({ row, now }: Props) {
         ...(score && lines[0] !== "Final"
           ? [{ sign: <Puck />, text: lines.join(", ") }]
           : []),
-        ...placeFacts({ game: row }, PLACE),
-        ...(score
-          ? [
-              {
-                icon: Clock3,
-                text: untilWords(row.startsAt, row.endsAt, row.timeZone),
-              },
-            ]
-          : []),
+        ...placeFacts(
+          { game: row },
+          {
+            ...PLACE,
+            until: score
+              ? untilWords(row.startsAt, row.endsAt, row.timeZone)
+              : undefined,
+          },
+        ),
       ]}
       mine={
         <>

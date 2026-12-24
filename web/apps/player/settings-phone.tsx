@@ -171,36 +171,3 @@ export function usePhone(data: PlayerMe) {
     ),
   };
 }
-
-export function PhoneNumber({
-  data,
-  onUnsaved,
-}: {
-  data: PlayerMe;
-  onUnsaved: (unsaved: boolean) => void;
-}) {
-  const phone = usePhone(data);
-  useEffect(() => onUnsaved(phone.unsaved), [phone.unsaved, onUnsaved]);
-  return (
-    <>
-      <form
-        className="stride-settings__phone"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (phone.busy || !phone.check()) return;
-          if (phone.value.trim())
-            void phone.send(phone.value).then((said) => said?.());
-        }}
-      >
-        {phone.field}
-        <Button type="submit" disabled={phone.busy}>
-          Save
-        </Button>
-        {phone.problem}
-      </form>
-      {phone.foot}
-      {phone.dialog}
-    </>
-  );
-}

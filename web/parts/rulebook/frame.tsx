@@ -1,6 +1,6 @@
-import { ChevronDown, Search, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { type ComponentType, type ReactNode, type Ref, useId } from "react";
-import { Net, Poster } from "../../../packages/ui/src";
+import { Failure, Net, Poster } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { RULEBOOK, RULES_SEARCH } from "../../../src/copy";
@@ -176,12 +176,7 @@ export function Nothing({
 }) {
   return (
     <>
-      {trouble && (
-        <div className="stride-season__trouble" role="alert">
-          <TriangleAlert aria-hidden />
-          {trouble}
-        </div>
-      )}
+      {trouble && <Failure error={trouble} />}
       {!plain && (
         <Sheet>
           <Net>{null}</Net>

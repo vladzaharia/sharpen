@@ -212,7 +212,7 @@ export default async function ({ browser, origin, output }) {
   );
   await setTextScale(page, null);
   await settle(page);
-  const waiting = upcoming(page, "2nd on the skater waitlist");
+  const waiting = upcoming(page, "Waitlist, 2nd");
   assert.equal(
     await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
     true,

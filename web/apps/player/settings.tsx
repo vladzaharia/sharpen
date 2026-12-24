@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { ArrowLeft, Ban, Car, Coins, Flag, KeyRound } from "lucide-react";
+import {
+  ArrowLeft,
+  Ban,
+  Car,
+  Coins,
+  Flag,
+  KeyRound,
+  UserRound,
+} from "lucide-react";
 import {
   lazy,
   type ReactNode,
@@ -10,7 +18,7 @@ import {
   useState,
 } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
-import { BLOCKED_PEOPLE } from "../../../src/copy";
+import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded, framed } from "../../client";
@@ -61,6 +69,13 @@ function More({ me }: { me?: Read<PlayerMe> }) {
   );
   return (
     <RowList label="More" cells={{ lead: true, last: true }}>
+      {me?.personId && (
+        <ListRow
+          name={MY_PROFILE}
+          lead={<UserRound size={21} aria-hidden />}
+          open={<SideLink side="profile" replace />}
+        />
+      )}
       {phone && me && (
         <ListRow
           name={TITLES.trips}
@@ -167,8 +182,6 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
   const side = useSide();
   const phone = usePhone();
   const teamOn = moduleOn(scope, "team");
-  const [unsaved, setUnsaved] = useState(false);
-  const onUnsaved = useCallback((is: boolean) => setUnsaved(is), []);
   const read = useQuery({
     ...meQuery(guild),
     enabled: teamOn,
@@ -182,6 +195,11 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     me && (me.personId ? me.teams : []),
   );
   useReturnFocus();
+  // Positions and the number moved to the profile; their old addresses still arrive.
+  const moved = !name.startsWith("credits") && /^(positions|phone)$/.test(rest);
+  useEffect(() => {
+    if (moved) side.replace("profile");
+  }, [moved, side.replace]);
   const inner: Inner | undefined =
     name === "credits"
       ? "credits"
@@ -252,7 +270,6 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
         key={`${guild}:${me.personId}`}
         data={me}
         more={<More me={me} />}
-        onUnsaved={onUnsaved}
       />
     ) : (
       <>
@@ -273,7 +290,6 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
       title={shown ? TITLES[shown] : "Settings"}
       paint="steel"
       className="stride-settings__sheet"
-      unsaved={unsaved && !shown}
       onClose={onClose}
     >
       <link rel="stylesheet" href={styles} precedence="player" />

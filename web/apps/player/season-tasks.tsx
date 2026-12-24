@@ -116,7 +116,7 @@ export function RecordTask({
   ...record
 }: Parameters<typeof RecordFacts>[0] & { onClose: () => void }) {
   return (
-    <Task title="Discipline" paint="steel" onClose={onClose}>
+    <Task title="Suspensions" paint="steel" onClose={onClose}>
       <RecordFacts {...record} />
     </Task>
   );
