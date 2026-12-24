@@ -97,7 +97,6 @@ function Workspace({
   onBack,
 }: Props) {
   const { sessions } = history;
-  useTop("plus");
   const pages = useHonePages();
   const [initial] = useState(() => {
     const session = initialDate
@@ -149,6 +148,7 @@ function Workspace({
   }
   const root = useOrigin(origin);
   const session = sessions.find((s) => s.date === selected.date);
+  useTop(session ? "plus" : "steel");
   const [open, setOpen] = useState<"dates" | "compare" | PersonalGame>();
   const close = () => setOpen(undefined);
   // The row that was pressed is gone with its list: go on from the sweater.
@@ -287,6 +287,10 @@ function Workspace({
       ? history.roster?.find((p) => p.id === link.personId)?.name
       : undefined;
   };
+  // Whoever finds themselves under another jersey can say so from there.
+  const match = !staff && history.reviewRoster && guild && (
+    <ReviewMatch guild={guild} />
+  );
   const { score } = scoring(session);
   const count = resourceCount(session, guide);
   const sign = (
@@ -433,6 +437,7 @@ function Workspace({
                     Report a wrong jersey
                   </Button>
                 )}
+                {!mine && match}
               </Person>
             ) : (
               <Team
@@ -442,9 +447,7 @@ function Workspace({
                 choose={choose}
                 busy={busy}
               >
-                {!staff && history.reviewRoster && guild && (
-                  <ReviewMatch guild={guild} />
-                )}
+                {match}
               </Team>
             )}
           </Evening>

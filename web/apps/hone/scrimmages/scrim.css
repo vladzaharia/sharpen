@@ -54,10 +54,19 @@
     font: 650 var(--t-small) / 1.2 var(--body);
     overflow-wrap: anywhere;
   }
+  /* Nothing on film: the words stand beside the ice, not under the fold. */
+  @media (min-width: 68.75em) {
+    .hone-scrim .hone-prep__habit {
+      display: grid;
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+      align-items: center;
+      gap: 24px;
+    }
+  }
   .hone-scrim__sign {
     display: grid;
     place-items: center;
-    block-size: 38px;
+    min-block-size: 38px;
     margin-inline-start: calc(var(--pad) * -1);
     padding-inline: calc(var(--pad) + 2px) 12px;
     background: var(--film);
@@ -144,10 +153,10 @@
   }
 
   .hone-scrim__hour {
-    --tab: 30px;
+    --tab: max(30px, 1.9rem);
     --stair: 46px;
     --bench: 38px;
-    --clock: 24px;
+    --clock: max(24px, 1.5rem);
     --cloud: color-mix(in oklab, var(--black) 34%, var(--snow));
     margin-block-start: calc(var(--rise) * -1);
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
@@ -198,7 +207,8 @@
     display: grid;
     place-items: center;
     box-sizing: border-box;
-    block-size: 26px;
+    min-inline-size: 2.2rem;
+    block-size: calc(var(--tab) - 4px);
     border: 2px solid var(--black);
     background: var(--snow);
     transform: translateX(-50%) skewX(var(--slant));
@@ -500,11 +510,12 @@
   }
   .hone-scrim__numbers b {
     min-inline-size: 38px;
-    block-size: 38px;
+    min-block-size: 38px;
+    block-size: auto;
   }
   .hone-scrim__numbers span {
     overflow: hidden;
-    max-inline-size: 64px;
+    max-inline-size: max(64px, 4.6rem);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -549,6 +560,7 @@
   }
   .hone-scrim__time .ui-climb {
     grid-column: 1 / -1;
+    margin-block-end: 10px;
   }
   .hone-scrim__time strong {
     font: 900 min(7.5rem, 128cqi / var(--chars, 5)) / 0.9 var(--heading);
@@ -694,7 +706,10 @@
   .hone-scrim__axis {
     display: flex;
     justify-content: space-between;
+    gap: 6px;
+    contain: inline-size;
     margin-inline: 44px 4.4rem;
+    white-space: nowrap;
     font-size: var(--t-meta);
     font-weight: 650;
   }
@@ -708,7 +723,7 @@
   .hone-scrim__bench li {
     position: relative;
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) 3.7rem;
+    grid-template-columns: minmax(32px, auto) minmax(0, 1fr) 3.7rem;
     align-items: center;
     gap: 12px;
     min-block-size: 54px;
@@ -781,7 +796,7 @@
     border-block-end: 1px solid var(--rule);
   }
   .hone-scrim__rows[data-kind="goals"] li {
-    grid-template-columns: 3.4rem 3.4rem minmax(0, 1fr);
+    grid-template-columns: 3.4rem minmax(3.4rem, auto) minmax(0, 1fr);
     gap: 10px;
     padding-block: 6px;
   }
@@ -810,7 +825,7 @@
   .hone-scrim__tab {
     display: grid;
     place-items: center;
-    block-size: 28px;
+    min-block-size: 28px;
     margin-inline: 3px;
     border: 2px solid var(--film-ink);
     transform: skewX(var(--slant));
@@ -961,7 +976,7 @@
       --reel: clamp(300px, 100dvh - 800px, 420px);
     }
     .hone-scrim__hour {
-      --tab: 34px;
+      --tab: max(34px, 2.1rem);
       --stair: 60px;
       --bench: 46px;
       --clock: 26px;
