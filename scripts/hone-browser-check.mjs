@@ -796,6 +796,25 @@ async function player(t, traffic) {
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
   await heading(page, "Steps");
+  // The full play beside the drill has the replay track over its step buttons.
+  await button(page, "Compare the full play").click();
+  await checkStepPaint(page);
+}
+
+/** The range can cover part of Setup even when hit testing and the boxes
+ * are correct. Removing only the track should leave the steps identical.
+ * @param {Page} page */
+async function checkStepPaint(page) {
+  const steps = page.getByRole("group", { name: "Jump to step" });
+  const track = page.locator(".hone-seek svg");
+  await track.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await steps.scrollIntoViewIfNeeded();
+  const shown = await steps.screenshot();
+  const hidden = await steps.screenshot({
+    style: ".hone-seek svg { visibility: hidden !important }",
+  });
+  assert.ok(shown.equals(hidden), "Replay track paints over the step labels");
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
