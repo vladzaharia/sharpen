@@ -11,10 +11,7 @@ import {
   type ScrimmageResource,
   scrimmageResources,
 } from "../../../../src/team/coaching/scrimmage-resources";
-import {
-  comparePlays,
-  teamExamples,
-} from "../../../../src/team/coaching/scrimmage-review";
+import { teamExamples } from "../../../../src/team/coaching/scrimmage-review";
 import {
   type Scrimmage,
   scrimmageKey,
@@ -28,19 +25,14 @@ import { dayLabel, plural } from "../../../team/format";
 import { Figure } from "../away/figure";
 import { clock, iceTime } from "../data";
 import { DrillPreview } from "../lesson/preview";
-import {
-  CompareObservations,
-  Observation,
-  positionMoments,
-  teamMoments,
-} from "../observations";
+import { Observation, positionMoments, teamMoments } from "../observations";
 import { replayClock } from "../replay/clock";
 import { scoring } from "../scrimmages/score";
 import styles from "./recordings.css?url";
 import { Example, suggested } from "./team-film";
 import type { Props } from "./types";
 
-type FilmProps = Pick<
+export type FilmProps = Pick<
   Props,
   | "data"
   | "staff"
@@ -79,7 +71,7 @@ function sessionInfo(session: Scrimmage, staff: boolean) {
   );
 }
 
-function Dates({
+export function Dates({
   sessions,
   props: { data, go, jump, busy, staff, page },
   watch,
@@ -203,7 +195,7 @@ function Practice({
   );
 }
 
-function Replays({
+export function Replays({
   games,
   busy,
   go,
@@ -267,10 +259,6 @@ export function Recordings({
     : initial?.session
       ? [initial.session]
       : sessions;
-  const latest = !coaching && !session && listing[0];
-  const summary = latest && teamExamples(latest, data.learning);
-  const comparison =
-    latest && props.jump && comparePlays(listing, data.learning);
   const personal = positionMoments(
     coaching && reviews ? spacingReview(props, reviews) : undefined,
   );
@@ -362,66 +350,7 @@ export function Recordings({
         </div>
       ) : (
         <div className="hp-columns hl-recordings">
-          {summary && latest && (
-            <section className="hp-stack hp-sessions">
-              <h2>
-                {dayLabel(latest.startsAt)} · {summary.story.score} vs{" "}
-                {latest.opponent}
-              </h2>
-              <p>{summary.story.text}</p>
-              {summary.lead && (
-                <Example
-                  item={summary.lead}
-                  title="Play to watch"
-                  staff
-                  jump={props.jump}
-                  busy={props.busy}
-                  practice={(id) => props.go("focus", id)}
-                />
-              )}
-              <Button
-                disabled={props.busy}
-                onClick={() => props.go("team", scrimmageKey(latest.date))}
-              >
-                Team review
-              </Button>
-              <CompareObservations sessions={listing} actions={props} />
-            </section>
-          )}
-          <div className="hp-stack">
-            {dates}
-            {comparison && (
-              <section className="hp-stack hp-sessions">
-                <div className="hl-heading">
-                  <h2>{comparison.focus}</h2>
-                  <span className="hp-meta">
-                    {plural(comparison.matches.length, "scrimmage")}
-                  </span>
-                </div>
-                <RowList
-                  label={`Compare ${comparison.focus}`}
-                  cells={{ last: true }}
-                >
-                  {comparison.matches.map(
-                    ({ session, item: { jump, card } }) => (
-                      <ListRow
-                        key={card.id}
-                        name={`${dayLabel(session.startsAt)} · ${replayClock(jump.at)}`}
-                        meta={card.title}
-                        open={
-                          <button
-                            type="button"
-                            disabled={props.busy}
-                            onClick={() => props.jump?.(jump, card.id)}
-                          />
-                        }
-                      />
-                    ),
-                  )}
-                </RowList>
-              </section>
-            )}
-          </div>
+          <div className="hp-stack">{dates}</div>
           {selected ? (
             <Example
               item={selected.item}

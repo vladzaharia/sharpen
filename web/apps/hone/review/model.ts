@@ -118,7 +118,8 @@ export type Subject =
 export type Page =
   | { name: "prep"; phase?: number; key?: Metric | null }
   | { name: "review"; player?: string; game?: string; move?: RouteKind }
-  | { name: "team" | "players" | "scouting" | "matchups"; game?: string }
+  | { name: "team"; game?: string; key?: Metric | null }
+  | { name: "players" | "scouting" | "matchups"; game?: string }
   | {
       name: "opponent";
       id: string;

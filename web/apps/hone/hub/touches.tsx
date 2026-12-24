@@ -47,8 +47,6 @@ export function FilmTouches({
   const { game, list } = film;
   const day = dayName(game.startsAt, data.now);
   const current = list[Math.min(shown.index, list.length - 1)];
-  const { myNumber: number, myColor: color } = game;
-  const viewer = number === undefined ? undefined : { number, color };
   const drill = (current && drillOf(current)) ?? fixesOf(list)[0];
   const others = list.flatMap((moment, index) =>
     moment === current ? [] : [{ moment, index }],
@@ -59,7 +57,7 @@ export function FilmTouches({
         {head && current && (
           <ClipIce
             film={head}
-            own={current.print ?? viewer}
+            own={current.print}
             label={`On the ice at ${replayClock(current.decision)}`}
           >
             {drill && <DrillStill drill={drill.x} />}

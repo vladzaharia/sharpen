@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { studyCards } from "../../../../src/team/coaching/learning-options";
@@ -20,6 +21,30 @@ import { ReviewSurface } from "../review";
 import { skatingVisit } from "../skating";
 import { Learn } from "./index";
 import type { Props } from "./types";
+
+vi.mock("../../../shell/stage", async (actual) => ({
+  ...(await actual<typeof import("../../../shell/stage")>()),
+  useTop: vi.fn(),
+}));
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
+vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../team-lesson.css?url", () => ({ default: "/team-lesson.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
+vi.mock("../../../shell/back", () => ({
+  PageBack: ({ disabled }: { disabled?: boolean }) => (
+    <button type="button" disabled={disabled}>
+      Back
+    </button>
+  ),
+}));
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
@@ -147,22 +172,24 @@ vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 function html(p: Props) {
   return renderToStaticMarkup(
-    <Learn
-      {...p}
-      review={(target) => (
-        <ReviewSurface
-          {...target}
-          start="review"
-          busy={p.busy}
-          staff={p.staff}
-          onBack={p.onBack}
-          openVisit={vi.fn()}
-          practice={vi.fn()}
-          clip={vi.fn()}
-          dispute={vi.fn()}
-        />
-      )}
-    />,
+    <QueryClientProvider client={new QueryClient()}>
+      <Learn
+        {...p}
+        review={(target) => (
+          <ReviewSurface
+            {...target}
+            start="review"
+            busy={p.busy}
+            staff={p.staff}
+            onBack={p.onBack}
+            openVisit={vi.fn()}
+            practice={vi.fn()}
+            clip={vi.fn()}
+            dispute={vi.fn()}
+          />
+        )}
+      />
+    </QueryClientProvider>,
   );
 }
 
@@ -192,7 +219,7 @@ describe("Findings and coaching from team film", () => {
     p.data.replays = [{ ...drop, myNumber: 0 }];
     expect(html(p)).not.toContain("My open ice");
     p.data.replays = [drop];
-    expect(html(p)).toContain("<h1>Team film</h1>");
+    expect(html(p)).toContain(">Team film</h1>");
   });
 
   it("relates a score change to the nearest team read while keeping the skater on their own shift", () => {
@@ -502,9 +529,7 @@ describe("Findings and coaching from team film", () => {
         },
       ];
       const screen = html(p);
-      expect(screen).toContain(
-        staff ? "<h1>Reviews</h1>" : "<h1>Team film</h1>",
-      );
+      expect(screen).toContain(staff ? ">Reviews</h1>" : ">Team film</h1>");
       expect(screen).toContain('aria-label="Scrimmages"');
       expect(screen.indexOf("Jan 6")).toBeLessThan(screen.indexOf("Jan 1"));
       expect(screen.match(/7 teaching plays · 6 highlights/g)).toHaveLength(6);
@@ -773,6 +798,10 @@ describe("Findings and coaching from team film", () => {
         expect(controls.length).toBeGreaterThan(0);
         if (page === "findings" && reviews.length)
           expect(html(p)).toMatch(/<fieldset class="hr-content" disabled/);
+        else if (page === "findings")
+          expect(html(p)).toMatch(
+            /<fieldset class="hone-prep__field" disabled/,
+          );
         else
           for (const control of controls) expect(control).toContain("disabled");
       }

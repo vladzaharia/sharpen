@@ -36,8 +36,17 @@ export function checkTeaching(capture) {
     const review = staff ? "Team findings" : "My review";
     await openDoor(page, review);
     await page.getByRole("heading", { name: review, exact: true }).waitFor();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
+    // From a tablet up the open menu holds the way back to Hone+.
+    const listed = staff && (page.viewportSize()?.width ?? 0) >= 768;
+    await (listed
+      ? page
+          .getByRole("navigation")
+          .getByRole("link", { name: "Overview", exact: true })
+      : page.getByRole("button", { name: "Back", exact: true })
+    ).click();
     await hubHeading(page, "Hone+");
+    // Team findings opens on its film. What follows must not add to that.
+    const seen = traffic.replays.length;
     await scrimmages.locator("button.ui-strip__press").click();
     await scrimmages
       .getByRole("button", { name: `View all ${dates.length}`, exact: true })
@@ -114,7 +123,7 @@ export function checkTeaching(capture) {
       .waitFor();
     await back.click();
     assert.deepEqual(
-      traffic.replays,
+      traffic.replays.slice(seen),
       [],
       "Training never loads the film itself",
     );

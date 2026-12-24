@@ -1310,6 +1310,18 @@ async function replayControls(t) {
   await stop.click();
   await gear.click();
 
+  // Beside the pane at its narrowest, every key still stands in its row.
+  if (t.size[0] === "desktop") {
+    await page.setViewportSize({ width: 1100, height: size.height });
+    assert.equal(
+      await page
+        .locator(".hone-keys")
+        .evaluate((row) => row.scrollWidth - row.clientWidth),
+      0,
+    );
+    await page.setViewportSize(size);
+  }
+
   if (t.size[0] !== "phone") return;
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   const bar = page.locator(".hone-keys__mini");
@@ -1325,6 +1337,42 @@ async function replayControls(t) {
     before,
   );
   await pause.click();
+}
+
+/** The ice beside the clips on the home. A phone has no room for it and reads
+ * nothing; a desktop reads the parts of its clip and no more.
+ * @param {Harness} t @param {Traffic} traffic */
+async function clipIce(t, traffic) {
+  const { page } = t;
+  await page.locator('.hone-home [data-job="clips"]').waitFor();
+  const ice = page.locator(".hone-home__ice");
+  if (t.size[0] === "phone") {
+    assert.equal(await ice.count(), 0);
+    assert.deepEqual(traffic.replays, [], "A phone reads no replay");
+    return;
+  }
+  await page
+    .locator(".hone-home__ice[data-map] [data-player]")
+    .first()
+    .waitFor();
+  await page.getByRole("img", { name: /^On the ice at / }).waitFor();
+  const maps = traffic.replays.filter((read) => read.kind === "map");
+  // The first clip runs from 88 to 98 seconds.
+  assert.deepEqual(maps.map((read) => read.part).sort(), [8, 9]);
+  assert.equal(traffic.replays.length, maps.length + 1, "One index, two parts");
+  // Without a signal the next clip's positions may never come: no empty rink.
+  await t.context.setOffline(true);
+  await page.getByRole("button", { name: "Next clip", exact: true }).click();
+  await ice.locator(".hone-drills__still").waitFor();
+  await t.context.setOffline(false);
+  // Where nobody was seen, the picture of the drill has the place.
+  await page.route(
+    (u) => u.searchParams.has("map"),
+    (route) => route.fulfill({ status: 404 }),
+  );
+  await page.reload();
+  await ice.locator(".hone-drills__still").waitFor();
+  assert.equal(await ice.getAttribute("data-map"), null);
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
@@ -2390,6 +2438,11 @@ async function runChecks() {
   if (process.argv.includes("--training")) return checkTraining();
   if (process.argv.includes("--draft"))
     return parts.run("Hone draft team", checkDraftTeam);
+  if (process.argv.includes("--clip-ice") || process.argv.length === 2) {
+    for (const size of [sizes[0], sizes[2]])
+      await check(size, { tier: "plus", drawn: true }, clipIce);
+    if (process.argv.includes("--clip-ice")) return;
+  }
   if (process.argv.includes("--goalie") || process.argv.length === 2) {
     for (const size of sizes) {
       await check(
