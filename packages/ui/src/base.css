@@ -297,6 +297,19 @@
     background: var(--surface);
     color: var(--ink);
   }
+  /* iOS sizes a native date or time by its content, wider and lower than its
+     place, until its own look is taken off. */
+  :where(
+    input:is(
+      [type="date"],
+      [type="time"],
+      [type="datetime-local"],
+      [type="week"],
+      [type="month"]
+    )
+  ) {
+    appearance: none;
+  }
   input::-webkit-calendar-picker-indicator {
     cursor: pointer;
   }
