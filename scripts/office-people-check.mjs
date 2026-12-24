@@ -181,7 +181,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await openMenu("Jane Doe");
     assert.equal(await rank("None").getAttribute("aria-checked"), "true");
     await screenshot("menu");
-    await rank("C").click();
+    await rank("Captain").click();
     await wrote("rank-set", {
       teamId: "blue",
       personId: "pa",
@@ -190,7 +190,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await page.keyboard.press("Escape");
     await openMenu("Jane Doe");
     await page
-      .getByRole("menuitemradio", { name: "C", checked: true })
+      .getByRole("menuitemradio", { name: "Captain", checked: true })
       .waitFor();
     await page.keyboard.press("Escape");
     await named("Jane Doe").click();
@@ -202,7 +202,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await heading("Jane Doe").waitFor({ state: "detached" });
     // And the menu clears it too.
     await openMenu("Jane Doe");
-    await rank("A").click();
+    await rank("Alternate").click();
     await wrote("rank-set", {
       teamId: "blue",
       personId: "pa",

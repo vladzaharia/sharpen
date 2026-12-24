@@ -200,7 +200,7 @@ export function PersonMenuItems({
                   run(rankWrite(team.id, personId as string, next))
                 }
               >
-                {{ player: "None", alternate: "A", captain: "C" }[next]}
+                {RANK_NAME[next]}
                 {rank === next && <Check aria-hidden size={16} />}
               </MenuItem>
             ))}
