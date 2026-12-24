@@ -10441,7 +10441,7 @@ export class Workshop extends DurableObject<Env> {
       sessions,
       requests: this.numbered(requests).map(({ player_number, ...r }) => ({
         ...r,
-        number: player_number ?? "",
+        ...(player_number && { number: player_number }),
         ...plates.get(r.user_id),
       })),
       ringHistory: this.ctx.storage.sql
