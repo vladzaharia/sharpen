@@ -594,4 +594,46 @@
   .old-page.old-page--own:has(.hone-frame) {
     padding-block-start: 0;
   }
+  .hr-finding,
+  .hr-film-main,
+  .hr-teaching,
+  .hr-film-side,
+  .hr-report {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .hone-review .hr-finding :is(h2, h3, p) {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .hr-finding h2 {
+    font:
+      var(--display-weight) var(--text-xl) / var(--leading-tight)
+      var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .hr-finding .hr-whose {
+    font-weight: var(--weight-strong);
+  }
+  .hone-review .hr-finding .hr-count {
+    color: inherit;
+  }
+  .hr-finding h3 {
+    margin-block-start: var(--space-sm);
+  }
+  .hr-film-main {
+    padding: var(--space);
+    gap: var(--space);
+    align-content: start;
+  }
+  .hr-film-side .hone-frame__drill {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--control-gap);
+  }
+  .hr-players .ui-stack__body {
+    min-inline-size: 0;
+  }
 }

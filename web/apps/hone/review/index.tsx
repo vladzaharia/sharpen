@@ -436,8 +436,13 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         </fieldset>
       </div>
     );
-  // The reviews of one player and the findings of the team stand in one frame.
-  const framed = allowed && (personal || page.name === "team");
+  // Reviews, team findings, the players and one finding stand in one frame.
+  const framed =
+    allowed &&
+    (personal ||
+      page.name === "team" ||
+      page.name === "players" ||
+      page.name === "film");
   return (
     <div
       className={

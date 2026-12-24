@@ -1,12 +1,8 @@
 import { ArrowRight, Play } from "lucide-react";
-import { useRef } from "react";
-import {
-  Button,
-  Empty,
-  ListRow,
-  Panel,
-  RowList,
-} from "../../../../packages/ui/src";
+import { useContext, useRef } from "react";
+import { Button, ListRow, Poster, RowList } from "../../../../packages/ui/src";
+import { paintProps } from "../../../../packages/ui/src/paint";
+import { REVIEWS } from "../../../../src/copy";
 import {
   comparisonGames,
   sampleLabel,
@@ -16,11 +12,14 @@ import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
 import { relatedSkill } from "../../../../src/training/skills";
 import { summaries } from "../../../../src/training/summary";
+import { PaneContext } from "../../../shell/frame";
+import { Touches } from "../../../shell/side";
 import { clubDay } from "../club-zone";
-
 import { opportunityFor } from "../learning";
 import { Lesson, References, stopPlayback } from "../lesson";
+import { iceStyle } from "../lesson/ice";
 import { coachingSetup, drillFor } from "../training-choice";
+import { Band, type Head, MINE, Rink, TEAM } from "./band";
 import { History } from "./clips";
 import {
   count,
@@ -196,14 +195,32 @@ export function Film({
   clip: ReviewProps["clip"];
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const wide = !!useContext(PaneContext)?.pane;
   const { data, staff, report, practice } = surface;
   const { key, subject, game } = page;
   const { title, findings } = resolve(data, subject);
   const card = opportunityFor(data, subject, key, game);
   const history = findings?.find((f) => f.key === key);
   const finding = history && forGame([history], game)[0];
+  const own = subject.kind === "personal";
+  const at: Head = { id: own ? MINE.id : TEAM.id, title: "Film room" };
   if (!title || !history || !finding)
-    return <Empty>Observation unavailable</Empty>;
+    return (
+      <div className="hone-frame hr-film" style={iceStyle}>
+        <Band head={at} paint="steel">
+          <Rink />
+          <Poster lines={["Observation", "unavailable"]} cap={0.16} />
+          <Button
+            variant="primary"
+            size="big"
+            className="hone-frame__act"
+            onClick={() => surface.open({ name: own ? "review" : "team" })}
+          >
+            {own ? REVIEWS : TEAM.title}
+          </Button>
+        </Band>
+      </div>
+    );
   const topic = topics[key];
   const pair = motion[topic.scheme];
   const scouting = subject.kind === "scout";
@@ -227,42 +244,79 @@ export function Film({
   const scope = game && first ? clubDay(first.at) : sampleLabel(finding);
   const pauseFilm = () => root.current?.querySelector("video")?.pause();
 
+  const watch = [topic.more, pair?.drill === drill && pair.transfer].filter(
+    Boolean,
+  );
+  const side = (
+    <div className="hone-frame__side hr-film-side" style={iceStyle}>
+      <section className="hone-frame__drill" aria-label="Drill">
+        <Drill practice={practice} drill={drill} setup={setup} />
+        {!absent && card && surface.learn && (
+          <Button onClick={() => surface.learn?.(card.id)}>
+            Practice from film
+          </Button>
+        )}
+        {skill && surface.visit && (
+          <Button
+            onClick={() => surface.visit?.({ page: "path", detail: skill.id })}
+          >
+            {skill.title}
+            <ArrowRight size={16} aria-hidden />
+          </Button>
+        )}
+      </section>
+      {watch.length > 0 && (
+        <div className="hone-frame__drill-watch">
+          <h3>What to watch for</h3>
+          {watch.map((line) => (
+            <p key={String(line)}>{line}</p>
+          ))}
+        </div>
+      )}
+      <details className="hr-references" onToggle={stopPlayback}>
+        <summary>Videos and guides</summary>
+        <References i={drill} x={setup?.x} />
+      </details>
+    </div>
+  );
+
   return (
-    <div className="hr-film" ref={root}>
-      <Panel className="hr-finding">
-        <div className="hr-tight">
-          <FindingTitle finding={finding} />
-          <p className="hr-meta">
+    <div className="hone-frame hr-film" ref={root} style={iceStyle}>
+      <Band head={at} paint="plus" fact={count(finding)}>
+        <div className="hr-finding">
+          <h2>{topic.name}</h2>
+          <p className="hr-whose">
             {title} · {scope}
           </p>
-          <p className="hr-meta">{unitOf(finding.key, finding.seen)}</p>
-        </div>
-        <div className="hr-tight">
+          <div className="hone-frame__rate hr-count">
+            <Poster lines={[count(finding)]} cap={0.4} />
+          </div>
+          <p className="hr-whose">{unitOf(finding.key, finding.seen)}</p>
           <h3>What counts</h3>
           <p>{topic.observed}</p>
+          {absent ? (
+            <p>
+              {game
+                ? "No matching plays in this game."
+                : "No matching plays in these games."}
+            </p>
+          ) : (
+            <>
+              <h3>{response}</h3>
+              <p>{action}</p>
+            </>
+          )}
         </div>
-        {absent ? (
-          <p className="hr-rule">
-            {game
-              ? "No matching plays in this game."
-              : "No matching plays in these games."}
-          </p>
-        ) : (
-          <div className="hr-tight hr-rule">
-            <h3>{response}</h3>
-            <p>{action}</p>
-          </div>
-        )}
-      </Panel>
-      <section
-        className="hr-tight hr-teaching"
-        onFocusCapture={pauseFilm}
-        onPointerDownCapture={pauseFilm}
-      >
-        <h2>Teaching example</h2>
-        <Panel>
+      </Band>
+      <div className="hr-film-main" {...paintProps("black")}>
+        <section
+          className="hr-teaching"
+          onFocusCapture={pauseFilm}
+          onPointerDownCapture={pauseFilm}
+        >
+          <h2>Teaching example</h2>
           {goalie && (
-            <div className="hr-tight">
+            <div>
               <h3>Skater response</h3>
               <p>{topic.action}</p>
             </div>
@@ -273,44 +327,29 @@ export function Film({
               labels={[scouting ? "Counter" : "Repeat", "Avoid"]}
             />
           ) : (
-            <Empty>Teaching example unavailable</Empty>
+            <p>Teaching example unavailable</p>
           )}
-          <div className="hr-tight hr-transfer">
-            {topic.more && <p className="hr-meta">{topic.more}</p>}
-            {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
-          </div>
-          <Drill practice={practice} drill={drill} setup={setup} />
-          {skill && surface.visit && (
-            <Button
-              onClick={() =>
-                surface.visit?.({ page: "path", detail: skill.id })
-              }
-            >
-              {skill.title}
-              <ArrowRight size={16} aria-hidden />
-            </Button>
-          )}
-          {!absent && card && surface.learn && (
-            <Button onClick={() => surface.learn?.(card.id)}>
-              Practice from film
-            </Button>
-          )}
-          <details className="hr-references" onToggle={stopPlayback}>
-            <summary>Videos and guides</summary>
-            <References i={drill} x={setup?.x} />
-          </details>
-        </Panel>
-      </section>
-      <History
-        finding={{ ...history, games: comparisonGames(history, game) }}
-        clip={clip}
-        jump={
-          game && page.watch && first?.clips.some((c) => c.id === page.watch)
-            ? { game, clip: page.watch }
-            : undefined
-        }
-        report={!staff && subject.kind === "personal" ? report : undefined}
-      />
+        </section>
+        <History
+          finding={{ ...history, games: comparisonGames(history, game) }}
+          clip={clip}
+          jump={
+            game && page.watch && first?.clips.some((c) => c.id === page.watch)
+              ? { game, clip: page.watch }
+              : undefined
+          }
+          report={!staff && own ? report : undefined}
+        />
+      </div>
+      {wide ? (
+        <Touches of={at.id} title={at.title} paint="plus" beside>
+          {side}
+        </Touches>
+      ) : (
+        <div className="hone-frame__below" {...paintProps("black")}>
+          {side}
+        </div>
+      )}
     </div>
   );
 }

@@ -25,7 +25,6 @@
   .hone-review
     :where(
       .hr-grid,
-      .hr-film,
       .hr-stack,
       .hr-tight,
       .hr-dates > div > section:not([hidden])
@@ -328,19 +327,6 @@
     }
     .hone-review .hr-content > .hone-options {
       max-inline-size: 32rem;
-    }
-  }
-  @container hone-review (inline-size >= 55rem) {
-    .hone-review .hr-film {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, calc(1.5 * var(--space)));
-      grid-template-rows: auto 1fr;
-    }
-    .hone-review .hr-teaching {
-      grid-area: 1 / 2 / span 2;
-    }
-    .hone-review .hr-games {
-      grid-area: 2 / 1;
     }
   }
   @container hone-review (inline-size < 19rem) {
