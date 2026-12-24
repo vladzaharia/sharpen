@@ -277,7 +277,8 @@ async function findIce(page) {
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "detached" });
   }
-  await toPlace(page, "Find ice");
+  await toPlace(page, "Calendar");
+  await page.getByRole("radio", { name: "Find ice" }).check({ force: true });
   await page.getByRole("heading", { level: 1, name: "Find ice" }).waitFor();
   const hours = await openHours(page);
   await hours.getByLabel("Return another day").check();

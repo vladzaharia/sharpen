@@ -4,18 +4,12 @@ import {
   Group,
   ListRow,
   Plate,
-  Poster,
   RowList,
 } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Chips } from "../../../packages/ui/src/chips";
-import { paintProps } from "../../../packages/ui/src/paint";
+import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { Sweater } from "../../../packages/ui/src/sweater";
-import {
-  LEADERS_EMPTY,
-  LEADERS_GOALIES,
-  LEADERS_SKATERS,
-} from "../../../src/copy";
+import { LEADERS_GOALIES, LEADERS_SKATERS } from "../../../src/copy";
 import type { PlayerGames } from "../../apps/player/api";
 import styles from "../../apps/player/leaders.css?url";
 import { PlayerLoading, plural } from "../../apps/player/shared";
@@ -90,18 +84,24 @@ const Beside = ({ children }: { children?: ReactNode }) => (
 /** The team's best on the ice: their number, then everyone behind them. */
 export function Leaders({
   data,
+  field,
   colors,
   failed,
+  hold,
 }: {
   /** Unset while it is read. */
   data?: PlayerGames;
+  /** The team's, as under its results. */
+  field?: Paint;
   /** The dark sweater of the team shown. */
   colors?: { primary: string; secondary: string };
   failed?: ReactNode;
+  /** A pane stands beside the page this one follows, and keeps its place while this is read. */
+  hold: boolean;
 }) {
   const [all, setAll] = useState(false);
   const [by, setBy] = useState<LeaderStat>("goals");
-  const { Person, Calendar } = useSeasonLinks();
+  const { Person } = useSeasonLinks();
   const { pane } = useFrame();
   const leaders = data?.leaders;
   const skaters = leaders?.points ?? [];
@@ -113,29 +113,14 @@ export function Leaders({
     return (
       <>
         <div className="calendar-results__list">{failed}</div>
-        {pane && <Beside />}
-      </>
-    );
-  if (data && !skaters.length && !goalies.length)
-    return (
-      <>
-        <Styles href={styles} />
-        <div className="stride-leaders__top" {...paintProps("snow")}>
-          <div className="stride-leaders__none">
-            <Poster as="h2" lines={LEADERS_EMPTY.split(/ (?=\S+$)/)} />
-            <Calendar className={buttonClass({ variant: "primary" })}>
-              Calendar
-            </Calendar>
-          </div>
-        </div>
-        {pane && <Beside />}
+        {pane && hold && <Beside />}
       </>
     );
   return (
     <>
       <Styles href={styles} />
       {top && (
-        <div className="stride-leaders__top" {...paintProps("snow")}>
+        <div className="stride-leaders__top" {...(field && paintProps(field))}>
           <div className="stride-leaders__by">
             <Chips
               label="Leaders by"
@@ -255,15 +240,17 @@ export function Leaders({
           )}
         </div>
       )}
-      {pane ? (
-        <Beside>{goalies.length > 0 && <Goalies goalies={goalies} />}</Beside>
-      ) : (
-        goalies.length > 0 && (
-          <div className="calendar-results__list">
-            <Goalies goalies={goalies} />
-          </div>
-        )
-      )}
+      {pane
+        ? (data || hold) && (
+            <Beside>
+              {goalies.length > 0 && <Goalies goalies={goalies} />}
+            </Beside>
+          )
+        : goalies.length > 0 && (
+            <div className="calendar-results__list">
+              <Goalies goalies={goalies} />
+            </div>
+          )}
     </>
   );
 }
