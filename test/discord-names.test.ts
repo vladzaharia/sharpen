@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { escapeMarkdown, escapeText } from "../src/markdown";
 import { typing } from "./scenes/club";
 import type { Scene } from "./scenes/scene";
+import { fakeDrawing } from "./support/drawing";
 import { brokenMode } from "./team-stub";
 
 const stored = Object.values(
@@ -69,6 +70,10 @@ describe("typed words", () => {
 });
 
 describe.skipIf(brokenMode)("typed names in messages", () => {
+  beforeEach(() => {
+    fakeDrawing();
+  });
+
   it.for(stored)(
     "$page $title mentions, links and breaks nothing",
     async ({ build }, { task }) => {
