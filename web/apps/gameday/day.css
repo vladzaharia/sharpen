@@ -425,21 +425,3 @@
     min-block-size: 44px;
   }
 }
-
-@layer screens {
-  /* The day, then the sign or the crest, in one column on every row. */
-  .rally-lead {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .rally-lead__sign {
-    display: grid;
-    place-items: center;
-    inline-size: 32px;
-  }
-  .rally-lead__sign > svg {
-    inline-size: 22px;
-    block-size: 22px;
-  }
-}

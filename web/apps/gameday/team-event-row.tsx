@@ -20,12 +20,12 @@ export function RowLead({
   children: ReactNode;
 }) {
   return (
-    <span className="rally-lead">
+    <span className="list-row__dated">
       <DayBlock
         weekday={dayLabel(at, Date.now() / 1000, zone).slice(0, 3)}
         date={Number(calendarDay(at, zone).slice(8))}
       />
-      <span className="rally-lead__sign">{children}</span>
+      <span className="list-row__sign">{children}</span>
     </span>
   );
 }
