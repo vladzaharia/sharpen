@@ -157,7 +157,8 @@
    yoke and behind the lock or the number. */
 [data-worn="canada"] .auth-cloth::before,
 [data-worn="canada"]
-  .home-apps__page:not([aria-busy]) .home-cloth__cut::before {
+  .home-apps__page:not([aria-busy])
+  .home-cloth__cut::before {
   content: "";
   position: absolute;
   inset: calc(170px + var(--yoke-h, 90px) * 0.7) 0 var(--th-edge-h) 70px;

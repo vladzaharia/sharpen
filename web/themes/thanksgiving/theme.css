@@ -97,7 +97,8 @@
 /* On the sweater of My apps a crust runs across the hem, off both sides; at
    the door the pie stands beside the lock. */
 [data-worn="thanksgiving"]
-  .home-apps__page:not([aria-busy]) .home-cloth__cut::before {
+  .home-apps__page:not([aria-busy])
+  .home-cloth__cut::before {
   content: "";
   position: absolute;
   inset: auto 0 var(--th-edge-h) 0;
@@ -109,11 +110,13 @@
    number instead. */
 @media (max-width: 1099px) {
   [data-worn="thanksgiving"]
-    .home-apps__page:not([aria-busy]) .home-cloth__cut::before {
+    .home-apps__page:not([aria-busy])
+    .home-cloth__cut::before {
     display: none;
   }
   [data-worn="thanksgiving"]
-    .home-apps__page:not([aria-busy]) .home-apps__you::before {
+    .home-apps__page:not([aria-busy])
+    .home-apps__you::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -138,8 +141,14 @@
   position: absolute;
   inset-block-start: calc(50% - var(--pie) / 2);
   inset-inline-start: max(
-    50% + var(--lock) / 2 + 12px,
-    100% + var(--side) - var(--pie) * 0.61
+    50% +
+    var(--lock) /
+    2 +
+    12px,
+    100% +
+    var(--side) -
+    var(--pie) *
+    0.61
   );
   inline-size: var(--pie);
   block-size: var(--pie);

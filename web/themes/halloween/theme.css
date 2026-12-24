@@ -149,7 +149,8 @@
    lock or the number and the web hangs in the corner. */
 [data-worn="halloween"] .auth-cloth::before,
 [data-worn="halloween"]
-  .home-apps__page:not([aria-busy]) .home-cloth__cut::before {
+  .home-apps__page:not([aria-busy])
+  .home-cloth__cut::before {
   content: "";
   position: absolute;
   inset: calc(120px + var(--yoke-h, 90px) * 0.7) 0 var(--th-edge-h) 0;
