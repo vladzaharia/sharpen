@@ -75,7 +75,6 @@ import { openOffers } from "./sharpening";
 import type {
   GameDayFlag,
   GameState,
-  GamesSegment,
   Hero,
   HeroStage,
   LineupSlot,
@@ -952,7 +951,12 @@ export function skipChoices(
   }));
 }
 
-const SEGMENTS: readonly GamesSegment[] = ["upcoming", "results", "leaders"];
+const SEGMENTS: readonly PlayerGames["segment"][] = [
+  "upcoming",
+  "results",
+  "leaders",
+  "goals",
+];
 
 /** Local midnight today in the team zone, plus the divider's days. */
 function dividerAt(ctx: PlayerCtx): number {
@@ -969,7 +973,7 @@ export function gamesView(
   ctx: PlayerCtx,
   params: { team?: string; segment?: string; season?: string },
 ): PlayerGames {
-  const segment = (params.segment ?? "upcoming") as GamesSegment;
+  const segment = (params.segment ?? "upcoming") as PlayerGames["segment"];
   if (!SEGMENTS.includes(segment)) throw new InputError("Choose a list.");
   const teams = playerTeams(ctx);
   const team = params.team
@@ -991,21 +995,6 @@ export function gamesView(
     seasons: [] as { id: string; name: string }[],
     season: null as string | null,
   };
-  const goalsFor = (seasons: { id: string }[]): PlayerGames["goals"] => {
-    const teamId = team?.id ?? teams[0]?.id;
-    if (!teamId) return;
-    const current = goalSeason(ctx.sql, teamId);
-    const view = goalsView(
-      ctx.sql,
-      teamId,
-      seasons.find((s) => s.id === params.season)?.id ?? current,
-    );
-    const rank = ctx.rank(teamId);
-    return {
-      ...view,
-      canEdit: !view.over && (rank === "captain" || rank === "alternate"),
-    };
-  };
   const only = team ? " AND games.team_id = ?" : "";
   const args = team ? [team.id] : [];
   if (segment === "leaders") {
@@ -1020,8 +1009,25 @@ export function gamesView(
       ...base,
       seasons,
       season,
-      goals: goalsFor(seasons),
       leaders: { teamId, ...leadersWithPeople(ctx, teamId, found) },
+    };
+  }
+  if (segment === "goals") {
+    const teamId = team?.id ?? teams[0]?.id;
+    if (!teamId) return base;
+    const seasons = seasonsFor(ctx, [teamId]);
+    const current = goalSeason(ctx.sql, teamId);
+    const season = seasons.find((s) => s.id === params.season)?.id ?? current;
+    const view = goalsView(ctx.sql, teamId, season);
+    const rank = ctx.rank(teamId);
+    return {
+      ...base,
+      seasons,
+      season,
+      goals: {
+        ...view,
+        canEdit: !view.over && (rank === "captain" || rank === "alternate"),
+      },
     };
   }
   if (segment === "upcoming") {
@@ -1066,7 +1072,6 @@ export function gamesView(
     ...base,
     seasons,
     season,
-    goals: goalsFor(seasons),
     games: gameRows(ctx, rows),
   };
 }

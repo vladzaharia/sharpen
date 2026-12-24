@@ -363,7 +363,7 @@ describe("removing a team", () => {
 
 describe("reading season goals", () => {
   const read = (who: Actor, team = "t1") =>
-    workshop().player(who, "games", { team, segment: "leaders" });
+    workshop().player(who, "games", { team, segment: "goals" });
 
   it("is for the team, names who set each and follows a corrected result", async () => {
     await seed();
@@ -399,7 +399,7 @@ describe("reading season goals", () => {
     });
     await runInDurableObject(workshop(), async (instance) => {
       await expect(
-        instance.player(rival, "games", { team: "t1", segment: "leaders" }),
+        instance.player(rival, "games", { team: "t1", segment: "goals" }),
       ).rejects.toThrow("Team not found.");
     });
     expect(await read(rival, "t2")).toMatchObject({

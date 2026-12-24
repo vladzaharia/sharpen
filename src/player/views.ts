@@ -320,7 +320,8 @@ export type SkipGame = Pick<
 
 export type PlayerGames = GameDayFlag & {
   now: number;
-  segment: GamesSegment;
+  /** "goals" carries no games: the season's goals alone. */
+  segment: GamesSegment | "goals";
   teams: PlayerTeam[];
   timeZone: string;
   /** Every team game the player can skip, including those beyond the compact list. */
@@ -330,7 +331,7 @@ export type PlayerGames = GameDayFlag & {
   /** Player app fields: the seasons stats are kept for, newest first (Results and Leaders); `season` is the one read. */
   seasons?: { id: string; name: string }[];
   season?: string | null;
-  /** Results and Leaders: the named or first team's goals, in the season read or else the one it is in. */
+  /** The goals segment: the named or first team's, in the season read or else the one it is in. */
   goals?: ReturnType<typeof goalsView> & { canEdit: boolean };
   /** Upcoming: rows from this instant on are one line. */
   divider: number | null;
