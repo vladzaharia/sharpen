@@ -1,6 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { dateLabel, zoneExact } from "../../../src/core/game-clock";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 
 /** What a local date and time mean in the team's zone. */
 export type Start =
@@ -11,8 +10,14 @@ export type Start =
 const nameOf = (time: Temporal.ZonedDateTime) =>
   zoneExact(time.epochMilliseconds / 1000, time.timeZoneId);
 
-/** A time the clocks skip or repeat is never guessed at. */
-export function startOf(date: string, time: string, zone: string): Start {
+/** A time the clocks skip or repeat is never guessed at. `today` decides
+ * whether the named day carries its year. */
+export function startOf(
+  date: string,
+  time: string,
+  zone: string,
+  today: string,
+): Start {
   let local: Temporal.PlainDateTime;
   try {
     local = Temporal.PlainDateTime.from(`${date}T${time}`, {
@@ -27,15 +32,20 @@ export function startOf(date: string, time: string, zone: string): Start {
     return { kind: "at", at: first.epochMilliseconds / 1000 };
   return {
     kind: first.toPlainDateTime().equals(local) ? "twice" : "gap",
-    day: dateLabel(local, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
+    day: dateLabel(local, today),
     names: [nameOf(first), nameOf(second)],
   };
 }
 
 /** The two readings of a repeated time, or null for every other time. */
-export function twiceOf(date: string, time: string, zone: string) {
+export function twiceOf(
+  date: string,
+  time: string,
+  zone: string,
+  today: string,
+) {
   if (!date || !time) return null;
-  const start = startOf(date, time, zone);
+  const start = startOf(date, time, zone, today);
   if (start.kind !== "twice") return null;
   const [hour = "0", minute = "00"] = time.split(":");
   return {

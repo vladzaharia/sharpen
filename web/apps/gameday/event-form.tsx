@@ -200,7 +200,7 @@ export function useEventForm({
 
   async function submit(unlink = false, keep = false) {
     if (disabled) return;
-    const wrong = unlink ? [] : eventFaults(fields, zone);
+    const wrong = unlink ? [] : eventFaults(fields, zone, today);
     setFaults(wrong);
     if (wrong.length) return;
     const link = unlink ? null : fixture;
