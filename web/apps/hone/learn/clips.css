@@ -269,7 +269,7 @@
   }
   .hone-clips__cuts [aria-pressed="true"] b {
     background: var(--hone);
-    color: #000;
+    color: var(--hone-ink);
   }
   .hone-clips__cuts [aria-pressed="true"]:has(> i) b {
     inset-block-end: 7px;
@@ -504,8 +504,8 @@
   }
   .hone-clips__choose .ui-tiles > .ui-choice:has(> input:checked) {
     background: var(--hone);
-    color: #000;
-    --focus: #000;
+    color: var(--hone-ink);
+    --focus: var(--hone-ink);
   }
   .hone-clips__choose
     .ui-choice:has(> input:checked)
@@ -587,6 +587,12 @@
     }
   }
   @media (min-width: 48em) {
+    .hone-clips .hone-frame__ice {
+      --taken: 800px;
+    }
+    .hone-clips .hone-frame__ice:has(+ [data-lines="2"]) {
+      --taken: 860px;
+    }
     .hone-clips__words {
       block-size: 140px;
     }
