@@ -192,7 +192,7 @@ function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
         ) : (
           <Frame>
             <QueryFailure
-              error={new Error("Server changed.")}
+              error="Server changed."
               retry={() => void query.refetch()}
             />
           </Frame>

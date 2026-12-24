@@ -276,10 +276,7 @@ function StrideCalendar({ home }: { home: boolean }) {
             plans={items}
           />
         ) : finds && phone?.failed ? (
-          <Failure
-            error={new Error("Couldn’t refresh your plans.")}
-            retry={phone.refresh}
-          />
+          <Failure error="Couldn’t refresh your plans." retry={phone.refresh} />
         ) : finds && phone ? (
           <Loading />
         ) : (

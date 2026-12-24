@@ -158,7 +158,7 @@ export function PeoplePage({
         {sharpening && sync.busy && <InFlight>Syncing members</InFlight>}
         {sharpening && data?.sync?.error && (
           <Failure
-            error={new Error(data.sync.error)}
+            error={data.sync.error}
             retry={sync.ready ? sync.start : undefined}
           />
         )}

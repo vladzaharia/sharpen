@@ -547,7 +547,7 @@ function TeamList({
       {data.manager && <ModuleOffSwitch id="team" />}
       {data.teams.length === 0 && <Empty>No teams</Empty>}
       {!data.channels && data.teams.length > 0 && (
-        <Failure error={new Error("Unable to load channels.")} retry={retry} />
+        <Failure error="Unable to load channels." retry={retry} />
       )}
       {data.manager && data.teams.length > 0 && (
         <div className="office-teams__links" data-tour="teams-setup">

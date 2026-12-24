@@ -351,10 +351,7 @@ export function HoneUsage({
         {usage ? (
           <Used usage={usage} />
         ) : (
-          <Failure
-            error={new Error("Monthly usage unavailable")}
-            retry={refresh}
-          />
+          <Failure error="Monthly usage unavailable" retry={refresh} />
         )}
       </section>
     </div>

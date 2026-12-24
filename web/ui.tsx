@@ -118,7 +118,7 @@ export function Crashed() {
   return (
     <div className="app-page app-page--crashed">
       <Failure
-        error={new Error("Something went wrong.")}
+        error="Something went wrong."
         action={
           <Button onClick={() => location.reload()}>
             <RotateCw size={16} aria-hidden /> Try again

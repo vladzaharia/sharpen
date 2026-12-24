@@ -64,7 +64,7 @@ export default function SubOffer() {
         </>
       )}
       {result === "failed" && (
-        <Failure error={new Error("Reply failed.")} retry={() => send(reply)} />
+        <Failure error="Reply failed." retry={() => send(reply)} />
       )}
       {result === "taken" && <Notice>Spot already filled.</Notice>}
       {result === "saved" && (

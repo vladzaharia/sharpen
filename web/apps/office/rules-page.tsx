@@ -162,7 +162,7 @@ function Directory() {
     return (
       <Frame>
         <QueryFailure
-          error={new Error("Rules unavailable.")}
+          error="Rules unavailable."
           retry={() => void query.refetch()}
         />
       </Frame>
