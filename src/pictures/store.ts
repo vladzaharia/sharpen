@@ -156,7 +156,8 @@ export async function previewPicture(
   const { drawing, logos } = await ready(core, spec);
   const plain = await kept(drawing);
   if (plain) return new Uint8Array(plain.bytes);
-  return guarded(core, await pictureKey(drawing), Date.now(), () =>
+  // A mark of its own: a look that does not finish never holds back the send.
+  return guarded(core, `look:${await pictureKey(drawing)}`, Date.now(), () =>
     painter.draw(drawing, logos),
   );
 }

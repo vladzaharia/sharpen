@@ -291,22 +291,26 @@ describe("colours and names the drawing is given", () => {
 });
 
 describe("drawing a picture", () => {
-  it("draws the face with its punched notch see-through, the same spec under the same key", {
-    timeout: 60_000,
-  }, async () => {
-    const first = await drawn(spec());
-    expect(await png(first.bytes)).toEqual({
-      width: PICTURE_WIDTH,
-      height: HEIGHT,
-      // RGBA: the punched notch lets the channel through.
-      colorType: 6,
-      edge: 255,
-      notch: 0,
-    });
-    const again = await drawn(spec({}, "Other words"));
-    expect(again).toMatchObject({ key: first.key, cached: true });
-    expect(await pictureKey(spec({ time: "10:00 PM" }))).not.toBe(first.key);
-  });
+  it(
+    "draws the face with its punched notch see-through, the same spec under the same key",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const first = await drawn(spec());
+      expect(await png(first.bytes)).toEqual({
+        width: PICTURE_WIDTH,
+        height: HEIGHT,
+        // RGBA: the punched notch lets the channel through.
+        colorType: 6,
+        edge: 255,
+        notch: 0,
+      });
+      const again = await drawn(spec({}, "Other words"));
+      expect(again).toMatchObject({ key: first.key, cached: true });
+      expect(await pictureKey(spec({ time: "10:00 PM" }))).not.toBe(first.key);
+    },
+  );
 
   it("draws a player's own ticket, home or away, with and without a number", async () => {
     const own = (data: object) => {
@@ -322,73 +326,86 @@ describe("drawing a picture", () => {
     expect(await own({ kit: "light" })).not.toEqual(home);
   });
 
-  it("draws a practice, clubs without logos, and names in any script", {
-    timeout: 60_000,
-  }, async () => {
-    for (const data of [
-      { them: undefined, what: "Practice" },
-      {
-        us: { name: "Équipe Élan", short: "ÉÉ" },
-        them: { name: "Ярославль", short: "" },
-      },
-    ]) {
-      const image = await drawn(spec(data));
-      expect((await png(image.bytes)).width).toBe(PICTURE_WIDTH);
-    }
-  });
+  it(
+    "draws a practice, clubs without logos, and names in any script",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      for (const data of [
+        { them: undefined, what: "Practice" },
+        {
+          us: { name: "Équipe Élan", short: "ÉÉ" },
+          them: { name: "Ярославль", short: "" },
+        },
+      ]) {
+        const image = await drawn(spec(data));
+        expect((await png(image.bytes)).width).toBe(PICTURE_WIDTH);
+      }
+    },
+  );
 
-  it("draws PNG, JPEG and GIF logos, and letters for a broken one", {
-    timeout: 60_000,
-  }, async () => {
-    const club = (hash: string) => ({
-      name: "Ice Owls",
-      short: "IO",
-      logo: { hash, from: "team" as const },
-    });
-    await inServer((core, sql) => {
-      const logos = new TeamLogos(sql);
-      for (const [type, data] of Object.entries(LOGOS))
-        logos.store(type, decode(data).buffer, `image/${type}`, Date.now());
-      logos.store(
-        "broken",
-        decode(LOGOS.png).buffer.slice(0, 12),
-        "image/png",
-        Date.now(),
-      );
-      return core.storage.sql.databaseSize;
-    });
-    const plain = await drawn(spec({ us: club("none") }));
-    const broken = await drawn(spec({ us: club("broken") }));
-    expect(broken.bytes).toEqual(plain.bytes);
-    for (const type of Object.keys(LOGOS))
-      expect((await drawn(spec({ us: club(type) }))).bytes).not.toEqual(
-        plain.bytes,
-      );
-  });
-
-  it("forgets a picture unused for three days and the oldest beyond the limit", {
-    timeout: 60_000,
-  }, async () => {
-    const add = (key: string, size: number, age: number) =>
-      inServer((_, sql) => {
-        sql.exec(
-          "INSERT INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
-          key,
-          new Uint8Array(size),
-          Date.now() - age,
-        );
+  it(
+    "draws PNG, JPEG and GIF logos, and letters for a broken one",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const club = (hash: string) => ({
+        name: "Ice Owls",
+        short: "IO",
+        logo: { hash, from: "team" as const },
       });
-    await add("stale", 10, 4 * 86_400_000);
-    const each = 1_900_000;
-    const count = Math.ceil(KEEP_BYTES / each);
-    for (let n = 0; n < count; n++) await add(`big${n}`, each, 1000 * (n + 1));
-    const { key } = await drawn(spec());
-    const left = (await kept()).map((row) => row.key);
-    expect(left).toContain(key);
-    expect(left).not.toContain("stale");
-    expect(left).not.toContain(`big${count - 1}`);
-    expect(left).toContain("big0");
-  });
+      await inServer((core, sql) => {
+        const logos = new TeamLogos(sql);
+        for (const [type, data] of Object.entries(LOGOS))
+          logos.store(type, decode(data).buffer, `image/${type}`, Date.now());
+        logos.store(
+          "broken",
+          decode(LOGOS.png).buffer.slice(0, 12),
+          "image/png",
+          Date.now(),
+        );
+        return core.storage.sql.databaseSize;
+      });
+      const plain = await drawn(spec({ us: club("none") }));
+      const broken = await drawn(spec({ us: club("broken") }));
+      expect(broken.bytes).toEqual(plain.bytes);
+      for (const type of Object.keys(LOGOS))
+        expect((await drawn(spec({ us: club(type) }))).bytes).not.toEqual(
+          plain.bytes,
+        );
+    },
+  );
+
+  it(
+    "forgets a picture unused for three days and the oldest beyond the limit",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const add = (key: string, size: number, age: number) =>
+        inServer((_, sql) => {
+          sql.exec(
+            "INSERT INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
+            key,
+            new Uint8Array(size),
+            Date.now() - age,
+          );
+        });
+      await add("stale", 10, 4 * 86_400_000);
+      const each = 1_900_000;
+      const count = Math.ceil(KEEP_BYTES / each);
+      for (let n = 0; n < count; n++)
+        await add(`big${n}`, each, 1000 * (n + 1));
+      const { key } = await drawn(spec());
+      const left = (await kept()).map((row) => row.key);
+      expect(left).toContain(key);
+      expect(left).not.toContain("stale");
+      expect(left).not.toContain(`big${count - 1}`);
+      expect(left).toContain("big0");
+    },
+  );
 });
 
 describe("old marks", () => {
@@ -405,6 +422,7 @@ describe("old marks", () => {
       kv.put("picture-refused:2", now + 1000);
       kv.put("picture-drawing:old", { at: now - 4 * day, count: 3 });
       kv.put("picture-drawing:new", { at: now - 2 * day, count: 3 });
+      kv.put("picture-drawing:look:old", { at: now - 4 * day, count: 3 });
       await state.storage.setAlarm(now);
     });
     await runDurableObjectAlarm(workshop());
@@ -420,112 +438,132 @@ describe("old marks", () => {
 });
 
 describe("the card's picture", () => {
-  it("goes with the first publish in one request", {
-    timeout: 60_000,
-  }, async () => {
-    await seed();
-    answered();
-    await pass();
-    expect(calls()).toHaveLength(1);
-    const [call] = calls() as [Call];
-    expect(call[1].method).toBe("POST");
-    const body = payload(call);
-    expect(body).toMatchObject({
-      enforce_nonce: true,
-      allowed_mentions: { parse: [] },
-      attachments: [
-        {
-          id: 0,
-          filename: "ticket.png",
-          description: "Wed, Jan 2, 9:30 PM, Ice Owls vs Northshore, Rink 2",
-        },
-      ],
-    });
-    expect(body.pictures).toBeUndefined();
-    expect(
-      body.components.map((part: { type: number }) => part.type),
-    ).toContain(12);
-    const form = call[1].body as FormData;
-    expect([...form.keys()]).toEqual(["payload_json", "files[0]"]);
-    expect(await posts()).toMatchObject([{ attachment_id: "f1", active: 1 }]);
-  });
+  it(
+    "goes with the first publish in one request",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      await seed();
+      answered();
+      await pass();
+      expect(calls()).toHaveLength(1);
+      const [call] = calls() as [Call];
+      expect(call[1].method).toBe("POST");
+      const body = payload(call);
+      expect(body).toMatchObject({
+        enforce_nonce: true,
+        allowed_mentions: { parse: [] },
+        attachments: [
+          {
+            id: 0,
+            filename: "ticket.png",
+            description: "Wed, Jan 2, 9:30 PM, Ice Owls vs Northshore, Rink 2",
+          },
+        ],
+      });
+      expect(body.pictures).toBeUndefined();
+      expect(
+        body.components.map((part: { type: number }) => part.type),
+      ).toContain(12);
+      const form = call[1].body as FormData;
+      expect([...form.keys()]).toEqual(["payload_json", "files[0]"]);
+      expect(await posts()).toMatchObject([{ attachment_id: "f1", active: 1 }]);
+    },
+  );
 
-  it("is drawn once when two answers arrive together, and the last words win", {
-    timeout: 60_000,
-  }, async () => {
-    await seed();
-    answered();
-    await pass();
-    await change();
-    await change();
-    await pass();
-    expect(calls()).toHaveLength(2);
-    expect(await kept()).toHaveLength(1);
-    const [post] = await posts();
-    expect(post?.published_revision).toBe(post?.revision);
-    expect(post?.attachment_id).toBe("f2");
-  });
+  it(
+    "is drawn once when two answers arrive together, and the last words win",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      await seed();
+      answered();
+      await pass();
+      await change();
+      await change();
+      await pass();
+      expect(calls()).toHaveLength(2);
+      expect(await kept()).toHaveLength(1);
+      const [post] = await posts();
+      expect(post?.published_revision).toBe(post?.revision);
+      expect(post?.attachment_id).toBe("f2");
+    },
+  );
 
-  it("makes one message when a restart falls between the send and its write", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("discord_delivery_retry");
-    await seed();
-    answered();
-    firstWrite(() => {
-      throw new Error("Connection lost");
-    });
-    await pass();
-    await evictDurableObject(workshop());
-    await pass();
-    const [lost, again] = calls().map(payload);
-    expect(calls()).toHaveLength(2);
-    expect(again.nonce).toBe(lost.nonce);
-    const [post] = await posts();
-    expect(post?.attachment_id).toBe("f1");
-    expect(post?.message_id).toBeTruthy();
-  });
+  it(
+    "makes one message when a restart falls between the send and its write",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("discord_delivery_retry");
+      await seed();
+      answered();
+      firstWrite(() => {
+        throw new Error("Connection lost");
+      });
+      await pass();
+      await evictDurableObject(workshop());
+      await pass();
+      const [lost, again] = calls().map(payload);
+      expect(calls()).toHaveLength(2);
+      expect(again.nonce).toBe(lost.nonce);
+      const [post] = await posts();
+      expect(post?.attachment_id).toBe("f1");
+      expect(post?.message_id).toBeTruthy();
+    },
+  );
 
-  it("is left out when drawing fails, and returns with the next edit", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("picture_failed");
-    await seed();
-    answered();
-    await inServer((_, sql) => {
-      sql.exec("ALTER TABLE pictures RENAME TO pictures_away");
-    });
-    await pass();
-    const [words] = calls() as [Call];
-    expect(words[1].body).not.toBeInstanceOf(FormData);
-    expect(JSON.stringify(payload(words))).not.toContain("attachment://");
-    expect(await posts()).toMatchObject([{ active: 1, picture_key: null }]);
-    await inServer((_, sql) => {
-      sql.exec("ALTER TABLE pictures_away RENAME TO pictures");
-    });
-    await change();
-    await pass();
-    expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
-    expect((await posts())[0]?.picture_key).toBeTruthy();
-  });
+  it(
+    "is left out when drawing fails, and returns with the next edit",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("picture_failed");
+      await seed();
+      answered();
+      await inServer((_, sql) => {
+        sql.exec("ALTER TABLE pictures RENAME TO pictures_away");
+      });
+      await pass();
+      const [words] = calls() as [Call];
+      expect(words[1].body).not.toBeInstanceOf(FormData);
+      expect(JSON.stringify(payload(words))).not.toContain("attachment://");
+      expect(await posts()).toMatchObject([{ active: 1, picture_key: null }]);
+      await inServer((_, sql) => {
+        sql.exec("ALTER TABLE pictures_away RENAME TO pictures");
+      });
+      await change();
+      await pass();
+      expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+      expect((await posts())[0]?.picture_key).toBeTruthy();
+    },
+  );
 
-  it("is sent without when Discord refuses files, and none is tried there for a day", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("picture_refused");
-    await seed();
-    answered();
-    allowed(VIEW_CHANNEL | SEND_MESSAGES);
-    firstWrite(() => Response.json({ code: 50013 }, { status: 403 }));
-    await pass();
-    expect(calls()).toHaveLength(2);
-    expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
-    expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
-    await change();
-    await pass();
-    expect(calls()).toHaveLength(3);
-    expect(calls()[2]?.[1].body).not.toBeInstanceOf(FormData);
-  });
+  it(
+    "is sent without when Discord refuses files, and none is tried there for a day",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("picture_refused");
+      await seed();
+      answered();
+      allowed(VIEW_CHANNEL | SEND_MESSAGES);
+      firstWrite(() => Response.json({ code: 50013 }, { status: 403 }));
+      await pass();
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+      expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
+      await change();
+      await pass();
+      expect(calls()).toHaveLength(3);
+      expect(calls()[2]?.[1].body).not.toBeInstanceOf(FormData);
+    },
+  );
 
   it.each([
     [400, { code: 50035 }],
@@ -575,47 +613,55 @@ describe("the card's picture", () => {
     },
   );
 
-  it("drops the file of a message whose reply named no attachment", {
-    timeout: 60_000,
-  }, async () => {
-    await seed();
-    answered();
-    await pass();
-    await inServer((_, sql) => {
-      sql.exec("UPDATE posts SET attachment_id = NULL");
-    });
-    await runInDurableObject(workshop(), (_, state) => {
-      state.storage.kv.put(
-        `picture-refused:${channelId}`,
-        Date.now() + 3_600_000,
-      );
-    });
-    await change();
-    await pass();
-    expect(calls()[1]?.[1].method).toBe("PATCH");
-    expect(payload(calls()[1] as Call).attachments).toEqual([]);
-  });
+  it(
+    "drops the file of a message whose reply named no attachment",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      await seed();
+      answered();
+      await pass();
+      await inServer((_, sql) => {
+        sql.exec("UPDATE posts SET attachment_id = NULL");
+      });
+      await runInDurableObject(workshop(), (_, state) => {
+        state.storage.kv.put(
+          `picture-refused:${channelId}`,
+          Date.now() + 3_600_000,
+        );
+      });
+      await change();
+      await pass();
+      expect(calls()[1]?.[1].method).toBe("PATCH");
+      expect(payload(calls()[1] as Call).attachments).toEqual([]);
+    },
+  );
 
-  it("drops the file of an earlier message that a retry in words got back", {
-    timeout: 60_000,
-  }, async () => {
-    await seed();
-    answered();
-    await pass();
-    await inServer((_, sql) => {
-      sql.exec("UPDATE posts SET picture_key = NULL");
-    });
-    await runInDurableObject(workshop(), (_, state) => {
-      state.storage.kv.put(
-        `picture-refused:${channelId}`,
-        Date.now() + 3_600_000,
-      );
-    });
-    await change();
-    await pass();
-    expect(calls()[1]?.[1].method).toBe("PATCH");
-    expect(payload(calls()[1] as Call).attachments).toEqual([]);
-  });
+  it(
+    "drops the file of an earlier message that a retry in words got back",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      await seed();
+      answered();
+      await pass();
+      await inServer((_, sql) => {
+        sql.exec("UPDATE posts SET picture_key = NULL");
+      });
+      await runInDurableObject(workshop(), (_, state) => {
+        state.storage.kv.put(
+          `picture-refused:${channelId}`,
+          Date.now() + 3_600_000,
+        );
+      });
+      await change();
+      await pass();
+      expect(calls()[1]?.[1].method).toBe("PATCH");
+      expect(payload(calls()[1] as Call).attachments).toEqual([]);
+    },
+  );
 
   /** A pass during which the drawing never answers, until its time is up. */
   const slowPass = async (draw: { mock: { calls: unknown[] } }) => {
@@ -632,246 +678,313 @@ describe("the card's picture", () => {
   const never = (): Promise<Uint8Array> =>
     scheduler.wait(3000).then(() => new Uint8Array());
 
-  it("goes in words when the drawing, outside the server's object, is stopped at a limit", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("picture_failed");
-    await seed();
-    answered();
-    const draw = vi
-      .spyOn(Pictures.prototype, "draw")
-      .mockImplementationOnce(() =>
-        Promise.reject(new Error("Worker exceeded CPU time limit.")),
-      );
-    await pass();
-    expect(calls()).toHaveLength(1);
-    expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
-    expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
-    // A failure that was seen is no reason to leave the drawing alone.
-    await change();
-    await pass();
-    expect(draw).toHaveBeenCalledTimes(2);
-    expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
-  });
+  it(
+    "goes in words when the drawing, outside the server's object, is stopped at a limit",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("picture_failed");
+      await seed();
+      answered();
+      const draw = vi
+        .spyOn(Pictures.prototype, "draw")
+        .mockImplementationOnce(() =>
+          Promise.reject(new Error("Worker exceeded CPU time limit.")),
+        );
+      await pass();
+      expect(calls()).toHaveLength(1);
+      expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
+      expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
+      // A failure that was seen is no reason to leave the drawing alone.
+      await change();
+      await pass();
+      expect(draw).toHaveBeenCalledTimes(2);
+      expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+    },
+  );
 
-  it("does not start a drawing again for ten minutes after one that did not answer in time", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("picture_failed");
-    await seed();
-    answered();
-    const draw = vi
-      .spyOn(Pictures.prototype, "draw")
-      .mockImplementationOnce(never);
-    await slowPass(draw);
-    expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
-    expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
-    await change();
-    await pass();
-    expect(draw).toHaveBeenCalledTimes(1);
-    expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
-    vi.advanceTimersByTime(600_000);
-    await change();
-    await pass();
-    expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
-  });
+  it(
+    "does not start a drawing again for ten minutes after one that did not answer in time",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("picture_failed");
+      await seed();
+      answered();
+      const draw = vi
+        .spyOn(Pictures.prototype, "draw")
+        .mockImplementationOnce(never);
+      await slowPass(draw);
+      expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
+      expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
+      await change();
+      await pass();
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+      vi.advanceTimersByTime(600_000);
+      await change();
+      await pass();
+      expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
+    },
+  );
 
-  it("is tried once more after ten minutes, then once a day, until an end is seen", {
-    timeout: 60_000,
-  }, async () => {
-    const draw = vi.fn(never);
-    await runInDurableObject(workshop(), async (_, state) => {
-      const run = (painter: Painter) =>
-        picture({ storage: state.storage } as Core, spec(), painter);
-      /** A drawing whose end nobody sees. */
-      const lost = async () => {
-        const before = draw.mock.calls.length;
-        const failure = expect(run({ draw })).rejects.toThrow("Took too long");
-        await vi.waitFor(() => expect(draw.mock.calls.length).toBe(before + 1));
+  it(
+    "is tried once more after ten minutes, then once a day, until an end is seen",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const draw = vi.fn(never);
+      await runInDurableObject(workshop(), async (_, state) => {
+        const run = (painter: Painter) =>
+          picture({ storage: state.storage } as Core, spec(), painter);
+        /** A drawing whose end nobody sees. */
+        const lost = async () => {
+          const before = draw.mock.calls.length;
+          const failure = expect(run({ draw })).rejects.toThrow(
+            "Took too long",
+          );
+          await vi.waitFor(() =>
+            expect(draw.mock.calls.length).toBe(before + 1),
+          );
+          await vi.advanceTimersByTimeAsync(5000);
+          await failure;
+        };
+        const left = () =>
+          expect(run({ draw })).rejects.toThrow("did not finish");
+        const wait = (minutes: number) =>
+          vi.advanceTimersByTime(minutes * 60_000);
+
+        await lost();
+        wait(9);
+        await left();
+        wait(1);
+        await lost();
+        wait(10);
+        await left();
+        wait(1440);
+        await lost();
+        wait(10);
+        await left();
+        wait(1440);
+        await expect(
+          run({ draw: () => Promise.reject(new Error("Seen")) }),
+        ).rejects.toThrow("Seen");
+        await lost();
+        wait(10);
+        await lost();
+      });
+    },
+  );
+
+  it(
+    "sends the picture while a look at it has not finished",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const draw = vi.fn(never);
+      await runInDurableObject(workshop(), async (_, state) => {
+        const core = { storage: state.storage } as Core;
+        const failure = expect(
+          previewPicture(core, spec(), { draw }),
+        ).rejects.toThrow("Took too long");
+        await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
+        const sent = await picture(core, spec(), {
+          draw: () => Promise.resolve(new Uint8Array([1])),
+        });
+        expect(sent.bytes).toEqual(new Uint8Array([1]));
         await vi.advanceTimersByTimeAsync(5000);
         await failure;
-      };
-      const left = () =>
-        expect(run({ draw })).rejects.toThrow("did not finish");
-      const wait = (minutes: number) =>
-        vi.advanceTimersByTime(minutes * 60_000);
-
-      await lost();
-      wait(9);
-      await left();
-      wait(1);
-      await lost();
-      wait(10);
-      await left();
-      wait(1440);
-      await lost();
-      wait(10);
-      await left();
-      wait(1440);
-      await expect(
-        run({ draw: () => Promise.reject(new Error("Seen")) }),
-      ).rejects.toThrow("Seen");
-      await lost();
-      wait(10);
-      await lost();
-    });
-  });
-
-  it("holds a look at a picture to the same limit and mark as a send", {
-    timeout: 60_000,
-  }, async () => {
-    const draw = vi.fn(never);
-    await runInDurableObject(workshop(), async (_, state) => {
-      const look = () =>
-        previewPicture({ storage: state.storage } as Core, spec(), { draw });
-      const failure = expect(look()).rejects.toThrow("Took too long");
-      await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
-      await vi.advanceTimersByTimeAsync(5000);
-      await failure;
-      await expect(look()).rejects.toThrow("did not finish");
-      expect(draw).toHaveBeenCalledOnce();
-      expect(
-        state.storage.sql.exec("SELECT * FROM pictures").toArray(),
-      ).toEqual([]);
-    });
-  });
-
-  it("costs ten minutes, not a day, when a drawing is cut off", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("picture_failed");
-    await seed();
-    answered();
-    const draw = vi
-      .spyOn(Pictures.prototype, "draw")
-      .mockImplementationOnce(never);
-    const lost = pass().catch(() => {});
-    await vi.waitFor(() => expect(draw).toHaveBeenCalled());
-    await abortAllDurableObjects();
-    await lost;
-    await pass();
-    expect(draw).toHaveBeenCalledTimes(1);
-    expect(calls()).toHaveLength(1);
-    expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
-    await change();
-    await pass();
-    expect(draw).toHaveBeenCalledTimes(1);
-    expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
-    // The clock alone: the cut-off drawing's limit must not ring in a gone object.
-    vi.setSystemTime(Date.now() + 600_000);
-    await change();
-    await pass();
-    expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
-  });
-
-  it("goes in words when the game's picture cannot be put together", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("picture_failed");
-    await seed();
-    answered();
-    await inServer((_, sql) => {
-      sql.exec("ALTER TABLE games RENAME COLUMN opponent_team_id TO away");
-    });
-    await pass();
-    expect(calls()).toHaveLength(1);
-    expect(JSON.stringify(payload(calls()[0] as Call))).toContain("Northshore");
-    expect(await posts()).toMatchObject([{ active: 1, picture_key: null }]);
-  });
-
-  it("shows letters while a logo does not come, and the logo once it does", {
-    timeout: 60_000,
-  }, async () => {
-    expectLogs("picture_logo_failed");
-    const image = vi.fn((): Promise<unknown> => new Promise<unknown>(() => {}));
-    const of = spec({
-      us: {
-        name: "Ice Owls",
-        short: "IO",
-        logo: { hash: "far", from: "league", provider: "far" },
-      },
-    });
-    const draw = () =>
-      runInDurableObject(workshop(), async (_, state) => {
-        const running = picture(
-          {
-            storage: state.storage,
-            env: { LEAGUE_FEEDS: { getByName: () => ({ image }) } },
-          } as unknown as Core,
-          of,
-          state.exports.Pictures as unknown as Painter,
-        );
-        await vi.waitFor(() => expect(image).toHaveBeenCalled());
-        await vi.advanceTimersByTimeAsync(4000);
-        return running;
       });
-    const letters = await draw();
-    expect(letters.key).not.toBe(await pictureKey(of));
-    image.mockImplementation(async () => ({
-      bytes: decode(LOGOS.png).buffer,
-      mime: "image/png",
-    }));
-    const logo = await draw();
-    expect(logo.key).toBe(await pictureKey(of));
-    expect(logo.bytes).not.toEqual(letters.bytes);
-  });
+    },
+  );
 
-  it("follows a moved game, and leaves a called-off or removed one without it", {
-    timeout: 60_000,
-  }, async () => {
-    await seed();
-    answered();
-    await pass();
-    const [first] = await posts();
-    await inServer((_, sql) => {
-      sql.exec(
-        "UPDATE games SET starts_at = starts_at + 86400, ends_at = ends_at + 86400",
+  it(
+    "holds a look at a picture to the same limit, under a mark of its own",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const draw = vi.fn(never);
+      await runInDurableObject(workshop(), async (_, state) => {
+        const look = () =>
+          previewPicture({ storage: state.storage } as Core, spec(), { draw });
+        const failure = expect(look()).rejects.toThrow("Took too long");
+        await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
+        await vi.advanceTimersByTimeAsync(5000);
+        await failure;
+        await expect(look()).rejects.toThrow("did not finish");
+        expect(draw).toHaveBeenCalledOnce();
+        expect(
+          state.storage.sql.exec("SELECT * FROM pictures").toArray(),
+        ).toEqual([]);
+      });
+    },
+  );
+
+  it(
+    "costs ten minutes, not a day, when a drawing is cut off",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("picture_failed");
+      await seed();
+      answered();
+      const draw = vi
+        .spyOn(Pictures.prototype, "draw")
+        .mockImplementationOnce(never);
+      const lost = pass().catch(() => {});
+      await vi.waitFor(() => expect(draw).toHaveBeenCalled());
+      await abortAllDurableObjects();
+      await lost;
+      await pass();
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(calls()).toHaveLength(1);
+      expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
+      await change();
+      await pass();
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+      // The clock alone: the cut-off drawing's limit must not ring in a gone object.
+      vi.setSystemTime(Date.now() + 600_000);
+      await change();
+      await pass();
+      expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
+    },
+  );
+
+  it(
+    "goes in words when the game's picture cannot be put together",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("picture_failed");
+      await seed();
+      answered();
+      await inServer((_, sql) => {
+        sql.exec("ALTER TABLE games RENAME COLUMN opponent_team_id TO away");
+      });
+      await pass();
+      expect(calls()).toHaveLength(1);
+      expect(JSON.stringify(payload(calls()[0] as Call))).toContain(
+        "Northshore",
       );
-    });
-    await change();
-    await pass();
-    expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
-    const [moved] = await posts();
-    expect(moved?.picture_key).not.toBe(first?.picture_key);
-    expect(payload(calls()[1] as Call).attachments[0].description).toContain(
-      "Jan 3",
-    );
+      expect(await posts()).toMatchObject([{ active: 1, picture_key: null }]);
+    },
+  );
 
-    await inServer((_, sql) => {
-      sql.exec("UPDATE games SET status = 'cancelled'");
-    });
-    await change();
-    await pass();
-    const off = calls()[2] as Call;
-    expect(off[1].method).toBe("PATCH");
-    expect(off[1].body).not.toBeInstanceOf(FormData);
-    expect(payload(off).attachments).toEqual([]);
-    expect(JSON.stringify(payload(off))).not.toContain("attachment://");
-    expect(await posts()).toMatchObject([
-      { picture_key: null, attachment_id: null },
-    ]);
+  it(
+    "shows letters while a logo does not come, and the logo once it does",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      expectLogs("picture_logo_failed");
+      const image = vi.fn(
+        (): Promise<unknown> => new Promise<unknown>(() => {}),
+      );
+      const of = spec({
+        us: {
+          name: "Ice Owls",
+          short: "IO",
+          logo: { hash: "far", from: "league", provider: "far" },
+        },
+      });
+      const draw = () =>
+        runInDurableObject(workshop(), async (_, state) => {
+          const running = picture(
+            {
+              storage: state.storage,
+              env: { LEAGUE_FEEDS: { getByName: () => ({ image }) } },
+            } as unknown as Core,
+            of,
+            state.exports.Pictures as unknown as Painter,
+          );
+          await vi.waitFor(() => expect(image).toHaveBeenCalled());
+          await vi.advanceTimersByTimeAsync(4000);
+          return running;
+        });
+      const letters = await draw();
+      expect(letters.key).not.toBe(await pictureKey(of));
+      image.mockImplementation(async () => ({
+        bytes: decode(LOGOS.png).buffer,
+        mime: "image/png",
+      }));
+      const logo = await draw();
+      expect(logo.key).toBe(await pictureKey(of));
+      expect(logo.bytes).not.toEqual(letters.bytes);
+    },
+  );
 
-    await inServer((_, sql) => {
-      sql.exec("DELETE FROM games");
-    });
-    await change();
-    await pass();
-    expect(calls()).toHaveLength(3);
-    expect(await posts()).toMatchObject([{ active: 0 }]);
-  });
+  it(
+    "follows a moved game, and leaves a called-off or removed one without it",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      await seed();
+      answered();
+      await pass();
+      const [first] = await posts();
+      await inServer((_, sql) => {
+        sql.exec(
+          "UPDATE games SET starts_at = starts_at + 86400, ends_at = ends_at + 86400",
+        );
+      });
+      await change();
+      await pass();
+      expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+      const [moved] = await posts();
+      expect(moved?.picture_key).not.toBe(first?.picture_key);
+      expect(payload(calls()[1] as Call).attachments[0].description).toContain(
+        "Jan 3",
+      );
 
-  it("draws at most eight new pictures a pass, and none twice", {
-    timeout: 120_000,
-  }, async () => {
-    await seed(Array.from({ length: 10 }, (_, n) => `Team ${n + 1}`));
-    answered();
-    await pass();
-    expect(calls()).toHaveLength(8);
-    expect((await posts()).filter((post) => post.attempts)).toEqual([]);
-    await pass();
-    expect(calls()).toHaveLength(10);
-    expect(await kept()).toHaveLength(10);
-  });
+      await inServer((_, sql) => {
+        sql.exec("UPDATE games SET status = 'cancelled'");
+      });
+      await change();
+      await pass();
+      const off = calls()[2] as Call;
+      expect(off[1].method).toBe("PATCH");
+      expect(off[1].body).not.toBeInstanceOf(FormData);
+      expect(payload(off).attachments).toEqual([]);
+      expect(JSON.stringify(payload(off))).not.toContain("attachment://");
+      expect(await posts()).toMatchObject([
+        { picture_key: null, attachment_id: null },
+      ]);
+
+      await inServer((_, sql) => {
+        sql.exec("DELETE FROM games");
+      });
+      await change();
+      await pass();
+      expect(calls()).toHaveLength(3);
+      expect(await posts()).toMatchObject([{ active: 0 }]);
+    },
+  );
+
+  it(
+    "draws at most eight new pictures a pass, and none twice",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      await seed(Array.from({ length: 10 }, (_, n) => `Team ${n + 1}`));
+      answered();
+      await pass();
+      expect(calls()).toHaveLength(8);
+      expect((await posts()).filter((post) => post.attempts)).toEqual([]);
+      await pass();
+      expect(calls()).toHaveLength(10);
+      expect(await kept()).toHaveLength(10);
+    },
+  );
 
   it("adds its columns to a database with posts, also when run twice", async () => {
     await seed();
@@ -956,34 +1069,42 @@ describe("an edit whose answer was lost", () => {
     },
   );
 
-  it("is sent again after the state goes back, when a restart cuts it off", {
-    timeout: 60_000,
-  }, async () => {
-    const reached = await lostEdit(() =>
-      scheduler.wait(3000).then(() => Response.json({})),
-    );
-    const lost = pass().catch(() => {});
-    await vi.waitFor(() => expect(reached()).toBe(true));
-    await abortAllDurableObjects();
-    await lost;
-    await sendsTheStateBack();
-  });
-
-  it("leaves no delivery error once the message is known to say it already", {
-    timeout: 60_000,
-  }, async () => {
-    await seed();
-    answered();
-    await pass();
-    await inServer((_, sql) => {
-      sql.exec(
-        "UPDATE posts SET revision = revision + 1, last_error = 'Discord did not respond.'",
+  it(
+    "is sent again after the state goes back, when a restart cuts it off",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const reached = await lostEdit(() =>
+        scheduler.wait(3000).then(() => Response.json({})),
       );
-    });
-    await pass();
-    expect(calls()).toHaveLength(1);
-    expect(await posts()).toMatchObject([{ active: 1, last_error: null }]);
-  });
+      const lost = pass().catch(() => {});
+      await vi.waitFor(() => expect(reached()).toBe(true));
+      await abortAllDurableObjects();
+      await lost;
+      await sendsTheStateBack();
+    },
+  );
+
+  it(
+    "leaves no delivery error once the message is known to say it already",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      await seed();
+      answered();
+      await pass();
+      await inServer((_, sql) => {
+        sql.exec(
+          "UPDATE posts SET revision = revision + 1, last_error = 'Discord did not respond.'",
+        );
+      });
+      await pass();
+      expect(calls()).toHaveLength(1);
+      expect(await posts()).toMatchObject([{ active: 1, last_error: null }]);
+    },
+  );
 });
 
 describe("a direct message's picture", () => {
@@ -1120,48 +1241,52 @@ describe("a private view's picture", () => {
     });
   });
 
-  it("goes with the answer to the press, and the words go alone when the file is refused", {
-    timeout: 60_000,
-  }, async () => {
-    const shown = view({ picture: spec(), body, ways });
-    const sent: (string | FormData)[] = [];
-    let refuses = false;
-    outbound.mockImplementation(async (url, init) => {
-      if (!String(url).endsWith("/messages/@original"))
-        return Response.json({ id: nextId() });
-      sent.push(init?.body as string | FormData);
-      return refuses && init?.body instanceof FormData
-        ? Response.json({ code: 40005 }, { status: 413 })
-        : Response.json({ id: nextId() });
-    });
-    const answer = async () => {
-      sent.length = 0;
-      await runInDurableObject(workshop(), async (instance) => {
-        const server = instance as unknown as {
-          respond(i: object, message: object): object;
-          schedule(): Promise<void>;
-        };
-        const i = interaction({ type: 3 });
-        expect(privateMessage(shown, i, (m) => server.respond(i, m))).toEqual(
-          expect.objectContaining({ type: 5 }),
-        );
-        await server.schedule();
+  it(
+    "goes with the answer to the press, and the words go alone when the file is refused",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const shown = view({ picture: spec(), body, ways });
+      const sent: (string | FormData)[] = [];
+      let refuses = false;
+      outbound.mockImplementation(async (url, init) => {
+        if (!String(url).endsWith("/messages/@original"))
+          return Response.json({ id: nextId() });
+        sent.push(init?.body as string | FormData);
+        return refuses && init?.body instanceof FormData
+          ? Response.json({ code: 40005 }, { status: 413 })
+          : Response.json({ id: nextId() });
       });
-      await due();
-      await runDurableObjectAlarm(workshop());
-    };
-    await answer();
-    expect(sent).toHaveLength(1);
-    const form = sent[0] as FormData;
-    expect([...form.keys()]).toEqual(["payload_json", "files[0]"]);
-    expect(String(form.get("payload_json"))).toContain(file);
-    expect(String(form.get("payload_json"))).not.toContain('"pictures"');
+      const answer = async () => {
+        sent.length = 0;
+        await runInDurableObject(workshop(), async (instance) => {
+          const server = instance as unknown as {
+            respond(i: object, message: object): object;
+            schedule(): Promise<void>;
+          };
+          const i = interaction({ type: 3 });
+          expect(privateMessage(shown, i, (m) => server.respond(i, m))).toEqual(
+            expect.objectContaining({ type: 5 }),
+          );
+          await server.schedule();
+        });
+        await due();
+        await runDurableObjectAlarm(workshop());
+      };
+      await answer();
+      expect(sent).toHaveLength(1);
+      const form = sent[0] as FormData;
+      expect([...form.keys()]).toEqual(["payload_json", "files[0]"]);
+      expect(String(form.get("payload_json"))).toContain(file);
+      expect(String(form.get("payload_json"))).not.toContain('"pictures"');
 
-    expectLogs("picture_refused");
-    refuses = true;
-    await answer();
-    expect(sent).toHaveLength(2);
-    expect(sent[1]).toContain("In for Thursday");
-    expect(sent[1]).not.toContain(file);
-  });
+      expectLogs("picture_refused");
+      refuses = true;
+      await answer();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toContain("In for Thursday");
+      expect(sent[1]).not.toContain(file);
+    },
+  );
 });
