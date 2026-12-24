@@ -15,7 +15,7 @@ import {
   SelectField,
 } from "../../packages/ui/src";
 import type { Volume } from "../../packages/ui/src/tokens";
-import { type Frame, FrameContext } from "../shell/frame";
+import { type Frame, FrameContext, PaneContext } from "../shell/frame";
 import { browserHistory } from "../shell/history";
 import { connectLayers, onLayer, useLayer } from "../shell/layers";
 import { Plain } from "../shell/plain";
@@ -160,66 +160,68 @@ function Screen() {
   };
   return (
     <FrameContext value={frame}>
-      <style>{layout}</style>
-      <div className="side-frame" data-full={full || undefined}>
-        <nav aria-label="Places">Places</nav>
-        <div className="side-frame__main stack">
-          <p>{game === "tonight" ? "vs Northshore" : "vs Fog Hawks"}</p>
-          <div className="side-frame__quiet" ref={setQuiet}>
-            <Button onClick={note.show}>Add note</Button>
-            <Button onClick={plain.show}>Calendar sync</Button>
-            <Button
-              onClick={() =>
-                setGame(game === "tonight" ? "wednesday" : "tonight")
-              }
-            >
-              Next game
-            </Button>
-          </div>
-        </div>
-        <aside aria-label="Details" ref={setPane} />
-      </div>
-      <Touches
-        of={game}
-        title={game === "tonight" ? "Tonight" : "Wednesday"}
-        fact="9:30 PM"
-      >
-        {rink}
-        <Group name="Announcements">
-          <p>Bring both jerseys, just in case.</p>
-          <Field label="Reply">
-            <input name="reply" />
-          </Field>
-        </Group>
-        {["Who drives", "Beer", "Arrive", "Leave", "Puck drop", "Home"].map(
-          (name) => (
-            <Group key={name} name={name}>
-              <p>Kim, 8:30 PM</p>
-              <Button onClick={() => setAsked(true)}>
-                {asked ? "Asked" : "Ask"} {name.toLowerCase()}
+      <PaneContext value={frame}>
+        <style>{layout}</style>
+        <div className="side-frame" data-full={full || undefined}>
+          <nav aria-label="Places">Places</nav>
+          <div className="side-frame__main stack">
+            <p>{game === "tonight" ? "vs Northshore" : "vs Fog Hawks"}</p>
+            <div className="side-frame__quiet" ref={setQuiet}>
+              <Button onClick={note.show}>Add note</Button>
+              <Button onClick={plain.show}>Calendar sync</Button>
+              <Button
+                onClick={() =>
+                  setGame(game === "tonight" ? "wednesday" : "tonight")
+                }
+              >
+                Next game
               </Button>
-            </Group>
-          ),
-        )}
-      </Touches>
-      {note.open && <Note close={note.close} />}
-      {plain.open && (
-        <Plain title="Calendar sync" onClose={plain.close}>
-          <Group name="Your calendar">
-            <p>Ice Owls, 4 this week</p>
-            <Field label="Remind me">
-              <Options
-                name="remind"
-                options={[
-                  { id: "day", name: "1 day before" },
-                  { id: "hour", name: "2 hours before" },
-                ]}
-              />
+            </div>
+          </div>
+          <aside aria-label="Details" ref={setPane} />
+        </div>
+        <Touches
+          of={game}
+          title={game === "tonight" ? "Tonight" : "Wednesday"}
+          fact="9:30 PM"
+        >
+          {rink}
+          <Group name="Announcements">
+            <p>Bring both jerseys, just in case.</p>
+            <Field label="Reply">
+              <input name="reply" />
             </Field>
-            <Button>Copy link</Button>
           </Group>
-        </Plain>
-      )}
+          {["Who drives", "Beer", "Arrive", "Leave", "Puck drop", "Home"].map(
+            (name) => (
+              <Group key={name} name={name}>
+                <p>Kim, 8:30 PM</p>
+                <Button onClick={() => setAsked(true)}>
+                  {asked ? "Asked" : "Ask"} {name.toLowerCase()}
+                </Button>
+              </Group>
+            ),
+          )}
+        </Touches>
+        {note.open && <Note close={note.close} />}
+        {plain.open && (
+          <Plain title="Calendar sync" onClose={plain.close}>
+            <Group name="Your calendar">
+              <p>Ice Owls, 4 this week</p>
+              <Field label="Remind me">
+                <Options
+                  name="remind"
+                  options={[
+                    { id: "day", name: "1 day before" },
+                    { id: "hour", name: "2 hours before" },
+                  ]}
+                />
+              </Field>
+              <Button>Copy link</Button>
+            </Group>
+          </Plain>
+        )}
+      </PaneContext>
     </FrameContext>
   );
 }

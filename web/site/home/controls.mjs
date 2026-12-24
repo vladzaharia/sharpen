@@ -197,10 +197,20 @@ addEventListener("popstate", () => {
   else stand();
 });
 
+/** The control pressed last: Safari does not focus a button on a click. */
+let pressed;
+addEventListener(
+  "click",
+  (event) => {
+    pressed = event.target.closest?.("button, a");
+  },
+  true,
+);
+
 /** Opens a dialog that Back closes too. After it the page stands where it
  * stood, with the focus where it was. */
 function open(dialog) {
-  const from = document.activeElement;
+  const from = pressed ?? document.activeElement;
   document.body.append(dialog);
   dialog.showModal();
   front = dialog;
