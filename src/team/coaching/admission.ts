@@ -449,14 +449,16 @@ const HOUR = 3600;
 export const FILM_DELAY = 2 * HOUR;
 export const FILM_KEPT = 48 * HOUR;
 export const FILM_RETRY = 6 * HOUR;
-/** SQL for a job `j` that ended without costing the team anything, and not
- * because of the recording itself. A review withheld after paid work was
- * charged, so it never matches. */
+/** SQL for a job `j` that ended before anything was paid for, by the team or to
+ * a provider, and not because of the recording itself. */
 export const unbought = (j: string) =>
   `(${j}.state IN('cancelled','failed')
   AND coalesce(${j}.error,'') NOT IN('No recording found.','Recording already used or awaiting confirmation.')
   AND EXISTS(SELECT 1 FROM credit_entries c WHERE c.team_id=${j}.team_id
-    AND c.reference='hone:'||${j}.id AND c.state='released'))`;
+    AND c.reference='hone:'||${j}.id AND c.state='released')
+  AND NOT EXISTS(SELECT 1 FROM hone_budget_jobs b WHERE b.team_id=${j}.team_id AND b.job_id=${j}.id
+    AND (b.actual IS NULL OR coalesce(b.actual->>'$.openaiMicros',0)
+      +coalesce(b.actual->>'$.anthropicMicros',0)+coalesce(b.actual->>'$.recordingMicros',0)>0)))`;
 
 /** Order a finished game's film by itself, at most once a game, from the team's
  * monthly credits. Everything is read and written in one transaction. Undefined

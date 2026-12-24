@@ -482,6 +482,16 @@ it("orders again after a failure that bought nothing, never after one that did",
     expect(jobs(sql)).toHaveLength(2);
   }));
 
+it("never orders again a review that failed after paid work, though its credits came back", () =>
+  run((storage) => {
+    const { sql } = storage;
+    failed(storage, started(storage), "stopped", paid);
+    expect(spent(sql)).toBe(0);
+    expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+    expect(autoFilmWake(sql, now + 7 * HOUR)).toEqual([]);
+    expect(jobs(sql)).toHaveLength(1);
+  }));
+
 it.each(["no_recording", "recording_conflict"])(
   "never orders again after %s",
   (error) =>
