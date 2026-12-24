@@ -2,6 +2,7 @@
  * number, its shadow down the ice, wind-cut snow along the foot. The sheet is in
  * no layer, so it goes over the plain look. */
 [data-worn="winter-classic"] {
+  --th-room: 0px;
   --th-field: #3b5268;
   --th-ink: #f8fbfc;
   --th-dim: #eaf0f5;

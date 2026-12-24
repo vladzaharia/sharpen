@@ -47,7 +47,14 @@ export function RallyNext({ jobs }: { jobs: RallyJob[] | undefined }) {
   ): ReactElement<BlockProps> => {
     above = apart(look.paint, above);
     return (
-      <Block key={job.id} id={job.id} {...look} paint={above}>
+      <Block
+        key={job.id}
+        id={job.id}
+        {...look}
+        paint={above}
+        // A signal and Hone+ keep their color. Every other head wears the day.
+        dress={look.paint === "trouble" || job.kind === "brief" ? "trim" : true}
+      >
         {body}
       </Block>
     );
