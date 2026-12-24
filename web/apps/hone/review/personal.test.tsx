@@ -545,7 +545,7 @@ describe("personal coaching", () => {
       <PlayerReview surface={props} game="old" />,
     );
     expect(html).toContain("2 of 3");
-    expect(html).toContain("History and examples");
+    expect(html).toContain("Examples");
     expect(html).not.toMatch(
       /Watch |Jersey 12|Video estimates|Film report|unclear/,
     );
@@ -662,9 +662,7 @@ describe("personal coaching", () => {
     ]) {
       const html = renderToStaticMarkup(page);
       expect(html).toContain("Catch in stride");
-      expect(html).not.toMatch(
-        /History and examples|Watch |No confirmed observations/,
-      );
+      expect(html).not.toMatch(/Examples|Watch |No confirmed observations/);
     }
   });
 });

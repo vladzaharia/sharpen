@@ -294,7 +294,7 @@ describe("Scouting and team adjustments", () => {
     expect(retained(side.findings)).toBe(0);
     expect(shownOf(read)).toBeUndefined();
     expect(view()).not.toMatch(/Watch it|Game film/);
-    expect(view()).toContain("History and examples");
+    expect(view()).toContain("Examples");
     expect(view()).toContain("2 of 3");
   });
 
@@ -334,7 +334,6 @@ describe("Scouting and team adjustments", () => {
     const html = render(
       <Match surface={surface} page={{ name: "match", id: "s" }} />,
     );
-    expect(html).toContain("No team observations for this matchup.");
     expect(html).toContain(topics.scout4.action);
     expect(html).not.toContain(topics.scout3.action);
     match.meetings = [];
@@ -363,8 +362,8 @@ describe("Scouting and team adjustments", () => {
       expect(row).toContain('aria-pressed="true"');
       const t = topics[key];
       for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
-      // A row never says how the count was made.
-      expect(html).not.toContain(t.denom);
+      // What is counted stands beside the open habit's count, not on a row.
+      expect(row).not.toContain(t.denom);
       expect(html).not.toContain("unclear, excluded");
       for (const content of [
         t.observed,

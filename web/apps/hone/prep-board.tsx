@@ -517,10 +517,10 @@ function Links({
       )}
       <Action
         sign={<Film />}
-        aria-label={`History and examples · ${name}`}
+        aria-label={`Examples · ${name}`}
         onClick={() => surface.open({ name: "film", subject, key, game })}
       >
-        History and examples
+        Examples
       </Action>
       {!none && drill && (
         <Action
@@ -528,7 +528,7 @@ function Links({
           aria-label={`Practice · ${drill.x.title}`}
           onClick={() => surface.practice(drill.i, drill.detail)}
         >
-          {drill.x.title}
+          Practice · {drill.x.title}
         </Action>
       )}
       {goalie && (

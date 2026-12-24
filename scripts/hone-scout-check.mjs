@@ -63,7 +63,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.equal(await page.getByText(topics.scout1.observed).count(), 0);
   assert.equal(await page.getByText(topics.scout1.action).count(), 0);
   assert.equal(await button(/^Practice ·/).count(), 0);
-  await button("History and examples · Wide entries").waitFor();
+  await button("Examples · Wide entries").waitFor();
 
   await habit("Inside pressure").click();
   await lit("Inside pressure", "1 of 2");
@@ -72,7 +72,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.equal(report.searchParams.get("section"), "scouting");
   assert.equal(report.searchParams.get("game"), "scouting-game");
   assert.ok(report.searchParams.get("detail")?.startsWith(keyOf("hogs")));
-  await button("History and examples · Inside pressure").click();
+  await button("Examples · Inside pressure").click();
   await heading("Teaching example");
   const film = new URL(page.url());
   assert.equal(film.searchParams.get("section"), "film");

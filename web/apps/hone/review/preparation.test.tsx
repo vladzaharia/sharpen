@@ -157,8 +157,8 @@ describe("Stride game prep", () => {
     expect(html).toContain(topics.scout1.action);
     expect(html).not.toMatch(/Cross-slot passes|Watch 0:11|Watch 4:37|<video/);
     expect(props.open).not.toHaveBeenCalled();
-    click("History and examples");
-    click("History and examples · Inside pressure");
+    click("Examples");
+    click("Examples · Inside pressure");
     click("Watch 1:14 · Inside pressure");
     click("Watch 0:00 · Wide entries");
     const subject = { kind: "scout", id: "orca", group: true, goalie: false };
@@ -230,7 +230,7 @@ describe("Stride game prep", () => {
     ]) {
       expect(html).toContain("2 of 3");
       expect(html).toContain(topics.scout4.observed);
-      expect(html).toContain("History and examples · Inside pressure");
+      expect(html).toContain("Examples · Inside pressure");
       expect(html).not.toMatch(/Watch \d|<video/);
     }
   });
