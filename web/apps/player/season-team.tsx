@@ -99,7 +99,7 @@ export function TeamRail({
               >
                 <Sweater
                   number={mate.numeral}
-                  name={mate.name.split(" ")[0]}
+                  name={mate.name}
                   colors={team?.jerseyColors?.home}
                 />
                 <b>{mate.mine ? "You" : mate.name.split(" ")[0]}</b>

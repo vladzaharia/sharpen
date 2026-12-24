@@ -141,7 +141,7 @@ export function Rail({
                 >
                   <Sweater
                     number={player.number}
-                    name={firstName(player.name)}
+                    name={player.name}
                     colors={colors}
                   />
                   <b>

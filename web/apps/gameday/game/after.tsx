@@ -67,7 +67,7 @@ export function NightBody({
           <Sweater
             side="back"
             number={mvp.number ?? ""}
-            name={firstName(mvp.name)}
+            name={mvp.name}
             colors={game.team?.jerseyColors?.home}
           />
           <p>

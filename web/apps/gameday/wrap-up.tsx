@@ -317,7 +317,7 @@ function MvpBody({
         >
           <Sweater
             number={chosen?.number ?? ""}
-            name={chosen && firstName(chosen.name)}
+            name={chosen?.name}
             letter={markLetter(chosen?.mark)}
             colors={colors}
           />
@@ -505,7 +505,7 @@ function FinalBody({
           <div className="rally-wrap-up__sweater">
             <Sweater
               number={star.number}
-              name={firstName(star.name)}
+              name={star.name}
               letter={markLetter(star.mark)}
               colors={colors}
             />

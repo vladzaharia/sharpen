@@ -220,7 +220,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           <Sweater
             side="back"
             number={winner.number}
-            name={firstName(winner.name)}
+            name={winner.name}
             colors={home.team.jerseyColors?.home}
           />
         ) : ask.closed ? (
@@ -230,11 +230,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
         ) : up ? (
           <>
             <span className="rally-day__asked">
-              <Sweater
-                side="back"
-                number={up.number}
-                name={firstName(up.name)}
-              />
+              <Sweater side="back" number={up.number} name={up.name} />
             </span>
             <p>
               <b>

@@ -52,7 +52,6 @@ import {
   dayWord,
   firstName,
   isPractice,
-  lastName,
   markLetter,
   teamPaint,
   titleOf,
@@ -423,7 +422,7 @@ function Band({
                 {row.holder ? (
                   <Sweater
                     number={person?.number ?? ""}
-                    name={lastName(holder)}
+                    name={holder}
                     colors={home.team.jerseyColors?.home ?? undefined}
                   />
                 ) : (

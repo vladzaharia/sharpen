@@ -10,6 +10,7 @@ import {
 import { move, Plate, SweaterNumber } from "../../../packages/ui/src";
 import { type SweaterColors, sweaterKit } from "../../../packages/ui/src/ice";
 import { contrastingInk, mix } from "../../../packages/ui/src/palette";
+import { sweaterName } from "../../../packages/ui/src/sweater-name";
 import { AccountTheme, useRoom } from "./context";
 
 /** Without a team there is nobody's color: dark cloth with the app's own line. */
@@ -143,7 +144,6 @@ export function SweaterHead({
         );
       });
   }, [look]);
-  const last = name?.trim().split(/\s+/).at(-1);
   const { primary = "#1b2023", secondary = "#fff" } = colors;
   const written = /^\d{1,3}$/.test(number?.trim() ?? "");
   return (
@@ -168,12 +168,12 @@ export function SweaterHead({
           {written ? (
             <SweaterNumber
               number={number?.trim() ?? ""}
-              name={last}
+              name={name}
               colors={{ primary, secondary }}
               label={[name, `number ${number}`].filter(Boolean).join(", ")}
             />
           ) : (
-            <NoNumber name={last} />
+            <NoNumber name={name && sweaterName(name)} />
           )}
         </div>
         <div className="shell-account__where">{children}</div>

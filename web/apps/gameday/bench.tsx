@@ -446,7 +446,7 @@ export function ShutBlock({
           <span key={person.id} style={{ "--i": at } as CSSProperties}>
             <Sweater
               number={person.number}
-              name={firstName(person.name)}
+              name={person.name}
               colors={colors}
             />
           </span>

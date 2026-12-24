@@ -20,7 +20,6 @@ import { useFieldTop } from "../field-top";
 import { useOnline, type ViewProps } from "../gameday";
 import { privateGameUnavailable } from "../ops";
 import { RosterFrame } from "../roster";
-import { firstName } from "../roster-words";
 import { ALL_SEASONS, rallySeasonLinks, useSeasonTabs } from "../season-tabs";
 
 export const title = SEASON;
@@ -56,7 +55,7 @@ function NoGames({
       <div className="stride-season__none">
         <Sweater
           number={me?.number ?? ""}
-          name={me && firstName(me.name)}
+          name={me?.name}
           label={me && [me.name, me.number].filter(Boolean).join(", ")}
           colors={lookOf(team, false).dark}
         />

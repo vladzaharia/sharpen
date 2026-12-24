@@ -222,7 +222,7 @@ function Mine() {
           <Sweater
             className="stride-game-after__sweater"
             number={numeral}
-            name={me?.name?.split(" ")[0]}
+            name={me?.name}
             colors={clothOf(game.teamColor)}
           />
         )}

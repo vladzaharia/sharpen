@@ -412,7 +412,7 @@ function None({
     <div className="stride-season__none" data-lone={lone || undefined}>
       <Sweater
         number={number}
-        name={name?.split(" ")[0]}
+        name={name}
         label={[name, number].filter(Boolean).join(", ")}
         colors={lone ? look.light : look.dark}
       />

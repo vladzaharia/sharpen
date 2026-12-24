@@ -91,7 +91,7 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
     <Sweater
       side="back"
       number={person?.number}
-      name={firstName(placement.name)}
+      name={placement.name}
       colors={home.team.jerseyColors?.home}
     />
   );

@@ -177,7 +177,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           <Sweater
             side="back"
             number={alone1.number}
-            name={firstName(alone1.name)}
+            name={alone1.name}
             colors={home.team.jerseyColors?.home}
           />
         </div>
@@ -397,7 +397,7 @@ export function WatchBody({ job, turn }: { job: Watch; turn: Turn }) {
         <Sweater
           side="back"
           number={player.number}
-          name={lastName(player.name)}
+          name={player.name}
           colors={
             typeof paint === "object"
               ? { primary: "#ffffff", secondary: paint.team }

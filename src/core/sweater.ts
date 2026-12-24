@@ -3,6 +3,7 @@ import {
   isColor,
   readable,
 } from "../../packages/ui/src/palette.ts";
+import { sweaterName } from "../../packages/ui/src/sweater-name.ts";
 import { ownerOf } from "../hosts.ts";
 import type { PlayerIdentity } from "../player/registration.ts";
 import {
@@ -52,12 +53,12 @@ export function sweaterStyle(pair?: JerseyPair) {
 
 /** The words of a nameplate: the last name, or the initials of a very long one. */
 export function plateName(name: string) {
-  const words = name.trim().toUpperCase().split(/\s+/);
-  const last = words.at(-1) ?? "";
+  const written = name.trim().toUpperCase();
+  const last = sweaterName(written);
   // Keep very long names legible on the plate. The full name is always beside the action.
-  const initials = words.length > 1 ? [words[0], last] : [last];
+  const initials = written === last ? [last] : [written, last];
   return Array.from(last).length > 14
-    ? initials.map((word) => Array.from(word ?? "")[0]).join("")
+    ? initials.map((word) => Array.from(word)[0]).join("")
     : last;
 }
 
