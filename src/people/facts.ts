@@ -256,10 +256,43 @@ export function accountNumbers(
   );
 }
 
+/** The names the league's records give each linked person: the current roster first, then the later confirmed link. */
+function leagueSpellings(sql: Sql, only: 1 | null, ids: string) {
+  const links = sql
+    .exec<{
+      person_id: string;
+      provider: string;
+      league_ref: string;
+      player_ref: string;
+      name: string;
+    }>(
+      `SELECT l.person_id, l.provider, l.league_ref, l.player_ref, p.name FROM player_league_links l
+           JOIN league_players p ON p.provider = l.provider AND p.league_ref = l.league_ref AND p.player_ref = l.player_ref
+           WHERE l.conflict IS NULL AND (? IS NULL OR l.person_id IN (SELECT value FROM json_each(?)))
+           ORDER BY l.confirmed_at DESC, l.player_ref`,
+      only,
+      ids,
+    )
+    .toArray();
+  if (!links.length) return links;
+  const current = new Set(
+    currentRoster(sql).map((row) =>
+      JSON.stringify([row.provider, row.league_ref, row.player_ref]),
+    ),
+  );
+  const onRoster = (row: (typeof links)[number]) =>
+    Number(
+      current.has(
+        JSON.stringify([row.provider, row.league_ref, row.player_ref]),
+      ),
+    );
+  return links.sort((a, b) => onRoster(b) - onRoster(a));
+}
+
 /**
- * What each person is called by each source that knows them: typed, the league (the current roster
- * first, then the later confirmed link), Discord. The first of them is their name; any of them may be
- * how a sheet spells them. Without ids, everybody's.
+ * What each person is called by each source that knows them: typed, Discord, the league. The first of
+ * them is their name, so the league's name stands only for someone with no account: a linked member
+ * did not choose to show theirs. Any of them may be how a sheet spells them. Without ids, everybody's.
  */
 export function spellingsOf(
   sql: Sql,
@@ -284,39 +317,6 @@ export function spellingsOf(
     const spelled = name.trim();
     if (known && spelled && !known.includes(spelled)) known.push(spelled);
   };
-  const links = !teamOn
-    ? []
-    : sql
-        .exec<{
-          person_id: string;
-          provider: string;
-          league_ref: string;
-          player_ref: string;
-          name: string;
-        }>(
-          `SELECT l.person_id, l.provider, l.league_ref, l.player_ref, p.name FROM player_league_links l
-           JOIN league_players p ON p.provider = l.provider AND p.league_ref = l.league_ref AND p.player_ref = l.player_ref
-           WHERE l.conflict IS NULL AND (? IS NULL OR l.person_id IN (SELECT value FROM json_each(?)))
-           ORDER BY l.confirmed_at DESC, l.player_ref`,
-          only,
-          ids,
-        )
-        .toArray();
-  if (links.length) {
-    const current = new Set(
-      currentRoster(sql).map((row) =>
-        JSON.stringify([row.provider, row.league_ref, row.player_ref]),
-      ),
-    );
-    const onRoster = (row: (typeof links)[number]) =>
-      Number(
-        current.has(
-          JSON.stringify([row.provider, row.league_ref, row.player_ref]),
-        ),
-      );
-    for (const row of links.sort((a, b) => onRoster(b) - onRoster(a)))
-      add(row.person_id, row.name);
-  }
   for (const row of sql
     .exec<{ person_id: string; name: string }>(
       `SELECT a.person_id, m.name FROM profiles a JOIN members m ON m.id = a.discord_id
@@ -326,6 +326,9 @@ export function spellingsOf(
     )
     .toArray())
     add(row.person_id, row.name);
+  if (teamOn)
+    for (const row of fromTeam(() => leagueSpellings(sql, only, ids), []))
+      add(row.person_id, row.name);
   return found;
 }
 

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { confirm } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { platformCredits } from "../src/credits/report";
+import { ownPlayerIdentity } from "../src/player/registration";
 import type { Profiles } from "../src/profiles";
 import { skatingOf } from "../src/stick-puck/times";
 import { markPerson } from "../src/team/card";
@@ -11,6 +12,8 @@ import { addManualPlayer } from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
 import { teamPage } from "../src/team/page";
 import { playersView } from "../src/team/players";
+import { finalCard, resultMessage, resultSummary } from "../src/team/result";
+import { gameStats, leaders } from "../src/team/stats";
 import { people, playerName } from "../src/team/whos-in";
 import { workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -123,6 +126,33 @@ function seed(sql: SqlStorage) {
 
 type Named = { user_id: string; name?: string; player_name?: string | null };
 
+/** A played game whose sheet spells both of them as the league does, with a goal and the MVP for the first. */
+function played(sql: SqlStorage) {
+  sql.exec(
+    "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at) VALUES ('khl', 'L', 'S', 'Winter', 1, 1)",
+  );
+  sql.exec(
+    `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at,
+       provider, league_ref, season_ref, game_ref, goals_for, goals_against)
+     VALUES ('played', 'tA', ?, ?, 'America/Los_Angeles', '2029-12-30', '12:00', 'Wolves', 'league', 'final', 0, 0, 'khl', 'L', 'S', 'G1', 1, 0)`,
+    NOW - 172_800,
+    NOW - 169_200,
+  );
+  for (const who of PEOPLE)
+    sql.exec(
+      `INSERT INTO game_player_stats (provider, league_ref, game_ref, league_team_ref, player_ref, sheet_name, sheet_number, goalie, goals, assists, source, sheet_hash, fetched_at)
+       VALUES ('khl', 'L', 'G1', 'tA', ?, ?, '1', 0, 1, 0, 'league', 'h', 0)`,
+      who.id,
+      who.league,
+    );
+  sql.exec(
+    "INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, source) VALUES ('khl', 'L', 'G1', 1, 'tA', '1', '10:00', 'fox', 'league')",
+  );
+  sql.exec(
+    "INSERT INTO game_awards (game_id, person_id, award, set_by, set_at) VALUES ('played', 'fox', 'mvp', 'test', 0)",
+  );
+}
+
 /** The name each surface says for each person. */
 async function said() {
   return runInDurableObject(workshop(), async (instance, state) => {
@@ -164,7 +194,7 @@ async function said() {
       try {
         addManualPlayer(sql, MANAGER, NOW, {
           teamId: "tA",
-          name: who.own || who.league,
+          name: who.own || who.discord,
           kind: "skater",
         });
       } catch (error) {
@@ -178,7 +208,9 @@ async function said() {
         linked = (error as Error).message;
       }
       return {
-        card: card(who.id).replace(/^<:[^>]*> /, ""),
+        card: card(who.id)
+          .replace(/^<:[^>]*> /, "")
+          .replaceAll("\\", ""),
         whosIn: whosIn.get(who.id)?.name,
         sheet: playerName(sql, who.id),
         rally: rally.find((row) => row.personId === who.id)?.name,
@@ -202,6 +234,45 @@ async function said() {
 }
 
 describe("A linked player's name", () => {
+  it("never shows the league's for a member who did not register", async () => {
+    await runInDurableObject(workshop(), async (_instance, state) => {
+      const sql = state.storage.sql;
+      seed(sql);
+      played(sql);
+      const core = { storage: state.storage } as Core;
+      const sheet = gameStats(sql, "played");
+      expect(sheet.skaters.map((row) => row.name).sort()).toEqual([
+        "Owen Own",
+        "silver_fox",
+      ]);
+      const answers = JSON.stringify([
+        sheet,
+        leaders(sql, "tA", "khl:L:S"),
+        resultMessage(core, "played"),
+        finalCard(core, { id: "played" } as Parameters<typeof finalCard>[1]),
+        resultSummary(sql, "played"),
+        ownPlayerIdentity(
+          sql,
+          { id: PEOPLE[0]?.account ?? "", name: "x" },
+          true,
+          NOW,
+        ),
+      ]);
+      expect(answers).toContain("silver_fox");
+      expect(answers).not.toContain("Barone");
+    });
+  });
+
+  it("is the league's for someone with no account", async () => {
+    await runInDurableObject(workshop(), async (_instance, state) => {
+      const sql = state.storage.sql;
+      seed(sql);
+      sql.exec("DELETE FROM profiles WHERE person_id = 'fox'");
+      expect(people(sql).get("fox")?.name).toBe("Ray Barone");
+      expect(playerName(sql, "fox")).toBe("Ray Barone");
+    });
+  });
+
   it("is the same on every surface", async () => {
     const all = (name: string) => ({
       card: name,
@@ -221,6 +292,6 @@ describe("A linked player's name", () => {
       message: name,
       request: name,
     });
-    expect(await said()).toEqual([all("Ray Barone"), all("Owen Own")]);
+    expect(await said()).toEqual([all("silver_fox"), all("Owen Own")]);
   });
 });
