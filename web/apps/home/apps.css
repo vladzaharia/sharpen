@@ -899,3 +899,13 @@
     }
   }
 }
+
+/* A mark is a shape cut out of its own ink, which forced colours would turn
+   into the page's ground. */
+@layer screens {
+  @media (forced-colors: active) {
+    .home-apps__mark {
+      background: LinkText;
+    }
+  }
+}
