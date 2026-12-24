@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { Check, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { DayBlock, Plate } from "../../../packages/ui/src";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { counted } from "../../../src/copy";
@@ -93,16 +94,30 @@ export function Rack({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const list = pegs(session);
+  const rack = useRef<HTMLOListElement>(null);
+  const running = list.find(
+    (peg) => peg.booking && !peg.booking.completed_at,
+  )?.slot;
+  // A row wider than its place opens on the slot being worked.
+  useEffect(() => {
+    const row = rack.current;
+    const at = row?.querySelector("[data-running]");
+    if (running === undefined || !row || !at) return;
+    const box = at.getBoundingClientRect();
+    const view = row.getBoundingClientRect();
+    row.scrollLeft += box.left - view.left - (view.width - box.width) / 2;
+  }, [running]);
   return (
     <ol
+      ref={rack}
       className="grind-sessions__rack"
-      style={{ "--places": Math.min(list.length, 8) } as React.CSSProperties}
       aria-label={`${counted(list.length, "slot")}, ${session.reservations.length} booked`}
       data-part={list.some((peg) => peg.booking?.completed_at) || undefined}
     >
       {list.map((peg) => (
         <li
           key={peg.slot}
+          data-running={peg.slot === running || undefined}
           data-open={!peg.booking || undefined}
           data-done={peg.booking && bookingOutcome(peg.booking)}
         >

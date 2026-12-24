@@ -348,24 +348,3 @@
     gap: 8px;
   }
 }
-
-/* On a phone the chosen session's slots are one row that scrolls sideways. */
-@layer screens {
-  @media (max-width: 47.99em) {
-    .office-sessions__side .grind-sessions__rack {
-      display: flex;
-      flex: none;
-      overflow-x: auto;
-      scroll-snap-type: x proximity;
-      scrollbar-width: thin;
-      /* Room for a slot's focus ring inside what clips. */
-      padding: 4px;
-      scroll-padding-inline: 4px;
-      margin-inline: -4px;
-    }
-    .office-sessions__side .grind-sessions__rack > li {
-      flex: 1 0 68px;
-      scroll-snap-align: start;
-    }
-  }
-}

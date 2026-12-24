@@ -2,17 +2,19 @@
   .grind-sessions__rack {
     --plate: 40px;
     --line: 4px;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(max(72px, 3.2rem), 1fr));
-    gap: 12px 0;
-    margin: 0;
-    padding: 0;
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    margin: -4px -4px 0;
+    /* Room for a slot's focus ring inside what clips. */
+    padding: 4px;
     list-style: none;
   }
   .grind-sessions__rack > li {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
+    flex: 1 0 34px;
     min-inline-size: 0;
   }
   .grind-sessions__rack > li,
@@ -83,7 +85,6 @@
   .grind-sessions__pane .grind-sessions__rack {
     --plate: 36px;
     --line: 3px;
-    grid-template-columns: repeat(auto-fill, minmax(max(62px, 3.4rem), 1fr));
     margin-block-end: 18px;
   }
 
@@ -403,7 +404,6 @@
   @media (width >= 768px) {
     .grind-sessions__next .grind-sessions__rack {
       --plate: 52px;
-      grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
     }
     .grind-sessions__next .grind-sessions__rack b {
       font-size: 1.25rem;
@@ -454,9 +454,6 @@
       display: flex;
       align-items: baseline;
       gap: 12px;
-    }
-    .grind-sessions__next .grind-sessions__rack {
-      grid-template-columns: repeat(var(--places), minmax(0, 1fr));
     }
     .grind-sessions__time b {
       font-size: 2rem;
