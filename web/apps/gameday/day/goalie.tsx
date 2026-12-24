@@ -139,6 +139,8 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const [sure, setSure] = useState(false);
   const { live } = ask;
   const up = live?.up;
+  const calls = !!useContact(guild, home.team.id, up?.personId ?? "").contact
+    ?.phone;
   const too = live?.too;
   const also = live?.also;
   const adding = subs.ops.some(({ payload }) => {
@@ -394,7 +396,8 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
               </Action>
             </>
           )}
-          {also && (
+          {/* The main button calls, so the ask needs its own way in. */}
+          {also && calls && (
             <Action
               sign={<Rows3 aria-hidden />}
               disabled={!online}

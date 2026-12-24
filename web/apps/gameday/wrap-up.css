@@ -306,3 +306,6 @@
     }
   }
 }
+.gd-after-suspensions > .button {
+  margin-block-start: 8px;
+}
