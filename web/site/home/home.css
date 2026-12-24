@@ -3358,6 +3358,11 @@ html:has(.site) {
 [data-step="0"] .h-moved__was::after {
   scale: 0 1;
 }
+/* The new time comes once the old one is struck. */
+.h-moved__board:is([data-step="0"], [data-step="1"]) .h-moved__now {
+  opacity: 0;
+  translate: 0 -14px;
+}
 .h-moved__board[data-step] .h-moved__stamp {
   opacity: 0;
   scale: 1.7;
@@ -3755,6 +3760,7 @@ html:has(.site) {
 .zam {
   --rise: calc(100cqi * var(--tan));
   --h: 88px;
+  --ride: 70px;
   position: relative;
   z-index: 1;
   height: calc(var(--rise) + var(--h));
@@ -3765,7 +3771,8 @@ html:has(.site) {
 .zam__wet {
   position: absolute;
   inset: 0 auto 0 0;
-  width: calc(var(--go) * 116% - 8%);
+  /* The new ice begins behind the machine. */
+  width: calc(var(--go) * 116% - 8% - var(--ride) * 0.42);
   background: #f3f9fc;
 }
 .zam__ride {
@@ -3778,7 +3785,7 @@ html:has(.site) {
   rotate: var(--cut);
 }
 .zam__ride s-glyph {
-  --s-size: 70px;
+  --s-size: var(--ride);
 }
 .h-ring {
   display: grid;
@@ -4263,9 +4270,7 @@ html:has(.site) {
   }
   .zam {
     --h: 118px;
-  }
-  .zam__ride s-glyph {
-    --s-size: 100px;
+    --ride: 100px;
   }
   .h-rink__man {
     width: 6.6%;
@@ -4643,9 +4648,7 @@ html:has(.site) {
   }
   .zam {
     --h: 150px;
-  }
-  .zam__ride s-glyph {
-    --s-size: 128px;
+    --ride: 128px;
   }
   .h-ring {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
