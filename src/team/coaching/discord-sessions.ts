@@ -448,7 +448,7 @@ function runDrill(c: Training, swapped: boolean) {
   return panel(c, {
     title: `Drill ${index + 1} of ${plan.drills.length}: ${x.title}`,
     done: swapped ? "Swapped" : undefined,
-    picture: drawn(c, x),
+    picture: drawn(c, x, i),
     lines: [
       fact("clock", "Until", `<t:${end}:t>, <t:${end}:R>`),
       goalie && goalie !== "the goalie" ? `**In net:** ${goalie}` : "",

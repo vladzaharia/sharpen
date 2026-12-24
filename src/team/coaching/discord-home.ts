@@ -181,7 +181,7 @@ export function home(c: Training, picker: object[], done?: string) {
   return answerTo(
     c.context,
     view({
-      ...(one && { picture: drawn(c, one.x) }),
+      ...(one && { picture: drawn(c, one.x, one.i) }),
       body: [
         ...(picker as never[]),
         ...whose,

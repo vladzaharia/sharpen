@@ -39,6 +39,7 @@ import {
   technique,
   validSetup,
 } from "../../training/summary";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { check, select, type Training } from "./discord-controls";
 import { home } from "./discord-home";
 import { logDrill } from "./discord-sessions";
@@ -459,8 +460,21 @@ export const usClub = (c: Training) =>
     short: clubLetters(c.data.name),
   };
 
+/** The day a drill of the plan is skated, where there is one. */
+function dayStub(c: Training, i: number) {
+  const { next, practice } = c.data;
+  if (!next || !practice.plan?.drills.includes(i)) return;
+  const day = new Intl.DateTimeFormat("en-US", {
+    timeZone: DEFAULT_TIMEZONE,
+    weekday: "short",
+    day: "numeric",
+  }).formatToParts(next.startsAt * 1000);
+  const part = (type: string) => day.find((p) => p.type === type)?.value ?? "";
+  return { day: part("weekday"), date: part("day"), rink: next.rink ?? "" };
+}
+
 /** The part of the ice the drill is skated on, drawn from its own tracks. */
-export const drawn = (c: Training, x: Activity): PictureSpec => {
+export const drawn = (c: Training, x: Activity, i: number): PictureSpec => {
   const { view: at, tracks, focus, cones } = x.pair.show;
   const { personId } = c.actor;
   const me = personId
@@ -480,7 +494,11 @@ export const drawn = (c: Training, x: Activity): PictureSpec => {
       focus,
       cones,
       number: me ?? "",
-      stub: { day: "Drill", date: String(x.minutes), rink: "minutes" },
+      stub: dayStub(c, i) ?? {
+        day: "Drill",
+        date: String(x.minutes),
+        rink: "minutes",
+      },
       us: usClub(c),
     },
   };
@@ -515,7 +533,7 @@ export function lesson(
   return answerTo(
     c.context,
     view({
-      picture: drawn(c, x),
+      picture: drawn(c, x, i),
       body: [
         text(`### ${escapeMarkdown(x.title)}\n${brief(x)}`),
         text(partWords(i, x, part)),
