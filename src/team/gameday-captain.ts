@@ -1,3 +1,4 @@
+import { namesOf } from "../people/facts";
 import {
   appealOf,
   applyDisciplineAction,
@@ -455,12 +456,21 @@ export function gamedayDiscipline(
 ) {
   const sql = caller.core.storage.sql;
   const id = gamedayTeam(sql, caller, teamId);
+  const names = namesOf(
+    sql,
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM suspensions WHERE state = 'active'",
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
   return {
     now,
     teamId: id,
     open: sql
-      .exec<SuspensionRow & { name: string }>(
-        "SELECT s.*, p.name FROM suspensions s JOIN people p ON p.id = s.person_id WHERE s.state = 'active' ORDER BY s.on_date DESC, s.created_at DESC, s.id",
+      .exec<SuspensionRow>(
+        "SELECT * FROM suspensions WHERE state = 'active' ORDER BY on_date DESC, created_at DESC, id",
       )
       .toArray()
       .filter((row) => suspensionShownTo(sql, row, id))
@@ -504,7 +514,7 @@ export function gamedayDiscipline(
         return {
           id: row.id,
           personId: row.person_id,
-          name: row.name,
+          name: names.get(row.person_id) ?? "Player",
           onDate: row.on_date,
           games: row.games,
           openEnded: row.open_ended === 1,

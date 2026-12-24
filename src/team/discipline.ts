@@ -26,7 +26,7 @@ import {
 
 export * from "./evaluate";
 
-import { accountNames } from "../people/facts";
+import { accountNames, namesOf } from "../people/facts";
 import { openWarningRows, penaltiesOf, teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
 import { sheetKeyOf, sheetRowOf } from "./league/sheet-key";
@@ -2283,16 +2283,17 @@ export function disciplineView(
     return null;
   if (!who.access.manager && !leads(who, teamId)) return null;
   const rows = sql
-    .exec<SuspensionRow & { name: string }>(
-      `SELECT s.*, p.name FROM suspensions s JOIN people p ON p.id = s.person_id WHERE s.state <> 'replaced' ORDER BY s.on_date DESC, s.created_at DESC, s.id`,
+    .exec<SuspensionRow>(
+      `SELECT * FROM suspensions WHERE state <> 'replaced' ORDER BY on_date DESC, created_at DESC, id`,
     )
     .toArray()
     .filter((row) => suspensionShownTo(sql, row, teamId));
   const people = [...new Set(rows.map((row) => row.person_id))];
+  const names = namesOf(sql, people);
   const suspensions: SuspensionView[] = rows.map((row) => ({
     id: row.id,
     personId: row.person_id,
-    name: row.name,
+    name: names.get(row.person_id) ?? "Player",
     teamId: row.team_id,
     leagueTeam:
       row.team_id === null && row.provider && row.league_key
@@ -2430,6 +2431,10 @@ export function disciplineView(
     ...suspensions.flatMap((row) => row.served.map((game) => game.gameId)),
     ...Object.values(standings).flatMap((row) => row.covered),
   ]);
+  const dismissers = accountNames(
+    sql,
+    record.dismissed.flatMap((row) => (row.by ? [row.by] : [])),
+  );
   const games = Object.fromEntries(
     [...gameIds].flatMap((id) => {
       const game = gameInfo(id);
@@ -2465,7 +2470,7 @@ export function disciplineView(
           .map((row) => ({
             ...row,
             by:
-              accountNames(sql, row.by ? [row.by] : []).get(row.by ?? "") ??
+              dismissers.get(row.by ?? "") ??
               sql
                 .exec<{ name: string }>(
                   "SELECT name FROM members WHERE id = ?",

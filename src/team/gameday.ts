@@ -1334,10 +1334,22 @@ function recentAttendance(
 }
 
 /** The full Game Day state of one game, with the revision the poll compares. */
-const personName = (sql: Sql, id: string) =>
-  sql
-    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", id)
-    .toArray()[0]?.name ?? "";
+/** The warnings open on a game's team, to decide from the game page. */
+function reviewViews(sql: Sql, today: string, teamId: string) {
+  const rows = openWarningRows(sql, today, teamId);
+  const names = namesOf(
+    sql,
+    rows.map((row) => row.person_id),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    personId: row.person_id,
+    name: names.get(row.person_id) ?? "",
+    minimum: row.minimum,
+    openEnded: row.open_ended === 1,
+    version: row.version,
+  }));
+}
 
 export function gamedaySnapshot(
   sql: Sql,
@@ -1590,18 +1602,7 @@ export function gamedaySnapshot(
       retryable,
     }))(postView(sql, game, now)),
     leagueChanges: leagueChanges(sql, gameId, now),
-    reviews: openWarningRows(
-      sql,
-      todayIn(now, zone).toString(),
-      game.team_id,
-    ).map((row) => ({
-      id: row.id,
-      personId: row.person_id,
-      name: personName(sql, row.person_id),
-      minimum: row.minimum,
-      openEnded: row.open_ended === 1,
-      version: row.version,
-    })),
+    reviews: reviewViews(sql, todayIn(now, zone).toString(), game.team_id),
     /** The days an Add suspension may start on, newest first: the same 15 the Discord form offers. */
     reviewDates: (() => {
       const today = todayIn(now, zone);

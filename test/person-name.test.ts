@@ -6,6 +6,9 @@ import { platformCredits } from "../src/credits/report";
 import { ownPlayerIdentity } from "../src/player/registration";
 import type { Profiles } from "../src/profiles";
 import { skatingOf } from "../src/stick-puck/times";
+import { disciplineView } from "../src/team/discipline";
+import { gameApprovals } from "../src/team/eligibility";
+import { gamedayDiscipline } from "../src/team/gameday-captain";
 import { markPerson } from "../src/team/card";
 import { gamedaySnapshot } from "../src/team/gameday";
 import { gamedayPlayers, gameRoster } from "../src/team/gameday-home";
@@ -276,6 +279,57 @@ describe("A linked player's name", () => {
           .sort(),
       ).toEqual(["Owen Own", "silver_fox"]);
       expect(answers).not.toContain("Barone");
+    });
+  });
+
+  it("is the same on the discipline screens", async () => {
+    await runInDurableObject(workshop(), async (_instance, state) => {
+      const sql = state.storage.sql;
+      seed(sql);
+      played(sql);
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('susp', 'fox', 'tA', 'entered', 'active', '2029-12-30', 1, 'test', 0)",
+      );
+      sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning)
+         VALUES ('open', 'major', 'fox', 'tA', 'played', '2029-12-30', 1, 1, '{}', 'open')`,
+      );
+      sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, decided_by, decided_at, dismiss_reason)
+         VALUES ('gone', 'major', 'owen', 'tA', 'played', '2029-12-30', 1, 1, '{}', 'dismissed', ?, ?, 'other')`,
+        PEOPLE[0]?.account,
+        NOW,
+      );
+      sql.exec(
+        "INSERT INTO league_approvals (team_id, person_id, season_ref, noted_by, noted_at) VALUES ('tA', 'owen', '', ?, 0)",
+        PEOPLE[0]?.account,
+      );
+      const view = disciplineView(
+        sql,
+        MANAGER as unknown as Parameters<typeof disciplineView>[1],
+        "tA",
+        { now: NOW, zone: "America/Los_Angeles" },
+      );
+      expect(view?.suspensions.map((row) => row.name)).toEqual(["silver_fox"]);
+      expect(view?.record.map((row) => row.name).sort()).toEqual([
+        "Owen Own",
+        "silver_fox",
+      ]);
+      expect(view?.dismissed.map((row) => [row.personId, row.by])).toEqual([
+        ["owen", "silver_fox"],
+      ]);
+      const rally = gamedayDiscipline(
+        {
+          ...MANAGER,
+          core: { storage: state.storage },
+        } as unknown as Parameters<typeof gamedayDiscipline>[0],
+        "tA",
+        NOW,
+      );
+      expect(rally.open.map((row) => row.name)).toEqual(["silver_fox"]);
+      expect(gameApprovals(sql, "game").map((row) => row.by)).toEqual([
+        "silver_fox",
+      ]);
     });
   });
 
