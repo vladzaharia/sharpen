@@ -6,6 +6,7 @@ import { playerTeams } from "../src/player/games";
 import { changeBlock } from "../src/team/blocks";
 import {
   applyPractice,
+  notePassed,
   practiceState,
   prepareRallyRemoval,
   rallyHistory,
@@ -356,6 +357,34 @@ describe("Training in the Workshop", () => {
       const gone = applyPractice(sql, b, 5, { op: "unshare", id });
       expect(gone.plan?.shareId).toBeUndefined();
       expect(applyPractice(sql, b, 6, group).plan?.shareId).toBeUndefined();
+    }));
+  it("tells a share's id to its owner only, and nobody how far a run came", () =>
+    run((sql) => {
+      const a = user("a"),
+        b = user("b");
+      const drills = applyPractice(sql, a, 0, group).plan?.drills;
+      notePassed(sql, a, 1);
+      const id = applyPractice(sql, a, 1, { op: "share" }).plan?.shareId;
+      const read = practiceState(sql, b);
+      expect(read.shared.map((s) => [s.id, s.mine, s.shareId])).toEqual([
+        [id, false, undefined],
+      ]);
+      expect(JSON.stringify(read.shared)).not.toContain('"ran"');
+      const copy = applyPractice(sql, b, 0, { op: "copy", id }).plan;
+      expect(copy?.shareId).toBeUndefined();
+      expect(copy?.ran).toBeUndefined();
+      // No field of a change claims the share or a run.
+      const forged = applyPractice(sql, b, 1, {
+        ...group,
+        op: "edit",
+        setup: { ...setup, ran: 3, shareId: id },
+        shareId: id,
+        ran: 3,
+        drills,
+      }).plan;
+      expect(forged?.shareId).toBeUndefined();
+      expect(forged?.ran).toBeUndefined();
+      expect(() => applyPractice(sql, b, 2, { op: "unshare", id })).toThrow();
     }));
   it("gives a changed shared plan its new list of players, also after a withdrawal", () =>
     run((sql) => {

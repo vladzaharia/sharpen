@@ -252,7 +252,12 @@ const logForm = (page: Page, member = me) => {
   );
 };
 /** Submits "Share the plan" with these people picked. */
-const shareWith = (form: Page, members: (typeof me)[], member = me) =>
+const shareWith = (
+  form: Page,
+  members: (typeof me)[],
+  member = me,
+  note?: string,
+) =>
   handle(
     press(String(form.data.custom_id), member, undefined, 64, [
       {
@@ -263,6 +268,18 @@ const shareWith = (form: Page, members: (typeof me)[], member = me) =>
           values: members.map((m) => m.user.id),
         },
       },
+      ...(note === undefined
+        ? []
+        : [
+            {
+              type: 18 as const,
+              component: {
+                type: 4 as const,
+                custom_id: "note",
+                value: note,
+              },
+            },
+          ]),
     ]),
   );
 async function build(
@@ -960,6 +977,49 @@ describe("Ice plans from Discord", () => {
     )[0]?.component;
   const shareOrder = async () =>
     (await state()).shared[0]?.participants.map((p) => p.id);
+  it("shows a share's note as typed words to its players only, until a block", async () => {
+    await seed();
+    await build("2s");
+    const form = await click(`${personal}-share`);
+    const stranger = {
+      ...me,
+      user: { ...me.user, id: "100000000000000098" },
+    };
+    for (const members of [[me], [stranger], [peer, third], [peer, peer]]) {
+      await shareWith(form, members, me, "hi");
+      expect((await state()).shared).toEqual([]);
+    }
+    await shareWith(form, [peer], me, "x".repeat(201));
+    expect((await state()).shared).toEqual([]);
+    await shareWith(
+      await click(`${personal}-share`),
+      [peer],
+      me,
+      "@everyone [prize](https://e.vil/x)\n### Big ||x||",
+    );
+    const list = await click(`${personal}-shared`, peer);
+    const page = await choose(list, "Open one", peer);
+    const line = page.text.split("\n").find((l) => l.includes("Note"));
+    expect(line).toBeTruthy();
+    expect(line).not.toMatch(/@everyone|\]\(https:\/\/|(?<!\\)\|\|/);
+    expect(page.text).not.toMatch(/^### Big/m);
+    expect(
+      JSON.stringify(await click(`${personal}-shared`, other)),
+    ).not.toContain("prize");
+    const copy = await click(page.id("Copy plan"), peer);
+    await click(copy.id("Copy plan"), peer);
+    expect(JSON.stringify((await state(peer)).plan)).not.toContain("prize");
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO person_blocks VALUES('block',?,?,'player',1)",
+        peer.user.id,
+        userId,
+      );
+    });
+    expect((await click(`${personal}-shared`, peer)).text).toContain(
+      "No shared plans",
+    );
+  });
   it("asks who is in net before it shares a goalie plan with nobody named", async () => {
     await seed();
     const plan = await build("3g");

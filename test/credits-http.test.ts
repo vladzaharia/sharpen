@@ -265,16 +265,22 @@ it("lets only a Captain or Alternate switch automatic film from Rally", async ()
   });
   const session = await signedIn({ id: userId });
   const url = `${origin}/api/gameday/credits?guild=${guildId}&team=t`;
-  const set = (filmAuto: unknown, csrf = session.csrf) =>
-    SELF.fetch(url, {
+  const set = (
+    filmAuto: unknown,
+    csrf = session.csrf,
+    team = "t",
+    from = origin,
+    path = url,
+  ) =>
+    SELF.fetch(path, {
       method: "POST",
       headers: {
         Cookie: session.cookie,
-        Origin: origin,
+        Origin: from,
         "Content-Type": "application/json",
         "X-CSRF-Token": csrf,
       },
-      body: JSON.stringify({ team: "t", filmAuto }),
+      body: JSON.stringify({ team, filmAuto }),
     });
   const read = async () =>
     (
@@ -301,4 +307,35 @@ it("lets only a Captain or Alternate switch automatic film from Rally", async ()
     expect((await stored()).film_from).toBeGreaterThanOrEqual(before);
   }
   expect((await set("yes")).status).toBe(400);
+  // Another team, another origin and the dashboard's action stay closed.
+  expect((await set(false, session.csrf, "u")).status).toBeGreaterThanOrEqual(
+    400,
+  );
+  for (const from of ["https://evil.example", "null"])
+    expect((await set(false, session.csrf, "t", from)).status).toBe(403);
+  const dashboard = await SELF.fetch(`${origin}/api/team?guild=${guildId}`, {
+    method: "POST",
+    headers: {
+      Cookie: session.cookie,
+      Origin: origin,
+      "Content-Type": "application/json",
+      "X-CSRF-Token": session.csrf,
+    },
+    body: JSON.stringify({ action: "film-auto", teamId: "t", enabled: false }),
+  });
+  expect(dashboard.status).toBeGreaterThanOrEqual(400);
+  const own = `${origin}/api/player/credits?guild=${guildId}&team=t`;
+  expect(
+    await (
+      await SELF.fetch(own, { headers: { Cookie: session.cookie } })
+    ).text(),
+  ).not.toContain("filmAuto");
+  expect((await stored()).film_auto).toBe(1);
+  // With Hone+ off nobody turns it on.
+  expect((await set(false)).status).toBe(200);
+  await runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql.exec("UPDATE team_hone SET plus_enabled=0"),
+  );
+  expect((await set(true)).status).not.toBe(200);
+  expect((await stored()).film_auto).toBe(0);
 });

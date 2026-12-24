@@ -1221,3 +1221,33 @@ it("lets another team on the same sheet order its own", () =>
       "dispatch",
     );
   }));
+
+it("never buys a game again when it is moved after its order", () =>
+  run((storage) => {
+    const { sql } = storage;
+    expect(order(storage)?.dispatch).toBeDefined();
+    for (const [column, value] of [
+      ["starts_at", now - 20 * HOUR],
+      ["ends_at", now - 19 * HOUR],
+      ["rink", "Sno-King Kirkland"],
+      ["kind", "scrimmage"],
+      ["opponent", "Somebody else"],
+    ] as const) {
+      sql.exec(`UPDATE games SET ${column}=?`, value);
+      for (const later of [0, 7 * HOUR, 13 * HOUR]) order(storage, now + later);
+    }
+    expect(jobs(sql)).toHaveLength(1);
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("orders as nobody: no account is the automatic owner, and no share is used", () =>
+  run((storage) => {
+    const { sql } = storage;
+    expect(order(storage)?.dispatch).toBeDefined();
+    expect(rows(sql, "SELECT 1 FROM profiles WHERE discord_id='auto'")).toEqual(
+      [],
+    );
+    expect(
+      rows(sql, "SELECT account FROM credit_entries WHERE state='reserved'"),
+    ).toEqual([{ account: "" }]);
+  }));
