@@ -16,6 +16,7 @@ import { ensureRoster, publishRoster } from "../team/roster";
 import { saveGameSettings } from "../team/settings";
 import { localInstant } from "../team/timing";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { ICE_OWLS, player } from "./cast";
 
 // The identifiers have the shape the apps expect but exceed Discord's 64-bit range.
 export const REVIEW_GUILD = "90000000000000000001";
@@ -32,7 +33,7 @@ export const reviewActor: Actor & {
   server: { id: string; name: string; icon: null };
 } = {
   id: REVIEW_USER,
-  name: "Kim",
+  name: "Hollander",
   permissions: "0",
   roles: [TEAM_ROLE, CAPTAIN_ROLE],
   server: { id: REVIEW_GUILD, name: "Ice Owls", icon: null },
@@ -97,26 +98,32 @@ function fresh({ kv, sql }: DurableObjectStorage) {
 }
 
 // Two forward lines, two pairs, a goalie and a spare, plus players still deciding.
-const players = [
-  [reviewActor.name, "19", "C", "in"],
-  ["Sam", "7", "W", "in"],
-  ["Moe", "88", "W", "in"],
-  ["Nik", "4", "D", "in"],
-  ["Jo", "22", "D", "in"],
-  ["Dee", "31", "G", "in"],
-  ["Rae", "9", "C", "in"],
-  ["Lu", "27", "W", "in"],
-  ["Bo", "12", "W", "in"],
-  ["Ola", "2", "D", "in"],
-  ["Jin", "44", "D", "in"],
-  ["Tay", "17", "W", "in"],
-  ["Pat", "14", "C", "maybe"],
-  ["Ren", "25", "D", "out"],
-  ["Ali", "16", "W", null],
-  ["Sol", "35", "G", null],
-] as const;
+// Names, numbers and positions are the Ice Owls’ in the cast.
+const players = (
+  [
+    [reviewActor.name, "in"],
+    ["Dunlop", "in"],
+    ["Shoresy", "in"],
+    ["Dolo", "in"],
+    ["Reed", "in"],
+    ["Goldberg", "in"],
+    ["Germaine", "in"],
+    ["Braden", "in"],
+    ["Moreau", "in"],
+    ["Hitch", "in"],
+    ["Conway", "in"],
+    ["Jonesy", "in"],
+    ["Mendoza", "maybe"],
+    ["Averman", "out"],
+    ["Wu", null],
+    ["Michaels", null],
+  ] as const
+).map(([name, reply]) => {
+  const { number, position } = player(ICE_OWLS, name);
+  return [name, number, position, reply] as const;
+});
 
-function addPlayers(sql: SqlStorage, teamId: string, kim: string, now: number) {
+function addPlayers(sql: SqlStorage, teamId: string, me: string, now: number) {
   sql.exec(
     "INSERT INTO members (id,name) VALUES (?,?)",
     REVIEW_USER,
@@ -124,8 +131,8 @@ function addPlayers(sql: SqlStorage, teamId: string, kim: string, now: number) {
   );
   return players.map(([name, number, position, reply]) => {
     const captain = name === reviewActor.name;
-    const alternate = name === "Sam";
-    const id = captain ? kim : crypto.randomUUID();
+    const alternate = name === "Dolo";
+    const id = captain ? me : crypto.randomUUID();
     sql.exec(
       "INSERT INTO people (id,name,number,team_id,origin,created_at) VALUES (?,?,?,?,?,?)",
       id,
@@ -198,7 +205,7 @@ function addPlayers(sql: SqlStorage, teamId: string, kim: string, now: number) {
 type Club = {
   sql: SqlStorage;
   teamId: string;
-  kim: string;
+  me: string;
   members: ReturnType<typeof addPlayers>;
   date: Temporal.PlainDate;
   now: number;
@@ -212,7 +219,7 @@ function game(
   home: boolean,
   score?: [number, number],
 ) {
-  const { sql, teamId, kim, members, date, now } = club;
+  const { sql, teamId, me, members, date, now } = club;
   const id = crypto.randomUUID();
   const day = date.add({ days }).toString();
   const startsAt = localInstant(day, time, DEFAULT_TIMEZONE);
@@ -237,8 +244,12 @@ function game(
     at,
   );
   for (const [index, { id: person, name, reply }] of members.entries()) {
-    // Leave the next matchup unanswered for Kim and the later fixture open for everyone.
-    if (!reply || days > 7 || (days > 0 && (person === kim || name === "Tay")))
+    // Leave the next matchup unanswered for Hollander and the later fixture open for everyone.
+    if (
+      !reply ||
+      days > 7 ||
+      (days > 0 && (person === me || name === "Jonesy"))
+    )
       continue;
     const answeredAt = at - 3600 + (index + 1) * 180;
     sql.exec(
@@ -247,16 +258,16 @@ function game(
       id,
       person,
       reply,
-      person === kim ? "web" : "ca",
-      kim,
+      person === me ? "web" : "ca",
+      me,
       answeredAt,
       answeredAt,
-      days === 0 && name === "Sam" ? "I have the spare jerseys." : "",
+      days === 0 && name === "Dolo" ? "I have the spare jerseys." : "",
     );
   }
   if (days === 0 || days === 4) {
-    const roster = ensureRoster(sql, id, kim, at);
-    if (days === 0) publishRoster(sql, id, kim, roster.revision, at);
+    const roster = ensureRoster(sql, id, me, at);
+    if (days === 0) publishRoster(sql, id, me, roster.revision, at);
   }
   if (score) {
     const [us, them] = score;
@@ -284,15 +295,15 @@ function game(
       id,
       REVIEW_USER,
       endsAt,
-      us > them ? reviewActor.name : "Dee",
+      us > them ? reviewActor.name : "Goldberg",
     );
   }
   return { id, startsAt };
 }
 
 function gameDay(club: Club, gameId: string, startsAt: number) {
-  const { sql, teamId, kim, now, members } = club;
-  const alternate = members.find((m) => m.name === "Sam");
+  const { sql, teamId, me, now, members } = club;
+  const alternate = members.find((m) => m.name === "Dolo");
   if (!alternate) throw new Error("Sample alternate missing.");
   const posted = now - 1800;
   changeAnnouncement(
@@ -307,7 +318,7 @@ function gameDay(club: Club, gameId: string, startsAt: number) {
   );
   const event = addEvent(
     sql,
-    { personId: kim, mayManage: true },
+    { personId: me, mayManage: true },
     teamId,
     {
       id: crypto.randomUUID(),
@@ -325,16 +336,16 @@ function gameDay(club: Club, gameId: string, startsAt: number) {
     event.id,
     now,
     gameId,
-    kim,
+    me,
   );
   saveDutiesOn(sql, teamId, ["pucks", "water"], now);
   for (const { id, name } of members) {
-    if (name === "Sam" || name === "Moe" || id === kim)
+    if (name === "Dolo" || name === "Shoresy" || id === me)
       saveDutyOptIns(
         sql,
         id,
         teamId,
-        [name === "Moe" ? "water" : "pucks"],
+        [name === "Shoresy" ? "water" : "pucks"],
         now,
       );
   }
@@ -343,10 +354,10 @@ function gameDay(club: Club, gameId: string, startsAt: number) {
     `INSERT INTO game_duties (game_id,duty,person_id,set_by,set_at)
      SELECT ?,duty,person_id,?,? FROM duty_optins WHERE team_id=? AND (person_id=? OR duty='water')`,
     gameId,
-    kim,
+    me,
     now,
     teamId,
-    kim,
+    me,
   );
 }
 
@@ -363,7 +374,7 @@ function reservation(sql: SqlStorage, startsAt: number, guildId: string) {
     priorityRoleId: null,
     publicAt: null,
   };
-  // An existing booking appears on Kim's calendar without a public session post.
+  // An existing booking appears on Hollander's calendar without a public session post.
   sql.exec(
     "INSERT INTO sessions (id,config) VALUES (?,?)",
     session.id,
@@ -402,7 +413,7 @@ export function seedReviewClub(
           : "23:15";
     const date = local.toPlainDate().add({ days: local.hour >= 22 ? 1 : 0 });
     const teamId = crypto.randomUUID();
-    const kim = crypto.randomUUID();
+    const me = crypto.randomUUID();
     kv.put("guild-id", guildId);
     kv.put("settings", {
       ...DEFAULT_SETTINGS,
@@ -433,11 +444,11 @@ export function seedReviewClub(
     const joinedAt = date
       .subtract({ days: 21 })
       .toZonedDateTime(DEFAULT_TIMEZONE).epochMilliseconds;
-    const members = addPlayers(sql, teamId, kim, joinedAt);
+    const members = addPlayers(sql, teamId, me, joinedAt);
     const club: Club = {
       sql,
       teamId,
-      kim,
+      me,
       members,
       date,
       now: Math.floor(now / 1000),

@@ -514,9 +514,7 @@ describe("staff lineup evidence", () => {
     expect(html).toContain("Completed first passes");
     expect(html).toContain("0 of 5 retrievals");
     expect(html).toContain("Shots on target");
-    expect(html).toContain(
-      "4 of 6 shot attempts",
-    );
+    expect(html).toContain("4 of 6 shot attempts");
     expect(html).toContain("Opponent matchup");
     expect(html).toContain("One forechecker · 12 exits");
     expect(html).not.toMatch(

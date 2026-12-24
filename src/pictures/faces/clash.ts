@@ -1,6 +1,7 @@
 import {
   type Club,
   escapeXml,
+  figures,
   fill,
   holes,
   paint,
@@ -21,7 +22,7 @@ export function clash(first: Half, second: Half, alt: string) {
   const one = (id: string, { club, time }: Half, place: string) => {
     const p = paint(club);
     const ground = shows(club, [p.field, p.deep, SNOW]);
-    const body = `<path fill="${ground}" d="M0 0H436V176H0Z"/>${sign(club, 6, 18, 138)}${fill(time.replace(/\s*[AP]M$/, ""), 176, 148, 120, 236, read(ground, p.ink, WHITE), { level: true })}`;
+    const body = `<path fill="${ground}" d="M0 0H436V176H0Z"/>${sign(club, 6, 18, 138)}${fill(figures(time), 176, 148, 120, 236, read(ground, p.ink, WHITE), { level: true })}`;
     return {
       drawn: `<g transform="${place}">${punch(id, body, holes(150, 176, 11), 436, 176)}</g>`,
       outline: `<g transform="${place}"><path d="M-9 -9H445V185H-9Z"/></g>`,

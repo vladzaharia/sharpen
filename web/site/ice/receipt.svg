@@ -9,7 +9,7 @@
   </g>
   <g class="pair-label" font-size="46">
     <path d="M0 0H640V100H0Z" fill="#101214"/>
-    <text x="320" y="66" text-anchor="middle">Jo · <tspan fill="var(--clock)">1/2″ hollow</tspan></text>
+    <text x="320" y="66" text-anchor="middle">Braden · <tspan fill="var(--clock)">1/2″ hollow</tspan></text>
   </g>
   <g class="usage-record" font-size="49">
     <path d="M27 22H92V58L75 76H27Z" fill="var(--clock)"/>

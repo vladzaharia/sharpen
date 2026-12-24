@@ -1,12 +1,12 @@
 import { CheckCheck, Search } from "lucide-react";
-import { Pending } from "../ui";
+import { Pending, sideHere } from "../ui";
 
 /** The frame before anybody knows what stands in it: the same as in `index.html`, so nothing moves
  * when the script takes over, nor when the app does. */
 export function FirstFrame({ name }: { name: string }) {
   return (
     <main aria-label={name}>
-      <div className="first-frame">
+      <div className="first-frame" data-beside={sideHere() ? "" : undefined}>
         <div className="shell-header" aria-hidden="true">
           <div className="shell-header__side">
             <span className="shell-header__button">

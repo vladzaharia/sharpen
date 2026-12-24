@@ -270,7 +270,7 @@
     transform: none;
   }
 }
-/* Lu comes from the open stall straight into the reserved seat. */
+/* Conway comes from the open stall straight into the reserved seat. */
 @keyframes join-bench {
   0% {
     transform: translate(-12px, 240px) rotate(var(--tilt)) scale(1.38);

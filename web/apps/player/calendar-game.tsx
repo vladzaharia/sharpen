@@ -29,8 +29,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { NO_GOALIE, RUNNING_LATE, runningLateWords } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
-import { HERO_FROM_HOUR } from "../../../src/player/timing";
+import { lateFrom } from "../../../src/team/ticket/times";
 import { playerPaths } from "../../routes";
 import { DetailsPlace } from "../../shell/place";
 import { usePageDetail } from "../../use-page-search";
@@ -361,15 +360,11 @@ function Ahead({ row: game, now, near }: Props) {
   const seat =
     me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
   const full = !!seat?.max && seat.in >= seat.max && status !== "in";
-  const local = gameDateTime(now, row.timeZone);
   const lateOpen =
     open &&
     !row.reconfirm &&
     status === "in" &&
-    local
-      .toPlainDate()
-      .equals(gameDateTime(row.startsAt, row.timeZone).toPlainDate()) &&
-    local.hour >= HERO_FROM_HOUR;
+    now >= lateFrom(row.startsAt, row.timeZone);
   const late = row.mine?.runningLate;
   return (
     <>

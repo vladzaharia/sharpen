@@ -473,7 +473,10 @@ function reminders() {
       ]),
       starts - day * 3,
     ),
-    phone: guideMessage(phoneSetMessage(guildId, "captain", "Owls Hockey"), at),
+    phone: guideMessage(
+      phoneSetMessage(guildId, "captain", "415 555 0142", "Owls Hockey"),
+      at,
+    ),
     phoneCleared: guideMessage(phoneClearedMessage(guildId), at + 60),
   };
 }

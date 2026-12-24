@@ -8,7 +8,11 @@ import {
   PAGE_HEADERS,
 } from "../../src/core/content-policy.ts";
 import { internalPath } from "../../src/hosts.ts";
-import { namedFrame, placeName } from "../../src/shell/place-names.ts";
+import {
+  namedFrame,
+  placeBeside,
+  placeName,
+} from "../../src/shell/place-names.ts";
 import {
   CACHE_PREFIX,
   complete,
@@ -303,11 +307,12 @@ async function named(page: Response, address: string) {
   const { app } = config;
   if (app === "docs" || app === "rinks") return page;
   const url = new URL(address);
-  const name = placeName(
-    app === "admin" ? "dashboard" : app,
-    internalPath(url) + url.search,
+  const id = app === "admin" ? "dashboard" : app;
+  const path = internalPath(url) + url.search;
+  const name = placeName(id, path);
+  return new Response(
+    namedFrame(await page.text(), name, runStep(name), placeBeside(id, path)),
   );
-  return new Response(namedFrame(await page.text(), name, runStep(name)));
 }
 
 /** Network first; the saved page after a short wait, with the late answer still kept. */

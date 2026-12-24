@@ -40,6 +40,7 @@ import {
 import {
   action,
   admin,
+  channelId,
   failure,
   guildId,
   interaction,
@@ -414,7 +415,7 @@ describe("the confirmation conversion", () => {
     ]);
   });
 
-  it("expires for a member who only wants essentials", async () => {
+  it("expires for a member who only wants changes", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
     await say(s, player, "in");
@@ -570,7 +571,7 @@ describe("the sweep", () => {
     },
   );
 
-  it("an offer queued for someone who then chooses Essentials is dropped once, and the next in line is offered", async () => {
+  it("an offer queued for someone who then chooses Changes only is dropped once, and the next in line is offered", async () => {
     const s = await setup({ players: 2, slots: 1 });
     for (const player of s.players) await rawIn(s, player);
     await startSweeps();
@@ -636,7 +637,7 @@ describe("the sweep", () => {
     );
   });
 
-  it("someone on Essentials still gets the offer when they answer In", async () => {
+  it("someone on Changes only still gets the offer when they answer In", async () => {
     const s = await setup({ players: 1, slots: 1 });
     const player = s.players[0] ?? "";
     await inside((storage) =>
@@ -1013,8 +1014,18 @@ describe("offer messages", () => {
       },
     ],
   };
-  const member = () =>
-    outbound.mockImplementation(async () => Response.json({ roles: ["R1"] }));
+  /** What a direct message asks Discord: who the member is, and which channels they can see. */
+  const member = (sees = true) =>
+    outbound.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, permissions: String(sees ? 1n << 10n : 0n) },
+        ]);
+      if (url.endsWith("/channels"))
+        return Response.json([{ id: channelId, permission_overwrites: [] }]);
+      return Response.json({ roles: ["R1"] });
+    });
   const dmOffer = async (s: Setup, player: string) => {
     await say(s, player, "in");
     await inside((storage) =>
@@ -1096,6 +1107,21 @@ describe("offer messages", () => {
     ).toEqual([]);
   });
 
+  it.each(["reserve", "reserve-submit"])(
+    "%s in a direct message books nothing for a member who cannot see the session's channel",
+    async (action) => {
+      const s = await setup();
+      const player = s.players[0] ?? "";
+      await dmOffer(s, player);
+      member(false);
+      const answer = await workshop().handleDm(
+        dmPress(s, player, action, 5, hollowSubmit),
+      );
+      expect(json(answer)).toContain("no longer available");
+      expect((await ledger()).reservations).toEqual([]);
+    },
+  );
+
   it("a duplicate reserve-submit reserves once and replays its answer", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
@@ -1120,10 +1146,9 @@ describe("offer messages", () => {
       ),
     );
     expect((await ledger()).reservations).toHaveLength(1);
-    expect(
-      results.filter((r) => (r as unknown as { type: number }).type === 7),
-    ).toHaveLength(1);
-    expect(json(results)).toMatch(/Offer ended|Session full/);
+    // The other keeps his message, with the full session where the offer was.
+    expect(results.filter((r) => json(r).includes("is full"))).toHaveLength(1);
+    expect(json(results)).toContain("Other sessions");
   });
 
   it("an offer that expires while the modal is open answers Offer ended and reserves nothing", async () => {
@@ -1578,7 +1603,7 @@ describe("offer messages", () => {
     } as never);
     expect(json(done)).toContain("slot 3 of");
     expect(json(done)).toMatch(/6:00.PM/);
-    expect(json(done)).toContain("sharpened last");
+    expect(json(done)).toContain("back after the last pair");
     expect((await offers())[0]?.outcome).toBe("reserved");
     expect(
       await inside((storage) =>
@@ -1650,7 +1675,7 @@ describe("offer messages", () => {
       expect(edit).toContain("slot 2 of");
       expect(edit).toMatch(change ? /11:58.PM/ : /12:03.AM/);
       expect(edit).not.toMatch(change ? /12:03.AM/ : /11:58.PM/);
-      if (change) expect(edit).toContain("sharpened last");
+      if (change) expect(edit).toContain("back after the last pair");
       else expect(edit).not.toContain("Hollow change");
       expect(edit).toContain(
         dm

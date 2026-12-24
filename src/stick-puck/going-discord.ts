@@ -263,7 +263,11 @@ function closed(
     return refused(GOING_EXPIRED, refusalRows(false));
   const url = siteOf({ rink, kind });
   if (why === SCHEDULE_NOT_AVAILABLE)
-    return refuseFor("ice_unread", { rink: rink.name }, { again, site: url });
+    return refuseFor(
+      "ice_unread",
+      { rink: rink.short ?? rink.name },
+      { again, site: url },
+    );
   if (why === GOING_WEEK_ENDED) {
     const monday = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
     const post = core.storage.sql

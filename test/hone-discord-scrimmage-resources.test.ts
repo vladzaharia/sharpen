@@ -214,7 +214,9 @@ async function training(id = userId) {
       data: { name: staff ? "team" : "profile" },
     }),
   );
-  const hub = await command.click("Training");
+  // A player's profile card reaches Training by the tabs under Next.
+  const tabs = staff ? command : await command.click("Next");
+  const hub = await tabs.click("Training");
   return staff ? hub.click("Group ice") : hub;
 }
 async function archive(id = userId) {

@@ -2,6 +2,7 @@
 // after scrolling to it, its centre and the points near its four corners answer with the control
 // itself. Also: nothing is wider than the window. WebKit and Chromium, five widths, two heights,
 // and doubled text on a phone and a desktop.
+
 import { chromium, webkit } from "./browsers.mjs";
 import {
   emptyRally,
@@ -11,8 +12,10 @@ import {
   viewer,
 } from "./empty-team-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
+import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
+import { guildId } from "./player-checks/fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -64,6 +67,10 @@ const rally = [
   "/team/hone?section=team",
   "/team/hone?section=scrimmages",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
+const home = ["", "&side=profile", "&side=account"].map((side) => ({
+  app: "home",
+  path: `/apps?from=app&guild=${guildId}${side}`,
+}));
 const office = officePaths.map(([, path]) => ({ app: "office", path }));
 // The plan, what is shared and, once there is a plan, the session running from it. The running
 // session is started from the plan and stays in the tab, so it is the last.
@@ -134,6 +141,15 @@ function blocked() {
       if (getComputedStyle(node).clipPath.startsWith("polygon")) return true;
     return false;
   };
+  /** How far a control falls for each pixel to the right, by the skews of all that it stands in. */
+  const lean = (el) => {
+    let all = new DOMMatrix();
+    for (let node = el; node; node = node.parentElement) {
+      const { transform } = getComputedStyle(node);
+      if (transform !== "none") all = new DOMMatrix(transform).multiply(all);
+    }
+    return all.c === 0 && all.a > 0 ? all.b / all.a : 0;
+  };
   for (const el of controls) {
     if (el.closest("[inert]") || (front && !front.contains(el))) continue;
     if (
@@ -159,12 +175,19 @@ function blocked() {
       box.width / 3,
     );
     const dy = Math.min(Math.max(4, r * 0.3 + 1), box.height / 3);
+    // Its corners stand where the page's lean puts them, not in the corners of the box round it.
+    const k = lean(el);
+    const fall = (b) => (Math.abs(k) * b.width < b.height ? Math.abs(k) : 0);
+    const upper = (b, x) => fall(b) * (k < 0 ? b.right - x : x - b.left);
+    const lower = (b, x) => fall(b) * (k < 0 ? x - b.left : b.right - x);
+    const top = (b, x) => [x, b.top + upper(b, x) + dy];
+    const bottom = (b, x) => [x, b.bottom - lower(b, x) - dy];
     for (const [at, point] of [
       ["centre", (b) => [b.left + b.width / 2, b.top + b.height / 2]],
-      ["top left", (b) => [b.left + dx, b.top + dy]],
-      ["top right", (b) => [b.right - dx, b.top + dy]],
-      ["bottom left", (b) => [b.left + dx, b.bottom - dy]],
-      ["bottom right", (b) => [b.right - dx, b.bottom - dy]],
+      ["top left", (b) => top(b, b.left + dx)],
+      ["top right", (b) => top(b, b.right - dx)],
+      ["bottom left", (b) => bottom(b, b.left + dx)],
+      ["bottom right", (b) => bottom(b, b.right - dx)],
     ]) {
       const outside = ([x, y]) =>
         x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
@@ -266,6 +289,34 @@ async function visit(browser, engine, { places, app, ahead, failed, plan }) {
             PINNED_NOW,
           ),
         }),
+    );
+  // Home lists the person's apps, and its profile reads what Stride's does.
+  if (app === "home") await mockAccount(page, origin);
+  if (app === "home")
+    await page.route(`${origin}/api/apps`, (route) =>
+      route.fulfill({
+        json: {
+          apps: [
+            {
+              id: "player",
+              name: "Stride",
+              route: "/apps/player",
+              embedded: "browser",
+              servers: [
+                {
+                  guildId,
+                  name: "Ice Owls",
+                  icon: null,
+                  context: "",
+                  today: false,
+                  identity: { name: "Kim", number: "19" },
+                },
+              ],
+            },
+          ],
+          dashboard: [],
+        },
+      }),
     );
   // The empty team answers no block list: without this the page is only its failure.
   if (!failed && ["stride", "rally"].includes(app))
@@ -390,6 +441,7 @@ for (const [engine, type] of engines) {
     [
       ["stride", stride],
       ["rally", rally],
+      ["home", home],
     ].map(([app, list]) => ({
       app,
       ahead,

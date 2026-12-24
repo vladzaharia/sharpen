@@ -171,8 +171,9 @@ export function expand(html, sprite, emojis, states = HOME_STATES) {
     plate: (a) => parts.plate(a.n, a["aria-label"]),
     clock: (a) => parts.clock(a.value, a.suffix, a.id),
     store: (a) => sprite.store(a.app, a.platform),
+    // Its parts move, so the drawing stands in the page itself.
     blade: (a) =>
-      `<s-blade role="img" aria-label="${a["aria-label"]}"><svg viewBox="0 0 160 246" aria-hidden="true" focusable="false"><circle class="s-blade__ring" cx="80" cy="138" r="49"/><circle class="s-blade__hub" cx="80" cy="138" r="9"/><path class="s-blade__steel" d="M74.25 6H85.75V88H74.25Z"/><path class="s-blade__shade" d="M80 6H85.75V88H80Z"/><path class="s-blade__cut" d="M74.25 88H85.75"/></svg></s-blade>`,
+      `<s-blade role="img" aria-label="${a["aria-label"]}">${art("sharpening")}</s-blade>`,
     ice(a) {
       drawn("ice", a.view);
       return `<s-ice tone="${a.tone}" style="${a.style}"><svg class="s-ice__art" viewBox="${box(art(`ice-${a.view}`))}" aria-hidden="true" focusable="false"><use href="#ice-${a.view}"/></svg></s-ice>`;

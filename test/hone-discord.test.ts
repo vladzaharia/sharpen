@@ -311,8 +311,10 @@ describe("Private training in Discord", () => {
     const profile = await handle(
       interaction({ member: me, data: { name: "profile" } }),
     );
-    expect(profile.id("Training")).toBe("tm:me:-:train");
-    const first = await click(profile.id("Training"), me, undefined, 0);
+    // The profile card reaches Training by the tabs under Next.
+    const next = await click(profile.id("Next"), me);
+    expect(next.id("Training")).toBe("tm:me:-:train");
+    const first = await click(next.id("Training"), me, undefined, 0);
     expect(first.type).toBe(4);
     expect(first.has("My review")).toBe(false);
     expect(first.has("Group ice")).toBe(false);
@@ -486,7 +488,8 @@ describe("Practice sessions in Discord", () => {
     const profile = await handle(
       interaction({ member: me, data: { name: "profile" } }),
     );
-    let page = await click(profile.id("Training"));
+    const next = await click(profile.id("Next"));
+    let page = await click(next.id("Training"));
     const options = [menu, "More sessions"].flatMap(
       (m) => page.control(m).options ?? [],
     );

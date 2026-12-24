@@ -24,6 +24,12 @@ export interface SharpeningHost {
   expandSeries(): void;
   /** Tells requesters their hollow can be booked. */
   fulfilRequests(): void;
+  /** Queues the sharpeners' list for sessions an hour away. */
+  tellSharpeners(): void;
+  /** When the next of those lists is due, in ms. */
+  sharpenerWake(): number[];
+  /** A queued list is rebuilt from the session as it stands, or dropped. */
+  sharpenerReady(noticeId: string): "send" | "drop";
 }
 
 /** Whether this server has Sharpening on (kv `modules`; on unless a manager turned it off). */
@@ -56,7 +62,7 @@ export function sharpeningModule(host: SharpeningHost): Module {
             nowSeconds(),
             {
               zone: host.zone(),
-              game: sessionGame(core.storage.sql, config, host.zone()),
+              ...sessionGame(core.storage.sql, config, host.zone()),
             },
             host.stock(),
           )
@@ -101,15 +107,17 @@ export function sharpeningModule(host: SharpeningHost): Module {
           "SELECT MIN(wake_at) AS next FROM session_series",
         )
         .one().next;
-      return next === null ? [] : [next];
+      return [...(next === null ? [] : [next]), ...host.sharpenerWake()];
     },
     tick: async () => {
       host.expandSeries();
       host.fulfilRequests();
+      host.tellSharpeners();
     },
     // Outcomes are true whenever they arrive; "Hollow available" only while the hollow can still be booked.
     noticeReady: (core, noticeId) => {
       if (settledNoticeReady(core.storage, noticeId)) return "drop";
+      if (noticeId.startsWith("bench:")) return host.sharpenerReady(noticeId);
       const hollow = REQUEST_NOTICE.exec(noticeId)?.[1];
       if (hollow === undefined) return "send";
       return host.stock().some((h) => h.id === hollow && bookable(h))

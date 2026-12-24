@@ -1,5 +1,6 @@
 import type { PostRing } from "../discord/rings";
 import type { Env } from "../env";
+import type { PictureClub } from "../pictures/spec";
 import type {
   AllowedMentions,
   Interaction,
@@ -50,6 +51,15 @@ export type Post = {
 export type ProfileSection = {
   lines: string[];
   buttons: MessageRows[number]["components"];
+  /** What the profile shows in places of its own, when a module knows it. */
+  card?: {
+    plays?: string;
+    club?: PictureClub;
+    leagueUrl?: string;
+    /** The person's own number, null when there is none. Only for themself. */
+    phone?: string | null;
+    phoneLines: string[];
+  };
 };
 
 /** What a module may reach in the Workshop that hosts it. */
@@ -70,6 +80,8 @@ export interface Core {
 }
 
 export interface PostKind {
+  /** True while the post cannot be drawn yet: it stays as published and is asked again in a minute. */
+  waits?(core: Core, post: Post): boolean;
   /** A kind with this comes back by itself when its message is deleted once; the second time it stops, and this tells who has to know. */
   deletedTwice?(core: Core, post: Post): void;
   /** The message for this post; null retires it (active = 0). */
