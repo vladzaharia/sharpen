@@ -309,7 +309,6 @@ export const WAITING = {
     "web/sharpening.tsx": 1,
     "web/shell/account/center.tsx": 1,
     "web/staff-profile-edit.tsx": 2,
-    "web/staff-profile.tsx": 2,
   },
   words: {
     "web/apps/hone/away/editor.tsx": 1,
@@ -318,7 +317,6 @@ export const WAITING = {
     "web/apps/hone/away/editor.tsx": 1,
     "web/apps/hone/lesson/lesson.tsx": 1,
     "web/list.tsx": 1,
-    "web/positions.tsx": 1,
   },
 };
 

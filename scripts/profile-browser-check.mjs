@@ -21,7 +21,7 @@ import {
 } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
 import { fileChooser } from "./file-chooser.mjs";
-import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
+import { mockAccount } from "./my-sign-in-check.mjs";
 import {
   appealDay,
   captainGame,
@@ -1603,7 +1603,7 @@ try {
       throw new Error(`Unexpected route ${u.pathname}`);
     });
     // Every profile shows the sign-in methods panel; it is absent (a demo session) except in its own check.
-    const account = await mockAccount(page, origin, { demo: true });
+    await mockAccount(page, origin, { demo: true });
     async function screenshot(name) {
       assert.equal(
         await page.evaluate(
@@ -1640,7 +1640,7 @@ try {
     }
     for (const [path, heading] of [
       ["profiles", "People"],
-      ["profile", profile.person.name],
+      ["profile", "My profile"],
       ["teams", "Teams"],
       ["labels", "Labels"],
     ].filter(([path]) => part(PAGE_PARTS[path]))) {
@@ -1655,11 +1655,29 @@ try {
       if (path === "profile") {
         await page.waitForURL((url) => url.pathname === "/apps/player/me");
         assert.equal(profileRequests.at(-1)?.searchParams.has("id"), false);
-        await page.getByRole("region", { name: "My profile" }).waitFor();
-        assert.equal(phoneRequests.length, 0);
         await page
-          .getByRole("button", { name: "Change hollow", exact: true })
+          .getByRole("heading", { name: "My profile", level: 1, exact: true })
           .waitFor();
+        assert.equal(phoneRequests.length, 0);
+        const own = page.locator("body");
+        const hollow = own.getByRole("button", { name: /^Hollow/ });
+        await hollow.waitFor();
+        // What a roster holds has no place in a club without one.
+        for (const name of ["Positions", "Phone", "Suspensions", "Team"])
+          assert.equal(
+            await own.getByText(name, { exact: true }).count(),
+            0,
+            `${device} exposed ${name} with Teams off`,
+          );
+        assert.equal(
+          await own.getByRole("link", { name: "My season" }).count(),
+          0,
+        );
+        await own.getByRole("link", { name: /^My skates/ }).waitFor();
+        await hollow.click();
+        await own.getByText("Sharpeners see your hollow.").waitFor();
+        await screenshot("profile-teams-off");
+        await own.getByRole("button", { name: "Close hollow" }).click();
         const controls = await openAccount(page);
         assert.equal(
           await controls.getByRole("button", { name: /^Switch club/ }).count(),
@@ -1667,94 +1685,7 @@ try {
         );
         await page.keyboard.press("Escape");
         await controls.waitFor({ state: "hidden" });
-        assert.deepEqual(
-          await page.locator(".staff-hollows dt").allTextContents(),
-          ["On skates", "Preferred hollow"],
-        );
-        assert.deepEqual(
-          await page
-            .locator(".staff-hollows img")
-            .evaluateAll((images) =>
-              images.map((img) => img.getAttribute("src")),
-            ),
-          ["/ring-icons/radius-1_2.webp", "/ring-icons/fire-5_8.webp"],
-        );
-        assert.equal(
-          await page.getByRole("button", { name: "Edit phone" }).count(),
-          0,
-        );
-        if (device === "phone") {
-          await page.setViewportSize({ width: 320, height: 568 });
-          await page.evaluate(() => {
-            document.documentElement.style.fontSize = "200%";
-          });
-          await page.getByRole("button", { name: "Change hollow" }).click();
-          const picker = page.getByRole("dialog", { name: "Change hollow" });
-          await picker.locator('input[type="radio"]:checked:focus').waitFor();
-          await assertLayerFits(picker, "Profile hollow picker at double text");
-          assert.equal(
-            await picker.evaluate((node) => node.scrollTop),
-            0,
-            "Focus skipped past the heading and quick picks",
-          );
-          await screenshot("profile-hollow-double");
-          await page.keyboard.press("Escape");
-          await picker.waitFor({ state: "hidden" });
-          await page.evaluate(() => {
-            document.documentElement.style.removeProperty("font-size");
-          });
-          await page.setViewportSize({ width, height });
-        }
-        // A stale profile can still contain team data after Teams is disabled.
-        for (const name of ["Positions", "Suspensions"])
-          assert.equal(
-            await page.getByRole("heading", { name, exact: true }).count(),
-            0,
-            `${device} exposed ${name} with Teams off`,
-          );
-        assert.equal(await page.getByText("Fog Hawks vs Ice Owls").count(), 0);
-        await screenshot("profile-teams-off");
-        if (device === "phone") {
-          account.demo = false;
-          await checkMySignIn(page, account, {
-            surface: "dashboard",
-            open: async () => {
-              await page.goto(`${origin}/${path}?guild=${guildId}`);
-              await page.getByRole("region", { name: "My profile" }).waitFor();
-            },
-          });
-          account.demo = true;
-          await page.setViewportSize({ width, height });
-        }
         teamsOn = true;
-        await page.reload();
-        const rulings = page.getByRole("list", { name: "Suspensions" });
-        await rulings.getByText("2 games left").waitFor();
-        await rulings.getByText(/^Fog Hawks/).waitFor();
-        await rulings.scrollIntoViewIfNeeded();
-        await screenshot("profile-discipline");
-        const beforeAppeal = writes.length;
-        const startAppeal = rulings.getByRole("button", {
-          name: "Record appeal",
-        });
-        await startAppeal.click();
-        const appeal = page.getByRole("dialog", {
-          name: "Record your appeal?",
-        });
-        await appeal.getByText(/already sent your appeal/).waitFor();
-        await appeal.getByRole("button", { name: "Cancel" }).click();
-        await appeal.waitFor({ state: "hidden" });
-        assert.equal(writes.length, beforeAppeal);
-        await startAppeal.click();
-        const ownAppeal = await written(() =>
-          appeal.getByRole("button", { name: "Record", exact: true }).click(),
-        );
-        await appeal.waitFor({ state: "hidden" });
-        assert.equal(ownAppeal.action, "appeal");
-        assert.equal(ownAppeal.expectedVersion, 2);
-        // The game sat out stands on My season.
-        await page.getByRole("link", { name: "My season" }).first().click();
-        await page.getByText("Fog Hawks vs Ice Owls").waitFor();
         // A person's pane carries that person to Labels, from the pane and the menu.
         playerApp = false;
         await page.goto(
@@ -4276,12 +4207,7 @@ try {
       playerApp = true;
       await page.goto(`${origin}/profile?guild=${guildId}`);
       await page.waitForURL((url) => url.pathname === "/apps/player/me");
-      await page
-        .getByRole("button", { name: "Set up profile", exact: true })
-        .click();
-      await page
-        .getByRole("dialog", { name: "Set up profile", exact: true })
-        .waitFor();
+      await page.getByRole("button", { name: /^Name and number/ }).waitFor();
       if (device === "phone") {
         signedIn = false;
         await page.route(`${origin}/auth/discord?*`, (route) =>
@@ -4319,7 +4245,11 @@ try {
           ? page.getByText("Staff access required", { exact: true })
           : sticker
             ? page.getByText("Sharpeners scan this sticker.", { exact: true })
-            : page.getByRole("region", { name: "My profile", exact: true })
+            : page.getByRole("heading", {
+                name: "My profile",
+                level: 1,
+                exact: true,
+              })
         )
           .waitFor()
           .catch(async (error) => {
@@ -4336,7 +4266,11 @@ try {
             .waitFor();
           assert.equal(
             await page
-              .getByRole("region", { name: "My profile", exact: true })
+              .getByRole("heading", {
+                name: "My profile",
+                level: 1,
+                exact: true,
+              })
               .count(),
             0,
           );

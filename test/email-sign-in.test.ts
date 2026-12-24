@@ -642,6 +642,32 @@ describe("sign-in by email", () => {
     expect(mail.sent).toHaveLength(1);
   });
 
+  it("answers a page left open too long with the typed address and one press to go on", async () => {
+    const fields = { step: "email", email: "kept@example.com", next: NEXT };
+    const stale = await post({ ...fields, old: "1" });
+    expect(stale.status).toBe(400);
+    const html = await stale.text();
+    expect(html).toContain("This page is out of date");
+    expect(hidden(html, "email")).toBe("kept@example.com");
+    expect(hidden(html, "step")).toBe("email");
+    const sheet = await post(
+      fields,
+      "",
+      {},
+      "198.51.100.9",
+      "/signin?sheet=gone",
+    );
+    expect(sheet.status).toBe(400);
+    expect(await sheet.text()).not.toContain('<form class="stack sign-in');
+    const link = await SELF.fetch(`${origin}/auth/email`, {
+      method: "POST",
+      headers: { Origin: "https://evil.example" },
+      body: new URLSearchParams({ token: "x" }),
+    });
+    expect(link.status).toBe(403);
+    expect(await link.text()).toContain("This page is out of date");
+  });
+
   it("the link page sets the no-referrer header and a same-origin meta, is never cached, points only at our own hosts, and no log line carries a token, code or address", async () => {
     const mail = fakeMail();
     await person("quiet@example.com");

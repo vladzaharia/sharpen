@@ -213,10 +213,6 @@ const profile = createRoute({
   getParentRoute: () => root,
   path: "/profile",
   beforeLoad: moved,
-  component: lazyRouteComponent(
-    () => import("./staff-profile"),
-    "PlayerProfile",
-  ),
 });
 // The list stays in place while one team stands beside it.
 const teamsFrame = createRoute({
