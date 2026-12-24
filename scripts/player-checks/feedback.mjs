@@ -37,8 +37,11 @@ export default async function feedback({ browser, origin }) {
     };
     await open("/schedule");
     // A day is one stripe. Opening it shows the answers where they stand.
+    // The week board has a button for the same thing: take the line in the days.
     const strip = (title) =>
-      page.getByRole("button", { name: new RegExp(`^${title}`) });
+      page
+        .locator(".calendar-schedule__days")
+        .getByRole("button", { name: new RegExp(`^${title}`) });
     const choose = async (title) => {
       const press = strip(title);
       await press.waitFor();
