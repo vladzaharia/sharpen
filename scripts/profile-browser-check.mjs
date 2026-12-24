@@ -2538,13 +2538,15 @@ try {
         document.documentElement.style.removeProperty("font-size");
       });
       assert.equal(await playerRows.count(), playersFixture.players.length);
+      // Every conflict says what it is with, in sight beside the name.
       assert.equal(
         await players
           .getByText(
-            /^(Linked to .+|Also matches .+|\d+ possible matches|Conflict)$/,
+            /^(Linked to .+|Also matches .+|Suggested for .+|\d+ possible matches|Conflict)$/,
           )
+          .filter({ visible: true })
           .count(),
-        3,
+        playersFixture.players.filter((row) => row.status === "conflict").length,
       );
       const reviewRows = playersFixture.players.filter(
         (row) => row.status === "review",
@@ -2590,7 +2592,7 @@ try {
         await page.getByRole("button", { name: "Add player" }).first().click();
         const typed = page.getByRole("textbox", { name: "Name" });
         await typed.fill("Kept Name");
-        await page.getByRole("button", { name: "Review 2 matches" }).click();
+        await page.getByRole("button", { name: "Accept 2 matches" }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
         await asked.getByRole("button", { name: "Cancel" }).click();
@@ -2614,7 +2616,7 @@ try {
       await playerSearch.fill("No matching player");
       await page.getByRole("button", { name: "Clear filters" }).click();
       assert.equal(await playerRows.count(), playersFixture.players.length);
-      await page.getByRole("button", { name: "Review 2 matches" }).click();
+      await page.getByRole("button", { name: "Accept 2 matches" }).click();
       // A task is a sheet where the list takes the width, and stands at the side of a desktop.
       const acceptDialog = task("Confirm 2 matches?");
       await acceptDialog.getByText("All teams", { exact: true }).waitFor();
