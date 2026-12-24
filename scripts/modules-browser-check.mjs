@@ -509,6 +509,9 @@ try {
 
     const scheduleButton = (page) =>
       page.getByRole("button", { name: "Schedule", exact: true });
+    // On the sessions list it is a way to the form, not the form's own button.
+    const scheduleLink = (page) =>
+      page.getByRole("link", { name: "Schedule", exact: true });
     const organizerOnly = async (page) => {
       await scheduleButton(page).waitFor();
       // A wide screen keeps the column in the tree, with nothing in it to see.
@@ -659,25 +662,25 @@ try {
             "The active server fits, even when the app name collapses",
           );
           await shot("start");
-          await page.getByRole("button", { name: "Session tools" }).click();
-          await page.getByRole("menuitem", { name: "Import" }).click();
-          // A sheet on a narrow window, the side pane on a wide one.
-          const importing = page
-            .locator(':is([role="dialog"], .shell-side--task)')
-            .filter({
-              has: page.getByRole("heading", { name: "Import schedule" }),
-            });
+          const main = page.getByRole("main");
+          const description = main.locator('[name="description"]');
+          await description.waitFor();
+          await main.getByRole("link", { name: "Import", exact: true }).click();
+          const importing = page.getByRole("heading", {
+            name: "Import schedule",
+          });
           await importing.waitFor();
-          await page.keyboard.press("Escape");
+          await page.goBack();
           await importing.waitFor({ state: "hidden" });
-          const form = page.getByRole("form", { name: "Schedule session" });
-          const buttons = form.locator(".schedule-days button");
-          assert.equal(await buttons.count(), 7);
+          const form = main;
+          const days = form.getByRole("group", { name: "Days" });
+          const buttons = days.getByRole("button");
+          assert.ok((await buttons.count()) >= 28);
           for (const button of await buttons.all()) {
             const box = await button.boundingBox();
             assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
           }
-          const date = buttons.nth(2);
+          const date = days.locator("button:enabled").nth(2);
           await date.click();
           const input = (name) => form.locator(`[name="${name}"]`);
           assert.ok(await input("date").inputValue());
@@ -710,12 +713,13 @@ try {
           await refreshed;
           await page
             .getByRole("status")
-            .filter({ hasText: "1 session scheduled." })
+            .filter({ hasText: "1 session scheduled" })
             .waitFor();
           assert.equal(writes.length, 1);
           assert.equal(writes[0].sessions[0].slots, 5);
           await noPrivateWork(page);
           await shot("receipt");
+          await description.waitFor();
           assert.equal(await input("description").inputValue(), "");
           await input("description").fill("North Shore practice");
           await openClubs(page, "North Shore");
@@ -870,7 +874,7 @@ try {
         async ({ page, changeRole, reads, shot, menuLinks }) => {
           // An old scheduler-only listing must not override the mixed grants on the profile.
           await page.goto(`${origin}/sessions?guild=${guild}`);
-          await scheduleButton(page).waitFor();
+          await scheduleLink(page).waitFor();
           await page.locator("main").getByRole("table").first().waitFor();
           const menu = page.getByRole("navigation", {
             name: "Places",
@@ -883,7 +887,7 @@ try {
           const refresh = () => refreshOffice(page);
           changeRole("sharpener");
           await refresh();
-          await scheduleButton(page).waitFor({ state: "detached" });
+          await scheduleLink(page).waitFor({ state: "detached" });
           await page.locator("main").getByRole("table").first().waitFor();
           const operator = await menuLinks();
           assert.ok(!operator.includes("Games"));
