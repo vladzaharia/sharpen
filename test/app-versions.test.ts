@@ -107,6 +107,16 @@ describe("setting the oldest app allowed", () => {
     expect(await rows("SELECT * FROM app_minimums")).toEqual([]);
   });
 
+  it("refuses what is not a build, or one above the newest", async () => {
+    const admin = await operator();
+    for (const build of [null, "7", 0, -1, 1.5, 1e20, 1051])
+      expect(
+        (await admin.post(set("Stride", "Android", build as number))).status,
+        String(build),
+      ).toBe(400);
+    expect(await rows("SELECT * FROM app_minimums")).toEqual([]);
+  });
+
   it("needs the page's own token", async () => {
     const admin = await operator();
     const response = await admin.post(
@@ -357,5 +367,48 @@ describe("the Update by notice", () => {
       by: null,
     });
     expect(await ask("Mozilla/5.0")).not.toBeTypeOf("object");
+  });
+});
+
+describe("a setting that cannot be read", () => {
+  const given = (read: () => Promise<unknown>) => {
+    forgetMinimums();
+    return {
+      WORKSHOPS: { getByName: () => ({ platformMinimums: read }) },
+    } as unknown as Env;
+  };
+  const row = (build: unknown, day: unknown = null) => [
+    { app: "Stride", system: "iOS", build, day },
+  ];
+  const oldest = (read: () => Promise<unknown>) =>
+    oldestBuild(given(read), "Stride", "iOS");
+
+  it("stops nobody", async () => {
+    expect(await oldest(async () => row(1005))).toBe(1005);
+    for (const build of [undefined, Number.NaN, "7", 0, -1, 1.5, 1e20])
+      expect(await oldest(async () => row(build)), String(build)).toBeNull();
+    for (const answer of [undefined, {}, "{broken", [null], row(5, "soon")])
+      expect(await oldest(async () => answer)).toBeNull();
+    expectLogs("app_minimums_unread");
+    expect(
+      await oldest(async () => {
+        throw new Error("gone");
+      }),
+    ).toBeNull();
+  });
+
+  it("is not waited for beyond a second", async () => {
+    vi.useFakeTimers();
+    let end = (_rows: unknown[]) => {};
+    const answer = oldest(
+      () =>
+        new Promise<unknown[]>((done) => {
+          end = done;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await answer).toBeNull();
+    end([]);
+    forgetMinimums();
   });
 });

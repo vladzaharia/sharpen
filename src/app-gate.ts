@@ -15,11 +15,10 @@ import {
 import { updateHref, updatePage } from "./web-routes";
 
 /** Writes a page keeps and sends later. Every page ever shipped keeps them on a 503. */
-const QUEUED = new Set([
-  "/api/player/action",
-  "/api/gameday/action",
-  "/api/gameday/bench/action",
-]);
+const queued = (method: string, path: string) =>
+  path === "/api/player/action" ||
+  path === "/api/gameday/action" ||
+  (method === "POST" && path.startsWith("/api/gameday/bench/"));
 const STATIC_FILE =
   /\.(?:css|js|mjs|png|jpe?g|gif|svg|webp|ico|woff2?|webmanifest|txt|mp4|webm)$/i;
 
@@ -95,7 +94,7 @@ export async function appGate(
     return Response.json(
       { error: `Update ${client.product}`, code: "update-app" },
       {
-        status: QUEUED.has(url.pathname) ? 503 : 426,
+        status: queued(request.method, url.pathname) ? 503 : 426,
         headers: { "Cache-Control": "no-store" },
       },
     );

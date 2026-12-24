@@ -262,3 +262,71 @@ describe("what stays open", () => {
     );
   });
 });
+
+// Every file that keeps writes to send later, with each address it names. Reads are marked.
+const KEEPS: Record<string, { sends: string[]; reads?: string[] }> = {
+  "player/answers.ts": { sends: ["/api/player/action"] },
+  "gameday/game-queue.ts": {
+    sends: ["/api/gameday/action", "/api/gameday/bench/action"],
+  },
+  "gameday/duties.tsx": {
+    sends: ["/api/gameday/bench/action"],
+    reads: ["/api/gameday/bench/duties", "/api/gameday/bench/reliability"],
+  },
+  "gameday/sub-queue.ts": { sends: ["/api/gameday/bench/subs"] },
+  "gameday/team-ops.tsx": {
+    sends: ["/api/gameday/bench/people", "/api/gameday/bench/league"],
+  },
+  "gameday/announcement-queue.ts": { sends: ["/api/gameday/bench/events"] },
+  "gameday/events.tsx": { sends: ["/api/gameday/bench/events"] },
+};
+// Everything written by hand under web/; web/generated is left out by its first letter.
+const sources = {
+  ...import.meta.glob<string>("../web/*.{ts,tsx}", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+  ...import.meta.glob<string>("../web/[!g]*/**/*.{ts,tsx}", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+};
+/** The queue itself. */
+const OWN = /\/apps\/queue(-store)?\.ts$|\.test\./;
+
+describe("writes a page keeps for later", () => {
+  it("are all listed here, so that a new queue gets its line", () => {
+    const found = Object.entries(sources).filter(
+      ([path, source]) =>
+        !OWN.test(path) &&
+        /\b(useOfflineQueue|indexedDbStore)(<[^()]*>)?\(/.test(source),
+    );
+    const files: string[] = found.map(([path]) =>
+      path.replace("../web/apps/", ""),
+    );
+    // A new queue without a line here fails.
+    expect(files.sort()).toEqual<string[]>(Object.keys(KEEPS).sort());
+    for (const [path, source] of found) {
+      const { sends, reads = [] } = KEEPS[path.replace("../web/apps/", "")]!;
+      const named = new Set(source.match(/\/api\/[a-z/-]+[a-z]/g));
+      expect([...named].sort(), path).toEqual(
+        [...new Set([...sends, ...reads])].sort(),
+      );
+    }
+  });
+
+  it("are told to wait, never refused", async () => {
+    for (const path of new Set(Object.values(KEEPS).flatMap((k) => k.sends))) {
+      const app = path.includes("/player/") ? "Stride" : "Rally";
+      const host = app.toLowerCase();
+      const response = await send(
+        `https://${host}.sharpen.here${path}`,
+        agent(app, SYSTEMS[0], "424241"),
+        { method: "POST", body: "{}" },
+      );
+      expect(response.status, path).toBe(503);
+    }
+  });
+});

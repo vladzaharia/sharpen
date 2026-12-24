@@ -1,6 +1,6 @@
 import { waitUntil } from "cloudflare:workers";
 import type { Env } from "../env";
-import { type AppMinimum, startOfDay } from "./app-versions";
+import { type AppMinimum, isBuild, isDay, startOfDay } from "./app-versions";
 
 const FRESH_MS = 60_000;
 /** The longest a request waits for the setting. */
@@ -53,9 +53,13 @@ async function minimums(env: Env): Promise<AppMinimum[]> {
 }
 
 async function minimum(env: Env, app: string, system: string) {
-  return (await minimums(env)).find(
-    (row) => row.app === app && row.system === system,
+  const row = (await minimums(env)).find(
+    (item) => item?.app === app && item.system === system,
   );
+  // A setting that cannot be read as one stops nobody.
+  return row && isBuild(row.build) && (row.day === null || isDay(row.day))
+    ? row
+    : undefined;
 }
 
 /** The oldest build of one app on one system that may still be used; null lets every build in. */

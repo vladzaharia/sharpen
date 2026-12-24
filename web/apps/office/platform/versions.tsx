@@ -27,6 +27,9 @@ export const APPS_KEY = ["platform", "apps"];
 
 export const systemName = (system: AppVersion["system"]) =>
   system === "iOS" ? "iPhone and iPad" : "Android";
+/** The one Android minimum covers Google Play, F-Droid and our own download. */
+const systemLabel = (system: AppVersion["system"]) =>
+  system === "Android" ? "Android, every store" : systemName(system);
 const id = (row: AppVersion) => `${row.app} ${row.system}`;
 const ahead = (day: string | null) =>
   Boolean(day) && Date.now() < startOfDay(day ?? "");
@@ -72,7 +75,7 @@ export function Versions({ csrf, apps }: Read) {
           <li key={id(item)}>
             <button type="button" onClick={() => setOpen(id(item))}>
               <span>
-                <b>{item.app}</b> {systemName(item.system)}
+                <b>{item.app}</b> {systemLabel(item.system)}
               </span>
               <span>{minimumWords(item.minimum)}</span>
               <span className="platform-versions-newest">
@@ -223,7 +226,7 @@ function Versioned({
     <Task
       links
       title={app}
-      fact={systemName(system)}
+      fact={systemLabel(system)}
       onClose={close}
       footer={
         <>
