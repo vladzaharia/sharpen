@@ -418,7 +418,7 @@ export function eventItem(
           cancelled
             ? undefined
             : pending
-              ? EVENT_TO_SEND
+              ? dayAnd(day, EVENT_TO_SEND)
               : now >= endsAt
                 ? dayAnd(day, "Ended")
                 : day
