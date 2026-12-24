@@ -210,7 +210,8 @@
   .hone-ice__body {
     display: grid;
     gap: 14px;
-    padding: 8px var(--pad-r) 16px var(--pad);
+    /* An f or a d stands higher than the line it is in, the more the larger it is. */
+    padding: calc(12px + 1.6cqi) var(--pad-r) 16px var(--pad);
   }
   .hone-ice__poster[data-state="match"] .hone-ice__body {
     padding-block-start: 20px;
