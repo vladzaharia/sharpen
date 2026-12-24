@@ -173,7 +173,7 @@ export function verifyPreview(
     reply.id !== action.id ||
     reply.sessionId !== action.sessionId ||
     typeof reply.duplicate !== "boolean" ||
-    reply.payer !== (staff ? "team" : "player") ||
+    reply.payer !== (action.payer ?? (staff ? "team" : "player")) ||
     !Number.isSafeInteger(reply.credits) ||
     (reply.duplicate ? reply.credits !== 0 : reply.credits < 1) ||
     !Number.isSafeInteger(reply.clips) ||
@@ -222,12 +222,13 @@ export function currentPrint(event: IceSession, print: IcePrint) {
 export function approval(
   review: Review,
   current?: IceSession,
+  staff = false,
 ): IceAction | undefined {
   const { event } = review;
   if (!current || !sameRecording(event, current)) return;
   const sessionId = event.id;
   if ("preview" in review) {
-    const { id, duplicate, confirmation } = review.preview;
+    const { id, duplicate, confirmation, payer } = review.preview;
     if (
       duplicate ||
       !canStart(current) ||
@@ -235,7 +236,14 @@ export function approval(
       review.preview.minutes !== Math.ceil((event.endsAt - event.startsAt) / 60)
     )
       return;
-    return { action: "run", sessionId, id, confirmation };
+    return {
+      action: "run",
+      sessionId,
+      id,
+      confirmation,
+      // Only a Captain or Alternate names one, and it is the one they priced.
+      ...(staff && { payer }),
+    };
   }
   const { version } = event;
   const print = currentPrint(current, review.print);

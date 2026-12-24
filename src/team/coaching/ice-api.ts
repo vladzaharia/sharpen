@@ -44,6 +44,8 @@ export type IceSession = IceEvent & {
   goalieCamera?: "upload" | "clips";
   requestable: boolean;
   status?: RunStatus;
+  /** Who paid for the review: the team, or the person reading this. */
+  paid?: Payer;
   replay?: string;
   version?: string;
   prints?: IcePrint[];
