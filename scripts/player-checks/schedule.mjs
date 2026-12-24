@@ -1325,13 +1325,15 @@ async function access(browser, origin, output) {
     await (await openAccount(page))
       .getByRole("link", { name: "My profile" })
       .click();
-    await button(page, sharp ? "Edit profile" : "Set up profile").click();
-    const editor = sheet(page);
-    await editor.getByLabel("Name", { exact: true }).waitFor();
-    assert.equal(await editor.getByText("Team", { exact: true }).count(), 0);
-    assert.equal(await editor.getByText("Hollow", { exact: true }).count(), 0);
-    await page.keyboard.press("Escape");
-    await editor.waitFor({ state: "hidden" });
+    const own = page.getByRole("main");
+    await own.getByRole("button", { name: /^Name and number/ }).click();
+    await own.getByLabel("Name", { exact: true }).waitFor();
+    assert.equal(await own.getByLabel("Team", { exact: true }).count(), 0);
+    assert.equal(
+      await own.getByRole("button", { name: /^Hollow/ }).count(),
+      Number(sharp),
+    );
+    await own.getByRole("button", { name: "Close name and number" }).click();
     await page.goto(playerUrl(origin, "/games"), {
       waitUntil: "domcontentloaded",
     });

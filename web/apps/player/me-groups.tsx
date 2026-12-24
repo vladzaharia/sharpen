@@ -357,6 +357,8 @@ export function Groups({
     ring?.label ??
     registration.hollows.find(({ id }) => id === registration.hollow)?.label;
   const own = !registration.memberships?.length && registration.number;
+  // What a roster holds is shown only where there is one.
+  const roster = moduleOn(scope, "team") && me.personId;
   const parts: {
     id: Named;
     name: string;
@@ -375,14 +377,14 @@ export function Groups({
       id: "positions",
       name: "Positions",
       value: positionWords(me),
-      show: me.personId,
+      show: roster,
       body: () => <Plays {...tool} />,
     },
     {
       id: "phone",
       name: "Phone",
       value: showPhone(me.phone ?? null),
-      show: me.personId,
+      show: roster,
       body: (id) => <Phone {...tool} labelled={id} />,
     },
     {
