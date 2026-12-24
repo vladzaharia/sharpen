@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { Button, Poster, Stack } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { arrange, openOf } from "../../../packages/ui/src/stack-state";
+import { DRILLS } from "../../../src/copy";
 import { trainingName } from "../../../src/shell/level";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
@@ -143,7 +144,7 @@ export function Hub(props: HomeProps) {
         <section {...paintProps("black")} className="hone-home__state">
           <Poster lines={["No drills", "yet"]} cap={0.115} as="p" />
           <Button variant="primary" size="big" onClick={turning.library}>
-            Drill library
+            {DRILLS}
           </Button>
         </section>
       )}

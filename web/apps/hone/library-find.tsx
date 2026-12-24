@@ -1,46 +1,12 @@
-import { ArrowUpDown, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import {
-  Button,
-  Chips,
-  IconButton,
-  Menu,
-  MenuItem,
-  SearchField,
-} from "../../../packages/ui/src";
+import { Button, IconButton, SearchField } from "../../../packages/ui/src";
 import { sortOptions } from "../../../src/training/platform";
-import { Task } from "../../shell/side";
 import { plural } from "../../team/format";
+import { FilterTask, type Pick, SortMenu } from "./find";
 import { DimRink } from "./library-side";
 
-export type Pick = {
-  label: string;
-  options: readonly string[];
-  value?: string;
-  set: (value?: string) => void;
-};
-
-/** One choice of several. The first is "any" and holds nothing back. */
-function Choose({ label, options, value, set }: Pick) {
-  const any = options[0] ?? "";
-  return (
-    <section className="hone-library__pick">
-      <p aria-hidden>{label}</p>
-      <Chips
-        label={label}
-        single
-        options={options.map((option, n) => ({
-          value: option,
-          label: n ? option : "Any",
-        }))}
-        value={[value ?? any]}
-        onChange={([next]) =>
-          set(next === undefined || next === any ? undefined : next)
-        }
-      />
-    </section>
-  );
-}
+export type { Pick };
 
 export type Finding = {
   item: "session" | "skill" | "drill";
@@ -51,7 +17,8 @@ export type Finding = {
   setSort: (sort: string) => void;
   picks: Pick[];
   narrow: number;
-  clear: () => void;
+  /** Everything off but the order, and `query` where the words stay. */
+  clear: (query?: string) => void;
 };
 
 /** Search, filters, order and count, over one list. */
@@ -108,27 +75,12 @@ export function Find({
             <Button
               variant="quiet"
               className="hone-library__clear"
-              onClick={clear}
+              onClick={() => clear()}
             >
               Clear
             </Button>
           )}
-          <Menu
-            label="Sort by"
-            align="end"
-            trigger={
-              <Button variant="quiet" aria-label={`Sorted by ${order}`}>
-                <ArrowUpDown size={18} aria-hidden />
-                {order}
-              </Button>
-            }
-          >
-            {sortOptions.map((option) => (
-              <MenuItem key={option} onClick={() => setSort(option)}>
-                {option}
-              </MenuItem>
-            ))}
-          </Menu>
+          <SortMenu sort={order} options={sortOptions} setSort={setSort} />
           <span className="sr-only" role="status">
             {`Sorted by ${order}, ${count}`}
           </span>
@@ -143,38 +95,19 @@ export function Find({
             {none ??
               (words ? `No ${item} by that name` : `No ${item} like that`)}
           </p>
-          <Button variant="primary" onClick={clear}>
+          <Button variant="primary" onClick={() => clear()}>
             {none ? `All ${item}s` : narrow ? "Clear filters" : "Clear search"}
           </Button>
           {!none && closest}
         </div>
       )}
       {filtering && (
-        <Task
-          title="Filters"
+        <FilterTask
+          {...{ count, total, picks }}
+          clear={() => clear(query)}
+          narrowed={narrow > 0}
           onClose={() => filter(false)}
-          footer={
-            <div className="hone-library__ends">
-              <Button size="big" disabled={!words && !narrow} onClick={clear}>
-                Clear
-              </Button>
-              <Button
-                variant="primary"
-                size="big"
-                disabled={!total}
-                onClick={() => filter(false)}
-              >
-                Show {count}
-              </Button>
-            </div>
-          }
-        >
-          <div className="hone-library__picks">
-            {picks.map((pick) => (
-              <Choose key={pick.label} {...pick} />
-            ))}
-          </div>
-        </Task>
+        />
       )}
     </div>
   );
