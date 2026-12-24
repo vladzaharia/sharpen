@@ -10,6 +10,7 @@ import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
 import { Prep } from "../prep";
 import prep from "../prep.css?url";
+import { MyPrep } from "../prep-mine";
 import { Meeting, Opponent, Scouting } from "../prep-scout";
 import { Match, Matchups } from "../prep-versus";
 import { Film } from "./findings";
@@ -23,7 +24,7 @@ import {
   reviewScope,
   type Surface,
 } from "./model";
-import { PlayerReview, Players, Preparation } from "./personal";
+import { PlayerReview, Players } from "./personal";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
 import { Team } from "./team";
@@ -44,7 +45,7 @@ function first({
     return reportLink(data, start, opponentRef, game);
   switch (start) {
     case "prep":
-      return { name: "prep", ...(staff && prep) };
+      return { name: "prep", ...prep };
     case "team":
       return { name: "team", game, key: prep?.key };
     case "review":
@@ -65,7 +66,10 @@ function first({
 function phaseName(
   { next, now }: ReviewProps["data"],
   { phase }: { phase?: number },
+  staff: boolean,
 ) {
+  // A player has no bench: the page is the same until the game is over.
+  if (!staff) return phase === 2 ? "After the game" : "Game prep";
   const at = phase ?? (!next ? 2 : next.startsAt <= now ? 1 : 0);
   return ["Before the game", "Bench cues", "After the game"][at];
 }
@@ -100,7 +104,7 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
       return surface.staff ? (
         <Prep surface={surface} phase={page.phase} selected={page.key} />
       ) : (
-        <Preparation surface={surface} />
+        <MyPrep surface={surface} phase={page.phase} selected={page.key} />
       );
     case "team":
       return <Team surface={surface} game={page.game} selected={page.key} />;
@@ -335,14 +339,13 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   };
   const whole =
     allowed &&
-    (page.name === "prep"
-      ? staff
-      : page.name === "team" ||
-        page.name === "scouting" ||
-        page.name === "opponent" ||
-        page.name === "meeting" ||
-        page.name === "matchups" ||
-        page.name === "match");
+    (page.name === "prep" ||
+      page.name === "team" ||
+      page.name === "scouting" ||
+      page.name === "opponent" ||
+      page.name === "meeting" ||
+      page.name === "matchups" ||
+      page.name === "match");
   if (whole)
     return (
       <div className="hone-prep" ref={root} tabIndex={-1}>
@@ -354,7 +357,9 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
             listed={pages?.fromHome}
           />
           <h1 className="sr-only">
-            {page.name === "prep" ? phaseName(data, page) : title(page, staff)}
+            {page.name === "prep"
+              ? phaseName(data, page, staff)
+              : title(page, staff)}
           </h1>
           {screen(page, surface, clip)}
         </fieldset>
