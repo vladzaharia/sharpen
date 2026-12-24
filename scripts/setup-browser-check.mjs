@@ -10,7 +10,12 @@ import { registerHooks } from "node:module";
 import { publicUrl } from "../src/hosts.ts";
 import { chromium, webkit } from "./browsers.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { assertTapTargets, officeLink } from "./office-navigation.mjs";
+import {
+  assertTapTargets,
+  closeOfficeMenu,
+  officeLink,
+  openOfficeGroup,
+} from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -56,7 +61,7 @@ const ROLES = [
 const MODULES = [
   { id: "team", name: "Teams" },
   { id: "sharpening", name: "Sharpening" },
-  { id: "stick-puck", name: "Ice times" },
+  { id: "stick-puck", name: "Ice Times" },
 ];
 
 // What the server keeps for fields the form requires.
@@ -219,7 +224,9 @@ try {
       }),
     );
     await page.route(`${origin}/api/team/overview-games**`, (r) =>
-      r.fulfill({ json: { teams: [], games: [], today: "2030-01-01" } }),
+      r.fulfill({
+        json: { teams: [], games: [], last: [], today: "2030-01-01" },
+      }),
     );
     await page.route(`${origin}/api/settings**`, (r) =>
       r.fulfill({
@@ -230,6 +237,7 @@ try {
         ) ?? {
           ...fixture,
           scope: "manager",
+          access: { manager: true, admin: true, scheduler: true },
           enabledModules: MODULES.filter((item) => kept.on[item.id]).map(
             (item) => item.id,
           ),
@@ -247,6 +255,19 @@ try {
       }
       return route.fulfill({ json: { saved: true } });
     });
+    await page.route(`${origin}/api/teams?**`, (route) =>
+      route.fulfill({
+        json: {
+          teams: [
+            { id: "t1", name: "Rink Rats", role_ids: [] },
+            { id: "t2", name: "Blue Liners", role_ids: [] },
+          ],
+          roles: [],
+          links: [],
+          csrf: "fixture-csrf",
+        },
+      }),
+    );
     await page.route(`${origin}/api/team/league-source**`, (route) =>
       route.fulfill({
         json: {
@@ -449,21 +470,34 @@ try {
     const next = (name) =>
       page.locator("main").getByRole("button", { name, exact: true });
     /** The first decision is visible when advancing from a scrolled form, returning or resuming. */
-    const step = async (name, shotName) => {
+    const step = async (name, shotName, { loaded = false } = {}) => {
       await heading(name);
       const focus = page.getByRole("heading", { name, level: 1, exact: true });
-      assert.equal(
-        await focus.evaluate((node) => document.activeElement === node),
-        true,
-        `${size} ${name}: heading focus`,
-      );
+      // A page that is loaded is read from its start and takes no focus.
+      if (!loaded)
+        await focus.evaluate(
+          (node) =>
+            new Promise((resolve, reject) => {
+              const look = (left) => {
+                if (document.activeElement === node) resolve();
+                else if (left) requestAnimationFrame(() => look(left - 1));
+                else {
+                  const at = document.activeElement;
+                  reject(
+                    new Error(`focus on ${at?.tagName} ${at?.textContent}`),
+                  );
+                }
+              };
+              look(60);
+            }),
+        );
       const header = await page.getByRole("banner").boundingBox();
       const top = header.y + header.height;
       // The bar stands only where the side does not, under the page.
       const bar = await page.locator(".shell-bar").boundingBox();
       const bottom = bar && bar.width > bar.height ? bar.y : height;
       const first = page
-        .locator(".setup-panel")
+        .locator(".office-setup__body")
         .locator("label:visible, input:visible, a:visible, button:visible")
         .first();
       const bounds = await first.boundingBox();
@@ -471,13 +505,15 @@ try {
         bounds && bounds.y >= top && bounds.y + bounds.height <= bottom,
         `${size} ${name}: first decision ${JSON.stringify(bounds)} must be within ${top}–${bottom}`,
       );
-      assert.equal(
-        await page.locator("[aria-current=step]").textContent(),
-        { "Server basics": "Basics", "Choose modules": "Modules" }[name] ??
+      // The step says its name, and under it what it holds.
+      assert.ok(
+        (await page.locator("[aria-current=step]").textContent()).startsWith(
           name,
+        ),
+        `${size} ${name}: current step`,
       );
       const buttons = await page
-        .locator(".setup-actions button")
+        .locator(".office-setup__deck button")
         .evaluateAll((nodes) =>
           nodes.map((button) => {
             const { height, width } = button.getBoundingClientRect();
@@ -512,7 +548,7 @@ try {
           .getByRole("button", { name: "Try again", exact: true })
           .click();
       }
-      await step("Choose modules", "1-modules");
+      await step("What’s on", "1-modules");
       await page.waitForURL(
         (url) => url.searchParams.get("step") === "switches",
       );
@@ -520,84 +556,26 @@ try {
       assert.equal(await page.getByRole("switch").count(), 3);
       await assertTapTargets(page.getByRole("switch"));
       await next("Continue").click();
-      await step("Server basics", "2-basics");
+      await step("Basics", "2-basics");
       const basics = page.url();
       assert.equal(new URL(basics).searchParams.get("step"), "basics");
       const saved = kept.writes.length;
       await page.goBack();
-      await heading("Choose modules");
+      await heading("What’s on");
       assert.equal(page.url(), modules);
       await page.goForward();
-      await heading("Server basics");
+      await heading("Basics");
       assert.equal(page.url(), basics);
       assert.equal(kept.writes.length, saved);
       await next("Continue").click();
       await step("Teams", "3-teams");
-      await page
-        .getByRole("button", { name: "Change default league" })
-        .waitFor();
-      if (!lone) {
-        const capture = (name) =>
-          page.screenshot({ path: `${output}/3-teams-${name}-${size}.png` });
-        await capture("start");
-        for (const [i, label] of [
-          "Change default league",
-          "League for Rink Rats",
-          "League for Blue Liners",
-        ].entries()) {
-          const control = page.getByRole("button", { name: label });
-          await control.focus();
-          await capture(`focus-${i + 1}`);
-          const bounds = await control.evaluate((node) => {
-            const rect = node.getBoundingClientRect();
-            const top = document
-              .querySelector("header")
-              .getBoundingClientRect().bottom;
-            const bottom = document
-              .querySelector(".setup-actions")
-              .getBoundingClientRect().top;
-            const clear = [rect.top + 2, rect.bottom - 2].every((y) =>
-              node.contains(
-                document.elementFromPoint(rect.x + rect.width / 2, y),
-              ),
-            );
-            return { clear, y: rect.top, edge: rect.bottom, top, bottom };
-          });
-          assert.ok(
-            bounds.clear &&
-              bounds.y >= bounds.top &&
-              bounds.edge <= bounds.bottom,
-            `${size}: ${label} is occluded: ${JSON.stringify(bounds)}`,
-          );
-        }
-        await page.evaluate(() =>
-          window.scrollTo({
-            top: document.documentElement.scrollHeight,
-            behavior: "instant",
-          }),
-        );
-        await capture("end");
-      }
-      await page
-        .getByRole("button", { name: "League for Rink Rats" })
-        .waitFor();
-      await page
-        .getByRole("button", { name: "League for Blue Liners" })
-        .click();
-      await page
-        .getByRole("dialog")
-        .getByRole("combobox", { name: "League" })
-        .waitFor();
-      await page
-        .getByRole("dialog")
-        .getByRole("button", {
-          name: "Look up Blue Liners at Fixture Ice Arena",
-        })
-        .waitFor();
-      await page.getByRole("dialog").getByText("Blue Liners A").waitFor();
+      // Teams are read here and changed on their own page.
+      const teamRows = page.getByRole("list", { name: "Teams" });
+      await teamRows.getByText("Rink Rats", { exact: true }).waitFor();
+      await teamRows.getByText("Kraken Hockey League · Rink Rats A").waitFor();
+      await teamRows.getByText("No league", { exact: true }).waitFor();
+      await teamRows.getByRole("link", { name: "Add team" }).waitFor();
       await shot("3-teams-league");
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
       await next("Continue").click();
       await step("Sharpening", "4-sharpening");
       if (landscape) {
@@ -627,18 +605,25 @@ try {
         await rotate(false);
       }
       // The equipment step is always there; it lists the other servers only when there are some.
-      await page.getByRole("combobox", { name: "Source" }).click();
-      await page.getByRole("option").first().waitFor();
+      await page.getByRole("button", { name: "Source", exact: true }).click();
+      await page.getByRole("radio", { name: "Own equipment" }).waitFor();
       assert.equal(
-        await page.getByRole("option").count(),
+        await page.getByRole("radio").count(),
         lone ? 1 : 2,
         "pool sources",
       );
-      if (lone) await page.keyboard.press("Escape");
-      else {
-        await page.getByRole("option", { name: "Rink B" }).click();
+      // Under the page the answer is a sheet, which Done closes.
+      const done = page.getByRole("dialog").getByRole("button", {
+        name: "Done",
+      });
+      if (!lone) await page.getByRole("radio", { name: "Rink B" }).check();
+      if (await done.count()) {
+        await done.click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+      }
+      if (!lone) {
         await next("Continue").click();
-        await heading("Ice times");
+        await heading("Ice Times");
         assert.ok(
           kept.writes.some(
             (item) =>
@@ -647,13 +632,13 @@ try {
         );
         // A reload partway through resumes where the data says.
         await page.reload();
-        await step("Ice times", "5-ice-times-reloaded");
+        await step("Ice Times", "5-ice-times-reloaded", { loaded: true });
         await next("Back").click();
         await step("Sharpening", "4-sharpening-reloaded");
         await page.getByText("Rink B").first().waitFor();
       }
       await next("Continue").click();
-      await step("Ice times", "5-ice-times");
+      await step("Ice Times", "5-ice-times");
       await next("Continue").click();
       await step("Final checks", "6-finish");
       const postPanel = page.getByRole("checkbox", {
@@ -665,7 +650,9 @@ try {
       if (landscape) {
         await rotate(true);
         await next("Set up").click();
-        const refusal = page.locator('.setup-panel [role="alert"]:focus');
+        const refusal = page.locator(
+          '.office-setup__body [role="alert"]:focus',
+        );
         await refusal.waitFor();
         assert.equal(
           await refusal.evaluate((node) => {
@@ -700,7 +687,7 @@ try {
           lone ? undefined : FILLED.panelChannelId,
         );
       }
-      const checks = page.locator(".setup-checks");
+      const checks = page.locator(".office-setup__faults");
       for (const label of [
         "Managers",
         "Alternates",
@@ -740,11 +727,11 @@ try {
         kept.discordRepaired = false;
       }
       await next("Finish").click();
-      const finish = page.getByRole("link", { name: "Open Home" });
+      const finish = page.getByRole("link", { name: "Open Front Office" });
       await finish.waitFor();
       await heading("Setup saved");
       await page.waitForFunction(
-        () => document.activeElement?.textContent === "Open Home",
+        () => document.activeElement?.textContent === "Open Front Office",
       );
       await shot("8-done");
       await layout("done");
@@ -758,16 +745,14 @@ try {
       assert.equal(await finish.evaluate((link) => link.href), dashboard);
       await finish.click();
       await page.waitForURL(dashboard);
-      // This week is the first page: its title says what waits, and the
-      // server's settings stand under the week.
+      // This week is the first page: its title says what waits. The server's
+      // settings stand in the menu.
       const week = async () => {
         await heading("To fix");
-        const settings = page.getByRole("list", {
-          name: "Settings",
-          exact: true,
-        });
-        for (const name of ["Modules", "Roles", "Channels", "Time zone"])
+        const settings = await openOfficeGroup(page, "Server");
+        for (const name of ["Settings", "Channels", "Time zone", "Messages"])
           await settings.getByRole("link", { name, exact: true }).waitFor();
+        await closeOfficeMenu(settings);
         await page.getByText("No games this week", { exact: true }).waitFor();
         assert.equal(await page.getByRole("alert").count(), 0);
       };
@@ -848,18 +833,18 @@ async function setupRecovery({
   await point("paused");
   kept.paused = false;
   await next("Try again").click();
-  await heading("Choose modules");
+  await heading("What’s on");
   for (const { name } of MODULES) {
     const control = switchFor(name);
     await control.focus();
     await page.keyboard.press("Space");
     assert.equal(await control.isChecked(), false);
   }
-  await page.getByText("Step 1 of 3").waitFor();
+  await page.getByText("1 of 3", { exact: true }).waitFor();
   await point("all-off");
   assert.equal(kept.writes.length, 0);
   await next("Continue").click();
-  await heading("Server basics");
+  await heading("Basics");
   assert.deepEqual(kept.on, {
     team: false,
     sharpening: false,
@@ -885,9 +870,9 @@ async function setupRecovery({
   // A second editor saved a change. The draft must survive the refusal.
   kept.conflict = true;
   await next("Continue").click();
-  await next("Keep mine").waitFor();
+  await next("Keep #team-games").waitFor();
   await point("conflict");
-  await next("Keep mine").click();
+  await next("Keep #team-games").click();
   await next("Continue").click();
   await heading("Final checks");
   assert.deepEqual(kept.values.managerRoleIds, [ROLES[0].id]);
@@ -898,8 +883,8 @@ async function setupRecovery({
   await next("Set up").click();
   await next("Finish").waitFor();
   await page
-    .locator(".setup-checks")
-    .getByRole("button", { name: /Managers/ })
+    .locator(".office-setup__faults")
+    .getByRole("button", { name: /^Change role: .*Manager/ })
     .click();
   await check("@Captains").check();
   await point("repair");
@@ -926,7 +911,7 @@ async function setupRecovery({
   kept.pooled = true;
   await open();
   await heading("Sharpening");
-  await page.getByText("Step 1 of 2").waitFor();
+  await page.getByText("1 of 2", { exact: true }).waitFor();
   await next("Refresh roles").waitFor();
   await next("Refresh channels").waitFor();
   await point("late-empty");
@@ -936,13 +921,19 @@ async function setupRecovery({
   await edit("Passes");
   const passes = dialog.getByRole("spinbutton");
   await passes.fill("-1");
-  await choose("Done");
   await dialog.locator(".field-error").waitFor();
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: "Done", exact: true })
+      .isDisabled(),
+    true,
+  );
   await point("invalid");
   await passes.fill("9");
   await choose("Done");
-  await page.getByRole("combobox", { name: "Source" }).click();
-  await page.getByRole("option", { name: "Own equipment" }).click();
+  await edit("Source");
+  await dialog.getByRole("radio", { name: "Own equipment" }).check();
+  await choose("Done");
   await next("Continue").click();
   await page.getByText("Leaving cannot be undone.").waitFor();
   await point("pool-leave");

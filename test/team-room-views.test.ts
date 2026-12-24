@@ -16,6 +16,7 @@ import {
 } from "../src/team/nudges";
 import { officialRoomChanged } from "../src/team/rink/apply";
 import { reportRoom, teamRoom } from "../src/team/rink/room";
+import { ticketFacts } from "../src/team/ticket/state";
 import { movedUpNoticeId } from "../src/team/waitlist";
 import { inServer, now, people, setupGameExtras } from "./game-extras-fixture";
 import { guildId, interaction, workshop } from "./helpers";
@@ -111,6 +112,29 @@ function ready(storage: DurableObjectStorage, id: string) {
 }
 
 describe("Discord room sources", () => {
+  it("keeps a room that was taken back, or of a game that is over, off the ticket", async () => {
+    await post(null);
+    await share("4");
+    const room = (at: number) =>
+      inServer(
+        (sql) =>
+          ticketFacts(
+            sql,
+            sql.exec<CardGame>(`${GAME_SQL} WHERE games.id='g1'`).one(),
+            at,
+          ).room,
+      );
+    expect(await room(now)).toBe("4");
+    expect(await room(start + 86_400)).toBe("");
+    await inServer((sql) => {
+      sql.exec("DELETE FROM game_room_reports WHERE game_id='g1'");
+    });
+    expect(await room(now)).toBe("");
+    await post("7");
+    expect(await room(now)).toBe("7");
+    expect(await room(start + 86_400)).toBe("");
+  });
+
   it("upgrades a scheduled game in place and keeps its first report across restarts", async () => {
     await inServer((sql) => {
       sql.exec("DROP TRIGGER retire_game_room");

@@ -251,7 +251,7 @@ describe("several games at once", () => {
     await answer(id, "in");
     await waiter(id);
     for (const gave of ["next-out", "night-out", "night-maybe"]) {
-      expect(await press(gave, id)).toContain("Give up your spot?");
+      expect(await press(gave, id)).toContain("Drop out");
       expect((await answers())[id]).toBe("in");
     }
   });

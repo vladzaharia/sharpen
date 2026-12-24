@@ -1,18 +1,34 @@
-/* The waitlist: seat rows with their moves; a pending move keeps the row readable. */
+/* The waitlist: who waits for each seat, in order. A pending move keeps the row readable. */
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .gd-waitlist .gd-wait-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1, 0.25rem);
-    flex: none;
+  .gd-waitlist {
+    display: grid;
+    gap: 24px;
   }
-
   .gd-wait-hold {
     min-height: 8rem;
   }
-
-  .gd-waitlist .player-row.is-queued {
+  .gd-order,
+  .gd-moves {
+    display: flex;
+    align-items: center;
+  }
+  .gd-moves .button {
+    white-space: nowrap;
+  }
+  .gd-moves .button--quiet {
+    min-inline-size: 38px;
+    padding-inline: 0;
+  }
+  .gd-order {
+    gap: 12px;
+  }
+  .gd-order b {
+    min-inline-size: 1ch;
+    font: 800 1.25rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-waitlist [data-queued] {
     outline: 1px dashed var(--line-strong);
     outline-offset: -1px;
   }

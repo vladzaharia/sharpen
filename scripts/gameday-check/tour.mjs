@@ -110,6 +110,14 @@ export async function run(h, size) {
   await page.locator('[data-tour="gd-step-lineup"]').click();
   await card("Mark arrivals").waitFor();
   await placed("roll", "gd-step-roll");
+  // The ways to the game's other pages answer the arrow keys.
+  const ways = page.getByRole("navigation", { name: "This game" });
+  await ways.getByRole("link", { name: "Roll call" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await ways
+    .getByRole("link", { name: "Wrap-up" })
+    .and(page.locator(":focus"))
+    .waitFor();
   await page.locator('[data-tour="gd-step-roll"]').click();
   await card("Player sheet").waitFor();
   // No prompt over roll call. A deliberate replay resumes the current step.
@@ -132,6 +140,8 @@ export async function run(h, size) {
   await card("Result").waitFor();
   await coach.getByText("7 of 7", { exact: true }).waitFor();
   await placed("result", "gd-score-fields");
+  for (const name of ["Lineup", "Roll call"])
+    await ways.getByRole("link", { name }).waitFor();
   await coach.getByRole("button", { name: "Done", exact: true }).click();
   await coach.waitFor({ state: "detached" });
   await page.waitForFunction(() => true);

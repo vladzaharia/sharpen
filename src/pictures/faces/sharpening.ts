@@ -31,6 +31,8 @@ export type RackSlot = null | "in" | "done" | "not";
 export type Rack = {
   day: string;
   date: string;
+  /** The arena, under the date; absent while it is not known. */
+  arena?: string;
   slots: RackSlot[];
   /** On the strip: the time, or what the session came to. */
   word: string;
@@ -75,8 +77,39 @@ function radius(hollow: string) {
     : (Number(m[1]) || 0) + Number(m[2]) / Number(m[3]);
 }
 
+export type Ring = {
+  /** As it is cut, without the inch mark. */
+  hollow: string;
+  /** Cycles left, of the ring's life. */
+  left: number;
+  of: number;
+  low?: boolean;
+};
+
+/** A ring: what is left of it as an arc. */
+export function ring({ hollow, left, of, low }: Ring, alt: string) {
+  const [cx, cy, r] = [190, 204, 140];
+  const share = Math.max(0.004, Math.min(0.996, left / of));
+  const x = cx + r * Math.sin(share * 2 * Math.PI);
+  const y = cy - r * Math.cos(share * 2 * Math.PI);
+  const size = giant(hollow, 84, 176, 6);
+  const number = giant(String(left), 120, 176, 8);
+  const hot = low ? "#ffbd60" : LIME;
+  return svg(
+    alt,
+    `<path fill="${INK}" d="M0 0H${WIDTH}V${HEIGHT}H0Z"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#27405a" stroke-width="34"/><path fill="none" stroke="${hot}" stroke-width="34" d="M${cx} ${cy - r}A${r} ${r} 0 ${share > 0.5 ? 1 : 0} 1 ${f1(x)} ${f1(y)}"/><path fill="${SNOW}" d="${size.d}" transform="translate(${f1(cx - size.w / 2)} ${f1(cy - size.h / 2)})"/><path fill="${hot}" d="${number.d}" transform="translate(392 104)"/>` +
+      words("cycles left", 392, 284, 34, 260, SNOW, {
+        wide: 88,
+        level: true,
+      }),
+  );
+}
+
 /** The session as a rack: a pair hangs in a taken slot, a free slot is a hole. */
-export function rack({ day, date, slots, word, over }: Rack, alt: string) {
+export function rack(
+  { day, date, arena = "", slots, word, over }: Rack,
+  alt: string,
+) {
   const bg = over ? GREY : LIME;
   const cols = slots.length <= 5 ? slots.length : Math.ceil(slots.length / 2);
   const cw = (STUB_X - 40) / cols;
@@ -108,7 +141,10 @@ export function rack({ day, date, slots, word, over }: Rack, alt: string) {
   body +=
     band(346, 700, INK) +
     words(word, 26, 392, 38, STUB_X - 60, light, { wide: 92 });
-  return svg(alt, ticket(body, stub({ day, date, rink: "" }, INK, light), cut));
+  return svg(
+    alt,
+    ticket(body, stub({ day, date, rink: arena }, INK, light), cut),
+  );
 }
 
 /** A pair: its hollow over the blade it makes. */

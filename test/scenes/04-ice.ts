@@ -4,6 +4,7 @@ import { fakeRinks } from "../stick-puck-fixtures";
 import { type Bench, clock, stored } from "./bench";
 import {
   club,
+  game,
   type IceTime,
   iceTimes,
   type Person,
@@ -145,7 +146,12 @@ const scenes: Scene[] = [
     page: "04",
     title: "Reserve a slot",
     ...stored(
-      club("2026-12-15T18:00", sharpening(), skates("Bo")),
+      club(
+        "2026-12-15T18:00",
+        game({ rink: "Iceplex, Rink 2" }),
+        sharpening(),
+        skates("Bo"),
+      ),
       async (bench) => {
         bench.at("2026-12-17T10:06");
         await bench.press("sharpen:reserve");

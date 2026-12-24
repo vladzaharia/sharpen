@@ -110,6 +110,12 @@
     inline-size: auto;
     inset-inline-start: calc(var(--rail) + var(--aisle));
   }
+  /* What the address opens beside Home has its room from the start, as wide as the door's. */
+  @media (min-width: 68.75em) {
+    .first-frame:is([data-beside], :has([data-beside])) > .pending--page {
+      inset-inline-end: clamp(400px, 31vw, 560px);
+    }
+  }
   /* The platform's pages have no shell, and their banner takes the same box. */
   .platform > .app-content > .pending--page {
     position: absolute;
@@ -162,16 +168,15 @@
       margin-inline-start: var(--pad);
     }
   }
+  /* The rulebook has its way back in the row of its search. */
+  .old-page:has(.parts-rulebook) .old-page__back {
+    display: none;
+  }
   @media (min-width: 68.75em) {
     .old-page--own {
       padding-block-start: 16px;
     }
     /* The camera fills what the header leaves, so the header does not lie on it. */
-  }
-  .shell-shell__main > .game-notice {
-    position: sticky;
-    inset-block-end: calc(var(--app-nav-clearance) + var(--space-sm));
-    margin: var(--space-sm) auto;
   }
 }
 @layer features {

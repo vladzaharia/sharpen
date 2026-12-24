@@ -18,6 +18,55 @@
   .shell-next__jobs {
     display: contents;
   }
+  /* Strips under the jobs: the last job is cut like the others, and only as tall as it is. */
+  .shell-next__jobs:has(> .shell-next__under) > .ui-stack {
+    min-block-size: 0;
+    margin-block-end: 0;
+  }
+  .shell-next__jobs:has(> .shell-next__under) .ui-stack__block[data-last] {
+    --edge-foot: var(--rise);
+  }
+  .shell-next__jobs:has(> .shell-next__under)
+    .ui-stack__block[data-form="open"][data-last]
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-end: calc(var(--rise) + 14px);
+  }
+  .shell-next__under {
+    margin-block-start: calc(var(--gap) - 100cqi * var(--tan));
+    padding-block-end: calc(var(--nav) + var(--safe-bottom));
+  }
+  /* A special day's band closes the open job of Next in every paint, a team's
+     too. Trouble and the quiet keep their own lit edge. */
+  .shell-next__jobs:where(:root[data-worn]:not([data-volume="calm"]) *)
+    .ui-stack__block[data-form="open"]:not(
+      [data-paint="accent"],
+      [data-paint="trouble"],
+      [data-dress],
+      [data-quiet],
+      [data-last]
+    )
+    > .ui-stack__field {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      block-size: var(--th-edge-h, 0px);
+      background: var(--th-edge, none);
+      transform: skewY(var(--cut));
+      transform-origin: 0 100%;
+      pointer-events: none;
+    }
+    > .ui-stack__inside {
+      padding-block-end: calc(
+        var(--rise) +
+        2px +
+        18px *
+        var(--quiet) +
+        var(--th-edge-h, 0px)
+      );
+    }
+  }
   .shell-next__rest {
     display: grid;
     gap: 12px;

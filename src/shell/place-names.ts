@@ -27,6 +27,9 @@ const SEGMENTS: Record<string, string> = {
 const RALLY: Record<string, string> = {
   "": "Next",
   "/team/calendar": "Calendar",
+  "/team/season": "Season",
+  "/team/events": "Team events",
+  "/team/duties": "Duties",
   "/team/rules": "Rulebook",
   "/team/players": "Players",
   "/team/add-player": "Players",
@@ -64,11 +67,14 @@ const OFFICE: Record<string, string> = {
   "/platform/accounts": "Accounts",
   "/platform/audit": "Audit",
   "/platform/promotion": "Promotions",
+  "/platform/reports": "Reports",
+  "/platform/deletions": "Deletion requests",
   "/games": "Games",
   "/league": "League sync",
   "/sync-history": "Sync history",
   "/rules": "Rules",
   "/players": "Players",
+  "/suspensions": "Suspended",
   "/profiles": "People",
   "/teams": "Teams",
   "/sessions": "Sessions",
@@ -164,10 +170,23 @@ export function placeName(app: Product, path: string): string {
   );
 }
 
+/** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
+ * that the banner does not become narrower once the scripts are in. */
+const HOME_SIDES = ["profile", "account"];
+export function placeBeside(app: Product, path: string): boolean {
+  const side = new URLSearchParams(path.split("?", 2)[1]).get("side");
+  return app === "launcher" && !!side && HOME_SIDES.includes(side);
+}
+
 /** Writes the place into the frame of `index.html` where no server can: a saved page is the same
  * file for every address. */
-export const namedFrame = (html: string, name: string, step: number) =>
+export const namedFrame = (
+  html: string,
+  name: string,
+  step: number,
+  beside = false,
+) =>
   html.replace(
     /<span class="pending__name"[^>]*>[^<]*/,
-    `<span class="pending__name" data-run="${step}">${name}`,
+    `<span class="pending__name" data-run="${step}"${beside ? " data-beside" : ""}>${name}`,
   );

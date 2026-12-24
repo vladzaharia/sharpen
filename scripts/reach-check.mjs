@@ -2,8 +2,13 @@
 // after scrolling to it, its centre and the points near its four corners answer with the control
 // itself. Also: nothing is wider than the window. WebKit and Chromium, five widths, two heights,
 // and doubled text on a phone and a desktop.
+
 import { chromium, webkit } from "./browsers.mjs";
 import { emptyRally, emptyStride, PINNED_NOW } from "./empty-team-fixture.mjs";
+import { mockAccount } from "./my-sign-in-check.mjs";
+import { officeReads, operatorReads } from "./office-fixture.mjs";
+import { officePaths, operatorPaths } from "./office-pages.mjs";
+import { guildId } from "./player-checks/fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -47,6 +52,11 @@ const rally = [
   "/team/discipline",
   "/team/hone",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
+const home = ["", "&side=profile", "&side=account"].map((side) => ({
+  app: "home",
+  path: `/apps?from=app&guild=${guildId}${side}`,
+}));
+const office = officePaths.map(([, path]) => ({ app: "office", path }));
 const aheadOnly = [
   { app: "stride", path: "/apps/player/games/u1" },
   ...["game", "lineup", "roll", "after"].map((tab) => ({
@@ -86,7 +96,31 @@ function blocked() {
         return true;
       if (node === hit) break;
     }
+    // A slant further up leans the control and what was hit alike.
+    for (let node = hit.parentElement; node; node = node.parentElement) {
+      const { transform } = getComputedStyle(node);
+      if (transform === "none") continue;
+      const { b, c } = new DOMMatrixReadOnly(transform);
+      if (b || c) return true;
+    }
     return false;
+  };
+  // A field cut on the slant takes the corner of its line away: what lies above shows there and is
+  // meant to be pressed. A control that is only covered is still listed among what is at the point.
+  const cutAway = (el, x, y) => {
+    if (document.elementsFromPoint(x, y).includes(el)) return false;
+    for (let node = el.parentElement; node; node = node.parentElement)
+      if (getComputedStyle(node).clipPath.startsWith("polygon")) return true;
+    return false;
+  };
+  /** How far a control falls for each pixel to the right, by the skews of all that it stands in. */
+  const lean = (el) => {
+    let all = new DOMMatrix();
+    for (let node = el; node; node = node.parentElement) {
+      const { transform } = getComputedStyle(node);
+      if (transform !== "none") all = new DOMMatrix(transform).multiply(all);
+    }
+    return all.c === 0 && all.a > 0 ? all.b / all.a : 0;
   };
   for (const el of controls) {
     if (el.closest("[inert]") || (front && !front.contains(el))) continue;
@@ -113,12 +147,19 @@ function blocked() {
       box.width / 3,
     );
     const dy = Math.min(Math.max(4, r * 0.3 + 1), box.height / 3);
+    // Its corners stand where the page's lean puts them, not in the corners of the box round it.
+    const k = lean(el);
+    const fall = (b) => (Math.abs(k) * b.width < b.height ? Math.abs(k) : 0);
+    const upper = (b, x) => fall(b) * (k < 0 ? b.right - x : x - b.left);
+    const lower = (b, x) => fall(b) * (k < 0 ? x - b.left : b.right - x);
+    const top = (b, x) => [x, b.top + upper(b, x) + dy];
+    const bottom = (b, x) => [x, b.bottom - lower(b, x) - dy];
     for (const [at, point] of [
       ["centre", (b) => [b.left + b.width / 2, b.top + b.height / 2]],
-      ["top left", (b) => [b.left + dx, b.top + dy]],
-      ["top right", (b) => [b.right - dx, b.top + dy]],
-      ["bottom left", (b) => [b.left + dx, b.bottom - dy]],
-      ["bottom right", (b) => [b.right - dx, b.bottom - dy]],
+      ["top left", (b) => top(b, b.left + dx)],
+      ["top right", (b) => top(b, b.right - dx)],
+      ["bottom left", (b) => bottom(b, b.left + dx)],
+      ["bottom right", (b) => bottom(b, b.right - dx)],
     ]) {
       const outside = ([x, y]) =>
         x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
@@ -149,6 +190,7 @@ function blocked() {
           [...(el.labels ?? [])].some((label) => label.contains(hit)));
       if (own) continue;
       if (at !== "centre" && hit?.contains(el) && shaped(el, hit)) continue;
+      if (at !== "centre" && cutAway(el, x, y)) continue;
       found.push(`${name(el)}: ${at} is ${name(hit)}`);
       break;
     }
@@ -193,9 +235,40 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
       ? route.continue()
       : route.abort(),
   );
-  await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  if (app === "office") await officeReads(page);
+  else if (app === "operator") await operatorReads(page);
+  else
+    await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  // Home lists the person's apps, and its profile reads what Stride's does.
+  if (app === "home") await mockAccount(page, origin);
+  if (app === "home")
+    await page.route(`${origin}/api/apps`, (route) =>
+      route.fulfill({
+        json: {
+          apps: [
+            {
+              id: "player",
+              name: "Stride",
+              route: "/apps/player",
+              embedded: "browser",
+              servers: [
+                {
+                  guildId,
+                  name: "Ice Owls",
+                  icon: null,
+                  context: "",
+                  today: false,
+                  identity: { name: "Kim", number: "19" },
+                },
+              ],
+            },
+          ],
+          dashboard: [],
+        },
+      }),
+    );
   // The empty team answers no block list: without this the page is only its failure.
-  if (!failed)
+  if (!failed && ["stride", "rally"].includes(app))
     await page.route(`${origin}/api/people/blocks**`, (route) =>
       route.fulfill({ json: { players: [], blocked: [] } }),
     );
@@ -250,6 +323,12 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
           await page.waitForTimeout(300);
           ({ found: lines, untested } = await page.evaluate(blocked));
         }
+        // WebKit can say the window's new size before the page scrolls in it. A page that never
+        // scrolls to its last control still fails.
+        for (let asked = 0; untested.length && asked < 15; asked++) {
+          await page.waitForTimeout(300);
+          ({ found: lines, untested } = await page.evaluate(blocked));
+        }
         for (const point of untested)
           unseen.add(
             `${where}: ${point} [${width}x${height}${text > 1 ? " doubled text" : ""}]`,
@@ -294,6 +373,7 @@ for (const [engine, type] of engines) {
     [
       ["stride", stride],
       ["rally", rally],
+      ["home", home],
     ].map(([app, list]) => ({
       app,
       ahead,
@@ -303,7 +383,22 @@ for (const [engine, type] of engines) {
         .filter((path) => !only || path.includes(only)),
     })),
   );
+  // The office has a team with games, so it is walked once.
+  jobs.push({
+    app: "office",
+    ahead: false,
+    places: office
+      .map((place) => place.path)
+      .filter((path) => !only || path.includes(only)),
+  });
   // The failure a page draws has controls of its own.
+  jobs.push({
+    app: "operator",
+    ahead: false,
+    places: operatorPaths
+      .map(([, path]) => path)
+      .filter((path) => !only || path.includes(only)),
+  });
   jobs.push({
     app: "rally",
     ahead: false,

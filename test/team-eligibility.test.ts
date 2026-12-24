@@ -1260,7 +1260,7 @@ describe("publishing over hard issues", () => {
 
     // A stale hash is refused with the issues as they stand now.
     const stale = await publish(g, revision, "00000000");
-    expect((stale as Error).message).toBe("Issues changed.");
+    expect((stale as Error).message).toBe("Issues changed");
     expect((stale as PublishIssuesError).hash).toBe(hash);
     expect((await state(g)).state).toBe("draft");
 

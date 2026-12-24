@@ -78,6 +78,16 @@ const pages = new Set([
   ...Object.values(routes.playerPaths),
 ]);
 
+// A child route names only its own part of the path.
+const declared = new Map();
+for (const [, name, parent, path] of router.matchAll(
+  /const (\w+) = createRoute\(\{\s*getParentRoute: \(\) => (\w+),\s*path:\s*"([^"\s]+)"/g,
+)) {
+  const full = path.startsWith("/") ? path : `${declared.get(parent)}/${path}`;
+  declared.set(name, full);
+  if (declared.has(parent)) pages.add(full);
+}
+
 // The guard must catch a planted anchor that exists only in a comment and a string.
 const plant = new Map(anchors);
 plant.set(

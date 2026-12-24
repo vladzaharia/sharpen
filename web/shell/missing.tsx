@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Net, Poster } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import { Onward } from "../onward";
-import { PageHeading } from "../ui";
 import css from "./missing.css?url";
 import { Place } from "./place";
 import { Styles } from "./styles";
@@ -32,14 +31,13 @@ export function Missing({
   const drawing = <Net ice={<Wide />}>{null}</Net>;
   if (calm)
     return (
-      <>
-        <PageHeading title={title} />
+      <Place id="missing" title={title} paint="snow" low wide>
         <Styles href={css} />
         <div className="shell-missing shell-missing--calm">
           {drawing}
           {action}
         </div>
-      </>
+      </Place>
     );
   return (
     <Place id="missing" title={title} paint="accent" bare>

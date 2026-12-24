@@ -428,7 +428,7 @@ export class IssuesError extends InputError {
 export class AnswerAnywayError extends IssuesError {
   constructor(issue: Issue, hash: string, stale: boolean) {
     super(
-      stale ? "Issues changed." : "Answer In anyway?",
+      stale ? "Issues changed" : "Answer In anyway?",
       [issue],
       hash,
       stale,
@@ -470,7 +470,7 @@ export type PublishGate = {
 /** A publish over hard issues the caller has not acknowledged, with the issues as they stand now. */
 export class PublishIssuesError extends IssuesError {
   constructor(issues: Issue[], hash: string, stale: boolean) {
-    super(stale ? "Issues changed." : "Publish anyway?", issues, hash, stale);
+    super(stale ? "Issues changed" : "Publish anyway?", issues, hash, stale);
     this.name = "PublishIssuesError";
   }
 }

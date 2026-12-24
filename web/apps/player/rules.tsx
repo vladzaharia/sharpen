@@ -1,93 +1,72 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import type { Paint } from "../../../packages/ui/src/paint";
 import { RULEBOOK } from "../../../src/copy";
-import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
-import { RuleLibrary, RuleLookup } from "../../team/rule-library";
-import { AllRules, useLinkedEntries, useRuleLink } from "../../team/rule-link";
-import { Button, Failure } from "../../ui";
+import { RulebookPage } from "../../parts/rulebook/page";
+import { useRuleLink } from "../../team/rule-link";
 import { useWorkspace } from "../../workspace";
 import { useRulebookBack } from "../rulebook-link";
 import { rulesQuery } from "./api";
 import { PlayerPage } from "./app";
-import { PlayerEmpty, PlayerLoading } from "./shared";
 
-/** Discord's /rules for the player: search the rulebook, closest titles first. */
+function Frame({ paint, children }: { paint: Paint; children: ReactNode }) {
+  const back = useRulebookBack(true);
+  return (
+    <PlayerPage
+      title={RULEBOOK}
+      sign="rules"
+      back={back}
+      kind="bare"
+      paint={paint}
+    >
+      {children}
+    </PlayerPage>
+  );
+}
+
+/** Discord's /rules for the player. The whole book is read once, so the search works without a signal too. */
 export function RulesPage() {
   const { guild } = useWorkspace();
-  const back = useRulebookBack(true);
-  const { target, clear, select, text: typed, topic, asked } = useRuleLink();
-  const search = useRef<HTMLInputElement>(null);
+  const link = useRuleLink();
   const read = useQuery({
-    ...rulesQuery(guild, target ? "" : asked),
-    ...(target && { refetchOnMount: "always" as const }),
-    placeholderData: keepPreviousData,
-  });
-  // Keep the full set of topics available as the search result narrows.
-  const catalogue = useQuery({
     ...rulesQuery(guild, ""),
-    enabled: !!asked && !target,
+    ...(link.target && { refetchOnMount: "always" as const }),
   });
-  const available = new Set(
-    catalogue.data?.entries.map((entry) => entry.topic),
+  const data = useMemo(
+    () =>
+      read.data && {
+        groups: read.data.groups,
+        entries: read.data.entries.map((rule) => ({
+          ...rule,
+          decides: rule.leagueDecides,
+        })),
+        facts: read.data.facts,
+      },
+    [read.data],
   );
-  const topics = RULE_TOPICS.filter((value) => available.has(value));
-  const selected = topics.find((value) => value === topic);
-  const data = read.data;
-  const linked = useLinkedEntries(data?.entries, target);
-  const entries =
-    selected && !target
-      ? linked?.filter((entry) => entry.topic === selected)
-      : linked;
+  const from = useRulebookBack(true);
   return (
-    <PlayerPage title={RULEBOOK} sign="rules" back={back}>
-      <RuleLookup
-        inputRef={search}
-        search={target ? "" : typed}
-        onSearch={(text) => select({ text })}
-        topics={topics.length > 1 ? topics : undefined}
-        topic={target ? "" : (selected ?? "")}
-        onTopic={(topic) => select({ topic })}
-      >
-        {target && <AllRules clear={clear} />}
-        {read.isPending ||
-        (target &&
-          !read.isFetchedAfterMount &&
-          !read.isPaused &&
-          !read.isError) ? (
-          <PlayerLoading rows={5} hero={false} />
-        ) : (read.isError && (!data || target)) || (target && read.isPaused) ? (
-          <Failure
-            error={read.error ?? new Error("Connect to open this rule.")}
-            retry={() => void read.refetch()}
-          />
-        ) : entries?.length === 0 ? (
-          <PlayerEmpty
-            action={
-              (typed || selected) && !read.isPlaceholderData ? (
-                <Button
-                  onClick={() => {
-                    clear();
-                    search.current?.focus();
-                  }}
-                >
-                  {selected ? "Clear filters" : "Clear search"}
-                </Button>
-              ) : undefined
-            }
+    <RulebookPage
+      link={link}
+      read={read}
+      data={data}
+      online={!read.isPaused}
+      Frame={Frame}
+      back={
+        from?.label && (
+          <Link
+            to={from.to}
+            params={from.params}
+            search={from.search}
+            replace={from.replace}
           >
-            No rules found
-          </PlayerEmpty>
-        ) : data && entries ? (
-          <div aria-busy={read.isPlaceholderData || read.isFetching}>
-            <RuleLibrary
-              groups={data.groups}
-              entries={entries}
-              expanded={!!target || !!asked || !!selected}
-              entryClassName="player-rule"
-            />
-          </div>
-        ) : null}
-      </RuleLookup>
-    </PlayerPage>
+            <ArrowLeft aria-hidden />
+            {from.label === "game" ? "Game" : from.label}
+          </Link>
+        )
+      }
+    />
   );
 }

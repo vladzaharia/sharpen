@@ -46,6 +46,7 @@ const reviewRoutes = new Set([
   "/api/gameday/bench/action",
   "/api/gameday/bench/duties",
   "/api/gameday/bench/events",
+  "/api/gameday/bench/lineup-channel",
   "/api/gameday/bench/people",
   "/api/gameday/bench/phone",
   "/api/gameday/bench/reliability",

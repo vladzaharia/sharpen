@@ -1,5 +1,6 @@
 import {
   gameDaySlotOrder,
+  onIce,
   slotKind,
   slotTitle,
 } from "../../../src/team/lineup-slots";
@@ -24,6 +25,19 @@ export type LineupRow = {
   queued: boolean;
 };
 export type LineupGroup = { title: string; rows: LineupRow[] };
+
+/** The place the server will make for one more spare or scratched player. */
+function offIce(slots: Map<string, unknown>, to: string) {
+  const prefix = to === "spare" ? "S" : "SC";
+  let n = 1;
+  while (slots.has(`${prefix}${n}`)) n++;
+  return {
+    slot: `${prefix}${n}`,
+    position: "X",
+    personId: null as string | null,
+    queued: false,
+  } as Slot & { queued: boolean };
+}
 
 /**
  * The lineup as the device sees it: the saved places with every unsent move
@@ -50,13 +64,18 @@ export function effectiveLineup(game: Game, ops: { payload: object }[]) {
     )
       continue;
     const from = slots.get(op.from);
-    const to = slots.get(op.to);
-    if (!from || !to) continue;
+    if (!from?.personId) continue;
+    const off = op.to === "spare" || op.to === "scratch";
+    const to = off ? offIce(slots, op.to) : slots.get(op.to);
+    if (!to || (off && slotKind(from.slot) === op.to)) continue;
     const mover = from.personId;
     from.personId = to.personId;
     to.personId = mover;
     from.queued = true;
     to.queued = true;
+    slots.set(to.slot, to);
+    // A place off the ice is there for one person and goes with them.
+    if (!from.personId && !onIce(from.slot)) slots.delete(from.slot);
   }
   const groups = new Map<string, LineupGroup>();
   const ordered = [...slots.values()].sort((a, b) =>
@@ -152,6 +171,10 @@ export const bannerAlerts = (game: Game) =>
   game.alerts.filter((alert) =>
     (BANNER_KINDS as readonly string[]).includes(alert.kind),
   );
+
+/** An open goal already says a goalie is out. One who dropped out can still stand in net: then this is the only way to it. */
+export const stripAlerts = (alerts: GameAlert[], goalOpen: boolean) =>
+  alerts.filter(({ kind }) => kind !== "goalie-out" || !goalOpen);
 
 /** What someone else did, and what this device tried, for one conflict as the review shows it. */
 export function conflictWords(conflict: Conflict, game: Game) {

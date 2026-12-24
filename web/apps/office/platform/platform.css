@@ -1,0 +1,397 @@
+@layer screens {
+  .office-platform.platform-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-section, 28px);
+    min-width: 0;
+    container: platform / inline-size;
+  }
+  .office-platform .platform-who {
+    text-decoration: none;
+  }
+  @media (hover: hover) {
+    .office-platform .platform-who:hover bdi {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  .office-platform .platform-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+  }
+  @container data-table (min-width: 40rem) {
+    .office-platform .platform-who > span {
+      min-inline-size: 8rem;
+    }
+  }
+  .office-platform .platform-section,
+  .office-platform .platform-column,
+  .office-platform.platform-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .office-platform .platform-column,
+  .office-platform.platform-pane {
+    gap: 24px;
+  }
+  .office-platform .platform-section h2,
+  .office-platform .platform-head h2 {
+    margin: 0;
+  }
+  .office-platform .platform-head,
+  .office-platform .platform-bar,
+  .office-platform .platform-actions,
+  .office-platform .platform-ends {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .office-platform .platform-head {
+    justify-content: space-between;
+  }
+  .office-platform .platform-bar > :first-child {
+    flex: 1 1 14rem;
+  }
+  .office-platform .platform-faults,
+  .office-platform .platform-cases,
+  .office-platform .platform-log {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-platform .platform-more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
+  }
+  .office-platform .platform-named,
+  .office-platform .platform-who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .office-platform .platform-named b,
+  .office-platform .platform-who strong {
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-named--large > :last-child {
+    flex: 1;
+  }
+  .office-platform .platform-problem {
+    color: var(--warning);
+    font-weight: 600;
+  }
+  .office-platform .platform-id {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .office-platform .platform-facts {
+    display: grid;
+    margin: 0;
+    border-block: 1px solid var(--rule);
+  }
+  .office-platform .platform-facts > div,
+  .office-platform .platform-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    min-height: 44px;
+  }
+  .office-platform .platform-facts > div + div {
+    border-top: 1px solid var(--rule);
+  }
+  .office-platform .platform-facts dt {
+    color: var(--muted);
+  }
+  .office-platform .platform-facts dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-copy {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  .office-platform .platform-copy code {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  /* Too narrow for both: the value goes under its name, not broken beside it. */
+  @container platform (max-width: 420px) {
+    .office-platform .platform-copy {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 16px;
+      padding-block: 4px;
+    }
+    .office-platform .platform-copy code {
+      grid-row: 2;
+      text-align: start;
+    }
+    .office-platform .platform-copy > :last-child {
+      grid-area: 1 / 2 / span 2;
+    }
+  }
+  .office-platform .platform-paused {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .office-platform .platform-ends {
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .office-platform .platform-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  @container platform (min-width: 760px) {
+    .office-platform .platform-split {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: 40px;
+    }
+  }
+  .office-platform .platform-total {
+    margin: 0;
+    color: var(--muted);
+  }
+  .office-platform .platform-total strong {
+    color: var(--ink, inherit);
+    font-size: 2.5rem;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .office-platform .platform-balance meter {
+    width: 100%;
+  }
+  .office-platform .platform-costs {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .office-platform .platform-costs caption {
+    text-align: left;
+    color: var(--muted);
+    padding-bottom: 4px;
+  }
+  .office-platform .platform-costs :is(th, td) {
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+    text-align: left;
+    font-weight: 400;
+  }
+  .office-platform .platform-costs td {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .office-platform .platform-log li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .office-platform .platform-log a {
+    display: grid;
+    grid-template-columns: 5.4rem minmax(0, 1.15fr) minmax(0, 1fr) 15rem;
+    align-items: center;
+    gap: 2px 14px;
+    min-height: 48px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .office-platform .platform-log time,
+  .office-platform .platform-by {
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-did {
+    font-weight: 650;
+  }
+  .office-platform .platform-did--bad {
+    color: var(--danger);
+  }
+  .office-platform .platform-on {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .office-platform .platform-on > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  @container platform (max-width: 720px) {
+    .office-platform .platform-log a {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-block: 8px;
+    }
+    .office-platform .platform-log time {
+      grid-area: 1 / 2;
+      text-align: right;
+    }
+    .office-platform .platform-did {
+      grid-area: 1 / 1;
+    }
+    .office-platform .platform-on {
+      grid-column: 1 / -1;
+    }
+    .office-platform .platform-by {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (hover: hover) {
+    .office-platform .platform-log a:hover {
+      background: var(--surface);
+    }
+  }
+
+  .office-platform .platform-glance {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .office-platform .platform-facts--row {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 16px;
+    min-width: 0;
+    border: 0;
+  }
+  /* biome-ignore lint/style/noDescendingSpecificity: the two rules never match the same element */
+  .office-platform .platform-facts--row > div {
+    display: block;
+    border: 0;
+  }
+  .office-platform .platform-facts--row dt {
+    font-size: 0.75rem;
+  }
+  .office-platform .platform-facts--row dd {
+    font-size: 1.125rem;
+  }
+  .office-platform .platform-nav button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+  }
+  .office-platform .platform-named--large .platform-copy {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .office-platform .platform-named--large .platform-copy > span {
+    flex: 0 0 100%;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  .office-platform .platform-named--large .platform-copy code {
+    text-align: left;
+    color: inherit;
+  }
+  .office-platform .platform-balance meter {
+    appearance: none;
+    height: 14px;
+    border: 0;
+    background: var(--rule);
+  }
+  .office-platform .platform-balance meter::-webkit-meter-bar {
+    height: 14px;
+    border: 0;
+    border-radius: 0;
+    background: var(--rule);
+  }
+  .office-platform .platform-balance meter::-webkit-meter-optimum-value {
+    background: currentcolor;
+  }
+  @container platform (max-width: 720px) {
+    .office-platform .platform-log .platform-on {
+      grid-column: 1;
+    }
+    .office-platform .platform-log .platform-by {
+      grid-column: 2;
+      text-align: right;
+    }
+  }
+  .office-platform .platform-case {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding-block: 16px;
+  }
+  .office-platform :is(.platform-told, .platform-deal) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  /* What was asked on the left, what to do about it at the right edge. */
+  @container platform (min-width: 45rem) {
+    .office-platform .platform-case {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+      align-items: start;
+      gap: 40px;
+    }
+    .office-platform .platform-deal {
+      gap: 0;
+    }
+    .office-platform .platform-deal > .platform-answer {
+      padding-block-start: 8px;
+    }
+  }
+  .office-platform .platform-case:first-child {
+    padding-top: 0;
+  }
+  .office-platform .platform-case + .platform-case {
+    border-top: 1px solid var(--rule);
+  }
+  .office-platform .platform-case :is(h2, p) {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-case .platform-words {
+    white-space: pre-wrap;
+  }
+  .office-platform .platform-answer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+  .office-platform .platform-answer > :first-child {
+    flex: 1 1 14rem;
+    max-width: 24rem;
+    margin-right: auto;
+  }
+}

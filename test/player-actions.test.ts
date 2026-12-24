@@ -727,13 +727,14 @@ describe("team room reports", () => {
           .map((row) => row.revision),
       );
     await act("player", form);
-    expect(await revisions()).toEqual([0, 0]);
+    // The team's ticket says the room, so a report edits it; the Captain's card does not.
+    expect(await revisions()).toEqual([0, 1]);
     const shared = (await detail(id)).room;
     expect(shared?.source).toBe("team");
     const staff = await feed(id, "LR17");
     expect(staff).toMatchObject({ locker_room: "East", locker_by: "person" });
     expect(await feed(id, "LR17")).toEqual(staff);
-    expect(await revisions()).toEqual([1, 1]);
+    expect(await revisions()).toEqual([1, 2]);
     const official = {
       label: "LR17",
       source: "official",
@@ -796,7 +797,7 @@ describe("team room reports", () => {
       label: "12",
       reportedBy: "Other",
     });
-    expect(await revisions()).toEqual([2, 2]);
+    expect(await revisions()).toEqual([2, 4]);
   });
 
   it("retires the survivor's prior report and old forms when a merged game contributes a posting", async () => {

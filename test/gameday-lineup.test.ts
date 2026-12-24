@@ -452,6 +452,65 @@ describe("roster-move, roster-rebuild and publishing", () => {
     expect(await code(op(skater, body))).toBe("bad-input");
   });
 
+  it("puts a player in an open place and publishes in one write, or does neither", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await build(g);
+    await publish(g);
+    const goalie = ids[7] as string;
+    await result(
+      op(skater, {
+        action: "roster-move",
+        gameId: g,
+        from: "G1",
+        to: "spare",
+        expectedRevision: await rosterRevision(g),
+      }),
+    );
+    await publish(g, "roster-update");
+    const seen = await rosterRevision(g);
+    const body = {
+      action: "roster-update",
+      gameId: g,
+      expectedRevision: seen,
+      put: { personId: goalie, to: "G1" },
+    };
+    const before = await roster(g);
+    // A player and another team's Captain may not, and a taken place is never swapped.
+    expect(await code(op(playerOf(goalie), body))).not.toBe("saved");
+    expect(await code(op(rival, body))).not.toBe("saved");
+    const taken = before?.slots.find(
+      (s) => s.personId && s.slot.startsWith("P"),
+    )?.slot;
+    for (const put of [
+      { personId: goalie, to: taken },
+      { personId: "nobody", to: "G1" },
+      { personId: goalie, to: "spare" },
+    ])
+      expect(await code(op(skater, { ...body, put }))).toBe("bad-input");
+    // A publish that is refused takes the move back with it.
+    expect(await code(op(skater, { ...body, action: "roster-publish" }))).toBe(
+      "bad-input",
+    );
+    expect(await roster(g)).toEqual(before);
+    const id = crypto.randomUUID();
+    const [first, again, other] = await Promise.all([
+      result(op(skater, body, id)),
+      result(op(skater, body, id)),
+      result(op(alt, body)),
+    ]);
+    expect(first).toMatchObject({ saved: true, changed: true });
+    expect(again).toEqual(first);
+    // The second Captain is shown the lineup as it stands.
+    expect(other.conflict).toMatchObject({ by: "Skater" });
+    expect(await slotOf(g, goalie)).toBe("G1");
+    expect(await roster(g)).toMatchObject({
+      state: "published",
+      publishes: (before?.publishes ?? 0) + 1,
+    });
+  });
+
   it("refuses an update of a draft, and a publish with nobody In", async () => {
     await seed();
     const g = await game();
@@ -1396,6 +1455,31 @@ describe("gates that ask first", () => {
     expect((await roster(g))?.state).toBe("draft");
   });
 
+  it("takes a move back when the publish it came with is held, and saves both on the resend", async () => {
+    expectLogs("eligibility_publish");
+    const { g } = await held();
+    const goalie = (await roster(g))?.slots.find((s) => s.slot === "G1")
+      ?.personId as string;
+    await result(
+      op(skater, {
+        action: "roster-move",
+        gameId: g,
+        from: "G1",
+        to: "spare",
+        expectedRevision: await rosterRevision(g),
+      }),
+    );
+    const before = await roster(g);
+    const body = await publishBody(g, { put: { personId: goalie, to: "G1" } });
+    const outcome = await refused(op(skater, body));
+    expect(await roster(g)).toEqual(before);
+    await result(
+      op(skater, { ...body, anyway: true, hash: outcome.detail?.hash }),
+    );
+    expect(await slotOf(g, goalie)).toBe("G1");
+    expect((await roster(g))?.state).toBe("published");
+  });
+
   it("publishes on the resend with the hash, once for a request delivered twice, also after a restart", async () => {
     const { g } = await held();
     const { detail } = await refused(op(skater, await publishBody(g)));
@@ -1425,7 +1509,7 @@ describe("gates that ask first", () => {
     const again = await refused(
       op(skater, await publishBody(g, { anyway: true, hash: detail?.hash })),
     );
-    expect(again.error).toBe("Issues changed.");
+    expect(again.error).toBe("Issues changed");
     expect(again.detail?.hash).not.toBe(detail?.hash);
     expect(again.detail?.lines).toHaveLength(2);
     expect((await roster(g))?.state).toBe("draft");
@@ -1466,7 +1550,7 @@ describe("gates that ask first", () => {
     const wrong = await refused(
       op(skater, { ...body, anyway: true, hash: "00000000" }),
     );
-    expect(wrong.error).toBe("Issues changed.");
+    expect(wrong.error).toBe("Issues changed");
     await result(
       op(skater, { ...body, anyway: true, hash: asked.detail?.hash }),
     );

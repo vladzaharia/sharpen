@@ -7,23 +7,19 @@ import {
   Plate,
   RowList,
 } from "../../../../packages/ui/src";
-import {
-  EVENT_ADD,
-  EVENT_CANCELLED_BADGE,
-  EVENT_EDIT,
-  EVENT_EDIT_ROW,
-  EVENT_TO_SEND,
-} from "../../../../src/copy";
-import { clock, dayLabel } from "../../../team/format";
-import { Badge, Button, Notice } from "../../../ui";
+import { EVENT_ADD, EVENT_TO_SEND } from "../../../../src/copy";
+import { Button } from "../../../ui";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
-import { reviewReason } from "../event-model";
-import type { useTeamEvents } from "../events";
 import { useRallyQueues } from "../queues";
 import { useDay, useNight } from "./context";
+import {
+  EventNotes,
+  EventRow,
+  momentWords,
+  type TeamEvents,
+} from "./event-row";
 import { useGameLink } from "./parts";
 
-type TeamEvents = ReturnType<typeof useTeamEvents>;
 const EDITED = { lead: true, action: true };
 
 const toTeam = (game: { id: string; teamId: string }) => ({
@@ -38,10 +34,7 @@ export function Said({ events }: { events: TeamEvents }) {
   const { game, announce } = useNight();
   const { announcements } = useRallyQueues();
   const open = useGameLink(game);
-  const at = (seconds: number) =>
-    dayLabel(seconds, zone) === dayLabel(now, zone)
-      ? clock(seconds, zone)
-      : `${dayLabel(seconds, zone)}, ${clock(seconds, zone)}`;
+  const at = (seconds: number) => momentWords(seconds, now, zone);
   const waiting = announcements.offline.ops.filter(
     ({ opId, payload }) =>
       opId !== announcements.offline.sending &&
@@ -57,10 +50,6 @@ export function Said({ events }: { events: TeamEvents }) {
       <Megaphone aria-hidden />
     );
   };
-  const check = events.rows.find(
-    ({ event, pending }) =>
-      !pending && !event.cancelled && reviewReason(event.game),
-  );
   return (
     <Group>
       <RowList label="Announcements and team events" cells={EDITED}>
@@ -106,40 +95,13 @@ export function Said({ events }: { events: TeamEvents }) {
             />
           );
         })}
-        {events.rows.map(({ event, pending }) => (
-          <ListRow
-            key={event.id}
-            lead={<PartyPopper aria-hidden />}
-            name={`${event.title}, ${at(event.startsAt)}`}
-            meta={
-              pending ? (
-                EVENT_TO_SEND
-              ) : event.cancelled ? (
-                <Badge>{EVENT_CANCELLED_BADGE}</Badge>
-              ) : event.counts ? (
-                `${event.counts.in} going`
-              ) : undefined
-            }
-            open={
-              pending || event.cancelled ? undefined : (
-                <button
-                  type="button"
-                  onClick={() => events.replies(event.id)}
-                />
-              )
-            }
-            action={
-              event.cancelled ? undefined : (
-                <Button
-                  aria-label={`${EVENT_EDIT} ${event.title}`}
-                  aria-haspopup="dialog"
-                  disabled={pending}
-                  onClick={() => events.edit(event.id)}
-                >
-                  {EVENT_EDIT_ROW}
-                </Button>
-              )
-            }
+        {events.rows.map((row) => (
+          <EventRow
+            key={row.event.id}
+            events={events}
+            row={row}
+            now={now}
+            zone={zone}
           />
         ))}
         <ListRow
@@ -149,14 +111,7 @@ export function Said({ events }: { events: TeamEvents }) {
           action={<ChevronRight size={18} aria-hidden />}
         />
       </RowList>
-      {check && (
-        <Notice tone="warning">
-          {reviewReason(check.event.game)} · Check the event time
-        </Notice>
-      )}
-      {events.pendingLink && <Notice>Event link · {EVENT_TO_SEND}</Notice>}
-      {events.denied && events.failure}
-      {events.layers}
+      <EventNotes events={events} />
     </Group>
   );
 }

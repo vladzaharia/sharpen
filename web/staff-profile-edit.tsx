@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import {
   HOLLOW_CHANGE_PASSES,
   PHONE_REFUSED,
@@ -7,7 +7,7 @@ import {
 } from "../src/copy";
 import { COMMON_HOLLOWS } from "../src/hollows";
 import { ApiError, type ProfileContext, personPhoneQuery } from "./client";
-import { ProfileForm } from "./profile-form";
+import { FormLayer, type OwnLayer, ProfileForm } from "./profile-form";
 import { PhoneEditor } from "./profile-phone";
 import {
   Button,
@@ -46,7 +46,8 @@ export function ManagerPhone({ data, self, sheet, onClose, onSaved }: Editor) {
   });
   const save = useMutationPost("/api/profile-action", guildId, csrf);
   const [blocked, setBlocked] = useState<Error>();
-  const Layer = sheet ? Sheet : Modal;
+  const Own = useContext(FormLayer);
+  const Layer = Own ?? (sheet ? Sheet : Modal);
   const title = "Edit phone";
   if (
     !blocked &&
@@ -116,7 +117,8 @@ export function EditProfile({
   teamOn,
   onClose,
   onSaved,
-}: Editor & { sharpening: boolean; teamOn: boolean }) {
+  layer,
+}: Editor & { sharpening: boolean; teamOn: boolean; layer?: OwnLayer }) {
   const { profile, guildId, teams, hollows } = data;
   const registered = !!profile.registered_at;
   const write = useWrite(guildId, data.csrf, true);
@@ -129,9 +131,14 @@ export function EditProfile({
   const [number, setNumber] = useState(profile.person.number);
   const [team, setTeam] = useState(initial);
   const [custom, setCustom] = useState(initial === OTHER ? savedTeam : "");
-  const [preferred, setPreferred] = useState(
-    profile.preferred_hollow ?? profile.current_hollow ?? "",
-  );
+  const picked = profile.preferred_hollow ?? profile.current_hollow ?? "";
+  const [preferred, setPreferred] = useState(picked);
+  const unsaved =
+    name !== savedName ||
+    number !== profile.person.number ||
+    team !== initial ||
+    custom !== (initial === OTHER ? savedTeam : "") ||
+    preferred !== picked;
   const selected =
     team === OTHER
       ? custom.trim()
@@ -151,8 +158,10 @@ export function EditProfile({
     <ProfileForm
       title={registered ? "Edit profile" : "Set up profile"}
       sheet={sheet}
+      layer={layer}
       busy={busy}
       disabled={unchanged || !valid}
+      unsaved={unsaved}
       onClose={onClose}
       onSave={() =>
         write.mutate(

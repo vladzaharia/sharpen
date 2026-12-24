@@ -1,4 +1,5 @@
 import { contrast, contrastingInk, isColor, mix, readable } from "./palette.ts";
+import { colors } from "./tokens.ts";
 
 /** The ice is painted in the same colors everywhere. No theme reaches a line. */
 export const ICE = {
@@ -85,7 +86,7 @@ export function faceColor({
 }): string {
   const own = [team, second].filter(isColor);
   return (
-    own.find((color) => contrast(color, WHITE) >= READ) ??
-    readable(own[0] ?? ICE.ink, WHITE, BLACK, READ)
+    own.find((color) => contrast(color, colors.snow) >= READ) ??
+    readable(own[0] ?? ICE.ink, colors.snow, BLACK, READ)
   );
 }

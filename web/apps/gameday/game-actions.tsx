@@ -1,7 +1,8 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Users } from "lucide-react";
+import { Ellipsis, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { Menu, MenuItem } from "../../../packages/ui/src";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
@@ -15,17 +16,16 @@ import {
   Button,
   ConfirmDialog,
   Failure,
+  IconButton,
   Pending,
   Sheet,
   toast,
 } from "../../ui";
-import { RulebookLink } from "../rulebook-link";
 import { useAddGame } from "./add-game";
-import { gameKey, retryRead, todayKey } from "./data";
+import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
-import type { GameStep } from "./steps";
 
 export { todayKey };
 
@@ -110,7 +110,14 @@ export function AddGameSheet({
           onSubmit={(fields) => write.mutate(fields)}
         />
       ) : list.error ? (
-        <Failure error={list.error} retry={() => void list.refetch()} />
+        <Failure
+          error={readFailure(
+            list.error,
+            navigator.onLine,
+            "Couldn’t load the game.",
+          )}
+          retry={() => void list.refetch()}
+        />
       ) : (
         <Pending />
       )}
@@ -335,7 +342,14 @@ export function GameLayer({
     return (
       <Sheet title="Edit game" onClose={onClose}>
         {read.error ? (
-          <Failure error={read.error} retry={() => void read.refetch()} />
+          <Failure
+            error={readFailure(
+              read.error,
+              navigator.onLine,
+              "Couldn’t load the game.",
+            )}
+            retry={() => void read.refetch()}
+          />
         ) : (
           <Pending />
         )}
@@ -373,13 +387,11 @@ export function useGameActions({
   guild,
   sendInOrder,
   online,
-  step,
 }: {
   game: Game;
   guild: string;
   sendInOrder: (payload: GamePayload) => Promise<unknown>;
   online: boolean;
-  step?: GameStep;
 }) {
   const [layer, setLayer] = useState<"edit" | "cancel" | "restore" | "add">();
   const close = () => setLayer(undefined);
@@ -395,7 +407,6 @@ export function useGameActions({
     void op.run({ action, gameId: game.id }, close);
   const menu = (hide: () => void): ReactNode => (
     <>
-      <RulebookLink game team={game.teamId} tab={step} />
       {!closed && (
         <Button disabled={!online} onClick={open("edit", hide)}>
           Edit game
@@ -416,9 +427,18 @@ export function useGameActions({
           Cancel game
         </Button>
       )}
-      <Button disabled={!online} onClick={open("add", hide)}>
-        Add game
-      </Button>
+      <Menu
+        label="More"
+        trigger={
+          <IconButton label="More" variant="secondary">
+            <Ellipsis aria-hidden />
+          </IconButton>
+        }
+      >
+        <MenuItem disabled={!online} onClick={open("add", hide)}>
+          Add game
+        </MenuItem>
+      </Menu>
     </>
   );
   const restore = game.restorable ? (
@@ -457,45 +477,6 @@ export function useGameActions({
     </>
   );
   return { menu, layers, restore };
-}
-
-/** Nudge the players who have not answered; the label says how many will get a message. */
-export function NudgeButton({
-  game,
-  online,
-  send,
-}: {
-  game: Game;
-  online: boolean;
-  send: (payload: GamePayload) => Promise<unknown>;
-}) {
-  const op = useGameOp(send);
-  const count = nudgeTargets(game).length;
-  if (count === 0) return null;
-  return (
-    <div className="nudge">
-      <Button
-        variant="primary"
-        disabled={!online || op.pending}
-        onClick={() =>
-          void op.run({ action: "game-nudge", gameId: game.id }, (result) => {
-            if (result === undefined) return;
-            toast(
-              nudgeWords(result, game.timeZone),
-              nudgeSent(result) ? "success" : "neutral",
-            );
-          })
-        }
-      >
-        Nudge {plural(count, "player")}
-      </Button>
-      {op.error && (
-        <p className="field-error" role="alert">
-          {op.error.message}
-        </p>
-      )}
-    </div>
-  );
 }
 
 /** Nudge from Home: the button says how many players get a message, and the answer is toasted. */

@@ -4,6 +4,23 @@
     display: contents;
   }
   /* One place needs no bar, and what is fixed to its edge comes down. */
+  /* The way through stands where the menu does; only the server's name stays. */
+  .office-frame[data-setup] {
+    .shell-everything[data-view="pane"] > :not(:first-child) {
+      visibility: hidden;
+    }
+  }
+  @media (width < 48em) {
+    .office-frame[data-setup] {
+      .shell-shell {
+        --nav: 0px;
+      }
+      .shell-bar {
+        display: none;
+      }
+    }
+  }
+
   .office-frame[data-alone] {
     & .shell-shell {
       --nav: 0px;
@@ -27,8 +44,7 @@
   .office .office-wide {
     padding-block-start: calc(var(--head) + var(--safe-top));
   }
-  .office .app-content > .empty,
-  .office .setup .empty {
+  .office .app-content > .empty {
     justify-content: flex-start;
     gap: var(--space);
   }
@@ -49,9 +65,7 @@
   }
   /* A button is a little wider than it states: let the group take what is left
      of the line, so that its last button stays on it. */
-  .office
-    :is(.ui-band__action, .game-toolbar)
-    > :is(.actions, .sport-session__actions) {
+  .office .ui-band__action > :is(.actions, .sport-session__actions) {
     flex: 1 0 auto;
     justify-content: flex-end;
   }
@@ -78,5 +92,30 @@
     padding-block: 32px;
     color: var(--muted);
     font-weight: 600;
+  }
+}
+@layer screens {
+  /* The bar of a settings form stands at the bottom of the screen, on a short form too. */
+  .office-frame .shell-shell__main:has(.office-form__save) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100dvh;
+    > * {
+      flex: none;
+    }
+    > .ui-frame__page {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+      padding-block-end: 0;
+    }
+    .office-form {
+      flex: 1 0 auto;
+    }
+  }
+  @media (max-width: 767px) {
+    .office-frame .shell-shell__main:has(.office-form__save) > .ui-frame__page {
+      padding-block-end: calc(var(--nav) + var(--safe-bottom));
+    }
   }
 }

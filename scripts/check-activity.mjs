@@ -10,6 +10,7 @@ import {
   officeLink,
   openStaffActions,
 } from "./office-navigation.mjs";
+import { mePayload } from "./player-checks/fixture.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -254,6 +255,14 @@ async function checkActivityAt(
             scope: "manager",
           },
         });
+      if (url.pathname === "/api/player/me")
+        return route.fulfill({
+          json: {
+            ...mePayload(),
+            csrf: "activity-csrf",
+            guildId: "100000000000000009",
+          },
+        });
       if (url.pathname === "/api/action") {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
         const payload = request.postDataJSON();
@@ -325,7 +334,10 @@ window.addEventListener('message', (event) => {
       .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
     await go("Home");
-    await frame.getByRole("list", { name: "Totals" }).waitFor();
+    await frame
+      .getByRole("main")
+      .getByRole("link", { name: "Sessions", exact: true })
+      .waitFor();
     const apps = frame.getByRole("button", {
       name: "Front Office, switch app",
       exact: true,
@@ -487,7 +499,10 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("link", { name: "Front Office", exact: true })
       .click();
-    await frame.getByRole("list", { name: "Totals" }).waitFor();
+    await frame
+      .getByRole("main")
+      .getByRole("link", { name: "Sessions", exact: true })
+      .waitFor();
     const controls = await openAccount(frame);
     await assertDiscordAccount(controls);
     await page.screenshot({
@@ -641,6 +656,16 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await frame.getByRole("link", { name: /Rally/ }).waitFor();
     await page.screenshot({ path: `${output}/activity-apps-${name}.png` });
+    // My profile opens beside the apps, in the same window.
+    const more = frame.getByRole("button", { name: "More", exact: true });
+    if (await more.isVisible()) await more.click();
+    await frame
+      .getByRole("banner")
+      .getByRole("link", { name: "My profile", exact: true })
+      .click();
+    await frame.getByRole("textbox", { name: "Name", exact: true }).waitFor();
+    assert.equal(new URL(page.url()).origin, "https://discord.com");
+    await page.screenshot({ path: `${output}/activity-profile-${name}.png` });
     assert.deepEqual(errors, []);
     console.log(
       `Activity ${name}: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed`,

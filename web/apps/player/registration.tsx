@@ -17,6 +17,7 @@ import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import type { PlayerMe } from "./api";
 import { useNeedsSignal } from "./next/signal";
+import type { SheetHost } from "./profile-sheet";
 import registerCss from "./register.css?url";
 import { useProfileWrite } from "./shared";
 import { profileTeams } from "./teams";
@@ -289,9 +290,11 @@ export function RegistrationFoot({
 export function RegisterTask({
   me,
   onClose,
+  host,
 }: {
   me: PlayerMe;
   onClose: () => void;
+  host?: SheetHost;
 }) {
   const form = useRegistration(me);
   return (
@@ -300,6 +303,8 @@ export function RegisterTask({
       paint="accent"
       className={`stride-register ${form.stale ? "stride-register--stale" : ""}`}
       onClose={onClose}
+      fact={host?.fact}
+      leaving={host?.leaving}
       busy={form.working}
       unsaved={form.unsaved}
       footer={<RegistrationFoot form={form} label="Register" />}
@@ -313,6 +318,7 @@ export function RegisterTask({
           void form.save().then((said) => {
             if (!said) return;
             said();
+            host?.saved();
             onClose();
           });
         }}

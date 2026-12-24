@@ -1,0 +1,390 @@
+/* The rulebook's front: what a fact is about on the ice, its number, and the facts to choose from. */
+@layer screens {
+  .parts-front__scene:not([data-small]) {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: clamp(240px, 34dvh, 460px);
+    background: var(--rink-floor);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .parts-front__scene {
+    position: relative;
+    display: grid;
+    container-type: size;
+    overflow: clip;
+    color: var(--black);
+  }
+  .parts-front__scene:not([data-small]) {
+    min-block-size: clamp(176px, 23dvh, 460px);
+  }
+  /* The ice the pucks lie on: the blue line and the face-off circle. */
+  .parts-front__scene:is([data-scene="pucks"], [data-scene="games"])::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: max(112cqi, 210cqh);
+    aspect-ratio: 2.7;
+    border: solid var(--ice-red);
+    border-width: max(7px, 3cqh);
+    border-radius: 50%;
+    opacity: 0.5;
+    translate: -50% -50%;
+  }
+  .parts-front__scene[data-small]::before {
+    display: none;
+  }
+
+  /* ---------- the penalty box ---------- */
+  .parts-front__scene[data-scene="box"]:not([data-small]) {
+    --boards: 24cqh;
+    background: var(--rink-glass);
+  }
+  /* The rail, the boards and the kick plate, along the cut. */
+  .parts-front__scene[data-scene="box"]:not([data-small])::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: var(--boards);
+    background: linear-gradient(
+      var(--rink-blue) 0 16%,
+      var(--white) 16% 74%,
+      var(--rink-kick) 74%
+    );
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .parts-front__seat {
+    position: absolute;
+    inset-block-end: calc(var(--boards) + var(--rise) * 0.25 - 16cqh);
+    inset-inline-start: 25cqi;
+    inline-size: min(46cqi, 94cqh - var(--rise));
+    translate: -50% 0;
+  }
+  .parts-front__seat > .ui-sweater,
+  .parts-front__scene[data-small] > .ui-sweater {
+    inline-size: 100%;
+  }
+  .parts-front__glass {
+    position: absolute;
+    inset: 0;
+    /* The posts between the panes. */
+    background-image: linear-gradient(
+      to left,
+      var(--rink-post) 8px,
+      transparent 8px
+    );
+    background-size: 48cqi 100%;
+  }
+  .parts-front__glass::before,
+  .parts-front__glass::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 5cqi;
+    inline-size: 5cqi;
+    background: var(--white);
+    opacity: 0.4;
+    transform: skewX(calc(var(--slant) * 2.6));
+  }
+  .parts-front__glass::after {
+    inset-inline-start: 13cqi;
+    inline-size: 1.6cqi;
+  }
+  .parts-front__board {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: calc((100cqh - var(--boards) - var(--rise) * 0.46) / 2);
+    inset-inline-start: 73cqi;
+    --clock: var(--white);
+    --off: var(--rink-rubber);
+    padding: 0.16em 0.22em;
+    border-radius: 4px;
+    background: var(--black);
+    font-size: min(17cqi, 34cqh - var(--rise) * 0.2);
+    line-height: 1;
+    translate: -50% -50%;
+  }
+  .parts-front__scene[data-small] .parts-front__board {
+    position: static;
+    place-self: center;
+    font-size: 2rem;
+    translate: none;
+  }
+
+  /* ---------- pucks ---------- */
+  .parts-front__pucks {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    place-content: center;
+    place-items: center;
+    place-self: center;
+    gap: 3cqh 2cqi;
+    --size: min(88cqi / var(--many), 100cqh);
+    inline-size: calc((var(--size) + 2cqi) * var(--many));
+  }
+  .parts-front__scene[data-scene="games"] .parts-front__pucks {
+    --size: min(86cqi / var(--many), 52cqh);
+  }
+  .parts-front__pucks > svg {
+    display: block;
+    inline-size: var(--size);
+    overflow: visible;
+  }
+  .parts-front__scene[data-small] .parts-front__pucks {
+    inline-size: auto;
+    --size: 74px;
+  }
+  .parts-front__pucks [data-side] {
+    fill: var(--black);
+  }
+  .parts-front__pucks [data-grip] {
+    stroke: var(--rink-grip);
+    stroke-width: 2.4;
+  }
+  .parts-front__pucks [data-top] {
+    fill: var(--rink-rubber);
+  }
+  .parts-front__pucks [data-lit] [data-top] {
+    fill: var(--accent);
+  }
+  .parts-front__pucks text {
+    fill: var(--white);
+    font: 900 30px / 1 var(--heading);
+    font-stretch: 75%;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .parts-front__pucks [data-lit] text {
+    fill: var(--on-accent);
+  }
+
+  /* ---------- the net and the bench ---------- */
+  .parts-front__scene[data-scene="net"]:not([data-small]) {
+    place-items: end center;
+  }
+  .parts-front__scene[data-scene="net"]:not([data-small]) > .ui-net {
+    inline-size: 100%;
+    block-size: 100%;
+    max-block-size: none;
+    margin: 0;
+  }
+  /* Three abreast along the cut, or all in one row where the ice is wide. */
+  .parts-front__bench {
+    --size: min(31cqi, (100cqh - var(--rise)) * 0.5);
+    display: flex;
+    flex-wrap: wrap;
+    place-self: center;
+    inline-size: calc(var(--size) * 3);
+  }
+  .parts-front__bench > .ui-sweater {
+    flex: none;
+    inline-size: var(--size);
+  }
+  .parts-front__scene:not([data-small])
+    .parts-front__bench
+    > :nth-child(3n + 1) {
+    translate: 0 calc(var(--rise) * 0.25);
+  }
+  .parts-front__scene:not([data-small]) .parts-front__bench > :nth-child(3n) {
+    translate: 0 calc(var(--rise) * -0.25);
+  }
+  @container (aspect-ratio > 2.2) {
+    .parts-front__scene:not([data-small]) > .parts-front__bench {
+      --size: min(15cqi, 100cqh - var(--rise));
+      flex-wrap: nowrap;
+      justify-content: center;
+      inline-size: 100%;
+    }
+    .parts-front__scene:not([data-small]) .parts-front__bench > .ui-sweater {
+      margin-inline: -0.4cqi;
+      translate: none;
+    }
+  }
+  .parts-front__scene[data-small] > .ui-sweater,
+  .parts-front__scene[data-small] .parts-front__bench > .ui-sweater {
+    place-self: center;
+    inline-size: 56px;
+    margin: 0;
+  }
+
+  /* ---------- the fact ---------- */
+  .parts-front__words {
+    padding: 20px var(--pad-r) calc(var(--rise) * 0.5 + 18px) var(--pad);
+  }
+  .parts-front__fine {
+    margin: 10px 0 0;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    font: 800 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 80%;
+  }
+  .parts-front__board .ui-segment {
+    font-family: "Sharpen Clock Plain", var(--heading);
+  }
+  .parts-front__words > .button {
+    inline-size: 100%;
+    margin-block-start: 14px;
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+
+  /* ---------- the facts to choose from ---------- */
+  .parts-front__strip {
+    position: relative;
+  }
+  .parts-front__strip > [role="group"] {
+    display: flex;
+    gap: 10px;
+    padding: 6px var(--pad) 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .parts-front__strip > [role="group"] > button {
+    display: grid;
+    grid-template-rows: 82px auto;
+    flex: 0 0 auto;
+    gap: 6px;
+    justify-items: start;
+    inline-size: 98px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--snow);
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 75%;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .parts-front__strip > [role="group"] > button > .parts-front__scene {
+    --slope: 8px;
+    inline-size: 100%;
+    block-size: 100%;
+    background: var(--rink-floor);
+    clip-path: polygon(
+      0 var(--slope),
+      100% 0,
+      100% calc(100% - var(--slope)),
+      0 100%
+    );
+  }
+  .parts-front__strip > [role="group"] > button[aria-pressed="true"] {
+    color: var(--accent);
+  }
+  .parts-front__strip [aria-pressed="true"] > .parts-front__scene {
+    background: var(--accent);
+  }
+  .parts-front__strip [data-lit] [data-top] {
+    fill: var(--rink-rubber);
+  }
+  .parts-front__strip [data-lit] text {
+    fill: var(--white);
+  }
+  .parts-front__step {
+    display: none;
+  }
+
+  /* ---------- a fact comes on ---------- */
+  @keyframes rulebook-slide {
+    from {
+      opacity: 0;
+      translate: 60cqi 0;
+    }
+  }
+  @keyframes rulebook-hang {
+    from {
+      transform: translateY(-110cqh);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .parts-front__words {
+      animation: rulebook-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
+    .parts-front__scene:not([data-small]) .parts-front__pucks > svg {
+      animation: rulebook-slide 420ms cubic-bezier(0.16, 0.9, 0.3, 1) backwards;
+    }
+    .parts-front__scene:not([data-small]) .parts-front__pucks > :nth-child(2) {
+      animation-delay: 70ms;
+    }
+    .parts-front__scene:not([data-small]) .parts-front__pucks > :nth-child(3) {
+      animation-delay: 140ms;
+    }
+    .parts-front__scene:not([data-small])
+      .parts-front__pucks
+      > :nth-child(n + 4) {
+      animation-delay: 210ms;
+    }
+    .parts-front__scene:not([data-small])
+      :is(.parts-front__seat, .parts-front__bench) {
+      animation: rulebook-hang 460ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .parts-front__words > .button {
+      inline-size: auto;
+      min-inline-size: 280px;
+    }
+    .parts-front__strip > [role="group"] {
+      gap: 14px;
+    }
+    .parts-front__strip > [role="group"] > button {
+      grid-template-rows: 104px auto;
+      inline-size: 116px;
+    }
+    .parts-front__scene[data-small] .parts-front__board {
+      font-size: 2.125rem;
+    }
+    .parts-front__scene[data-small] .parts-front__pucks {
+      --size: 88px;
+    }
+    .parts-front__scene[data-small] > .ui-sweater,
+    .parts-front__scene[data-small] .parts-front__bench > .ui-sweater {
+      inline-size: 74px;
+    }
+  }
+  /* The number and the facts fill the page as far down as its foot. */
+  @media (min-width: 1100px) {
+    .parts-front__words {
+      padding-block-end: calc(var(--rise) * 0.8 + 16px);
+    }
+    .parts-front__strip {
+      display: flex;
+    }
+    .parts-front__strip > [role="group"] {
+      min-inline-size: 0;
+      padding-inline-end: 14px;
+    }
+    .parts-front__step {
+      display: grid;
+      flex: none;
+      gap: 8px;
+      align-content: start;
+      padding-block-start: 10px;
+    }
+    .parts-front__step > button {
+      display: grid;
+      place-items: center;
+      inline-size: 48px;
+      block-size: 48px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--raised);
+      color: var(--snow);
+      cursor: pointer;
+    }
+    .parts-front__step > button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+  }
+}

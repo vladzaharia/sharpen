@@ -49,7 +49,7 @@ import { clock } from "../player/shared";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";
-import { gameOutcome, lineupWords } from "./game-facts";
+import { gameOutcome, lineupWords, skatersWords } from "./game-facts";
 import { gameLink, rallyPlaceLink } from "./game-links";
 import type { ViewProps } from "./gameday";
 
@@ -93,7 +93,7 @@ function gameLook(
       ? [
           underway(),
           ...(standing
-            ? [{ sign: <Users aria-hidden />, text: `${standing.in} in` }]
+            ? [{ sign: <Users aria-hidden />, text: skatersWords(standing) }]
             : []),
         ]
       : standing
@@ -109,7 +109,7 @@ function gameLook(
                   },
                 ]
               : []),
-            { sign: <Users aria-hidden />, text: `${standing.in} in` },
+            { sign: <Users aria-hidden />, text: skatersWords(standing) },
           ]
         : [
             {
@@ -209,7 +209,7 @@ function GameDay({
           ? [
               {
                 icon: Users,
-                text: `${plural(standing.in, "player")} in${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
+                text: `${skatersWords(standing)}${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
               },
             ]
           : []

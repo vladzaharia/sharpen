@@ -1,0 +1,298 @@
+@layer screens {
+  .office-games {
+    container: office-games / inline-size;
+  }
+  .office-games .empty {
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  .office-games__do {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .office-games__do > button {
+    white-space: nowrap;
+  }
+  .office-games__list:focus {
+    outline: none;
+  }
+
+  .office-games__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 10px;
+  }
+  .office-games__filters > :has(> input, input[type="search"]) {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .office-games__when {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+  .office-games__when > * {
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .office-games__filters > fieldset {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .office-games__filters .ui-chips__chip {
+    flex: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .office-games__filters .ui-chips__chip[data-chosen] {
+    background-color: var(--chip-on);
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
+  .office-games__filters small {
+    color: var(--muted);
+    font-size: inherit;
+  }
+  @container office-games (inline-size <= 620px) {
+    .office-games__filters {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+    }
+    .office-games__filters > :has(> input, input[type="search"]) {
+      flex: none;
+    }
+    .office-games__when {
+      flex-wrap: wrap;
+    }
+    .office-games__when > :not([data-tour]) {
+      flex: 1 1 8em;
+    }
+    .office-games__filters > fieldset {
+      overflow-x: auto;
+      scrollbar-width: none;
+      /* Room for the ring of the first and the last. */
+      margin-inline: -4px;
+      padding: 4px;
+    }
+  }
+
+  .office-games__table thead th:first-child {
+    inline-size: 104px;
+  }
+  .office-games__table thead th:nth-child(2) {
+    inline-size: 96px;
+  }
+  .office-games__table[data-teams] thead th:nth-child(3) {
+    inline-size: 26%;
+  }
+  .office-games__table[data-played] thead th:last-child {
+    inline-size: 118px;
+  }
+  .office-games__when-cell {
+    display: inline-grid;
+    white-space: nowrap;
+  }
+  .office-games__when-cell b {
+    font-weight: 700;
+  }
+  .office-games__when-cell small {
+    display: inline;
+  }
+  .office-games__when-cell small,
+  .office-games__when-cell s,
+  .office-games__when-cell s b {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
+  }
+  .office-games__when-cell[data-moved] > span b {
+    color: var(--warning);
+  }
+  .office-games__team,
+  .office-games__who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .office-games__team > span,
+  .office-games__who > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-games__who a {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .office-games__away {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .office-games__cone {
+    flex: none;
+    inline-size: 32px;
+    block-size: 24px;
+    color: var(--muted);
+  }
+  .office-games__who {
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .office-games__who small {
+    display: inline;
+    margin-inline-start: 6px;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-games__who small > b + b::before {
+    color: var(--muted);
+    content: ", ";
+    font-weight: 500;
+  }
+  .office-games__who small > b,
+  .office-games__score b {
+    font-weight: 700;
+  }
+  .office-games [data-tone="danger"] {
+    color: var(--danger);
+  }
+  .office-games [data-tone="warning"] {
+    color: var(--warning);
+  }
+  .office-games__score {
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .office-games__off
+    :is(.office-games__when-cell > span, .office-games__team > span, a) {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+
+  /* With columns of their own the team and the rink are not said twice. */
+  .office-games__table[data-teams] .office-games__club,
+  .office-games__rink {
+    display: none;
+  }
+  .office-games__unasked {
+    color: var(--muted);
+  }
+  .office-games__seats {
+    overflow-wrap: anywhere;
+  }
+  /* The goalie column says it. A narrow list says it under the game. */
+  .office-games__who small > b.office-games__short {
+    display: none;
+  }
+  .office-games__place {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  /* Every column wants this much. Below it the team and the rink go under the
+     game. In em, so that larger text folds sooner. */
+  @container office-games (inline-size <= 53.75em) {
+    .office-games__table[data-teams]
+      :is(th, td):is(:nth-child(3), :nth-child(5)) {
+      display: none;
+    }
+    .office-games__table[data-teams]
+      :is(.office-games__club, .office-games__rink) {
+      display: inline;
+    }
+  }
+  @container office-games (inline-size <= 43.75em) {
+    .office-games__table:not([data-played]) :is(th, td):nth-last-child(-n + 2) {
+      display: none;
+    }
+    .office-games__who small > b.office-games__short {
+      display: inline;
+    }
+    .office-games__table:not([data-teams]) :is(th, td):nth-child(4) {
+      display: none;
+    }
+    .office-games__table:not([data-teams]) .office-games__rink {
+      display: inline;
+    }
+    .office-games__who small > b + b::before {
+      content: none;
+    }
+    .office-games__who small > :not(:last-child)::after {
+      color: var(--muted);
+      font-weight: 500;
+      content: ", ";
+    }
+    .office-games__who small {
+      display: block;
+      margin-inline-start: 0;
+    }
+    .office-games__table thead th:first-child {
+      inline-size: 96px;
+    }
+    .office-games__table thead th:nth-child(2) {
+      inline-size: 84px;
+    }
+    .office-games__table[data-played] thead th:last-child {
+      inline-size: 108px;
+    }
+  }
+  @container office-games (inline-size <= 27.5em) {
+    /* A result needs the room more. The open game has the time. */
+    .office-games__table[data-played] :is(th, td):nth-child(2) {
+      display: none;
+    }
+    /* The sheet of ice is enough here. The game names the arena. */
+    .office-games__arena {
+      display: none;
+    }
+    .office-games__when-cell small {
+      display: block;
+    }
+    .office-games__table thead th:first-child {
+      inline-size: 62px;
+    }
+    .office-games__table[data-played] thead th:last-child {
+      inline-size: min(6.75rem, 40%);
+    }
+    .office-games__score {
+      white-space: normal;
+    }
+  }
+
+  /* The day and the time read as one answer. Large text stacks them. */
+  .office-games__form .form-grid {
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(8.5rem, 34%)), 1fr)
+      );
+    align-items: start;
+  }
+  .office-games__form .form-grid > * {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  .office-games__form
+    .form-grid
+    > :is(:has(input[type="date"]), :has(input[type="time"])),
+  .office-games__form
+    #add-game
+    .form-grid:has(input[type="date"])
+    > :not(.field--wide) {
+    grid-column: auto;
+  }
+  .office-games__form input[type="time"] {
+    padding-inline: 8px 4px;
+  }
+}

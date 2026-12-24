@@ -27,6 +27,7 @@ export function disciplineRows(
   key: string,
   ref: string,
   dm: boolean,
+  version?: number,
 ): MessageRows[number]["components"] {
   const gameDay = {
     type: 2,
@@ -38,7 +39,7 @@ export function disciplineRows(
   if (key.startsWith("warn:"))
     return [
       button(DISC_ADD, ref, "add-susp"),
-      button(DISC_DISMISS, ref, "dismiss"),
+      button(DISC_DISMISS, ref, `dismiss:${version}`),
       button(DISC_RULE, ref, "rules"),
     ];
   if (key.startsWith("appeal:"))

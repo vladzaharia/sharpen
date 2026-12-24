@@ -1,32 +1,32 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
-import { type CSSProperties, useMemo, useState } from "react";
+import { CircleAlert, MessageSquare } from "lucide-react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+import { Foot, Plate } from "../../../packages/ui/src";
 import {
   ANSWERED,
-  DUTIES_HEADING,
   DUTY_FAILED,
   DUTY_NAMES,
   DUTY_NO_ONE_IN,
   DUTY_NOBODY,
-  DUTY_OPEN,
-  DUTY_SAVING,
-  DUTY_SET,
-  DUTY_SKIPPED,
-  DUTY_TOLD,
+  DUTY_UNSKIP,
+  dutyTold,
+  dutyTurnsOf,
   gamesOf,
   NO_SHOWS,
 } from "../../../src/copy";
+import { monthDay } from "../../../src/core/game-clock";
 import type {
   duties as dutiesRead,
   playerReliability,
 } from "../../../src/team/gameday-bench";
-import { ApiError, get } from "../../client";
-import { Button, Failure, InFlight, Pending, Sheet, toast } from "../../ui";
+import { get } from "../../client";
+import { Task } from "../../shell/side";
+import { Button, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { retryRead } from "./data";
+import { firstName, markLetter } from "./day/words";
 import { todayKey } from "./game-actions";
 import { classifyGameday } from "./ops";
-import { Jersey } from "./parts";
 import { type QueueSession, useRallyQueues } from "./queues";
 
 type Read = ReturnType<typeof dutiesRead> & {
@@ -40,8 +40,12 @@ type Held = {
   version?: number | null;
   skipped?: boolean;
 };
-type Seat = Read["eligible"][number];
-type Person = { id: string; name: string; number: string };
+type Person = {
+  id: string;
+  name: string;
+  number: string;
+  mark?: "captain" | "alternate" | null;
+};
 
 /** Set, clear or skip one duty of one game; sent to the bench action, replayed by the op's id. */
 type DutyOp = {
@@ -54,9 +58,14 @@ type DutyOp = {
   expectedVersion?: number | null;
 };
 
+/** What became of a duty given away: somebody else may have been first, and the server may refuse. */
+type Given =
+  | { state: "sent" | "queued" }
+  | { state: "moved"; holder: string | null }
+  | { state: "refused"; words: string };
+
 export const dutyName = (duty: string) =>
   DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty;
-const byName = (a: Seat, b: Seat) => a.name.localeCompare(b.name);
 
 const dutyKey = (guild: string, team: string, game: string) => [
   ...todayKey(guild),
@@ -195,6 +204,34 @@ export function useDuties({
         } satisfies DutyOp)
         .then(() => offline.queue.replay());
     },
+    /** Give it to somebody, or to nobody, and hear what became of it. */
+    give(
+      duty: Pick<Duty, "duty" | "version">,
+      personId: string | null,
+    ): Promise<Given> {
+      return offline.queue
+        .send({
+          action: personId ? "set-duty" : "clear-duty",
+          team,
+          game: gameId,
+          duty: duty.duty,
+          personId,
+          ...(waiting.has(duty.duty) ? {} : { expectedVersion: duty.version }),
+        } satisfies DutyOp)
+        .then(
+          (answer): Given => {
+            if (answer === undefined) return { state: "queued" };
+            const { conflict } = answer as { conflict?: { current?: Held } };
+            return conflict
+              ? { state: "moved", holder: conflict.current?.holder ?? null }
+              : { state: "sent" };
+          },
+          (error: Error): Given => {
+            void read.refetch();
+            return { state: "refused", words: error.message || DUTY_FAILED };
+          },
+        );
+    },
     /** Nobody needs to have it for this one game. Taken back, it is open again. */
     skip(
       duty: Pick<Duty, "duty" | "version">,
@@ -228,221 +265,194 @@ export function useDuties({
   };
 }
 
+type Duties = ReturnType<typeof useDuties>;
+type Shown = NonNullable<Duties["duties"]>[number];
+
+/** The duty inside a sentence: "water", "the score". */
+export const dutyWord = (duty: string) =>
+  duty === "scorekeeper" ? "the score" : dutyName(duty).toLowerCase();
+/** Who has it now, as a sentence. */
+export const heldWords = (duty: string, holder: string) =>
+  holder
+    ? `${firstName(holder)} has ${dutyWord(duty)}`
+    : `${duty === "scorekeeper" ? "The score" : dutyName(duty)} is open`;
+
 /**
- * A game's duties on Home: each one with who has it, and Set to give it to a player who is in.
- * A Set goes through the offline queue (its own list, since the game screen's queue posts elsewhere) and shows
- * at once, marked as saving until the server answers; the answer, or a fresh read, is what stays.
+ * Gives a duty away and says so once the server has: with Undo, which goes by the duty as it stands when it is
+ * pressed. `moved` hears that somebody else was first. Answers with the server's words when it refuses.
  */
-export function DutiesPanel({
-  guild,
-  team,
-  gameId,
-  count,
-  beforeStart,
+export function useGiving(
+  all: Duties,
+  moved: (duty: string, holder: string) => void,
+) {
+  const latest = useRef(all);
+  latest.current = all;
+  const choose = async (
+    { duty }: Pick<Shown, "duty">,
+    to: string | null,
+    undoing = false,
+  ): Promise<string | null> => {
+    const { duties, give, nameOf } = latest.current;
+    const now = duties?.find((row) => row.duty === duty);
+    if (!now) return DUTY_FAILED;
+    const before = now.holder;
+    const answer = await give(now, to);
+    if (answer.state === "refused") {
+      if (undoing) toast(answer.words, "error");
+      return answer.words;
+    }
+    if (answer.state === "moved")
+      moved(duty, answer.holder ? nameOf(answer.holder) : "");
+    if (answer.state === "sent")
+      toast(
+        heldWords(duty, to ? nameOf(to) : ""),
+        "success",
+        undoing
+          ? undefined
+          : { undo: () => void choose({ duty }, before, true) },
+      );
+    return null;
+  };
+  return choose;
+}
+
+/** Who has it: everybody who is in, whose turn it is first and those with a duty that night last. Pressing a name gives it to him. */
+export function GiveDuty({
+  duty,
+  day,
+  zone,
+  all,
   people,
-}: {
-  guild: string;
-  team: string;
-  gameId: string;
-  /** How many duties the team has on, known from Home, so the panel holds its height while its read is out. */
-  count: number;
-  beforeStart: boolean;
-  people: Person[];
-}) {
-  const { read, duties, eligible, nameOf, send } = useDuties({
-    guild,
-    team,
-    gameId,
-    people,
-  });
-  const [choosing, setChoosing] = useState<string | null>(null);
-
-  const numbers = useMemo(
-    () => new Map(people.map((person) => [person.id, person.number])),
-    [people],
-  );
-
-  if (read.error instanceof ApiError && read.error.status === 403) return null;
-  if ((read.error || read.isPaused) && !read.data) {
-    return (
-      <section
-        className="player-panel gd-panel gd-duties"
-        aria-labelledby="duties-heading"
-        data-failed=""
-        style={{ "--duty-rows": count } as CSSProperties}
-      >
-        <header className="gd-panel-head">
-          <h3 id="duties-heading">{DUTIES_HEADING}</h3>
-        </header>
-        <Failure
-          error={
-            read.error instanceof ApiError && read.error.status !== 0
-              ? read.error
-              : new Error("You are offline.")
-          }
-          retry={() => void read.refetch()}
-        />
-      </section>
-    );
-  }
-  if (!duties) return count ? <Holding count={count} /> : null;
-  if (!duties.length) return null;
-  const picking =
-    beforeStart &&
-    duties.find((duty) => duty.mayEdit && duty.duty === choosing);
-
-  return (
-    <>
-      <section
-        className="player-panel gd-panel gd-duties"
-        aria-labelledby="duties-heading"
-      >
-        <header className="gd-panel-head">
-          <h3 id="duties-heading">{DUTIES_HEADING}</h3>
-        </header>
-        <ul className="gd-duty-rows">
-          {duties.map((duty) => {
-            const { pending, holder } = duty;
-            return (
-              <li
-                key={duty.duty}
-                className="gd-duty"
-                data-open={holder ? undefined : ""}
-                data-pending={pending ? "" : undefined}
-              >
-                <span className="gd-line-label">{dutyName(duty.duty)}</span>
-                <span className="gd-duty-who">
-                  {holder ? (
-                    <Jersey number={numbers.get(holder)} size={24} />
-                  ) : (
-                    <span className="gd-duty-gap" aria-hidden />
-                  )}
-                  <span className="gd-duty-text">
-                    {holder ? (
-                      <span className="gd-duty-name">{nameOf(holder)}</span>
-                    ) : (
-                      <span className="gd-open">
-                        {duty.skipped ? DUTY_SKIPPED : DUTY_OPEN}
-                      </span>
-                    )}
-                    {pending && (
-                      <small className="gd-duty-saving" role="status">
-                        <InFlight>{DUTY_SAVING}</InFlight>
-                      </small>
-                    )}
-                  </span>
-                </span>
-                {beforeStart && duty.mayEdit && (
-                  <Button
-                    aria-label={`${DUTY_SET} ${dutyName(duty.duty)}`}
-                    onClick={() => setChoosing(duty.duty)}
-                  >
-                    {DUTY_SET}
-                  </Button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      {picking && (
-        <Picker
-          title={dutyName(picking.duty)}
-          seats={eligible}
-          numbers={numbers}
-          holder={picking.holder}
-          onChoose={(personId) => {
-            setChoosing(null);
-            void send(picking, personId);
-          }}
-          onClose={() => setChoosing(null)}
-        />
-      )}
-    </>
-  );
-}
-
-/** The panel while its read is out: its heading and one row of the same height for each duty, so nothing below moves when it fills. */
-function Holding({ count }: { count: number }) {
-  return (
-    <section
-      className="player-panel gd-panel gd-duties"
-      aria-labelledby="duties-heading"
-      aria-busy="true"
-    >
-      <header className="gd-panel-head">
-        <h3 id="duties-heading">{DUTIES_HEADING}</h3>
-      </header>
-      <ul className="gd-duty-rows">
-        {Array.from({ length: count }, (_, n) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
-          <li key={n} className="gd-duty" data-waiting="">
-            <span className="gd-line-label" aria-hidden />
-            <span className="gd-duty-who">{n === 0 && <Pending />}</span>
-            <Button aria-hidden tabIndex={-1} disabled>
-              {DUTY_SET}
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** The players who are in, as they were when the sheet opened, so a late read never moves a row under a finger. */
-function Picker({
-  title,
-  seats,
-  numbers,
-  holder,
-  onChoose,
+  choose,
   onClose,
 }: {
-  title: string;
-  seats: Seat[];
-  numbers: Map<string, string>;
-  holder: string | null;
-  onChoose: (personId: string | null) => void;
+  duty: Shown;
+  day?: string;
+  zone?: string;
+  all: Duties;
+  people: readonly Person[];
+  choose: ReturnType<typeof useGiving>;
   onClose: () => void;
 }) {
-  const [list] = useState(() => [...seats].sort(byName));
+  // As it was when the pane opened, so a late read never moves a row under a finger.
+  const [list] = useState(() => {
+    const turns = new Map(
+      all.read.data?.turns.map((one) => [one.personId, one]),
+    );
+    return all.eligible
+      .map((seat) => ({
+        ...seat,
+        turns: turns.get(seat.personId)?.turns ?? 0,
+        last: turns.get(seat.personId)?.last ?? null,
+        other: all.duties?.find(
+          (row) => row.duty !== duty.duty && row.holder === seat.personId,
+        )?.duty,
+      }))
+      .sort(
+        (a, b) =>
+          Number(!!a.other) - Number(!!b.other) ||
+          Number(b.personId === duty.next) - Number(a.personId === duty.next) ||
+          a.turns - b.turns ||
+          (a.last ?? 0) - (b.last ?? 0) ||
+          a.name.localeCompare(b.name),
+      );
+  });
+  const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState<{
+    to: string | null;
+    words: string;
+  }>();
+  const give = async (to: string | null) => {
+    setRefused(undefined);
+    setSending(true);
+    const words = await choose(duty, to);
+    setSending(false);
+    if (words) setRefused({ to, words });
+    else onClose();
+  };
+  const row = (
+    to: string | null,
+    sign: ReactNode,
+    name: string,
+    small?: string,
+  ) => (
+    <li key={to ?? "nobody"}>
+      <button
+        type="button"
+        aria-pressed={to === duty.holder}
+        disabled={sending}
+        onClick={() => (to === duty.holder ? onClose() : void give(to))}
+      >
+        {sign}
+        <span>
+          <b>{name}</b>
+          {small && <small>{small}</small>}
+        </span>
+      </button>
+      {refused && refused.to === to && (
+        <p role="alert">
+          <CircleAlert aria-hidden /> {refused.words}
+        </p>
+      )}
+    </li>
+  );
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Task
+      title={`Who has ${dutyWord(duty.duty)}?`}
+      fact={day}
+      onClose={onClose}
+      footer={
+        <Foot>
+          <Button
+            size="big"
+            wide
+            disabled={sending}
+            onClick={async () => {
+              setSending(true);
+              const answer = await all.skip(duty, !duty.skipped);
+              setSending(false);
+              if (answer !== "refused") onClose();
+            }}
+          >
+            {duty.skipped ? DUTY_UNSKIP : "Skip this game"}
+          </Button>
+        </Foot>
+      }
+    >
       {list.length ? (
         <>
-          <p className="gd-duty-told">{DUTY_TOLD}</p>
-          <ul className="gd-duty-pick">
-            {list.map((seat) => (
-              <li key={seat.personId}>
-                <button
-                  type="button"
-                  aria-pressed={seat.personId === holder}
-                  onClick={() => onChoose(seat.personId)}
-                >
-                  <Jersey number={numbers.get(seat.personId)} size={24} />
-                  <span>{seat.name}</span>
-                  {seat.personId === holder && <Check size={18} aria-hidden />}
-                </button>
-              </li>
-            ))}
-            {holder && (
-              <li>
-                <button
-                  type="button"
-                  aria-pressed={false}
-                  onClick={() => onChoose(null)}
-                >
-                  <span className="gd-duty-gap" aria-hidden />
-                  <span>{DUTY_NOBODY}</span>
-                </button>
-              </li>
-            )}
+          {list.every(({ told }) => told) && (
+            <p className="gd-give__told">
+              <MessageSquare aria-hidden /> {dutyTold("They")}
+            </p>
+          )}
+          <ul className="gd-give">
+            {list.map((seat) => {
+              const person = people.find((one) => one.id === seat.personId);
+              return row(
+                seat.personId,
+                <Plate
+                  number={person?.number}
+                  letter={markLetter(person?.mark)}
+                  size={38}
+                />,
+                seat.name,
+                seat.other
+                  ? `Has ${dutyWord(seat.other)}`
+                  : dutyTurnsOf(
+                      seat.turns,
+                      seat.last && zone && monthDay(seat.last, zone),
+                    ),
+              );
+            })}
+            {duty.holder &&
+              row(null, <Plate state="open" size={38} />, DUTY_NOBODY)}
           </ul>
         </>
       ) : (
-        <p className="gd-duty-told">{DUTY_NO_ONE_IN}</p>
+        <p className="gd-give__told">{DUTY_NO_ONE_IN.replace(/\.$/, "")}</p>
       )}
-    </Sheet>
+    </Task>
   );
 }
 

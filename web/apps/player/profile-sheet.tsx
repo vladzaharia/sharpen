@@ -1,17 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { useRef, useState } from "react";
+import { type Ref, useRef, useState } from "react";
 import { Failure, Form, Group, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { MY_PROFILE, MY_SEASON } from "../../../src/copy";
+import { keptOf } from "../../parts/season/log";
+import { lookOf } from "../../parts/season/look";
 import { playerPaths } from "../../routes";
-import { Task } from "../../shell/side";
+import { type Leaving, Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe, type Read } from "./api";
-import { usePlayerIdentity } from "./app";
+import { usePlayerIdentity } from "./identity";
 import { Positions } from "./positions";
 import { saveSheet } from "./profile-save";
 import sheetCss from "./profile-sheet.css?url";
@@ -23,8 +25,6 @@ import {
   useRegistration,
 } from "./registration";
 import seasonCss from "./season.css?url";
-import { keptOf } from "./season-log";
-import { lookOf } from "./season-look";
 import { RecordFacts } from "./season-tasks";
 import settingsCss from "./settings.css?url";
 import { usePhone } from "./settings-phone";
@@ -32,9 +32,20 @@ import { clubSearch } from "./shared";
 import { useSuspension } from "./suspension";
 import { profileTeams } from "./teams";
 
+/** A frame other than Stride's that draws the sheet. */
+export type SheetHost = {
+  /** What it is called while the person is being read. */
+  title: string;
+  fact?: string;
+  leaving: Ref<Leaving>;
+  /** A save went through. */
+  saved(): void;
+};
+type Props = { onClose: () => void; host?: SheetHost };
+
 /** What a person sets about themselves. It stands over whatever page they are on, so it reads
  * none of that page's fields. */
-export function ProfileSheet({ onClose }: { onClose: () => void }) {
+export function ProfileSheet({ onClose, host }: Props) {
   const { guild } = useWorkspace();
   const me = useQuery(meQuery(guild));
   // Somebody who registers in it keeps the register sheet until it closes.
@@ -42,7 +53,13 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   if (me.data && fresh === undefined) setFresh(!me.data.registered);
   if (!me.data)
     return (
-      <Task title={MY_PROFILE} paint="steel" onClose={onClose}>
+      <Task
+        title={host?.title ?? MY_PROFILE}
+        paint="steel"
+        fact={host?.fact}
+        leaving={host?.leaving}
+        onClose={onClose}
+      >
         {me.isError || me.isPaused ? (
           <Failure
             error={me.error ?? new Error("Profile unavailable offline.")}
@@ -56,13 +73,13 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
       </Task>
     );
   return fresh ? (
-    <RegisterTask me={me.data} onClose={onClose} />
+    <RegisterTask me={me.data} onClose={onClose} host={host} />
   ) : (
-    <Profile key={guild} me={me.data} onClose={onClose} />
+    <Profile key={guild} me={me.data} onClose={onClose} host={host} />
   );
 }
 
-function Profile({ me, onClose }: { me: Read<PlayerMe>; onClose: () => void }) {
+function Profile({ me, onClose, host }: Props & { me: Read<PlayerMe> }) {
   const { guild } = useWorkspace();
   const form = useRegistration(me);
   const phone = usePhone(me);
@@ -93,7 +110,10 @@ function Profile({ me, onClose }: { me: Read<PlayerMe>; onClose: () => void }) {
     if (form.working || phone.busy || form.stale) return;
     void saveSheet(form, phone, {
       choosing,
-      close: onClose,
+      close: () => {
+        host?.saved();
+        onClose();
+      },
       phoneRefused: phone.focus,
       positions: () =>
         positions.current
@@ -104,10 +124,12 @@ function Profile({ me, onClose }: { me: Read<PlayerMe>; onClose: () => void }) {
 
   return (
     <Task
-      title={MY_PROFILE}
+      title={host?.title ?? MY_PROFILE}
       paint={look.hero}
       className={`stride-register stride-profile-sheet ${form.stale ? "stride-register--stale" : ""}`}
       onClose={onClose}
+      fact={host?.fact}
+      leaving={host?.leaving}
       busy={form.working || phone.busy}
       unsaved={form.unsaved || phone.unsaved || choosing}
       footer={<RegistrationFoot form={form} label="Save" busy={phone.busy} />}
@@ -158,14 +180,16 @@ function Profile({ me, onClose }: { me: Read<PlayerMe>; onClose: () => void }) {
           <RecordFacts person={me} suspension={suspension} />
         </Group>
       )}
-      <Link
-        to={playerPaths.profile}
-        search={clubSearch(guild)}
-        className={buttonClass({ size: "big", wide: true })}
-      >
-        {MY_SEASON}
-        <ChevronRight aria-hidden />
-      </Link>
+      {!host && (
+        <Link
+          to={playerPaths.profile}
+          search={clubSearch(guild)}
+          className={buttonClass({ size: "big", wide: true })}
+        >
+          {MY_SEASON}
+          <ChevronRight aria-hidden />
+        </Link>
+      )}
       {phone.dialog}
       {suspension.dialog}
     </Task>

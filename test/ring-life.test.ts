@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ringMessage } from "../src/discord-ui";
 import type { HollowStock } from "../src/hollows";
-import { ringPercent, ringStatus } from "../src/ring-status";
+import { ringStatus } from "../src/ring-status";
+import { oneRing } from "../src/sharpening/discord-queue";
 import {
   action,
   admin,
@@ -237,14 +237,21 @@ describe("low and empty rings are worked out one way", () => {
     expect(snapshot.settings.lowRingPercent).toBe(c.low);
     expect(snapshot.stats.lowRings).toBe(c.expected ? 1 : 0);
     const text = JSON.stringify(
-      ringMessage([], ring as HollowStock, 3, snapshot.settings.lowRingPercent),
+      oneRing(
+        {
+          ...(ring as HollowStock),
+          passes: 3,
+          lowPercent: snapshot.settings.lowRingPercent,
+          epoch: 0,
+        },
+        0,
+      ),
     );
     expect(
       ringStatus(remaining, capacity, snapshot.settings.lowRingPercent),
     ).toBe(c.expected);
-    expect(ringPercent(remaining, capacity)).toBe(c.shown);
-    expect(text).toContain(`Ring life **${c.shown}%**`);
-    expect(text.includes(" · low")).toBe(c.expected === "low");
-    expect(text.includes(" · empty")).toBe(c.expected === "empty");
+    expect(text).toContain(`${remaining} of ${capacity} cycles`);
+    expect(text.includes("**Low**")).toBe(c.expected === "low");
+    expect(text.includes("**Empty**")).toBe(c.expected === "empty");
   });
 });

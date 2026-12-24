@@ -24,6 +24,8 @@ export interface SessionConfig {
   cancellationCloseAt?: number;
   publishAt?: number;
   cancelled?: boolean;
+  /** Who had a slot when the session was cancelled; the unsettled reservations are gone. */
+  had?: { user_id: string; player_name?: string | null; user_name?: string }[];
 }
 
 export type Reservation = {
@@ -77,7 +79,7 @@ export function parseSession(
   const values = new Map(options.map((option) => [option.name, option.value]));
   const date = values.get("date");
   const time = values.get("time");
-  const description = values.get("description");
+  const description = values.get("description") ?? "";
   const capacity = values.get("slots");
   if (
     typeof date !== "string" ||
@@ -88,8 +90,8 @@ export function parseSession(
       "Provide a date, time, description, and number of slots.",
     );
   }
-  if (!description.trim() || description.length > 200) {
-    throw new InputError("Keep the description between 1 and 200 characters.");
+  if (description.length > 200) {
+    throw new InputError("Keep the description to 200 characters.");
   }
   if (
     typeof capacity !== "number" ||
@@ -97,11 +99,11 @@ export function parseSession(
     capacity < 1 ||
     capacity > 20
   ) {
-    throw new InputError("Choose between 1 and 20 slots.");
+    throw new InputError("Choose between 1 and 20 slots.", "slots");
   }
   const startsAt = parseLocalTime(`${date} ${time}`, timezone);
   if (startsAt <= now)
-    throw new InputError("Choose a sharpening time in the future.");
+    throw new InputError("Choose a sharpening time in the future.", "date");
   const priorityRoleId = values.get("priority_role") ?? null;
   const publicInput = values.get("public_at") ?? null;
   if ((priorityRoleId === null) !== (publicInput === null)) {

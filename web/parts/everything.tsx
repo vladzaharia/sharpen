@@ -15,7 +15,7 @@ import { placeOf } from "../../src/shell/places";
 import { Everything, useEverything } from "../shell/everything";
 import everything from "../shell/everything.css?url";
 import find from "../shell/find.css?url";
-import { type Frame, FrameContext } from "../shell/frame";
+import { type Frame, FrameContext, PaneContext } from "../shell/frame";
 import { browserHistory } from "../shell/history";
 import { connectLayers } from "../shell/layers";
 import { SignTeams } from "../shell/sign";
@@ -63,27 +63,29 @@ function Screen() {
   };
   return (
     <FrameContext value={frame}>
-      <SignTeams value={teams}>
-        <Styles href={everything} />
-        <Styles href={find} />
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(min(100%, 18rem), 1fr))",
-            blockSize: "48rem",
-          }}
-        >
-          <Everything />
-          <div inert={open} style={{ padding: "var(--pad)" }}>
-            <p>{frame.here?.name ?? "Next"}</p>
-            <Button onClick={show}>Everything</Button>{" "}
-            <Button onClick={() => setPresses(presses + 1)}>
-              Press {presses}
-            </Button>
+      <PaneContext value={frame}>
+        <SignTeams value={teams}>
+          <Styles href={everything} />
+          <Styles href={find} />
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(min(100%, 18rem), 1fr))",
+              blockSize: "48rem",
+            }}
+          >
+            <Everything />
+            <div inert={open} style={{ padding: "var(--pad)" }}>
+              <p>{frame.here?.name ?? "Next"}</p>
+              <Button onClick={show}>Everything</Button>{" "}
+              <Button onClick={() => setPresses(presses + 1)}>
+                Press {presses}
+              </Button>
+            </div>
           </div>
-        </div>
-      </SignTeams>
+        </SignTeams>
+      </PaneContext>
     </FrameContext>
   );
 }

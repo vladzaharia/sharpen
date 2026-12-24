@@ -136,7 +136,8 @@ async function checkPinnedHome(browser) {
     await account
       .getByRole("link", { name: "Account", exact: true })
       .getAttribute("href"),
-    `/account?guild=${guild}`,
+    `/apps/home?guild=${guild}&from=app&side=account`,
+    "The account opens beside the installed Home",
   );
   await closeAccount(page);
   await check("launcher", "Sharpen Home");

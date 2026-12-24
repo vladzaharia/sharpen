@@ -33,6 +33,7 @@ import { Crest, clubCrest } from "../../brand";
 import { profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
 import { useFill } from "../../offline/fill";
+import { figureOf, inGoal, lineOf } from "../../parts/season/log";
 import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
@@ -60,6 +61,7 @@ import {
   savedHeaderQuery,
 } from "./api";
 import { headerOf } from "./header";
+import { PlayerIdentity, usePlayerIdentity } from "./identity";
 import { strideJobs } from "./jobs";
 import { useJobsRead, useKept } from "./next/data";
 import { strideFacts } from "./notices";
@@ -67,23 +69,12 @@ import { useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
-import { figureOf, inGoal, lineOf } from "./season-log";
 import { opponentTeam, relativeDay } from "./shared";
 import { strideSides } from "./sides";
 
 const TripPage = lazy(() => import("../device/trip"));
 
-// The header and the player’s spot belong to the same registration. A row
-// mounting after a failed read must not start that read again.
-const PlayerIdentity = createContext<{
-  data: Read<PlayerMe> | undefined;
-  isLoading: boolean;
-  preferredTeamId?: string;
-  /** Why the person could not be read, and reading them again. */
-  failed?: Error;
-  retry(): void;
-}>({ data: undefined, isLoading: false, retry: () => undefined });
-export const usePlayerIdentity = () => useContext(PlayerIdentity);
+export { usePlayerIdentity };
 
 function registrationPlan(me?: PlayerMe) {
   if (!me) return { steps: [] };

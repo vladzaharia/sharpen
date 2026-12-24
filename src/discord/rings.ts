@@ -41,6 +41,8 @@ export const RINGS = {
   "dm.line": { who: "player", sound: "silent", night: "ring" },
   "dm.answeredFor": { who: "player", sound: "silent", night: "ring" },
   "dm.offer": { who: "player", sound: "silent", night: "wait" },
+  // To a sharpener, an hour before their session.
+  "dm.bench": { who: "player", sound: "ring", night: "wait" },
   "dm.sharpened": { who: "player", sound: "silent", night: "ring" },
   "dm.hollow": { who: "player", sound: "silent", night: "ring" },
   "dm.hone": { who: "player", sound: "silent", night: "ring" },

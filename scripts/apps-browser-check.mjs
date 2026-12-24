@@ -26,6 +26,7 @@ import {
   phoneAgenda,
   userAgent,
 } from "./mobile-browser-fixture.mjs";
+import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import {
   mePayload,
@@ -322,7 +323,9 @@ try {
             .getByRole("link", { name: "Register", exact: true })
             .getAttribute("href");
           const register = new URL(href, origin);
-          assert.ok(register.pathname.endsWith("/apps/player"), href);
+          // Home's own address: a link to Stride's would open the installed app.
+          assert.equal(register.pathname, "/apps", href);
+          assert.equal(register.searchParams.get("from"), "app");
           assert.equal(register.searchParams.get("side"), "profile");
           assert.equal(register.searchParams.get("guild"), first);
           assert.equal(await profileLink(page).count(), 0);
@@ -646,6 +649,13 @@ try {
     await context.close();
     await checkChooser(size, { width, height });
   }
+  for (const [size, width, height] of [
+    ["phone", 390, 844],
+    ["tablet", 820, 1180],
+    ["laptop", 1100, 800],
+    ["desktop", 1440, 900],
+  ])
+    await checkHomeSide(size, { width, height });
   await checkMembership();
   await checkSaved();
   await checkThemeAccess();
@@ -769,6 +779,325 @@ async function checkSaved() {
 }
 
 /** Even a single alternative requires a choice when the link names a different server. */
+/** My profile and Register stand beside Home, on Home's address: a pane from 1100 px,
+ * a sheet below. */
+async function checkHomeSide(size, viewport) {
+  const context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => failures.push(error.message));
+  const paths = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) paths.push(new URL(frame.url()).pathname);
+  });
+  const scoped = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/player/me")
+      scoped.push(url.searchParams.get("guild"));
+  });
+  await fixtureMedia(page);
+  const wearing = (guildId, name) => ({
+    ...server(guildId, name, ""),
+    identity: { name: "Kim", number: "19" },
+  });
+  const both = [
+    player(wearing(first, "Ice Owls"), wearing(second, "Harbor Hockey")),
+  ];
+  await mockPlayer(page, origin, { apps: both });
+  const home = `${origin}/apps?from=app&guild=${first}`;
+  const sheet = viewport.width < 1100;
+  const task = sheet
+    ? page.getByRole("dialog", { name: "My profile" })
+    : page.getByRole("complementary", { name: "Details" });
+  const name = task.getByRole("textbox", { name: "Name", exact: true });
+  const side = () => new URL(page.url()).searchParams.get("side");
+  const closed = async () => {
+    await page.waitForURL((url) => !url.searchParams.has("side"));
+    await name.waitFor({ state: "detached" });
+  };
+  const fromHeader = async () => {
+    await openMore(page);
+    await headerLink(page, "My profile").click();
+    await name.waitFor();
+    assert.equal(side(), "profile");
+  };
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+
+  await fromHeader();
+  await task.getByRole("heading", { name: "My profile" }).waitFor();
+  // Stride's season is Stride's page.
+  assert.equal(await task.getByRole("link", { name: "My season" }).count(), 0);
+  await page.screenshot({ path: `${output}/home-side-${size}.png` });
+  await page.goBack();
+  await closed();
+  await fromHeader();
+  await task.getByRole("button", { name: "Close", exact: true }).click();
+  await closed();
+  await fromHeader();
+  await page.reload();
+  await name.waitFor();
+  assert.equal(side(), "profile");
+
+  if (!sheet) {
+    // The server changes under the open profile, and typed words are asked about first.
+    await name.fill("Kim Two");
+    const toHarbor = async () => {
+      await switcher(page).click();
+      await picker(page)
+        .getByRole("button", { name: /Harbor Hockey/ })
+        .click();
+    };
+    const asking = page.getByRole("dialog", { name: "Discard changes?" });
+    await toHarbor();
+    await asking.getByRole("button", { name: "Cancel" }).click();
+    await asking.waitFor({ state: "detached" });
+    assert.equal(new URL(page.url()).searchParams.get("guild"), first);
+    assert.equal(await name.inputValue(), "Kim Two");
+    scoped.length = 0;
+    await toHarbor();
+    await asking.getByRole("button", { name: "Discard" }).click();
+    await page.waitForURL(
+      (url) =>
+        url.searchParams.get("guild") === second &&
+        url.searchParams.get("side") === "profile",
+    );
+    await page.waitForFunction(
+      (selector) => document.querySelector(selector)?.value !== "Kim Two",
+      "aside input",
+    );
+    await name.waitFor();
+    assert.deepEqual([...new Set(scoped)], [second]);
+  }
+  await task.getByRole("button", { name: "Close", exact: true }).click();
+  await closed();
+
+  // The account centre's door.
+  await myAccount(page).click();
+  await accountPanel(page)
+    .getByRole("link", { name: "My profile", exact: true })
+    .click();
+  await name.waitFor();
+  assert.equal(side(), "profile");
+  // An address of its own, as a reload or a saved link has.
+  await page.goto(`${home}&side=profile`);
+  await name.waitFor();
+  assert.deepEqual([...new Set(paths)], ["/apps"]);
+
+  // Without a signal the side says so.
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await openMore(page);
+  await headerLink(page, "My profile").focus();
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  // A routed request is still answered offline, so the signal is cut there too.
+  await page.route(`${origin}/api/**`, (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await headerLink(page, "My profile").click();
+  await task.getByRole("alert").waitFor();
+  assert.equal(await name.count(), 0);
+  await context.setOffline(false);
+  await page.unroute(`${origin}/api/**`);
+
+  // Without the team module the staff editor stands in the same side.
+  await mockPlayer(page, origin, {
+    apps: both,
+    enabledModules: ["sharpening"],
+  });
+  await page.goto(`${home}&side=profile`);
+  await task.getByRole("textbox", { name: "Jersey number" }).waitFor();
+  await task.getByRole("heading", { name: "My profile" }).waitFor();
+  await page.screenshot({ path: `${output}/home-side-no-team-${size}.png` });
+
+  // Who has not registered yet does so beside Home too, and a known number stands there already.
+  const known = wearing(first, "Ice Owls");
+  known.identity.unregistered = true;
+  await mockPlayer(page, origin, {
+    apps: [player(known)],
+    meFields: { registered: false },
+  });
+  await page.goto(home);
+  await playerName(page, "Kim", "19, to be confirmed").waitFor();
+  assert.equal(await profileLink(page).count(), 0);
+  await page.getByRole("link", { name: "Register", exact: true }).click();
+  const joining = sheet ? page.getByRole("dialog", { name: "Register" }) : task;
+  await joining.getByRole("textbox", { name: "Name", exact: true }).waitFor();
+  assert.equal(side(), "profile");
+  await joining
+    .getByRole("heading", { name: "Register", exact: true })
+    .waitFor();
+  await page.screenshot({ path: `${output}/home-side-register-${size}.png` });
+
+  // A pick alone is asked about before it is lost, with and without the team module.
+  const asking = page.getByRole("dialog", { name: "Discard changes?" });
+  const hollows = [
+    { id: "half", label: '1/2"' },
+    { id: "five8", label: '5/8"' },
+  ];
+  const kept = async (leave) => {
+    await leave();
+    await asking.getByRole("button", { name: "Cancel" }).click();
+    await asking.waitFor({ state: "detached" });
+    assert.equal(side(), "profile");
+  };
+  const newcomer = wearing(first, "Ice Owls");
+  newcomer.identity.unregistered = true;
+  for (const [title, label, mock] of [
+    [
+      "My profile",
+      "Hollow",
+      {
+        apps: both,
+        enabledModules: ["sharpening"],
+        hollows,
+        profileExtra: { registered_at: null },
+      },
+    ],
+    [
+      "Register",
+      "Preferred hollow",
+      {
+        apps: [player(newcomer, wearing(second, "Harbor Hockey"))],
+        meFields: { registered: false },
+      },
+    ],
+  ]) {
+    await mockPlayer(page, origin, mock);
+    await page.goto(home);
+    if (title === "Register")
+      await page.getByRole("link", { name: "Register", exact: true }).click();
+    else {
+      await playerName(page, "Kim", "19").waitFor();
+      await fromHeader();
+    }
+    const form = sheet ? page.getByRole("dialog", { name: title }) : task;
+    await form.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option").last().click();
+    await kept(() =>
+      form.getByRole("button", { name: "Close", exact: true }).click(),
+    );
+    await kept(() => page.goBack());
+    if (!sheet)
+      await kept(async () => {
+        await switcher(page).click();
+        await picker(page)
+          .getByRole("button", { name: /Harbor Hockey/ })
+          .click();
+      });
+    assert.equal(new URL(page.url()).searchParams.get("guild"), first);
+  }
+
+  // A side nobody draws leaves the address.
+  await mockPlayer(page, origin, { apps: both });
+  await page.goto(`${home}&side=x`);
+  await playerName(page, "Kim", "19").waitFor();
+  await page.waitForURL((url) => !url.searchParams.has("side"));
+
+  // A read that fails behind the form leaves what is typed where it is.
+  await page.goto(`${home}&side=profile`);
+  await name.waitFor();
+  await name.fill("Kim Two");
+  const down = /\/api\/(apps|profile|player\/me)(\?|$)/;
+  await page.route(down, (route) =>
+    route.fulfill({ status: 503, json: { error: "Unavailable." } }),
+  );
+  // Both reads are past their fresh time, so coming back asks again.
+  await page.clock.install();
+  await page.clock.fastForward("01:00");
+  const failed = page.waitForResponse(
+    (response) => down.test(response.url()) && response.status() === 503,
+  );
+  await resume(page);
+  await failed;
+  await page.waitForLoadState("networkidle");
+  assert.equal(await name.inputValue(), "Kim Two");
+  await page.unroute(down);
+
+  // The account stands beside Home too. Opening it writes nothing.
+  await mockPlayer(page, origin, { apps: both });
+  const signIns = await mockAccount(page, origin);
+  const account = sheet
+    ? page.getByRole("dialog", { name: "Account" })
+    : page.getByRole("complementary", { name: "Details" });
+  const methods = account.getByRole("heading", { name: "Sign-in methods" });
+  const gone = async () => {
+    await page.waitForURL((url) => !url.searchParams.has("side"));
+    await methods.waitFor({ state: "detached" });
+  };
+  const toAccount = async () => {
+    await openMore(page);
+    await headerLink(page, "Account").click();
+    await methods.waitFor();
+    assert.equal(side(), "account");
+  };
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await toAccount();
+  await account.getByRole("button", { name: "Sign out" }).waitFor();
+  assert.ok(
+    (
+      await account
+        .getByRole("link", { name: "Delete account" })
+        .getAttribute("href")
+    ).endsWith("/signin?delete=account"),
+  );
+  await page.screenshot({ path: `${output}/home-side-account-${size}.png` });
+  await page.goBack();
+  await gone();
+  await myAccount(page).click();
+  await accountPanel(page)
+    .getByRole("link", { name: "Account", exact: true })
+    .click();
+  await methods.waitFor();
+  await page.reload();
+  await methods.waitFor();
+  await account.getByRole("button", { name: "Close", exact: true }).click();
+  await gone();
+  assert.deepEqual(signIns.writes, []);
+  if (size === "phone")
+    await checkMySignIn(page, signIns, {
+      surface: "home",
+      open: () => page.goto(`${home}&side=account`),
+    });
+  await page.setViewportSize(viewport);
+
+  // Without a signal the account says so.
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await openMore(page);
+  await headerLink(page, "Account").focus();
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.route(`${origin}/api/**`, (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await headerLink(page, "Account").click();
+  await account.getByRole("alert").waitFor();
+  await context.setOffline(false);
+  await page.unroute(`${origin}/api/**`);
+
+  // With no server the profile's name is dropped, and the account still opens.
+  await mockPlayer(page, origin, { apps: [] });
+  await page.goto(`${origin}/apps?from=app&side=profile`);
+  await page
+    .getByRole("heading", { name: "No apps for this account" })
+    .waitFor();
+  await page.waitForURL((url) => !url.searchParams.has("side"));
+  assert.equal(await profileLink(page).count(), 0);
+  await mockAccount(page, origin);
+  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await methods.waitFor();
+  assert.equal(side(), "account");
+  await page.screenshot({ path: `${output}/home-side-none-${size}.png` });
+  assert.deepEqual([...new Set(paths)], ["/apps"]);
+  await context.close();
+}
+
 async function checkMembership() {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -991,19 +1320,10 @@ async function checkChooser(size, viewport) {
   const rules = `${origin}/apps/player/rules?guild=${first}&team=p07`;
   await page.goto(rules);
   const query = page.getByRole("searchbox", { name: "Search rules" });
-  const results = page.waitForRequest((request) => {
-    const url = new URL(request.url());
-    return (
-      url.pathname === "/api/player/rules" && url.searchParams.get("q") === "a"
-    );
-  });
   await query.fill("a");
-  await results;
+  // The whole book is read once and searched here; the address follows the words.
   const task = `${rules}&q=a`;
   await page.waitForURL(task);
-  await page
-    .locator(".rule-layout [aria-busy=true]")
-    .waitFor({ state: "hidden" });
   await page.evaluate(() => document.fonts.ready);
   // The window scrolls the page, and from 1100 px the page's own column does.
   const scrolled = (to) =>
@@ -1666,7 +1986,8 @@ async function checkThemeAccess() {
       for (const control of [
         "header button:has(.shell-header__mark)",
         ".choice-heading .server-switch",
-        ".select-trigger",
+        // The rulebook's topic control, which stands where a select did.
+        ".parts-rulebook__over button:has([data-chevron])",
       ]) {
         const icon = page.locator(`${control} .lucide`);
         assert.ok(

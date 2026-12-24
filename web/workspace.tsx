@@ -92,6 +92,7 @@ import { SessionCover } from "./session-cover";
 import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
+import { Place } from "./shell/place";
 import { TourProvider } from "./tour/launch";
 import { Button, Empty, Notice, PageHeading, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
@@ -116,6 +117,47 @@ const WorkspaceContext = createContext<Scope>({
   scheduler: false,
 });
 export const useWorkspace = () => useContext(WorkspaceContext);
+
+function scopeOf(
+  guild: string,
+  viewer: ProfileContext,
+  server: Server | undefined = viewer.server,
+  servers?: Server[],
+): Scope {
+  return {
+    guild,
+    serverClock: viewer.serverClock,
+    administrator: viewer.administrator,
+    manager: viewer.manager,
+    operator: viewer.operator,
+    scheduler: viewer.scheduler,
+    enabledModules: viewer.enabledModules,
+    server,
+    servers,
+  };
+}
+
+/** One server's scope from its viewer's read, for what stands outside the server's pages. What
+ * another person or server left in the page's memory goes first. */
+export function ViewerScope({
+  guild,
+  viewer,
+  children,
+}: {
+  guild: string;
+  viewer: ProfileContext;
+  children: ReactNode;
+}) {
+  rememberFor(`${guild}:${viewer.profile.discord_id}`);
+  return (
+    <WorkspaceContext.Provider
+      key={profileAccessKey(viewer)}
+      value={scopeOf(guild, viewer)}
+    >
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
 
 /**
  * The search of a link inside the dashboard: what `scopedSearch` carries, plus the team in view when the
@@ -351,11 +393,17 @@ function useServerChoice() {
 
 function ProfileWay({ guild }: { guild?: string }) {
   const search = useSearch({ strict: false });
+  const { pathname } = useLocation();
+  const server = guild ?? search.guild ?? "";
   return (
     <Link
       className="button button--secondary"
-      to="/profile"
-      search={scopedSearch(search, guild ?? search.guild ?? "")}
+      {...ownProfileDoor(
+        undefined,
+        server,
+        scopedSearch(search, server),
+        pathname,
+      )}
     >
       <UserRound aria-hidden /> {MY_PROFILE}
     </Link>
@@ -764,6 +812,15 @@ function WorkspaceScope() {
   const localApp = gameday && appWindow();
   const scanner = inGrind(pathname) || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
+  // The URL changes before the page does. A frame must suit the page still mounted.
+  const held = useRouterState({
+    select: (state) => state.matches.at(-1)?.pathname ?? pathname,
+  });
+  const leaving =
+    held !== "/apps" &&
+    !(held === "/" && embedded) &&
+    !isGrindPath(held) &&
+    !/^\/(s|apps\/(gameday|player))(\/|$)/i.test(held);
   const host = useActivityGuild();
   const operators = useQuery({
     ...serversQuery(),
@@ -945,21 +1002,15 @@ function WorkspaceScope() {
       />
     );
   if (!own.data) return <Pending page />;
-  const { administrator, manager, operator, scheduler, enabledModules } =
-    own.data;
+  const { manager, operator, scheduler } = own.data;
   const settingsOpen = operator || manager;
   const gamedayOnly = !settingsOpen && !scheduler && own.data.gameday;
-  const scope: Scope = {
+  const scope = scopeOf(
     guild,
-    serverClock: own.data.serverClock,
-    administrator,
-    manager,
-    operator,
-    scheduler,
-    enabledModules,
+    own.data,
     server,
-    servers: servers.filter((item) => item.operator),
-  };
+    servers.filter((item) => item.operator),
+  );
   // What is open beside the page, when it is one of the phone's settings.
   const sideName = search.side?.split("/")[0];
   const key = profileAccessKey(own.data);
@@ -988,7 +1039,9 @@ function WorkspaceScope() {
                   className="button"
                   {...ownProfileDoor(
                     own.data?.player,
+                    guild,
                     scopedSearch(search, guild),
+                    pathname,
                   )}
                 >
                   {MY_PROFILE}
@@ -1014,14 +1067,14 @@ function WorkspaceScope() {
   if (
     gamedayOnly &&
     !self &&
-    !scanner &&
+    (!scanner || leaving) &&
     pathname !== "/apps" &&
     !(pathname === "/" && embedded)
   )
     return (
       <GamedayRedirect
         guild={guild}
-        gameId={/^\/games\/([^/]+)$/.exec(pathname)?.[1]}
+        gameId={/^\/games\/([^/]+)$/.exec(held)?.[1]}
       />
     );
   const managerHome = managerLands({
@@ -1118,8 +1171,14 @@ function WorkspaceScope() {
           {refused ? (
             <OfficeRefused />
           ) : disabledTeam ? (
-            <>
-              <PageHeading title={disabledTeam.label} />
+            <Place
+              id="office-team-off"
+              title={disabledTeam.label}
+              paint="snow"
+              low
+              sign={<disabledTeam.icon aria-hidden />}
+              wide
+            >
               <Empty
                 action={
                   <Link
@@ -1133,7 +1192,7 @@ function WorkspaceScope() {
               >
                 {TEAMS_OFF}
               </Empty>
-            </>
+            </Place>
           ) : self ? (
             <Suspense fallback={<Pending page />}>
               <MemberProfile selfOnly />
@@ -1214,10 +1273,15 @@ export const teamOverviewQuery = (guild: string) => ({
 });
 
 /** The team module's overview: what the menu offers and the counts managers act on. */
-export function useTeamOverview(guild: string, enabled = true) {
+export function useTeamOverview(
+  guild: string,
+  enabled = true,
+  read?: { staleTime: number; refetchInterval: false },
+) {
   const scope = useWorkspace();
   return useQuery({
     ...teamOverviewQuery(guild),
+    ...read,
     enabled: enabled && scope.manager && moduleOn(scope, "team"),
   });
 }

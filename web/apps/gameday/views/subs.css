@@ -1,0 +1,50 @@
+/* The sub list: who is asked first, one group for each position. */
+@layer screens {
+  .rally-subs {
+    display: grid;
+    gap: 22px;
+    min-inline-size: 0;
+  }
+  .rally-subs__pending {
+    color: var(--muted);
+  }
+  .rally-subs__grip {
+    min-inline-size: 44px;
+    min-block-size: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 800 1.25rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    cursor: grab;
+    touch-action: none;
+  }
+  .rally-subs [data-dragging] {
+    background: var(--raised);
+  }
+  .rally-subs [data-dragging] .rally-subs__grip {
+    cursor: grabbing;
+  }
+  .rally-subs__who {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .rally-subs__who > :last-child,
+  .rally-subs__do {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rally-subs [data-moved] {
+      animation: rally-subs-moved 380ms ease-out;
+    }
+    @keyframes rally-subs-moved {
+      from {
+        background-color: var(--raised);
+        translate: 0 14px;
+      }
+    }
+  }
+}

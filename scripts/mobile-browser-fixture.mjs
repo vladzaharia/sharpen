@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
+import {
+  accountPanel,
+  closeAccount,
+  openAccount,
+  toPlace,
+} from "./account-controls.mjs";
 import { setTextScale } from "./player-checks/fixture.mjs";
 
 export const digest = (...parts) =>
@@ -28,78 +34,76 @@ export const userAgent = (product, platform) =>
 export const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
 
-// These fixtures use phone, tablet and desktop viewports at the default text size.
-export async function settingsIndex(page) {
-  const body = await page.locator(".settings-body").boundingBox();
-  const wide = body.width >= 42 * 16;
-  const name = "Settings sections";
-  const nav = page.getByRole("navigation", { name });
-  assert.equal(await button(page, name).isVisible(), !wide);
-  assert.equal(await nav.isVisible(), wide);
-  if (!wide) return null;
-  if (page.viewportSize().width >= 1100) {
-    // Stride and Rally share the cap; beside the side pane the column is all there is.
-    const column = await page.getByRole("main").boundingBox();
-    assert.ok(
-      body.width <= 1000 && body.width >= Math.min(1000, column.width - 64),
-      `Settings width ${body.width} in a column of ${column.width}`,
-    );
-  }
-  const links = nav.getByRole("button");
-  await links.first().waitFor();
-  assert.deepEqual(
-    await links.allTextContents(),
-    await page.locator(".app-preferences h2").allTextContents(),
-  );
-  return nav;
+/** Where focus lands on the account page: its title in the side, inside it as a sheet. */
+export const onAccount = (page) => {
+  const name = { name: "Sign-in and account", exact: true };
+  return page
+    .getByRole("heading", name)
+    .and(page.locator(":focus"))
+    .or(page.getByRole("dialog", name).and(page.locator(":focus")))
+    .or(page.getByRole("dialog", name).locator(":focus"));
+};
+
+/** Below the desktop width Settings is a modal sheet: shut it before the header. */
+export async function closeSettings(page) {
+  const sheet = page.locator(".shell-side--sheet");
+  if (!(await sheet.count())) return false;
+  await button(sheet, "Close").click();
+  await sheet.waitFor({ state: "detached" });
+  return true;
 }
 
 // The installed apps have no app chooser. Account actions must remain
 // reachable in Settings, including when a phone has no calendar access.
 export async function accountControls(page, shot) {
-  const general = page.getByRole("group", { name: "General", exact: true });
-  await general.getByText("App color", { exact: true }).waitFor();
-  await page.getByRole("link", { name: "Blocked people" }).first().waitFor();
+  const settings = page.locator(".stride-settings");
+  const row = (name) => settings.getByRole("link", { name, exact: true });
+  await row("Sign-in and account").waitFor();
+  // The list is the index of the settings pages.
+  assert.deepEqual(
+    await settings.locator(".list-row__name").allTextContents(),
+    [
+      "Trips and alarms",
+      "Rulebook",
+      "Credits",
+      "Blocked people",
+      "Reminders and sub requests",
+      "Report",
+      "Sign-in and account",
+    ],
+  );
   const insets = await page.evaluate(() =>
-    [...document.querySelectorAll(".preference-links .list-row")].map(
+    [...document.querySelectorAll(".stride-settings .list-row")].map(
       (row) =>
         row.querySelector(".list-row__lead svg").getBoundingClientRect().left -
-        row.getBoundingClientRect().left,
+        row.closest(".layer-body").getBoundingClientRect().left,
     ),
   );
   assert.ok(
     insets.every((value) => value >= 16),
     `Settings icons clear the panel edge ${JSON.stringify(insets)}`,
   );
-  await button(general, "Theme picker").click();
-  const picker = page.getByRole("dialog", { name: "Theme picker" });
+  await closeSettings(page);
+  // The theme is on the account card, which opens over every page.
+  const theme = {
+    async click() {
+      const panel = await openAccount(page);
+      await button(panel, "Theme").click();
+    },
+  };
+  const picker = accountPanel(page).getByRole("region", {
+    name: "Theme",
+    exact: true,
+  });
+  await theme.click();
   await picker.getByRole("radio", { name: "Pride" }).locator("..").click();
   await button(picker, "Undo").click();
   await picker.locator(".shell-theme__undo").waitFor({ state: "hidden" });
-  await button(picker, "Close").click();
-  await picker.waitFor({ state: "hidden" });
-  await general.getByText("App color", { exact: true }).waitFor();
-  await iconControls(page, button(general, "Theme picker"), shot);
-  const nav = await settingsIndex(page);
-  if (nav) {
-    await button(nav, "Jump to Account").click();
-    await button(nav, "Jump to Account")
-      .and(nav.locator('[aria-current="location"]'))
-      .waitFor();
-  } else {
-    await button(page, "Settings sections").click();
-    const menu = page.getByRole("menu", { name: "Settings sections" });
-    await menu.waitFor();
-    assert.deepEqual(
-      await menu.getByRole("menuitem").allTextContents(),
-      await page.locator(".app-preferences h2").allTextContents(),
-    );
-    await menu.getByRole("menuitem", { name: "Account", exact: true }).click();
-  }
-  await page
-    .getByRole("heading", { name: "Account", exact: true })
-    .and(page.locator(":focus"))
-    .waitFor();
+  await shutTheme(page, picker);
+  await iconControls(page, theme, shot);
+  await toPlace(page, "Settings");
+  await row("Sign-in and account").click();
+  await onAccount(page).waitFor();
   // Share the current subpage, even after navigating inside the same WebView.
   await page.evaluate(() => {
     Object.defineProperty(navigator, "share", {
@@ -131,7 +135,11 @@ export async function accountControls(page, shot) {
   }
   await signInControls(page, shot);
   await linkControls(page, shot);
+  const back = button(settings, "Settings");
+  await back.click();
+  await row("Trips and alarms").click();
   await phoneFeatures(page, shot);
+  await back.click();
   const blocks = `${origin}/api/people/blocks**`;
   const api = (route) =>
     route.fulfill({
@@ -139,7 +147,7 @@ export async function accountControls(page, shot) {
     });
   await page.route(blocks, api);
   try {
-    await page.getByRole("link", { name: "Blocked people" }).first().click();
+    await row("Blocked people").click();
     await page
       .getByRole("heading", { name: "Blocked people", level: 1 })
       .waitFor();
@@ -148,7 +156,7 @@ export async function accountControls(page, shot) {
     await page.keyboard.press("Escape");
     await button(page, "Unblock Sam").waitFor();
     await page.goBack();
-    await general.getByText("App color", { exact: true }).waitFor();
+    await row("Blocked people").waitFor();
   } finally {
     await page.unroute(blocks, api);
   }
@@ -267,46 +275,69 @@ export async function phoneFeatures(page, shot) {
   await features.waitFor({ state: "hidden" });
 }
 
-export async function assertPickerInsets(dialog) {
-  const edges = await dialog.evaluate((panel) => {
-    const box = panel.getBoundingClientRect();
-    const rect = (selector) =>
-      panel.querySelector(selector).getBoundingClientRect();
-    const heading = rect(".choice-heading h1");
-    const body = rect(".shell-theme");
-    return [
-      heading.left - box.left,
-      body.left - box.left,
-      box.right - body.right,
-    ];
-  });
+export async function assertPickerInsets(
+  dialog,
+  head = ".choice-heading h1",
+  content = ".shell-theme",
+) {
+  const edges = await dialog.evaluate(
+    (panel, [head, content]) => {
+      const box = panel.getBoundingClientRect();
+      const rect = (selector) =>
+        panel.querySelector(selector).getBoundingClientRect();
+      const heading = rect(head);
+      // The tray's grid spans the card; its margins are its own padding.
+      const node = panel.querySelector(content);
+      const style = getComputedStyle(node);
+      const pad =
+        content === ".shell-theme"
+          ? [0, 0]
+          : [
+              Number.parseFloat(style.paddingLeft),
+              Number.parseFloat(style.paddingRight),
+            ];
+      const edge = rect(content);
+      const body = { left: edge.left + pad[0], right: edge.right - pad[1] };
+      return [
+        heading.left - box.left,
+        body.left - box.left,
+        box.right - body.right,
+      ];
+    },
+    [head, content],
+  );
   assert.ok(
     Math.min(...edges) >= 14 && Math.max(...edges) - Math.min(...edges) <= 1,
     `Even margins around the theme picker ${edges}`,
   );
 }
 
+/** Out of the theme tray to the card, then the card. */
+async function shutTheme(page, tray) {
+  await button(tray, "Back to My account").click();
+  await tray.waitFor({ state: "hidden" });
+  await closeAccount(page);
+}
+
 async function iconControls(page, trigger, shot) {
-  const dialog = page.getByRole("dialog", { name: "Theme picker" });
+  const dialog = accountPanel(page).getByRole("region", {
+    name: "Theme",
+    exact: true,
+  });
   // The app's mark heads the page: a way home in an installed app, the app switch elsewhere.
+  const banner = page.getByRole("banner", { includeHidden: true });
   const mark = () =>
-    page
-      .getByRole("banner")
+    banner
       .getByRole("button", { name: /, switch app$/, includeHidden: true })
-      .or(
-        page
-          .getByRole("banner")
-          .getByRole("link", { name: /, home$/, includeHidden: true }),
-      )
-      .locator("img")
+      .or(banner.getByRole("link", { name: /, home$/, includeHidden: true }))
       .first()
-      .getAttribute("src");
-  const original = await mark();
-  assert.match(original, /^\/app-icons\/(player|gameday)\/snow\.svg$/);
+      .innerHTML();
   const tab = () =>
     page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute("href");
-  const favicon = original.replace("snow.svg", "favicon.svg");
-  assert.equal(await tab(), favicon);
+  const original = await mark();
+  assert.match(original, /<(svg|img) /);
+  const favicon = await tab();
+  assert.match(favicon, /^\/app-icons\/(player|gameday)\/favicon\.svg$/);
   const option = (name) => dialog.getByRole("radio", { name, exact: true });
   const calls = () => page.evaluate(() => window.iconCalls);
   const undo = button(dialog, "Undo");
@@ -329,13 +360,14 @@ async function iconControls(page, trigger, shot) {
     assert.ok(await option("App color").isChecked());
     await option("App icon").check();
   };
-  const close = async () => {
-    await button(dialog, "Close").click();
-    await dialog.waitFor({ state: "hidden" });
-  };
+  const close = () => shutTheme(page, dialog);
   await open();
   assert.ok(await option("Enamel").isChecked());
-  await assertPickerInsets(dialog);
+  await assertPickerInsets(
+    dialog,
+    ".shell-account__tray-head button svg",
+    ".shell-theme__grid",
+  );
   const image = () =>
     dialog.locator(".shell-theme__cloth img").first().getAttribute("src");
   const enamel = await image();

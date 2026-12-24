@@ -6,12 +6,6 @@
     color: var(--ink);
     font-size: var(--text-md);
   }
-  @media (min-width: 68.75em) {
-    /* Clear of the bell and the number. */
-    .office-players__do:is([data-wing="none"] *) {
-      margin-inline-end: 112px;
-    }
-  }
   .office-players__do {
     display: flex;
     align-items: center;
@@ -21,8 +15,9 @@
   .office-players__do > button {
     white-space: nowrap;
   }
-  .office-players__review {
-    margin-block-end: 12px;
+  .office-players__filters > button {
+    flex: none;
+    white-space: nowrap;
   }
 
   .office-players__filters {
@@ -106,6 +101,24 @@
   }
   .office-players__table thead th:nth-child(3) {
     inline-size: 34%;
+  }
+  .office-players__plate {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .office-players__letter {
+    font-size: var(--t-small, 0.8125rem);
+    font-weight: 700;
+  }
+  .office-players__noreply {
+    color: var(--warning);
+  }
+  /* The season and the next game need a wide page. */
+  @container office-players (inline-size <= 940px) {
+    .office-players__table :is(th, td):nth-last-child(-n + 4) {
+      display: none;
+    }
   }
   .office-players__league .ui-data-table__tick {
     visibility: hidden;
@@ -215,6 +228,5 @@
   }
   .office-players__import h3 {
     margin: 0 0 4px;
-    font-size: var(--t-body);
   }
 }

@@ -6,8 +6,12 @@ import { playerPaths } from "../core/player-paths.ts";
  * The Worker and the router both ask here, so the first paint is the last. */
 export function volumeOf(app: Product, path: string): Volume {
   const [page = "", query] = path.split("?", 2);
-  // A player's settings are a calm sheet over Next, which stays loud.
-  if (app === "player" && page === playerPaths.settings) return "loud";
+  // Settings are a calm sheet over Next or Rally's first page, which stay loud.
+  if (
+    (app === "player" && page === playerPaths.settings) ||
+    (app === "gameday" && page === "/apps/gameday/team/settings")
+  )
+    return "loud";
   const office = app === "dashboard";
   // The credits are a loud page, though their address is one of Settings.
   if (!office && new URLSearchParams(query).get("tab") === "extra-usage")
