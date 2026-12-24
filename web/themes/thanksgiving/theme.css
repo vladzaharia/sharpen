@@ -105,6 +105,26 @@
   background: var(--tg-hem) 50% 100% / auto 100% repeat-x;
   pointer-events: none;
 }
+/* Where the apps lie across the hem, the crust runs behind the foot of the
+   number instead. */
+@media (max-width: 1099px) {
+  [data-worn="thanksgiving"]
+    .home-apps__page:not([aria-busy]) .home-cloth__cut::before {
+    display: none;
+  }
+  [data-worn="thanksgiving"]
+    .home-apps__page:not([aria-busy]) .home-apps__you::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: auto calc(-1 * var(--th-edge-h)) 0;
+    block-size: 60px;
+    background: var(--tg-hem) 50% 100% / auto 100% repeat-x;
+    transform: skewY(-5deg);
+    pointer-events: none;
+  }
+}
+
 /* The pie is sized by the lock (--lock, its side in the emblem) and stands at
    its height: past the lock, cropped by the edge of the cloth. */
 [data-worn="thanksgiving"] .auth-poster {
