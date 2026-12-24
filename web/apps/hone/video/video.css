@@ -1,24 +1,5 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hv-review-games .ui-pair + .ui-pair {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-  }
-  .hv-review-games dt {
-    color: var(--ink);
-    font-weight: var(--weight-strong);
-  }
-  .hv-review-games dd {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    color: var(--dim);
-  }
-  .hv-review-total {
-    display: grid;
-    gap: var(--space-xs);
-    font-variant-numeric: tabular-nums;
-    text-wrap: balance;
-  }
   .hone-video {
     justify-self: stretch;
     container: hone-video / inline-size;
