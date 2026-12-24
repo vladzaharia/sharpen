@@ -210,3 +210,89 @@ export function accountNumbers(
     accounts.map((row) => [row.discord_id, numbers.get(row.person_id) ?? ""]),
   );
 }
+
+/**
+ * What each person is called by each source that knows them: typed, the league (the current roster
+ * first, then the later confirmed link), Discord. The first of them is their name; any of them may be
+ * how a sheet spells them. Without ids, everybody's.
+ */
+export function spellingsOf(
+  sql: Sql,
+  personIds?: readonly string[],
+): Map<string, string[]> {
+  const only = personIds ? 1 : null;
+  const ids = JSON.stringify(personIds ?? []);
+  const found = new Map(
+    sql
+      .exec<{ id: string; name: string }>(
+        "SELECT id, name FROM people WHERE ? IS NULL OR id IN (SELECT value FROM json_each(?))",
+        only,
+        ids,
+      )
+      .toArray()
+      .map(({ id, name }) => [id, [name.trim()].filter(Boolean)]),
+  );
+  if (!found.size) return found;
+  const add = (id: string, name: string) => {
+    const known = found.get(id);
+    const spelled = name.trim();
+    if (known && spelled && !known.includes(spelled)) known.push(spelled);
+  };
+  const links = sql
+    .exec<{
+      person_id: string;
+      provider: string;
+      league_ref: string;
+      player_ref: string;
+      name: string;
+    }>(
+      `SELECT l.person_id, l.provider, l.league_ref, l.player_ref, p.name FROM player_league_links l
+       JOIN league_players p ON p.provider = l.provider AND p.league_ref = l.league_ref AND p.player_ref = l.player_ref
+       WHERE l.conflict IS NULL AND (? IS NULL OR l.person_id IN (SELECT value FROM json_each(?)))
+       ORDER BY l.confirmed_at DESC, l.player_ref`,
+      only,
+      ids,
+    )
+    .toArray();
+  if (links.length) {
+    const current = new Set(
+      currentRoster(sql).map((row) =>
+        JSON.stringify([row.provider, row.league_ref, row.player_ref]),
+      ),
+    );
+    const onRoster = (row: (typeof links)[number]) =>
+      Number(
+        current.has(
+          JSON.stringify([row.provider, row.league_ref, row.player_ref]),
+        ),
+      );
+    for (const row of links.sort((a, b) => onRoster(b) - onRoster(a)))
+      add(row.person_id, row.name);
+  }
+  for (const row of sql
+    .exec<{ person_id: string; name: string }>(
+      `SELECT a.person_id, m.name FROM profiles a JOIN members m ON m.id = a.discord_id
+       WHERE ? IS NULL OR a.person_id IN (SELECT value FROM json_each(?))`,
+      only,
+      ids,
+    )
+    .toArray())
+    add(row.person_id, row.name);
+  return found;
+}
+
+/** The name of each person who exists. A fixed number of statements however many are asked for. */
+export function namesOf(
+  sql: Sql,
+  personIds?: readonly string[],
+): Map<string, string> {
+  return new Map(
+    [...spellingsOf(sql, personIds)].map(([id, known]) => [
+      id,
+      known[0] ?? "Player",
+    ]),
+  );
+}
+
+export const nameOf = (sql: Sql, personId: string) =>
+  namesOf(sql, [personId]).get(personId) ?? "Player";
