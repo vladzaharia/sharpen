@@ -170,7 +170,7 @@ export function useEventQueue(session: QueueSession) {
       void client.invalidateQueries({
         queryKey: [...todayKey(guild), "calendar", id],
       });
-    void refreshEvents(client, guild, id);
+    return refreshEvents(client, guild, id);
   };
   const drafts = useReviews<EventDraft>(
     `sharpen-queue:gameday-events:${scope}:review`,
@@ -277,7 +277,8 @@ export function useEventQueue(session: QueueSession) {
         };
       return { kind: "saved", id: result.current?.id };
     } catch (error) {
-      refused(payload.team, error);
+      // The form sends again from what it reads, so answer after the read.
+      await refused(payload.team, error);
       return {
         kind: "refused",
         message: (error as Error).message,
