@@ -1417,8 +1417,8 @@ describe("Review and game prep", () => {
     });
     for (const [scope, member, path, label] of [
       [personal, me, "/apps/player/hone", "My review"],
-      [staff, captain, "/apps/gameday/team/hone", "Team review"],
-      [staff, alternate, "/apps/gameday/team/hone", "Team review"],
+      [staff, captain, "/apps/gameday/team/hone", "Team findings"],
+      [staff, alternate, "/apps/gameday/team/hone", "Team findings"],
     ] as const) {
       const home = await click(scope, member);
       appLink(home, "Game replays", path, { section: "replays" });
@@ -1829,7 +1829,7 @@ describe("Review and game prep", () => {
     expect(scout.url("Full scouting").searchParams.get("section")).toBe(
       "scouting",
     );
-    const teamReport = await click(page.id("Team review"), alternate);
+    const teamReport = await click(page.id("Team findings"), alternate);
     expect(teamReport.has("Wrong player?")).toBe(false);
     for (const screen of [page, prep, scout, teamReport])
       expect(JSON.stringify(screen.data)).not.toMatch(

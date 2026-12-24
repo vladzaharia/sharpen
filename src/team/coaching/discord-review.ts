@@ -141,7 +141,7 @@ function history(c: Training) {
 
 export function reviewButton(c: Training) {
   if (!c.data.hone || !c.data.plus || !c.data.evidence) return;
-  if (c.staff) return c.button("review", "Team review");
+  if (c.staff) return c.button("review", "Team findings");
   const { dates, overall } = history(c);
   if (dates.length)
     return c.button("review", "My review", overall ? "overall" : "");
@@ -248,7 +248,7 @@ function review(c: Training, action: string) {
   const { recaps, dates, overall } = history(c);
   const role = c.staff ? undefined : c.practice.position;
   const title = c.staff
-    ? "Team review"
+    ? "Team findings"
     : role
       ? `My ${role} review`
       : "My review";
