@@ -1,28 +1,28 @@
 @layer screens {
   /* One mark for every play */
-  .hr-slats {
+  .hone-bench__slats {
     display: inline-flex;
     gap: var(--slat-gap, 3px);
   }
-  .hr-slats i {
+  .hone-bench__slats i {
     inline-size: var(--slat, 11px);
     block-size: var(--slat-h, 24px);
     border: 2px solid currentcolor;
     transform: skewX(var(--slant));
   }
-  .hr-slats [data-good] {
+  .hone-bench__slats [data-good] {
     background: currentcolor;
   }
-  .hr-slats[data-many] {
+  .hone-bench__slats[data-many] {
     --slat: 6.5px;
     --slat-gap: 2px;
   }
-  .hr-slats[data-many] i {
+  .hone-bench__slats[data-many] i {
     border-width: 1.5px;
   }
 
   /* The games, at the end of the page's line */
-  .hr-range {
+  .hone-bench__range {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -39,16 +39,16 @@
   }
 
   /* Everybody on film */
-  .hr-players .ui-stack__body {
+  .hone-bench .ui-stack__body {
     min-inline-size: 0;
   }
-  .hr-bench__head {
+  .hone-bench__head {
     margin: 2px 0 -2px;
     font: 800 1rem / 1.1 var(--heading);
     font-stretch: 84%;
     text-align: end;
   }
-  .hr-bench {
+  .hone-bench__list {
     display: grid;
     grid-auto-rows: minmax(max-content, 74px);
     margin: -6px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
@@ -56,7 +56,7 @@
     list-style: none;
     container-type: inline-size;
   }
-  .hr-bench button {
+  .hone-bench__list button {
     --plate: 40px;
     position: relative;
     display: grid;
@@ -74,99 +74,104 @@
     outline-offset: -4px;
     cursor: pointer;
   }
-  .hr-bench li + li button::before {
+  .hone-bench__list li + li button::before {
     content: "";
     position: absolute;
     inset: 0 var(--pad-r) auto var(--pad);
     block-size: 1.5px;
-    background: color-mix(in srgb, var(--ink) 20%, var(--block));
+    --rule: color-mix(in srgb, var(--ink) 20%, var(--block));
+    background: var(--rule);
   }
-  .hr-bench b {
+  .hone-bench__list b {
     display: block;
     font: 900 1.75rem / 0.95 var(--heading);
     font-stretch: 66%;
     letter-spacing: -0.01em;
     overflow-wrap: anywhere;
   }
-  .hr-bench b > i {
+  .hone-bench__list b > i {
     margin-inline-start: 0.5em;
     font: 650 0.9375rem / 1 var(--body);
     letter-spacing: 0;
   }
-  .hr-bench small {
+  .hone-bench__list small {
     display: block;
     margin-block-start: 3px;
     font: 650 0.875rem / 1.1 var(--body);
     text-wrap: balance;
   }
-  .hr-bench em {
+  .hone-bench__list em {
     font: 850 1.25rem / 1 var(--heading);
     font-stretch: 74%;
     text-align: end;
     white-space: nowrap;
   }
-  .hr-bench [data-unread] button {
+  .hone-bench__list [data-unread] button {
     grid-template-columns: 44px minmax(0, 1fr);
   }
-  .hr-bench [data-unread] b {
+  .hone-bench__list [data-unread] b {
     font-size: 1.375rem;
   }
-  .hr-bench [data-unread] .ui-plate {
+  .hone-bench__list [data-unread] .ui-plate {
     opacity: 0.62;
   }
   @media (hover: hover) {
-    .hr-bench button:hover {
-      background: color-mix(in srgb, var(--ink) 9%, var(--block));
+    .hone-bench__list button:hover {
+      --hover: color-mix(in srgb, var(--ink) 9%, var(--block));
+      background: var(--hover);
     }
-    .hr-bench button:hover .hr-slats {
+    .hone-bench__list button:hover .hone-bench__slats {
       translate: 4px 0;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .hr-bench .hr-slats {
+    .hone-bench__list .hone-bench__slats {
       transition: translate 180ms var(--ease);
     }
   }
   /* A narrow list has the plays under the name. */
   @container (max-width: 21rem) {
-    .hr-bench li:not([data-unread]) button {
+    .hone-bench__list li:not([data-unread]) button {
       grid-template: "plate name name" auto "plate slats of" auto / 44px 1fr auto;
       row-gap: 6px;
     }
-    .hr-bench li:not([data-unread]) .ui-plate {
+    .hone-bench__list li:not([data-unread]) .ui-plate {
       grid-area: plate;
     }
-    .hr-bench li:not([data-unread]) button > span:not(.hr-slats, .ui-plate) {
+    .hone-bench__list
+      li:not([data-unread])
+      button
+      > span:not(.hone-bench__slats, .ui-plate) {
       grid-area: name;
     }
-    .hr-bench li:not([data-unread]) .hr-slats {
+    .hone-bench__list li:not([data-unread]) .hone-bench__slats {
       grid-area: slats;
       justify-self: start;
     }
-    .hr-bench li:not([data-unread]) em {
+    .hone-bench__list li:not([data-unread]) em {
       grid-area: of;
     }
   }
   @media (min-width: 48em) {
-    .hr-bench button {
+    .hone-bench__list button {
       --plate: 50px;
     }
-    .hr-bench b {
+    .hone-bench__list b {
       font-size: 2.25rem;
     }
-    .hr-bench em {
+    .hone-bench__list em {
       font-size: 1.625rem;
     }
-    .hr-bench .hr-slats {
+    .hone-bench__list .hone-bench__slats {
       --slat: 18px;
       --slat-h: 32px;
       --slat-gap: 5px;
     }
     @container (min-width: 21.01rem) {
-      .hr-bench button {
+      .hone-bench__list button {
         grid-template-columns: 56px minmax(0, 1fr) auto 5rem;
       }
-      .hr-bench [data-unread] button {
+      .hone-bench__list [data-unread] button {
         grid-template-columns: 56px minmax(0, 1fr);
       }
     }
@@ -174,20 +179,20 @@
 
   /* The field goes to the foot of the page, and ends flat there. */
   @media (min-width: 68.75em) {
-    .hone-frame.hr-players {
+    .hone-bench.hone-frame {
       min-block-size: 100dvh;
       align-content: stretch;
     }
-    .hone-frame.hr-players .ui-stack__block {
+    .hone-bench.hone-frame .ui-stack__block {
       --edge-foot: 0px;
     }
-    .hone-frame.hr-players .ui-stack__body {
+    .hone-bench.hone-frame .ui-stack__body {
       padding-block-end: 16px;
     }
   }
 
   /* With nobody on it the rink takes the height the words leave. */
-  .hr-quiet .ui-stack__block {
+  .hone-bench--quiet .ui-stack__block {
     min-block-size: calc(
       100dvh -
       var(--nav, 0px) -
@@ -196,32 +201,32 @@
       var(--safe-top, 0px)
     );
   }
-  .hr-quiet .hone-frame__ice {
+  .hone-bench--quiet .hone-frame__ice {
     flex: 1 0 auto;
   }
   @media (min-width: 68.75em) {
-    .hr-quiet .hone-frame__ice {
+    .hone-bench--quiet .hone-frame__ice {
       justify-items: start;
       padding-inline: var(--pad);
     }
-    .hr-quiet .hone-frame__ice svg {
+    .hone-bench--quiet .hone-frame__ice svg {
       inline-size: calc(100% - var(--lean, 0px));
     }
   }
 
   /* The drills at the side */
-  .hr-units {
+  .hone-bench__units {
     display: grid;
     min-inline-size: 0;
     container-type: inline-size;
   }
-  .hone-frame__side .hr-units > h2 {
+  .hone-bench__units:is(.hone-frame__side *) > h2 {
     margin-block-end: 16px;
     line-height: 1;
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
-  .hr-units__one {
+  .hone-bench__units-one {
     display: grid;
     gap: 10px;
     inline-size: 100%;
@@ -232,15 +237,15 @@
     color: inherit;
     text-align: start;
   }
-  button.hr-units__one {
+  .hone-bench__units-one:is(button) {
     border-block-start: 0;
     cursor: pointer;
   }
-  .hr-units > h2 + .hr-units__one {
+  .hone-bench__units > h2 + .hone-bench__units-one {
     padding-block-start: 0;
     border-block-start: 0;
   }
-  .hr-units .hone-drills__still {
+  .hone-bench__units .hone-drills__still {
     --frame: 172px;
     clip-path: polygon(
       0 calc(100cqi * var(--tan)),
@@ -249,47 +254,47 @@
       0 100%
     );
   }
-  .hr-units__top {
+  .hone-bench__units-top {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 10px;
     align-items: baseline;
   }
-  .hr-units__top b {
+  .hone-bench__units-top b {
     font: 850 1.375rem / 1.05 var(--heading);
     font-stretch: 78%;
   }
-  .hr-units__top small {
+  .hone-bench__units-top small {
     color: var(--muted);
     font: 800 1.0625rem / 1 var(--heading);
     font-stretch: 84%;
   }
-  .hr-units__who {
+  .hone-bench__units-who {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
   }
-  .hr-units__who > button {
+  .hone-bench__units-who > button {
     margin-inline-start: auto;
   }
-  .hr-units__plan {
+  .hone-bench__units-plan {
     justify-self: center;
     margin-block-start: 8px;
   }
 
   /* The small ways beside a button */
-  .hr-ways {
+  .hone-bench__ways {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     align-items: stretch;
     margin-block-start: 8px;
   }
-  .hr-ways > .button:first-child {
+  .hone-bench__ways > .button:first-child {
     flex: 1 1 100%;
   }
-  .hr-ways > button:not(.button) {
+  .hone-bench__ways > button:not(.button) {
     display: grid;
     flex: 1 1 5.5rem;
     gap: 6px;
@@ -304,10 +309,10 @@
     cursor: pointer;
   }
   @container (min-width: 480px) {
-    .hr-ways {
+    .hone-bench__ways {
       max-inline-size: 34rem;
     }
-    .hr-ways > .button:first-child {
+    .hone-bench__ways > .button:first-child {
       flex: 2 1 14rem;
     }
   }

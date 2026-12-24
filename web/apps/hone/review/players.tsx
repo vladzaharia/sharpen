@@ -155,7 +155,7 @@ export function Range({
       align="end"
       disabled={busy}
       trigger={
-        <button type="button" className="hr-range" disabled={busy}>
+        <button type="button" className="hone-bench__range" disabled={busy}>
           {name}
           <ChevronDown size={20} strokeWidth={2.6} aria-hidden />
         </button>
@@ -182,7 +182,7 @@ export type Way = { label: string; sign: LucideIcon; go: () => void };
 /** The small ways that stand beside the one button of an empty page. */
 export function Ways({ act, ways }: { act?: Way; ways: Way[] }) {
   return (
-    <div className="hr-ways">
+    <div className="hone-bench__ways">
       <FilmStyles href={css} />
       {act && (
         <Button variant="primary" size="big" onClick={act.go}>
@@ -222,7 +222,7 @@ export function Quiet({
   children?: ReactNode;
 }) {
   return (
-    <div className="hone-frame hr-players hr-quiet" style={iceStyle}>
+    <div className="hone-frame hone-bench hone-bench--quiet" style={iceStyle}>
       <Band head={head} name={name} paint="steel" fact={fact}>
         <Rink />
         <Poster lines={lines} cap={0.195} />
@@ -324,7 +324,7 @@ export function Players({
   const { shared, units } = together(rows);
   const well = rows.every((p) => !p.reads[0] || !isRisk(p.reads[0].key));
   return (
-    <div className="hone-frame hr-players" style={iceStyle}>
+    <div className="hone-frame hone-bench" style={iceStyle}>
       <Band
         head={HEAD}
         paint="plus"
@@ -332,11 +332,11 @@ export function Players({
       >
         <FilmStyles href={css} />
         {well && rows.some((p) => p.reads.length) && (
-          <p className="hr-bench__head" aria-hidden>
+          <p className="hone-bench__head" aria-hidden>
             Done well
           </p>
         )}
-        <ul className="hr-bench" aria-label="Players">
+        <ul className="hone-bench__list" aria-label="Players">
           {rows.map((p) => {
             const [read] = p.reads;
             return (
@@ -383,7 +383,7 @@ export function Players({
           {visit && (
             <Button
               variant="quiet"
-              className="hr-units__plan"
+              className="hone-bench__units-plan"
               onClick={() => visit({ page: "plan" })}
             >
               <ListChecks size={20} aria-hidden />

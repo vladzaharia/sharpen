@@ -88,7 +88,9 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
     true,
   );
   assert.equal(
-    (await page.locator(".hr-finding .hr-count").textContent())?.trim(),
+    (
+      await page.locator(".hone-finding__topic .hr-count").textContent()
+    )?.trim(),
     "1 of 2",
   );
   await button("Back").click();

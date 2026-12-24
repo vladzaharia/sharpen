@@ -153,8 +153,8 @@ function Avoided({
   const playback = usePlayback(scene, false);
   return (
     <>
-      <div className="hr-film__cut">
-        <div className="hr-film__reel" inert={hidden}>
+      <div className="hone-finding__cut">
+        <div className="hone-finding__reel" inert={hidden}>
           <DrillReel scene={scene} playback={playback} bleed />
         </div>
         {over}
@@ -193,9 +193,9 @@ function Taped({
   };
   return (
     <>
-      <div className="hr-film__cut" ref={near} data-film={id}>
+      <div className="hone-finding__cut" ref={near} data-film={id}>
         {/* Under the drawing the film takes no focus. */}
-        <div className="hr-film__reel" inert={hidden}>
+        <div className="hone-finding__reel" inert={hidden}>
           <Reel
             film={film}
             label={`${day(at)}, ${vs}`}
@@ -256,7 +256,7 @@ function Frame({
           follows
         />
         <span
-          className="hr-cuts__time"
+          className="hone-finding__cuts-time"
           data-missed={(judged && !matched) || undefined}
         >
           {judged && <Sign aria-hidden />}
@@ -275,7 +275,7 @@ function Night({ review }: { review: Recap }) {
   const lengths = review.shiftSeconds ?? [];
   if (review.role !== "skater" || lengths.length < 2) return null;
   return (
-    <section className="hr-night">
+    <section className="hone-finding__night">
       <h2>
         {plural(review.shifts, "shift")} <em>{filmClock(review.seconds)}</em>
       </h2>
@@ -311,7 +311,7 @@ function Times({ review }: { review: Recap }) {
         : [["Goals, assists", `${official.goals}\u2013${official.assists}`]]),
   ];
   return (
-    <dl className="hr-film__times">
+    <dl className="hone-finding__times">
       {facts.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
@@ -346,7 +346,7 @@ function Whose({
       label="Players"
       disabled={busy}
       trigger={
-        <button type="button" className="hr-film__whose" disabled={busy}>
+        <button type="button" className="hone-finding__whose" disabled={busy}>
           {title}
           <ChevronDown size={20} strokeWidth={2.6} aria-hidden />
         </button>
@@ -528,11 +528,11 @@ function Room({
     [play, focus, decision],
   );
   const words = (
-    <div className="hr-tell" data-man={number ? "" : undefined}>
-      <p className="hr-tell__to">{lede}</p>
+    <div className="hone-finding__tell" data-man={number ? "" : undefined}>
+      <p className="hone-finding__tell-to">{lede}</p>
       {number && (
         <Sweater
-          className="hr-tell__man"
+          className="hone-finding__tell-man"
           number={number}
           name={title.toUpperCase()}
         />
@@ -542,7 +542,7 @@ function Room({
       ) : play && lesson ? (
         <TaughtAnswer {...same} play={lesson} scene={play.scene} />
       ) : (
-        <div className="hr-tell__plain">
+        <div className="hone-finding__tell-plain">
           <Poster lines={[topic.right]} as="h2" cap={0.13} />
           <p>{action}</p>
           <p>Teaching example unavailable</p>
@@ -583,7 +583,7 @@ function Room({
     : [...near.slice(0, 2), ...history.games.filter((g) => g.id === game)];
   const more = (
     <>
-      <div className="hr-film__go">
+      <div className="hone-finding__go">
         {about && (
           <Button variant="primary" size="big" onClick={go}>
             <span>{about.title}</span>
@@ -609,7 +609,7 @@ function Room({
         />
       )}
       {night && <Times review={night} />}
-      <dl className="hr-film__say">
+      <dl className="hone-finding__say">
         <div>
           <dt>{judged ? "Keep doing" : "What counts"}</dt>
           <dd>{topic.observed}</dd>
@@ -645,7 +645,7 @@ function Room({
 
   const over = (
     <div
-      className="hr-film__stage"
+      className="hone-finding__stage"
       data-side={drawn}
       ref={setStage}
       aria-hidden={drawn === "film" || undefined}
@@ -661,7 +661,7 @@ function Room({
   const first = finding.games[0];
   return (
     <div
-      className="hone-frame hr-film"
+      className="hone-frame hone-finding"
       ref={root}
       style={iceStyle}
       data-side={drawn}
@@ -672,20 +672,20 @@ function Room({
         name={<Whose title={whose} page={page} surface={surface} />}
         paint={paint}
         fact={
-          <span className="hr-film__fact">
+          <span className="hone-finding__fact">
             <Slats hits={finding.hits} seen={finding.seen} />
             <span className="hr-count">{count(finding)}</span>
           </span>
         }
       >
         <section
-          className="hr-teaching"
+          className="hone-finding__teaching"
           {...paintProps("black")}
           onFocusCapture={pauseClips}
           onPointerDownCapture={pauseClips}
         >
           <h2 className="sr-only">Teaching example</h2>
-          <div className="hr-film__ink" {...paintProps(paint)}>
+          <div className="hone-finding__ink" {...paintProps(paint)}>
             {shown ? (
               <Taped
                 shown={shown}
@@ -699,28 +699,31 @@ function Room({
             ) : (
               <Rink />
             )}
-            <div className="hr-film__strip" ref={setStrip} />
+            <div className="hone-finding__strip" ref={setStrip} />
             <div ref={setRow} />
           </div>
         </section>
         {!wide && (
-          <div className="hr-film__words">
+          <div className="hone-finding__words">
             {words}
             {more}
           </div>
         )}
       </Band>
-      <div className="hr-film__below" {...paintProps("black")}>
+      <div className="hone-finding__below" {...paintProps("black")}>
         {night && <Night review={night} />}
         <section
-          className="hr-finding"
+          className="hone-finding__topic"
           data-bare={clips.length ? undefined : ""}
         >
           <h2>
             {topic.name} <em className="hr-count">{count(finding)}</em>
           </h2>
           {clips.length > 0 && (
-            <ul className="hr-cuts" data-count={Math.min(clips.length, 7)}>
+            <ul
+              className="hone-finding__cuts"
+              data-count={Math.min(clips.length, 7)}
+            >
               {clips.map((c) => (
                 <Frame
                   key={`${c.id}-${c.at}`}
@@ -751,11 +754,11 @@ function Room({
       {wide && (
         <Beside of={at} paint={paint}>
           <div
-            className="hr-film__wing"
+            className="hone-finding__wing"
             data-dress="flush"
             {...paintProps(paint)}
           >
-            <div className="hr-film__words">
+            <div className="hone-finding__words">
               {words}
               {more}
             </div>

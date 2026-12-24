@@ -842,16 +842,16 @@ async function staffReview(t, traffic) {
   const choice = radio(page, "What to do");
   assert.equal(await choice.isChecked(), true);
   // The film and the drawn play stand in one place, one of them at a time.
-  const film = page.locator('.hr-film[data-side="film"]');
+  const film = page.locator('.hone-finding[data-side="film"]');
   await radio(page, "What happened").click();
   await film.waitFor();
   await choice.click();
   await film.waitFor({ state: "detached" });
   assert.equal(await choice.isChecked(), true);
-  const last = page.locator(".hr-film__strip button").last();
+  const last = page.locator(".hone-finding__strip button").last();
   await last.click();
   await page
-    .locator('.hr-film__strip button:last-child[aria-current="step"]')
+    .locator('.hone-finding__strip button:last-child[aria-current="step"]')
     .waitFor();
   if (t.size[0] === "desktop") await capture(t, "counter");
   await page.getByRole("button", { name: /^Catch in stride/ }).click();

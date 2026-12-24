@@ -96,7 +96,7 @@
     padding-block-start: var(--space-sm);
     border-block-start: 1px solid var(--line);
   }
-  .hone-review .hr-count:not(.hr-film *),
+  .hone-review .hr-count:not(.hone-finding *),
   .hone-review .hr-link,
   .hone-review .hr-movie .button--quiet {
     color: var(--accent);

@@ -233,7 +233,7 @@
     padding-block-start: 0;
   }
   /* Leave space beside a replay for cues or a rink plan for walking directions. */
-  .gd-home:not(:has(.rule-lookup, .replay-room, .hr-film)) {
+  .gd-home:not(:has(.rule-lookup, .replay-room, .hone-finding)) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
   }
   .gd-title {

@@ -39,7 +39,7 @@ export function Units({
   children?: ReactNode;
 }) {
   return (
-    <section className="hr-units" aria-label={title}>
+    <section className="hone-bench__units" aria-label={title}>
       <FilmStyles href={css} />
       <h2>{title}</h2>
       {units.map(({ drill, who }) => {
@@ -47,16 +47,19 @@ export function Units({
         const words = (
           <>
             <DrillStill drill={drill.x} />
-            <span className="hr-units__top">
+            <span className="hone-bench__units-top">
               <b>{name}</b> <small>{minutes} min</small>
             </span>
           </>
         );
         const go = () => practice(drill.i, drill.detail);
         return who.length ? (
-          <div className="hr-units__one" key={`${drill.i}-${drill.detail}`}>
+          <div
+            className="hone-bench__units-one"
+            key={`${drill.i}-${drill.detail}`}
+          >
             {words}
-            <div className="hr-units__who">
+            <div className="hone-bench__units-who">
               {who.map((p) => (
                 <Plate key={p.id} number={p.number} label={p.name} size={34} />
               ))}
@@ -68,7 +71,7 @@ export function Units({
         ) : (
           <button
             type="button"
-            className="hr-units__one"
+            className="hone-bench__units-one"
             key={`${drill.i}-${drill.detail}`}
             onClick={go}
           >

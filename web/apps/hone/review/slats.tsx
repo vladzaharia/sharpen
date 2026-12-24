@@ -10,7 +10,11 @@ export function Slats({ hits, seen }: { hits: number; seen: number }) {
   const of = many ? SHARE : seen;
   const good = many ? Math.round((hits / seen) * SHARE) : hits;
   return (
-    <span className="hr-slats" data-many={of > 6 || undefined} aria-hidden>
+    <span
+      className="hone-bench__slats"
+      data-many={of > 6 || undefined}
+      aria-hidden
+    >
       {Array.from({ length: of }, (_, at) => (
         <i
           // biome-ignore lint/suspicious/noArrayIndexKey: the marks are a fixed row
