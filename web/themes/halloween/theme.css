@@ -65,6 +65,26 @@
   --th-num-rim: #fff0dc;
   --th-cloth-ink: #000;
 }
+/* The answer: pumpkin with teeth. */
+[data-worn="halloween"] {
+  --th-answer: #110a1e;
+  --th-answer-ink: #f4eefc;
+  --th-answer-rim: #ff8a1f;
+  --th-answer-yes: #ff8a1f;
+  --th-answer-yes-ink: #0d0718;
+  --th-answer-maybe: #d9c8f7;
+  --th-answer-maybe-ink: #0d0718;
+  --th-answer-no: #978da8;
+  --th-answer-no-ink: #0d0718;
+  --th-answer-touch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 9'%3E%3Cpath fill='%23190f2b' d='M0 9V7l5-6 4 6 4-6 5 6v2z'/%3E%3C/svg%3E")
+    0 100% / 18px 9px repeat-x;
+}
+[data-worn="halloween"][data-worn-scheme="light"] {
+  --th-answer: #190f2b;
+  --th-answer-rim: #190f2b;
+  --th-answer-seam: #ff8a1f;
+}
 
 /* Small words that the moon or a thread would reach stand on a rim of the
    field. */

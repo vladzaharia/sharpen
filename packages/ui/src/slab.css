@@ -41,28 +41,62 @@
   .ui-slab[data-big] {
     --slab-height: var(--thumb);
   }
+  /* A holiday brings its own cloth, trim and lights for an answer, --th-answer-*
+     in its theme file. Without one each value is the plain one. */
   .ui-slab[data-answer] {
-    --slab-ink: var(--solid-ink);
-    --thumb-ink: var(--ground);
+    --slab: var(--th-answer, var(--raised));
+    --slab-ink: var(--th-answer-ink, var(--solid-ink));
+    --slab-edge: var(--th-answer-rim, var(--slab));
+    --seam: var(--th-answer-seam, var(--th-answer-rim, var(--solid-seam)));
+    --unlit: var(--th-answer, var(--ground));
+    --thumb-ink: var(--unlit);
   }
   .ui-slab[data-answer]:where([data-paint] *) {
-    --thumb-ink: var(--solid);
-  }
-  .ui-slab[data-answer]:where([data-volume="calm"] *) {
-    --thumb-ink: var(--ground);
+    --slab: var(--th-answer, var(--solid));
+    --slab-edge: var(--th-answer-rim, var(--solid-edge));
+    --unlit: var(--th-answer, var(--solid));
   }
   .ui-slab[data-answer="yes"] {
-    --thumb-fill: var(--solid-go);
+    --thumb-fill: var(--th-answer-yes, var(--solid-go));
+    --thumb-ink: var(--th-answer-yes-ink, var(--unlit));
+    --thumb-touch: var(--th-answer-touch, none);
   }
   .ui-slab[data-answer="perhaps"] {
-    --thumb-fill: var(--solid-warning);
+    --thumb-fill: var(--th-answer-maybe, var(--solid-warning));
+    --thumb-ink: var(--th-answer-maybe-ink, var(--unlit));
   }
   .ui-slab[data-answer="no"] {
+    --thumb-fill: var(--th-answer-no, var(--solid-ink));
+    --thumb-ink: var(--th-answer-no-ink, var(--unlit));
+  }
+  .ui-slab[data-answer]:where([data-volume="calm"] *) {
+    --slab: var(--raised);
+    --slab-ink: var(--solid-ink);
+    --slab-edge: var(--slab);
+    --seam: var(--solid-seam);
+    --unlit: var(--ground);
+    --thumb-ink: var(--unlit);
+    --thumb-touch: none;
+  }
+  .ui-slab[data-answer="yes"]:where([data-volume="calm"] *) {
+    --thumb-fill: var(--solid-go);
+  }
+  .ui-slab[data-answer="perhaps"]:where([data-volume="calm"] *) {
+    --thumb-fill: var(--solid-warning);
+  }
+  .ui-slab[data-answer="no"]:where([data-volume="calm"] *) {
     --thumb-fill: var(--solid-ink);
   }
   /* Waiting is no yes yet: whoever marks the answer so has it in frost, without its tick. */
   .ui-slab:is([data-waiting] > *)[data-answer="yes"] {
     --thumb-fill: var(--frost);
+  }
+  .ui-slab[data-answer="yes"]:where([data-waiting] > *) {
+    --thumb-ink: var(--unlit);
+  }
+  /* The stroke of an answer on its way needs the foot of the fill. */
+  .ui-slab[data-answer="yes"]:where([data-waiting] > *, [aria-busy]) {
+    --thumb-touch: none;
   }
   .ui-slab:is([data-waiting] > *)[data-answer] .ui-slab__sign {
     display: none;
@@ -181,8 +215,12 @@
     position: absolute;
     inset: 0 -5px;
     transform: skewX(var(--slant));
-    background: var(--thumb-fill);
+    background: var(--thumb-touch, none), var(--thumb-fill);
     transition: background-color var(--time-fade);
+  }
+  /* What a holiday lays on the fill stands on the rim, not under it. */
+  .ui-slab[data-answer] > .ui-slab__thumb > i {
+    border-block: var(--rim) solid transparent;
   }
   .ui-slab__thumb[data-first] > i {
     inset-inline-start: calc(var(--lead) * -100% - 30px);
@@ -225,7 +263,7 @@
     inset-inline-start: -2px;
     inline-size: 4px;
     transform: skewX(var(--slant));
-    background: var(--solid-seam);
+    background: var(--seam, var(--solid-seam));
   }
 
   .ui-slab[data-tall] {
@@ -354,6 +392,7 @@
     --slab-ink: var(--muted);
     --thumb-fill: var(--steel);
     --thumb-ink: var(--snow);
+    --thumb-touch: none;
     box-shadow: inset 0 0 0 1px var(--rule);
   }
   .ui-slab[data-off]:where([data-paint] *) {

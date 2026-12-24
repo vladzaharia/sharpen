@@ -75,6 +75,26 @@
   --th-head-ink: #fff;
   --th-plate-ink: #fff;
 }
+/* The answer: the low sun, with a drift of snow and its shadow. */
+[data-worn="winter-classic"] {
+  --th-answer: #1a2b3b;
+  --th-answer-ink: #f8fbfc;
+  --th-answer-rim: #f8fbfc;
+  --th-answer-yes: #ffc58f;
+  --th-answer-yes-ink: #09131c;
+  --th-answer-maybe: #98bbd8;
+  --th-answer-maybe-ink: #09131c;
+  --th-answer-no: #8b99a7;
+  --th-answer-no-ink: #09131c;
+  --th-answer-touch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 10'%3E%3Cpath fill='%237d9cb8' d='M0 10V6C14 6 22 0 36 1s20 6 36 5v4z'/%3E%3Cpath fill='%23f8fbfc' d='M0 10V8c16 0 24-4 38-4s20 4 34 4v2z'/%3E%3C/svg%3E")
+    0 100% / 72px 10px repeat-x;
+}
+[data-worn="winter-classic"][data-worn-scheme="light"] {
+  --th-answer: #24415c;
+  --th-answer-rim: #24415c;
+  --th-answer-seam: #ffc58f;
+}
 /* Room for the tails of g, j, p, q and y in the cut-out. */
 [data-worn="winter-classic"] :is(.ui-poster__line, .auth-big > span) {
   padding-block-end: 0.2em;
