@@ -7,6 +7,8 @@ export type ReplayWords = { wrong: string; right: string; steps: string[] };
 export type Topic = ReplayWords & {
   kind: string;
   name: string;
+  /** What the film is read for (video/reviewer), word for word. People read `unit`. */
+  denom: string;
   unit: string[];
   observed: string;
   action: string;
