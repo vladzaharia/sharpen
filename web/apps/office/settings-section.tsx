@@ -57,8 +57,6 @@ export function SectionContent({
         : ice && part === "rinks"
           ? mapCss
           : undefined;
-  // What stands beside the form takes room of its own, so both come at once.
-  if (nextWaits || ringsWait) return <Pending />;
   const visible = viewableFields(data.access, data)
     .filter((item) => item.section === section || data.scope === "posts")
     .map(({ field }) => field);
@@ -143,13 +141,18 @@ export function SectionContent({
                   body: <LeagueComes level={String(values.fetchScope)} />,
                   last: true,
                 }
-            : defaults
-              ? benchPicture(bench ?? undefined, data, values)
-              : equipment
-                ? ringsPicture(stock, values)
-                : ice && part === "rinks"
-                  ? areaPicture(data, values)
-                  : sectionPicture(data, values)
+            : // The form never waits for its picture: only the picture's place is held.
+              nextWaits
+              ? { title: "Next game", body: <Pending />, last: true }
+              : ringsWait
+                ? { title: "Rings", body: <Pending />, last: true }
+                : defaults
+                  ? benchPicture(bench ?? undefined, data, values)
+                  : equipment
+                    ? ringsPicture(stock, values)
+                    : ice && part === "rinks"
+                      ? areaPicture(data, values)
+                      : sectionPicture(data, values)
         }
       >
         {league && (

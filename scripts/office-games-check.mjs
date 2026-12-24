@@ -521,6 +521,45 @@ const parts = {
       await screenshot(`example-${kind}`);
     }
   },
+
+  // A post that is slow, fails or belongs to another team takes nothing else with it.
+  async lateExample({ page, screenshot }) {
+    const reads = `${origin}/api/settings?**example=**`;
+    const post = page.getByRole("img", { name: "Example of the post" });
+    const goesOut = page.getByRole("heading", { name: "Goes out" });
+    const pick = (name) =>
+      page
+        .getByRole("radiogroup", { name: "Team" })
+        .getByRole("radio", { name })
+        .check();
+    await page.route(reads, (route) =>
+      route.fulfill({ status: 500, json: { error: "Unable to load." } }),
+    );
+    await page.goto(at("/settings/teams?part=messages"));
+    const retry = exact(page, "button", "Try again");
+    await retry.waitFor();
+    await goesOut.waitFor();
+    await screenshot("example-failed");
+    await page.unroute(reads);
+    await retry.click();
+    await post.waitFor();
+    await pick(team.name);
+    await post.waitFor();
+    // Never answered: what another team was sent is gone, and the times stand.
+    await page.route(reads, () => {});
+    const teams = page.getByRole("radiogroup", { name: "Team" });
+    const other = teams.getByRole("radio").nth(2);
+    await other.check();
+    await post.waitFor({ state: "hidden" });
+    await page.locator(".office-messages__panel h2 a").first().waitFor();
+    // Nor does a form wait for the picture beside it.
+    await page.route(`${origin}/api/team/overview-games**`, () => {});
+    await page.goto(at("/settings/teams?part=defaults"));
+    await page
+      .getByRole("spinbutton", { name: "Skater maximum", exact: true })
+      .fill("10");
+    await screenshot("defaults-late");
+  },
 };
 
 const only = process.env.GAMES_ONLY;

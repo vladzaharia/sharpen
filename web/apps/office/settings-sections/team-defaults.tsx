@@ -27,9 +27,9 @@ export function useNextBench(on: boolean) {
   });
   const team = page.data;
   const messages = team?.messages;
-  // A read that failed once holds the form back no longer.
+  // Without a signal nothing is on its way, and a read that failed once is waited for no longer.
   const waits = (query: typeof week | typeof page) =>
-    query.isPending && !query.failureCount;
+    query.isLoading && !query.failureCount;
   return {
     waiting: on && (waits(week) || (!!game && waits(page))),
     bench: game?.seats &&

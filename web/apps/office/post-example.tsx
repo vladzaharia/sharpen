@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ExternalLink, Hash } from "lucide-react";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { Failure } from "../../../packages/ui/src";
 import { OPEN_IN_DISCORD, POST_EXAMPLE } from "../../../src/copy";
 import type { ExamplePart, PostExample } from "../../../src/post-example";
 import { get, workspaceKey } from "../../client";
@@ -281,7 +282,8 @@ export function Example({
   });
   const data = read.data;
   // Its place is held while the post is read, so that the page does not move when it comes.
-  if (!read.isPending && !data?.post && !data?.out.length && !out)
+  const failed = read.isError && !data;
+  if (!read.isPending && !failed && !data?.post && !data?.out.length && !out)
     return fallback;
   const to = channel || data?.post?.channelId;
   const name = channels?.find((one) => one.id === to)?.name;
@@ -299,12 +301,11 @@ export function Example({
             <Post post={data.post} channel={name} timeZone={data.timeZone} />
           </section>
         )}
-        {!read.isPending && (
-          <>
-            {out ?? (data && <Sent sent={data.out} data={data} />)}
-            {below}
-          </>
+        {failed && (
+          <Failure error={read.error} retry={() => void read.refetch()} />
         )}
+        {out ?? (data && <Sent sent={data.out} data={data} />)}
+        {below}
       </div>
     </Touches>
   );

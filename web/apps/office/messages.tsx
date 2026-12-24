@@ -586,6 +586,7 @@ export function MessagesPage({
         </div>
       ) : team?.data?.messages ? (
         <TeamMessages
+          key={team.data.team.id}
           data={team.data}
           editable={team.data.manager && team.data.administrator}
           kind={kind}

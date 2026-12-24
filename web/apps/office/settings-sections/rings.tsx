@@ -9,12 +9,12 @@ import { typedNumber } from "./reads";
 
 export function useRings(on: boolean) {
   const { guild } = useWorkspace();
-  const { data, isPending, failureCount } = useQuery({
+  const { data, isLoading, failureCount } = useQuery({
     ...dashboardQuery(guild),
     enabled: on,
   });
   return {
-    waiting: on && isPending && !failureCount,
+    waiting: on && isLoading && !failureCount,
     stock: on && data ? data : undefined,
   };
 }
