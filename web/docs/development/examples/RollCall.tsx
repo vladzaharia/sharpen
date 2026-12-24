@@ -26,12 +26,12 @@ export default function RollCall() {
           rows={[
             {
               key: "sam",
-              cells: ["Sam", <JerseyDisc key="7" number="7" />, "Here"],
+              cells: ["Dunlop", <JerseyDisc key="7" number="7" />, "Here"],
             },
             {
-              key: "kim",
+              key: "hollander",
               cells: [
-                "Kim",
+                "Hollander",
                 <JerseyDisc key="0" number="0" />,
                 <Badge key="late" tone="warning">
                   Late

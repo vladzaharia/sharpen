@@ -22,10 +22,10 @@ const left = (
 const Goalie = () => (
   <Sweater
     side="back"
-    number="30"
-    name="Remy"
+    number="6"
+    name="Gaffney"
     colors={{ primary: "#04182e", secondary: "#7fd6f7" }}
-    label="Remy, 30"
+    label="Gaffney, 6"
   />
 );
 const heading = { name: "No goalie", fact: "9:30 PM" };
