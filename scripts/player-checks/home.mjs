@@ -128,8 +128,8 @@ const states = [
       shows: ["Confirm I’m in", "Out"],
     },
   ],
-  ["started", { scenario: "started", shows: ["Open game", "Rink guide"] }],
-  ["final", { scenario: "final", shows: ["Game details", "Results"] }],
+  ["started", { scenario: "started", shows: ["Game", "Rink guide"] }],
+  ["final", { scenario: "final", shows: ["Game", "Results"] }],
   [
     "no score",
     {
@@ -138,7 +138,7 @@ const states = [
         home.hero.game.result = null;
         home.hero.game.myLine = null;
       },
-      shows: ["No score reported", "Game details"],
+      shows: ["No score reported", "Game"],
     },
   ],
   [
@@ -548,7 +548,7 @@ async function movedAndWaiting(browser, origin) {
   for (const path of ["/", "/games"]) {
     if (path !== "/") await next.page.goto(playerUrl(origin, path));
     await next.main
-      .getByText(/^In (when|with) |on the skater waitlist/)
+      .getByText(/^In (when|with) |Waitlist, /)
       .first()
       .waitFor();
     assert.ok(await next.main.locator("[data-waiting]").count(), path);

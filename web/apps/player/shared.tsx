@@ -36,7 +36,6 @@ import {
 } from "react";
 import { Facts } from "../../../packages/ui/src";
 import {
-  CONFIRM_IN,
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
   matchupName,
@@ -50,6 +49,7 @@ import {
   waitlistLine,
   yesWords,
 } from "../../../src/copy";
+import { resultWords } from "../../../src/core/results";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { lateFrom } from "../../../src/team/ticket/times";
 import {
@@ -267,11 +267,6 @@ function answerReceipt(
     : `${ANSWER_WORDS[status]} for ${weekdayLong(startsAt, timeZone)}.`;
 }
 
-export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
-  row.waitlist
-    ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
-    : null;
-
 /** My answer in a word or two on a line of the game: a yes that waits for a seat is never "In". */
 export const standingWords = (row: Pick<PlayerGameRow, "waitlist" | "mine">) =>
   row.waitlist && row.mine?.status !== "out"
@@ -318,7 +313,7 @@ export function WaitlistLine({
   guide?: boolean;
   row: Pick<PlayerGameRow, "waitlist">;
 }) {
-  const words = waitlistWords(row);
+  const words = row.waitlist ? waitlistLine(row.waitlist.place) : null;
   const ref = useChangeMotion<HTMLElement>(words ?? undefined, "receipt");
   return words ? (
     <strong
@@ -962,49 +957,6 @@ export function Fact({
   );
 }
 
-/** A Maybe remains a Maybe when confirmed, just as on the reminder. */
-export function Reconfirm({
-  row,
-  guide,
-}: {
-  row: PlayerGameRow;
-  guide?: boolean;
-}) {
-  const { busy, stillIn, answer, dialog } = useAnswerer(row);
-  const previous = row.mine?.status;
-  if (useGameStarted(row) || row.state !== "scheduled") return null;
-  return (
-    <div
-      className="player-pair"
-      data-tour-control={guide ? "button" : undefined}
-      data-tour={guide ? "player-reconfirm" : undefined}
-    >
-      <Button
-        disabled={busy !== null}
-        onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
-      >
-        {previous === "in"
-          ? CONFIRM_IN
-          : previous === "maybe"
-            ? "I’m in"
-            : "In"}
-      </Button>
-      <Button
-        disabled={busy !== null}
-        onClick={() =>
-          void (previous === "maybe" ? stillIn() : answer("maybe"))
-        }
-      >
-        {previous === "maybe" ? "Still maybe" : "Maybe"}
-      </Button>
-      <Button disabled={busy !== null} onClick={() => void answer("out")}>
-        {previous === "out" ? "Still out" : "Out"}
-      </Button>
-      {dialog}
-    </div>
-  );
-}
-
 /** The instant the server read this screen, shared by its time-sensitive controls. */
 export const GameClock = createContext<ServerClock | undefined>(undefined);
 
@@ -1572,10 +1524,13 @@ export function OfferRow({
 
 /** "5–3", or why there is no score. */
 export const finalScore = ({ result }: PlayerGameRow) =>
-  result?.forfeit
-    ? "Forfeit"
-    : result?.goalsFor != null && result.goalsAgainst != null
-      ? `${result.goalsFor}–${result.goalsAgainst}`
+  result?.goalsFor != null && result.goalsAgainst != null
+    ? resultWords(result.goalsFor, result.goalsAgainst, {
+        status: result.forfeit ? "forfeit" : undefined,
+        decidedIn: result.decidedIn,
+      })
+    : result?.forfeit
+      ? "Forfeit"
       : "Final";
 
 /* Loading holds the room the page will fill, so nothing jumps. */

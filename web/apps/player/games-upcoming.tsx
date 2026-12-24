@@ -10,6 +10,7 @@ import { CalendarTime } from "../calendar/row";
 import { type Waits, waitsOf } from "../calendar/waits";
 import type { PlayerGameRow, PlayerGames } from "./api";
 import { gameLook } from "./calendar-look";
+import { GameAnswer } from "./game-answer";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
   AnswerBlock,
@@ -27,8 +28,8 @@ import {
   opponentTeam,
   ownTeam,
   previousTime,
-  Reconfirm,
   TimeChangedBadge,
+  useAnswerer,
   useNow,
   WaitlistLine,
   weekday,
@@ -117,6 +118,11 @@ function GameItem({
   );
 }
 
+/** A game that moved is answered with the same control as on Next. */
+function Moved({ row, now }: { row: PlayerGameRow; now: number }) {
+  return <GameAnswer row={row} now={now} answerer={useAnswerer(row)} />;
+}
+
 function UpcomingRow({
   row,
   compact,
@@ -154,7 +160,7 @@ function UpcomingRow({
         <GuestGame row={row} />
       ) : !compact && stage.stage === "scheduled" ? (
         row.reconfirm ? (
-          <Reconfirm row={row} />
+          <Moved row={row} now={now} />
         ) : (
           <AnswerBlock
             row={row}

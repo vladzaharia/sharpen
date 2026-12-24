@@ -153,7 +153,7 @@ async function practiceEnd({ browser, origin, output }) {
     await page.goto(playerUrl(origin));
     const hero = page.getByRole("region", { name: "Next", exact: true });
     await hero.getByText("On the ice", { exact: true }).waitFor();
-    await link(page, "Open game").click();
+    await page.getByRole("link", { name: "Game", exact: true }).click();
     await page.getByRole("button", { name: /Lineup$/ }).click();
     await page.getByRole("heading", { name: "Line 1", exact: true }).waitFor();
     const next = page.waitForRequest(`${api}/games/g1?*`);
@@ -202,7 +202,7 @@ async function practiceEnd({ browser, origin, output }) {
     await hero.getByRole("heading", { name: /^Practice Ended/ }).waitFor();
     assert.doesNotMatch(await hero.textContent(), /late|of 11|No goalie/i);
     await page.screenshot({ path: `${output}/practice-ended-home.png` });
-    await link(page, "Practice details").click();
+    await page.getByRole("link", { name: "Practice", exact: true }).click();
     await page.getByRole("button", { name: /Lineup$/ }).click();
     await teammate.waitFor();
     assert.doesNotMatch(await lineup.textContent(), /late/i);

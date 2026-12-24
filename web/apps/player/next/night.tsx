@@ -453,7 +453,7 @@ export function aheadRow(
     const { word, ...bar } = waiting(iceLook(session, now, timeZone));
     return {
       ...bar,
-      lead: <IceSkate aria-hidden />,
+      lead: iceLook(session, now, timeZone).sign,
       name: session.kindName,
       meta: [dateShort(row.startsAt, timeZone), word ?? session.rinkName].join(
         ", ",

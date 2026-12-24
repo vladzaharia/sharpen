@@ -31,7 +31,12 @@ import {
 } from "../../apps/player/calendar-look";
 import { crestOf } from "../../apps/player/next/parts";
 import { isPractice, nameOf, teamPaint } from "../../apps/player/next/words";
-import { dateShort, myLineWords, NoShowBadge } from "../../apps/player/shared";
+import {
+  dateShort,
+  finalScore,
+  myLineWords,
+  NoShowBadge,
+} from "../../apps/player/shared";
 import { useSeasonLinks } from "./links";
 
 /** The season in one number, and every game of it as a bar on the red line. */
@@ -133,8 +138,6 @@ function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
   const off = calledOff(game);
   const { text, digits } = endedWords(game);
   const line = myLineWords(game.myLine);
-  const { decidedIn } = game.result ?? {};
-  const extra = decidedIn && decidedIn !== "REG" ? ` in ${decidedIn}` : "";
   return (
     <ListRow
       className="calendar-results__row"
@@ -171,11 +174,7 @@ function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
           </small>
         ) : (
           <>
-            {digits}
-            <small>
-              {text}
-              {digits && extra}
-            </small>
+            {digits ? finalScore(game) : <small>{text}</small>}
             {game.result?.unofficial && <small>{UNOFFICIAL}</small>}
             {game.mark && <NoShowBadge />}
           </>

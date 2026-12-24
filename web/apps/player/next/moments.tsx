@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import {
   CalendarDays,
   CalendarX,
-  Clock3,
   Map as MapIcon,
   Share2,
   Trophy,
@@ -29,6 +28,7 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
+import { untilWords } from "../../calendar/dates";
 import { useSharePage } from "../../page-actions";
 import type { PlayerGameRow } from "../api";
 import { useDropOut } from "../drop-out";
@@ -94,9 +94,10 @@ export function LiveBody({ job }: { job: GameJob }) {
       <Poster lines={["On the", "ice"]} cap={0.22} />
       <Facts
         items={[
+          ...placeFacts(job, {
+            until: untilWords(game.startsAt, game.endsAt, game.timeZone),
+          }),
           ...spotFact(game),
-          ...placeFacts(job),
-          { icon: Clock3, text: `Ends ${clock(game.endsAt, game.timeZone)}` },
         ]}
       />
       <Foot className="stride-next__foot">
@@ -106,13 +107,16 @@ export function LiveBody({ job }: { job: GameJob }) {
           </Link>
         ) : (
           <GameDetailsLink className={big} origin="home" gameId={game.id}>
-            Open game
+            {isPractice(game) ? "Practice" : "Game"}
           </GameDetailsLink>
         )}
         <Actions>
           {leads && (
             <GameDetailsLink className={ACTION} origin="home" gameId={game.id}>
-              {inAction(<CalendarDays aria-hidden />, "Open game")}
+              {inAction(
+                <CalendarDays aria-hidden />,
+                isPractice(game) ? "Practice" : "Game",
+              )}
             </GameDetailsLink>
           )}
           <RinkAction game={game} />
@@ -236,7 +240,8 @@ export function FinalBody({ job }: { job: GameJob }) {
           origin="home"
           gameId={game.id}
         >
-          {isPractice(game) ? "Practice details" : "Game details"}
+          {crestOf(game)}
+          {isPractice(game) ? "Practice" : "Game"}
         </GameDetailsLink>
         <Actions>
           {sharing && !isPractice(game) && (
