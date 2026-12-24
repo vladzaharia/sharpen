@@ -192,8 +192,13 @@ function link(
     ...params,
   });
 }
-const list = async (actor = me, scope = train) =>
-  click((await click(scope, actor)).id("Open ice"), actor);
+const list = async (actor = me, scope = train) => {
+  const home = await click(scope, actor);
+  // With no ice coming, a goalie's home keeps it in "More training".
+  return home.has("More training")
+    ? pick(home, "More training", "Open ice", actor)
+    : click(home.id("Open ice"), actor);
+};
 const session = async (
   actor = me,
   scope = train,
@@ -273,6 +278,13 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
   });
   const choose = "Choose a game or practice";
   const dates = "Games and practices";
+  // A goalie finds the same page in "More training" on their own home.
+  const camera = "Net camera";
+  const offers = (page: Page) =>
+    page.has(dates) ||
+    (page.has("More training") &&
+      page.options("More training").some((o) => o.label === camera));
+  const open = async () => pick(await click(train), "More training", camera);
   for (const [actor, staff] of [
     [me, false],
     [captain, true],
@@ -280,21 +292,23 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
   ] as const) {
     const home = await click(staff ? group : train, actor);
     expect(home.has("Upload goalie clip")).toBe(false);
-    const menu = await click(home.id(dates), actor);
+    const menu = staff
+      ? await click(home.id(dates), actor)
+      : await pick(home, "More training", camera, actor);
     expect(menu.has("Upload goalie clip")).toBe(false);
     const panel = await pick(menu, choose, "Wolves", actor);
     link(panel, "Upload goalie clip", staff, { section: "camera", game: id });
     expect(panel.text).toContain(`<t:${iceNow - 7200}:f>`);
   }
-  expect((await click(train, peer)).has(dates)).toBe(false);
-  const menu = await click((await click(train)).id(dates));
+  expect(offers(await click(train, peer))).toBe(false);
+  const menu = await open();
   await db((sql) =>
     sql.exec("UPDATE games SET kind='practice',opponent='' WHERE id=?", id),
   );
   expect((await pick(menu, choose, "Wolves")).has("Upload goalie clip")).toBe(
     false,
   );
-  const fresh = await click((await click(train)).id(dates));
+  const fresh = await open();
   link(await pick(fresh, choose, "Practice"), "Upload goalie clip", false, {
     section: "camera",
     game: id,
@@ -305,7 +319,7 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
   expect(
     (await pick(fresh, choose, "Practice")).has("Upload goalie clip"),
   ).toBe(false);
-  expect((await click(train)).has(dates)).toBe(false);
+  expect(offers(await click(train))).toBe(false);
   await noHold();
 });
 
