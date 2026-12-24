@@ -446,16 +446,17 @@ function Workspace(props: Props) {
             }}
             account={account}
             payers={
-              payers &&
-              priced && {
-                ...payers,
-                value: busy ? asked : priced,
-                choose: (payer) => {
-                  if (locked.current || payer === priced) return;
-                  payers.choose(payer);
-                  void act("preview", undefined, undefined, payer);
-                },
-              }
+              payers && priced
+                ? {
+                    ...payers,
+                    value: busy ? asked : priced,
+                    choose: (payer) => {
+                      if (locked.current || payer === priced) return;
+                      payers.choose(payer);
+                      void act("preview", undefined, undefined, payer);
+                    },
+                  }
+                : undefined
             }
             club={club}
           />
