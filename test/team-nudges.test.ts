@@ -15,6 +15,12 @@ import {
 import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
+import {
+  answeredForMessage,
+  movedMessage,
+  nudgeMessage,
+} from "../src/team/dm-messages";
+import { nextGame } from "../src/team/game-discord";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
@@ -35,6 +41,7 @@ import {
 } from "../src/team/nudges";
 import { quietTimes } from "../src/team/posts";
 import { levelSends } from "../src/team/reminders";
+import { saveGameSettings } from "../src/team/settings";
 import type { Workshop } from "../src/workshop";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -956,6 +963,24 @@ describe("queueNudge", () => {
   });
 });
 
+const dmGame = {
+  id: "g",
+  starts_at: GAME,
+  previous_starts_at: GAME - 86400,
+  time_zone: "America/Los_Angeles",
+  opponent: "wolves",
+  team_name: "Hogs",
+  rink: "",
+  locker_room: "",
+} as Parameters<typeof movedMessage>[0] & Parameters<typeof nudgeMessage>[0];
+const waiting = {
+  status: "in",
+  timing: "on_time",
+  note: "",
+  running_late_minutes: null,
+  place: 1,
+} as const;
+
 describe("DM answer buttons", () => {
   const press = (
     action: string,
@@ -1010,6 +1035,64 @@ describe("DM answer buttons", () => {
     // The same delivery repeated is answered from the ledger.
     await workshop().handleDm(one);
     expect((await status(g, pa.id))?.version).toBe(0);
+  });
+
+  it("records what each Moved DM button says, and In for Confirm I’m in on a Maybe", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([role]);
+    for (const [action, stored] of [
+      ["in", "in"],
+      ["maybe", "maybe"],
+      ["out", "out"],
+      ["still-in", "in"],
+    ] as const) {
+      await workshop().handleDm(press("maybe", g));
+      await workshop().handleDm(press(action, `mr:${g}`));
+      expect((await status(g, pa.id))?.status, action).toBe(stored);
+    }
+  });
+
+  it("never says You're in for a yes on the waitlist", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([role]);
+    await inServer((_, sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
+    await workshop().handleDm(press("in", g, pb.discord));
+    await workshop().handleDm(press("maybe", g));
+    for (const subject of [g, `mr:${g}`]) {
+      const reply = text(await workshop().handleDm(press("in", subject)));
+      expect(reply, subject).toContain("1st on the waitlist");
+      expect(reply, subject).not.toContain("You're in");
+    }
+    const next = await inServer((_, sql) =>
+      nextGame(sql, "t1", {
+        id: pa.discord,
+        roles: [role],
+      } as Parameters<typeof nextGame>[2]),
+    );
+    expect(text(next?.lines)).toContain("1st on the waitlist");
+    expect(text(next?.lines)).not.toContain("You're in");
+    for (const message of [
+      nudgeMessage(dmGame, "1", waiting),
+      movedMessage(dmGame, "1", true, undefined, {
+        status: "in",
+        reconfirm: 0,
+        place: 1,
+      }),
+      answeredForMessage(dmGame, "1", "in", undefined, undefined, 1),
+      answeredForMessage(
+        dmGame,
+        "1",
+        "in",
+        { name: "Kim", rank: "captain" },
+        undefined,
+        1,
+      ),
+    ]) {
+      expect(text(message)).toContain("1st on the waitlist");
+      expect(text(message)).not.toContain("You're in");
+    }
   });
 
   it("forgets the league counts of an earlier button before it runs", async () => {
@@ -1714,6 +1797,37 @@ describe("moves and cancellations", () => {
     }
   });
 
+  it("asks a Maybe for I’m in or Still maybe, with these ids", () => {
+    const buttons = (status: "in" | "maybe") =>
+      [
+        ...JSON.stringify(
+          movedMessage(
+            {
+              id: "g",
+              starts_at: GAME,
+              previous_starts_at: GAME - 86400,
+              time_zone: "America/Los_Angeles",
+              opponent: "wolves",
+              team_name: "Hogs",
+            } as Parameters<typeof movedMessage>[0],
+            "1",
+            true,
+            undefined,
+            { status, reconfirm: 1 },
+          ),
+        ).matchAll(/"label":"([^"]+)","custom_id":"[^"]*:([a-z-]+)"/g),
+      ].map(([, label, action]) => [label, action]);
+    expect(buttons("maybe")).toEqual([
+      ["I’m in", "in"],
+      ["Still maybe", "maybe"],
+      ["Out", "out"],
+    ]);
+    expect(buttons("in")).toEqual([
+      ["Confirm I’m in", "still-in"],
+      ["Out", "out"],
+    ]);
+  });
+
   it("tells a sub who is in that the game moved or was called off, with the request's own buttons", async () => {
     await seed();
     const ready = (id: string) =>
@@ -1736,7 +1850,7 @@ describe("moves and cancellations", () => {
     expect(await ready(asked)).toBe("send");
     const second = await messageOf(asked);
     expect(second).toContain(`${ask}:sub-accept`);
-    expect(second).toContain("Still in");
+    expect(second).toContain("Confirm I’m in");
     expect(second).toContain(`${ask}:sub-decline`);
     // A sub who gave the spot back has nothing to hear.
     await inServer((_, sql) => {
@@ -1777,7 +1891,7 @@ describe("moves and cancellations", () => {
       const id = movedId(g, GAME + 90000, "s", who);
       expect(await held(id)).toBe("send");
       const message = await messageOf(id);
-      expect(message).toContain("Still in");
+      expect(message).toContain("Confirm I’m in");
       expect(message).toContain(ask);
     },
   );

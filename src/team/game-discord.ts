@@ -5,6 +5,7 @@ import {
   RUNNING_LATE,
   RUNNING_LATE_GAME_DAY,
   TEST_DM_SENT,
+  yesWords,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
@@ -35,6 +36,7 @@ import {
   ANSWERS,
   type Answer,
   type Answerer,
+  answerAndPlace,
   answerOf,
   answersOpen,
   isLate,
@@ -91,12 +93,11 @@ import {
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
-import { personOf, playerKind, skaterPositions } from "./positions";
+import { personOf } from "./positions";
 import { gameTicket, postAgain } from "./posts";
 import { effectiveRank, isOnTeam } from "./ranks";
 import { teamRoom } from "./rink/room";
 import { publishedSpot, readRoster, slotKind, slotLine } from "./roster";
-import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
 import {
   answered,
@@ -1021,7 +1022,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
       return myGamesReceipt(sql, seat.personId, [game.id]);
     // In a direct message the press edits the same DM in place: its game and controls stay, and it shows the answer.
     if (context.dm) {
-      const mine = answerOf(sql, game.id, seat.personId);
+      const mine = answerAndPlace(sql, game.id, seat.personId);
       const guildId = guildOf(context);
       const dmGame = find(sql, gameId) as DmGame;
       const kind = dmSubject(context.target.subject).kind;
@@ -1060,6 +1061,8 @@ function record(context: TeamContext, gameId: string, change: Change) {
             guildId,
             mine.status,
             setter(context, game, mine.set_by, seat.personId),
+            undefined,
+            mine.place,
           ),
         );
       gameOffer = result?.offer ?? null;
@@ -1108,7 +1111,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
         : place
           ? waitlisted(game, place, `tm:game:${game.id}:out`)
           : offer
-            ? answered(find(sql, game.id) as CardGame, change.status)
+            ? answered(find(sql, game.id) as CardGame, change.status, place)
             : moreFor(context, find(sql, game.id) as CardGame, seat),
       i,
     );
@@ -1152,7 +1155,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
     return refuse("Game unavailable", refusalRows(context.dm));
   const room = teamRoom(sql, gameId, now);
   if (!room) return refuse("Game unavailable", refusalRows(context.dm));
-  const mine = answerOf(sql, game.id, seat.personId);
+  const mine = answerAndPlace(sql, game.id, seat.personId);
   const data = receipt.nudge
     ? nudgeMessage(game, guildId, mine, room)
     : gameDayMessage(
@@ -1566,18 +1569,8 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   in: answerHandler("in"),
   maybe: answerHandler("maybe"),
   out: answerHandler("out"),
-  // Keeps the answer the player already gave (Maybe stays Maybe) and clears the re-ask.
-  "still-in": (context) =>
-    record(context, gameOf(context), {
-      status:
-        answerOf(
-          context.core.storage.sql,
-          gameOf(context),
-          standing(context, context.actor)?.personId ?? "",
-        )?.status === "maybe"
-          ? "maybe"
-          : "in",
-    }),
+  // The button reads Confirm I’m in, also in an old message and for a Maybe: it records In.
+  "still-in": answerHandler("in"),
   "post-again": repost,
   late: openLate("late-submit"),
   "late-submit": submitLate("in"),
@@ -1612,9 +1605,12 @@ export function nextGame(
     .toArray()[0];
   if (!game) return undefined;
   const personId = personOf(sql, actor.id);
-  const mine = personId ? answerOf(sql, game.id, personId) : null;
+  const mine = personId ? answerAndPlace(sql, game.id, personId) : null;
   const [emoji, title] = mine
-    ? TITLES[mine.status]
+    ? [
+        TITLES[mine.status][0],
+        mine.status === "in" ? yesWords(mine.place) : TITLES[mine.status][1],
+      ]
     : (["answer_none", "You haven't answered"] as const);
   return {
     game,

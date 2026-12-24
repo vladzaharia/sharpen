@@ -95,9 +95,13 @@ const SAID: Record<string, string> = {
   out: "You are out",
 };
 /** The answer and the kit above an offer, whose two buttons are the only ones. */
-export const answered = (game: TicketGame, status: string): Message => {
+export const answered = (
+  game: TicketGame,
+  status: string,
+  place?: number | null,
+): Message => {
   const kit = kitFact(game);
-  const said = `${textEmoji("complete")} **${SAID[status]}: ${gameWords(game)}**`;
+  const said = `${textEmoji("complete")} **${place ? `You are ${nth(place)} on the waitlist` : SAID[status]}: ${gameWords(game)}**`;
   // Not a builder's message: the offer brings the controls before it is sent.
   return {
     flags: 1 << 15,
