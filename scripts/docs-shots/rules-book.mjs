@@ -1,9 +1,5 @@
-import khl from "../../src/team/rules/books/khl/2026-09-15-r2.json" with {
-  type: "json",
-};
-import usah from "../../src/team/rules/books/usah/2025-29-r2.json" with {
-  type: "json",
-};
+import khl from "../../src/team/rules/books/khl/2026-09-15-r2.json" with { type: "json" };
+import usah from "../../src/team/rules/books/usah/2025-29-r2.json" with { type: "json" };
 
 import { seedRevision } from "../../src/team/rules/seed/revision.ts";
 

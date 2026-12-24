@@ -1,24 +1,34 @@
-/** The cast every shot shares, the same as the marketing page: Owls Hockey, its two teams and their players. */
+import { ICE_OWLS, player, SUB_GOALIES } from "../../src/review/cast.ts";
+
+/** The club every shot shares, the same as the marketing page: Owls Hockey, its two teams and their players. */
 export const server = { id: "100000000000000002", name: "Owls Hockey" };
 export const teams = {
   ice: { id: "t1", name: "Ice Owls", color: "#2f6fed" },
   barn: { id: "t2", name: "Barn Owls", color: "#d97706" },
 };
-/** [id, first name, number, positions, jersey line] */
+/** Every name and number is the cast's own; this file only says who plays where. */
+const own = (name) => player([...ICE_OWLS, ...SUB_GOALIES], name);
+/** [id, name, number, positions, jersey line] */
 export const roster = [
-  ["p1", "Kim", "19", ["C", "W"], "captain"],
-  ["p2", "Sam", "7", ["W"], "player"],
-  ["p3", "Moe", "12", ["W", "C"], "player"],
-  ["p4", "Bo", "8", ["W"], "player"],
-  ["p5", "Rae", "9", ["C"], "player"],
-  ["p6", "Tay", "17", ["W", "D"], "player"],
-  ["p7", "Nik", "4", ["D"], "alternate"],
-  ["p8", "Ola", "2", ["D"], "player"],
-  ["p9", "Gus", "55", ["D"], "player"],
-  ["p10", "Lu", "27", ["D", "W"], "player"],
-  ["p11", "Jo", "22", ["W", "C"], "player"],
-  ["p12", "Dee", "31", ["G"], "player"],
-];
+  ["p1", "Hollander", ["C", "W"], "captain"],
+  ["p2", "Dunlop", ["W"], "player"],
+  ["p3", "Shoresy", ["W", "C"], "player"],
+  ["p4", "Moreau", ["W"], "player"],
+  ["p5", "Germaine", ["C"], "player"],
+  ["p6", "Jonesy", ["W", "D"], "player"],
+  ["p7", "Dolo", ["D"], "alternate"],
+  ["p8", "Hitch", ["D"], "alternate"],
+  ["p9", "Reed", ["D"], "player"],
+  ["p10", "Conway", ["D", "W"], "player"],
+  ["p11", "Braden", ["W", "C"], "player"],
+  ["p12", "Goldberg", ["G"], "player"],
+].map(([id, name, positions, jersey]) => [
+  id,
+  name,
+  own(name).number,
+  positions,
+  jersey,
+]);
 export const people = roster.map(([id, name, number]) => ({
   id,
   name,

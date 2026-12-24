@@ -118,7 +118,7 @@ export async function run(kinds) {
     ["announcement"],
     (s, g) => {
       g.announcements = [];
-      const nik = people.find((p) => p.name === "Nik");
+      const nik = people.find((p) => p.name === "Dolo");
       s.viewer = { personId: nik.id, discordId: nik.discordId };
     },
     async ({ page, go, shot }) => {
