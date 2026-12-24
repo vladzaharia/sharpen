@@ -1404,7 +1404,7 @@ try {
       await ice.waitFor();
       await shot("default");
       await layout("ice-times");
-      await pick(ice, "Drop in channel", "rink-alerts");
+      await pick(ice, "Drop-in channel", "rink-alerts");
       await ice.getByLabel("Drop in · Female only", { exact: true }).check();
       await ice.getByLabel("Drop in · MH's Chill", { exact: true }).check();
       await shot("filled");
