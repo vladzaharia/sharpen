@@ -7,7 +7,7 @@ import {
   CircleAlert,
   Settings,
 } from "lucide-react";
-import { type ReactElement, useEffect } from "react";
+import { useEffect } from "react";
 import { RULEBOOK } from "../../../src/copy";
 import { usePhone } from "../../apps/device/context";
 import { menu } from "../../apps/device/phone";
@@ -25,6 +25,7 @@ import { appWindow } from "../../hosts";
 import { accessRefused } from "../../query-client";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { Server } from "../apps";
+import { SideLink } from "../area";
 import { AccountCenter } from "./center";
 import { TeamStripes } from "./choices";
 import {
@@ -108,42 +109,18 @@ function nextGame(today: Today, team: string) {
   );
 }
 
-function RallyLink({
-  team,
-  view,
-  sign,
-  name,
-  preference,
-  row,
-}: {
-  team: Team;
-  view: "settings" | "rules";
-  sign: ReactElement;
-  name: string;
-  preference?: string;
-  /** A row of the phone's tray, not a door. */
-  row?: boolean;
-}) {
+function RulesDoor({ team }: { team: Team }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const phone = usePhone();
   return (
     <Link
-      className={row ? undefined : door}
+      className={door}
       to="/apps/gameday/team/$view"
-      params={{ view }}
+      params={{ view: "rules" }}
       replace
-      search={scopedSearch(search, guild, { team: team.id, preference })}
-      onClick={preference ? () => phone?.refresh() : undefined}
+      search={scopedSearch(search, guild, { team: team.id })}
     >
-      {row ? (
-        <>
-          {sign}
-          {name}
-        </>
-      ) : (
-        <DoorFace sign={sign} name={name} />
-      )}
+      <DoorFace sign={<BookOpen />} name={RULEBOOK} />
     </Link>
   );
 }
@@ -162,24 +139,16 @@ function usePhoneLinks(team?: Team, today?: Today) {
   return (
     <>
       {alerts && (
-        <RallyLink
-          row
-          team={team}
-          view="settings"
-          preference="alerts"
-          sign={<Bell aria-hidden />}
-          name={menu.alerts}
-        />
+        <SideLink side="trips/alerts" replace onClick={device.refresh}>
+          <Bell aria-hidden />
+          {menu.alerts}
+        </SideLink>
       )}
       {calendar && (
-        <RallyLink
-          row
-          team={team}
-          view="settings"
-          preference="calendar"
-          sign={<CalendarSync aria-hidden />}
-          name={menu.calendar}
-        />
+        <SideLink side="trips/calendar" replace onClick={device.refresh}>
+          <CalendarSync aria-hidden />
+          {menu.calendar}
+        </SideLink>
       )}
     </>
   );
@@ -247,18 +216,10 @@ export function RallyAccount({
       <Doors>
         {team && (
           <>
-            <RallyLink
-              team={team}
-              view="rules"
-              sign={<BookOpen />}
-              name={RULEBOOK}
-            />
-            <RallyLink
-              team={team}
-              view="settings"
-              sign={<Settings />}
-              name="Settings"
-            />
+            <RulesDoor team={team} />
+            <SideLink className={door} side="settings" replace>
+              <DoorFace sign={<Settings />} name="Settings" />
+            </SideLink>
           </>
         )}
         {(embedded || (identity && !appWindow())) && <ProfileDoor />}
