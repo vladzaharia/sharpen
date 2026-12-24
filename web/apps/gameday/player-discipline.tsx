@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { wearOf } from "../../../packages/ui/src/wear";
@@ -16,6 +17,15 @@ import { Badge } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { disciplineQuery } from "./data";
 import { Jersey } from "./parts";
+import {
+  type AlertOp,
+  type Need,
+  needsOf,
+  pendingKeys,
+  type Snapshot,
+} from "./alerts-model";
+import type { Game } from "./ops";
+import { ReviewButtons, ReviewSheet } from "./review-form";
 
 const STATE_WORDS: Record<string, string> = {
   served: GAME_SERVED,
@@ -93,19 +103,24 @@ const SUSPENSION_KINDS = ["suspended", "suspended-elsewhere", "likely"];
 export function GameSuspensions({
   guild,
   game,
+  online,
+  ops,
+  send,
 }: {
   guild: string;
-  game: {
-    teamId: string;
-    people: {
-      id: string;
-      name: string;
-      number: string;
-      issues: { kind: string; game?: number; of?: number | null }[];
-    }[];
-  };
+  game: Snapshot & Pick<Game, "teamId" | "people">;
+  online: boolean;
+  /** The changes still waiting to be sent. */
+  ops: Parameters<typeof pendingKeys>[0];
+  send: (payload: AlertOp) => unknown;
 }) {
   const scope = useSearch({ strict: false });
+  const [ask, setAsk] = useState<{
+    need: Need;
+    decision: "apply" | "keep";
+  } | null>(null);
+  const needs = needsOf(game);
+  const waiting = pendingKeys(ops, game.id);
   const rows = game.people.flatMap((person) => {
     const tags = person.issues
       .filter((issue) => SUSPENSION_KINDS.includes(issue.kind))
@@ -117,25 +132,39 @@ export function GameSuspensions({
     <section className="player-section gd-after-suspensions">
       <h3 className="player-group">{SUSPENSIONS}</h3>
       <ul className="player-rows">
-        {rows.map(({ person, tags }) => (
-          <li
-            className="player-row"
-            key={person.id}
-            data-wear={wearOf(person.id)}
-          >
-            <span className="player-row-label">
-              <Jersey number={person.number} />
-              <span className="player-name">
-                <strong>{person.name}</strong>
+        {rows.map(({ person, tags }) => {
+          const review = game.reviews?.find(
+            ({ personId }) => personId === person.id,
+          );
+          const need = needs.find(({ key }) => key === `review:${review?.id}`);
+          return (
+            <li
+              className="player-row"
+              key={person.id}
+              data-wear={wearOf(person.id)}
+            >
+              <span className="player-row-label">
+                <Jersey number={person.number} />
+                <span className="player-name">
+                  <strong>{person.name}</strong>
+                </span>
+                {tags.map((tag) => (
+                  <Badge key={tag.text} tone={tag.tone}>
+                    {tag.text}
+                  </Badge>
+                ))}
               </span>
-              {tags.map((tag) => (
-                <Badge key={tag.text} tone={tag.tone}>
-                  {tag.text}
-                </Badge>
-              ))}
-            </span>
-          </li>
-        ))}
+              {need && (
+                <span className="gd-after-suspensions__answers">
+                  <ReviewButtons
+                    disabled={!online || waiting.has(need.key)}
+                    onAsk={(decision) => setAsk({ need, decision })}
+                  />
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <Link
         className="button button--secondary"
@@ -145,6 +174,15 @@ export function GameSuspensions({
       >
         {SUSPENSIONS}
       </Link>
+      {ask && (
+        <ReviewSheet
+          game={game}
+          need={ask.need}
+          decision={ask.decision}
+          onSend={(_need, payload) => void send(payload)}
+          onClose={() => setAsk(null)}
+        />
+      )}
     </section>
   );
 }
