@@ -1,5 +1,6 @@
 import { Clock3, Globe, MapIcon, StickyNote } from "lucide-react";
 import { Group, ListRow, RowList } from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { timingWords } from "../../../../src/copy";
 import { findInMaps, sideOfRink } from "../../../rinks/browse";
 import { SideLink } from "../../../shell/area";
@@ -111,7 +112,7 @@ export function Details({
               returning={!active}
             />
           )}
-          {team && <RulebookLink game />}
+          {team && <RulebookLink game className={buttonClass({})} />}
         </div>
       </Group>
     </Task>
