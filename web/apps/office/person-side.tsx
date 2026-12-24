@@ -51,11 +51,6 @@ export function PersonSide({ rest, onClose }: SideProps) {
           item.personId &&
           item.links.some((link) => link.ref === league.current),
       );
-  const next = became && playerRef(became);
-  const { replace } = side;
-  useEffect(() => {
-    if (next) replace(`person/${next}`);
-  }, [next, replace]);
   const elsewhere = useQuery({
     queryKey: [...workspaceKey(guild), "team-players", "person", ref],
     queryFn: ({ signal }) =>
@@ -68,6 +63,17 @@ export function PersonSide({ rest, onClose }: SideProps) {
     retry: false,
   });
   const profile = row ? undefined : elsewhere.data?.person.discord?.id;
+  // Joined into another record: the account it went to is in the list under that one.
+  const kept =
+    became ??
+    (profile
+      ? record?.players.find((item) => item.discord?.id === profile)
+      : undefined);
+  const next = kept && playerRef(kept);
+  const { replace } = side;
+  useEffect(() => {
+    if (next && next !== ref) replace(`person/${next}`);
+  }, [next, ref, replace]);
   const run = (payload: object, done?: () => void) => {
     if (write.isPending) return;
     write.mutate(payload, {

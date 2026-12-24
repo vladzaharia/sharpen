@@ -42,6 +42,7 @@ import type { PeopleState } from "../../../src/people/index";
 import type { PlayerRow, Status } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
+import { useSide } from "../../shell/area";
 import { type BadgeState, ConfirmDialog, StatusBadge } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -166,6 +167,7 @@ export function PersonPane({
   const [intent, setIntent] = useState<Intent>();
   const { guild } = useWorkspace();
   const navigate = useNavigate();
+  const side = useSide();
   const search = useSearch({ strict: false });
   const person = usePersonProfile(row.discord?.id);
   const [task, setTask] = useState<ProfileTaskKind>();
@@ -383,7 +385,8 @@ export function PersonPane({
                 rank: member.override,
               })),
             },
-            onClose,
+            // The record joins the account's: the side follows it.
+            () => side.replace(`person/${intent.account.discordId}`),
           )
         }
       />
