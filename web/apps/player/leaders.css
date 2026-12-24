@@ -210,14 +210,6 @@
       grid-template-columns: minmax(0, 1fr) repeat(4, 3.5rem);
     }
   }
-  @container (max-width: 21rem) {
-    .stride-leaders__skaters tr {
-      grid-template-columns: minmax(0, 1fr) repeat(3, 2.55rem);
-    }
-    .stride-leaders__skaters tr > :nth-child(2) {
-      display: none;
-    }
-  }
 
   .stride-leaders__who b {
     margin-inline-start: 6px;

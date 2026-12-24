@@ -26,7 +26,7 @@ export function SeasonSwitch<V extends string>({
   action?: ReactNode;
 }) {
   return (
-    <div className="stride-season-switch">
+    <div className="parts-season-switch">
       <Styles href={styles} />
       <Slab
         views
@@ -35,9 +35,9 @@ export function SeasonSwitch<V extends string>({
         value={value}
         onChange={onChange}
       />
-      <div className="stride-season-switch__row">
+      <div className="parts-season-switch__row">
         {line}
-        {action && <div className="stride-season-switch__action">{action}</div>}
+        {action && <div className="parts-season-switch__action">{action}</div>}
       </div>
     </div>
   );

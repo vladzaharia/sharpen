@@ -18,9 +18,6 @@
     color: var(--snow);
   }
   @media (min-width: 68.75em) {
-    .rally-roster.stride-season {
-      margin-block-start: 0;
-    }
     .rally-season .calendar-results__hero > .calendar-results__kept {
       margin-block-start: 20px;
     }

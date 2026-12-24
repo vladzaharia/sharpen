@@ -373,3 +373,9 @@
     gap: var(--space-sm);
   }
 }
+
+@media (min-width: 68.75em) {
+  .rally-roster.stride-season {
+    margin-block-start: 0;
+  }
+}
