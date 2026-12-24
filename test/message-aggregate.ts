@@ -48,23 +48,32 @@ const WAYS = new Set([
   "Next",
   "Calendar",
   "Training",
+  "My plan",
   "Hone+",
   "Everything",
 ]);
+/** The private place in a server and in a direct message. */
+const PLACE = /^tm:(me|dm):/;
 
-/** The ways around the private place: the last row of a message only its reader sees, made of nothing else. */
+/** The ways around the private place: the last row of a message only its reader sees, made of nothing else.
+ * A change in place carries no flag, so there the ids of the private place tell. */
 function waysOf(message: unknown): Set<unknown> {
   const { flags = 0, components } = (message ?? {}) as {
     flags?: number;
     components?: unknown[];
   };
-  if (!(flags & PRIVATE) || !Array.isArray(components)) return new Set();
+  if (!Array.isArray(components)) return new Set();
   const end = components.at(-1) as Node | undefined;
   const last =
     end?.type === 17 ? (end.components as Node[] | undefined)?.at(-1) : end;
   const buttons = (last?.components as Node[] | undefined) ?? [];
   return last?.type === 1 &&
-    buttons.every(({ type, label }) => type === 2 && WAYS.has(String(label)))
+    buttons.every(
+      ({ type, label, custom_id }) =>
+        type === 2 &&
+        WAYS.has(String(label)) &&
+        (flags & PRIVATE || PLACE.test(String(custom_id))),
+    )
     ? new Set(buttons)
     : new Set();
 }
