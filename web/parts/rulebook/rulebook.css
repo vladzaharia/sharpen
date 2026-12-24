@@ -133,7 +133,7 @@
   }
 
   /* ---------- the head's row: the name, the way back, the topics ---------- */
-  .stride-season__row {
+  .parts-rulebook .stride-season__row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -141,7 +141,7 @@
     min-block-size: 44px;
     margin-inline: -8px;
   }
-  .stride-season__row :is(button, a, p) {
+  .parts-rulebook .stride-season__row :is(button, a, p) {
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -156,27 +156,27 @@
     font-stretch: 80%;
     text-decoration: none;
   }
-  .stride-season__row :is(button, a) {
+  .parts-rulebook .stride-season__row :is(button, a) {
     cursor: pointer;
   }
-  .stride-season__row svg {
+  .parts-rulebook .stride-season__row svg {
     inline-size: 18px;
     block-size: 18px;
     stroke-width: 2.6;
   }
-  .stride-season__row [data-chevron] {
+  .parts-rulebook .stride-season__row [data-chevron] {
     inline-size: 16px;
     block-size: 16px;
   }
   @media (hover: hover) {
-    .stride-season__row :is(button, a):hover {
+    .parts-rulebook .stride-season__row :is(button, a):hover {
       text-decoration: underline;
       text-underline-offset: 4px;
     }
   }
   /* Large text */
   @container (max-width: 17rem) {
-    .stride-season__row :is(button, a, p) {
+    .parts-rulebook .stride-season__row :is(button, a, p) {
       font-size: var(--t-body);
     }
   }
