@@ -17,6 +17,7 @@ export const STRIDE_PAGES = {
     "apps/player/next/sub.tsx",
     // Settings stand beside it.
     "apps/player/settings.tsx",
+    "apps/player/settings-panel.tsx",
     "apps/player/preferences.tsx",
   ],
   [details]: [
@@ -325,7 +326,7 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
       },
       {
         route: "/apps/player",
-        search: { side: "settings" },
+        search: { side: "reminders" },
         anchor: "player-messages",
         kind: "point",
         title: "Test Discord",
@@ -333,7 +334,7 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
       },
       {
         route: "/apps/player",
-        search: { side: "settings" },
+        search: { side: "reminders" },
         anchor: "player-reminders",
         kind: "point",
         title: "Game updates",
@@ -341,7 +342,7 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
       },
       {
         route: "/apps/player",
-        search: { side: "settings" },
+        search: { side: "sub-requests" },
         anchor: "player-sub-requests",
         kind: "point",
         title: "Sub requests",

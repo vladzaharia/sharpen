@@ -362,9 +362,7 @@ describe("Private training in Discord", () => {
     expect(self.text).toContain("My credits");
     expect(self.text).toContain("33 credits available");
     expect(self.text).not.toMatch(/17 credits|25 credits|Team credits|USD|\$/);
-    expect(self.url("Open settings").searchParams.get("tab")).toBe(
-      "extra-usage",
-    );
+    expect(self.url("Credits").searchParams.get("side")).toMatch(/^credits/);
     expect((await click(playerButton, peer)).text).toContain(
       "47 credits available",
     );
@@ -373,7 +371,9 @@ describe("Private training in Discord", () => {
     expect(group.text).toContain("Team credits");
     expect(group.text).toContain("325 credits available");
     expect(group.text).not.toMatch(/My credits|17 credits|USD|\$/);
-    expect(group.url("Open settings").searchParams.get("team")).toBe(team);
+    expect(group.url("Credits").searchParams.get("side")).toBe(
+      `credits/${team}`,
+    );
     expect((await click(teamButton, me)).text).toContain(
       "Training unavailable",
     );

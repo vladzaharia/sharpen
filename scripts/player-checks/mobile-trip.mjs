@@ -825,9 +825,7 @@ async function gameDay(t) {
   // Settings leads to the trip's own settings, not a second copy of them.
   await page.goto(url("/settings"));
   await page.getByRole("link", { name: "Trips and alarms" }).click();
-  await page.waitForURL(
-    (to) => to.searchParams.get("side") === "settings/trips",
-  );
+  await page.waitForURL((to) => to.searchParams.get("side") === "trips");
   await page.getByRole("button", { name: /^Travel times/ }).waitFor();
   await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
@@ -1358,7 +1356,7 @@ export default async function run(options) {
       if (platform) {
         await playerControls(t, (name) => snap(t, name));
         // The controls end in the account view; the trips stand beside it.
-        await t.page.locator(".stride-settings__back").click();
+        await t.page.getByRole("button", { name: "Back to Settings" }).click();
         await travelTimes(t.page);
       }
       if (!platform) {

@@ -164,10 +164,9 @@ export async function run(browser, kinds) {
   const prefs = { ...kim.prefs, subAvailableUntil: at("2026-12-17", "22:00") };
   await open(
     ["availability"],
-    "/settings",
-    { me: { prefs } },
+    "",
+    { me: { prefs }, search: "&side=sub-requests" },
     async (page, shot) => {
-      await button(page, "Send me a test DM").waitFor();
       await page.getByText("Available to sub").first().click();
       await page
         .getByText("Available to sub", { exact: true })
@@ -177,18 +176,23 @@ export async function run(browser, kinds) {
       await shot("availability");
     },
   );
-  await open(["positions"], "/settings", {}, async (page, shot) => {
-    await button(page, "Positions").click();
-    await page.getByText("Phone number", { exact: true }).waitFor();
+  await open(["positions"], "/profile", {}, async (page, shot) => {
+    await page.getByRole("heading", { name: "Positions" }).waitFor();
     await shot("positions", { selector: "[role=dialog]", pad: 0 });
   });
-  await open(["settings", "test-dm"], "/settings", {}, async (page, shot) => {
-    const test = button(page, "Send me a test DM");
-    await test.waitFor();
+  await open(["settings"], "/settings", {}, async (page, shot) => {
+    await page.getByRole("link", { name: /^Discord reminders/ }).waitFor();
     await shot("settings");
-    await focus(page, "[role=dialog] >> text=Discord reminders");
-    await shot("test-dm", { selector: "[role=dialog]", pad: 0 });
   });
+  await open(
+    ["test-dm"],
+    "",
+    { search: "&side=reminders" },
+    async (page, shot) => {
+      await button(page, "Send me a test DM").waitFor();
+      await shot("test-dm", { selector: "[role=dialog]", pad: 0 });
+    },
+  );
   await open(["rules"], "/rules", { rules }, async (page, shot) => {
     await page.getByText("Penalties", { exact: true }).first().waitFor();
     await shot("rules");

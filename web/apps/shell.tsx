@@ -6,7 +6,6 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
-  Ban,
   ChevronDown,
   ChevronLeft,
   Compass,
@@ -35,11 +34,11 @@ import {
   Portal,
   RowList,
 } from "../../packages/ui/src";
-import { BLOCKED_PEOPLE, TOUR_COPY } from "../../src/copy";
+import { TOUR_COPY } from "../../src/copy";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeam, type TeamColor } from "../../src/core/theme";
-import { AccountActions } from "../account-actions";
+import { DeleteAccount } from "../account-actions";
 import { Crest, clubCrest } from "../brand";
 import { appsQuery, embedded } from "../client";
 import { appWindow } from "../hosts";
@@ -49,7 +48,6 @@ import type { playerPaths } from "../routes";
 import { AccountTheme } from "../shell/account/context";
 import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
-import { SideLink } from "../shell/area";
 import { announceHoliday, type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
@@ -518,43 +516,18 @@ export function SettingsTools({ children }: { children?: ReactNode }) {
   );
 }
 
-export function AccountSettings({ app }: { app: "player" | "gameday" }) {
-  const { guild, enabledModules } = useWorkspace();
-  const current = useSearch({ strict: false });
-  const search = scopedSearch(current, guild);
-  if (embedded && !enabledModules.includes("team")) return null;
+/** Leaving the account. Blocked people and Report stand in Settings. */
+export function AccountSettings() {
+  if (embedded) return null;
   return (
-    <section className="trip-stack account-settings">
-      <h2>Account</h2>
-      <RowList
-        className="preference-links"
-        label="Account"
-        cells={{ lead: true, last: true }}
-      >
-        {enabledModules.includes("team") && (
-          <ListRow
-            name={BLOCKED_PEOPLE}
-            lead={<Ban size={21} aria-hidden />}
-            open={
-              app === "gameday" ? (
-                <Link
-                  to="/apps/gameday/team/$view"
-                  params={{ view: "blocked" }}
-                  search={{ ...search, team: current.team }}
-                />
-              ) : (
-                <SideLink side="blocked" replace />
-              )
-            }
-          />
-        )}
-        {!embedded && (
-          <AccountActions>
-            <AppSignOut row />
-          </AccountActions>
-        )}
-      </RowList>
-    </section>
+    <RowList
+      className="account-settings"
+      label="Account"
+      cells={{ lead: true, last: true }}
+    >
+      <AppSignOut row />
+      <DeleteAccount />
+    </RowList>
   );
 }
 

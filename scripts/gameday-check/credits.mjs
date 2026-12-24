@@ -14,8 +14,8 @@ export async function run(h, size) {
     t.server.teams[0].coaching = false;
     await t.page.reload();
     // Without the grant the address opens the list of settings, with no way into Credits.
-    const rows = t.page.getByRole("list", { name: "Settings" });
-    await rows.getByRole("link", { name: "Account" }).waitFor();
+    const rows = t.page.locator(".stride-settings");
+    await rows.getByRole("link", { name: "Sign-in and account" }).waitFor();
     assert.equal(await rows.getByRole("link", { name: /^Credits/ }).count(), 0);
     assert.equal(await t.page.locator(".hone-credits").count(), 0);
     assert.deepEqual(t.errors, []);
