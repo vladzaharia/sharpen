@@ -3,7 +3,15 @@ import { ICE_OWLS, player, SUB_GOALIES } from "../../src/review/cast.ts";
 /** The club every shot shares, the same as the marketing page: Owls Hockey, its two teams and their players. */
 export const server = { id: "100000000000000002", name: "Owls Hockey" };
 export const teams = {
-  ice: { id: "t1", name: "Ice Owls", color: "#2f6fed" },
+  ice: {
+    id: "t1",
+    name: "Ice Owls",
+    color: "#7fd6f7",
+    jerseyColors: {
+      home: { primary: "#0d2744", secondary: "#7fd6f7" },
+      away: { primary: "#ffffff", secondary: "#0d2744" },
+    },
+  },
   barn: { id: "t2", name: "Barn Owls", color: "#d97706" },
 };
 /** Every name and number is the cast's own; this file only says who plays where. */

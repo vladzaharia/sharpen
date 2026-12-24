@@ -33,7 +33,7 @@ export const at = (day, time = "21:30") =>
     timeZone: zone,
   }).epochMilliseconds / 1000;
 
-const team = { ...teams.ice, logo: null };
+const team = { ...teams.ice, logo: "/team-logos/ice-owls.png" };
 const members = [team];
 const lineup = slots.map(({ slot, personId, position }) => {
   const { name, number } = people.find((p) => p.id === personId);
@@ -597,11 +597,13 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
     me = {},
     rules,
   } = scenario;
-  const now = finished
-    ? at("2026-12-17", "22:55")
-    : sub
-      ? at("2026-12-17", "20:52")
-      : pinned;
+  const now = scenario.now
+    ? scenario.now
+    : finished
+      ? at("2026-12-17", "22:55")
+      : sub
+        ? at("2026-12-17", "20:52")
+        : pinned;
   const context = await browser.newContext({
     ...contextOptions(kind),
     ...(scenario.trips && { userAgent: userAgent("Stride", "iOS") }),
@@ -732,7 +734,11 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
     const base = { csrf: "csrf", guildId, now, timeZone: zone };
     const currentGame = unread
       ? { ...hero, announcements: [{ ...notice, dismissed: false }] }
-      : { ...hero, game: tonight };
+      : {
+          ...hero,
+          game: tonight,
+          ...(scenario.quiet && { announcements: [] }),
+        };
     await page.route(`${origin}/api/**`, async (route) => {
       const request = route.request();
       const { pathname, searchParams: query } = new URL(request.url());
@@ -775,7 +781,14 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
             },
           });
         case "/api/player":
-          return send({ ...home, hero: currentGame });
+          return send({
+            ...home,
+            hero: currentGame,
+            // Nothing waits on the reader, so the bell is clear.
+            ...(scenario.quiet && {
+              stream: home.stream.filter((item) => item.kind !== "unanswered"),
+            }),
+          });
         case "/api/player/games":
           return send(list);
         case "/api/player/games/o3":

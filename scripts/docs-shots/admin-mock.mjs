@@ -1557,6 +1557,10 @@ export async function installAdmin(page, origin, role = "administrator") {
             timeZone,
             workOpen: true,
             offers: { sent: 0, reserved: 0, open: 0 },
+            order: [...(event.reservations ?? []), ...(event.walkIns ?? [])]
+              .filter((pair) => !pair.completed_at)
+              .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))
+              .map((pair) => pair.user_id),
           });
       }
       if (pathname === "/api/team/game" && manager)
