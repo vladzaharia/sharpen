@@ -10,7 +10,14 @@ import { HockeySweater } from "../../entry-sweater";
 import { appWindow } from "../../hosts";
 import { Task } from "../../shell/side";
 import { plural } from "../../team/format";
-import { Button, Field, Form, SelectField, toast } from "../../ui";
+import {
+  Button,
+  ConfirmDialog,
+  Field,
+  Form,
+  SelectField,
+  toast,
+} from "../../ui";
 import { PlusMark } from "../hone/mark";
 import { useTeamText } from "../team-text";
 import { filmSeconds } from "./film-time";
@@ -165,6 +172,7 @@ export function FilmEditor({
   const next = useRef(initial.length);
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState<number>();
+  const [asking, setAsking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -230,11 +238,14 @@ export function FilmEditor({
   async function save() {
     const players = new Set(),
       numbers = new Set();
-    for (const { personId, report } of rows) {
+    for (const { key, personId, report } of rows) {
       if (!personId || players.has(personId) || numbers.has(report.number))
         return setError("Match each jersey to a different player.");
-      if (!valid(report, game))
+      if (!valid(report, game)) {
+        // The report itself says what is wrong, over the list it stands in.
+        setEditing(key);
         return setError("Check ice time, shifts and zone percentages.");
+      }
       players.add(personId);
       numbers.add(report.number);
     }
@@ -278,7 +289,13 @@ export function FilmEditor({
   };
   const open = rows.find((row) => row.key === editing);
   const stale = revision !== game.revision;
-  const problem = stale ? "Game changed. Reopen reports." : error;
+  const problem = stale ? "Game changed" : error;
+  const refusal = problem && (
+    <p className="gd-film-problem" role="alert">
+      <CircleAlert size={18} aria-hidden />
+      {problem}
+    </p>
+  );
   const full = rows.length >= 50;
 
   function reportTask(row: Row) {
@@ -330,9 +347,11 @@ export function FilmEditor({
         // What is typed here is kept by the reports under it.
         unsaved={false}
         onClose={() => setEditing(undefined)}
+        className={error ? "gd-film-task--refused" : undefined}
         footer={
           <>
-            <Button variant="primary" onClick={() => setEditing(undefined)}>
+            {error && refusal}
+            <Button type="submit" form="game-report" variant="primary">
               Done
             </Button>
             <Button
@@ -349,7 +368,14 @@ export function FilmEditor({
           </>
         }
       >
-        <div className="gd-film-notes">
+        <Form
+          id="game-report"
+          className="gd-film-notes"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setEditing(undefined);
+          }}
+        >
           <div className={r.url ? undefined : "gd-film-who"}>
             <SelectField
               label={r.url ? `Player ${jerseyOf(r)}`.trim() : "Player"}
@@ -371,14 +397,14 @@ export function FilmEditor({
           ) : (
             <div className="gd-film-numbers">{fields.slice(1).map(number)}</div>
           )}
-          <Field label="Focus">
+          <Field label="Focus for player">
             <input
               maxLength={240}
               value={r.focus ?? ""}
               onChange={(e) => patch({ focus: e.target.value })}
             />
           </Field>
-        </div>
+        </Form>
       </Task>
     );
   }
@@ -389,21 +415,20 @@ export function FilmEditor({
       paint="plus"
       sign={<PlusMark size="18px" />}
       unsaved={dirty}
+      links
       busy={busy}
       onClose={close}
       over={open && reportTask(open)}
       className={problem ? "gd-film-task--refused" : undefined}
       footer={
         <>
-          {problem && (
-            <p className="gd-film-problem" role="alert">
-              <CircleAlert size={18} aria-hidden />
-              {problem}
-            </p>
-          )}
+          {refusal}
           {stale ? (
-            <Button variant="primary" onClick={refresh}>
-              Refresh
+            <Button
+              variant="primary"
+              onClick={() => (dirty ? setAsking(true) : refresh())}
+            >
+              Reopen reports
             </Button>
           ) : (
             <Button
@@ -419,6 +444,15 @@ export function FilmEditor({
       }
     >
       {sharing.dialog}
+      {asking && (
+        <ConfirmDialog
+          title="Discard changes?"
+          confirm="Discard"
+          tone="danger"
+          onClose={() => setAsking(false)}
+          onConfirm={refresh}
+        />
+      )}
       <Form
         id="game-reports"
         className="gd-film-notes"

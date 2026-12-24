@@ -194,7 +194,7 @@ export async function run(h, size) {
   // One report is a task that stands over the game's reports.
   const report1 = p
     .locator(".sheet, .shell-side--task")
-    .filter({ has: p.getByLabel("Focus", { exact: true }) });
+    .filter({ has: p.getByLabel("Focus for player") });
   const openReport = () => rows.getByRole("button").first().click();
   const done = async () => {
     await report1.getByRole("button", { name: "Done", exact: true }).click();
@@ -232,7 +232,7 @@ export async function run(h, size) {
   await openReport();
   await report1.getByRole("combobox").click();
   await p.getByRole("option", { name: /Sam Ortiz/ }).click();
-  const focus = p.getByLabel("Focus", { exact: true });
+  const focus = p.getByLabel("Focus for player");
   await focus.fill("Claim free Nitro https://example.org");
   await done();
   await button("Save reports").click();
@@ -311,6 +311,14 @@ export async function run(h, size) {
   await ice.fill("20");
   await ice.blur();
   assert.equal(await ice.inputValue(), "20:00");
+  // Done points at a time that is none, and keeps what was typed.
+  await ice.fill("14:5");
+  await report1.getByRole("button", { name: "Done", exact: true }).click();
+  await p.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-invalid") === "true",
+  );
+  assert.equal(await ice.inputValue(), "14:5");
+  await ice.fill("20:00");
   await shot(t, "film-goalie");
   await noOverflow(t, "goalie");
   await done();
