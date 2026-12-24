@@ -3221,7 +3221,7 @@ try {
       const said = (words) =>
         teams.getByText(words).filter({ visible: true }).first();
       await said(/^(Schedule failed|Failed)$/).waitFor();
-      await said(/^Retrying \d/).waitFor();
+      await said(/^Retrying (today )?\d/).waitFor();
       await screenshot("league-failed");
       leagueState = leagueStates.stopped;
       await page.goto(`${origin}/league?guild=${guildId}`);
