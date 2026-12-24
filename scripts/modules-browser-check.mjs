@@ -538,7 +538,7 @@ try {
     const noPrivateWork = async (page) => {
       assert.equal(
         await page
-          .locator('.session-list,.session-row,main a[href*="view=reports"]')
+          .locator('main table[aria-label],main a[href*="view=reports"]')
           .count(),
         0,
       );
@@ -659,9 +659,8 @@ try {
             "The active server fits, even when the app name collapses",
           );
           await shot("start");
-          await page
-            .getByRole("button", { name: "Import", exact: true })
-            .click();
+          await page.getByRole("button", { name: "Session tools" }).click();
+          await page.getByRole("menuitem", { name: "Import" }).click();
           // A sheet on a narrow window, the side pane on a wide one.
           const importing = page
             .locator(':is([role="dialog"], .shell-side--task)')
@@ -872,7 +871,7 @@ try {
           // An old scheduler-only listing must not override the mixed grants on the profile.
           await page.goto(`${origin}/sessions?guild=${guild}`);
           await scheduleButton(page).waitFor();
-          await page.locator(".session-row").first().waitFor();
+          await page.locator("main").getByRole("table").first().waitFor();
           const menu = page.getByRole("navigation", {
             name: "Places",
             exact: true,
@@ -885,7 +884,7 @@ try {
           changeRole("sharpener");
           await refresh();
           await scheduleButton(page).waitFor({ state: "detached" });
-          await page.locator(".session-row").first().waitFor();
+          await page.locator("main").getByRole("table").first().waitFor();
           const operator = await menuLinks();
           assert.ok(!operator.includes("Games"));
           assert.ok(operator.includes("Session posts"));

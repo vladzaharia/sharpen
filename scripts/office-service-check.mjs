@@ -255,7 +255,8 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     });
 
     assert.equal(await button("More actions").count(), 0);
-    await button("Import").tap();
+    await button("Session tools").tap();
+    await by("menuitem", "Import").tap();
     const importing = by("dialog", "Import schedule");
     const dates = importing.locator("textarea");
     const event = "2030-02-08 | 18:30 | Friday skate | 4";
@@ -282,14 +283,14 @@ export async function checkOfficeService(browser, origin, fixture, output) {
 
     // The previous export disappears during a rejected refresh or a loss of access.
     await page.goto(`${sessions}&view=reports&by=people`);
-    await by("region", "Reservations by person").waitFor();
+    await by("region", "Sharpenings by person").waitFor();
     unavailable = true;
     await refresh();
-    await page.getByText("Report unavailable.").waitFor();
+    await page.getByText("Couldn’t load reports").waitFor();
     assert.equal(await button("Export CSV").count(), 0);
     unavailable = false;
     await refresh();
-    await by("region", "Reservations by person").waitFor();
+    await by("region", "Sharpenings by person").waitFor();
     dashboard.enabledModules = [];
     await refresh();
     await page.getByText("Sharpening access required.").waitFor();
