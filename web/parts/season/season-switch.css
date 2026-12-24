@@ -9,9 +9,18 @@
     --block: var(--on-accent);
   }
   /* While the page waits, the chosen view already has the colours it keeps. */
-  .parts-season-switch:where([data-quiet] > *) {
+  .parts-season-switch:where([data-quiet]) {
     --on: var(--white);
     --block: var(--black);
+  }
+  /* From 1100 px the views stand across the page and what is beside it. This keeps their room. */
+  .parts-season-switch__place {
+    block-size: 48px;
+  }
+  .parts-season-switch--across {
+    margin-inline-end: 0;
+    background: none;
+    color: var(--ink);
   }
   .parts-season-switch__row {
     display: flex;
@@ -63,6 +72,54 @@
   .parts-season-switch__row [data-chevron] {
     inline-size: 16px;
     block-size: 16px;
+  }
+
+  /* A view with nothing in it. The words climb into room of their own, so they never lie over
+     the views above them. */
+  .parts-season-none {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: start;
+    gap: 24px;
+  }
+  .parts-season-none > .ui-poster {
+    justify-self: stretch;
+    margin-block-start: var(--rise);
+  }
+  /* Where the page's field brings no edge of its own. */
+  .stride-season__hero > .parts-season-none {
+    flex: 1;
+    padding: 0 var(--pad-r) calc(var(--rise) + 20px) var(--pad);
+  }
+  .parts-season-none__on {
+    display: flex;
+    align-self: start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .parts-season-none > .ui-sweater {
+    justify-self: center;
+    inline-size: min(62cqi, 34dvh);
+  }
+  @media (min-width: 68.75em) {
+    .stride-season__hero > .parts-season-none {
+      margin-block-start: -8px;
+    }
+    .parts-season-none[data-art] {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      column-gap: 48px;
+    }
+    .parts-season-none[data-art] > .ui-poster {
+      /* The sweater stands beside: a theme's drawing would end in mid-air. */
+      --th-day: none;
+    }
+    .parts-season-none > .ui-sweater {
+      grid-area: 1 / 2 / 3 / 3;
+      align-self: center;
+      inline-size: min(100%, 62dvh);
+    }
   }
   /* Large text */
   @container (max-width: 17rem) {

@@ -1,14 +1,17 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { LEADERS_EMPTY } from "../../../src/copy";
 import { recordOf } from "../../apps/calendar/record";
 import styles from "../../apps/calendar/results.css?url";
 import strips from "../../apps/calendar/schedule.css?url";
 import type { PlayerGames } from "../../apps/player/api";
 import { PlayerLoading } from "../../apps/player/shared";
+import { usePane } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Leaders } from "./leaders";
+import { SeasonNone } from "./none";
 import { ComingGames, ResultList, SeasonRecord } from "./results";
 import { SeasonSwitch, type SeasonTabsProps } from "./season-switch";
 
@@ -19,6 +22,31 @@ export type SeasonRead = {
   error?: Error | null;
   retry: () => void;
 };
+
+type Segment = "results" | "leaders" | "upcoming";
+const NOTHING: Record<Segment, string[]> = {
+  results: ["No games", "yet"],
+  leaders: LEADERS_EMPTY.split(/ (?=\S+$)/),
+  upcoming: ["No games", "coming up"],
+};
+
+/** Whether a view that was read has nothing in it. */
+export const seasonBare = (segment: Segment, data?: PlayerGames | null) =>
+  !!data &&
+  (segment === "leaders"
+    ? !data.leaders?.points.length && !data.leaders?.goalies.length
+    : !data.games.length);
+
+/** Whether a pane stands beside the page that this view follows. */
+function usePaneStood() {
+  const { pane } = usePane();
+  const stood = useRef<boolean>(undefined);
+  stood.current ??= !!pane?.childElementCount;
+  useEffect(() => {
+    stood.current = !!pane?.childElementCount;
+  });
+  return stood.current;
+}
 
 /** The results or the leaders of a season, on the field of the team. */
 export function SeasonGames<V extends string>({
@@ -34,10 +62,12 @@ export function SeasonGames<V extends string>({
   colors,
   className,
   ghosts = <PlayerLoading hero={false} />,
+  bare = false,
+  nothing = NOTHING[segment],
   empty,
   children,
 }: {
-  segment: "results" | "leaders" | "upcoming";
+  segment: Segment;
   /** None until the results say whose color it is. */
   field?: Paint;
   tabs: SeasonTabsProps<V>;
@@ -56,12 +86,17 @@ export function SeasonGames<V extends string>({
   className?: string;
   /** What stands where the results will. */
   ghosts?: ReactNode;
-  /** The way on when no game was played. */
+  /** The view was read and has nothing in it (`seasonBare`). */
+  bare?: boolean;
+  /** Says so in its own words. */
+  nothing?: string[];
+  /** The way on from there. */
   empty?: ReactNode;
   children?: ReactNode;
 }) {
   const results = segment === "results";
   const leaders = segment === "leaders";
+  const hold = usePaneStood();
   const failure = read.error && (
     <Failure error={read.error} retry={read.retry} />
   );
@@ -76,22 +111,33 @@ export function SeasonGames<V extends string>({
           className="calendar-results__hero"
           data-record={results || undefined}
           data-leaders={leaders || undefined}
+          data-none={bare || undefined}
           {...(field && paintProps(field))}
           data-dress={
-            results && shown && !recordOf(shown.games) ? "" : undefined
+            bare || (results && shown && !recordOf(shown.games))
+              ? ""
+              : undefined
           }
         >
-          <SeasonSwitch {...tabs} line={line} action={action} />
+          <SeasonSwitch {...tabs} paint={field} line={line} action={action} />
           {results && failure && (
             <div className="calendar-results__failed">{failure}</div>
           )}
-          {results && shown && (
+          {(bare || (results && shown)) && (
             <div
               className="calendar-results__kept"
               data-waiting={waiting || undefined}
             >
-              <SeasonRecord games={shown.games} team={team ?? "All teams"} />
-              {!shown.games.length && empty}
+              {bare ? (
+                <SeasonNone team={team ?? "All teams"} lines={nothing}>
+                  {empty}
+                </SeasonNone>
+              ) : (
+                <SeasonRecord
+                  games={shown?.games ?? []}
+                  team={team ?? "All teams"}
+                />
+              )}
             </div>
           )}
         </div>
@@ -110,8 +156,10 @@ export function SeasonGames<V extends string>({
             : waiting && (
                 <div className="calendar-results__list">{ghosts}</div>
               ))}
-        {leaders && (
+        {leaders && !bare && (
           <Leaders
+            hold={hold}
+            field={field}
             data={waiting || read.error ? undefined : read.data}
             colors={colors}
             failed={!waiting && failure}

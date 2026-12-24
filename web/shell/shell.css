@@ -94,7 +94,8 @@
   .shell-shell__main h1:focus {
     outline-color: transparent;
   }
-  .shell-shell__side {
+  .shell-shell__side,
+  .shell-shell__views {
     display: none;
   }
 
@@ -254,6 +255,38 @@
       --pad-r: var(--pad);
       /* The bell and the number stand over the end of this column's first line. */
       --corner: 12rem;
+    }
+    /* The views of a page keep one place and one width, with a pane beside it or without. */
+    .shell-shell__views {
+      position: absolute;
+      z-index: 4;
+      inset: calc(20px + var(--safe-top) + var(--head) - var(--head-own))
+        calc(var(--pad) + 12rem) auto calc(var(--aisle) + var(--pad));
+      display: block;
+      pointer-events: none;
+    }
+    .shell-shell__views > * {
+      pointer-events: auto;
+    }
+    .shell-shell__views[inert] {
+      visibility: hidden;
+    }
+    /* What scrolls ends behind the views, not above them. */
+    .shell-shell:has(> .shell-shell__views > *)
+      > .shell-shell__main[data-scrolled] {
+      --line: calc(44px + var(--safe-top) + var(--head) - var(--head-own));
+      clip-path: inset(var(--line) 0 0);
+    }
+    .shell-shell:is([data-wing="beside"], [data-wing="over"]):has(
+        > .shell-shell__views > *
+      )
+      > .shell-shell__main[data-scrolled] {
+      clip-path: polygon(
+        0 var(--line),
+        calc(100% - var(--line) * var(--tan)) var(--line),
+        calc(100% - var(--lean)) 100%,
+        0 100%
+      );
     }
     /* What scrolls under something that stays is cut twice, each to a part of a pixel: along
        the cut it would show as a hair of light. */

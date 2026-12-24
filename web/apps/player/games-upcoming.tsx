@@ -1,13 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { Link } from "@tanstack/react-router";
 import { useContext } from "react";
-import { Poster } from "../../../packages/ui/src";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
 import { awayZone } from "../../../src/core/game-clock";
 import { Crest, DayBlock, gameTime } from "../../brand";
-import { playerPaths } from "../../routes";
 import { Badge, Panel } from "../../ui";
-import { useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
 import { type Waits, waitsOf } from "../calendar/waits";
 import type { PlayerGameRow, PlayerGames } from "./api";
@@ -18,7 +14,6 @@ import {
   AnswerBlock,
   addDays,
   clock,
-  clubSearch,
   DutyLine,
   dateShort,
   dayKey,
@@ -183,21 +178,7 @@ function UpcomingRow({
 }
 
 export function Upcoming({ data }: { data: PlayerGames }) {
-  const { guild } = useWorkspace();
   const now = useNow(useContext(GameClock));
-  if (!data.games.length)
-    return (
-      <div className="calendar-results__none">
-        <Poster as="h2" lines={["No games", "coming up"]} />
-        <Link
-          className="button button--primary"
-          to={playerPaths.schedule}
-          search={clubSearch(guild)}
-        >
-          Calendar
-        </Link>
-      </div>
-    );
   const divider = data.divider;
   const before =
     divider === null
