@@ -131,7 +131,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
   await page.route(labels, serve);
   try {
     await page.goto(url("labels"));
-    await page.getByRole("heading", { name: "No labels yet" }).waitFor();
+    await page.getByText("No labels yet", { exact: true }).waitFor();
     await page.evaluate(() => {
       window.printed = [];
       window.print = () => {
