@@ -540,7 +540,8 @@ export default async function ({ browser, origin, output }) {
       const text = await where.textContent();
       assert.match(text, /Sat (Dec )?12/);
       assert.match(text, /12:03/);
-      assert.match(text, /PT/);
+      // The rink's time stands alone: only the reader's own names its zone.
+      assert.doesNotMatch(text, /\dPT|leftPT/);
     };
     const main = page.getByRole("main");
     const change = page.getByRole("button", { name: "Change", exact: true });
