@@ -1,3 +1,4 @@
+import { joinCandidates } from "../src/team/merge";
 import { nightTicket } from "../src/team/ticket/night";
 import { changedBy, readRoster } from "../src/team/roster";
 import { teamRoom } from "../src/team/rink/room";
@@ -436,6 +437,10 @@ describe("A linked player's name", () => {
         "owen",
       ]);
       expect([...holders.values()]).toEqual(["silver_fox", "Owen Own"]);
+      expect(joinCandidates(state.storage.sql).map((row) => row.name)).toEqual([
+        "Owen Own",
+        "silver_fox",
+      ]);
     });
   });
 

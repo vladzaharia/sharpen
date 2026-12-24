@@ -6,7 +6,7 @@ import {
   JOIN_TWO_ACCOUNTS,
 } from "../copy";
 import { InputError } from "../errors";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
 import {
   checkReviewJerseys,
@@ -1383,21 +1383,19 @@ export function joinCandidates(sql: Sql, pair?: [string, string]) {
   const found = sql
     .exec<{
       id: string;
-      name: string;
       number: string;
       account: number;
       games: number;
     }>(
-      `SELECT p.id, p.name, p.number,
+      `SELECT p.id, p.number,
          EXISTS (SELECT 1 FROM profiles f WHERE f.person_id = p.id) AS account,
          ${exists(sql, "availability") ? "(SELECT COUNT(*) FROM availability a WHERE a.person_id = p.id)" : "0"} AS games
-       FROM people p WHERE p.merged_into IS NULL ${pair ? "AND p.id IN (?,?)" : ""} ORDER BY p.name, p.id`,
+       FROM people p WHERE p.merged_into IS NULL ${pair ? "AND p.id IN (?,?)" : ""} ORDER BY p.id`,
       ...(pair ?? []),
     )
     .toArray()
     .map((row) => ({
       personId: row.id,
-      name: row.name,
       number: row.number,
       account: !!row.account,
       games: Number(row.games),
@@ -1408,10 +1406,18 @@ export function joinCandidates(sql: Sql, pair?: [string, string]) {
     undefined,
     { teamOn: exists(sql, "teams") },
   );
-  return found.map((row) => ({
-    ...row,
-    number: worn.get(row.personId) ?? row.number,
-  }));
+  const called = namesOf(
+    sql,
+    found.map((row) => row.personId),
+    { teamOn: exists(sql, "teams") },
+  );
+  return found
+    .map((row) => ({
+      ...row,
+      name: called.get(row.personId) ?? "Player",
+      number: worn.get(row.personId) ?? row.number,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Recheck both identities and every consequence shown in an irreversible join.
