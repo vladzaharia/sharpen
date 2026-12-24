@@ -85,6 +85,19 @@ import {
   linkedTeamRoles,
   staffGrants,
 } from "./core/access";
+import {
+  APP_IDS,
+  type AppId,
+  correctBuild,
+  isBuild,
+  isDay,
+  minimumRows,
+  type SetMinimum,
+  SYSTEM_IDS,
+  seeBuild,
+  seenBuilds,
+  setMinimum,
+} from "./core/app-versions";
 import { type AppGrants, appGrants } from "./core/apps";
 import {
   activeBackoff,
@@ -1465,6 +1478,56 @@ export class Workshop extends DurableObject<Env> {
   platformAudit() {
     this.directoryOnly();
     return auditRows(this.ctx.storage);
+  }
+  /** Directory side: the oldest app builds allowed, as the gate reads them. */
+  platformMinimums() {
+    this.directoryOnly();
+    return minimumRows(this.ctx.storage);
+  }
+  /** Directory side: the minimums and the iOS builds seen, for the operator's page. */
+  platformAppVersions() {
+    this.directoryOnly();
+    return {
+      minimums: minimumRows(this.ctx.storage),
+      seen: seenBuilds(this.ctx.storage),
+    };
+  }
+  /** Directory side: an operator sets or removes one app's oldest build, audited. */
+  platformSetMinimum(entry: SetMinimum) {
+    this.directoryOnly();
+    if (
+      !isSnowflake(entry.operatorId) ||
+      !APP_IDS.includes(entry.app) ||
+      !SYSTEM_IDS.includes(entry.system) ||
+      (entry.to &&
+        (!isBuild(entry.to.build) ||
+          (entry.to.day !== null && !isDay(entry.to.day))))
+    )
+      throw new InputError("Unknown action.");
+    return setMinimum(this.ctx.storage, entry, Date.now());
+  }
+  /** Directory side: the newest iOS build put right by hand, audited. */
+  platformCorrectBuild(entry: {
+    operatorId: string;
+    app: AppId;
+    build: number;
+    seen: number | null;
+  }) {
+    this.directoryOnly();
+    if (
+      !isSnowflake(entry.operatorId) ||
+      !APP_IDS.includes(entry.app) ||
+      !isBuild(entry.build)
+    )
+      throw new InputError("Unknown action.");
+    return correctBuild(this.ctx.storage, entry, Date.now());
+  }
+  /** Directory side: the operator was seen with an iOS build. */
+  platformSeeBuild(app: string, build: number) {
+    this.directoryOnly();
+    const known = APP_IDS.find((id) => id === app);
+    if (!known || !isBuild(build)) throw new InputError("Unknown action.");
+    seeBuild(this.ctx.storage, known, build, Date.now());
   }
   /** Directory side: the bot has left this server. */
   platformRemoved(guildId: string) {

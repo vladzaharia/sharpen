@@ -1,4 +1,5 @@
 import { APP_NAMES } from "./core/app-names";
+import { isBuild } from "./core/app-versions";
 import { DOWNLOADS_URL, TESTFLIGHT } from "./core/downloads";
 
 type Product = keyof typeof TESTFLIGHT;
@@ -63,6 +64,28 @@ function listedOnPlay(html: string, bundle: string, market: Market) {
         offer.priceCurrency === (market === "US" ? "USD" : "CAD"),
     )
   );
+}
+
+/** The newest Android build in our own release feed, or null when it cannot be read. */
+export async function releasedBuild(app: string): Promise<number | null> {
+  const slug = app.toLowerCase();
+  try {
+    const response = await fetch(
+      new URL(`android/${slug}.json`, DOWNLOADS_URL).href,
+      { signal: AbortSignal.timeout(5000), redirect: "error" },
+    );
+    if (!response.ok) return null;
+    const release = await response.json<{
+      packageName?: unknown;
+      versionCode?: unknown;
+    }>();
+    return release.packageName === `here.sharpen.${slug}` &&
+      isBuild(release.versionCode)
+      ? release.versionCode
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 async function distribution(

@@ -1,4 +1,5 @@
 import { InputError } from "../model";
+import type { AppChange } from "./app-versions";
 import { MODULE_IDS } from "./module-registry";
 
 /**
@@ -390,12 +391,21 @@ export type PlatformAudit = {
   /** The person's Discord id for an account row; null for a server row. */
   accountId: string | null;
   name: string | null;
+  /** What changed, for a row about an app's versions; its server and account are null. */
+  app?: AppChange;
   /** The operator's name; added by the read, absent when it cannot be read. */
   operatorName?: string | null;
 };
 
 /** Actions whose target column holds a person's Discord id, not a server. */
 const ACCOUNT_ACTIONS = new Set(["sign-out-everywhere", "remove-method"]);
+
+function appChange(detail: string): AppChange {
+  const { app, system, from, to } = JSON.parse(detail) as AppChange;
+  const minimum = (value: AppChange["to"]) =>
+    value && { build: value.build, day: value.day };
+  return { app, system, from: minimum(from), to: minimum(to) };
+}
 
 /** The latest operator writes, newest first. */
 export function auditRows(storage: DurableObjectStorage, limit = 200) {
@@ -407,8 +417,10 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
       action: string;
       guild_id: string;
       name: string | null;
+      app: string | null;
     }>(
-      `SELECT a.id, a.at, a.operator_id, a.action, a.guild_id, s.name
+      `SELECT a.id, a.at, a.operator_id, a.action, a.guild_id, s.name,
+         CASE WHEN a.action IN ('app-minimum', 'app-newest') THEN a.detail END AS app
        FROM platform_audit a LEFT JOIN platform_servers s ON s.guild_id = a.guild_id
        ORDER BY a.id DESC LIMIT ?`,
       limit,
@@ -416,6 +428,18 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
     .toArray()
     .map((row): PlatformAudit => {
       const account = ACCOUNT_ACTIONS.has(row.action);
+      // Named fields only: no other row's detail is ever read.
+      if (row.app)
+        return {
+          id: row.id,
+          at: row.at,
+          operatorId: row.operator_id,
+          action: row.action,
+          guildId: null,
+          accountId: null,
+          name: null,
+          app: appChange(row.app),
+        };
       return {
         id: row.id,
         at: row.at,
