@@ -23,10 +23,10 @@
     gap: 8px;
     margin-block-end: 12px;
   }
-  .office-teams__links small {
-    color: var(--muted);
-    font-size: inherit;
-    font-weight: 500;
+  .office-teams__answer {
+    display: flex;
+    flex: none;
+    gap: 8px;
   }
   .office-teams__game small {
     color: var(--muted);

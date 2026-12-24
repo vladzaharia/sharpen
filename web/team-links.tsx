@@ -39,6 +39,23 @@ export function suggestionText(data: Teams, item: Suggestion) {
     : `#${channelName(data, item.targetRef)}`;
 }
 
+/** The suggestions that can still be linked: the role or channel is there and nobody's yet. */
+export const suggestionsOf = (data: Teams) =>
+  data.suggestions.filter(
+    ({ kind, teamId, targetRef }) =>
+      data.teams.some((team) => team.id === teamId) &&
+      (kind === "team-role"
+        ? !!roleName(data, targetRef) &&
+          !data.rankRoleIds.includes(targetRef) &&
+          !data.teams.some((team) => team.role_ids.includes(targetRef))
+        : !!channelName(data, targetRef) &&
+          !data.links.some(
+            (link) =>
+              link.channelId === targetRef ||
+              (link.id === teamId && link.channelId),
+          )),
+  );
+
 /** Individual suggestions can include lower-confidence matches. A bulk save uses only strong matches. */
 export function AcceptDialog({
   data,
@@ -91,10 +108,10 @@ export function AcceptDialog({
       {
         onSuccess: ({ applied = 0 }) => {
           if (applied === items.length)
-            toast(`${plural(applied, "suggestion")} accepted.`);
+            toast(`${plural(applied, "suggestion")} linked.`);
           else
             toast(
-              `Accepted ${applied} of ${items.length}. Other links changed.`,
+              `Linked ${applied} of ${items.length}. Other links changed.`,
               "neutral",
             );
           onClose();
@@ -108,9 +125,9 @@ export function AcceptDialog({
       title={
         individual
           ? `Link ${individual.name}?`
-          : `Accept ${plural(items.length, "suggestion")}?`
+          : `Link ${plural(items.length, "suggestion")}?`
       }
-      confirm="Accept"
+      confirm={individual ? "Link" : `Link ${items.length}`}
       busy={write.isPending || individual?.busy}
       disabled={stale}
       error={write.error}
@@ -118,9 +135,7 @@ export function AcceptDialog({
       onConfirm={accept}
     >
       {stale ? (
-        <Notice tone="warning">
-          Suggestions changed. Review the team list.
-        </Notice>
+        <Notice tone="warning">Suggestions changed.</Notice>
       ) : (
         <RowList label="Suggested links" cells={{ badge: true }}>
           {items.map((item) => {
@@ -134,10 +149,10 @@ export function AcceptDialog({
               <ListRow
                 key={`${item.kind}${item.teamId}${item.targetRef}`}
                 className="list-row--wrap"
-                name={individual ? target : team?.name}
-                meta={[!individual && target, reasons(item.evidence)]
+                name={target}
+                meta={[!individual && team?.name, reasons(item.evidence)]
                   .filter(Boolean)
-                  .join(" · ")}
+                  .join(". ")}
                 badge={
                   channel &&
                   channel.state !== "ok" && (

@@ -454,6 +454,27 @@ function Team({
               }
               onClick={() => dialog("channel")}
             />
+            {manager && (
+              <Line
+                sign={<Key aria-hidden />}
+                name="Captains and alternates"
+                end={
+                  [teams.setup?.captainRoleId, teams.setup?.alternateRoleId]
+                    .flatMap((role) => (role && roleName(teams, role)) || [])
+                    .map((role) => `@${role}`)
+                    .join(" ") || "None"
+                }
+                render={(body) => (
+                  <Link
+                    to="/settings/$section"
+                    params={{ section: "roles" }}
+                    search={scopedSearch(search, guild)}
+                  >
+                    {body}
+                  </Link>
+                )}
+              />
+            )}
           </>
         )}
         {messages &&

@@ -592,7 +592,10 @@ export const TOUR_COPY = {
 /** Step text of the real tours, by anchor (settings design 7.3: titles up to 4 words, bodies up to 10). */
 export const TOUR_STEP_COPY = {
   teamsAdd: { title: "Add a team", body: "Link its role and channel." },
-  teamsSetup: { title: "Map roles", body: "Match roles to ranks." },
+  teamsSetup: {
+    title: "Link a team",
+    body: "Each team has its own role and channel.",
+  },
   gamesAdd: {
     title: "Add a game",
     body: "Check the opponent, time and rink before posting.",

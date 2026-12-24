@@ -1683,7 +1683,7 @@ try {
         await review.getByText("No access", { exact: true }).waitFor();
         await screenshot("team-review");
         const accepted = await written(() =>
-          review.getByRole("button", { name: "Accept", exact: true }).click(),
+          review.getByRole("button", { name: "Link", exact: true }).click(),
         );
         await page
           .getByRole("status")
