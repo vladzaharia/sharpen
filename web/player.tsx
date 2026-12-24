@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ScanLine, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -809,7 +810,7 @@ export function PlayerWorkSheet({
       ));
   const detail = [
     booking && arrival !== undefined
-      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${awayZone(arrival, zone) ?? ""}`.trimEnd() +
+      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${awayZone(arrival, zone, Temporal.Now.timeZoneId()) ?? ""}`.trimEnd() +
         ``
       : `${WALK_IN} · ${target.kind === "adhoc" ? "No session" : (eventName ?? receipt?.description ?? "Session")}`,
     !session && booking && booking.description,

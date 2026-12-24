@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import type { QueryFunctionContext } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
 import {
@@ -136,7 +137,7 @@ export function useRinkDay(zone = DEFAULT_TIMEZONE, sample?: ServerClock) {
 
 /** " PT" after a time whose place keeps another clock than the reader's. */
 const away = (seconds: number, zone: string) => {
-  const name = awayZone(seconds, zone);
+  const name = awayZone(seconds, zone, Temporal.Now.timeZoneId());
   return name ? ` ${name}` : "";
 };
 

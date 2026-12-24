@@ -19,7 +19,7 @@ export function playerFacts(
   const { next, stats } = row;
   const facts: [string, string][] = [];
   if (next) {
-    const day = dayLabel(next.startsAt, timeZone);
+    const day = dayLabel(next.startsAt, Date.now() / 1000, timeZone);
     const reply = !next.asked ? "Not asked" : answerWord(next.answer);
     facts.push(["Next game", `${next.opponent}, ${day} · ${reply}`]);
   }

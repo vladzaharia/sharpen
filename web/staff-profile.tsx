@@ -165,8 +165,8 @@ function IdentityFacts({ data }: { data: ProfileContext }) {
     profile.registered_at &&
     monthDay(
       profile.registered_at / 1000,
-      data.timeZone ?? DEFAULT_TIMEZONE,
       Date.now() / 1000,
+      data.timeZone ?? DEFAULT_TIMEZONE,
     );
   if (!alias && !registered) return null;
   return (

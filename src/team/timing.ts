@@ -3,6 +3,7 @@ import { dateLabel, zoneExact } from "../core/game-clock";
 import { quietSpan } from "../core/quiet-hours";
 import { InputError, SkippedHour, UNREAD } from "../errors";
 import { skippedHour } from "../local-time";
+import { DEFAULT_TIMEZONE } from "../zones";
 
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -62,7 +63,7 @@ export function localInstant(
   } catch {
     const first = local.toZonedDateTime(zone, { disambiguation: "earlier" });
     const second = local.toZonedDateTime(zone, { disambiguation: "later" });
-    const day = dateLabel(local);
+    const day = dateLabel(local, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
     const skipped = skippedHour(local, zone);
     if (skipped)
       throw new SkippedHour(`That time doesn't exist on ${day}.`, skipped);

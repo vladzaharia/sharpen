@@ -142,7 +142,7 @@ function sinceWords(since: number, now: number) {
   const zone = "America/Los_Angeles";
   return now - since < 6 * DAY
     ? weekdayOf(local(since, zone), true)
-    : monthDay(since, zone);
+    : monthDay(since, now, zone);
 }
 
 /** The line in Everything: how much is new, nothing when only old news, false when there is none. */
@@ -179,7 +179,11 @@ function changedView(context: TeamContext) {
     ),
   );
   const older = before.map((one) =>
-    fact(one.emoji, monthDay(one.at, one.starts.time_zone), one.news),
+    fact(
+      one.emoji,
+      monthDay(one.at, Date.now() / 1000, one.starts.time_zone),
+      one.news,
+    ),
   );
   const parts = [newer, older.length ? ["**Before**", ...older] : []];
   return view({

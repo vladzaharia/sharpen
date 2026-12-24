@@ -70,7 +70,7 @@ export function resultOf(game: ListedGame) {
 /** A day of the list, "Sat Dec 26". */
 export const dayOf = (seconds: number, now: number, timeZone: string) => ({
   date: gameDateTime(seconds, timeZone).toPlainDate().toString(),
-  words: dayLabel(seconds, timeZone),
+  words: dayLabel(seconds, Date.now() / 1000, timeZone),
   /** Only when it is another one. It stands under the day. */
   year:
     gameDateTime(seconds, timeZone).year === gameDateTime(now, timeZone).year

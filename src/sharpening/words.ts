@@ -118,7 +118,9 @@ export function sessionGame(
 
 /* ---- drawings */
 const stubOf = (at: number, zone: string) => {
-  const [day = "", , date = ""] = dayLabel(at, zone).split(" ");
+  const [day = "", , date = ""] = dayLabel(at, Date.now() / 1000, zone).split(
+    " ",
+  );
   return { day, date };
 };
 const plain = (words: string) => words.replaceAll("\u00a0", " ");

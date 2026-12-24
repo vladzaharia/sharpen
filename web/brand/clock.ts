@@ -138,7 +138,8 @@ export function gameTime(game: GameTime) {
   const date =
     startsAt == null ? null : gameDateTime(startsAt, timeZone).toPlainDate();
   const zone = date && zoneLabel(timeZone, date.toString());
-  const day = startsAt == null ? null : dayLabel(startsAt, timeZone);
+  const day =
+    startsAt == null ? null : dayLabel(startsAt, Date.now() / 1000, timeZone);
   const dated = day && `${day} · ${zone}`;
   const start = startsAt == null ? null : clock(startsAt, timeZone);
   const time = final ? null : start;
@@ -172,7 +173,7 @@ export function gameTime(game: GameTime) {
       if (zone === endZone && day) top = day;
       const nextDay = date.equals(endDate)
         ? ""
-        : `${dayLabel(endsAt, timeZone)} `;
+        : `${dayLabel(endsAt, Date.now() / 1000, timeZone)} `;
       detail = `Ends ${nextDay}${clock(endsAt, timeZone)} ${endZone}`;
     }
   }

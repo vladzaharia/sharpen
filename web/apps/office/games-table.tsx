@@ -107,7 +107,10 @@ function Opponent({
             </>
           )}
           {name}
-          <span className="sr-only"> {dayLabel(game.starts_at, timeZone)}</span>
+          <span className="sr-only">
+            {" "}
+            {dayLabel(game.starts_at, Date.now() / 1000, timeZone)}
+          </span>
         </Link>
         <small>
           {marksOf(game).map((mark) => (
@@ -191,7 +194,7 @@ export function GamesTable({
               game.kind === "practice"
                 ? "Practice"
                 : rival?.name || game.opponent || OPPONENT_FALLBACK
-            }, ${dayLabel(game.starts_at, data.timeZone)}`,
+            }, ${dayLabel(game.starts_at, Date.now() / 1000, data.timeZone)}`,
             className: off ? "office-games__off" : undefined,
             current: game.id === current,
             cells: [

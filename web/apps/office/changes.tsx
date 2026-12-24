@@ -341,7 +341,9 @@ function ChangePane({
             {!several && row.candidates[0] && (
               <div>
                 <dt>Ours</dt>
-                <dd>{stamp(row.candidates[0].startsAt, zone)}</dd>
+                <dd>
+                  {stamp(row.candidates[0].startsAt, Date.now() / 1000, zone)}
+                </dd>
               </div>
             )}
           </dl>
@@ -353,7 +355,7 @@ function ChangePane({
             onValueChange={setTarget}
             options={row.candidates.map((one) => ({
               value: one.id,
-              label: `${one.opponent} · ${stamp(one.startsAt, zone)}`,
+              label: `${one.opponent} · ${stamp(one.startsAt, Date.now() / 1000, zone)}`,
             }))}
           />
         )}

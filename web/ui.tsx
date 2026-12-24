@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import { RotateCw } from "lucide-react";
 import {
@@ -421,6 +422,6 @@ export function when(
   timeZone = DEFAULT_TIMEZONE,
 ) {
   if (!seconds) return "—";
-  const zone = awayZone(seconds, timeZone);
-  return `${dayAndTime(seconds, timeZone, Date.now() / 1000)}${zone ? ` ${zone}` : ""}`;
+  const zone = awayZone(seconds, timeZone, Temporal.Now.timeZoneId());
+  return `${dayAndTime(seconds, Date.now() / 1000, timeZone)}${zone ? ` ${zone}` : ""}`;
 }

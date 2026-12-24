@@ -59,7 +59,7 @@ export function Shared({
               <div>
                 <h2>{mine ? "Shared by you" : `Shared by ${owner}`}</h2>
                 <p className="hp-meta">
-                  {stamp(at)} · {groupLabel(people, goalie)}
+                  {stamp(at, Date.now() / 1000)} · {groupLabel(people, goalie)}
                 </p>
               </div>
               <strong>{minutes} min</strong>

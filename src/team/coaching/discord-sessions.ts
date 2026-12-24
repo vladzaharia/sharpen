@@ -114,7 +114,7 @@ function history(c: Training, shared: boolean, requested: number) {
         "Choose a session",
         items.map((item) => ({
           label: sessionLabel(item),
-          description: `${dayLabel(item.at)} ${clock(item.at)} · ${sessionTime(item)} · ${counted(item.drills.length, "drill")}`,
+          description: `${dayLabel(item.at, Date.now() / 1000)} ${clock(item.at)} · ${sessionTime(item)} · ${counted(item.drills.length, "drill")}`,
           value: keyOf(item.id),
         })),
       ),

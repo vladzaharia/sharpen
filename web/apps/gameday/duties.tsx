@@ -441,7 +441,9 @@ export function GiveDuty({
                   ? `Has ${dutyWord(seat.other)}`
                   : dutyTurnsOf(
                       seat.turns,
-                      seat.last && zone && monthDay(seat.last, zone),
+                      seat.last &&
+                        zone &&
+                        monthDay(seat.last, Date.now() / 1000, zone),
                     ),
               );
             })}

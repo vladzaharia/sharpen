@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   clock,
   dayLabel,
@@ -13,6 +14,7 @@ import {
   sessionStatus,
   workEndsAt,
 } from "../../../src/session-state";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import type { Dashboard } from "../../client";
 import type { Session, SessionChange } from "./session-status";
 
@@ -77,7 +79,7 @@ export function wanted(session: Session) {
 export { gameDay as dayWord };
 /** "Sat Dec 19", with the year when it is another one. */
 export const dayName = (seconds: number, now: number, zone: string) =>
-  dayLabel(seconds, zone, now);
+  dayLabel(seconds, now, zone);
 
 export function byMonth(sessions: Session[], now: number, zone: string) {
   const year = gameDateTime(now, zone).year;
@@ -106,7 +108,7 @@ export function matching(
     const channel = channels.find((item) => item.id === session.channelId);
     return [
       session.description,
-      dayOfDate(start),
+      dayOfDate(start, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
       weekdayOf(start, true),
       monthOf(start, true),
       clock(session.startsAt, zone),

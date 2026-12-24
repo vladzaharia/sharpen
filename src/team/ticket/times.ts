@@ -55,7 +55,7 @@ export const dayClock = (at: number, timeZone: string) =>
   `${weekday(at, timeZone)} ${clock(at, timeZone)}`;
 /** "Thu Dec 17, 9:30 PM" */
 export const dateClock = (at: number, timeZone: string) =>
-  dayAndTime(at, timeZone, undefined, "context");
+  dayAndTime(at, Date.now() / 1000, timeZone, "context");
 
 export const sameEvening = (a: number, b: number, timeZone: string) =>
   evening(a, timeZone).equals(evening(b, timeZone));

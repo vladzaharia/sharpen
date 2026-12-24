@@ -359,7 +359,10 @@ function Overlaps({
       }
     >
       {pairs.map(({ own, league }) => (
-        <Group key={own.id} name={dayLabel(own.starts_at, timeZone)}>
+        <Group
+          key={own.id}
+          name={dayLabel(own.starts_at, Date.now() / 1000, timeZone)}
+        >
           <ul className="office-season__overlaps">
             {row(own, "Added by hand")}
             {league.map((game) => row(game, "From the league"))}

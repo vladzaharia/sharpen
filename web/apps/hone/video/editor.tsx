@@ -117,8 +117,8 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
                       {recent.homeName} vs {recent.awayName}
                     </h2>
                     <p className="hv-meta">
-                      {stamp(recent.startsAt)} PT · {recent.minutes} min ·{" "}
-                      <RinkPlace rink={recent.rink} />
+                      {stamp(recent.startsAt, Date.now() / 1000)} PT ·{" "}
+                      {recent.minutes} min · <RinkPlace rink={recent.rink} />
                     </p>
                   </div>
                 ) : (

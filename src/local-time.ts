@@ -9,7 +9,7 @@ export function skippedHour(local: Temporal.PlainDateTime, timezone: string) {
   if (real.equals(local)) return undefined;
   return {
     time: clockOfDay(local.hour * 60 + local.minute, "context"),
-    day: dateLabel(local),
+    day: dateLabel(local, Temporal.Now.plainDateISO(timezone)),
   };
 }
 

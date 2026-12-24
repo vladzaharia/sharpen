@@ -77,9 +77,10 @@ export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
       gameId === game.id && audience === "team" && text.trim(),
   );
   const at = (seconds: number) =>
-    dayLabel(seconds, game.timeZone) === dayLabel(now, game.timeZone)
+    dayLabel(seconds, Date.now() / 1000, game.timeZone) ===
+    dayLabel(now, Date.now() / 1000, game.timeZone)
       ? clock(seconds, game.timeZone)
-      : `${dayLabel(seconds, game.timeZone)}, ${clock(seconds, game.timeZone)}`;
+      : `${dayLabel(seconds, Date.now() / 1000, game.timeZone)}, ${clock(seconds, game.timeZone)}`;
   return (
     <Group name="Announcements">
       <Styles href={styles} />

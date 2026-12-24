@@ -278,7 +278,7 @@ function TeamList({
   const feed = (teamId: string) => {
     const state = leagueState(
       league?.find((one) => one.id === teamId),
-      (at) => dayLabel(at, zone),
+      (at) => dayLabel(at, Date.now() / 1000, zone),
     );
     if (!state) return orNone();
     return state.tone ? (

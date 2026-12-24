@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { dateLabel, zoneExact } from "../../../src/core/game-clock";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 
 /** What a local date and time mean in the team's zone. */
 export type Start =
@@ -26,7 +27,7 @@ export function startOf(date: string, time: string, zone: string): Start {
     return { kind: "at", at: first.epochMilliseconds / 1000 };
   return {
     kind: first.toPlainDateTime().equals(local) ? "twice" : "gap",
-    day: dateLabel(local),
+    day: dateLabel(local, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
     names: [nameOf(first), nameOf(second)],
   };
 }

@@ -37,7 +37,8 @@ export function SessionSummary({
       <div>
         {named && <strong>{session.description}</strong>}
         <span>
-          {dayLabel(session.startsAt, zone)}, {stamp.time} · {year}
+          {dayLabel(session.startsAt, Date.now() / 1000, zone)}, {stamp.time} ·{" "}
+          {year}
         </span>
         {!named &&
           (session.cancelled ? (

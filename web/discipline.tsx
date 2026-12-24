@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -135,7 +136,14 @@ function Ruling({ row, today }: { row: OwnSuspension; today: string }) {
         {row.teamName ? ` · ${row.teamName}` : null}
       </b>
       {row.appealSentOn ? (
-        <span>{appealSent(dateLabel(row.appealSentOn))}</span>
+        <span>
+          {appealSent(
+            dateLabel(
+              row.appealSentOn,
+              Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+            ),
+          )}
+        </span>
       ) : row.appealable && row.appealDeadline ? (
         <AppealDeadline deadline={row.appealDeadline} today={today} />
       ) : null}

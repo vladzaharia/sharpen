@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   GOING_EXPIRED,
   GOING_NO_SESSIONS,
@@ -29,6 +30,7 @@ import { privateMessage } from "../discord-ui";
 import type { Interaction, Message } from "../protocol";
 import { suggestSweater } from "../team/coaching/ice-source";
 import { refusalRows } from "../team/dm";
+import { DEFAULT_TIMEZONE } from "../zones";
 import type { ArenaWeek } from "./arena-week";
 import {
   type GoingRole,
@@ -329,7 +331,7 @@ function picker(
                 value: date,
                 label:
                   date === today
-                    ? `${upper(when)}, ${dateLabel(date)}`
+                    ? `${upper(when)}, ${dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`
                     : dayLabel(date),
                 note: [
                   plural(all.length, "time"),

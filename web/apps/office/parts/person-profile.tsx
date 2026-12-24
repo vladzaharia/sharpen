@@ -92,7 +92,7 @@ export function hollowFacts({ data, sharpening }: Person) {
   const current = profile.current_hollow;
   const preferred = profile.preferred_hollow;
   const day = (seconds: number) =>
-    monthDay(seconds, timeZone ?? DEFAULT_TIMEZONE, Date.now() / 1000);
+    monthDay(seconds, Date.now() / 1000, timeZone ?? DEFAULT_TIMEZONE);
   const last = profile.history[0];
   const next = profile.reservations
     .filter(

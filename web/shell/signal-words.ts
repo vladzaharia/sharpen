@@ -6,7 +6,7 @@ const savedWords = (at: number, now: number) => {
   const [then, today] = [at / 1000, now / 1000];
   return daysAway(then, today, HERE) === 0
     ? `Saved at ${clock(then, HERE)}.`
-    : `Saved ${monthDay(then, HERE, today)}.`;
+    : `Saved ${monthDay(then, today, HERE)}.`;
 };
 
 /** What the strip says, in two parts. */

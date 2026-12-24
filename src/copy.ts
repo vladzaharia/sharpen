@@ -1,3 +1,5 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { DEFAULT_TIMEZONE } from "./zones";
 /** Shared wording for the web client and the Discord messages. */
 
 import { APP_NAMES } from "./core/app-names.ts";
@@ -63,7 +65,7 @@ export const pointsOf = (count: number) => counted(count, "point");
 
 /** A suspension named for a person choosing among them: "3 games from Dec 1". */
 export const suspensionFrom = (games: number | null, date: string) =>
-  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date)}`;
+  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`;
 
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
@@ -968,7 +970,7 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 /** Both dates are YYYY-MM-DD in the club's zone. The whole deadline day counts. */
 export function appealDeadlineStatus(deadline: string, today: string) {
   const passed = deadline < today;
-  const date = dateLabel(deadline);
+  const date = dateLabel(deadline, today);
   const passedLabel = `Appeal deadline passed ${date}`;
   return {
     passed,
@@ -1302,7 +1304,7 @@ export const approvedLine = (
 ) =>
   [
     by ? `Approved by ${by}` : "Approved",
-    monthDay(at, zone),
+    monthDay(at, Date.now() / 1000, zone),
     scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
   ]
     .filter(Boolean)

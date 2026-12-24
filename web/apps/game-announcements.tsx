@@ -31,7 +31,7 @@ export function AnnouncementText({
           </>
         )}
         <time dateTime={new Date(updatedAt * 1000).toISOString()}>
-          {!today && `${dayLabel(updatedAt, timeZone)} · `}
+          {!today && `${dayLabel(updatedAt, Date.now() / 1000, timeZone)} · `}
           {
             calendarTime({
               startsAt: updatedAt,

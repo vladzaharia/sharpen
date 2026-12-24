@@ -356,7 +356,7 @@ function RecapFocus({
       title={r.title}
       cue={r.plan.strength}
       measure={r.plan.measure}
-      caption={`${dayLabel(r.startsAt)} · ${iceTime(r)}`}
+      caption={`${dayLabel(r.startsAt, Date.now() / 1000)} · ${iceTime(r)}`}
     />
   );
 }

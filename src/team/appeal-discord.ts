@@ -68,7 +68,7 @@ const refuse = (context: TeamContext, title: string) =>
 /** The suspension and what is said about its appeal; Record only while it can still be recorded. */
 function view(row: OwnSuspension, title: string, today: string, note?: string) {
   const status = row.appealSentOn
-    ? appealSent(dateLabel(row.appealSentOn))
+    ? appealSent(dateLabel(row.appealSentOn, today))
     : row.appealDeadline === null
       ? null
       : appealDeadlineStatus(row.appealDeadline, today).label;

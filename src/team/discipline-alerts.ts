@@ -63,6 +63,7 @@ import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
+import { DEFAULT_TIMEZONE } from "../zones";
 import { alertRef, claimAlert, raiseAlert, resolveAlert } from "./alerts";
 import {
   appealOf,
@@ -733,7 +734,7 @@ function addModal(
             ? DISC_TODAY
             : back === 1
               ? DISC_YESTERDAY
-              : dateLabel(date),
+              : dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
         value: date.toString(),
         default: back === 0,
       })),

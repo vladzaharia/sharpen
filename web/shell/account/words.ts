@@ -5,7 +5,6 @@ import {
   daysAway,
   dayWord,
   gameDateTime,
-  monthDay,
   weekdayOf,
 } from "../../../src/core/game-clock";
 import type { JerseyColors } from "../../../src/core/jerseys";
@@ -49,10 +48,7 @@ export function cutoffs(
 
 /** When a team plays next, as the day and the time. */
 export const nextUp = (startsAt: number, now: number, zone: string) => ({
-  day:
-    Math.abs(startsAt - now) < 27 * 86_400
-      ? dayWord(startsAt, now, zone)
-      : monthDay(startsAt, zone),
+  day: dayWord(startsAt, now, zone),
   time: clock(startsAt, zone),
 });
 

@@ -3279,7 +3279,7 @@ export class Workshop extends DurableObject<Env> {
     }
     const zone = this.settings().timeZone;
     return out.replace(/<t:(\d+)(?::[a-zA-Z])?>/g, (_, at: string) => {
-      return dayAndTime(Number(at), zone, undefined, "context");
+      return dayAndTime(Number(at), Date.now() / 1000, zone, "context");
     });
   }
   private playerEnv(actor: Actor): PlayerEnv {

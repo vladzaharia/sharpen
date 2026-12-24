@@ -148,7 +148,7 @@ export function GameDetails(props: ScreenProps) {
         // A day of the month alone means this week.
         name:
           Math.abs(own.startsAt - now) > 6 * 86_400
-            ? dayLabel(own.startsAt, own.timeZone)
+            ? dayLabel(own.startsAt, Date.now() / 1000, own.timeZone)
             : over
               ? playedOn(own)
               : dayWord(own.startsAt, now, own.timeZone),

@@ -22,6 +22,7 @@ import {
   penaltyPeriod,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { AppealDeadline } from "../../appeal-deadline";
 import { RosterStyles, TeamCrest } from "../../office-roster";
 import { Styles } from "../../shell/styles";
@@ -245,7 +246,11 @@ export function RecordPane({
             <h3 className="office-discipline__head">
               Likely suspension
               <small>
-                {row.opponent}, {day(row.localDate)}
+                {row.opponent},{" "}
+                {day(
+                  row.localDate,
+                  Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                )}
               </small>
             </h3>
             <ul className="office-discipline__rows office-discipline__rows--dense">
@@ -305,7 +310,10 @@ export function RecordPane({
                           />
                         }
                         name={game.opponent}
-                        end={day(game.localDate)}
+                        end={day(
+                          game.localDate,
+                          Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                        )}
                       />
                     )
                   );
@@ -333,6 +341,7 @@ export function RecordPane({
                         .toZonedDateTimeISO(data.timeZone)
                         .toPlainDate()
                         .toString(),
+                      Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
                     ),
                 ]
                   .filter(Boolean)
@@ -374,14 +383,20 @@ export function RecordPane({
                     <Row
                       key={served.gameId}
                       name={game?.opponent || "Game"}
-                      under={game && day(game.localDate)}
+                      under={
+                        game &&
+                        day(
+                          game.localDate,
+                          Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                        )
+                      }
                       end={
                         data.manager ? (
                           <SelectField
                             className="office-discipline__mark"
                             label={
                               game
-                                ? `${game.opponent}, ${day(game.localDate)}`
+                                ? `${game.opponent}, ${day(game.localDate, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`
                                 : "Game"
                             }
                             hideLabel
@@ -416,7 +431,10 @@ export function RecordPane({
             <ul className="office-discipline__rows">
               <Row
                 sign={<Calendar aria-hidden size={20} />}
-                name={day(row.onDate)}
+                name={day(
+                  row.onDate,
+                  Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                )}
                 under={[
                   row.source === "league" ? "League" : "Entered",
                   row.leagueTeam,
@@ -428,7 +446,12 @@ export function RecordPane({
               {row.appealSentOn ? (
                 <Row
                   sign={<Mail aria-hidden size={20} />}
-                  name={appealSent(day(row.appealSentOn))}
+                  name={appealSent(
+                    day(
+                      row.appealSentOn,
+                      Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                    ),
+                  )}
                 />
               ) : (
                 row.appealable &&
@@ -489,7 +512,13 @@ export function RecordPane({
               <Row
                 key={id}
                 name={data.games[id]?.opponent || "Game"}
-                end={data.games[id] && day(data.games[id].localDate)}
+                end={
+                  data.games[id] &&
+                  day(
+                    data.games[id].localDate,
+                    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                  )
+                }
               />
             ))}
           </ul>
@@ -540,8 +569,11 @@ export function RecordPane({
                 >
                   <span className="office-discipline__who">
                     <b>
-                      {day(row.onDate)},{" "}
-                      {lengthOf(row.openEnded ? null : row.games)}
+                      {day(
+                        row.onDate,
+                        Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                      )}
+                      , {lengthOf(row.openEnded ? null : row.games)}
                     </b>
                     {row.state === "lifted" && <small>{liftedWhy(row)}</small>}
                   </span>

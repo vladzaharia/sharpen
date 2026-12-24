@@ -130,7 +130,7 @@ export const what = (game: CardGame) =>
   `${clock(game)}${game.opponent ? " " : ", "}${escapeMarkdown(versus(game))}`;
 /** "Thu Dec 17, 9:30 PM" */
 export const typed = (game: CardGame) =>
-  dayAndTime(game.starts_at, game.time_zone, undefined, "context");
+  dayAndTime(game.starts_at, Date.now() / 1000, game.time_zone, "context");
 export const jersey = (game: CardGame) =>
   game.jersey === "dark"
     ? "Dark jersey"

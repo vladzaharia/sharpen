@@ -767,7 +767,7 @@ function Replace({
 
 /** The day of something that happened, in the time of the server. */
 export const day = (ms: number, timeZone: string) =>
-  monthDay(ms / 1000, timeZone, Date.now() / 1000);
+  monthDay(ms / 1000, Date.now() / 1000, timeZone);
 
 /** Rings that were thrown away, the last one first. */
 export function Replaced({ data, count }: { data: Dashboard; count: number }) {

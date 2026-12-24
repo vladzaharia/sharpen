@@ -1,3 +1,5 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { DEFAULT_TIMEZONE } from "../../zones";
 /** Next: the nearest thing, dealt one at a time, with its answer. */
 
 import {
@@ -490,7 +492,10 @@ function oneOfThem(
 /** "Jan 3": the day after the last of them. */
 const before = (games: CardGame[]) => {
   const last = games.at(-1) as CardGame;
-  return dateLabel(local(last.starts_at, last.time_zone).add({ days: 1 }));
+  return dateLabel(
+    local(last.starts_at, last.time_zone).add({ days: 1 }),
+    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+  );
 };
 const nightsList = (games: CardGame[], emoji: "calendar" | "answer_in") =>
   text(games.map((game) => fact(emoji, day(game), what(game))).join("\n"));

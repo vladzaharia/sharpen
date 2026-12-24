@@ -128,7 +128,9 @@ export function ScrimmageFilm({
           {story.score} · vs {session.opponent}
         </h2>
         {showDate && (
-          <span className="hr-meta">{dayLabel(session.startsAt)}</span>
+          <span className="hr-meta">
+            {dayLabel(session.startsAt, Date.now() / 1000)}
+          </span>
         )}
       </div>
       <p>{story.text}</p>

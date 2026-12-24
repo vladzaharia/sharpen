@@ -51,7 +51,11 @@ export function cameraPage(c: Training, action: "net-games" | "net-game") {
   const options = games.slice(start, start + pageSize).map((g) => ({
     value: key(g),
     label: gameTitle(g),
-    description: [dayLabel(g.starts_at), `${clock(g.starts_at)} PT`, g.rink]
+    description: [
+      dayLabel(g.starts_at, Date.now() / 1000),
+      `${clock(g.starts_at)} PT`,
+      g.rink,
+    ]
       .filter(Boolean)
       .join(" · "),
   }));

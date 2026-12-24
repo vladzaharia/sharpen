@@ -168,7 +168,7 @@ function pattern(
   total: number,
 ) {
   const cue = skatingCues[move];
-  const day = monthDay(first.session.startsAt);
+  const day = monthDay(first.session.startsAt, Date.now() / 1000);
   const scope =
     dates > 1 ? ` across ${dates} scrimmages` : total > 1 ? ` on ${day}` : "";
   const early = matches.filter(

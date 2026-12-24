@@ -93,8 +93,10 @@ export function SkateFilm({
       <SkateLine {...example} />
       <div className="hone-skate-caption">
         <span>
-          {dated ? skatingCues[route.move].label : dayLabel(session.startsAt)} ·
-          Shift {route.shift}
+          {dated
+            ? skatingCues[route.move].label
+            : dayLabel(session.startsAt, Date.now() / 1000)}{" "}
+          · Shift {route.shift}
         </span>
         {visit && (
           <Button disabled={busy} onClick={() => visit(skatingVisit(example))}>

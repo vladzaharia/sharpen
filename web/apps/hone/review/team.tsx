@@ -133,7 +133,7 @@ export function Brief({
       {game ? (
         <section className="hs-brief">
           <h2>
-            {game.title} · {dayLabel(game.startsAt)}
+            {game.title} · {dayLabel(game.startsAt, Date.now() / 1000)}
           </h2>
           <GameCues surface={surface} game={game.id} />
           {active === 1 && cues.length > 0 && (
@@ -277,7 +277,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
               {sessions.map((s) => (
                 <ListRow
                   key={s.date}
-                  name={`${dayLabel(s.startsAt)} · vs ${s.opponent}`}
+                  name={`${dayLabel(s.startsAt, Date.now() / 1000)} · vs ${s.opponent}`}
                   lead={<strong>{scoring(s).score}</strong>}
                   open={
                     <button
@@ -299,7 +299,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
               {selected.map((row) => (
                 <ListRow
                   key={row.game}
-                  name={`${dayLabel(row.at)} · ${row.title}`}
+                  name={`${dayLabel(row.at, Date.now() / 1000)} · ${row.title}`}
                   meta={<span className="hr-body">{row.note}</span>}
                 />
               ))}

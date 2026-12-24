@@ -70,7 +70,7 @@ function jersey(session: Scrimmage, number: string) {
 }
 
 const dateName = (session: Scrimmage) =>
-  `${dateLabel(session.date)}, ${session.date.slice(0, 4)}`;
+  `${dateLabel(session.date, null)}, ${session.date.slice(0, 4)}`;
 
 function Scores({
   sessions,

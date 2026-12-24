@@ -12,6 +12,6 @@ export const clock = (at: number) => clockOf(at / 1000);
 export const day = (at: number) =>
   daysAway(at / 1000, now(), DEFAULT_TIMEZONE) === 0
     ? "Today"
-    : dayLabel(at / 1000, DEFAULT_TIMEZONE, now());
+    : dayLabel(at / 1000, now(), DEFAULT_TIMEZONE);
 /** "Today 3:45 PM", "Mon 3:45 PM", then the date. */
 export const lately = (at: number) => moment(at / 1000, now());

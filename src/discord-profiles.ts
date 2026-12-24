@@ -364,9 +364,11 @@ export function historyMessage(
     ticket({
       say: `Sharpened ${history.length === 1 ? "once" : `${history.length} times`} since ${month}${yearOf(oldest) === thisYear ? "" : ` ${yearOf(oldest)}`}`,
       facts: history.slice(at * 10, at * 10 + 10).map((one) => {
-        const [week, ...date] = dayLabel(one.created_at / 1000, zone).split(
-          " ",
-        );
+        const [week, ...date] = dayLabel(
+          one.created_at / 1000,
+          Date.now() / 1000,
+          zone,
+        ).split(" ");
         const year = yearOf(one.created_at);
         const passes = one.passes_per_blade
           ? `, ${passesPerBlade(Math.round(one.passes_per_blade))}`

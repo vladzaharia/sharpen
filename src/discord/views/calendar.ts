@@ -82,7 +82,8 @@ const listed = (context: TeamContext, mine: Seat) => [
   ),
 ];
 /** "Thu Dec 17" */
-const date = (game: CardGame) => dayLabel(game.starts_at, game.time_zone);
+const date = (game: CardGame) =>
+  dayLabel(game.starts_at, Date.now() / 1000, game.time_zone);
 const mark = (mine: Seat, game: CardGame) =>
   MARK[statusOf(mine, game) as Answer]?.[0] ?? "answer_none";
 
@@ -195,6 +196,7 @@ function head(mine: Seat, games: CardGame[]) {
   const last = games.at(-1) as CardGame;
   const after = dateLabel(
     local(last.starts_at, last.time_zone).add({ days: 1 }),
+    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
   );
   return `${nightsOf(games.length)} before ${after}${open ? `, ${open} to answer` : ""}`;
 }

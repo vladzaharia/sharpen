@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
@@ -43,6 +44,7 @@ import {
 } from "../../../src/copy";
 import { ruleKey } from "../../../src/mobile/model";
 import type { rulesView } from "../../../src/team/rules/api";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest } from "../../brand";
 import { get } from "../../client";
 import { useRinkDay } from "../../session-clock";
@@ -382,7 +384,10 @@ export function Suspensions({ team, guild }: ViewProps) {
                     <span className="rally-suspensions__against">
                       <strong>{match.opponent || "TBD"}</strong>
                       <small>
-                        {dateLabel(match.date)}
+                        {dateLabel(
+                          match.date,
+                          Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                        )}
                         {held
                           ? ` · ${EVENT_TO_SEND}`
                           : match.state === "league-decides"
@@ -391,7 +396,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                       </small>
                     </span>
                     <Slab
-                      label={`${dateLabel(match.date)} against ${match.opponent || "TBD"}`}
+                      label={`${dateLabel(match.date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))} against ${match.opponent || "TBD"}`}
                       options={MARKS}
                       value={
                         match.state === "served" || match.state === "not-served"
@@ -425,7 +430,11 @@ export function Suspensions({ team, guild }: ViewProps) {
                 meta={[
                   calendarDay(game.startsAt, read.data.timeZone) === today
                     ? "Tonight"
-                    : dayLabel(game.startsAt, read.data.timeZone),
+                    : dayLabel(
+                        game.startsAt,
+                        Date.now() / 1000,
+                        read.data.timeZone,
+                      ),
                   game.rink,
                 ]
                   .filter(Boolean)

@@ -108,7 +108,7 @@ function instantOf(zone: string, date: string, time: string): number | null {
 /** "Sun Mar 10, 2:30 AM vs Night Ferns", from a local date and time. */
 function label(date: string, time: string, opponent: string) {
   const at = Temporal.PlainDateTime.from(`${date}T${time}`);
-  const when = `${dayOfDate(at)}, ${clockOfDay(at.hour * 60 + at.minute, "context")}`;
+  const when = `${dayOfDate(at, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}, ${clockOfDay(at.hour * 60 + at.minute, "context")}`;
   return opponent ? `${when} vs ${opponent}` : when;
 }
 

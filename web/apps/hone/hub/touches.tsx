@@ -181,7 +181,7 @@ export function HoneTouches({
             {log.slice(0, 3).map((entry) => (
               <ListRow
                 key={entry.at}
-                name={when(entry.at)}
+                name={when(entry.at, Date.now() / 1000)}
                 meta={`${entry.minutes} min · ${plural(entry.drills.length, "drill")}`}
                 open={<button type="button" onClick={() => go("log")} />}
               />

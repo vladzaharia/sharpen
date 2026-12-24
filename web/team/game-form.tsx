@@ -1,7 +1,9 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { dayOfDate } from "../../src/core/game-clock";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
+import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { Crest, clubCrest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
 import { foldChoices, wall, zoneLabel } from "./format";
@@ -426,7 +428,11 @@ const COMPARED: [keyof Draft, string, ((value: string) => string)?][] = [
     (value) => KINDS.find((item) => item.value === value)?.label ?? value,
   ],
   ["opponent", "Opponent"],
-  ["date", "Date", (value) => dayOfDate(value)],
+  [
+    "date",
+    "Date",
+    (value) => dayOfDate(value, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
+  ],
   ["time", "Time", wall],
   ["rink", "Rink"],
   ["lockerRoom", "Locker room"],

@@ -162,8 +162,8 @@ export function myGamesReceipt(sql: Sql, personId: string, ids: string[]) {
 const when = (game: CardGame) =>
   dayAndTime(
     game.starts_at,
+    Date.now() / 1000,
     (game as { time_zone?: string }).time_zone,
-    undefined,
     "context",
   );
 

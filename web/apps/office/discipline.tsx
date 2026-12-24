@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { User } from "lucide-react";
 import { useState } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   Plate,
 } from "../../../packages/ui/src";
 import { counted, SUSPENSIONS } from "../../../src/copy";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { AppealDeadline } from "../../appeal-deadline";
 import { useRinkDay } from "../../session-clock";
 import { Styles } from "../../shell/styles";
@@ -236,7 +238,15 @@ export function TeamDiscipline({
                           />
                         </small>
                       ) : (
-                        row.sent && <small>Appeal sent {day(row.sent)}</small>
+                        row.sent && (
+                          <small>
+                            Appeal sent{" "}
+                            {day(
+                              row.sent,
+                              Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                            )}
+                          </small>
+                        )
                       )}
                     </span>
                     {row.owed ? (

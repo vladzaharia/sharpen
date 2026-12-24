@@ -175,7 +175,10 @@ export function Observation({
   const setup = spacingLesson(item.kind)?.ice;
   const drill = setup && summaries[setup.i];
   const context = (m: Moment) =>
-    [!dated && dayLabel(m.date), m.shift && `Shift ${m.shift}`]
+    [
+      !dated && dayLabel(m.date, Date.now() / 1000),
+      m.shift && `Shift ${m.shift}`,
+    ]
       .filter(Boolean)
       .join(" · ");
   const count = moments.length > 1;
@@ -312,13 +315,13 @@ export function CompareObservations({
         {[last, first].map(({ session, note }) => (
           <div className="ho-pair" key={session.date}>
             <div>
-              <strong>{dayLabel(session.startsAt)}</strong>
+              <strong>{dayLabel(session.startsAt, Date.now() / 1000)}</strong>
               <p>{note.read}</p>
             </div>
             {visit && (
               <Button
                 disabled={busy}
-                aria-label={`Watch ${dayLabel(session.startsAt)} · ${replayClock(note.at)}`}
+                aria-label={`Watch ${dayLabel(session.startsAt, Date.now() / 1000)} · ${replayClock(note.at)}`}
                 onClick={() =>
                   visit({ page: "scrimmages", game: session.date, at: note.at })
                 }
