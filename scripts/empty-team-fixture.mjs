@@ -187,6 +187,21 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
     },
   };
   const games = ahead ? [fixture] : [];
+  const unused = {
+    month: "2026-12",
+    months: ["2026-12"],
+    summary: { used: 0, reserved: 0, granted: 0 },
+    balance: {
+      plan: "regular",
+      month: "2026-12",
+      included: 300,
+      used: 0,
+      reserved: 0,
+      available: 300,
+      grantBalance: 0,
+    },
+    entries: [],
+  };
   const reads = {
     "/api/apps": {
       apps: [
@@ -287,21 +302,7 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       eligible: [],
     },
     "/api/gameday/bench/events": { ...list, events: [], mayManage: true },
-    "/api/gameday/credits": {
-      month: "2026-12",
-      months: ["2026-12"],
-      summary: { used: 0, reserved: 0, granted: 0 },
-      balance: {
-        plan: "regular",
-        month: "2026-12",
-        included: 300,
-        used: 0,
-        reserved: 0,
-        available: 300,
-        grantBalance: 0,
-      },
-      entries: [],
-    },
+    "/api/gameday/credits": unused,
     "/api/account/methods": {
       csrf: base.csrf,
       canChange: true,
@@ -326,6 +327,9 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       asks: [],
     },
     "/api/gameday/hone": { ...honeRead, viewer },
+    "/api/gameday/hone/ice": { ...base, teamId: team.id, events: [] },
+    // A Captain reads their own credits beside the team's.
+    "/api/player/credits": unused,
     "/api/tours": { progress: {}, available: [], csrf: base.csrf },
     "/api/gameday/bench/waitlist": { ...list, whoIsIn: { groups: [] } },
     "/api/player/ice": {

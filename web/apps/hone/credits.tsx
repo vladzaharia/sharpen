@@ -7,7 +7,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
 import {
   ChevronLeft,
   ChevronRight,
@@ -35,12 +34,10 @@ import {
   Crest,
   Group,
   LineChange,
-  ListRow,
   Page,
   Pending,
   Poster,
   Roll,
-  RowList,
   Sheet,
   toast,
   useReducedMotion,
@@ -179,40 +176,6 @@ function useBalances(scope: Omit<Scope, "team">, teams: CreditTeam[]) {
         failed: !data && errorUpdatedAt > 0,
       })),
   });
-}
-
-/** The place of the credits in the address, as the links in messages have it. */
-export const CREDITS_TAB = "extra-usage";
-
-/** The row in Settings that leads here. */
-export function CreditsRow({
-  teams,
-  at,
-  ...scope
-}: Omit<Scope, "team"> & { teams: CreditTeam[]; at?: string }) {
-  const search = useSearch({ strict: false });
-  const open = useCreditTeams(scope, teams);
-  const first = open.find(({ team }) => team.id === at) ?? open[0];
-  if (!first) return null;
-  return (
-    <RowList
-      className="preference-links"
-      label="Credits"
-      cells={{ lead: true }}
-    >
-      <ListRow
-        lead={<Coins size={21} aria-hidden />}
-        name="Credits"
-        meta={first.left !== undefined && `${first.left} left`}
-        open={
-          <Link
-            to="."
-            search={{ ...search, tab: CREDITS_TAB, team: first.team.id }}
-          />
-        }
-      />
-    </RowList>
-  );
 }
 
 /**

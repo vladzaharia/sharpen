@@ -191,7 +191,7 @@ export function rallyPlaces(
     "team",
     signFor("blocked"),
     BLOCKED_PEOPLE,
-    link(view("blocked")),
+    "?side=blocked",
     "report block unblock",
     now.blocked ? String(now.blocked) : undefined,
   );
@@ -245,7 +245,7 @@ export function rallyPlaces(
         "training",
         signFor("credits"),
         "Team credits",
-        link(view("settings"), { tab: "extra-usage" }),
+        "?side=credits",
         "credits rates activity",
       );
     }
@@ -255,7 +255,7 @@ export function rallyPlaces(
     "settings",
     signFor("settings"),
     "Settings",
-    link(view("settings")),
+    "?side=settings",
     "preferences lineup posts",
   );
   return entries;

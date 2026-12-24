@@ -1445,6 +1445,22 @@ describe.each([
       expect(app.win.queue).toEqual([]);
       expect(app.trail()[1]).toBe("[/game]");
     });
+    it("leave alone what lies over it when only its part changes", async () => {
+      const app = await onGame(exact);
+      app.history.push("/game?side=trips%2Fcalendar", {});
+      const close = vi.fn();
+      app.history.openLayer(close);
+      await app.settle();
+      app.history.replace("/game?side=trips%2Fcalendar%2Ffilters", {});
+      await app.settle();
+      expect(close).not.toHaveBeenCalled();
+      expect(app.history.location.href).toBe(
+        "/game?side=trips%2Fcalendar%2Ffilters",
+      );
+      app.history.replace("/game?side=reminders", {});
+      await app.settle();
+      expect(close).toHaveBeenCalledOnce();
+    });
     it("are told which side would stand there", async () => {
       const app = await onGame(exact);
       app.history.push("/game?side=me", {});

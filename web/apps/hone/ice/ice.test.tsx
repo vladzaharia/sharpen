@@ -21,14 +21,23 @@ import {
   type Review,
   recording,
   reviewSummary,
+  rowState,
+  shelves,
+  standing,
   verifyPreview,
 } from "./model";
-import { Confirm, Session, Sessions } from "./session";
+import { Confirm, Session } from "./session";
+import { Sessions } from "./sessions";
 
 vi.mock("../../../rinks/browse", () => ({
   useRinkBrowser: () => ({ show: vi.fn() }),
 }));
 vi.mock("../../../../src/core/rink-guides", { spy: true });
+vi.mock("../../../offline/signal", () => ({
+  useSignal: () => ({ on: true }),
+}));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../cost-sheet.css?url", () => ({ default: "/cost-sheet.css" }));
 
 vi.mock("../../../client", () => ({
@@ -104,9 +113,14 @@ const replay: IceSession = {
   reviewedSeconds: 28.2,
   observations: 1,
 };
-const markup = (event: IceSession, busy = false) =>
+const markup = (
+  event: IceSession,
+  busy = false,
+  more: Partial<ComponentProps<typeof Session>> = {},
+) =>
   renderToStaticMarkup(
     <Session
+      {...more}
       event={event}
       busy={busy}
       checking={false}
@@ -145,11 +159,105 @@ describe("Open ice film", () => {
     expect(archived).not.toContain("Upload goalie clip");
   });
   it("says who sees the analysis where it is ordered", () => {
-    const told =
-      "Your team can watch. Only you, your Captain and Alternates see your coaching.";
-    expect(markup(ice)).toContain(told);
-    expect(markup({ ...ice, requestable: false })).not.toContain(told);
-    expect(markup(replay)).not.toContain(told);
+    const shared = "sees the recording and the shared review.";
+    const own = "Only you, your Captain and Alternates see your coaching.";
+    const player =
+      "Only the matched player, you and Alternates see that player’s coaching.";
+    const html = markup(ice, false, { club: "Ice Owls" });
+    expect(html).toContain(`Everyone on Ice Owls ${shared}`);
+    expect(html.split(own)).toHaveLength(2);
+    expect(html).not.toContain(player);
+    const staff = markup(ice, false, { staff: true });
+    expect(staff).toContain(`Everyone on your team ${shared}`);
+    expect(staff).toContain(player);
+    expect(staff).not.toContain(own);
+    for (const event of [{ ...ice, requestable: false }, replay])
+      expect(markup(event)).not.toContain(shared);
+    // Choosing a jersey is the other place that decides who sees something.
+    expect(markup(replay)).toContain(own);
+  });
+  it("prices the review by its kind before it is ordered and only there", () => {
+    const text = (event: IceSession, left?: number) =>
+      markup(event, false, { left })
+        .replace(/<svg.*?<\/svg>/gs, ">")
+        .replace(/<[^>]*>/g, "");
+    expect(text(ice, 19)).toMatch(/6 credits19>13 left/);
+    expect(text({ ...ice, kind: "drop-in" }, 19)).toMatch(
+      /15 credits19>4 left/,
+    );
+    expect(text(ice, 5)).toMatch(/6 credits5 left/);
+    expect(text(ice)).toMatch(/6 credits(?!\d)/);
+    for (const event of [
+      { ...ice, requestable: false },
+      { ...ice, status: "running" as const },
+      { ...ice, status: "uncertain" as const },
+      replay,
+    ])
+      expect(text(event, 19)).not.toMatch(/credits|19/);
+    const already = markup(ice, false, { left: 19, already: vi.fn() });
+    expect(already).toMatch(/Already.*requested/);
+    expect(already).toContain("No credits used");
+    expect(already).toContain("Open session");
+    expect(already).not.toMatch(/Analyze|13 left/);
+  });
+  it("lets a Captain or Alternate say who pays beside the price", () => {
+    const payers = (team?: number, own?: number) => ({
+      value: "team" as const,
+      team: team === undefined ? undefined : { left: team },
+      own: own === undefined ? undefined : { left: own },
+      choose: vi.fn(),
+    });
+    const offered = { ...ice, kind: "drop-in" as const };
+    const both = markup(offered, false, { payers: payers(84, 3), left: 84 });
+    expect(both).toContain("Team credits, 84 to 69 left");
+    expect(both).toContain("My credits, 12 short");
+    const none = markup(offered, false, { payers: payers(1, 3), left: 1 });
+    expect(none).toContain("Team credits, 14 short");
+    expect(none).toContain("My credits, 12 short");
+    // Not read yet: both can be chosen and neither claims an amount.
+    const unread = markup(offered, false, { payers: payers() });
+    expect(unread.match(/type="radio"/g)).toHaveLength(2);
+    expect(unread).not.toMatch(/\d (left|short)/);
+    const player = markup(offered, false, { left: 40 });
+    expect(player).toMatch(/40.*25 left/);
+    expect(player).not.toMatch(/type="radio"|Team credits/);
+  });
+
+  it("puts one state on the poster and in the row", () => {
+    const of = (change: Partial<IceSession>, staff = false) =>
+      standing({ ...ice, ...change }, staff).lines.join(" ");
+    expect(of({})).toBe("Not reviewed");
+    expect(of({ status: "reserved" })).toBe("Starting");
+    expect(of({ status: "running" })).toBe("Being reviewed");
+    expect(of({ status: "uncertain" })).toBe("Needs review");
+    expect(of({ status: "failed" })).toBe("Review failed");
+    expect(of({ requestable: false })).toBe("Analysis unavailable");
+    expect(of(replay)).toBe("Which one is you?");
+    expect(of({ ...replay, prints: [], observations: 0 })).toBe(
+      "No clear read",
+    );
+    const read = {
+      ...replay,
+      patterns: [{ key: "touch" as const, hits: 5, seen: 8 }],
+    };
+    expect(of(read, true)).toBe("5 of 8");
+    expect(of(read)).toBe("Which one is you?");
+    expect(rowState(ice)).toBeUndefined();
+    expect(rowState({ ...ice, status: "failed" })).toBe("Failed");
+    expect(rowState(replay)).toBe("Reviewed");
+  });
+  it("lifts my own and the reviewed sessions above the days, newest first", () => {
+    const later = { ...ice, id: "later", startsAt: startsAt + 86400 * 2 };
+    const asked = { ...ice, id: "asked", status: "running" as const };
+    const { mine, days } = shelves(
+      [ice, replay, later, asked],
+      startsAt + 86400 * 3,
+    );
+    expect(mine.map((e) => e.id)).toEqual([replay.id, "asked"]);
+    expect(days.map(([, held]) => held.map((e) => e.id))).toEqual([
+      ["later"],
+      [ice.id],
+    ]);
   });
   it.each([
     ["Kraken Community Iceplex", "Rink 2", "iceplex", 2],
@@ -162,9 +270,9 @@ describe("Open ice film", () => {
     "links %s · %s to the selected ice and preserves the recording label",
     (venue, surface, id, sheet) => {
       const html = markup({ ...replay, venue, surface });
-      expect(html).toContain('class="rink-place-link"');
+      expect(html).toContain("Rink guide");
       expect(html).toContain(`${venue} · ${surface}`);
-      expect(html).toContain("</button> · Going");
+      expect(html).toMatch(/going/i);
       expect(gameSheet).toHaveBeenLastCalledWith(
         expect.objectContaining({ id }),
         venue,
@@ -179,13 +287,16 @@ describe("Open ice film", () => {
     const surface = "Father Bauer Arena";
     const unlisted = markup({ ...ice, venue, surface });
     expect(unlisted).toContain(`${venue} · ${surface}`);
-    expect(unlisted).not.toContain("rink-place-link");
+    expect(unlisted).not.toContain("Rink guide");
     const event = {
       ...ice,
       venue: "Kraken Community Iceplex",
       surface: "Rink 2",
     };
-    expect(markup(event)).toContain("rink-place-link");
+    expect(markup(event)).toContain("Rink guide");
+    expect(markup(event, true)).toMatch(
+      /disabled[^>]*>[^<]*(<[^>]*>)*[^<]*Rink 2/,
+    );
     const list = renderToStaticMarkup(
       <Sessions
         events={[event]}
@@ -194,13 +305,16 @@ describe("Open ice film", () => {
         select={vi.fn()}
       />,
     );
+    expect(list).toContain("Kraken Community Iceplex · Rink 2");
     for (const html of [
       list,
-      dialog({ event, preview: { ...preview, duplicate: true } }),
-      markup(event, true),
+      dialog({
+        event: { ...event, ...{ replay: "x", prints: [blue], version: "v1" } },
+        print: blue,
+      }),
     ]) {
       expect(html).toContain(recording(event).rink);
-      expect(html).not.toContain("rink-place-link");
+      expect(html).not.toContain("Rink guide");
     }
   });
 
@@ -333,20 +447,20 @@ describe("Open ice film", () => {
         select={vi.fn()}
       />,
     );
-    expect(html).toMatch(/<ol.*aria-label="Sessions"/);
-    expect(html.indexOf("Stick and Puck")).toBeLessThan(
-      html.indexOf("Drop-in"),
+    expect(html).toMatch(/<ul.*aria-label="Mine"/);
+    expect(html).toMatch(/<ul.*aria-label="Sun Jan 6/);
+    expect(html.indexOf("Drop-in")).toBeLessThan(
+      html.indexOf("Stick and Puck"),
     );
-    expect(html).toContain("Going");
+    expect(html).toContain("Reviewed");
     expect(html).toContain("First Arena · South");
     expect(html).toContain('aria-current="true"');
     expect(recording(ice).time.replaceAll("\u00a0", " ")).toBe(
       "Sun Jan 6, 8:30 PM – 9:30 PM PT",
     );
     expect(markup(ice)).toContain("Analyze session");
-    expect(markup({ ...ice, requestable: false })).toMatch(
-      /disabled.*>Analyze session/,
-    );
+    expect(markup({ ...ice, requestable: false })).not.toContain("Analyze");
+    expect(markup(ice, true)).toMatch(/aria-label="Analyze session" disabled/);
     expect(() => catalog({ teamId: team, events: [ice, ice] }, team)).toThrow();
   });
 
@@ -365,15 +479,17 @@ describe("Open ice film", () => {
       );
     }
     const html = markup({ ...ice, status: "running" });
-    expect(html).toContain("Analyzing");
+    expect(html).toMatch(/Being.*reviewed/);
     expect(html).not.toContain("Analyze session");
-    expect(
-      markup({ ...ice, status: "uncertain", requestable: false }),
-    ).toContain("Needs review");
+    expect(markup({ ...ice, status: "uncertain", requestable: false })).toMatch(
+      /Needs.*review/,
+    );
     expect(
       markup({ ...replay, status: "failed", prints: undefined }),
     ).toContain("Watch replay");
-    expect(markup(replay, true)).toMatch(/disabled.*>Watch replay/);
+    expect(markup(replay, true)).toMatch(
+      /disabled(?:(?!<button).)*Watch replay/,
+    );
     expect(reviewSummary(replay)).toBe(
       "3 clips reviewed (28.2 s) · 1 observation",
     );
@@ -414,8 +530,7 @@ describe("Open ice film", () => {
     ).toBeUndefined();
     const duplicate = { event: ice, preview: { ...preview, duplicate: true } };
     expect(approval(duplicate, ice)).toBeUndefined();
-    expect(dialog(duplicate)).toContain("Already requested");
-    expect(dialog(duplicate)).not.toContain("Analyze<");
+    expect(dialog(duplicate)).toMatch(/disabled.*Analyze</);
   });
 
   it("rejects mismatched approvals before offering to start", () => {
@@ -466,12 +581,12 @@ describe("Open ice film", () => {
     };
     const event = { ...replay, prints: [blue, taken], personal: 8 };
     const html = markup(event);
-    expect(html).toContain("#0 · Blue");
-    expect(html).toContain("#0 · Red · Taken");
-    expect(html).not.toMatch(/<option[^>]*disabled[^>]*>#0 · Red · Taken/);
+    expect(html).toContain("Blue 0");
+    expect(html).toContain("Red 0</b><small>Taken");
+    expect(html).not.toMatch(/<input[^>]*disabled/);
     expect(html).toMatch(/disabled.*>Match my jersey/);
     expect(html).not.toMatch(
-      /hidden-person|Hidden name|personal observation|Remove match/,
+      /hidden-person|Hidden name|personal observation|Remove match|Of you/,
     );
     expect(approval({ event, print: taken }, event)).toBeUndefined();
     expect(approval({ event, print: blue }, event)).toEqual({
@@ -482,7 +597,7 @@ describe("Open ice film", () => {
       version: "v1",
     });
     expect(dialog({ event, print: blue })).toMatch(
-      /#0 · Blue.*Cancel.*Match jersey/,
+      /Blue 0.*Cancel.*Match jersey/,
     );
   });
 
@@ -491,7 +606,7 @@ describe("Open ice film", () => {
       const print = { ...blue, mine };
       const event = { ...replay, prints: [red, print], personal: 1 };
       const html = markup(event);
-      expect(html).toContain("My jersey · #0 · Blue");
+      expect(html).toMatch(/My jersey.*Blue 0/);
       expect(html).toContain("1 personal observation");
       expect(html).toContain("Watch 0:37");
       expect(html).toContain("Remove match");

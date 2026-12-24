@@ -11,11 +11,12 @@ import {
   PINNED_NOW,
   viewer,
 } from "./empty-team-fixture.mjs";
+import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
-import { guildId } from "./player-checks/fixture.mjs";
+import { guildId, mePayload } from "./player-checks/fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -47,6 +48,7 @@ const stride = [
   "/settings",
   "/hone",
   "/hone?section=scrimmages",
+  "/hone?section=ice",
   "/players/p1",
   // What opens beside Next.
   "?side=credits",
@@ -66,6 +68,7 @@ const rally = [
   "/team/hone",
   "/team/hone?section=team",
   "/team/hone?section=scrimmages",
+  "/team/hone?section=ice",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const home = ["", "&side=profile", "&side=account"].map((side) => ({
   app: "home",
@@ -82,6 +85,18 @@ const training = (app, state) => ({
     .map(
       (section) =>
         `${app === "rally" ? "/apps/gameday/team" : "/apps/player"}/hone?section=${section}`,
+    )
+    .filter((path) => !only || path.includes(only)),
+});
+// Open ice with a session to ask for, one to match and one reviewed.
+const sessions = (app) => ({
+  app,
+  ahead: false,
+  ice: true,
+  places: iceCatalog()
+    .catalog.events.map(
+      ({ id }) =>
+        `${app === "rally" ? "/apps/gameday/team" : "/apps/player"}/hone?section=ice&detail=${id}`,
     )
     .filter((path) => !only || path.includes(only)),
 });
@@ -253,7 +268,11 @@ async function quiet(page, pending) {
 }
 
 /** One app in one state, in one page: the first place is loaded, the rest are moved to inside it. */
-async function visit(browser, engine, { places, app, ahead, failed, plan }) {
+async function visit(
+  browser,
+  engine,
+  { places, app, ahead, failed, plan, ice },
+) {
   const context = await browser.newContext({
     viewport: shots[0],
     reducedMotion: "reduce",
@@ -290,6 +309,23 @@ async function visit(browser, engine, { places, app, ahead, failed, plan }) {
           ),
         }),
     );
+  if (ice) {
+    const { catalog } = iceCatalog();
+    const read = `/api/${app === "rally" ? "gameday" : "player"}/hone/ice`;
+    await page.route(
+      (url) => url.origin === origin && url.pathname === read,
+      (route) => route.fulfill({ json: { ...catalog, teamId: honeRead.team } }),
+    );
+    // The film itself has no picture here: the page shows its place for one.
+    await page.route(`${origin}/api/*/hone/replay?**`, (route) =>
+      route.fulfill({ contentType: "video/mp4", body: "" }),
+    );
+    await page.route(`${origin}/api/*/credits?**`, (route) =>
+      route.fulfill({
+        json: { balance: { available: 84, included: 300, month: "2026-12" } },
+      }),
+    );
+  }
   // Home lists the person's apps, and its profile reads what Stride's does.
   if (app === "home") await mockAccount(page, origin);
   if (app === "home")
@@ -323,6 +359,11 @@ async function visit(browser, engine, { places, app, ahead, failed, plan }) {
     await page.route(`${origin}/api/people/blocks**`, (route) =>
       route.fulfill({ json: { players: [], blocked: [] } }),
     );
+  // Rally's Settings says what the person has chosen.
+  if (!failed && app === "rally")
+    await page.route(`${origin}/api/player/me**`, (route) =>
+      route.fulfill({ json: mePayload() }),
+    );
   // A read the server refuses leaves a failure where the page's controls would be.
   const refused = new Set();
   page.on("response", (response) => {
@@ -338,9 +379,11 @@ async function visit(browser, engine, { places, app, ahead, failed, plan }) {
       ? "reads refused"
       : plan
         ? `${plan} plan`
-        : ahead
-          ? "one game ahead"
-          : "no games";
+        : ice
+          ? "open ice"
+          : ahead
+            ? "one game ahead"
+            : "no games";
     const where = `${engine} ${state} ${path}`;
     try {
       await page.setViewportSize(shots[0]);
@@ -460,6 +503,7 @@ for (const [engine, type] of engines) {
   });
   for (const app of ["stride", "rally"])
     for (const state of ["empty", "full"]) jobs.push(training(app, state));
+  jobs.push(sessions("stride"), sessions("rally"));
   // The failure a page draws has controls of its own.
   jobs.push({
     app: "operator",
