@@ -54,6 +54,7 @@ export function Said({ events }: { events: TeamEvents }) {
         {(game.announcements ?? []).slice(0, 1).map((note) => (
           <ListRow
             key={note.id}
+            item={note.id}
             lead={author(note.by)}
             name={note.text}
             meta={at(note.updatedAt)}
@@ -86,6 +87,7 @@ export function Said({ events }: { events: TeamEvents }) {
           return (
             <ListRow
               key={opId}
+              item={opId}
               lead={<Megaphone aria-hidden />}
               name={"text" in change ? change.text : "Remove announcement"}
               meta={EVENT_TO_SEND}

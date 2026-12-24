@@ -15,11 +15,14 @@ import {
   canViewChannel,
   channelFits,
   channelPermissions,
+  type GuildLists,
   hasPanelPermissions,
   hasPostPermissions,
   healthReads,
+  type KnownLists,
   knownSlotHealth,
   memberMayPost,
+  readGuildList,
   slotHealth,
   validateSlotChannel,
 } from "./channel-permissions";
@@ -742,6 +745,10 @@ const BENCH_SECONDS = 3600;
 const MESSAGE_EDITED_TOO_OFTEN = 30046;
 const MESSAGE_GONE = 10008;
 const PERMANENT = [400, 403, 404];
+/** Reads of a server's channels and roles that come this close together share one answer. */
+const LISTS_SHARED_MS = 3_000;
+/** How old an answer may be while Discord gives no newer one. */
+const LISTS_KEPT_MS = 60_000;
 /** A settings save that names a seat maximum: seats settle in its transaction. */
 const changesSeats = (patch: Record<string, unknown>) =>
   "max_skaters" in patch || "max_goalies" in patch;
@@ -9397,6 +9404,72 @@ export class Workshop extends DurableObject<Env> {
       return await lookup;
     } finally {
       this.memberReads.delete(key);
+    }
+  }
+  // This server's channels and roles, for a page to show. A page opens with several reads that
+  // each want them, and Discord counts them with the role reads every write is checked by.
+  private readonly lists: {
+    [List in keyof GuildLists]?: { at: number; found: GuildLists[List] };
+  } = {};
+  private readonly listReads: {
+    [List in keyof GuildLists]?: Promise<GuildLists[List] | null>;
+  } = {};
+  /** When Discord may be asked for a list again. A long wait it names is tried again after a minute. */
+  private readonly listWaits: { [List in keyof GuildLists]?: number } = {};
+  /**
+   * A list is null when Discord will not give it just now and nothing recent is known. `fresh` is
+   * for a person who asks for the lists again: an earlier answer is not passed off as a new one.
+   * A choice is checked again when it is saved.
+   */
+  async guildLists(guildId: string, fresh = false): Promise<KnownLists> {
+    const [channels, roles] = await Promise.all([
+      this.guildList(guildId, "channels", fresh),
+      this.guildList(guildId, "roles", fresh),
+    ]);
+    return { channels, roles };
+  }
+  private async guildList<List extends keyof GuildLists>(
+    guildId: string,
+    list: List,
+    fresh: boolean,
+  ): Promise<GuildLists[List] | null> {
+    const { lists, listReads, listWaits } = this;
+    const known = (within: number) => {
+      const kept = lists[list];
+      return kept && Date.now() - kept.at < within ? kept.found : undefined;
+    };
+    const shared = known(LISTS_SHARED_MS);
+    if (shared) return shared;
+    if (Date.now() >= (listWaits[list] ?? 0)) {
+      listReads[list] ??= this.readList(guildId, list).finally(() => {
+        delete listReads[list];
+      }) as (typeof listReads)[List];
+      const found = await listReads[list];
+      if (found) return found;
+    }
+    return (fresh ? undefined : known(LISTS_KEPT_MS)) ?? null;
+  }
+  /** Asks Discord, keeps what it says, and never throws: null is a refusal. */
+  private async readList<List extends keyof GuildLists>(
+    guildId: string,
+    list: List,
+  ): Promise<GuildLists[List] | null> {
+    const { lists, listWaits } = this;
+    try {
+      const found = await readGuildList(this.env, guildId, list);
+      lists[list] = { at: Date.now(), found } as (typeof lists)[List];
+      return found;
+    } catch (error) {
+      const status = error instanceof DiscordError ? error.status : 0;
+      console.warn(
+        JSON.stringify({ event: "guild_list_refused", list, status }),
+      );
+      if (error instanceof DiscordError && status === 429)
+        listWaits[list] =
+          Date.now() + Math.min(error.retryAfterMs, LISTS_KEPT_MS);
+      // The bot was removed, or may not look: what it saw before is not an answer.
+      else if (status >= 400 && status < 500) delete lists[list];
+      return null;
     }
   }
   // Reject a misrouted approval before even creating the sign-in table

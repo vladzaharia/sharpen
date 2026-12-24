@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { useBoardKeys } from "./board-keys";
 import {
   across,
@@ -173,6 +174,7 @@ export function WeekBoard({
                     <span
                       key={mark.key}
                       className="calendar-week-board__plan"
+                      data-wear={wearOf(mark.key)}
                       role="img"
                       aria-label={mark.label}
                       style={span(mark.from, mark.to)}
@@ -189,6 +191,7 @@ export function WeekBoard({
                   <button
                     key={mark.key}
                     type="button"
+                    data-wear={wearOf(mark.key)}
                     className="calendar-week-board__mark"
                     aria-label={mark.label}
                     aria-pressed={on}

@@ -40,6 +40,7 @@ export function ScrimmageFilm({
       {more.map(({ card, jump, shift }) => (
         <ListRow
           key={card.id}
+          item={card.id}
           name={card.title}
           meta={[replayClock(jump.at), shift && `Shift ${shift}`]
             .filter(Boolean)

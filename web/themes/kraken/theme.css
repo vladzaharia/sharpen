@@ -61,7 +61,15 @@
   --th-tick-h: 4px;
   --th-tick: linear-gradient(#9fd8e2 0 0);
 }
-[data-worn="kraken"] .ui-stack__block:nth-child(even) {
+[data-worn="kraken"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="2"],
+    [data-wear="4"],
+    [data-wear="6"],
+    [data-wear="8"],
+    [data-wear="10"]
+  ) {
   --th-tick: linear-gradient(#eefcfb 0 2px, #1c86a3 0);
 }
 [data-worn="kraken"][data-volume="working"] .ui-stack__block,

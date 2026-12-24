@@ -101,6 +101,7 @@ export function Dates({
         return (
           <ListRow
             key={s.date}
+            item={s.date}
             lead={<strong className="hone-score">{score}</strong>}
             name={name}
             meta={sessionInfo(s, staff)}
@@ -211,6 +212,7 @@ export function Replays({
           return (
             <ListRow
               key={game.id}
+              item={game.id}
               name={name}
               meta={clock(game.seconds)}
               open={

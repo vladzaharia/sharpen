@@ -105,6 +105,7 @@ export function ProgressHistory({
         {history.map(({ item, line }) => (
           <ListRow
             key={item.id}
+            item={item.id}
             name={stamp(item.at, Date.now() / 1000)}
             meta={line.sets.map((s) => doseText(x, s, unit)).join(" · ")}
             open={

@@ -51,6 +51,7 @@ export function TeamList() {
       {teams.data.teams.map((team) => (
         <ListRow
           key={team.id}
+          item={team.id}
           lead={<Crest team={emojiCrest(team)} size={22} decorative />}
           name={team.name}
           meta={roles(team.role_ids) || "No role"}

@@ -121,6 +121,7 @@ function Matrix({
         {columns.map((team) => (
           <ListRow
             key={team.id}
+            item={team.id}
             lead={
               team.id ? (
                 <Crest
@@ -168,6 +169,7 @@ function Matrix({
           {data.books.map((book) => (
             <ListRow
               key={book.id}
+              item={book.id}
               name={book.name}
               meta={usedLine(book, data.teams)}
               action={

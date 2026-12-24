@@ -663,6 +663,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
                     {asks.map((item) => (
                       <ListRow
                         key={item.key}
+                        item={item.key}
                         lead={item.icon}
                         name={item.name}
                         fact={

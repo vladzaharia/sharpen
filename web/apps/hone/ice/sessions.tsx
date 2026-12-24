@@ -70,6 +70,7 @@ export function Sessions({
     return (
       <ListRow
         key={event.id}
+        item={event.id}
         lead={
           own && (
             <DayBlock

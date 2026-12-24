@@ -89,6 +89,7 @@ function Teams({ person }: { person: PlayerMe }) {
           return (
             <ListRow
               key={team.id}
+              item={team.id}
               className="stride-season__team"
               lead={<Crest team={clubCrest(team)} size={32} decorative />}
               open={
@@ -166,6 +167,7 @@ function More({ person }: { person: PlayerMe }) {
         {person.teams.map((team) => (
           <ListRow
             key={team.id}
+            item={team.id}
             lead={
               team.hone === "plus" ? <HoneMark plus /> : <Route aria-hidden />
             }
