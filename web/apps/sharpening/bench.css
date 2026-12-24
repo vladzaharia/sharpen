@@ -412,6 +412,11 @@
   }
 
   /* Rows of finished pairs, of namesakes and of sessions */
+  .grind-bench__switch h3 {
+    margin: 12px 0 0;
+    font: 800 var(--t-small) / 1.2 var(--body);
+    color: var(--muted);
+  }
   .grind-bench__rows,
   .grind-bench__switch ul {
     margin: 0;

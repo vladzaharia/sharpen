@@ -74,9 +74,13 @@ export function wanted(session: Session) {
 export const dayName = (seconds: number, now: number, zone: string) =>
   dayLabel(seconds, now, zone);
 
-export function byMonth(sessions: Session[], now: number, zone: string) {
+export function byMonth<T extends { startsAt: number }>(
+  sessions: T[],
+  now: number,
+  zone: string,
+) {
   const year = gameDateTime(now, zone).year;
-  const groups: { name: string; sessions: Session[] }[] = [];
+  const groups: { name: string; sessions: T[] }[] = [];
   for (const session of sessions) {
     const start = gameDateTime(session.startsAt, zone);
     const month = monthOf(start, true);

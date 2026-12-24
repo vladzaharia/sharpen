@@ -19,6 +19,7 @@ import { sessionStamp } from "../../../session-clock";
 import { Task } from "../../../shell/side";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import type { OtherSession } from "../jobs";
+import { byMonth } from "../session-facts";
 import { bookedOf } from "../session-status";
 import { clockParts } from "./context";
 
@@ -60,8 +61,9 @@ export function SessionBody({
   return (
     <div className="grind-bench__session">
       <p>
-        <DayBlock weekday={stamp.weekday} date={stamp.date} />
-        <strong>{stamp.time}</strong>
+        <strong>
+          {dayLabel(session.startsAt, Date.now() / 1000, zone)}, {stamp.time}
+        </strong>
       </p>
       <Button
         variant="primary"
@@ -115,26 +117,35 @@ export function SessionTask({
     >
       <div className="grind-bench__switch">
         {!sessions.length && <Empty>No upcoming sessions</Empty>}
-        <ul>
-          {sessions.map((item) => {
-            const stamp = sessionStamp(item.startsAt, zone);
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-current={item.id === current || undefined}
-                  onClick={() => onChoose(item.id)}
-                >
-                  <DayBlock weekday={stamp.weekday} date={stamp.date} />
-                  <span>
-                    <strong>{item.description}</strong>
-                    {stamp.time}, {bookedOf(item.booked, item.capacity)}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-          {walkIn && (
+        {byMonth(sessions, Date.now() / 1000, zone ?? DEFAULT_TIMEZONE).map(
+          (month) => (
+            <section key={month.name}>
+              <h3>{month.name}</h3>
+              <ul>
+                {month.sessions.map((item) => {
+                  const stamp = sessionStamp(item.startsAt, zone);
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        aria-current={item.id === current || undefined}
+                        onClick={() => onChoose(item.id)}
+                      >
+                        <DayBlock weekday={stamp.weekday} date={stamp.date} />
+                        <span>
+                          <strong>{item.description}</strong>
+                          {stamp.time}, {bookedOf(item.booked, item.capacity)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ),
+        )}
+        {walkIn && (
+          <ul>
             <li>
               <button
                 type="button"
@@ -146,8 +157,8 @@ export function SessionTask({
                 </span>
               </button>
             </li>
-          )}
-        </ul>
+          </ul>
+        )}
         <Actions className="grind-bench__glove">
           <Way to={grindPaths.sessions} search={kept} sign={CalendarDays}>
             Sessions

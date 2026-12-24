@@ -32,10 +32,11 @@ import {
   type ScheduleInput,
   schedulePlan,
 } from "./schedule-model";
+import { byMonth } from "./session-facts";
 
 type Plan = ReturnType<typeof schedulePlan>;
 
-function SchedulePreview({
+export function SchedulePreview({
   dates,
   importing,
   timeZone,
@@ -55,30 +56,37 @@ function SchedulePreview({
     `${clock(at, timeZone)} ${zoneShort(at, timeZone)}`;
   const stamp = (at: number) => `${dateLabel(at)} · ${timeLabel(at)}`;
   if (!first) return null;
+  const Month = importing ? "h3" : "h4";
   const list =
     dates.length > 1 || importing ? (
-      <ul
-        className="grind-dates"
-        aria-label={importing ? "Sessions" : "First dates"}
-      >
-        {(importing ? dates : dates.slice(1)).map((date) => {
-          const start = sessionStamp(date.startsAt, timeZone);
-          const year = gameDateTime(date.startsAt, timeZone).year;
-          return (
-            <li key={date.sourceLine ?? date.startsAt}>
-              <DayBlock weekday={start.weekday} date={start.date} />
-              <span>
-                <strong>{importing ? date.description : start.time}</strong>
-                <span className="muted">
-                  {importing
-                    ? `${year} · ${timeLabel(date.startsAt)} · ${counted(date.slots, "slot")}`
-                    : `${year} · ${counted(date.slots, "slot")}`}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="grind-dates">
+        {byMonth(importing ? dates : dates.slice(1), now, timeZone).map(
+          (month) => (
+            <section key={month.name}>
+              <Month>{month.name}</Month>
+              <ul>
+                {month.sessions.map((date) => {
+                  const start = sessionStamp(date.startsAt, timeZone);
+                  return (
+                    <li key={date.sourceLine ?? date.startsAt}>
+                      <DayBlock weekday={start.weekday} date={start.date} />
+                      <span>
+                        <strong>
+                          {importing ? date.description : start.time}
+                        </strong>
+                        <span className="muted">
+                          {importing && `${timeLabel(date.startsAt)} · `}
+                          {counted(date.slots, "slot")}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ),
+        )}
+      </div>
     ) : null;
   if (importing)
     return (
