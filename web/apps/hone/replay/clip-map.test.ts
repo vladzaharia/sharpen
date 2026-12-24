@@ -72,6 +72,17 @@ describe("the play of a clip from above", () => {
     expect(map?.skaters.at(-1)?.id).toBe(1);
   });
 
+  it("is one line for a skater who was lost and found again", () => {
+    const seen = (id: number, x: number) => [{ id, x, jersey: 19 }];
+    const map = clipMap(
+      [part([seen(7, 30), seen(7, 32)], 4), part([seen(3, 0), seen(3, 2)])],
+      clip,
+      { number: 19 },
+    );
+    expect(map?.focus?.runs.map((run) => run[0]?.[0])).toEqual([0, 4]);
+    expect(map?.skaters).toEqual([map?.focus]);
+  });
+
   it("never numbers a sweater from an uncertain reading", () => {
     const map = clipMap([part([[{ x: 0, jersey: 19, sure: 1 }]])], clip, {
       number: 19,

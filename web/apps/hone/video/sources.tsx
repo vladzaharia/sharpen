@@ -8,7 +8,13 @@ import {
 import type { Angle } from "../../../../src/team/coaching/topics";
 import type { VideoOptions } from "../../../../src/team/coaching/video-api";
 import { maxBytes, maxFeeds } from "./media";
-import { type Draft, type Edit, liveBarn, type Target } from "./model";
+import {
+  type Draft,
+  type Edit,
+  liveBarn,
+  type Target,
+  withSources,
+} from "./model";
 
 export function Files({
   angle,
@@ -24,7 +30,9 @@ export function Files({
   const { sources, recording } = draft;
   const same = sources.filter((s) => s.angle === angle);
   const others = sources.filter((s) => s.angle !== angle);
-  const limit = maxFeeds - others.length - Number(!!recording);
+  // An untouched LiveBarn choice leaves when a rink file arrives, so it takes no place.
+  const kept = !!recording && (angle !== "rink" || draft.recordingChosen);
+  const limit = maxFeeds - others.length - Number(!!kept);
   const label = angle === "rink" ? "Rink video" : "Behind the net";
   if (!limit && !same.length) return null;
   return (
@@ -37,8 +45,8 @@ export function Files({
         maxBytes={maxBytes}
         files={same.map((s) => s.file)}
         onFilesChange={(files) =>
-          edit({
-            sources: [
+          edit(
+            withSources(draft, [
               ...others,
               ...files.map(
                 (file) =>
@@ -50,8 +58,8 @@ export function Files({
                     offset: single ? "" : "0",
                   },
               ),
-            ],
-          })
+            ]),
+          )
         }
       >
         {(files, remove) =>
@@ -137,7 +145,10 @@ export function Sources({
             label="LiveBarn"
             checked={!!r}
             onCheckedChange={(enabled) =>
-              edit({ recording: enabled ? liveBarn(target) : undefined })
+              edit({
+                recording: enabled ? liveBarn(target) : undefined,
+                recordingChosen: true,
+              })
             }
           />
         ) : (
@@ -151,7 +162,10 @@ export function Sources({
             required
             value={r.venue}
             onChange={(e) =>
-              edit({ recording: { ...r, venue: e.currentTarget.value } })
+              edit({
+                recording: { ...r, venue: e.currentTarget.value },
+                recordingChosen: true,
+              })
             }
           />
           <TextField
@@ -160,7 +174,10 @@ export function Sources({
             required
             value={r.surface}
             onChange={(e) =>
-              edit({ recording: { ...r, surface: e.currentTarget.value } })
+              edit({
+                recording: { ...r, surface: e.currentTarget.value },
+                recordingChosen: true,
+              })
             }
           />
         </div>

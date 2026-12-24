@@ -1,5 +1,6 @@
 import { authenticate } from "../auth";
 import type { Env } from "../env";
+import { jsonObject } from "../request-body";
 import { sessionWorkshop } from "../review/access";
 
 export function creditPage(url: URL) {
@@ -34,10 +35,25 @@ export async function creditRoute(
         ? "gameday"
         : null;
   if (!surface) return null;
-  if (request.method !== "GET")
+  const writing = surface === "gameday" && request.method === "POST";
+  if (request.method !== "GET" && !writing)
     return creditJson({ error: "Method not allowed." }, 405);
   const auth = await authenticate(request, env, url, true);
   if (auth instanceof Response) return auth;
+  if (writing) {
+    const { guildId, session, actor } = auth;
+    const body = await jsonObject(request, 1_000);
+    const workshop = sessionWorkshop(env, session, guildId);
+    await workshop.bootstrap(guildId);
+    const reply = await workshop.filmAutoSwitch(
+      actor,
+      body.team,
+      body.filmAuto,
+    );
+    return "error" in reply
+      ? creditJson({ error: reply.error }, reply.status)
+      : creditJson(reply.result);
+  }
   const page = creditPage(url);
   if (!page) return creditJson({ error: "Choose a month." }, 400);
   const { guildId, session, actor } = auth;

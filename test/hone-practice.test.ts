@@ -6,9 +6,11 @@ import { playerTeams } from "../src/player/games";
 import { changeBlock } from "../src/team/blocks";
 import {
   applyPractice,
+  notePassed,
   practiceState,
   prepareRallyRemoval,
   rallyHistory,
+  withdrawBlockedSkates,
 } from "../src/team/coaching/practice";
 import type { PracticeActor } from "../src/team/coaching/practice-api";
 import { gameWho } from "../src/team/games";
@@ -331,6 +333,97 @@ describe("Training in the Workshop", () => {
       applyPractice(sql, a, 2, { op: "unshare", id: share.id });
       expect(practiceState(sql, b).shared).toEqual([]);
     }));
+  it("keeps a saved plan's share through its changes and stops it for its owner only", () =>
+    run((sql) => {
+      const b = user("b");
+      publish(sql, b);
+      const edit = (revision: number, drills: number[]) =>
+        applyPractice(sql, b, revision, { ...group, op: "edit", drills });
+      const [drill] = practiceState(sql, b).plan?.drills ?? [];
+      if (drill === undefined) throw new Error("Missing drill");
+      const id = practiceState(sql, b).plan?.shareId;
+      expect(practiceState(sql, b).shared[0]?.id).toBe(id);
+      edit(2, []);
+      expect(practiceState(sql, b).plan?.shareId).toBe(id);
+      expect(() =>
+        applyPractice(sql, user("a"), 0, { op: "unshare", id }),
+      ).toThrow();
+      // Shared again once changed, the new version takes the old one's place.
+      edit(3, [drill]);
+      const next = applyPractice(sql, b, 4, { op: "share" });
+      expect(next.shared.map((s) => [s.id, s.drills])).toEqual([[id, [drill]]]);
+      expect(next.plan?.shareId).toBe(id);
+      // Withdrawn, the plan no longer names it.
+      const gone = applyPractice(sql, b, 5, { op: "unshare", id });
+      expect(gone.plan?.shareId).toBeUndefined();
+      expect(applyPractice(sql, b, 6, group).plan?.shareId).toBeUndefined();
+    }));
+  it("tells a share's id to its owner only, and nobody how far a run came", () =>
+    run((sql) => {
+      const a = user("a"),
+        b = user("b");
+      const drills = applyPractice(sql, a, 0, group).plan?.drills;
+      notePassed(sql, a, 1);
+      const id = applyPractice(sql, a, 1, { op: "share" }).plan?.shareId;
+      const read = practiceState(sql, b);
+      expect(read.shared.map((s) => [s.id, s.mine, s.shareId])).toEqual([
+        [id, false, undefined],
+      ]);
+      expect(JSON.stringify(read.shared)).not.toContain('"ran"');
+      const copy = applyPractice(sql, b, 0, { op: "copy", id }).plan;
+      expect(copy?.shareId).toBeUndefined();
+      expect(copy?.ran).toBeUndefined();
+      // No field of a change claims the share or a run.
+      const forged = applyPractice(sql, b, 1, {
+        ...group,
+        op: "edit",
+        setup: { ...setup, ran: 3, shareId: id },
+        shareId: id,
+        ran: 3,
+        drills,
+      }).plan;
+      expect(forged?.shareId).toBeUndefined();
+      expect(forged?.ran).toBeUndefined();
+      expect(() => applyPractice(sql, b, 2, { op: "unshare", id })).toThrow();
+    }));
+  it("gives a changed shared plan its new list of players, also after a withdrawal", () =>
+    run((sql) => {
+      const a = user("a");
+      const go = (change: object) =>
+        applyPractice(sql, a, practiceState(sql, a).revision, change);
+      const readers = () =>
+        ["b", "c", "d"].filter(
+          (id) => practiceState(sql, user(id)).shared.length,
+        );
+      const drills = go(group).plan?.drills;
+      const share = (participants: string[]) => {
+        go({ ...group, op: "edit", drills, participants });
+        return go({ op: "share" }).plan?.shareId;
+      };
+      const id = go({ op: "share" }).plan?.shareId;
+      expect(readers()).toEqual(["b"]);
+      expect(share(["t-a", "t-c"])).toBe(id);
+      expect(readers()).toEqual(["c"]);
+      // Withdrawn by a block, the row stays behind with an empty plan.
+      withdrawBlockedSkates(sql, "t-c", "t-a");
+      expect(readers()).toEqual([]);
+      expect(share(["t-a", "t-d"])).not.toBe(id);
+      expect(readers()).toEqual(["d"]);
+    }));
+  it("logs a session at the hour it stopped", () =>
+    run((sql) => {
+      const done = { op: "complete", drills: [6], people: 1, goalie: false };
+      const [entry] = applyPractice(sql, user("a"), 0, {
+        ...done,
+        elapsed: 600,
+        ago: 10_800,
+      }).log;
+      expect(entry?.at).toBeLessThanOrEqual(Date.now() / 1000 - 10_800 + 1);
+      expect(entry && entry.at - (entry.started ?? 0)).toBe(600);
+      expect(() =>
+        applyPractice(sql, user("a"), 1, { ...done, ago: -1 }),
+      ).toThrow();
+    }));
   it("applies blocks in both directions and rechecks roles on every read", () =>
     run((sql) => {
       const a = user("a"),
@@ -593,6 +686,28 @@ describe("Shared practice privacy", () => {
     expect(
       await workshop().honePanel(coach, "gameday", "t", send),
     ).toMatchObject({ result: { practice: { shared: [], revision: 3 } } });
+  });
+
+  it("logs a session once when two tabs send it", async () => {
+    await workshop().bootstrap(guildId);
+    await run(() => {});
+    const player = { id: "a", roles: [], name: "Peer", permissions: "0" };
+    const requestId = crypto.randomUUID();
+    const log = (revision: number) =>
+      workshop().honePanel(player, "player", "t", {
+        action: "practice",
+        requestId,
+        revision,
+        change: { op: "complete", drills: [6], people: 1, goalie: false },
+      });
+    await log(0);
+    await log(0);
+    const after = await log(1);
+    expect(after).toMatchObject({ result: { practice: { revision: 1 } } });
+    expect(
+      (after as unknown as { result: { practice: { log: [] } } }).result
+        .practice.log,
+    ).toHaveLength(1);
   });
 });
 

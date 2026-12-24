@@ -21,7 +21,8 @@ import {
   type Selection,
 } from "./practice/catalog";
 import type { DrillChoice, Group } from "./practice/session";
-import type { SessionFilters } from "./practice/sessions";
+
+export type SessionFilters = Selection & { group?: string; basics?: boolean };
 
 export const GROUPS = ["Any size", "Solo", "Pair", "Trio"];
 export const TIMES = lengths.filter((label) =>

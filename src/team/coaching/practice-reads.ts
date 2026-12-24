@@ -224,19 +224,20 @@ export function clipSources(data: HoneData, staff: boolean) {
 }
 // A tournament can have two games against the same opponent on one day.
 // Keep a single date compact. A second faceoff adds the time to both rows.
-export function recordingDates(starts: number[]) {
+export function recordingDates(starts: number[], zone?: string) {
+  const now = Date.now() / 1000;
   const days = new Map<number, string>();
   const counts = new Map<string, number>();
   for (const at of starts) {
     if (days.has(at)) continue;
-    const day = dayLabel(at, Date.now() / 1000);
+    const day = dayLabel(at, now, zone);
     days.set(at, day);
     counts.set(day, (counts.get(day) ?? 0) + 1);
   }
   return (at: number) => {
-    const day = days.get(at) ?? dayLabel(at, Date.now() / 1000);
+    const day = days.get(at) ?? dayLabel(at, now, zone);
     return (counts.get(day) ?? 0) > 1
-      ? `${clock(at)} · ${monthDay(at, Date.now() / 1000)}`
+      ? `${clock(at, zone)} · ${monthDay(at, now, zone)}`
       : day;
   };
 }

@@ -79,7 +79,7 @@ beforeEach(async () => {
     const { sql, kv } = ctx.storage;
     kv.put("guild-id", guildId);
     seedTeam(sql, team);
-    sql.exec("UPDATE teams SET name='Blue Team'");
+    sql.exec("UPDATE teams SET name='Ice Owls'");
     for (const [i, id] of [userId, captain, alternate, peer].entries()) {
       const person = `${team}-${"abcd"[i]}`;
       sql.exec(
@@ -355,7 +355,7 @@ describe("Team resources from private Discord scrimmages", () => {
     for (const id of [userId, captain, alternate]) {
       const staff = id !== userId;
       const hub = await training(id);
-      const review = await hub.click(staff ? "Team review" : "My review");
+      const review = await hub.click(staff ? "Team findings" : "My review");
       expect(review.text).toContain(scene.read);
       expect(review.text).toContain(play.cue);
       expect(review.text).toContain("Team film · 1–0");

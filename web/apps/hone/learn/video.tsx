@@ -11,13 +11,13 @@ import {
 import {
   clipSources,
   lessons,
-  recordingDates,
 } from "../../../../src/team/coaching/practice-reads";
 import { forGame } from "../../../../src/team/coaching/reads";
 import { teaching, topics } from "../../../../src/team/coaching/topics";
 import { previewDrill } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
-import { dayLabel, plural } from "../../../team/format";
+import { plural } from "../../../team/format";
+import { clubDates, clubDay } from "../club-zone";
 import { clock, iceTime } from "../data";
 
 import { DrillPreview } from "../lesson/preview";
@@ -41,7 +41,7 @@ export function Video(props: Props & { heading: ReactNode }) {
   const dates = [
     ...new Map(moments.map(({ game }) => [game.id, game])).values(),
   ];
-  const when = recordingDates(dates.map((d) => d.at));
+  const when = clubDates(dates.map((d) => d.at));
   const current = filters.game
     ? dates.find((d) => d.id === filters.game)
     : dates[0];
@@ -72,7 +72,7 @@ export function Video(props: Props & { heading: ReactNode }) {
     selected.subject.kind === "scout"
       ? undefined
       : data.replays?.find((g) => g.game === current.id);
-  const faceoff = recordingDates((data.replays ?? []).map((g) => g.startsAt));
+  const faceoff = clubDates((data.replays ?? []).map((g) => g.startsAt));
   const review = selected.reviews?.find((r) => r.gameId === current.id);
   return (
     <div className="hl-video hp-stack">
@@ -131,7 +131,7 @@ export function Video(props: Props & { heading: ReactNode }) {
           ) : (
             dates.length === 1 && (
               <h2>
-                {dayLabel(current.at, Date.now() / 1000)} · {current.title}
+                {clubDay(current.at)} · {current.title}
               </h2>
             )
           )}

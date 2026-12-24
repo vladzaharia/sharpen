@@ -43,6 +43,7 @@ export function SkillLinks({
           return (
             <ListRow
               key={s.i + s.detail}
+              item={s.i + s.detail}
               lead={<DrillPreview x={x} />}
               name={x.title}
               meta={[`${x.minutes} min`, x.players, s.net && goaliePace(s.i)]

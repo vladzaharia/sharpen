@@ -123,6 +123,8 @@ export function reviewLink(page: Page): Visit {
       };
     case "prep":
       return { page: "prep", phase: page.phase, detail: page.key ?? undefined };
+    case "team":
+      return { page: "team", game: page.game, detail: page.key ?? undefined };
     case "review":
       return {
         page: "review",
@@ -216,6 +218,7 @@ export function honeEntry(
         page: section,
         ...view,
         game,
+        ...(isMetric(detail) && { detail }),
         ...(choices.teamNote && { filters: { teamNote: choices.teamNote } }),
       };
     case "scouting":

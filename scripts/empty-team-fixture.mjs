@@ -16,11 +16,11 @@ import { payload as gamePage } from "./player-checks/game.mjs";
 export { PINNED_NOW };
 
 const zone = "America/Los_Angeles";
-const team = { id: "t1", name: "Blue Team", hone: "plus", coaching: true };
-const viewer = { discordId: "200000000000000001", personId: "p1" };
+const team = { id: "t1", name: "Ice Owls", hone: "plus", coaching: true };
+export const viewer = { discordId: "200000000000000001", personId: "p1" };
 const base = { csrf: "csrf", guildId };
 
-const honeRead = {
+export const honeRead = {
   ...base,
   team: team.id,
   name: team.name,
@@ -78,8 +78,8 @@ export async function emptyStride(page, origin, { ahead = false } = {}) {
   await answer("/api/player/players/p1", {
     ...base,
     personId: "p1",
-    name: "Kim Lee",
-    numeral: "19",
+    name: "Hollander",
+    numeral: "24",
     kind: "skater",
     positions: ["W"],
     teams: [team],
@@ -160,8 +160,8 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
     people: [
       {
         id: "p1",
-        name: "Kim Lee",
-        number: "19",
+        name: "Hollander",
+        number: "24",
         discordId: viewer.discordId,
         suspended: false,
         played: [],
@@ -181,9 +181,27 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
     lineupEnabled: true,
     duties: 0,
     hasGoalie: false,
-    nudge: { count: 1, people: [{ id: "p1", name: "Kim Lee", number: "19" }] },
+    nudge: {
+      count: 1,
+      people: [{ id: "p1", name: "Hollander", number: "24" }],
+    },
   };
   const games = ahead ? [fixture] : [];
+  const unused = {
+    month: "2026-12",
+    months: ["2026-12"],
+    summary: { used: 0, reserved: 0, granted: 0 },
+    balance: {
+      plan: "regular",
+      month: "2026-12",
+      included: 300,
+      used: 0,
+      reserved: 0,
+      available: 300,
+      grantBalance: 0,
+    },
+    entries: [],
+  };
   const reads = {
     "/api/apps": {
       apps: [
@@ -208,8 +226,8 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       server: { id: guildId, name: "Ice Owls", icon: serverIcon },
       profile: {
         discord_id: viewer.discordId,
-        name: "Kim",
-        display_name: "Kim",
+        name: "Hollander",
+        display_name: "Hollander",
       },
       equipment: { epoch: 0, cyclesPerBlade: 6 },
       events: [],
@@ -284,26 +302,17 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       eligible: [],
     },
     "/api/gameday/bench/events": { ...list, events: [], mayManage: true },
-    "/api/gameday/credits": {
-      month: "2026-12",
-      months: ["2026-12"],
-      summary: { used: 0, reserved: 0, granted: 0 },
-      balance: {
-        plan: "regular",
-        month: "2026-12",
-        included: 300,
-        used: 0,
-        reserved: 0,
-        available: 300,
-        grantBalance: 0,
-      },
-      entries: [],
-    },
+    "/api/gameday/credits": unused,
     "/api/account/methods": {
       csrf: base.csrf,
       canChange: true,
       methods: [
-        { id: "discord", label: "Discord", identity: "Kim", action: null },
+        {
+          id: "discord",
+          label: "Discord",
+          identity: "Hollander",
+          action: null,
+        },
       ],
     },
     "/api/gameday/discipline": { ...list, now, teamId: team.id, open: [] },
@@ -318,6 +327,9 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       asks: [],
     },
     "/api/gameday/hone": { ...honeRead, viewer },
+    "/api/gameday/hone/ice": { ...base, teamId: team.id, events: [] },
+    // A Captain reads their own credits beside the team's.
+    "/api/player/credits": unused,
     "/api/tours": { progress: {}, available: [], csrf: base.csrf },
     "/api/gameday/bench/waitlist": { ...list, whoIsIn: { groups: [] } },
     "/api/player/ice": {

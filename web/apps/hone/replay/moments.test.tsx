@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Evidence } from "../../../../src/team/coaching/evidence";
+import { unitOf } from "../../../../src/team/coaching/reads";
 import {
   type Metric,
   teaching,
@@ -227,7 +228,8 @@ describe("Game review", () => {
         );
         expect(markup).toContain("Freeze at 0:35");
         expect(markup).toContain("<b>1 of 2</b>");
-        expect(markup).toContain("reviewed plays · 2 unclear, excluded");
+        expect(markup).toContain(unitOf(key, 2));
+        expect(markup).not.toContain("unclear");
         // What to do is drawn beside the film, and never without a sighting.
         expect(!!answerWords(moment, false).play).toBe(
           (t.kind !== "scout" || matched) &&

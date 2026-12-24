@@ -17,7 +17,6 @@ import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import { exerciseIds } from "../../../../src/training/away/catalog";
 import { exercise } from "../../../../src/training/away/session";
 import { previewDrill } from "../../../../src/training/practice";
-import { Figure } from "../away/figure";
 import type { ScrimmageReturn, Visit } from "../data";
 import { learningVisit } from "../learning";
 import { DrillPreview } from "../lesson/preview";
@@ -34,6 +33,14 @@ type ActionProps = {
   busy: boolean;
   open: (destination: Visit) => void;
 };
+
+/** How much film there is of the evening, in words. */
+export function resourceCount(session: Scrimmage, guide?: Learning) {
+  const { items } = teamExamples(session, guide);
+  const plays = items.filter((item) => item.card.source === "play").length;
+  const total = session.study ?? { plays, highlights: items.length - plays };
+  return chapterCount(total);
+}
 
 export function Resources({
   session,
@@ -63,7 +70,7 @@ export function Resources({
     : lead;
   if (!recommended) {
     const count = chapterCount(session.study);
-    return count ? <div className="hsc-meta">{count}</div> : null;
+    return count ? <p className="hone-scrim__note">{count}</p> : null;
   }
   const plays = items.filter((item) => item.card.source === "play").length;
   const total = session.study ?? { plays, highlights: items.length - plays };
@@ -87,19 +94,18 @@ export function Resources({
     if (next) choose(next.card.id);
   }
   return (
-    <section aria-label="Team film" className="hsc-stack hsc-film">
-      <div className="hsc-line">
-        <h2>Team film</h2>
-        <span className="hsc-meta">
+    <section aria-label="Team film" className="hone-scrim__film">
+      <p className="hone-scrim__story">
+        {story.text}{" "}
+        <small>
           {total.plays + total.highlights > items.length && "Full replay · "}
           {chapterCount(total)}
-        </span>
-      </div>
-      <p>{story.text}</p>
-      <div className="hsc-film-body">
-        <div className="hsc-stack">
+        </small>
+      </p>
+      <div className="hone-scrim__example">
+        <div>
           {(items.length > 1 || !item) && (
-            <div className="hsc-film-picker">
+            <div className="hone-scrim__pick">
               <SelectField
                 label="Team example"
                 hideLabel
@@ -155,19 +161,21 @@ function Example({
   const { card, jump, shift } = item;
   return (
     <>
-      <div className="hsc-film-read" aria-live="polite" aria-atomic="true">
+      <div className="hone-scrim__read" aria-live="polite" aria-atomic="true">
         <h3>{card.title}</h3>
         {showShift && shift !== undefined && (
-          <span className="hsc-meta">During your shift {shift}</span>
+          <small>During your shift {shift}</small>
         )}
         {card.scene && <p>{card.scene.read}</p>}
         <p>
           {card.scene && <strong>Next time · </strong>}
           {card.lesson.cue}
         </p>
-        {card.scene?.limit && <p className="hsc-meta">{card.scene.limit}</p>}
+        {card.scene?.limit && (
+          <p className="hone-scrim__note">{card.scene.limit}</p>
+        )}
       </div>
-      <div className="hsc-actions">
+      <div className="hone-scrim__acts">
         <Button
           disabled={busy}
           onClick={() => open(learningVisit(jump, card.id))}
@@ -203,7 +211,7 @@ function Training({
   const move = !staff && id && exercise(id);
   if (!drill) return null;
   return (
-    <RowList label="Related training" cells={{ lead: true, last: true }}>
+    <RowList label="Related training" cells={{ lead: true }}>
       <ListRow
         name={drill.title}
         meta={`OnIce · ${drill.minutes} min · ${drill.players}`}
@@ -221,7 +229,6 @@ function Training({
         <ListRow
           name={move.title}
           meta="TrainAway"
-          lead={<Figure id={move.id} time={50} />}
           open={
             <button
               type="button"

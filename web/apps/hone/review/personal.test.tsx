@@ -9,19 +9,37 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import { Prep } from "../prep";
+import { MyPrep } from "../prep-mine";
 import { playerReplay, type Surface } from "./model";
-import { PlayerReview, Players, Preparation } from "./personal";
-import { Brief, Team } from "./team";
+import { PlayerReview, Players } from "./personal";
+import { Team } from "./team";
 
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../../../rinks/browse", () => ({
   useRinkBrowser: () => ({ show: vi.fn() }),
 }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../../../shell/stage", async (actual) => ({
+  ...(await actual<typeof import("../../../shell/stage")>()),
+  useTop: vi.fn(),
+}));
+vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 
-const self = { id: "one", name: "Kim", number: "19" };
+const self = { id: "one", name: "Hollander", number: "24" };
 const recent: EvidenceGame = {
   id: "recent",
-  title: "Bears",
+  title: "Lakers",
   at: 1800000000,
   hits: 1,
   seen: 2,
@@ -31,7 +49,7 @@ const recent: EvidenceGame = {
 const older = {
   ...recent,
   id: "old",
-  title: "Hawks",
+  title: "Fog Hawks",
   at: recent.at - 86400,
   clips: [],
   hits: 2,
@@ -106,7 +124,7 @@ function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
 }
 
 describe("scheduled rinks in preparation and review", () => {
-  it("shows the upcoming venue before and on the bench, and the exact past game in reviews", () => {
+  it("shows the upcoming venue before the game, and the exact past game in reviews", () => {
     const props = surface();
     const { data } = props;
     if (!data.next || !data.evidence) throw new Error("Missing schedule");
@@ -121,15 +139,14 @@ describe("scheduled rinks in preparation and review", () => {
     data.evidence.team = [entry];
     const staff = { ...props, staff: true };
     for (const html of [
-      renderToStaticMarkup(<Preparation surface={props} />),
-      renderToStaticMarkup(<Brief surface={staff} phase={0} />),
-      renderToStaticMarkup(<Brief surface={staff} phase={1} />),
+      renderToStaticMarkup(<MyPrep surface={props} />),
+      renderToStaticMarkup(<Prep surface={staff} phase={0} />),
     ]) {
       expect(html).toContain('class="rink-place-link">KCI, Rink 3');
       expect(html).not.toContain("Sno-King Renton");
     }
     for (const html of [
-      renderToStaticMarkup(<Brief surface={staff} phase={2} />),
+      renderToStaticMarkup(<Prep surface={staff} phase={2} />),
       renderToStaticMarkup(<PlayerReview surface={props} game={recent.id} />),
       renderToStaticMarkup(<Team surface={staff} game={recent.id} />),
     ]) {
@@ -151,7 +168,7 @@ describe("scheduled rinks in preparation and review", () => {
     const props = surface();
     if (!props.data.next) throw new Error("Missing schedule");
     props.data.next.rink = "Everett";
-    const html = renderToStaticMarkup(<Preparation surface={props} />);
+    const html = renderToStaticMarkup(<MyPrep surface={props} />);
     expect(html).toContain("Everett");
     expect(html).not.toContain("Rink guide");
   });
@@ -325,7 +342,7 @@ describe("personal coaching", () => {
     );
     expect(current).toContain("Jersey 0");
     expect(current).toContain("Blue");
-    expect(current).not.toMatch(/Light blue|Jersey 19/);
+    expect(current).not.toMatch(/Light blue|Jersey 24/);
     for (const html of [
       renderToStaticMarkup(<Players surface={props} game={older.id} />),
       renderToStaticMarkup(
@@ -334,7 +351,7 @@ describe("personal coaching", () => {
     ]) {
       expect(html).toContain("Jersey 7");
       expect(html).toContain("Light blue");
-      expect(html).not.toMatch(/Jersey 0|Jersey 19|Blue|Watch /);
+      expect(html).not.toMatch(/Jersey 0|Jersey 24|Blue|Watch /);
     }
   });
 
@@ -384,7 +401,7 @@ describe("personal coaching", () => {
     expect(html).not.toMatch(/Jersey \d|Red/);
     expect(
       renderToStaticMarkup(<PlayerReview surface={props} game={older.id} />),
-    ).toContain("Jersey 19");
+    ).toContain("Jersey 24");
   });
 
   it("groups the selected game's estimates and official line before the coaching actions", () => {
@@ -413,22 +430,6 @@ describe("personal coaching", () => {
     expect(coaching).toContain("Report a wrong jersey");
   });
 
-  it("keeps the team cue's excluded observations separate from the first shift", () => {
-    const props = surface();
-    props.data.evidence?.team.push({
-      ...entry,
-      key: "support",
-      unclear: 4,
-      games: [{ ...recent, unclear: 4 }, older],
-    });
-    const html = renderToStaticMarkup(<Preparation surface={props} />);
-    const [lead, team] = html.split("<h2>Team cues</h2>");
-    expect(lead).toContain("1 unclear, excluded");
-    expect(lead).not.toContain("4 unclear");
-    expect(team).toContain(topics.support.denom);
-    expect(team).toContain("4 unclear, excluded");
-  });
-
   it("pairs the chosen game's read, clip and exercise and separates the imported plan", () => {
     const props = surface();
     const html = renderToStaticMarkup(
@@ -439,7 +440,7 @@ describe("personal coaching", () => {
     expect(lead).toContain("12:04");
     expect(lead).toContain("1:22");
     expect(lead).toContain("1 of 2");
-    expect(lead).toContain("1 unclear, excluded");
+    expect(lead).not.toContain("unclear");
     expect(lead).toContain(topics.onTime.action);
     expect(lead).toContain(topics.onTime.observed);
     expect(lead).toContain("Watch 0:37");
@@ -530,7 +531,7 @@ describe("personal coaching", () => {
       <PlayerReview surface={props} game="old" />,
     );
     expect(html).toContain("2 of 3");
-    expect(html).toContain("History and examples");
+    expect(html).toContain("Examples");
     expect(html).not.toMatch(
       /Watch |Jersey 12|Video estimates|Film report|unclear/,
     );
@@ -547,14 +548,10 @@ describe("personal coaching", () => {
       ],
     };
     const props = surface([{ ...entry, games: [practice, ...entry.games] }]);
-    const html = renderToStaticMarkup(<Preparation surface={props} />);
-    expect(html).toContain("3 of 5");
-    expect(html).toContain("2 games");
-    expect(html).toContain("Watch 0:37");
-    expect(html).not.toContain("Watch 1:18");
-    expect(html).toContain("Jersey 19");
-    expect(html.split("Film report")[0]).not.toContain("Warm-up");
-    expect(html).toContain("Catch in stride");
+    const html = renderToStaticMarkup(<MyPrep surface={props} />);
+    expect(html).toContain("3 of 5 entries");
+    expect(html).toContain("Film report");
+    expect(html).not.toMatch(/1:18|Warm-up/);
   });
 
   it("keeps a missed read distinct from the target and avoids duplicate practice links", () => {
@@ -642,13 +639,13 @@ describe("personal coaching", () => {
   it("keeps the report drill when no reviewed play qualifies", () => {
     const props = surface([]);
     for (const page of [
-      <Preparation key="prep" surface={props} />,
+      <MyPrep key="prep" surface={props} />,
       <PlayerReview key="review" surface={props} />,
     ]) {
       const html = renderToStaticMarkup(page);
       expect(html).toContain("Catch in stride");
       expect(html).not.toMatch(
-        /History and examples|Watch |No confirmed observations/,
+        /Examples|Watch |No confirmed observations|No film/,
       );
     }
   });

@@ -1,0 +1,1266 @@
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import { creditBalance } from "../src/credits/ledger";
+import type { Env } from "../src/env";
+import { admit, admitGame } from "../src/team/coaching/admission";
+import { autoFilmWake, runAutoFilm } from "../src/team/coaching/auto-film";
+import { emptyUsage } from "../src/team/coaching/budget-pricing";
+import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
+import type { Runtime } from "../src/team/coaching/resources";
+import type { RunRequest } from "../src/team/coaching/video-api";
+import { filmView } from "../src/team/film";
+import { setTeamHone } from "../src/team/hone";
+import { teamModule } from "../src/team/module";
+import { guildId, userId, workshop } from "./helpers";
+import { expectLogs, outbound } from "./setup";
+import { seedGame, seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+const now = Date.UTC(2030, 0, 20, 12) / 1000;
+const HOUR = 3600;
+const runtime: Runtime = {
+  HONE_PROCESSING: "on",
+  HONE_VIDEO_POLICY: JSON.stringify([
+    {
+      guildId,
+      teamId: "t",
+      month: "2030-01",
+      verified: true,
+      fixedMicros: 0,
+      subscriptionMicros: 0,
+      perGameMicros: 10000,
+      perDownloadMicros: 2000,
+      perFeedHourMicros: 400000,
+      perIngestMicros: 5000,
+      perAttemptMicros: 75000,
+      openaiMicros: 50000000,
+      anthropicMicros: 50000000,
+      footageMinutes: 480,
+      downloads: 12,
+      downloadMinutes: 360,
+    },
+  ]),
+  HONE_LIVEBARN_TOKEN: "test-only",
+  HONE_LIVEBARN_EMAIL: "",
+  HONE_LIVEBARN_PASSWORD: "",
+  HONE_OPENAI_API_KEY: "test-only",
+};
+type SqlRow = Record<string, SqlStorageValue>;
+const run = <T>(fn: (storage: DurableObjectStorage) => T) =>
+  runInDurableObject(workshop(), (_, { storage }) => fn(storage));
+const kit = (primary: string, secondary: string) => ({ primary, secondary });
+const ours = {
+  home: kit("#112233", "#abcdee"),
+  away: kit("#ffffff", "#112233"),
+};
+const theirs = {
+  home: kit("#990000", "#000000"),
+  away: kit("#ffffff", "#990000"),
+};
+const jerseys = (colors: typeof ours) =>
+  JSON.stringify({ jerseyColors: colors, loginJersey: "next" });
+
+const order = (storage: DurableObjectStorage, at = now, env = runtime) =>
+  admitGame(storage, env, { guildId, teamId: "t", gameId: "game" }, at);
+const rows = <T extends Record<string, SqlStorageValue>>(
+  sql: SqlStorage,
+  query: string,
+) => sql.exec<T>(query).toArray();
+const auto = (sql: SqlStorage) =>
+  rows<{ job: string | null; reason: string | null; attempts: number }>(
+    sql,
+    "SELECT job,reason,attempts FROM hone_film_auto",
+  );
+const jobs = (sql: SqlStorage) =>
+  rows<{ id: string; state: string; owner: string; request: string }>(
+    sql,
+    "SELECT id,state,owner,request FROM hone_jobs ORDER BY created,rowid",
+  );
+const spent = (sql: SqlStorage) =>
+  creditBalance(sql, { teamId: "t", userId: null }, now).reserved;
+
+// As if the game had never been reviewed or paid for.
+function forget(sql: SqlStorage) {
+  for (const table of [
+    "hone_jobs",
+    "hone_budget_jobs",
+    "hone_budget_aliases",
+    "hone_film_auto",
+    "credit_entries",
+  ])
+    sql.exec(`DELETE FROM ${table}`);
+}
+
+function sheet(sql: SqlStorage, who: string, number: string, goalie = 0) {
+  sql.exec(
+    `INSERT INTO game_player_stats(provider,league_ref,game_ref,player_ref,league_team_ref,sheet_name,sheet_number,goalie,source,sheet_hash,fetched_at)
+    VALUES('p','l','game',?,'mine-t','Test',?,?,'league','h',1)`,
+    `ref-t-${who}`,
+    number,
+    goalie,
+  );
+}
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+afterEach(() => {
+  expect(outbound).not.toHaveBeenCalled();
+});
+// A home league game against a club on this server, ended 26 hours ago.
+beforeEach(() =>
+  run(({ sql }) => {
+    seedTeam(sql, "t");
+    seedTeam(sql, "u");
+    seedGame(sql, "t", "game", 1, {});
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys(ours));
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys(theirs));
+    sql.exec(
+      `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
+      opponent='Team u',opponent_team_id='u',starts_at=?,ends_at=?`,
+      now - 27 * HOUR,
+      now - 26 * HOUR,
+    );
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('t',1,1,1)",
+    );
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id) VALUES('account-a','t-a'),('account-b','t-b'),(?,'t-d')",
+      userId,
+    );
+    for (const [who, number] of [
+      ["a", "9"],
+      ["b", "31"],
+    ])
+      sql.exec(
+        `INSERT INTO league_roster(provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen)
+        VALUES('p','l','s','mine-t',?,?,1,1)`,
+        `ref-t-${who}`,
+        number,
+      );
+  }),
+);
+
+it("orders one review with the registered sheet, both kits and the team's credits", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const result = order(storage);
+    expect(result?.dispatch?.request).toMatchObject({
+      gameId: "game",
+      level: "own",
+      recording: {
+        venue: "Sno-King Renton",
+        surface: "Large Ice",
+        view: "pano",
+      },
+      assignment: {
+        expectedSide: "home",
+        colors: { home: ours.home, away: theirs.away },
+      },
+    });
+    expect(jobs(sql)).toMatchObject([{ state: "reserved", owner: "auto" }]);
+    expect(auto(sql)).toEqual([
+      { job: result?.dispatch?.id, reason: null, attempts: 1 },
+    ]);
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("names only players the official sheet gives with the same number", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    sheet(sql, "b", "30");
+    order(storage);
+    expect(
+      rows(sql, "SELECT person_id,number,goalie FROM hone_numbers"),
+    ).toEqual([{ person_id: "t-a", number: 9, goalie: 0 }]);
+  }));
+
+it("names neither of two who wear one number", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec(
+      "UPDATE league_roster SET roster_number='9' WHERE player_ref='ref-t-b'",
+    );
+    sheet(sql, "a", "9");
+    sheet(sql, "b", "9");
+    expect(order(storage)?.dispatch).toBeDefined();
+    expect(rows(sql, "SELECT person_id FROM hone_numbers")).toEqual([]);
+  }));
+
+it("names nobody for a number an unlinked sheet line also wears", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    sheet(sql, "stranger", "9");
+    sheet(sql, "b", "31");
+    order(storage);
+    expect(rows(sql, "SELECT person_id FROM hone_numbers")).toEqual([
+      { person_id: "t-b" },
+    ]);
+  }));
+
+it("names a goalie from the sheet as a goalie", () =>
+  run((storage) => {
+    const { sql } = storage;
+    // The seeded lineup seats him as a skater, which would settle nothing.
+    sql.exec("DELETE FROM rosters");
+    sheet(sql, "b", "31", 1);
+    order(storage);
+    expect(rows(sql, "SELECT person_id,goalie FROM hone_numbers")).toEqual([
+      { person_id: "t-b", goalie: 1 },
+    ]);
+  }));
+
+it("orders for each of two teams on one server, one review at a time", () =>
+  run(async (storage) => {
+    const { sql } = storage;
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('u',1,1,1)",
+    );
+    seedGame(sql, "u", "away-night", 3, {});
+    sql.exec(
+      `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
+      opponent='Team t',opponent_team_id='t',starts_at=?,ends_at=? WHERE id='away-night'`,
+      now - 29 * HOUR,
+      now - 28 * HOUR,
+    );
+    const policy = JSON.parse(runtime.HONE_VIDEO_POLICY as string);
+    const { core, started } = served(storage, {
+      ...runtime,
+      HONE_VIDEO_POLICY: JSON.stringify([
+        ...policy,
+        { ...policy[0], teamId: "u" },
+      ]),
+    });
+    await runAutoFilm(core, now);
+    await runAutoFilm(core, now);
+    expect(started).toHaveLength(1);
+    sql.exec("UPDATE hone_jobs SET state='complete'");
+    await runAutoFilm(core, now);
+    expect(started).toHaveLength(2);
+    expect(rows(sql, "SELECT team_id FROM hone_jobs ORDER BY team_id")).toEqual(
+      [{ team_id: "t" }, { team_id: "u" }],
+    );
+  }));
+
+it("waits a day for the official sheet, then orders without jerseys", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const early = now - 3 * HOUR;
+    expect(order(storage, early)).toBeUndefined();
+    expect(auto(sql)).toEqual([]);
+    expect(order(storage)?.dispatch).toBeDefined();
+    expect(rows(sql, "SELECT 1 FROM hone_numbers")).toEqual([]);
+  }));
+
+it("orders at once when the sheet is in, and a scrimmage without colors", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    expect(order(storage, now - 23 * HOUR)?.dispatch).toBeDefined();
+    forget(sql);
+    sql.exec("UPDATE games SET kind='scrimmage',opponent_team_id=NULL");
+    sql.exec("UPDATE teams SET jerseys=NULL");
+    const result = order(storage, now - 23 * HOUR);
+    expect(result?.dispatch?.request.assignment).toEqual({
+      expectedSide: "home",
+      numbers: [],
+    });
+  }));
+
+it.each([
+  ["side", "UPDATE games SET home=NULL"],
+  ["opponent", "UPDATE games SET opponent='TBD',opponent_team_id=NULL"],
+  ["rink", "UPDATE games SET rink='Renton'"],
+  ["rink", "UPDATE games SET rink='Paper Lake Arena'"],
+  ["colors", "UPDATE teams SET jerseys=NULL WHERE id='t'"],
+  ["colors", "UPDATE teams SET jerseys=NULL WHERE id='u'"],
+])("writes %s and orders nothing: %s", (reason, change) =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec(change);
+    expect(order(storage)).toEqual({ reason });
+    expect(auto(sql)).toEqual([{ job: null, reason, attempts: 1 }]);
+    expect(jobs(sql)).toEqual([]);
+    expect(spent(sql)).toBe(0);
+  }),
+);
+
+it("asks again for a missing kit or a rink after six hours", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("UPDATE teams SET jerseys=NULL WHERE id='u'");
+    order(storage);
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys(theirs));
+    expect(order(storage, now + 5 * HOUR)).toBeUndefined();
+    expect(order(storage, now + 6 * HOUR)?.dispatch).toBeDefined();
+    expect(auto(sql)).toMatchObject([{ reason: null, attempts: 1 }]);
+  }));
+
+it("orders a game once its rink is corrected", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("UPDATE games SET rink='Renton'");
+    expect(order(storage)).toEqual({ reason: "rink" });
+    sql.exec("UPDATE games SET rink='Sno-King Renton Large Ice'");
+    expect(order(storage, now + 6 * HOUR)?.dispatch).toBeDefined();
+  }));
+
+function handRequest(): RunRequest {
+  return {
+    id: crypto.randomUUID(),
+    gameId: "game",
+    level: "own",
+    recording: { venue: "Sno-King Renton", surface: "Large Ice", view: "pano" },
+    feeds: [],
+    assignment: {
+      expectedSide: "home",
+      numbers: [],
+      colors: { home: ours.home, away: theirs.away },
+    },
+  };
+}
+const captain = {
+  guildId,
+  userId,
+  teamId: "t",
+  now,
+  staff: true,
+  admin: false,
+  review: false,
+};
+const byHand = (storage: DurableObjectStorage, at = now) =>
+  storage.transactionSync(() =>
+    admit(
+      storage.sql,
+      { ...captain, now: at },
+      runtime,
+      handRequest(),
+      [],
+      true,
+      1e12,
+    ),
+  );
+
+it("uses a kit a person confirmed only for the same opponent and side", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("UPDATE teams SET jerseys=NULL WHERE id='u'");
+    byHand(storage);
+    sql.exec(
+      `UPDATE hone_jobs SET game_id=NULL,fixture='["earlier"]',state='complete'`,
+    );
+    // The same game is read again below, as if it had never been paid for.
+    sql.exec("DELETE FROM hone_budget_jobs");
+    sql.exec("UPDATE games SET home=0");
+    expect(order(storage)).toEqual({ reason: "colors" });
+    sql.exec("DELETE FROM hone_film_auto");
+    sql.exec("UPDATE games SET home=1,opponent='Others',opponent_team_id=NULL");
+    expect(order(storage)).toEqual({ reason: "colors" });
+    sql.exec("DELETE FROM hone_film_auto");
+    sql.exec("UPDATE games SET opponent='Team u',opponent_team_id='u'");
+    expect(order(storage)?.dispatch?.request.assignment.colors).toEqual({
+      home: ours.home,
+      away: theirs.away,
+    });
+  }));
+
+it("orders once when called twice at once", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const results = await Promise.all([0, 1].map(async () => order(storage)));
+    expect(results.filter((r) => r?.dispatch)).toHaveLength(1);
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
+it("never lets an order by hand and an automatic one both stand", () =>
+  run((storage) => {
+    const { sql } = storage;
+    byHand(storage);
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(1);
+    forget(sql);
+    const first = order(storage);
+    const again = byHand(storage);
+    expect(again.dispatch).toBeUndefined();
+    expect(again.quote.duplicate).toBe(true);
+    expect(jobs(sql).map((j) => j.id)).toEqual([first?.dispatch?.id]);
+  }));
+
+it.each(["withdrawn", "uncertain", "complete"])(
+  "never orders again after a %s review",
+  (state) =>
+    run((storage) => {
+      const { sql } = storage;
+      order(storage);
+      sql.exec("UPDATE hone_jobs SET state=?", state);
+      expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+      expect(jobs(sql)).toHaveLength(1);
+    }),
+);
+
+const idle = emptyUsage();
+const paid = { ...idle, openaiMicros: 100 };
+const bothMonths: Runtime = {
+  ...runtime,
+  HONE_VIDEO_POLICY: JSON.stringify(
+    ["2030-01", "2030-02"].map((month) => ({
+      ...JSON.parse(runtime.HONE_VIDEO_POLICY as string)[0],
+      month,
+    })),
+  ),
+};
+function end(
+  storage: DurableObjectStorage,
+  id: string,
+  update: Parameters<typeof lifecycle>[5],
+  at = now,
+  env = runtime,
+) {
+  return storage.transactionSync(() =>
+    lifecycle(storage.sql, { guildId, teamId: "t", id }, env, at, true, update),
+  );
+}
+const failed = (
+  storage: DurableObjectStorage,
+  id: string,
+  error: string,
+  usage = idle,
+  at = now,
+) => end(storage, id, { action: "failed", uncertain: false, usage, error }, at);
+function started(storage: DurableObjectStorage, at = now, env = runtime) {
+  const id = order(storage, at, env)?.dispatch?.id as string;
+  expect(id).toBeDefined();
+  end(storage, id, { action: "begin" }, at, env);
+  return id;
+}
+
+it("orders again after waiting too long for a slot, three times at most", () =>
+  run((storage) => {
+    for (let n = 1; n <= 3; n++) failed(storage, started(storage), "timeout");
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(storage.sql)).toHaveLength(3);
+    expect(spent(storage.sql)).toBe(0);
+  }));
+
+it("orders again when the month ended under a claimed order", () =>
+  run((storage) => {
+    const { sql } = storage;
+    // 8 pm on January 31 in Los Angeles.
+    const ends = Date.UTC(2030, 1, 1, 4) / 1000;
+    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - HOUR, ends);
+    sheet(sql, "a", "9");
+    const before = Date.UTC(2030, 1, 1, 7, 50) / 1000;
+    const after = before + 20 * 60;
+    const id = started(storage, before, bothMonths);
+    expect(
+      end(storage, id, { action: "check" }, after, bothMonths),
+    ).toMatchObject({ allowed: false });
+    end(
+      storage,
+      id,
+      { action: "failed", uncertain: false, usage: idle, error: "disabled" },
+      after,
+      bothMonths,
+    );
+    expect(order(storage, after, bothMonths)?.dispatch).toBeDefined();
+  }));
+
+it("orders again after a failure that bought nothing, never after one that did", () =>
+  run((storage) => {
+    const { sql } = storage;
+    failed(storage, started(storage), "stopped");
+    const second = started(storage);
+    // The team changes something while paid work is under way.
+    sql.exec("UPDATE team_hone SET plus_enabled=0");
+    failed(storage, second, "stopped", paid);
+    sql.exec("UPDATE team_hone SET plus_enabled=1");
+    expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(2);
+  }));
+
+it("never orders again a review that failed after paid work, though its credits came back", () =>
+  run((storage) => {
+    const { sql } = storage;
+    failed(storage, started(storage), "stopped", paid);
+    expect(spent(sql)).toBe(0);
+    expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+    expect(autoFilmWake(sql, now + 7 * HOUR)).toEqual([]);
+    expect(jobs(sql)).toHaveLength(1);
+  }));
+
+it.each(["no_recording", "recording_conflict"])(
+  "never orders again after %s",
+  (error) =>
+    run((storage) => {
+      failed(storage, started(storage), error);
+      expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+      expect(jobs(storage.sql)).toHaveLength(1);
+    }),
+);
+
+it("never orders again a paid review that was withheld", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const id = started(storage);
+    sql.exec("UPDATE team_hone SET plus_enabled=0");
+    expect(
+      end(storage, id, {
+        action: "complete",
+        cache: false,
+        result: {
+          coverage: "",
+          clips: [],
+          reviewed: 0,
+          usage: paid,
+        } as unknown as Extract<
+          Parameters<typeof lifecycle>[5],
+          { action: "complete" }
+        >["result"],
+      }),
+    ).toMatchObject({ state: "cancelled" });
+    sql.exec("UPDATE team_hone SET plus_enabled=1");
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(1);
+    expect(spent(sql)).toBe(0);
+  }));
+
+it("ignores a late receipt for a cancelled order once its successor stands", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const first = order(storage)?.dispatch?.id as string;
+    end(storage, first, { action: "begin" }, now + 1801);
+    const second = order(storage, now + 1860)?.dispatch?.id as string;
+    expect(failed(storage, first, "timeout", paid)).toMatchObject({
+      state: "cancelled",
+    });
+    expect(jobs(sql).map((j) => [j.id, j.state])).toEqual([
+      [first, "cancelled"],
+      [second, "reserved"],
+    ]);
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("orders again after a cancellation before it began, three times at most", () =>
+  run((storage) => {
+    const { sql } = storage;
+    for (let n = 1; n <= 3; n++) {
+      const id = order(storage)?.dispatch?.id;
+      expect(id).toBeDefined();
+      // Begun too late: the reservation is cancelled and the credits come back.
+      storage.transactionSync(() =>
+        lifecycle(
+          sql,
+          { guildId, teamId: "t", id: id as string },
+          runtime,
+          now + 1801,
+          true,
+          { action: "begin" },
+        ),
+      );
+      expect(jobs(sql).at(-1)?.state).toBe("cancelled");
+      expect(auto(sql)).toEqual([{ job: id, reason: null, attempts: n }]);
+    }
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(3);
+    expect(spent(sql)).toBe(0);
+  }));
+
+it("orders nothing without monthly credits, and leaves extra credits alone", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const month = "2030-01";
+    sql.exec(
+      `INSERT INTO credit_entries(team_id,account,month,amount,included,state,reference,feature,created_at,settled_at,operator_id)
+      VALUES('t','',?,286,300,'used','spent','game',?,1,NULL),('t','',?,500,300,'granted','grant',NULL,?,1,'operator')`,
+      month,
+      now,
+      month,
+      now,
+    );
+    expect(order(storage)).toEqual({ reason: "credits" });
+    expect(jobs(sql)).toEqual([]);
+    expect(
+      creditBalance(sql, { teamId: "t", userId: null }, now).available,
+    ).toBe(514);
+    expect(order(storage, now + 5 * HOUR)).toBeUndefined();
+    expect(order(storage, now + 7 * HOUR)).toEqual({ reason: "credits" });
+  }));
+
+// All but 15 of January's 300 monthly credits, or all of them.
+function used(sql: SqlStorage, amount: number) {
+  sql.exec(
+    `INSERT INTO credit_entries(team_id,account,month,amount,included,state,reference,feature,created_at,settled_at,operator_id)
+    VALUES('t','','2030-01',?,300,'used','spent','game',?,1,NULL)`,
+    amount,
+    now,
+  );
+}
+
+it("orders with the new month's credits a game the last month could not", () =>
+  run((storage) => {
+    const { sql } = storage;
+    // 8 pm on January 31 in Los Angeles.
+    const ends = Date.UTC(2030, 1, 1, 4) / 1000;
+    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - HOUR, ends);
+    sheet(sql, "a", "9");
+    used(sql, 300);
+    expect(order(storage, ends + 2 * HOUR, bothMonths)).toEqual({
+      reason: "credits",
+    });
+    expect(order(storage, ends + 8 * HOUR, bothMonths)?.dispatch).toBeDefined();
+  }));
+
+it("orders a game once another order's credits come back", () =>
+  run((storage) => {
+    const { sql } = storage;
+    another(sql, "g2", 2, 27);
+    used(sql, 285);
+    const first = admitGame(
+      storage,
+      runtime,
+      { guildId, teamId: "t", gameId: "g2" },
+      now,
+    )?.dispatch?.id as string;
+    expect(order(storage)).toEqual({ reason: "credits" });
+    end(storage, first, { action: "begin" });
+    failed(storage, first, "stopped");
+    expect(order(storage, now + 6 * HOUR)?.dispatch).toBeDefined();
+  }));
+
+it.each([
+  ["switched off", "UPDATE team_hone SET film_auto=0"],
+  ["without Hone+", "UPDATE team_hone SET plus_enabled=0"],
+  ["ended before the start mark", `UPDATE team_hone SET film_from=${now}`],
+  ["a practice", "UPDATE games SET kind='practice'"],
+  ["cancelled", "UPDATE games SET status='cancelled'"],
+  ["archived", "UPDATE games SET archived_at=1"],
+  [
+    "ended under two hours ago",
+    `UPDATE games SET starts_at=${now - 2 * HOUR},ends_at=${now - HOUR}`,
+  ],
+  [
+    "ended over 48 hours ago",
+    `UPDATE games SET starts_at=${now - 50 * HOUR},ends_at=${now - 49 * HOUR}`,
+  ],
+])("leaves a game %s alone", (_, change) =>
+  run((storage) => {
+    storage.sql.exec(change);
+    expect(order(storage)).toBeUndefined();
+    expect(auto(storage.sql)).toEqual([]);
+    expect(jobs(storage.sql)).toEqual([]);
+  }),
+);
+
+it.each([
+  ["a paused server", "suspended", Date.now()],
+  ["a server the bot left", "absent-since", 1],
+  ["Teams off", "modules", { team: { on: false } }],
+  ["a broken Teams", "module-broken:team", 1],
+])("orders nothing with %s", (_, key, value) =>
+  run((storage) => {
+    storage.kv.put(key, value);
+    expect(order(storage)).toBeUndefined();
+    expect(auto(storage.sql)).toEqual([]);
+  }),
+);
+
+it("orders nothing on a review server or without recording access", () =>
+  run((storage) => {
+    expect(
+      admitGame(
+        storage,
+        runtime,
+        { guildId: "9".repeat(20), teamId: "t", gameId: "game" },
+        now,
+      ),
+    ).toBeUndefined();
+    expect(
+      order(storage, now, { ...runtime, HONE_LIVEBARN_TOKEN: "" }),
+    ).toBeUndefined();
+    expect(
+      order(storage, now, { ...runtime, HONE_PROCESSING: "off" }),
+    ).toBeUndefined();
+    expect(auto(storage.sql)).toEqual([]);
+  }));
+
+// A core whose runners only record what they were asked to start.
+function served(storage: DurableObjectStorage, env = runtime, fail = false) {
+  const started: string[] = [];
+  const core = {
+    storage,
+    league: { guildId },
+    env: {
+      ...env,
+      HONE_RUNNERS: {
+        getByName: () => ({
+          start: async ({ id }: { id: string }) => {
+            if (fail) throw new Error("lost");
+            started.push(id);
+          },
+        }),
+      },
+    },
+  } as unknown as Core;
+  return { core, started };
+}
+
+function another(sql: SqlStorage, id: string, n: number, endedAgo: number) {
+  seedGame(sql, "t", id, n, {});
+  sql.exec(
+    `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
+    opponent='Team u',opponent_team_id='u',starts_at=?,ends_at=? WHERE id=?`,
+    now - (endedAgo + 1) * HOUR,
+    now - endedAgo * HOUR,
+    id,
+  );
+}
+const begin = (storage: DurableObjectStorage, id: string, at = now) =>
+  storage.transactionSync(() =>
+    lifecycle(storage.sql, { guildId, teamId: "t", id }, runtime, at, true, {
+      action: "begin",
+    }),
+  );
+
+it("orders one game a pass and waits while that one is reserved", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    another(sql, "g2", 2, 27);
+    another(sql, "g3", 3, 25);
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    await runAutoFilm(core, now + 60);
+    expect(started).toHaveLength(1);
+    expect(auto(sql)).toHaveLength(1);
+    begin(storage, started[0] as string);
+    await runAutoFilm(core, now + 120);
+    begin(storage, started[1] as string);
+    await runAutoFilm(core, now + 180);
+    expect(jobs(sql).map((j) => JSON.parse(j.request).gameId)).toEqual([
+      "g2",
+      "game",
+      "g3",
+    ]);
+    expect(spent(sql)).toBe(45);
+  }));
+
+it("makes one job and one reservation from two passes at once", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    another(storage.sql, "g2", 2, 27);
+    const { core, started } = served(storage);
+    await Promise.all([runAutoFilm(core, now), runAutoFilm(core, now)]);
+    expect(started).toHaveLength(1);
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
+it("delivers the same reservation again when its start was lost", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    await expect(
+      runAutoFilm(served(storage, runtime, true).core, now),
+    ).rejects.toThrow("lost");
+    const [job] = jobs(sql);
+    sql.exec("UPDATE hone_jobs SET updated=0");
+    const restarted = served(storage);
+    await runAutoFilm(restarted.core, now + 120);
+    await deliverReserved(restarted.core);
+    expect(restarted.started).toEqual([job?.id]);
+    expect(jobs(sql)).toHaveLength(1);
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("reserves one game when a start is lost, however many are due", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    another(storage.sql, "g2", 2, 27);
+    await expect(
+      runAutoFilm(served(storage, runtime, true).core, now),
+    ).rejects.toThrow("lost");
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
+it("orders a game again, paid once, when its order waited over 30 minutes", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    expect(begin(storage, started[0] as string, now + 1801)).toMatchObject({
+      state: "cancelled",
+    });
+    await runAutoFilm(core, now + 1860);
+    expect(started).toHaveLength(2);
+    expect(auto(sql)).toEqual([{ job: started[1], reason: null, attempts: 2 }]);
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("passes over a game it cannot order and takes the next", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    another(storage.sql, "g2", 2, 27);
+    storage.sql.exec("UPDATE games SET rink='Renton' WHERE id='g2'");
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    expect(started).toHaveLength(1);
+    expect(auto(storage.sql)).toHaveLength(2);
+  }));
+
+it("never orders a season when the switch goes on", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    for (let n = 2; n < 8; n++) another(sql, `g${n}`, n, 24 * n);
+    const { core, started } = served(storage);
+    setTeamHone(sql, "t", "film-auto", false, "admin", now - HOUR);
+    setTeamHone(sql, "t", "film-auto", true, "admin", now);
+    await runAutoFilm(core, now);
+    expect(started).toEqual([]);
+    expect(autoFilmWake(sql, now)).toEqual([]);
+  }));
+
+it("counts a row nobody marked from its first pass", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    sql.exec("UPDATE team_hone SET film_from=0");
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    expect(started).toEqual([]);
+    expect(rows(sql, "SELECT film_from FROM team_hone")).toEqual([
+      { film_from: now },
+    ]);
+  }));
+
+it("remembers its pass even where it cannot order", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { core } = served(storage);
+    await runAutoFilm({ ...core, env: undefined } as unknown as Core, now);
+    expect(storage.kv.get("film-ran")).toBe(now);
+  }));
+
+it.each([
+  ["no grant", "UPDATE team_hone SET plus_granted=0"],
+  ["Hone off for the team", "UPDATE team_hone SET enabled=0"],
+  [
+    "Hone off for the server",
+    "INSERT INTO server_hone(id,enabled) VALUES(1,0)",
+  ],
+])("never wakes for a game with %s", (_, change) =>
+  run(({ sql }) => {
+    sql.exec(change);
+    expect(autoFilmWake(sql, now)).toEqual([]);
+  }),
+);
+
+it("writes the standing review's row when it answers for this game", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const id = order(storage)?.dispatch?.id;
+    // Its job no longer names this entry; the recording's receipt still does.
+    sql.exec("UPDATE hone_jobs SET game_id=NULL,state='complete'");
+    sql.exec("DELETE FROM hone_film_auto");
+    expect(order(storage)).toBeUndefined();
+    expect(auto(sql)).toEqual([{ job: id, reason: null, attempts: 1 }]);
+    expect(jobs(sql)).toHaveLength(1);
+    expect(autoFilmWake(sql, now)).toEqual([]);
+  }));
+
+it("leaves out only the player an earlier camera review disputes", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    sheet(sql, "b", "31");
+    order(storage);
+    // As a goalie camera review that put the first player in goal.
+    sql.exec(`UPDATE hone_jobs SET state='complete',fixture='["camera"]',
+      request=json_set(request,'$.goalieCamera',json('{}'))`);
+    sql.exec("UPDATE hone_numbers SET goalie=1 WHERE person_id='t-a'");
+    sql.exec("DELETE FROM hone_numbers WHERE person_id='t-b'");
+    sql.exec("DELETE FROM hone_budget_jobs");
+    sql.exec("DELETE FROM hone_film_auto");
+    const id = order(storage)?.dispatch?.id;
+    expect(
+      rows(sql, `SELECT person_id FROM hone_numbers WHERE job='${id}'`),
+    ).toEqual([{ person_id: "t-b" }]);
+  }));
+
+it("releases an order no runner began in 30 minutes, and only an automatic one", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    await runAutoFilm(core, now + 1800);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["reserved"]);
+    await runAutoFilm(core, now + 1801);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["cancelled", "reserved"]);
+    expect(spent(sql)).toBe(15);
+    begin(storage, started[1] as string, now + 1801);
+    await runAutoFilm(core, now + 2 * HOUR);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["cancelled", "running"]);
+    forget(sql);
+    byHand(storage);
+    await runAutoFilm(core, now + 2 * HOUR);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["reserved"]);
+  }));
+
+it("delivers the other reservations when one start throws", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    another(sql, "g2", 2, 27);
+    order(storage);
+    admitGame(storage, runtime, { guildId, teamId: "t", gameId: "g2" }, now);
+    sql.exec("UPDATE hone_jobs SET updated=0");
+    let calls = 0;
+    const { core } = served(storage);
+    (core.env as unknown as { HONE_RUNNERS: object }).HONE_RUNNERS = {
+      getByName: () => ({
+        start: async () => {
+          if (!calls++) throw new Error("lost");
+        },
+      }),
+    };
+    await expect(deliverReserved(core)).rejects.toThrow("lost");
+    expect(calls).toBe(2);
+  }));
+
+it.each([
+  ["a server without Teams", "modules", { team: { on: false } }],
+  ["a halted server", "suspended", Date.now()],
+])("orders nothing on %s", (_, key, value) =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    storage.kv.put(key, value);
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    expect(started).toEqual([]);
+    expect(jobs(storage.sql)).toEqual([]);
+  }),
+);
+
+it("orders nothing on a review server", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { core, started } = served(storage);
+    await runAutoFilm(
+      { ...core, league: { guildId: "9".repeat(20) } } as Core,
+      now,
+    );
+    expect(started).toEqual([]);
+  }));
+
+it("wakes when a game is next due, and not while nothing can change", () =>
+  run(({ sql }) => {
+    const ends = now - 26 * HOUR;
+    const wake = () => autoFilmWake(sql, now - 25 * HOUR, now - 25 * HOUR);
+    expect(wake()).toEqual([(ends + 2 * HOUR) * 1000]);
+    // Overdue: waits out the time since the last pass, not a spin.
+    expect(autoFilmWake(sql, now, now - 60)).toEqual([(now - 60 + 600) * 1000]);
+    sql.exec(
+      "INSERT INTO hone_film_auto(team_id,game_id,reason,at) VALUES('t','game','colors',?)",
+      now,
+    );
+    expect(autoFilmWake(sql, now)).toEqual([(now + 6 * HOUR) * 1000]);
+    for (const reason of ["credits", "rink"]) {
+      sql.exec("UPDATE hone_film_auto SET reason=?", reason);
+      expect(autoFilmWake(sql, now)).toEqual([(now + 6 * HOUR) * 1000]);
+    }
+    sql.exec("DELETE FROM hone_film_auto");
+    sql.exec("UPDATE team_hone SET film_auto=0");
+    expect(autoFilmWake(sql, now)).toEqual([]);
+  }));
+
+// The alarm reads the real clock: a game that ended 26 hours ago by it, and this
+// month's rates.
+function live(instance: object, sql: SqlStorage) {
+  const at = Math.floor(Date.now() / 1000);
+  const month = new Date().toISOString().slice(0, 7);
+  sql.exec(
+    "UPDATE games SET starts_at=?,ends_at=?",
+    at - 27 * HOUR,
+    at - 26 * HOUR,
+  );
+  const started: string[] = [];
+  const own = instance as { env: object };
+  own.env = {
+    ...own.env,
+    ...runtime,
+    HONE_VIDEO_POLICY: (runtime.HONE_VIDEO_POLICY as string).replace(
+      "2030-01",
+      month,
+    ),
+    HONE_RUNNERS: {
+      getByName: () => ({
+        start: async ({ id }: { id: string }) => void started.push(id),
+      }),
+    },
+  };
+  return started;
+}
+
+it("is ordered by the server's alarm, which comes back for a later game", () =>
+  runInDurableObject(workshop(), async (instance, { storage }) => {
+    const started = live(instance, storage.sql);
+    await instance.alarm();
+    expect(started).toHaveLength(1);
+    storage.sql.exec("DELETE FROM hone_jobs");
+    storage.sql.exec("DELETE FROM hone_film_auto");
+    const ends = Math.floor(Date.now() / 1000) - HOUR;
+    storage.sql.exec("UPDATE games SET ends_at=?", ends);
+    // Run what the team's other work has due, which would wake at once.
+    await instance.alarm();
+    await storage.deleteAlarm();
+    await (instance as unknown as { schedule(): Promise<void> }).schedule();
+    expect(await storage.getAlarm()).toBe((ends + 2 * HOUR) * 1000);
+  }));
+
+it("backs off alone when it fails, leaving the team's other work on time", () =>
+  runInDurableObject(workshop(), async (instance, { storage }) => {
+    live(instance, storage.sql);
+    storage.sql.exec("ALTER TABLE hone_film_auto RENAME TO gone");
+    expectLogs("module_tick_failed", "module_wake_failed");
+    await instance.alarm();
+    const keys = [...storage.kv.list({ prefix: "module-backoff:" })].map(
+      ([key]) => key,
+    );
+    expect(keys).toEqual(["module-backoff:film:order"]);
+    const backoff = storage.kv.get<{ until: number }>(
+      "module-backoff:film:order",
+    );
+    expect(backoff?.until).toBeGreaterThan(Date.now());
+    expect(await storage.getAlarm()).toBeGreaterThanOrEqual(
+      backoff?.until ?? 0,
+    );
+  }));
+
+it("orders nothing from the alarm of a review server", () =>
+  runInDurableObject(workshop(), async (instance, { storage }) => {
+    const started = live(instance, storage.sql);
+    Object.defineProperty(instance, "review", { get: () => true });
+    await instance.alarm();
+    expect(started).toEqual([]);
+    expect(auto(storage.sql)).toEqual([]);
+    expect(storage.kv.get("film-ran")).toBeUndefined();
+  }));
+
+it("keeps a runner's alarm when the reply to its claim is lost", () =>
+  runInDurableObject(
+    (env as unknown as Env).HONE_RUNNERS.getByName("lost-claim"),
+    async (instance, { storage }) => {
+      storage.kv.put("run", {
+        ticket: { guildId, teamId: "t", id: "job" },
+        token: "token",
+        staged: 0,
+        received: 0,
+        stored: [],
+      });
+      const own = instance as unknown as { env: object };
+      own.env = {
+        ...own.env,
+        WORKSHOPS: {
+          getByName: () => ({
+            honeLifecycle: async () => {
+              throw new Error("lost");
+            },
+          }),
+        },
+      };
+      const before = Date.now();
+      await expect(instance.alarm()).rejects.toThrow("lost");
+      expect(await storage.getAlarm()).toBeGreaterThan(before);
+    },
+  ));
+
+it("says what an automatic order lacked until there is a review or the switch is off", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const missing = () => {
+      const [game] = rows<Parameters<typeof filmView>[1] & SqlRow>(
+        sql,
+        "SELECT * FROM games WHERE id='game'",
+      );
+      return filmView(sql, game!, now, []).missing;
+    };
+    expect(missing()).toBeUndefined();
+    sql.exec("UPDATE teams SET jerseys=NULL WHERE id='t'");
+    expect(order(storage)).toEqual({ reason: "colors" });
+    expect(missing()).toBe("colors");
+    sql.exec("UPDATE team_hone SET film_auto=0");
+    expect(missing()).toBeUndefined();
+    sql.exec("UPDATE team_hone SET film_auto=1");
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys(ours));
+    expect(order(storage, now + 7 * HOUR)).toHaveProperty("dispatch");
+    expect(missing()).toBeUndefined();
+  }));
+
+// The game as a second row: the same ice and people, no league reference.
+function copyGame(sql: SqlStorage, id: string, set = "") {
+  const columns = rows<{ name: string }>(
+    sql,
+    "SELECT name FROM pragma_table_info('games') WHERE name<>'id'",
+  ).map((c) => c.name);
+  const values = columns.map((c) =>
+    c === "provider" || (c.endsWith("_ref") && c !== "opponent_ref")
+      ? "NULL"
+      : c,
+  );
+  sql.exec(
+    `INSERT INTO games(id,${columns.join()}) SELECT ?,${values.join()} FROM games WHERE id='game'`,
+    id,
+  );
+  if (set) sql.exec(`UPDATE games SET ${set} WHERE id=?`, id);
+}
+const orderFor = (
+  storage: DurableObjectStorage,
+  gameId: string,
+  at = now,
+  teamId = "t",
+  env = runtime,
+) => admitGame(storage, env, { guildId, teamId, gameId }, at);
+const view = (sql: SqlStorage, id: string) => {
+  const [game] = rows<Parameters<typeof filmView>[1] & SqlRow>(
+    sql,
+    `SELECT * FROM games WHERE id='${id}'`,
+  );
+  return filmView(sql, game as NonNullable<typeof game>, now, []);
+};
+
+it("buys a game that stands twice on the schedule once", () =>
+  run((storage) => {
+    const { sql } = storage;
+    copyGame(sql, "again");
+    copyGame(sql, "third");
+    for (const id of ["game", "again", "third"]) orderFor(storage, id);
+    expect(jobs(sql)).toHaveLength(1);
+    expect(spent(sql)).toBe(15);
+    expect(orderFor(storage, "again", now + 7 * HOUR)).toEqual({
+      reason: "reviewed",
+    });
+  }));
+
+it("passes over a copy added after the order and shows the review", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    copyGame(sql, "again");
+    expect(orderFor(storage, "again")).toEqual({ reason: "reviewed" });
+    expect(view(sql, "again")).toMatchObject({
+      missing: "reviewed",
+      reviewed: "game",
+    });
+    // An upload names no recording: the game's own rink says which ice it was.
+    sql.exec(
+      "UPDATE hone_jobs SET owner=?,request=json_remove(request,'$.recording')",
+      userId,
+    );
+    expect(orderFor(storage, "again", now + 7 * HOUR)).toEqual({
+      reason: "reviewed",
+    });
+    // A review on a game that is gone is bought, but cannot be opened.
+    sql.exec("UPDATE games SET archived_at=1 WHERE id='game'");
+    expect(view(sql, "again").missing).toBe("reviewed");
+    expect(view(sql, "again")).not.toHaveProperty("reviewed");
+  }));
+
+it("orders the copy once the first order failed unpaid", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const first = order(storage)?.dispatch;
+    copyGame(sql, "again");
+    expect(orderFor(storage, "again")).toEqual({ reason: "reviewed" });
+    lifecycle(
+      sql,
+      { guildId, teamId: "t", id: first?.id as string },
+      runtime,
+      // Begun too late: the reservation is cancelled and the credits come back.
+      now + 1801,
+      true,
+      { action: "begin" },
+      storage,
+    );
+    expect(jobs(sql)).toMatchObject([{ state: "cancelled" }]);
+    expect(view(sql, "again").missing).toBeUndefined();
+    expect(orderFor(storage, "again", now + 7 * HOUR)).toHaveProperty(
+      "dispatch",
+    );
+    expect(orderFor(storage, "game", now + 7 * HOUR)).toEqual({
+      reason: "reviewed",
+    });
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("orders both of two games that only touch, and of two sheets", () =>
+  run((storage) => {
+    const { sql } = storage;
+    copyGame(sql, "next", "starts_at=ends_at,ends_at=ends_at+3600");
+    copyGame(sql, "beside", "rink='Sno-King Renton Small Ice'");
+    for (const id of ["game", "next", "beside"])
+      expect(orderFor(storage, id)).toHaveProperty("dispatch");
+    expect(spent(sql)).toBe(45);
+  }));
+
+it("lets another team on the same sheet order its own", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const [policy] = JSON.parse(runtime.HONE_VIDEO_POLICY as string);
+    const both = {
+      ...runtime,
+      HONE_VIDEO_POLICY: JSON.stringify([policy, { ...policy, teamId: "u" }]),
+    };
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('u',1,1,1)",
+    );
+    copyGame(
+      sql,
+      "theirs",
+      "team_id='u',home=0,opponent='Team t',opponent_ref=NULL,opponent_team_id='t'",
+    );
+    expect(orderFor(storage, "game", now, "t", both)).toHaveProperty(
+      "dispatch",
+    );
+    expect(orderFor(storage, "theirs", now, "u", both)).toHaveProperty(
+      "dispatch",
+    );
+  }));
+
+it("never buys a game again when it is moved after its order", () =>
+  run((storage) => {
+    const { sql } = storage;
+    expect(order(storage)?.dispatch).toBeDefined();
+    for (const [column, value] of [
+      ["starts_at", now - 20 * HOUR],
+      ["ends_at", now - 19 * HOUR],
+      ["rink", "Sno-King Kirkland"],
+      ["kind", "scrimmage"],
+      ["opponent", "Somebody else"],
+    ] as const) {
+      sql.exec(`UPDATE games SET ${column}=?`, value);
+      for (const later of [0, 7 * HOUR, 13 * HOUR]) order(storage, now + later);
+    }
+    expect(jobs(sql)).toHaveLength(1);
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("orders as nobody: no account is the automatic owner, and no share is used", () =>
+  run((storage) => {
+    const { sql } = storage;
+    expect(order(storage)?.dispatch).toBeDefined();
+    expect(rows(sql, "SELECT 1 FROM profiles WHERE discord_id='auto'")).toEqual(
+      [],
+    );
+    expect(
+      rows(sql, "SELECT account FROM credit_entries WHERE state='reserved'"),
+    ).toEqual([{ account: "" }]);
+  }));
+
+it("wakes and orders nothing on a server that stands at an older step", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    sql.exec("DROP TABLE hone_film_auto");
+    sql.exec("ALTER TABLE team_hone DROP COLUMN film_auto");
+    sql.exec("ALTER TABLE team_hone DROP COLUMN film_from");
+    expect(autoFilmWake(sql, now)).toEqual([]);
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    expect(started).toEqual([]);
+    expect(jobs(sql)).toEqual([]);
+  }));
