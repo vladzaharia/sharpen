@@ -435,7 +435,7 @@ const screens = [
       ),
     ready: (p) => p.locator(".office-rules-page tbody tr").first().waitFor(),
     act: async (p) => {
-      const search = p.getByRole("searchbox", { name: "Search rules" });
+      const search = p.getByRole("searchbox", { name: "Find a rule" });
       await search.fill("elect captain");
       await search.blur();
       await ruleRow(p, "Captains and Alternates").waitFor();

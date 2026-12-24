@@ -30,7 +30,6 @@ import {
   RULES_OPEN_FILE,
   RULES_PUBLISH,
   RULES_PUBLISHED,
-  RULES_SEARCH,
   RULES_VERSION_ADDED,
   rulesCopyLabel,
   rulesPublishTitle,
@@ -464,7 +463,7 @@ function Rules({
           </div>
         )}
       <search>
-        <Toolbar label={RULES_SEARCH}>
+        <Toolbar label={FIND_RULE}>
           <SearchField
             label={FIND_RULE}
             hideLabel

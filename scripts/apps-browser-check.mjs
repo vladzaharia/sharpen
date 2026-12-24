@@ -1321,7 +1321,7 @@ async function checkChooser(size, viewport) {
   await mockPlayer(page, origin, { apps });
   const rules = `${origin}/apps/player/rules?guild=${first}&team=p07`;
   await page.goto(rules);
-  const query = page.getByRole("searchbox", { name: "Search rules" });
+  const query = page.getByRole("searchbox", { name: "Find a rule" });
   await query.fill("a");
   // The whole book is read once and searched here; the address follows the words.
   const task = `${rules}&q=a`;

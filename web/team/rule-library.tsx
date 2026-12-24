@@ -1,10 +1,10 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
 import {
+  FIND_RULE,
   GAME_LEAGUE_DECIDES,
   RULES_ALL_TOPICS,
   RULES_EDITED,
-  RULES_SEARCH,
   RULES_TOPIC,
   ruleTopicName,
 } from "../../src/copy";
@@ -39,7 +39,7 @@ export function RuleLookup({
       <link rel="stylesheet" href={styles} precedence="rules" />
       <div className="rule-layout">
         <div className="rule-filters">
-          <Field label={RULES_SEARCH}>
+          <Field label={FIND_RULE}>
             <input
               type="search"
               ref={inputRef}
