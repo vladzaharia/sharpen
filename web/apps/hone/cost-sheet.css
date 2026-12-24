@@ -64,7 +64,6 @@
     flex: 1 1 13rem;
     margin-inline-start: auto;
     min-inline-size: 0;
-    max-inline-size: 19rem;
   }
   .hone-cost-sheet__payer {
     display: grid;

@@ -216,7 +216,7 @@ function Choose({
   return (
     <Segmented
       className="hone-cost-sheet__payers"
-      label="Paid with"
+      label="Credits from"
       hideLabel
       value={payers.value}
       options={[

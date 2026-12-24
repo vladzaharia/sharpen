@@ -230,6 +230,11 @@ function Workspace(props: Props) {
         fail(new Error("Session changed. Open it again."));
         return;
       }
+      // What each account has is read again beside every new price.
+      if (stage === "preview")
+        void client.invalidateQueries({
+          queryKey: [...workspaceKey(props.guild), "credits", "left"],
+        });
       const result = await request.mutateAsync(action);
       if (!currentPage()) return;
       if (result.preview) {
