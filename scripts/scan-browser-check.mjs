@@ -697,10 +697,12 @@ try {
   if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   // A pair recorded from the scanner has its Undo too.
-  const [undone] = await Promise.all([
-    page.waitForRequest("**/api/profile-action**"),
+  // Its answer first: the next route would else take this request for a correction.
+  const [answered] = await Promise.all([
+    page.waitForResponse("**/api/profile-action**"),
     by("button", "Undo").click(),
   ]);
+  const undone = answered.request();
   assert.equal(undone.postDataJSON().action, "profile-undo");
   assert.equal(undone.postDataJSON().profileId, directory[2].user_id);
   assert.equal(undone.postDataJSON().completedAt, active * 1000);
