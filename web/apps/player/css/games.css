@@ -290,4 +290,9 @@
       inline-size: 8px;
     }
   }
+  /* A row that a plate leads to stops under the header. */
+  .player-games__list > li {
+    scroll-margin-block: calc(var(--head, 0px) + var(--safe-top, 0px) + 8px)
+      24px;
+  }
 }

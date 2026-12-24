@@ -330,7 +330,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       <Styles href={styles} />
       <TopPaint paint={week ? "black" : paint} />
       {week && (
-        <div className="week-above rally-events-page__week">
+        <div className="calendar-week-above rally-events-page__week">
           <Styles href={boardStyles} />
           <Styles href={aboveStyles} />
           <WeekBoard
@@ -494,7 +494,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       )}
       {week && only ? (
         <div ref={theDay} className="rally-events-page__day">
-          <div className="week-above__all">
+          <div className="calendar-week-above__all">
             <Button variant="quiet" onClick={() => chooseDay(only)}>
               All events
             </Button>
@@ -505,7 +505,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
               .filter(({ plan }) => onDay(plan, only, week.first, zone))
               .map(({ row }) => row),
           ) || (
-            <p className="week-above__none" role="status">
+            <p className="calendar-week-above__none" role="status">
               Nothing on {weekdayOf(only, true)}
             </p>
           )}

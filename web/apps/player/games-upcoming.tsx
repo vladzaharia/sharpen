@@ -228,7 +228,7 @@ export function Upcoming({ data }: { data: PlayerGames }) {
     <>
       <Styles href={aboveStyles} />
       {week && (
-        <div className="week-above">
+        <div className="calendar-week-above">
           <Styles href={boardStyles} />
           <WeekBoard
             days={week.days}
@@ -240,7 +240,7 @@ export function Upcoming({ data }: { data: PlayerGames }) {
         </div>
       )}
       {only && (
-        <div className="week-above__all">
+        <div className="calendar-week-above__all">
           <Button variant="quiet" onClick={() => setOnly("")}>
             All games
           </Button>
@@ -248,7 +248,7 @@ export function Upcoming({ data }: { data: PlayerGames }) {
       )}
       <Panel className="player-games__panel">
         {only && !games.length ? (
-          <p className="week-above__none" role="status">
+          <p className="calendar-week-above__none" role="status">
             Nothing on {weekdayOf(only, true)}
           </p>
         ) : (
