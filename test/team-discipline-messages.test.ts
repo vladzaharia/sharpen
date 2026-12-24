@@ -347,7 +347,7 @@ describe("discipline messages", () => {
         ),
       );
       expect(reply).toContain("This warning changed");
-      expect(reply).toContain("Likely suspension");
+      expect(reply).toContain("Suspension likely");
       expect(reply).toContain(`tm:alert:${ref}:dismiss:1`);
     }
     expect(await stored()).toEqual({ warning: "open" });

@@ -3068,6 +3068,7 @@ try {
         0,
       );
       await screenshot("players-empty");
+      playersEmpty = false;
     }
     if (part("league")) {
       if (only) {
