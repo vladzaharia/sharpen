@@ -243,11 +243,16 @@
   .old-page--own.app-content {
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
   }
-  /* The replay brings its own top, back and sides. */
-  .old-page:has(.hone-room:not([data-clip])) > .old-page__back {
+  /* The replay and the game pages bring their own top, back and sides. */
+  .old-page:has(.hone-room:not([data-clip]), .hone-prep, .hone-scrim__board)
+    > .old-page__back {
     display: none;
   }
-  .old-page.old-page--own:has(.hone-room:not([data-clip])) {
+  .old-page.old-page--own:has(
+    .hone-room:not([data-clip]),
+    .hone-prep,
+    .hone-scrim__board
+  ) {
     padding-block: 0;
   }
   /* The coaching home is a stack on the page's own edges, as on Next. */

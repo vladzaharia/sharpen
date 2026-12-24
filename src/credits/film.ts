@@ -10,13 +10,16 @@ import {
 } from "./ledger";
 
 /** Only use a validated Workshop assignment. Neither the upload subject,
- * jersey matches nor the identity of a subsequent viewer decide the payer. */
+ * jersey matches nor the identity of a subsequent viewer decide the payer.
+ * Open ice is paid by whom the order names, checked before it gets here. */
 type Film = {
   kind: string;
   skills?: boolean;
   sessionKind?: string;
   goalieSeconds?: number;
+  payer?: Payer;
 };
+export type Payer = "team" | "player";
 type Initiator = {
   teamId: string;
   staff: boolean;
@@ -66,7 +69,8 @@ export function filmCharge(who: Initiator, q: Quote, film: Film): CreditCharge {
   return {
     teamId: who.teamId,
     userId:
-      (feature === "dropIn" || feature === "stickPuck") && !who.staff
+      (feature === "dropIn" || feature === "stickPuck") &&
+      (film.payer ?? (who.staff ? "team" : "player")) === "player"
         ? who.userId
         : null,
     reference: filmReference(q.jobId),

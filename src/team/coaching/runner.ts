@@ -151,11 +151,12 @@ export function meter(
 export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
   const { assignment, feeds } = j.request;
   let { recording } = j.request;
-  if (j.request.sessionId) {
-    const sheet = recording && iceRink(recording);
-    expectVideo(sheet && recording?.view === "pano");
+  // The order keeps the registered labels; the recorder knows the building's own
+  // names. A game's rink typed by hand may name no registered sheet.
+  const sheet = recording && iceRink(recording);
+  if (j.request.sessionId) expectVideo(sheet && recording?.view === "pano");
+  if (sheet)
     recording = { venue: sheet.venue, surface: sheet.surface, view: "pano" };
-  }
   const session = privateSession(j.kind);
   const {
     openaiMicros,
@@ -843,6 +844,9 @@ export class HoneRunner extends DurableObject<Env> {
     if (!run) return;
     if (run.receipt) return this.finish(run, run.receipt);
     if (!run.job) {
+      // Set first: a claim whose reply is lost must still be asked again after
+      // the platform's own alarm retries run out.
+      await this.next(run, 30000);
       const { dispatch, state, allowed } = await this.call(run, {
         action: "begin",
       });
@@ -851,6 +855,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (!dispatch && state === "running" && allowed === false)
         return this.finish(run, preflight(run, "disabled"));
       if (!dispatch) {
+        await this.ctx.storage.deleteAlarm();
         this.ctx.storage.kv.delete("run");
         this.ctx.storage.kv.put("closed", true);
         return;

@@ -84,6 +84,9 @@ type AnswerProps = {
   numbers?: Record<string, string>;
   /** The words run under the picture at every width, never beside it. */
   under?: boolean;
+  /** Stands large over the film: the play's own word, on both sides. What the
+   * film shows then leads its line. */
+  lead?: string;
   /** Draws the end picture at once. */
   steady?: boolean;
 };
@@ -91,7 +94,7 @@ type AnswerProps = {
 /** What happened, and what to do. Both answers keep the room of the taller
  * one, so the switch stays under the same finger. */
 export function Answer(props: AnswerProps) {
-  const { moment, goalie, self, numbers } = props;
+  const { moment, goalie, self, numbers, lead } = props;
   const words = useMemo(() => answerWords(moment, goalie), [moment, goalie]);
   const drawn = useMemo(
     () =>
@@ -107,12 +110,18 @@ export function Answer(props: AnswerProps) {
   );
   const film = (
     <Says
-      title={words.film}
+      title={lead ?? words.film}
       hidden={!!drawn && props.side !== "film"}
       under={props.under}
     >
       {words.good && <Check aria-hidden />}
-      {words.asks}
+      {lead && lead !== words.film ? (
+        <span>
+          <b>{words.film}.</b> {words.asks}
+        </span>
+      ) : (
+        words.asks
+      )}
     </Says>
   );
   return (

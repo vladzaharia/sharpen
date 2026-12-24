@@ -27,6 +27,7 @@ import {
   goalieCounters,
   sampleLabel,
   teachingSetup,
+  unitOf,
 } from "./reads";
 import { type EvidenceGame, type Finding, topics } from "./topics";
 import { nextGame } from "./view";
@@ -50,7 +51,7 @@ export function drillLinks(c: Training, setups: Setup[], recap?: number) {
 }
 export function observation(f: Finding) {
   const t = topics[f.key];
-  return `**${t.name}** · ${count(f)} · ${t.denom}${f.unclear ? ` · ${f.unclear} unclear` : ""}`;
+  return `**${t.name}** · ${count(f)} ${unitOf(f.key, f.seen)}`;
 }
 
 function staffCue(
@@ -228,11 +229,7 @@ function clips(games: EvidenceGame[]) {
 }
 
 function sample(game: EvidenceGame) {
-  return [
-    game.seen ? count(game) : "",
-    game.unclear ? `${game.unclear} unclear` : "",
-    clips([game]),
-  ]
+  return [game.seen ? count(game) : "", clips([game])]
     .filter(Boolean)
     .join(" · ");
 }
@@ -273,7 +270,7 @@ function counter(name: string, focus: Finding, game?: EvidenceGame) {
     only
       ? `**${escapeMarkdown(name)}** vs ${escapeMarkdown(only.title)} · <t:${only.at}:f>`
       : `**${escapeMarkdown(name)}**`,
-    `**${topic.name}** · ${count(focus)} · ${topic.denom}`,
+    `**${topic.name}** · ${count(focus)} ${unitOf(focus.key, focus.seen)}`,
   ];
   if (focus.hits) {
     lines.push(`**Counter** · ${topic.action}`, topic.more ?? "");
@@ -284,11 +281,7 @@ function counter(name: string, focus: Finding, game?: EvidenceGame) {
     lines.push("No matching plays in this game.");
   }
   lines.push(
-    [
-      !game && sampleLabel(focus),
-      focus.unclear && `${focus.unclear} unclear, excluded`,
-      clips(focus.games),
-    ]
+    [!game && sampleLabel(focus), clips(focus.games)]
       .filter(Boolean)
       .join(" · "),
   );
@@ -370,7 +363,7 @@ export function scouting(c: Training) {
         findings.map((f) => ({
           label: topics[f.key].name,
           value: f.key,
-          description: `${count(f)} · ${topics[f.key].denom}`,
+          description: `${count(f)} ${unitOf(f.key, f.seen)}`,
           default: f === focus,
         })),
         `${token}.f${dateKey ? `.${dateKey}` : ""}`,

@@ -10,9 +10,10 @@ import { Practice } from "./index";
 import { draftOf } from "./session";
 
 vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
-vi.mock("./planner.css?url", () => ({ default: "/planner.css" }));
+vi.mock("../plan.css?url", () => ({ default: "/plan.css" }));
 vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/rows.css" }));
+vi.mock("../runner.css?url", () => ({ default: "/runner.css" }));
 vi.mock("../library.css?url", () => ({ default: "/library.css" }));
 vi.mock("../drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
@@ -100,7 +101,7 @@ describe("Practice library on return from a lesson", () => {
       );
     }
     expect(open("onice", { detail: "log" }).words).toContain("Nothing logged");
-    expect(open("plan", { staff: true }, plan).html).toContain("Run practice");
+    expect(open("plan", { staff: true }, plan).html).toContain("Start session");
     expect(open("plan", { staff: true }, plan).html).not.toContain(
       "Training log",
     );

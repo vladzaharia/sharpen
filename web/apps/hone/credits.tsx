@@ -66,8 +66,9 @@ import { useLayer } from "../../shell/layers";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { clock, dayLabel } from "../../team/format";
+import { clock } from "../../team/format";
 import { Failure } from "../../ui";
+import { clubDay } from "./club-zone";
 import { accountOf, CostSheet } from "./cost-sheet";
 import {
   entryView,
@@ -85,6 +86,7 @@ import {
 } from "./credit-view";
 import styles from "./credits.css?url";
 import { useCurrentFilmAccess } from "./entry";
+import { FilmAutoSwitch } from "./film-auto";
 import { iceAction, iceQuery } from "./ice/api";
 import { approval, canStart, type Review } from "./ice/model";
 import { HoneMark } from "./mark";
@@ -708,7 +710,7 @@ function Takes({
           <ul className="hone-credits__takes">
             {takes.map((event) => {
               const { name, credits } = features[kindOf(event)];
-              const day = dayLabel(event.startsAt, Date.now() / 1000);
+              const day = clubDay(event.startsAt);
               return (
                 <li className="hone-credits__take" key={event.id}>
                   <span className="hone-credits__frame">
@@ -745,7 +747,7 @@ function Takes({
       {paper && (
         <CostSheet
           title={features[kindOf(paper)].name}
-          fact={dayLabel(paper.startsAt, Date.now() / 1000)}
+          fact={clubDay(paper.startsAt)}
           cost={preview?.credits ?? features[kindOf(paper)].credits}
           payer={payer}
           club={{ id: team, name: costs.team }}
@@ -1067,6 +1069,14 @@ export function Credits({
           ) : (
             <Fragment key={scope.team}>
               <div className="hone-credits__main">
+                {statement.filmAuto !== undefined && (
+                  <FilmAutoSwitch
+                    guild={scope.guild}
+                    team={scope.team}
+                    on={statement.filmAuto}
+                    saved={() => query.refetch()}
+                  />
+                )}
                 {plus && (
                   <Takes
                     scope={scope}

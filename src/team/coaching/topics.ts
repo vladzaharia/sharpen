@@ -7,7 +7,7 @@ export type ReplayWords = { wrong: string; right: string; steps: string[] };
 export type Topic = ReplayWords & {
   kind: string;
   name: string;
-  denom: string;
+  unit: string[];
   observed: string;
   action: string;
   more?: string;

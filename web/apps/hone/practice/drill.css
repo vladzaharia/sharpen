@@ -1,54 +1,25 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hp-drill,
-  .hp-drill-grid,
   .hp-stage,
   .hp-clock-actions,
-  .hp-instructions,
-  .hp-turns {
+  .hp-instructions {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--space-sm);
     min-inline-size: 0;
   }
-  .hp-drill-grid {
-    align-items: start;
-    gap: var(--space);
-  }
-  .hp-drill .hp-heading > [aria-pressed="true"],
-  .hp-drill .ui-disclosure > summary,
-  .hp-teaching > .button {
-    color: var(--accent);
-  }
   .hp-stage {
     container: hp-stage / inline-size;
-  }
-  .hp-drill .hp-teaching,
-  .hp-drill .hp-clock {
-    gap: var(--space-sm);
-  }
-  .hp-reminder {
-    font-size: var(--text-lg);
   }
   .hp-instructions h3 {
     margin-block-start: var(--space-sm);
   }
-  .hp-instructions + .hp-instructions,
-  .hp-drill .ui-disclosure,
-  .hp-turns {
+  .hp-instructions + .hp-instructions {
     border-block-start: 1px solid var(--line);
   }
   .hp-instructions + .hp-instructions {
     padding-block-start: var(--space);
-  }
-  .hp-clock .ui-progress-label {
-    flex: 1;
-    min-inline-size: 0;
-  }
-  .hp-clock .ui-progress-value {
-    min-inline-size: 3em;
-    text-align: end;
   }
   .hp-timer {
     display: flex;
@@ -74,36 +45,6 @@
     font-size: var(--text-lg);
     padding-inline: var(--space-sm);
   }
-  .hp-turns {
-    padding-block-start: var(--space-sm);
-  }
-  .hp-turns .hp-line > span {
-    color: var(--accent);
-    font-weight: var(--weight-strong);
-  }
-  .hp-drill .hp-assignments .hp-line {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .hp-assignments .hp-line > span {
-    text-align: end;
-  }
-  @container practice (inline-size < 26rem) {
-    .hp-drill .hp-heading {
-      flex-wrap: nowrap;
-    }
-    .hp-drill .hp-heading h1 {
-      font-size: var(--text-xl);
-    }
-  }
-  @container practice (inline-size < 21rem) {
-    .hp-drill {
-      gap: var(--space-xs);
-    }
-    .hp-teaching {
-      padding-block-start: var(--space-sm);
-    }
-  }
   @container practice (inline-size < 17.5rem) {
     .hp-clock-actions {
       grid-template-columns: minmax(0, 1fr);
@@ -111,39 +52,13 @@
     .hp-clock-actions svg {
       display: none;
     }
-    .hp-drill .hp-heading h1 {
-      font-size: var(--text-lg);
-    }
   }
   @container practice (inline-size >= 43rem) {
-    .hp-drill {
-      gap: var(--space);
-    }
-    .hp-drill-grid {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      column-gap: calc(1.5 * var(--space));
-    }
     .hp-route {
       display: none;
     }
-    .hp-drill-grid.hp-skate {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    }
   }
   @media (max-height: 28rem) {
-    .hone-practice:has(> .hp-drill) {
-      padding-block-start: var(--space-xs);
-    }
-    .hp-drill .hp-heading h1 {
-      font-size: var(--text-xl);
-    }
-    .hp-drill,
-    .hp-clock {
-      gap: var(--space-sm);
-    }
-    .hp-clock {
-      padding-block: var(--space-sm);
-    }
     .hp-timer {
       --reading: min(22cqi, 4rem);
     }

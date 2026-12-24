@@ -14,7 +14,13 @@ import {
 import type { UnitReview } from "../smartmatch/unit-review";
 import { button, check, link, row, type Training } from "./discord-controls";
 import { drillLinks } from "./discord-game";
-import { count, groupFindings, lineDrills, sharedCounters } from "./reads";
+import {
+  count,
+  groupFindings,
+  lineDrills,
+  sharedCounters,
+  unitOf,
+} from "./reads";
 import { scrimmageKey } from "./scrimmage-types";
 import { type Metric, topics } from "./topics";
 
@@ -27,8 +33,7 @@ const outcomes: Partial<Record<Metric, string>> = {
 };
 
 const pressure = { one: "One forechecker", two: "Two forecheckers" };
-const sample = ({ games, unclear }: { games: number; unclear?: number }) =>
-  counted(games, "game") + (unclear ? ` · ${unclear} unclear, excluded` : "");
+const sample = ({ games }: { games: number }) => counted(games, "game");
 
 function connectedLink(
   c: Training,
@@ -170,7 +175,7 @@ function review(
       group + groupLabel(before),
     );
     append(
-      `${textEmoji("stats")} ${outcomes[key]} · ${count(unit)} ${topics[key].denom} · ${sample(unit)}`,
+      `${textEmoji("stats")} ${outcomes[key]} · ${count(unit)} ${unitOf(key, unit.seen)} · ${sample(unit)}`,
     );
     const context =
       total > 1
@@ -186,7 +191,7 @@ function review(
   const matchup = draft.matchup;
   if (matchup) {
     const { matched, attempts, reviewedOnly } = matchup;
-    const exits = counted(attempts, reviewedOnly ? "reviewed exit" : "exit");
+    const exits = counted(attempts, "exit");
     append(
       `**${reviewedOnly ? "Scouting only" : "Used in ranking"}** · ${pressure[matchup.pressure]}${matched === undefined ? " · " : ` on ${matched} of `}${exits} · ${sample(matchup)}`,
     );

@@ -10,6 +10,7 @@ import {
   count,
   forGame,
   roleOf,
+  unitOf,
 } from "../../../src/team/coaching/reads";
 import { sampleTime } from "../../../src/team/coaching/time";
 import { topics } from "../../../src/team/coaching/topics";
@@ -17,12 +18,7 @@ import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
-import {
-  gameReviewPosition,
-  rallyReview,
-  reviewedUnit,
-  sampleScope,
-} from "./card";
+import { gameReviewPosition, rallyReview, sampleScope } from "./card";
 import { clock, honeQuery, iceTime, type Screen, type Visit } from "./data";
 import { gameFocus } from "./learning";
 import { HoneMark } from "./mark";
@@ -230,7 +226,7 @@ export function HoneFooter({
   const section = next ? "prep" : (review?.section ?? "review");
   const label = {
     prep: staff ? "Opponent brief" : "Game prep",
-    team: "Team review",
+    team: "Team findings",
     players: "Player coaching",
     scouting: "Game review",
     review: "Your game",
@@ -266,7 +262,7 @@ export function HoneFooter({
               {finding && (
                 <span>
                   {topics[finding.key].name} · <strong>{count(finding)}</strong>{" "}
-                  {reviewedUnit(finding)}
+                  {unitOf(finding.key, finding.seen)}
                 </span>
               )}
               {sample && <span>{sample}</span>}

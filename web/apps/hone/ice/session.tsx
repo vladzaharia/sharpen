@@ -262,6 +262,9 @@ function Figures({ event, staff }: Pick<Details, "event" | "staff">) {
   );
 }
 
+const paidBy = ({ paid }: IceSession) =>
+  paid === "team" ? "Team credits" : "Your credits";
+
 export function Session(props: Details) {
   const { event, busy, checking, staff, club, left, already, news } = props;
   const now = Date.now() / 1000;
@@ -438,6 +441,9 @@ export function Session(props: Details) {
               }
             />
           )}
+          {event.paid && event.status && (
+            <ListRow lead={<Coins aria-hidden />} name={paidBy(event)} />
+          )}
           {already && (
             <ListRow
               lead={<Coins aria-hidden />}
@@ -572,7 +578,11 @@ export function Confirm({
   club,
   offline,
   credits,
-}: Pick<CostSheetProps, "account" | "club" | "offline" | "credits"> & {
+  payers,
+}: Pick<
+  CostSheetProps,
+  "account" | "club" | "offline" | "credits" | "payers"
+> & {
   review: Review;
   current?: IceSession;
   busy: boolean;
@@ -595,12 +605,14 @@ export function Confirm({
         fact={time}
         cost={preview.credits}
         payer={preview.payer}
+        payers={payers}
         account={account}
         club={club}
         action={ANALYZE}
         busy={busy}
         offline={offline}
-        credits={credits}
+        // The team's page of credits says nothing about a person's own.
+        credits={payers && preview.payer === "player" ? undefined : credits}
         refusal={
           stale || expired ? "Session changed. Open it again." : undefined
         }
