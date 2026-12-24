@@ -64,7 +64,13 @@ export type PostExample = {
   timeZone: string;
   guildId: string | null;
   /** Null where nothing real would be posted. */
-  post: { parts: ExamplePart[]; at: number; channelId: string | null } | null;
+  post: {
+    parts: ExamplePart[];
+    at: number;
+    channelId: string | null;
+    /** Real, but not the post that goes out next. */
+    sample?: true;
+  } | null;
   out: ExampleSent[];
 };
 
@@ -271,6 +277,7 @@ type Built = {
   at: number;
   channelId: string | null;
   zone: string;
+  sample?: true;
 };
 type ExampleGame = GameRow & CardGame & { locker_room: string };
 
@@ -299,7 +306,8 @@ function gameExample(
   const settings = gameSettings(sql, game.team_id);
   const planned = gamePosts(sql, game, time);
   const post = (key: string) => planned.find((one) => one.key === key);
-  const channelId = post("whos-in")?.channelId ?? null;
+  // A stored card stands for the planned Who's in post.
+  const channelId = (post("card") ?? post("whos-in"))?.channelId ?? null;
   if (typed.kind === "card" || typed.kind === "lineup") {
     if (
       typed.kind === "lineup" &&
@@ -436,27 +444,28 @@ function weekExample(
     channelId,
     messageId: null,
   }));
-  // The next to go out; past its time with nothing after, the week now on.
-  const week = coming[0] ?? weeks[0];
-  if (!week) return { built: null, out };
-  const at = Math.max(now, week.at);
-  // One post per arena: the first followed one with sessions that week.
-  const arena = rinks
-    .map((one) =>
-      arenaWeekOf(core, pack.id, week.monday, one.id, at * 1000, kind),
-    )
-    .find((one) => one?.sessions.length);
-  return {
-    built: arena
-      ? {
+  // The weeks still to go out, then the week now on: a week is read only shortly before.
+  for (const week of [...coming, ...weeks.filter((one) => one.at <= now)]) {
+    const at = Math.max(now, week.at);
+    // One post per arena: the first followed one with times still ahead.
+    const arena = rinks
+      .map((one) =>
+        arenaWeekOf(core, pack.id, week.monday, one.id, at * 1000, kind),
+      )
+      .find((one) => one?.sessions.some((session) => session.startsAt > at));
+    if (arena)
+      return {
+        built: {
           message: arenaMessage(arena, skatingOf(core, arena)),
           at,
           channelId,
           zone: pack.timeZone,
-        }
-      : null,
-    out: arena ? out.map((one) => ({ ...one, label: arena.rink.name })) : out,
-  };
+          sample: week === coming[0] ? undefined : true,
+        },
+        out: out.map((one) => ({ ...one, label: arena.rink.name })),
+      };
+  }
+  return { built: null, out };
 }
 
 const base64 = (bytes: Uint8Array) => {
@@ -510,11 +519,13 @@ export async function postExample(
   answer.post = {
     parts: exampleParts(
       built.message,
-      { role: roleNames(sources.core), now, zone: built.zone },
+      // Discord counts from when it is read; the post is first read when it arrives.
+      { role: roleNames(sources.core), now: built.at, zone: built.zone },
       picture,
     ),
     at: built.at,
     channelId: built.channelId,
+    sample: built.sample,
   };
   return answer;
 }

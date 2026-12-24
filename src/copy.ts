@@ -1897,4 +1897,5 @@ export const POST_EXAMPLE = {
   title: "The post",
   name: "Example of the post",
   out: "Goes out",
+  sample: "Example",
 };

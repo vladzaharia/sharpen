@@ -291,7 +291,11 @@ export function Example({
       <div className="office-post-example">
         {data?.post && (
           <section>
-            {heading && pane && <h2>{POST_EXAMPLE.title}</h2>}
+            {(data.post.sample || (heading && pane)) && (
+              <h2>
+                {data.post.sample ? POST_EXAMPLE.sample : POST_EXAMPLE.title}
+              </h2>
+            )}
             <Post post={data.post} channel={name} timeZone={data.timeZone} />
           </section>
         )}

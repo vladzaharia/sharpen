@@ -229,6 +229,49 @@ describe("the next post as an example", () => {
     expect(answer.out[0]?.at).toBe(Date.parse("2026-12-13T16:00:00Z") / 1000);
   });
 
+  it("names the card's channel once the card is stored", async () => {
+    if (brokenMode) return onlySessions();
+    await seedGame();
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO posts (id, kind, module, channel_id, message_id, expires_at, publish_at, next_attempt)
+         VALUES ('game:g1:card', 'team-card', 'team', ?, '100000000000000888', ?, ?, 0)`,
+        CHANNEL,
+        GAME * 1000,
+        NOW * 1000,
+      ),
+    );
+    expect((await read({ example: "card" })).post?.channelId).toBe(CHANNEL);
+  });
+
+  it.each(["2026-12-10T20:00:00Z", "2026-12-12T01:00:00Z"])(
+    "counts a reminder's time from when it is posted, read on %s",
+    async (today) => {
+      if (brokenMode) return onlySessions();
+      vi.setSystemTime(new Date(today));
+      await seedGame();
+      await inServer((sql) => saveGameSettings(sql, "t1", { gameday: "3h" }));
+      const reminder = words((await read({ example: "reminder" })).post);
+      expect(reminder).toContain("in 3 hours");
+      expect(reminder).not.toContain("days");
+    },
+  );
+
+  it("takes the next stored week, and calls the week now on an example", async () => {
+    if (brokenMode) return onlySessions();
+    await seedWeek();
+    // Before the week of Dec 14 goes out: it is the next, so nothing is marked.
+    const next = await read({ example: "week" });
+    expect(next.post?.sample).toBeUndefined();
+    // Its own week: the one after is not read yet.
+    vi.setSystemTime(new Date("2026-12-15T20:00:00Z"));
+    const now = await read({ example: "week" });
+    expect(now.post?.sample).toBe(true);
+    // A week later none of those times is ahead: no post of a week gone by.
+    vi.setSystemTime(new Date("2026-12-22T20:00:00Z"));
+    expect((await read({ example: "week" })).post).toBeNull();
+  });
+
   it("shows nothing for a module that is off", async () => {
     if (brokenMode) return onlySessions();
     await seedGame();
