@@ -5,6 +5,7 @@ import { fixtureMedia } from "./browser-media.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData } from "./hone-browser-fixture.mjs";
+import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
@@ -131,6 +132,13 @@ const stridePages = [
   }),
   stride("training", "/hone"),
   stride("Hone+", "/hone", { mock: rostered("plus"), edit: { hone: "plus" } }),
+  stride("open ice", "/hone?section=ice", {
+    mock: rostered("plus"),
+    edit: {
+      hone: "plus",
+      "/api/player/hone/ice": () => iceCatalog().catalog,
+    },
+  }),
   stride("sharpening", "/sharpening"),
   stride("my season", "/profile", { mock: { meFields: {} } }),
   stride("my season, without numbers", "/profile", {
@@ -216,6 +224,9 @@ function rally(name, path, setup, hone = "plus") {
       await page.route(`${origin}/api/gameday/hone**`, (route) =>
         route.fulfill({ json: { ...hub(hone, true), guildId } }),
       );
+      await page.route(`${origin}/api/gameday/hone/ice?*`, (route) =>
+        route.fulfill({ json: iceCatalog().catalog }),
+      );
       return page;
     },
   };
@@ -236,6 +247,7 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  rally("open ice", "/team/hone?section=ice"),
 ];
 
 /** A page with a browser context of its own. `routes` says what its reads answer. */

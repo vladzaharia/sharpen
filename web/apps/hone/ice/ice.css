@@ -105,6 +105,13 @@
   }
   .hone-ice__picture:has(.hone-still) {
     margin-block-start: calc(var(--rise) * -1 - 8px);
+    /* What the band covers is not part of the picture, to the eye or to a finger. */
+    clip-path: polygon(
+      0 calc(var(--rise) + 8px),
+      100% 8px,
+      100% 100%,
+      0 100%
+    );
   }
   /* A wide poster keeps its words and its action on one screen. */
   @container (min-width: 36rem) {
