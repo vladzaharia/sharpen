@@ -21,7 +21,7 @@ const day = 86400;
 const server = { ...club, icon: serverIcon };
 const sample = directory.players.find((person) => person.links.length).links[0];
 export const leagueId = sample.ref.split(":")[0];
-const league = { id: leagueId, name: LEAGUE_SOURCE_NAMES[leagueId] };
+export const league = { id: leagueId, name: LEAGUE_SOURCE_NAMES[leagueId] };
 const linkSource = { id: "ical", name: LEAGUE_SOURCE_NAMES.ical };
 
 export const team = {
@@ -32,7 +32,7 @@ export const team = {
   logo_emoji_name: "team_ice_owls",
   label_color: "#E6D3C3",
 };
-const team2 = {
+export const team2 = {
   id: "6d5644bf-723a-4b67-8f9a-35ab66ebd27d",
   name: "Barn Owls",
   role_ids: [],
@@ -1236,8 +1236,14 @@ const overview = {
     })),
 };
 
-/** Keep the page's grants, app list and API reads together. An unexpected read fails the capture. */
-export async function installAdmin(page, origin, role = "administrator") {
+/** Keep the page's grants, app list and API reads together. An unexpected read fails the capture.
+ * `tell` may change an answer: it gets the path, the answer and the search. */
+export async function installAdmin(
+  page,
+  origin,
+  role = "administrator",
+  tell = (_path, answer) => answer,
+) {
   const grants = roleGrants[role];
   const { operator, manager, administrator: admin, scheduler } = grants;
   const viewer = profileFor("Braden");
@@ -1489,7 +1495,8 @@ export async function installAdmin(page, origin, role = "administrator") {
   await fixtureMedia(page);
   await page.route(`${origin}/api/**`, (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
-    const send = (json) => route.fulfill({ json });
+    const send = (json) =>
+      route.fulfill({ json: tell(pathname, json, searchParams) });
     const id = searchParams.get("id");
     if (route.request().method() === "GET") {
       if (pathname === "/api/settings") {

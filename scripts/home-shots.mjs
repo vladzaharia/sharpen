@@ -15,7 +15,9 @@ import {
   settle,
 } from "./docs-shots/common.mjs";
 import * as rally from "./docs-shots/gameday.mjs";
-import { at, scene } from "./docs-shots/player-club.mjs";
+import { early, installStride } from "./docs-shots/home-club.mjs";
+import { staffOf } from "./docs-shots/home-office.mjs";
+import { kim, scene } from "./docs-shots/player-club.mjs";
 
 // The Rally scenes only need their setup, not the guide shots they open with.
 process.env.DOCS_MORE_ONLY = "1";
@@ -27,7 +29,13 @@ const wanted = (app) => !only || only === app;
 
 /** The teams' faces, as the home page draws them. */
 const faces = new Map();
-for (const team of ["ice-owls", "northshore", "fog-hawks", "wolves"])
+for (const team of [
+  "ice-owls",
+  "barn-owls",
+  "northshore",
+  "fog-hawks",
+  "wolves",
+])
   faces.set(
     team,
     await sharp(
@@ -100,6 +108,21 @@ function letters(value, seen = new Set()) {
     letters(next, seen);
 }
 
+/** The five of the final score, as the league's sheet lists them. */
+const goals = [
+  [1, "05:12", "Hollander", "24", "Shoresy", "Dolo"],
+  [1, "15:40", "Shoresy", "69", "Hollander"],
+  [2, "03:55", "Moreau", "18", "Germaine"],
+  [3, "02:18", "Shoresy", "69", "Hollander", "Dunlop"],
+  [3, "13:07", "Dunlop", "7", "Hitch"],
+].map(([period, time, scorer, numeral, ...assists]) => ({
+  period,
+  time,
+  scorer,
+  numeral,
+  assists,
+}));
+
 async function rallyShots() {
   await rally.run(["phone"]);
   const { h } = rally.shared;
@@ -125,9 +148,11 @@ async function rallyShots() {
     );
   await shot(
     "lineup",
-    (s, g) => {
+    (_s, g) => {
       const filled = g.roster.slots.filter(({ slot }) => slot !== "G1");
-      g.roster.slots = filled;
+      g.roster.slots = g.roster.slots.map((seat) =>
+        seat.slot === "G1" ? { ...seat, personId: null } : seat,
+      );
       g.roster.published = {
         ...g.roster.published,
         slots: filled.map(({ slot, personId }) => ({ slot, personId })),
@@ -140,11 +165,7 @@ async function rallyShots() {
     },
     async ({ page, go }) => {
       await go("/g1", "lineup");
-      await page
-        .locator(".ui-iced, .tactical-rink")
-        .or(page.getByText("Line 2"))
-        .first()
-        .waitFor();
+      await page.getByRole("button", { name: "Find goalie" }).waitFor();
     },
   );
   await shot(
@@ -159,6 +180,8 @@ async function rallyShots() {
     },
     async ({ page, go }) => {
       await go("/g1", "roll");
+      // At this size the row below the buttons is out of the picture, not cut.
+      await page.setViewportSize({ width: 375, height: 812 });
       await page.getByRole("button", { name: /^Mark \d+ here$/ }).waitFor();
     },
   );
@@ -168,6 +191,12 @@ async function rallyShots() {
       rally.finished(s, g);
       standIn([g, s]);
       g.mvp = { personId: "p3", name: "Shoresy", version: 1 };
+      g.goalRows = goals;
+      g.against = [
+        { period: 1, time: "11:20", after: 1 },
+        { period: 2, time: "14:02", after: 3 },
+        { period: 3, time: "06:31", after: 4 },
+      ];
     },
     async ({ page, go }) => {
       await go("/g1", "after");
@@ -178,21 +207,30 @@ async function rallyShots() {
 }
 
 async function strideShots(browser) {
-  const early = at("2026-12-17", "17:45");
-  const open = (name, path) =>
+  const open = (name, path, search) =>
     scene(
       browser,
       "phone",
       [name],
       path,
-      { now: early, quiet: true, beforeOpen: logos },
+      {
+        now: early,
+        search,
+        // The phone app knows when to leave; the team's training is on, Hone+ is not.
+        trips: "game",
+        me: { teams: kim.teams.map((team) => ({ ...team, hone: "training" })) },
+        beforeOpen: async (page) => {
+          await logos(page);
+          await installStride(page);
+        },
+      },
       async (page) => {
         await page.waitForLoadState("networkidle");
         await save(page, `stride-${name}`);
       },
     );
   await open("next", "");
-  await open("calendar", "/schedule");
+  await open("calendar", "/schedule", "&mode=all");
   await open("profile", "/profile");
 }
 
@@ -201,12 +239,22 @@ async function staff(browser, name, path, role, act, kind = "phone") {
   const context = await browser.newContext({
     ...contextOptions(kind),
     deviceScaleFactor: 2,
+    colorScheme: "dark",
   });
   try {
     await context.clock.install({ time: pinnedMs });
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
-    await installAdmin(page, origin, role);
+    await installAdmin(
+      page,
+      origin,
+      role,
+      staffOf(
+        role === "sharpener"
+          ? { name: "Hans", number: "12" }
+          : { name: "Nat", number: "61" },
+      ),
+    );
     await logos(page);
     const url = new URL(path, origin);
     url.searchParams.set("guild", guildId);
@@ -248,10 +296,11 @@ async function officeShots(browser) {
         kind,
       );
     await open("home", "/dashboard");
-    await open("sync", "/sync-history", (page) =>
-      page.getByText("Incomplete league data").first().waitFor(),
-    );
-    await open("messages", "/teams?part=messages");
+    await open("sync", "/sync-history", async (page) => {
+      await page.getByRole("button", { name: "Barn Owls" }).first().click();
+      await page.getByRole("list", { name: "Attempts" }).waitFor();
+    });
+    await open("messages", "/settings/teams?part=messages");
   }
 }
 

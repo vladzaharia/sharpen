@@ -108,7 +108,7 @@ const fixture = (id, date, opponent, place, more = {}) => {
     ...more,
   });
 };
-const gameNight = fixture(
+export const gameNight = fixture(
   "o3",
   "2026-12-17",
   "Northshore",
@@ -180,7 +180,7 @@ const drinks = {
   counts: { in: 5, maybe: 1, out: 1 },
 };
 export const notice = westEntrance(gameNight.id);
-const hero = {
+export const hero = {
   game: gameNight,
   stage: "day",
   counts: {
@@ -202,7 +202,7 @@ const line = (name, games, goals, assists) => ({
   assists,
   points: goals + assists,
 });
-const details = {
+export const details = {
   gameDay: true,
   game: gameNight,
   hero,
@@ -317,7 +317,7 @@ function subGame(accepted) {
 }
 
 const iceDay = "2026-12-19";
-const dropIn = {
+export const dropIn = {
   rinkId: "kraken",
   rinkName: "Kraken Community Iceplex",
   key: "drop-in-19",
@@ -341,7 +341,7 @@ const dropIn = {
   as: null,
   mine: false,
 };
-const stick = {
+export const stick = {
   ...dropIn,
   key: "stick-puck-19",
   kind: "stick-puck",
@@ -356,7 +356,7 @@ const stick = {
   goingGoalies: 0,
   spots: null,
 };
-const home = {
+export const home = {
   gameDay: true,
   teams: members,
   hero,
@@ -382,7 +382,7 @@ const home = {
   ],
 };
 const publicTypes = ["stick-puck", "drop-in"];
-const ice = {
+export const ice = {
   areaName: "Seattle",
   iceTimeZone: zone,
   status: "available",
@@ -816,7 +816,9 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
     });
     if (scenario.tours) await mockTours(page, origin, scenario.tours);
     await scenario.beforeOpen?.(page);
-    await page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
+    await page.goto(playerUrl(origin, path) + (scenario.search ?? ""), {
+      waitUntil: "domcontentloaded",
+    });
     await visit(
       page,
       (name, options) => capture(page, label(name), options),
