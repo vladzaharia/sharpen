@@ -13,7 +13,7 @@ const shell = {
   setup(on) {
     const stand = {
       "./frame":
-        "export const useFrame = () => ({ pane: window.pane ?? null, quiet: null });",
+        "export const usePane = () => ({ pane: window.pane ?? null, quiet: null });",
       "./styles": "export const Styles = () => null;",
       "./side.css?url": 'export default "";',
       "../apps/page-actions": 'export { Sheet as PageSheet } from "./layers";',
