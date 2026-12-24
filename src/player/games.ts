@@ -446,8 +446,6 @@ function firstName(sql: Sql, personId: string) {
   return name !== "Player" ? name.split(" ")[0] : undefined;
 }
 
-/** Read only this player's seats for the games in this response. An accepted seat
- * wins over any earlier ask for the same game. No candidates' details leave SQL. */
 /**
  * The line or pair the asked seat is on, from the lineup the players were told and never a draft. Only when every open
  * place the player could fill is on the same one.
@@ -481,6 +479,8 @@ function openLine(
   return lines.size === 1 ? [...lines][0] : undefined;
 }
 
+/** Read only this player's seats for the games in this response. An accepted seat
+ * wins over any earlier ask for the same game. No candidates' details leave SQL. */
 function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
   const seats = new Map<string, PlayerGuest>();
   if (!ctx.personId || !rows.length) return seats;

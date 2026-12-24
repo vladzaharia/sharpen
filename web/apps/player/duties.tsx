@@ -138,6 +138,7 @@ export function Duties({
             <Button
               key={duty}
               className="stride-duties__pass"
+              aria-label={`Can’t do it, ${dutyName(duty)}`}
               disabled={busy !== null}
               onClick={() => setPassing(duty)}
             >
