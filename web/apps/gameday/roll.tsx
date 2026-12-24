@@ -708,8 +708,9 @@ export function RollCall(props: ScreenProps) {
               </div>
             </>
           )}
-          <Ways props={props} tabs={["lineup"]} />
-          <DetailsPlace />
+          <Ways props={props} tabs={["lineup"]}>
+            <DetailsPlace />
+          </Ways>
         </OneBlock>
       </div>
     </BenchPage>
