@@ -70,7 +70,15 @@
   --th-tick-h: 5px;
   --th-tick: linear-gradient(#ffcc00 0 3px, #0b0a08 0 4px, #ffcc00 0);
 }
-[data-worn="new-year"] .ui-stack__block:nth-child(2n) {
+[data-worn="new-year"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="2"],
+    [data-wear="4"],
+    [data-wear="6"],
+    [data-wear="8"],
+    [data-wear="10"]
+  ) {
   --th-tick: linear-gradient(#fff0a6 0 1px, #0b0a08 0 2px, #fff0a6 0);
 }
 /* On the bench one line. */

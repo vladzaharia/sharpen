@@ -428,6 +428,7 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
     return (
       <ListRow
         key={person.id}
+        item={person.id}
         id={`roll-${person.id}`}
         lead={
           <Plate

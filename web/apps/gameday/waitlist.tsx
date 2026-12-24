@@ -186,6 +186,7 @@ export function WaitlistPanel({
             {latest.map((row) => (
               <ListRow
                 key={row.personId}
+                item={row.personId}
                 data-queued={queuedFor.has(row.personId) || undefined}
                 lead={<Plate number={row.numeral} />}
                 name={row.name}
@@ -219,6 +220,7 @@ export function WaitlistPanel({
                 return (
                   <ListRow
                     key={row.personId}
+                    item={row.personId}
                     data-queued={queuedFor.has(row.personId) || undefined}
                     lead={
                       <span className="gd-order">

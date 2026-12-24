@@ -8,6 +8,7 @@ import {
   RowList,
   Segmented,
 } from "../../../../packages/ui/src";
+import { wearOf } from "../../../../packages/ui/src/wear";
 import { runningLateWords } from "../../../../src/copy";
 import {
   isSkaterSlot,
@@ -141,6 +142,7 @@ export function LineupBody({
           {rest.map(({ person, slot }) => (
             <ListRow
               key={slot}
+              item={slot}
               lead={<Plate number={person.number} />}
               name={person.name}
               meta={slotTitle(slot)}
@@ -163,7 +165,7 @@ export function WhoIsIn({ game }: Pick<ScreenProps, "game">) {
   return (
     <ul className="rally-game__in">
       {inside.map(({ id, name, number }) => (
-        <li key={id}>
+        <li key={id} data-wear={wearOf(id)}>
           <Plate number={number} />
           <span>{name}</span>
           {game.fallbackGoalies?.includes(id) && <small>Goalie</small>}

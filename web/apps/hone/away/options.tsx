@@ -68,6 +68,7 @@ export function PickExercise({
             {moves.map((x) => (
               <ListRow
                 key={x.id}
+                item={x.id}
                 name={x.title}
                 lead={<Figure id={x.id} time={50} />}
                 meta={[

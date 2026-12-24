@@ -212,7 +212,15 @@
     #0000 1592px 1596px
   );
 }
-[data-worn="canada"] .ui-stack__block:nth-child(even) {
+[data-worn="canada"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="2"],
+    [data-wear="4"],
+    [data-wear="6"],
+    [data-wear="8"],
+    [data-wear="10"]
+  ) {
   --th-tick: repeating-linear-gradient(
     calc(90deg - var(--cut)),
     #f5222d 0px 38px,

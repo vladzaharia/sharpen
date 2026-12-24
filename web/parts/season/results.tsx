@@ -216,6 +216,7 @@ export function ComingGames({
               return (
                 <AheadRow
                   key={game.id}
+                  item={game.id}
                   now={now}
                   bar={waitsOf(look)}
                   startsAt={game.startsAt}

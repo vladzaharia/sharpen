@@ -97,6 +97,7 @@ export function Widgets({
           {widgetChoices(agenda.app, supports).map(({ value, label }) => (
             <ListRow
               key={value}
+              item={value}
               lead={<Look of={value} plan={plan} row={row} />}
               name={label}
               meta={

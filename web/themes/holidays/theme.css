@@ -92,13 +92,16 @@
   --yarn: var(--y-butter);
   --th-tick: repeating-linear-gradient(90deg, var(--yarn) 0 12px, #000 0 16px);
 }
-[data-worn="holidays"] .ui-stack__block:nth-child(4n + 2) {
+[data-worn="holidays"]
+  .ui-stack__block:is([data-wear="2"], [data-wear="6"], [data-wear="10"]) {
   --yarn: var(--y-green);
 }
-[data-worn="holidays"] .ui-stack__block:nth-child(4n + 3) {
+[data-worn="holidays"]
+  .ui-stack__block:is([data-wear="3"], [data-wear="7"], [data-wear="11"]) {
   --yarn: var(--y-snow);
 }
-[data-worn="holidays"] .ui-stack__block:nth-child(4n) {
+[data-worn="holidays"]
+  .ui-stack__block:is([data-wear="0"], [data-wear="4"], [data-wear="8"]) {
   --th-tick: repeating-linear-gradient(
     90deg,
     var(--y-red) 0 12px,

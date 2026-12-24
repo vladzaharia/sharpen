@@ -7,6 +7,7 @@ import {
   Plate,
   RowList,
 } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import type { WhosIn } from "../../../src/team/whos-in";
 import { sideOfRink } from "../../rinks/browse";
 import { SideLink } from "../../shell/area";
@@ -169,7 +170,7 @@ function Who({
         {players.length > 0 && (
           <ul className="calendar-day__plates">
             {players.map((player) => (
-              <li key={player.personId}>
+              <li key={player.personId} data-wear={wearOf(player.personId)}>
                 <Plate
                   number={player.numeral}
                   letter={player.key === "goalies" ? "G" : undefined}
@@ -239,6 +240,7 @@ function Near({ row, near }: { row: PlayerGameRow; near?: PlayerGameRow }) {
         {games.map(({ game: played, ...game }, at) => (
           <ListRow
             key={game.id}
+            item={game.id}
             lead={
               played && <Crest team={ownTeam(played)} size={32} decorative />
             }

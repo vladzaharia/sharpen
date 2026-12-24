@@ -1,4 +1,5 @@
 import { Crest } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { bestAt, type SeasonGame } from "../../parts/season/log";
 import { outcomeOf, recordOf } from "../calendar/record";
 import type { StatsLine } from "./api";
@@ -55,6 +56,7 @@ export function SeasonBack({
         {games.toReversed().map((game) => (
           <tr
             key={game.id}
+            data-wear={wearOf(game.id)}
             data-best={game === best || undefined}
             data-lost={/^Lost/.test(game.score ?? "") || undefined}
           >

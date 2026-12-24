@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { Empty, Sheet } from "../../ui";
 import { type effectiveMarks, markWord, type RollRow } from "./ops";
 import { Jersey } from "./parts";
@@ -42,7 +43,11 @@ export function FindPlayer({
         <div className="player-panel">
           <ul className="player-rows">
             {found.map((row) => (
-              <li className="player-row" key={row.person.id}>
+              <li
+                className="player-row"
+                key={row.person.id}
+                data-wear={wearOf(row.person.id)}
+              >
                 <button
                   type="button"
                   className="player-row-label"

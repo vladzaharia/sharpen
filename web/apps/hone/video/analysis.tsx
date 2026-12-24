@@ -71,7 +71,12 @@ export function ReviewAnalysis({
             ) : (
               <RowList label="Games" cells={{ fact: true }}>
                 {lines.map(({ id, title, game }) => (
-                  <ListRow key={id} name={title} fact={levels[game.level]} />
+                  <ListRow
+                    key={id}
+                    item={id}
+                    name={title}
+                    fact={levels[game.level]}
+                  />
                 ))}
               </RowList>
             )}
@@ -103,6 +108,7 @@ export function ReviewAnalysis({
           {lines.map(({ id, title, game, made }) => (
             <ListRow
               key={id}
+              item={id}
               name={title}
               meta={made}
               fact={game.duplicate ? "Already requested" : game.credits}

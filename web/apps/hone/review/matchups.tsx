@@ -46,6 +46,7 @@ export function Matchups({
       {matches.map((m) => (
         <ListRow
           key={m.id}
+          item={m.id}
           name={`${data.name} vs ${m.name}`}
           meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at, Date.now() / 1000)}`}
           open={
@@ -166,6 +167,7 @@ export function Match({
                 {comparative.map((u) => (
                   <ListRow
                     key={JSON.stringify(u.players)}
+                    item={JSON.stringify(u.players)}
                     name={
                       <span className="hr-spread">
                         <strong>{u.name}</strong>

@@ -15,6 +15,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Plate } from "../../../packages/ui/src/plate";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { hollowLabel } from "../../../src/hollows";
 import { ApiError, type Dashboard } from "../../client";
 import { hollowSize, isFire } from "../../hollows/blade";
@@ -118,7 +119,7 @@ function Asked({ data }: { data: Dashboard }) {
       {rest.length > 0 && (
         <ul className="grind-requests-page__lanes">
           {rest.map((wish) => (
-            <li key={wish.ring.id}>
+            <li key={wish.ring.id} data-wear={wearOf(wish.ring.id)}>
               <Drawn id={wish.ring.id} />
               <p>
                 <Cut id={wish.ring.id} />

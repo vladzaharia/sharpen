@@ -5,6 +5,8 @@ import { Crest, type CrestTeam } from "../../brand";
 import { CalendarRow } from "../calendar/row";
 
 export type AheadRowProps = {
+  /** The id of the game or date. */
+  item: string;
   startsAt: number;
   timeZone: string;
   title: ReactNode;

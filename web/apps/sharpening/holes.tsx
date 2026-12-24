@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { monthDay } from "../../../src/core/game-clock";
 import type { ProfileContext } from "../../client";
 import { HollowSelect } from "../../ui";
@@ -15,7 +16,7 @@ export const dayOf = (at: number, timeZone: string) =>
 export const Trio = ({ last, zone }: { last: Work[]; zone: string }) => (
   <ol className="grind-pair__trio">
     {last.slice(0, 3).map((item) => (
-      <li key={item.id}>
+      <li key={item.id} data-wear={wearOf(item.id)}>
         <small>{dayOf(item.created_at, zone)}</small>
         <b>{inches(item.hollow_id)}</b>
       </li>

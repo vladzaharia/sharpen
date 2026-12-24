@@ -194,7 +194,15 @@
   --th-tick-h: 4px;
   --th-tick: repeating-linear-gradient(90deg, #7db4ff 0 20px, #0000 0 24px);
 }
-[data-worn="fourth"] .ui-stack__block:nth-child(even) {
+[data-worn="fourth"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="2"],
+    [data-wear="4"],
+    [data-wear="6"],
+    [data-wear="8"],
+    [data-wear="10"]
+  ) {
   --th-tick: repeating-linear-gradient(90deg, #fff 0 20px, #0000 0 24px);
 }
 [data-worn="fourth"][data-volume="working"] .ui-stack__block,
