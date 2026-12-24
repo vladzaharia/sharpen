@@ -494,20 +494,13 @@ export async function office({
       await cue(`office-schedule-${key}`, `${i + 2} of 5`);
     }
     await done();
-    // Above 1100 px a task stands in the side pane, below it in a sheet.
-    const editor = page.getByRole(
-      page.viewportSize().width >= 1100 ? "region" : "dialog",
-      { name: "Schedule session" },
-    );
-    await editor.waitFor();
-    await page.keyboard.press("Escape");
-    await editor.waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "Schedule", level: 1 }).waitFor();
 
     await open("/sessions", scheduler, ["sharpening"]);
     await chooseTour(page, "Schedule sharpening");
     for (const [i, key] of ["date", "slots", "post", "channel"].entries()) {
       if (i) await next();
-      await cue(`office-inline-${key}`, `${i + 1} of 4`);
+      await cue(`office-schedule-${key}`, `${i + 1} of 4`);
     }
     await done();
 
@@ -624,19 +617,19 @@ export async function office({
       await closePicker(all);
 
       await open("/sessions", scheduler, ["sharpening"], "channels");
-      const schedule = await picker("office-inline-date", [
+      const schedule = await picker("office-schedule-date", [
         "Schedule sharpening",
       ]);
       await button(schedule, "Schedule sharpening").click();
-      await checkCue(page, "office-inline-date", "1 of 3");
+      await checkCue(page, "office-schedule-date", "1 of 3");
       await next();
-      await checkCue(page, "office-inline-slots", "2 of 3");
+      await checkCue(page, "office-schedule-slots", "2 of 3");
       await next();
-      await checkCue(page, "office-inline-post", "3 of 3");
+      await checkCue(page, "office-schedule-post", "3 of 3");
       await done();
       assert.equal(
         await page
-          .locator('[data-tour="sessions-schedule"][type=submit]')
+          .getByRole("button", { name: "Schedule", exact: true })
           .count(),
         1,
       );
