@@ -448,3 +448,24 @@ export function markRemoved(
     guildId,
   );
 }
+
+/** An open report, as the operator's inbox reads it. */
+export type PlatformReport = {
+  id: string;
+  kind: "user" | "content";
+  subject: string;
+  context: string;
+  details: string;
+  submittedAt: number;
+  discordId: string;
+};
+
+/** A deletion request still to be answered for. */
+export type PlatformDeletion = {
+  id: number;
+  accountId: string;
+  discordId: string;
+  requestedAt: number;
+  /** The account is gone, so the request may be marked fulfilled. */
+  removed: boolean;
+};

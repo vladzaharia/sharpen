@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEAGUE_DECIDED, POST_RETRIED } from "../src/copy";
+import { lineupAlertWords } from "../web/apps/gameday/alert-words";
 import {
   hasNeeds,
   inPlace,
@@ -87,5 +88,70 @@ describe("alert model", () => {
     const later = { id: "gp1", alerts: [{ id: "a1" }, { id: "a2" }] } as never;
     expect(inPlace(later, "a2")).toBe(false);
     expect(inPlace(later, "a1")).toBe(true);
+  });
+
+  it("leads with what the source says, with ours under it", () => {
+    const schedule = (title: string, note: string) => ({
+      ...change,
+      id: title,
+      title,
+      note,
+    });
+    const words = needsOf(
+      snap({
+        leagueChanges: [
+          schedule(
+            "Game time differs",
+            "Rink schedule says 9:45 PM · Ours 9:30 PM",
+          ),
+          schedule("Game rink differs", "League says Rink 3 · Ours Rink 2"),
+          { ...change, league: "5–4", ours: "4–4" },
+        ],
+      }),
+    ).map(({ sign, title, note }) => [sign, title, note]);
+    expect(words).toEqual([
+      ["time", "Rink schedule says 9:45 PM", "Ours 9:30 PM"],
+      ["place", "League says Rink 3", "Ours Rink 2"],
+      ["sheet", "League result differs", "League 5–4 · Ours 4–4"],
+    ]);
+  });
+
+  it("cuts a league note only before ours, whatever the source's words hold", () => {
+    const [need] = needsOf(
+      snap({
+        leagueChanges: [
+          {
+            ...change,
+            title: "Game rink differs",
+            note: "Rink 3 · Sheet B · Ours Rink 2 · past",
+          },
+        ],
+      }),
+    );
+    expect([need?.title, need?.note]).toEqual([
+      "Rink 3 · Sheet B",
+      "Ours Rink 2 · past",
+    ]);
+  });
+
+  it("words a lineup alert after the player, and without one when the player is gone", () => {
+    const game = {
+      people: [{ id: "m12", name: "Moe", number: "12" }],
+      answers: [{ status: "in" }, { status: "out" }],
+      team: { minDressed: 7 },
+    } as never;
+    const words = (kind: string, personId: string | null = "m12") =>
+      lineupAlertWords({ kind, personId, slot: null } as never, game);
+    expect(words("late-out")).toMatchObject({
+      number: "12",
+      title: "Moe dropped out late",
+    });
+    expect(words("late-in").title).toBe("Moe can make it after all");
+    expect(words("late-in", "gone")).toMatchObject({
+      number: null,
+      title: "A player can make it after all",
+    });
+    expect(words("goalie-out", null).title).toBe("Goalie out");
+    expect(words("below-min", null).note).toBe("In 1 · need 7");
   });
 });

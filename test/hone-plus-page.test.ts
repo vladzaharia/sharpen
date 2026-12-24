@@ -19,7 +19,7 @@ const origin = "https://sharpen.example";
 const open = (address: string) => SELF.fetch(address, { redirect: "manual" });
 const pages: Record<string, string> = docs.pages;
 
-describe("the Hone+ page for invited teams", () => {
+describe("the Hone+ page", () => {
   it("opens for anyone with the link and asks not to be indexed", async () => {
     const response = await open(`${origin}/hone+`);
     expect(response.status).toBe(200);
@@ -103,13 +103,28 @@ describe("the Hone+ page for invited teams", () => {
     expect(page).toContain("<h3>Bench cues</h3>");
   });
 
+  it("is called Hone+ and nothing more in a tab and in a pasted link", () => {
+    expect(page).toContain("<title>Hone+ · Sharpen</title>");
+    for (const key of ['property="og:title"', 'name="twitter:title"'])
+      expect(page).toContain(`<meta ${key} content="Hone+">`);
+  });
+
   it("gives each clip its own short film under the name of its moment", () => {
-    const clips = page.match(/<label data-shift.*?<\/label>/g) ?? [];
+    const [reel = ""] =
+      page.match(/<fieldset class="p-clips">.*?<\/fieldset>/s) ?? [];
+    const clips = reel.match(/<label>.*?<\/label>/g) ?? [];
     expect(clips.map((clip) => clip.match(/<span>(.*?)<\/span>/)?.[1])).toEqual(
       ["Completed pass", "Shot", "Goal on video"],
     );
     for (const [i, clip] of clips.entries())
       expect(clip).toContain(`data-src="/hone/clip-${i}.mp4"`);
+    // The play starts with the pass, so that is the clip that stands open.
+    expect(clips.map((clip) => clip.includes(" checked"))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(reel.match(/ data-watched/g)).toHaveLength(1);
   });
 
   it("says that the toy is a timing game played by eye", () => {

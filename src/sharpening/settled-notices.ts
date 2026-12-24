@@ -106,13 +106,15 @@ export function settledNoticeEdit(storage: Storage, id: string) {
  * Takes back the outcomes a player has not been sent. With `replacement` (an undo), every one that left is
  * rewritten in place too; without it (a new outcome), nothing older is tried or edited again, so the new one
  * is the last the player hears.
+ *
+ * Says whether the player hears the replacement: an outcome of theirs left, or is on its way.
  */
 export function withdrawSettledNotices(
   storage: Storage,
   sessionId: string,
   userId: string,
   replacement?: Message,
-) {
+): boolean {
   const pair = `${sessionId}:${userId}`;
   // The colon after the id keeps `<pair>` and `<pair>:<settled at>` and nothing else.
   const mine = "instr(id || ':', ?) = 1";
@@ -129,8 +131,9 @@ export function withdrawSettledNotices(
       sessionId,
       userId,
     );
-    return;
+    return false;
   }
+  let told = false;
   const message = JSON.stringify(replacement);
   for (const row of storage.sql
     .exec<{ id: string; message_id: string | null }>(
@@ -140,7 +143,8 @@ export function withdrawSettledNotices(
       userId,
     )
     .toArray()) {
-    if (row.message_id)
+    if (row.message_id) {
+      told = true;
       enqueueNotice(storage, {
         id: undoneId(row.id),
         userId,
@@ -148,12 +152,16 @@ export function withdrawSettledNotices(
         ring: "dm.sharpened",
         startsAt: null,
       });
+    }
     // On its way: a retry says the new text, and an earlier try that arrived is edited once its id is known.
-    else
+    else if (
       storage.sql.exec(
         "UPDATE notices SET message = ? WHERE id = ?",
         message,
         row.id,
-      );
+      ).rowsWritten
+    )
+      told = true;
   }
+  return told;
 }

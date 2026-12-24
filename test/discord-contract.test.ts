@@ -5,7 +5,6 @@ import {
   ACTION_EMOJI,
   actionEmoji,
   COMPONENTS_V2,
-  linkedMessage,
   messageRows,
   messageSize,
   richMessage,
@@ -139,18 +138,19 @@ describe("rich empty states, errors, and request controls", () => {
     const requests = Array.from({ length: 12 }, () => ({
       user_id: nextId(),
       hollow_id: "radius-3_8",
+      name: "*".repeat(32),
       note: "*".repeat(200),
       created_at: Date.now(),
     }));
     const seen: string[] = [];
-    for (let page = 0; page < 3; page++) {
-      const message = requestsMessage(requests, "radius-3_8", page);
+    for (let page = 0; page < 2; page++) {
+      const message = requestsMessage(requests, page);
       expectRich(message);
       const json = JSON.stringify(message);
       expect(json).not.toContain("more");
       seen.push(
         ...requests
-          .filter((r) => json.includes(`<@${r.user_id}>`))
+          .filter((r) => json.includes(`hollows:done:${r.user_id}:`))
           .map((r) => r.user_id),
       );
     }
@@ -170,7 +170,7 @@ describe("rich empty states, errors, and request controls", () => {
     expect(result.type).toBe(7);
     expectRich(result.data);
     expect(JSON.stringify(result)).toContain('"type":5');
-    expect(JSON.stringify(result)).toContain("No sharpenings yet.");
+    expect(JSON.stringify(result)).toContain("No sharpenings yet");
   });
 });
 
@@ -187,6 +187,8 @@ describe("emoji carry meaning", () => {
         "hollows:request",
         "hollows:requests",
         "hollows:ring",
+        "hollows:ring-back",
+        "hollows:unlog",
         "hollows:usage",
         "hollows:withdraw",
         "profile:activity",
@@ -200,13 +202,17 @@ describe("emoji carry meaning", () => {
         "sharpen:confirm-drop",
         "sharpen:confirm-hollow",
         "sharpen:finish-cancel",
+        "sharpen:finish-back",
         "sharpen:finish-confirm",
         "sharpen:manage",
         "sharpen:new",
         "sharpen:reserve",
         "sharpen:revise-hollow",
         "sharpen:stats",
+        "sharpen:unadd",
         "sharpen:undo",
+        "sharpen:unring",
+        "sharpen:unskip",
         "sharpen:upcoming",
         "sharpen:view",
         "sharpen:walkin",
@@ -239,13 +245,13 @@ describe("emoji carry meaning", () => {
       "sharpen:confirm-close:s": "cancel",
       "hollows:withdraw:radius-1_2": "cancel",
       "sharpen:confirm-hollow:p": "reserved",
-      "sharpen:finish-confirm:p": "complete",
-      "hollows:usage:radius-1_2": "blade",
-      "hollows:replace:radius-1_2": "cycles",
-      "hollows:replace-confirm:radius-1_2:1": "cycles",
+      "sharpen:finish-confirm:p": null,
+      "hollows:usage:radius-1_2": null,
+      "hollows:replace:radius-1_2": null,
+      "hollows:replace-confirm:radius-1_2:1": null,
       "hollows:remaining:radius-1_2": "cycles",
-      "hollows:ring:radius-1_2": "radius_ring",
-      "hollows:ring:fire-50": "fire_ring",
+      "hollows:ring:radius-1_2": "cycles",
+      "hollows:ring:fire-50": "cycles",
       "hollows:catalog:common": null,
       "hollows:catalog:fire": "fire_ring",
       "hollows:catalog:radius": "radius_ring",
@@ -270,6 +276,8 @@ describe("emoji carry meaning", () => {
       "sharpen:change:s": "hollow_change",
       "hollows:list": null,
       "hollows:manage": null,
+      "hollows:done:1:radius-1_2:2": null,
+      "hollows:dismiss:1:radius-1_2:2": null,
       "profile:history:1": "history",
       "hollows:review-page:radius-1_2:1": null,
     };
@@ -336,73 +344,23 @@ describe("emoji carry meaning", () => {
   });
 });
 
-describe("linkedMessage", () => {
-  const link = { label: "Arena site", url: "https://example.com/arena" };
-  it("passes expectRich, with the heading accessory counted and checked like a link button", () => {
-    const message = linkedMessage("Kraken", link, ["one", "two"]);
-    expectRich(message);
-    expect(JSON.stringify(message)).toContain('"content":"### Kraken"');
-    expect(JSON.stringify(message)).toContain(
-      '"url":"https://example.com/arena"',
-    );
-    const going = linkedMessage(
-      "Kraken",
-      link,
-      ["one"],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 3,
-              label: "I’m going",
-              custom_id: "sp:going:2026-12-14:kraken",
-            },
-          ],
-        },
-      ],
-    );
-    expectRich(going);
-    allowNoControl();
-    expect(() =>
-      expectRich({ ...linkedMessage("Kraken", null, ["one"]) }),
-    ).toThrow();
-  });
-  it("counts a container, a section with text and accessory, two text displays and a one-button row as 7 components", () => {
-    const message = linkedMessage(
-      "Kraken",
-      link,
-      ["body"],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 3,
-              label: "Go",
-              custom_id: "sp:going:2026-12-14:kraken",
-            },
-          ],
-        },
-      ],
-    );
-    expect(messageSize(message)).toEqual({
-      text: "### Kraken".length + "body".length,
-      components: 7,
-    });
-  });
-});
-
 it("sends once when a rate listener throws after Discord has accepted the message", async () => {
-  const payload = linkedMessage(
+  const payload = richMessage(
     "Kraken",
-    {
-      label: "Arena site",
-      url: "https://example.com/arena",
-    },
     ["Game at noon"],
+    [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 5,
+            label: "Arena site",
+            url: "https://example.com/arena",
+          },
+        ],
+      },
+    ],
   );
   globalThis.__messageRung?.(payload);
   outbound.mockResolvedValue(

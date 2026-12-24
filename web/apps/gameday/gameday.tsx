@@ -20,6 +20,7 @@ import {
 import { Ban } from "lucide-react";
 import {
   type ComponentType,
+  lazy,
   type ReactNode,
   useCallback,
   useEffect,
@@ -27,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
+import { BLOCKED_PEOPLE, RULEBOOK, SUB_LIST, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { useRinkTab } from "../../rinks/browse";
 import { serverNowMs } from "../../session-clock";
@@ -38,28 +39,25 @@ import {
   ConfirmDialog,
   clearToasts,
   Empty,
-  Failure,
   Pending,
   toast,
 } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
-import { CREDITS_TAB, Credits, useCreditTeams } from "../hone/credits";
 import { HoneStyles } from "../hone/styles";
-import { useRulebookBack } from "../rulebook-link";
 import { AnywayDialog, anywayOf } from "./anyway";
+import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
-import { gameKey, readFailure, useGameRead, useToday } from "./data";
+import { gameKey, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
-import { GamePage, GameShell, type ScreenProps } from "./frame";
-import { GameInformation } from "./game-information";
+import type { ScreenProps } from "./frame";
+import { GameGate } from "./game/gate";
+import { GameDetails } from "./game/page";
 import { gameBack, gameLink } from "./game-links";
-import { Home, ListFailure, refusal, ToHome } from "./home";
-import { Lineup } from "./lineup";
+import { Home, ListFailure, Lost, ToHome } from "./home";
 import {
   type Conflict,
-  deniedBy,
   type Game,
   type GamePayload,
   gameScreen,
@@ -78,6 +76,7 @@ import {
 import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll";
+import { Settings } from "./settings";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
 import { WrapUp } from "./wrap-up";
@@ -100,10 +99,13 @@ const VIEW_NAMES: Record<string, string> = {
   blocked: BLOCKED_PEOPLE,
   calendar: "Calendar",
   discipline: "Suspensions",
+  events: "Team events",
+  duties: "Duties",
   "find-sub": "Find sub",
   hone: "Hone",
   players: "Players",
   rules: RULEBOOK,
+  season: "Season",
   settings: "Settings",
   subs: SUBS,
 };
@@ -162,6 +164,15 @@ function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
   return <Pending page />;
 }
 
+/** These stand over Next: a sheet on a phone, a pane beside it on a desktop. */
+const OVER = {
+  subs: { title: SUB_LIST, View: lazy(() => import("./views/subs")) },
+  "find-sub": {
+    title: VIEW_NAMES["find-sub"] ?? "",
+    View: lazy(() => import("./views/find-sub")),
+  },
+};
+
 export function GameDay() {
   const { guild } = useWorkspace();
   const { gameId, view } = useParams({ strict: false }) as {
@@ -178,6 +189,10 @@ export function GameDay() {
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
       ) : view === "games" || view === "add-player" ? (
         <LegacyTeamView key={view} view={view} />
+      ) : view === "settings" ? (
+        <Settings />
+      ) : view === "subs" || view === "find-sub" ? (
+        <Home over={OVER[view]} />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -193,7 +208,6 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
-  const detail = view === "find-sub" || view === "discipline";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting =
@@ -202,8 +216,13 @@ function TeamView({ view }: { view: string }) {
     !list.isPaused;
   const today = list.error || waiting ? undefined : list.data;
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
+  // These run to the edges and carry the first words themselves. Without a team there is no field to
+  // stand on, and the words keep their margin.
+  const field =
+    ["players", "rules", "season", "discipline", "events"].includes(view) &&
+    !list.error &&
+    (!today || !!team);
   usePageDefaults({ guild, team: team?.id });
-  const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
   const blocked = useBlockedCount(guild);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
@@ -218,40 +237,28 @@ function TeamView({ view }: { view: string }) {
     retry: false,
   });
   const View = loaded.data?.default;
-  // The credits of the team stand on a page of their own, at an address of Settings.
-  const creditsOpen =
-    useCreditTeams(
-      { surface: "gameday", guild },
-      team &&
-        team.coaching !== false &&
-        view === "settings" &&
-        search.tab === CREDITS_TAB
-        ? [team]
-        : [],
-    ).length > 0;
   const frame = (
     children: ReactNode,
-    title = loaded.data?.title ?? VIEW_NAMES[view] ?? "Page not found",
+    title = loaded.data?.title ?? VIEW_NAMES[view] ?? "",
+    waits = false,
   ) => (
     <RallyPage
       title={title}
-      // These screens have a heading of their own.
+      // These screens have a heading of their own, and so does a page that waits.
       kind={
-        !load ||
-        calendar ||
-        view === "hone" ||
-        view === "subs" ||
-        view === "settings"
+        waits || !load || calendar || view === "hone" || view === "duties"
           ? "own"
-          : "low"
+          : field
+            ? "bare"
+            : "low"
       }
       back={
-        detail || (!team && !list.isLoading && !waiting)
+        !waits && !team && !list.isLoading && !waiting
           ? {
               to: "/apps/gameday",
-              search: scopedSearch(search, guild, { team: team?.id }),
+              search: scopedSearch(search, guild, { team: undefined }),
             }
-          : rulesBack
+          : undefined
       }
       {...(view === "blocked" && {
         sign: <Ban />,
@@ -262,7 +269,13 @@ function TeamView({ view }: { view: string }) {
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
-      className={calendar ? "rally-calendar" : undefined}
+      className={
+        calendar
+          ? "rally-calendar"
+          : field && !waits
+            ? "rally-field"
+            : undefined
+      }
     >
       <div className="gd-home">{children}</div>
     </RallyPage>
@@ -273,10 +286,12 @@ function TeamView({ view }: { view: string }) {
     (loaded.isSuccess && !View) ||
     (view === "hone" && team?.coaching === false)
   )
-    return frame(
-      <Empty action={<ToHome team={teams.length > 1 ? team?.id : undefined} />}>
-        Page not found.
-      </Empty>,
+    return (
+      <Lost
+        team={team}
+        home={teams.length > 1 ? team?.id : undefined}
+        loading={list.isLoading || waiting}
+      />
     );
   if (list.error || (!list.data && list.isPaused))
     return frame(
@@ -287,22 +302,12 @@ function TeamView({ view }: { view: string }) {
       />,
     );
   if (today && !team)
-    return frame(
-      <Empty action={<ToHome />}>
-        {teams.length ? "Team not found." : "No teams."}
-      </Empty>,
+    return teams.length ? (
+      <Lost what="Team" />
+    ) : (
+      frame(<Empty action={<ToHome />}>No teams.</Empty>)
     );
-  if (!View || !today || !team) return frame(<Pending page />);
-  if (creditsOpen)
-    return (
-      <Credits
-        key={team.id}
-        surface="gameday"
-        guild={guild}
-        team={team.id}
-        teams={[team]}
-      />
-    );
+  if (!View || !today || !team) return frame(<Pending page />, undefined, true);
   return frame(
     <RallyQueues
       guild={guild}
@@ -355,57 +360,29 @@ function GameScreen({ id }: { id: string }) {
       ? query.data
       : undefined;
   useRinkTab(game && (game.rink ?? null), "game");
-  const denied = deniedBy(query.error);
   const exit = gameBack(search, guild, game?.teamId, game?.id);
   const error =
     query.error ?? (query.isPaused ? new Error("You are offline.") : null);
-  return (
-    <GameShell
-      game={game}
-      back={exit}
-      loading={query.isLoading || checking}
-      waiting={!game && !denied && !error}
-      information={information}
+  if (!game && error instanceof ApiError && error.status === 404)
+    return <Lost what="Game" />;
+  return game ? (
+    <RallyQueues
+      guild={guild}
+      team={game.teamId}
+      gameId={game.id}
+      identity={game}
+      readError={query.error}
+      refresh={query.refetch}
     >
-      {game ? (
-        <RallyQueues
-          guild={guild}
-          team={game.teamId}
-          gameId={game.id}
-          identity={game}
-          readError={query.error}
-          refresh={query.refetch}
-        >
-          <OpenGame game={game} guild={guild} online={online} exit={exit} />
-        </RallyQueues>
-      ) : (
-        <GamePage className="gd-page">
-          <div className="gd-home">
-            {denied ? (
-              <Empty action={<ToHome />}>{refusal(denied)}</Empty>
-            ) : error ? (
-              error instanceof ApiError && error.status === 404 ? (
-                <Empty action={<ToHome />}>Game not found.</Empty>
-              ) : (
-                <Failure
-                  error={readFailure(error, online)}
-                  action={
-                    <>
-                      <Button onClick={() => void query.refetch()}>
-                        Try again
-                      </Button>
-                      <ToHome />
-                    </>
-                  }
-                />
-              )
-            ) : (
-              <Pending page />
-            )}
-          </div>
-        </GamePage>
-      )}
-    </GameShell>
+      <OpenGame game={game} guild={guild} online={online} exit={exit} />
+    </RallyQueues>
+  ) : (
+    <GameGate
+      name={information ? "Game details" : "Game"}
+      error={error}
+      online={online}
+      retry={() => void query.refetch()}
+    />
   );
 }
 
@@ -509,6 +486,34 @@ export function OpenGame({
     },
     [client, guild, offline.store, queue, settle, wiring.blocked],
   );
+  // Every answer to an alert goes through here, wherever on the page it was given.
+  const [answered, setAnswered] = useState(
+    () => new Map<string, { gameId: string; alert: Game["alerts"][number] }>(),
+  );
+  const answer = useCallback<typeof send>(
+    (payload, options) => {
+      const alert =
+        "alertId" in payload &&
+        game.alerts.find(({ id }) => id === payload.alertId);
+      if (alert)
+        setAnswered((before) =>
+          new Map(before).set(alert.id, { gameId: game.id, alert }),
+        );
+      return send(payload, options);
+    },
+    [send, game.id, game.alerts],
+  );
+  const settled = {
+    alerts: [...answered.values()]
+      .filter((item) => item.gameId === game.id)
+      .map((item) => item.alert),
+    forget: (alertId: string) =>
+      setAnswered((before) => {
+        const next = new Map(before);
+        next.delete(alertId);
+        return next;
+      }),
+  };
   // A page that is leaving sends what waits to settle.
   useEffect(() => {
     const flush = () => {
@@ -614,7 +619,8 @@ export function OpenGame({
     live,
     held: heldHere ? held : null,
     conflicts: shownConflicts,
-    send,
+    send: answer,
+    settled,
     sendInOrder,
     resolve,
     discard,
@@ -625,7 +631,7 @@ export function OpenGame({
   };
   const Screen =
     asked === "game"
-      ? GameInformation
+      ? GameDetails
       : step === "lineup"
         ? Lineup
         : step === "roll"

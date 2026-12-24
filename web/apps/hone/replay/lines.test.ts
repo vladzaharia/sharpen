@@ -14,8 +14,7 @@ describe("the lines of a question", () => {
     expect(stack(short, 350, 230)).toHaveLength(3);
   });
   it("keeps every word, in order", () => {
-    const long =
-      "As the puck clears the line, is a supporting skate touching the line or neutral ice?";
+    const long = "Did your teammate keep a skate back until the puck crossed?";
     expect(stack(long, 358, 130).join(" ")).toBe(long);
     expect(stack("Freeze?", 358, 130)).toEqual(["Freeze?"]);
   });

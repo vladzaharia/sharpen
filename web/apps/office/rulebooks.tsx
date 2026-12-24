@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Building2, Check, ClipboardCheck, Pencil } from "lucide-react";
+import { Building2, ClipboardCheck } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -9,13 +9,16 @@ import {
   Crest,
   Empty,
   Failure,
+  Group,
+  ListRow,
+  RowList,
   Switch,
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { ROLE_UNSET } from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { QueryContent } from "../../dashboard";
-import { leagueSourcesQuery } from "../../settings/league-source";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -28,8 +31,11 @@ import {
   governing,
   sameBooks,
   settles,
+  teamLine,
+  usedLine,
 } from "./rulebook-choice";
 import css from "./rulebooks.css?url";
+import { leagueSourcesQuery } from "./settings-sections/league-data";
 
 type Access = { administrator: boolean; paused: boolean };
 
@@ -53,7 +59,7 @@ export function RulebooksPage({
       <Styles href={css} />
       <div className="office-rulebooks">
         {notice}
-        <QueryContent query={query}>
+        <QueryContent headed query={query}>
           {(items) =>
             items.rulebooks ? (
               <Matrix
@@ -107,147 +113,93 @@ function Matrix({
   const columns = [server, ...data.teams];
   const enabled = data.books.filter((book) => book.enabled);
   const open = columns.find((team) => team.id === editing);
-  const short = (team: BookTeam) => (team.id ? team.name : "Server");
   return (
     <>
-      <div className="office-rulebooks__wide">
-        {/* biome-ignore-start lint/a11y/noRedundantRoles: the narrow layout turns the table into blocks, which drops its roles */}
-        <table role="table" data-many={columns.length > 3 || undefined}>
-          <caption className="sr-only">Rulebooks</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader" scope="col">
-                Book
-              </th>
-              <th role="columnheader" scope="col">
-                On
-              </th>
-              {columns.map((team) => (
-                <th role="columnheader" scope="col" key={team.id}>
-                  {team.id ? (
-                    <Crest
-                      decorative
-                      size={28}
-                      team={
-                        overview.data?.teams.find(
-                          (one) => one.id === team.id,
-                        ) ?? { name: team.name }
-                      }
-                    />
-                  ) : (
-                    <Building2 size={24} aria-hidden />
-                  )}
-                  <span>{short(team)}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {data.books.map((book) => {
-              const used = data.teams.filter((team) =>
-                team.selected.includes(book.id),
-              );
-              return (
-                <tr role="row" key={book.id}>
-                  <th role="rowheader" scope="row">
-                    <b>{book.name}</b>
-                    <small>{book.edition}</small>
-                    {used.length > 0 && (
-                      <small>
-                        Used by {used.map((team) => team.name).join(", ")}
-                      </small>
-                    )}
-                  </th>
-                  <td role="cell">
-                    <Switch
-                      label={book.name}
-                      hideLabel
-                      checked={!!book.enabled}
-                      disabled={
-                        !administrator ||
-                        paused ||
-                        write.isPending ||
-                        used.length > 0 ||
-                        server.selected.includes(book.id)
-                      }
-                      onCheckedChange={() =>
-                        write.mutate(
-                          {
-                            action: "rulebooks-set",
-                            rulebook: book.id,
-                            enabled: !book.enabled,
-                          },
-                          {
-                            onSuccess: () =>
-                              toast(
-                                `${book.name} ${book.enabled ? "off" : "on"}`,
-                              ),
-                            onError: (error) => toast(error.message, "error"),
-                          },
-                        )
-                      }
-                    />
-                  </td>
-                  {columns.map((team) => (
-                    <td role="cell" key={team.id} data-of={short(team)}>
-                      {team.selected.includes(book.id) ? (
-                        <span className="office-rulebooks__has">
-                          <Check size={20} aria-label="Yes" />
-                          {governing(data.books, team.selected) === book.id && (
-                            <small>Governs</small>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="office-rulebooks__not">
-                          <span aria-hidden>–</span>
-                          <span className="sr-only">No</span>
-                        </span>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot role="rowgroup">
-            <tr role="row">
-              <td role="cell" colSpan={2} />
-              {columns.map((team) => (
-                <td role="cell" key={team.id} data-of={short(team)}>
-                  <small>
-                    {!team.id
-                      ? "Default"
-                      : team.inherited
-                        ? "As the server"
-                        : "Its own"}
-                  </small>
-                  {(team.id || administrator) && (
-                    <Button
-                      id={`team-rulebook-${team.id || "server"}`}
-                      aria-label={`Change the books of ${team.id ? team.name : "the server"}`}
-                      aria-pressed={editing === team.id || undefined}
-                      disabled={
-                        paused ||
-                        (!enabled.length &&
-                          (!team.id || team.rulebook === "none"))
-                      }
-                      onClick={() =>
-                        unsaved.current && editing !== team.id
-                          ? setNext(team.id)
-                          : setEditing(team.id)
-                      }
-                    >
-                      <Pencil size={18} aria-hidden />
-                      <span>Change</span>
-                    </Button>
-                  )}
-                </td>
-              ))}
-            </tr>
-          </tfoot>
-        </table>
-        {/* biome-ignore-end lint/a11y/noRedundantRoles: the narrow layout turns the table into blocks, which drops its roles */}
-      </div>
+      <RowList label="Teams" cells={{ lead: true, action: true }}>
+        {columns.map((team) => (
+          <ListRow
+            key={team.id}
+            lead={
+              team.id ? (
+                <Crest
+                  decorative
+                  size={28}
+                  team={
+                    overview.data?.teams.find((one) => one.id === team.id) ?? {
+                      name: team.name,
+                    }
+                  }
+                />
+              ) : (
+                <Building2 size={24} aria-hidden />
+              )
+            }
+            name={team.name}
+            meta={teamLine(data.books, team)}
+            action={
+              (team.id || administrator) && (
+                <Button
+                  id={`team-rulebook-${team.id || "server"}`}
+                  aria-label={`Change the books of ${team.id ? team.name : "the server"}`}
+                  aria-pressed={editing === team.id || undefined}
+                  disabled={
+                    paused ||
+                    (!enabled.length && (!team.id || team.rulebook === "none"))
+                  }
+                  onClick={() =>
+                    unsaved.current && editing !== team.id
+                      ? setNext(team.id)
+                      : setEditing(team.id)
+                  }
+                >
+                  Change
+                </Button>
+              )
+            }
+          />
+        ))}
+      </RowList>
+      <Group
+        name="Books"
+        fact={administrator ? undefined : ROLE_UNSET.administrators}
+      >
+        <RowList label="Books" cells={{ action: true }}>
+          {data.books.map((book) => (
+            <ListRow
+              key={book.id}
+              name={book.name}
+              meta={usedLine(book, data.teams)}
+              action={
+                <Switch
+                  label={book.name}
+                  hideLabel
+                  checked={!!book.enabled}
+                  disabled={
+                    !administrator ||
+                    paused ||
+                    write.isPending ||
+                    columns.some((team) => team.selected.includes(book.id))
+                  }
+                  onCheckedChange={() =>
+                    write.mutate(
+                      {
+                        action: "rulebooks-set",
+                        rulebook: book.id,
+                        enabled: !book.enabled,
+                      },
+                      {
+                        onSuccess: () =>
+                          toast(`${book.name} ${book.enabled ? "off" : "on"}`),
+                        onError: (error) => toast(error.message, "error"),
+                      },
+                    )
+                  }
+                />
+              }
+            />
+          ))}
+        </RowList>
+      </Group>
       {!data.teams.length && (
         <Empty
           action={
@@ -375,6 +327,7 @@ function Chooser({
   };
   return (
     <Task
+      links
       title={from.name}
       onClose={onClose}
       busy={write.isPending}
@@ -443,7 +396,7 @@ function Chooser({
               <span>
                 <b>{book.name}</b>
                 <small>{book.edition}</small>
-                {governs === book.id && !clash && <em>Governs</em>}
+                {governs === book.id && !clash && <em>Comes first</em>}
               </span>
             }
           />

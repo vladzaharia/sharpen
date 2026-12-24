@@ -11,12 +11,14 @@ import {
 import { initScrimmageRoster } from "./coaching/scrimmage-roster";
 import { initSweaters } from "./coaching/scrimmage-sweaters";
 import {
+  filmEndTriggers,
   initAnalysis,
   initReplayCleanup,
   initReviewedFrames,
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
+import { warningFacts } from "./discipline-record";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -2092,4 +2094,72 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   { name: "team-0072-time-away", run: timeAwaySchema },
+  {
+    name: "team-0073-film-ends",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS hone_film_sides (
+        team_id TEXT NOT NULL,
+        game TEXT NOT NULL,
+        person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+        side TEXT NOT NULL CHECK (side IN ('left','right')),
+        PRIMARY KEY (team_id, game, person_id)
+      )`);
+      filmEndTriggers(sql);
+    },
+  },
+  {
+    name: "team-0074-warning-facts",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(discipline_events)")
+          .toArray()
+          .some((column) => column.name === "facts")
+      )
+        sql.exec("ALTER TABLE discipline_events ADD COLUMN facts TEXT");
+      // Warnings from before this have what they say now, so a later change is seen.
+      for (const row of sql
+        .exec<{
+          id: string;
+          ordinal: number;
+          minimum: number | null;
+          open_ended: number;
+          basis: string;
+        }>(
+          "SELECT id, ordinal, minimum, open_ended, basis FROM discipline_events WHERE warning IS NOT NULL AND facts IS NULL AND json_valid(basis)",
+        )
+        .toArray())
+        sql.exec(
+          "UPDATE discipline_events SET facts = ? WHERE id = ?",
+          warningFacts(sql, { ...row, openEnded: row.open_ended === 1 }),
+          row.id,
+        );
+    },
+  },
+  {
+    // The Captain or Alternate who passed on a sub's answer; null is the sub's own.
+    name: "team-0075-sub-answered-by",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(sub_ask_people)")
+          .toArray()
+          .some((c) => c.name === "answered_by")
+      )
+        sql.exec("ALTER TABLE sub_ask_people ADD COLUMN answered_by TEXT");
+    },
+  },
+  {
+    // When a sub said yes to a spot that was filled; asked again if it opens.
+    name: "team-0076-sub-tapped-at",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(sub_ask_people)")
+          .toArray()
+          .some((c) => c.name === "tapped_at")
+      )
+        sql.exec("ALTER TABLE sub_ask_people ADD COLUMN tapped_at INTEGER");
+    },
+  },
 ];

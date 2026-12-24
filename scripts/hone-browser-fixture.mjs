@@ -8,6 +8,7 @@ import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
 import { game, people, slots } from "./gameday-fixture.mjs";
 import { drawn } from "./hone-drawn-fixture.mjs";
+import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { filmPractice, focusChange } from "./hone-learning-fixture.mjs";
 import {
   gameId,
@@ -30,7 +31,7 @@ import {
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -279,6 +280,11 @@ function save(data, body, staff) {
   assert.ok(body.requestId);
   if (body.action === "focus" || body.action === "study-colors")
     return focusChange(data, body, staff);
+  if (body.action === "film-side") {
+    assert.ok(data.filmSides && ["left", "right"].includes(body.side));
+    data.filmSides = { ...data.filmSides, [body.game]: body.side };
+    return;
+  }
   if (body.action === "scrimmage-link") {
     const archive = data.scrimmages;
     assert.ok(
@@ -449,7 +455,12 @@ export async function mockHone(
     starter,
     progress,
     jerseyFrames,
+    underway,
+    clipless,
     drawn: draw,
+    saves,
+    alone,
+    ends,
     theme = "app",
     scenario = "day",
   },
@@ -467,6 +478,7 @@ export async function mockHone(
   const film = draw ? drawn : undefined;
   if (film) {
     team.name = "Ice Owls";
+    team.color = "#7fd6f7";
     team.logo = "/drawn-logos/ice-owls.svg";
   }
   if (scouting) {
@@ -557,6 +569,7 @@ export async function mockHone(
       tradeoffs: ["Compare centers on line 1 and line 2"],
     };
   }
+  if (!data.plus && goalie && data.next) data.next.role = "goalie";
   if (data.plus && goalie) {
     const old = data.evidence?.personal?.[0];
     const review = data.reviews?.[0];
@@ -572,10 +585,17 @@ export async function mockHone(
       games: old.games.map((g, j) => ({
         ...g,
         hits: g.hits + Number(i > j),
-        clips: g.clips.map((c) => ({
+        clips: g.clips.map((c, k) => ({
           ...c,
-          angle: /** @type {const} */ ("goalie"),
+          // One of them is on the rink view: the home draws a goalie's clip.
+          // Not the first, which the report's check opens from the net.
+          angle: /** @type {"rink" | "goalie"} */ (
+            !i && !j && k === 1 ? "rink" : "goalie"
+          ),
           matched: i > 0 || c.matched,
+          ...(!i &&
+            !j &&
+            k === 1 && { reel: gameId, replay: { start: 88, end: 98 } }),
         })),
       })),
     }));
@@ -1126,8 +1146,17 @@ export async function mockHone(
         }),
       },
     });
+  if (clipless) data.replays = [];
+  if (underway)
+    data.practice.strength = recordStrength(
+      data.practice.strength,
+      { op: "strength", move: "start", key: "steady-start" },
+      data.now,
+    );
   // Other API paths fall back to the app harness, which also mocks unknown calls.
-  film?.dress(data);
+  film?.dress(data, saves, alone);
+  // Which way the viewer's team shoots: asked until it is answered.
+  if (ends) data.filmSides = {};
   await page.route("**/*", async (route) => {
     const req = route.request();
     const { origin: host, pathname, searchParams } = new URL(req.url());
@@ -1285,6 +1314,8 @@ export async function mockHone(
           traffic.clips.push(id);
           return route.fulfill({ path: rink, contentType: "video/webm" });
         }
+        if (pathname === `${base}/ice`)
+          return route.fulfill({ json: iceCatalog().catalog });
         assert.equal(pathname, base);
         traffic.reads++;
         if (traffic.usual) data.practice.usual = traffic.usual;

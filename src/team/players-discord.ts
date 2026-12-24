@@ -15,6 +15,7 @@ import { escapeMarkdown, richMessage } from "../discord-layout";
 import { profileMessage } from "../discord-profiles";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { outgoing } from "../pictures/spec";
 import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
 import { raiseAlert } from "./alerts";
@@ -247,12 +248,16 @@ function profileAgain(context: TeamContext, personId: string): Reply {
   const { core, i, actor, access } = context;
   return {
     type: 7,
-    data: profileMessage(
-      new Profiles(core.storage.sql).read(actor.id),
-      "",
-      i.guild_id,
-      access.sharpener,
-      teamProfileSection(core, personId, personId),
+    // This answer carries no file, so the sweater is left out.
+    data: outgoing(
+      profileMessage(
+        new Profiles(core.storage.sql).read(actor.id),
+        "",
+        i.guild_id,
+        access.sharpener,
+        teamProfileSection(core, personId, personId),
+      ),
+      false,
     ),
   };
 }

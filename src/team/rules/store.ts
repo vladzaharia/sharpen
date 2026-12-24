@@ -300,12 +300,16 @@ export function listRules(
         label: "National rule",
         title: parent.title,
         url: parent.url,
+        key: parent.key,
+        rule_set_id: parent.rule_set_id,
       });
       parent.related ??= [];
       parent.related.push({
         label: "Local variation",
         title: local.title,
         url: local.url,
+        key: local.key,
+        rule_set_id: local.rule_set_id,
       });
     }
   }
@@ -319,6 +323,8 @@ export function listRules(
       label: "League rule",
       title: replacement.title,
       url: replacement.url,
+      key: replacement.key,
+      rule_set_id: replacement.rule_set_id,
     });
     return true;
   });

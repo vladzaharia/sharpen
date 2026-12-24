@@ -214,3 +214,20 @@ export async function shown(response: object): Promise<object> {
   const data = outgoing(JSON.parse(row?.response ?? "{}") as Message, false);
   return { type: 7, data: { ...data, flags: (data.flags ?? 0) | 64 } };
 }
+
+/** The answer to a press whose picture is drawn after the press is acknowledged. */
+export async function delivered(
+  stub: ReturnType<typeof workshop>,
+  input: Interaction,
+): Promise<string> {
+  const direct = await stub.handle(input);
+  const queued = await runInDurableObject(stub, (_, state) =>
+    state.storage.sql
+      .exec<{ response: string }>(
+        "SELECT response FROM replies WHERE id = ?",
+        input.id,
+      )
+      .toArray(),
+  );
+  return queued[0]?.response ?? JSON.stringify(direct);
+}

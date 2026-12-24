@@ -1,7 +1,10 @@
+import { counted, penaltyClass } from "../copy";
 import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
+import { openWarningPeople, teamRecord } from "./discipline-record";
 import type { GamedayLinks } from "./gameday";
 import { failedGamePosts, readableTeams, type Who } from "./games";
+import { listSeats } from "./list-seats";
 import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -24,6 +27,33 @@ type Row = {
   jersey: "dark" | "light" | null;
   kind: string;
 };
+
+/** The open suspension warnings, one a player and team: a manager's to decide. */
+function likelySuspensions(sql: Sql, teams: Set<string>, today: string) {
+  const open = new Map(
+    openWarningPeople(sql, today).map((row) => [row.id, row.team_id]),
+  );
+  const { rows, warnings } = teamRecord(sql, today, (event) =>
+    teams.has(event.team_id),
+  );
+  const names = new Map(rows.map((row) => [row.personId, row.name]));
+  return warnings.flatMap((warning) => {
+    const teamId = open.get(warning.id);
+    if (!teamId) return [];
+    const [first, ...more] = warning.penalties;
+    return {
+      id: warning.id,
+      personId: warning.personId,
+      teamId,
+      name: names.get(warning.personId) ?? "",
+      offence:
+        first && !more.length
+          ? first.infraction || penaltyClass(first.class)
+          : counted(warning.penalties.length, "penalty", "penalties"),
+      date: warning.localDate,
+    };
+  });
+}
 
 /**
  * `/api/team/overview-games`: the upcoming games of every team the caller reads, with who is in,
@@ -92,11 +122,16 @@ export function overviewGames(
       .toArray())
       lineups.set(roster.game_id, roster.state);
   }
+  const seats = listSeats(sql, rows);
   const members = new Map(
     teams.map((team) => [team.id, teamMemberIds(sql, team.id)]),
   );
+  const today = todayIn(now, zone).toString();
   return {
-    today: todayIn(now, zone).toString(),
+    today,
+    likely: who.access.manager
+      ? likelySuspensions(sql, new Set(teams.map((team) => team.id)), today)
+      : [],
     teams: teams.map((team) => ({
       id: team.id,
       name: team.name,
@@ -131,6 +166,7 @@ export function overviewGames(
           ).length,
         },
         lineup: lineups.get(row.id) ?? null,
+        seats: seats.get(row.id),
         postFailed: failed.has(row.id),
       };
     }),

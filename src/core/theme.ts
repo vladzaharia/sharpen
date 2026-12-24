@@ -4,7 +4,7 @@ import {
   paintVariables,
 } from "../../packages/ui/src/paint.ts";
 import { isColor, palette } from "../../packages/ui/src/palette.ts";
-import { colors, type Neutrals } from "../../packages/ui/src/tokens.ts";
+import { colors, fixed, type Neutrals } from "../../packages/ui/src/tokens.ts";
 import { cookieDomain, hostMode } from "../hosts.ts";
 import { APP_ACCENT, APP_DEFAULT_ACCENTS, type Product } from "./app-names.ts";
 import {
@@ -197,8 +197,10 @@ export function productPalette(
 }
 
 /** Until the team is known its page has no color of its own, and never the
- * app's. */
-export const startingTeam: TeamPalette = { color: colors.snow };
+ * app's: the ink of its ground stands in. */
+export const startingTeam = (choice: Theme): TeamPalette => ({
+  color: choice === "team-light" ? fixed.black : colors.snow,
+});
 
 /** What a theme hands to the token rules. */
 export function themeVariables(

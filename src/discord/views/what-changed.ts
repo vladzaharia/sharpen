@@ -38,11 +38,13 @@ type Change = {
   emoji: EmojiName;
   starts: Row;
   news: string;
+  /** The day the line names, when it is not the game's. */
+  on?: number;
 };
 
 const say = (at: number, zone: string, options: Intl.DateTimeFormatOptions) =>
   local(at, zone).toLocaleString("en-US", options);
-const dayOf = (at: number, zone: string) =>
+export const dayOf = (at: number, zone: string) =>
   `${say(at, zone, { weekday: "short" })} ${local(at, zone).day}`;
 const clock = (at: number, zone: string) =>
   say(at, zone, { hour: "numeric", minute: "2-digit" });
@@ -129,6 +131,7 @@ function changes(context: TeamContext, mine: Seat, now: number): Change[] {
         at: held.set_at,
         emoji: dutyFact(held.duty)[0],
         starts: game,
+        on: held.set_at,
         news: `${giver ? `${escapeMarkdown(giver)} gave you` : "You were given"} the ${what} for ${dayOf(game.starts_at, zone)}`,
       });
     }
@@ -173,7 +176,9 @@ function changedView(context: TeamContext) {
   const newer = fresh.map((one) =>
     fact(
       one.emoji,
-      dayOf(one.starts.starts_at, one.starts.time_zone),
+      one.on
+        ? say(one.on, one.starts.time_zone, { month: "short", day: "numeric" })
+        : dayOf(one.starts.starts_at, one.starts.time_zone),
       one.news,
     ),
   );

@@ -1,3 +1,4 @@
+import { useBlocker } from "@tanstack/react-router";
 import { Ellipsis, X } from "lucide-react";
 import {
   createContext,
@@ -18,12 +19,14 @@ import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
 import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
-import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
+import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
+import { PageSheet } from "../apps/page-actions";
 import { useFrame } from "./frame";
 import { useBackCloses, useLayer, useSideQuestion } from "./layers";
 import side from "./side.css?url";
 import { Styles } from "./styles";
+import { focusWhenShown } from "./title-focus";
 import { useTyped } from "./typed";
 
 type Spot = "pane" | "sheet";
@@ -221,6 +224,7 @@ export function Touches({
   fact,
   news = false,
   waiting = false,
+  beside = false,
   tour,
   children,
 }: {
@@ -234,6 +238,9 @@ export function Touches({
   news?: boolean;
   /** The tour anchor on "Details", which leads to the step's own control in the sheet. */
   tour?: string;
+  /** It is no one thing's details: it stands in the pane, and below that width there is
+   * nothing to open. */
+  beside?: boolean;
   children: ReactNode;
 }) {
   const { quiet } = useFrame();
@@ -285,6 +292,7 @@ export function Touches({
       )}
       {!wide &&
         !waiting &&
+        !beside &&
         (quiet
           ? createPortal(
               <Action
@@ -324,7 +332,7 @@ export function Touches({
           pane,
         )}
       {at.in("sheet") && (
-        <Sheet
+        <PageSheet
           title={title}
           paint={paint}
           fact={fact}
@@ -332,7 +340,7 @@ export function Touches({
           onClose={details.close}
         >
           <div className="shell-side__slot" ref={at.sheet} />
-        </Sheet>
+        </PageSheet>
       )}
     </>
   );
@@ -359,8 +367,15 @@ export type TaskProps = {
   unsaved?: boolean;
   /** Filled with the way out for something that would take this task's place. */
   leaving?: Ref<Leaving>;
+  /** Also asks before a link beside the pane takes the page away. Needs the router. */
+  links?: boolean;
+  /** Stands there unasked, as the page arrives: the focus stays where the page put it. */
+  unasked?: boolean;
   className?: string;
-  /** What draws the sheet: a task with an address of its own passes `PageSheet`. */
+  /** The task that stands over this one. It comes once this one is there, so it is on top for a
+   * keyboard and a screen reader too, also when a link opens both. */
+  over?: ReactNode;
+  /** What draws the sheet. A task in the address has Share link in it without a word. */
   sheet?: typeof Sheet;
   /** Stands before Close in the pane. A `sheet` of its own brings the same to the sheet. */
   tools?: ReactNode;
@@ -377,6 +392,41 @@ export function Task(props: TaskProps) {
   );
 }
 
+/** A link beside the pane leaves the page without closing the task, and so does picking
+ * another server, which is a button: both are asked about here. A step the task takes itself,
+ * as after a save, is neither. */
+function LinkQuestion({
+  own,
+  stays,
+  unsaved,
+}: {
+  own: HTMLElement;
+  stays: () => boolean | Promise<boolean>;
+  unsaved: () => boolean;
+}) {
+  const link = useRef(false);
+  useEffect(() => {
+    const note = ({ target }: Event) => {
+      link.current =
+        target instanceof Element &&
+        !own.contains(target) &&
+        !!target.closest("a[href]");
+    };
+    document.addEventListener("click", note, true);
+    return () => document.removeEventListener("click", note, true);
+  }, [own]);
+  useBlocker({
+    enableBeforeUnload: unsaved,
+    shouldBlockFn: ({ current, next }) =>
+      link.current ||
+      (current.search as { guild?: string }).guild !==
+        (next.search as { guild?: string }).guild
+        ? stays()
+        : false,
+  });
+  return null;
+}
+
 /** Something to do and finish: a sheet below 1100 px, above it the side pane, over `Touches`. */
 function TaskFrame({
   title,
@@ -387,13 +437,23 @@ function TaskFrame({
   busy = false,
   unsaved,
   leaving,
+  links,
+  unasked = false,
   className,
-  sheet: Layer = Sheet,
+  over,
+  sheet,
   tools,
   children,
 }: TaskProps) {
+  // What opens over this one comes a commit later: in the pane too, the keys and Back go by the
+  // order the two came in.
+  const [ran, setRan] = useState(false);
+  useEffect(() => setRan(true), []);
   const { wide, pane } = useLastPane();
   const at = useMoving(wide ? "pane" : "sheet");
+  // A sheet hides what is around it once it is drawn, and would hide a layer that opened with it.
+  const [sheetStands, setSheetStands] = useState(false);
+  const stands = at.in("sheet") ? sheetStands : ran;
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   // As a layer remembers it: from a menu, back to what opened the menu.
@@ -423,7 +483,10 @@ function TaskFrame({
   };
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
-  useBackCloses(inPane && !addressed, () => (busy ? false : leave()));
+  const Layer = sheet ?? (addressed ? PageSheet : Sheet);
+  useBackCloses(inPane && !addressed && !unasked, () =>
+    busy ? false : leave(),
+  );
   useSideQuestion(!!addressed, (to) => {
     if (addressed && !addressed(to)) return false;
     if (busy) return true;
@@ -495,22 +558,29 @@ function TaskFrame({
     };
   }, [inPane, pane]);
 
-  // Opened in the pane, the title has the focus; a sheet gives its own.
-  const [startedWide] = useState(wide);
+  // Opened in the pane, the title has the focus, or the way out of a refused read;
+  // a sheet gives its own.
+  const [takes] = useState(wide && !unasked);
   useLayoutEffect(() => {
     const title = heading.current;
-    if (!startedWide || !title) return;
-    // A wing that is only now opening is not shown yet, and takes no focus.
-    const shown = new ResizeObserver(() => {
-      if (!title.checkVisibility()) return;
-      shown.disconnect();
-      // A tour's card that came with the pane keeps the focus.
-      if (!document.activeElement?.closest(".coach"))
-        title.focus({ preventScroll: true });
+    if (!takes || !title) return;
+    return focusWhenShown(title);
+  }, [takes]);
+  // Another part of what is open took the pressed row with it: the new title has the focus.
+  // A header's card that led here gives the focus back to its button as it goes: a frame later
+  // that has happened.
+  const titled = useRef(title);
+  useLayoutEffect(() => {
+    if (titled.current === title) return;
+    titled.current = title;
+    if (!inPane) return;
+    const frame = requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (now === document.body || now?.closest(".shell-header__button"))
+        heading.current?.focus({ preventScroll: true });
     });
-    shown.observe(title);
-    return () => shown.disconnect();
-  }, [startedWide]);
+    return () => cancelAnimationFrame(frame);
+  }, [title, inPane]);
   useLayoutEffect(
     () => () => {
       // Closed: back to what was pressed, unless something else has the focus by now.
@@ -531,7 +601,9 @@ function TaskFrame({
       <Styles href={side} />
       {/* A task inside a side's body keeps its own entry for Back. */}
       {createPortal(
-        <Addressed value={false}>{children}</Addressed>,
+        <LayerBase value={stands}>
+          <Addressed value={false}>{children}</Addressed>
+        </LayerBase>,
         at.held.own,
       )}
       {pane &&
@@ -573,6 +645,7 @@ function TaskFrame({
           title={title}
           paint={paint}
           fact={fact}
+          onStand={setSheetStands}
           footer={footer}
           busy={busy}
           addressed={!!addressed}
@@ -584,6 +657,20 @@ function TaskFrame({
         </Layer>
       )}
       {!at.in("sheet") && discard}
+      {links && inPane && (
+        <LinkQuestion
+          own={at.held.own}
+          stays={() => {
+            if (busy || !(unsaved ?? typed())) return false;
+            ask(onClose);
+            return new Promise<boolean>((resolve) => {
+              answer.current = resolve;
+            });
+          }}
+          unsaved={() => unsaved ?? typed()}
+        />
+      )}
+      {over && ran && <LayerBase value={stands}>{over}</LayerBase>}
     </>
   );
 }

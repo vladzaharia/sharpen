@@ -39,7 +39,7 @@ import { IceHoursTask } from "./ice-hours";
 import { iceCoverage, iceLabels, iceVenue } from "./ice-listings";
 import { IceShut, NextDays, NoIce } from "./ice-none";
 import { IceRefine } from "./ice-refine";
-import { type Source, useIceSearch } from "./ice-search";
+import { type Source, saidTrip, useIceSearch } from "./ice-search";
 import { IceGap } from "./ice-trouble";
 import type { CalendarItem } from "./model";
 import schedule from "./schedule.css?url";
@@ -149,9 +149,7 @@ export function FindIcePage({
     );
     const fit = inHours ?? rolesFrom(options);
     if (!fit?.trips.length) return [];
-    const role =
-      fit.trips.find(({ role }) => role === fit.session.defaultAs) ??
-      fit.trips[0];
+    const role = saidTrip(fit);
     if (!role) return [];
     const { range } = role;
     const door = doors(range);

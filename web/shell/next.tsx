@@ -11,13 +11,13 @@ import {
 import {
   type BlockProps,
   type Leaving,
-  Pending,
   Poster,
   Stack,
 } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import { arrange, nextOf, openOf } from "../../packages/ui/src/stack-state";
 import { type Job, nextJobs } from "../../src/shell/jobs";
+import { Pending } from "../ui";
 import { useRemembered } from "./memory";
 import { useArrival } from "./place";
 import { useStage, useTop } from "./stage";
@@ -47,6 +47,7 @@ export function Next<J extends KindOfJob>({
   leaving = "done",
   rest,
   beside,
+  under,
 }: {
   /** Undefined until they are known. */
   jobs: J[] | undefined;
@@ -57,6 +58,8 @@ export function Next<J extends KindOfJob>({
   rest?: ReactNode;
   /** Drawn with the job that stands open, for what may only be said of a job on the screen. */
   beside?: (job: J | undefined) => ReactNode;
+  /** Strips under the jobs, for what may only be said under the job that stands open. */
+  under?: (job: J | undefined) => ReactNode;
 }) {
   const heading = useArrival("next", "Next");
   const { setLit } = useStage();
@@ -130,9 +133,12 @@ export function Next<J extends KindOfJob>({
     return () => setLit(null);
   }, [lit, setLit]);
 
+  const standing = waiting.find(({ id }) => id === open);
+  const below = under?.(standing);
+
   return (
     <>
-      {beside?.(waiting.find(({ id }) => id === open))}
+      {beside?.(standing)}
       <h1 className="sr-only" tabIndex={-1} ref={heading}>
         Next
       </h1>
@@ -150,6 +156,7 @@ export function Next<J extends KindOfJob>({
           >
             {blocks}
           </Stack>
+          {below && <div className="shell-next__under">{below}</div>}
         </div>
       ) : (
         <section

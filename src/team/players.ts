@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
+import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
 const DECLINED = "declined:player-league";
@@ -80,7 +81,7 @@ export type SuggestionView = LeaguePlayer & {
   /** Someone else already linked to it. */
   holder: { personId: string; name: string } | null;
 };
-export type PlayerRow = {
+export type PlayerRow = Partial<PersonFacts> & {
   key: string;
   personId: string | null;
   name: string;

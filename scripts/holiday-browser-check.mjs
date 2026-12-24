@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { accountPanel, openAccount } from "./account-controls.mjs";
 import { fixtureMedia } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
-import { mockPlayer, playerUrl } from "./player-checks/fixture.mjs";
+import {
+  mockPlayer,
+  playerUrl,
+  setTextScale,
+} from "./player-checks/fixture.mjs";
 import { tally } from "./tally.mjs";
 
 // The one check that wears a holiday on purpose, on days it names itself. Every
@@ -13,6 +17,8 @@ const middle = Date.parse("2027-06-15T19:00:00Z");
 const holidays = Date.parse("2027-12-22T19:00:00Z");
 const newYear = Date.parse("2027-12-30T20:00:00Z");
 const winterClassic = Date.parse("2027-01-10T20:00:00Z");
+const allStar = Date.parse("2027-02-06T20:00:00Z");
+const valentine = Date.parse("2027-02-10T20:00:00Z");
 
 // One browser at a time, Safari's engine first.
 let browser;
@@ -42,7 +48,10 @@ function watch() {
 }
 
 /** Stride's Next on a day, in a browser that has said nothing about a holiday. */
-async function open(time, { told = false, width = 390, ...settings } = {}) {
+async function open(
+  time,
+  { told = false, width = 390, scenario = "day", ...settings } = {},
+) {
   const context = await browser.newContext({
     viewport: { width, height: 844 },
     timezoneId: "America/Los_Angeles",
@@ -55,7 +64,7 @@ async function open(time, { told = false, width = 390, ...settings } = {}) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await fixtureMedia(page);
-  await mockPlayer(page, origin, { scenario: "day", now: time / 1000 });
+  await mockPlayer(page, origin, { scenario, now: time / 1000 });
   await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
   await page.getByRole("main").getByRole("heading").first().waitFor();
   return { context, page, errors };
@@ -89,6 +98,26 @@ async function sayIn(page) {
   await answer("Maybe", true).waitFor();
   await Promise.all([saved(), answer("In").click()]);
   await answer("In", true).waitFor();
+}
+
+/** The big number has come in: nothing moves it, in it or around it. */
+async function stands(page) {
+  await page.waitForLoadState("networkidle");
+  await page.waitForFunction(() => {
+    const line = document.querySelector("main .ui-poster__line");
+    return (
+      line &&
+      !line.querySelector("[data-rolling]") &&
+      document.getAnimations().every(({ effect, playState }) => {
+        const node = effect?.target;
+        return (
+          playState !== "running" ||
+          effect.getComputedTiming().endTime === Infinity ||
+          !(node?.contains(line) || line.contains(node))
+        );
+      })
+    );
+  });
 }
 
 /** How much of the big number's box is not the field behind it. Safari leaves a
@@ -165,6 +194,40 @@ async function checks(name) {
     },
   );
 
+  await parts.run(
+    `${name}: the toast stands clear of the main button until it is pressed`,
+    async () => {
+      // A game that has started, where Next has its one main button.
+      const { context, page, errors } = await open(holidays, {
+        scenario: "started",
+      });
+      const said = page.locator(".toast-viewport .toast");
+      await said.waitFor();
+      await page.setViewportSize({ width: 390, height: 667 });
+      await setTextScale(page, 200);
+      const main = page.getByRole("main").locator(".button--primary").first();
+      await main.waitFor();
+      await page.waitForFunction(() => {
+        const toast = document.querySelector(".toast-viewport");
+        const button = document.querySelector("main .button--primary");
+        if (!toast || !button) return false;
+        const over = toast.getBoundingClientRect();
+        const under = button.getBoundingClientRect();
+        return over.bottom <= under.top + 1 || over.top >= under.bottom - 1;
+      });
+      // With the page's clock stopped, only a press can take it away. It offers Undo, so a
+      // press on the page leaves it there.
+      await context.clock.pauseAt(
+        (await page.evaluate(() => Date.now())) + 500,
+      );
+      await page.mouse.click(195, 200);
+      await said.locator(".toast-title").click();
+      await said.waitFor({ state: "detached" });
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+
   await parts.run(`${name}: only its edges are days of their own`, async () => {
     const { context, page } = await open(middle);
     assert.deepEqual(await dress(page), { worn: "pride", day: undefined });
@@ -216,11 +279,14 @@ async function checks(name) {
     ["Holidays", "holidays", holidays],
     ["New Year’s", "new-year", newYear],
     ["Winter Classic", "winter-classic", winterClassic],
+    ["All-Star Weekend", "all-star", allStar],
+    ["Valentine’s Day", "valentine", valentine],
   ]) {
     await parts.run(
       `${name}, ${title}: the number is filled, also mid-roll`,
       async () => {
         const { context, page } = await open(time);
+        await stands(page);
         const still = await inked(page);
         // A roll held in its middle, with the letters `Roll` writes.
         await page

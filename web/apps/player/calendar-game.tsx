@@ -29,8 +29,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { NO_GOALIE, RUNNING_LATE, runningLateWords } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
-import { HERO_FROM_HOUR } from "../../../src/player/timing";
+import { lateFrom } from "../../../src/team/ticket/times";
 import { playerPaths } from "../../routes";
 import { DetailsPlace } from "../../shell/place";
 import { usePageDetail } from "../../use-page-search";
@@ -57,6 +56,7 @@ import { GameDetailsLink } from "./game-link";
 import { NoteModal } from "./game-reply";
 import {
   ACTION,
+  askedWho,
   DirectionsAction,
   inAction,
   placeFacts,
@@ -84,7 +84,7 @@ import {
   subSeat,
   useAnswerer,
 } from "./shared";
-import { SubAnswer, Until, useReplying } from "./sub-answer";
+import { AskLede, SubAnswer, useReplying } from "./sub-answer";
 import { useTripOf } from "./trip";
 
 const PLACE = {
@@ -229,6 +229,7 @@ function Guest({ row, now, near }: Props) {
   const { guest, startsAt, timeZone } = row;
   const askId = guest?.state === "asked" ? guest.askId : undefined;
   const replying = useReplying(askId);
+  const trip = useTripOf()(row);
   const ended =
     endedFor(gone, askId) ??
     (guest && !replying && inviteOver(guest, now) ? "closed" : null);
@@ -259,11 +260,7 @@ function Guest({ row, now, near }: Props) {
     <>
       {asked ? (
         <Poster
-          lede={
-            !asked.turnEnded && (
-              <Until ask={{ ...asked, game: row }} now={now} />
-            )
-          }
+          lede={<AskLede ask={{ ...asked, game: row }} now={now} />}
           lines={SUB_ASKED}
           width={0.6}
           aside={untilWords(row.startsAt, row.endsAt, timeZone)}
@@ -282,7 +279,8 @@ function Guest({ row, now, near }: Props) {
       <Facts
         items={[
           ...(seat ? spotFact({ ...row, spot: row.spot ?? seat }) : []),
-          ...placeFacts({ game: row }, PLACE),
+          ...placeFacts({ game: row }, { ...PLACE, arrive: trip?.arrive }),
+          ...(asked ? askedWho(asked) : []),
           ...(asked?.turnEnded
             ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
             : []),
@@ -362,15 +360,11 @@ function Ahead({ row: game, now, near }: Props) {
   const seat =
     me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
   const full = !!seat?.max && seat.in >= seat.max && status !== "in";
-  const local = gameDateTime(now, row.timeZone);
   const lateOpen =
     open &&
     !row.reconfirm &&
     status === "in" &&
-    local
-      .toPlainDate()
-      .equals(gameDateTime(row.startsAt, row.timeZone).toPlainDate()) &&
-    local.hour >= HERO_FROM_HOUR;
+    now >= lateFrom(row.startsAt, row.timeZone);
   const late = row.mine?.runningLate;
   return (
     <>

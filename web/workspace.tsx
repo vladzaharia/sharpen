@@ -43,6 +43,7 @@ import {
 } from "./apps/access/stop";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
+import { HomePending } from "./apps/first-frame";
 import { OfficeFrame, OfficeRefused } from "./apps/office/frame";
 import { AppPending } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
@@ -75,16 +76,23 @@ import {
   teamScoped,
 } from "./navigation";
 import { offlineOf } from "./offline/attached";
+import { Onward } from "./onward";
 import { ownProfileDoor } from "./own-profile";
 import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
-import { grindPaths, isGrindPath, playerPaths } from "./routes";
+import { scopedSearch } from "./scoped-search";
+import { Missing } from "./shell/missing";
+
+export { scopedSearch };
+
+import { grindPaths, inGrind, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
 import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
+import { Place } from "./shell/place";
 import { TourProvider } from "./tour/launch";
 import { Button, Empty, Notice, PageHeading, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
@@ -109,31 +117,6 @@ const WorkspaceContext = createContext<Scope>({
   scheduler: false,
 });
 export const useWorkspace = () => useContext(WorkspaceContext);
-
-export function scopedSearch(
-  search: Search,
-  guild: string,
-  values: Search = {},
-) {
-  const context = Object.fromEntries(
-    embedded
-      ? Object.entries(search).filter(([key]) =>
-          [
-            "frame_id",
-            "instance_id",
-            "guild_id",
-            "channel_id",
-            "platform",
-            "location_id",
-            "custom_id",
-            "mobile_orientation",
-            "parent_origin",
-          ].includes(key),
-        )
-      : [],
-  );
-  return { ...context, guild: guild || undefined, ...values };
-}
 
 /**
  * The search of a link inside the dashboard: what `scopedSearch` carries, plus the team in view when the
@@ -642,28 +625,8 @@ function LabelAccess({
 }
 
 export function NotFound() {
-  const workspace = useWorkspace();
-  const { guild } = workspace;
-  const staff = hasDashboardShell(workspace);
-  const search = useSearch({ strict: false }) as Search;
-  return (
-    <>
-      <PageHeading title="Page not found" />
-      <Empty
-        action={
-          <Link
-            className="button button--primary"
-            to={staff ? "/dashboard" : "/apps"}
-            search={scopedSearch(search, guild)}
-          >
-            {staff ? "This week" : "My apps"}
-          </Link>
-        }
-      >
-        This page does not exist.
-      </Empty>
-    </>
-  );
+  const staff = hasDashboardShell(useWorkspace());
+  return <Missing calm action={<Onward staff={staff} />} />;
 }
 
 export function WorkspaceRedirect({
@@ -773,11 +736,8 @@ export function WorkspacePending() {
   const { guild } = useWorkspace();
   const framed = useContext(FrameContext);
   const app = entryApp(pathname + searchStr);
-  return framed || !app || (guild && app === "dashboard") ? (
-    <Pending page />
-  ) : (
-    <AppPending app={app} />
-  );
+  if (framed || (guild && app === "dashboard")) return <Pending page />;
+  return app ? <AppPending app={app} /> : <HomePending />;
 }
 
 export function useActivityGuild() {
@@ -803,8 +763,17 @@ function WorkspaceScope() {
   // Game Day and the Player app run bare, outside the dashboard.
   const gameday = /^\/apps\/(gameday|player)(\/|$)/.test(pathname);
   const localApp = gameday && appWindow();
-  const scanner = isGrindPath(pathname) || /^\/s\//i.test(pathname) || gameday;
+  const scanner = inGrind(pathname) || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
+  // The URL changes before the page does. A frame must suit the page still mounted.
+  const held = useRouterState({
+    select: (state) => state.matches.at(-1)?.pathname ?? pathname,
+  });
+  const leaving =
+    held !== "/apps" &&
+    !(held === "/" && embedded) &&
+    !isGrindPath(held) &&
+    !/^\/(s|apps\/(gameday|player))(\/|$)/i.test(held);
   const host = useActivityGuild();
   const operators = useQuery({
     ...serversQuery(),
@@ -1055,14 +1024,14 @@ function WorkspaceScope() {
   if (
     gamedayOnly &&
     !self &&
-    !scanner &&
+    (!scanner || leaving) &&
     pathname !== "/apps" &&
     !(pathname === "/" && embedded)
   )
     return (
       <GamedayRedirect
         guild={guild}
-        gameId={/^\/games\/([^/]+)$/.exec(pathname)?.[1]}
+        gameId={/^\/games\/([^/]+)$/.exec(held)?.[1]}
       />
     );
   const managerHome = managerLands({
@@ -1159,8 +1128,14 @@ function WorkspaceScope() {
           {refused ? (
             <OfficeRefused />
           ) : disabledTeam ? (
-            <>
-              <PageHeading title={disabledTeam.label} />
+            <Place
+              id="office-team-off"
+              title={disabledTeam.label}
+              paint="snow"
+              low
+              sign={<disabledTeam.icon aria-hidden />}
+              wide
+            >
               <Empty
                 action={
                   <Link
@@ -1174,7 +1149,7 @@ function WorkspaceScope() {
               >
                 {TEAMS_OFF}
               </Empty>
-            </>
+            </Place>
           ) : self ? (
             <Suspense fallback={<Pending page />}>
               <MemberProfile selfOnly />
@@ -1255,10 +1230,15 @@ export const teamOverviewQuery = (guild: string) => ({
 });
 
 /** The team module's overview: what the menu offers and the counts managers act on. */
-export function useTeamOverview(guild: string, enabled = true) {
+export function useTeamOverview(
+  guild: string,
+  enabled = true,
+  read?: { staleTime: number; refetchInterval: false },
+) {
   const scope = useWorkspace();
   return useQuery({
     ...teamOverviewQuery(guild),
+    ...read,
     enabled: enabled && scope.manager && moduleOn(scope, "team"),
   });
 }

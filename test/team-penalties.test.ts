@@ -5,10 +5,16 @@ import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import {
   applyDisciplineAction,
+  disciplineView,
   leagueLinkConfirmed,
   recountAll,
+  recountChangedRules,
   recountRulebookTeam,
 } from "../src/team/discipline";
+import {
+  applyWarningAction,
+  type WarningAction,
+} from "../src/team/discipline-warning";
 import { addGame, deleteGame, type Who } from "../src/team/games";
 import type { LeagueSheetRecord, Side } from "../src/team/league/provider";
 import { applySheet, uploadSheet } from "../src/team/league/sheet";
@@ -824,6 +830,258 @@ const warnJobs = (c: Ctx, now: number) => {
     )
     .toArray();
 };
+
+describe("a dismissed warning", () => {
+  const act = (
+    c: Ctx,
+    action: WarningAction,
+    now = NOW,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const [event] = c.sql
+      .exec<{ id: string; version: number }>(
+        "SELECT id, version FROM discipline_events WHERE kind = 'major'",
+      )
+      .toArray();
+    return c.core.storage.transactionSync(() =>
+      applyWarningAction(
+        c.core,
+        {
+          sql: c.sql,
+          who: c.manager,
+          personId: undefined,
+          now,
+          zone: "America/Los_Angeles",
+        },
+        action,
+        { id: event?.id, expectedVersion: event?.version, ...extra },
+      ),
+    );
+  };
+  const view = (c: Ctx, now = NOW) =>
+    disciplineView(c.sql, c.manager, c.team, {
+      now,
+      zone: "America/Los_Angeles",
+    });
+  const state = (c: Ctx) =>
+    c.sql
+      .exec(
+        "SELECT warning, dismiss_reason, decided_by, decided_at FROM discipline_events WHERE kind = 'major'",
+      )
+      .one();
+  const log = (c: Ctx) =>
+    c.sql
+      .exec(
+        "SELECT before, after, actor_id, at FROM team_audit WHERE subject LIKE 'discipline-warning:%' ORDER BY id",
+      )
+      .toArray();
+  const open = (c: Ctx) => {
+    const g = c.game("g1", "2030-01-05");
+    c.apply(g, "league", FIGHT);
+    return g;
+  };
+
+  it("counts nowhere, says who and when, and can be brought back", async () => {
+    await inServer((c) => {
+      open(c);
+      act(c, "warning-dismiss");
+      expect(state(c)).toEqual({
+        warning: "dismissed",
+        dismiss_reason: null,
+        decided_by: c.manager.actorId,
+        decided_at: NOW,
+      });
+      expect(view(c)?.warnings).toEqual([]);
+      expect(view(c)?.record).toMatchObject([{ majors: 1, likely: false }]);
+      expect(view(c)?.dismissed).toMatchObject([
+        { personId: "a", at: NOW, version: 1 },
+      ]);
+      act(c, "warning-restore", NOW + 60);
+      expect(state(c)).toMatchObject({ warning: "open", decided_by: null });
+      expect(view(c)?.warnings).toMatchObject([{ personId: "a", version: 2 }]);
+      expect(view(c)?.dismissed).toEqual([]);
+      expect(log(c)).toEqual([
+        {
+          before: "open",
+          after: "dismissed",
+          actor_id: c.manager.actorId,
+          at: NOW * 1000,
+        },
+        {
+          before: "dismissed",
+          after: "open",
+          actor_id: c.manager.actorId,
+          at: (NOW + 60) * 1000,
+        },
+      ]);
+    });
+  });
+
+  it("stays dismissed while the sheet says the same", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      act(c, "warning-dismiss");
+      c.apply(g, "league", FIGHT, NOW + 60);
+      recountAll(c.sql, NOW + 120);
+      expect(state(c)).toMatchObject({ warning: "dismissed" });
+    });
+  });
+
+  it("opens again when the sheet is corrected", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      act(c, "warning-dismiss");
+      c.apply(
+        g,
+        "league",
+        [{ player: "900029", infraction: "Spearing", seconds: 300 }],
+        NOW + 60,
+      );
+      expect(state(c)).toEqual({
+        warning: "open",
+        dismiss_reason: null,
+        decided_by: null,
+        decided_at: null,
+      });
+    });
+  });
+
+  const SPEAR: Pen[] = [
+    { player: "900029", infraction: "Spearing", seconds: 300 },
+  ];
+  const version = (c: Ctx) =>
+    c.sql
+      .exec<{ version: number }>(
+        "SELECT version FROM discipline_events WHERE kind = 'major'",
+      )
+      .one().version;
+
+  it("moves the version of an open warning when the sheet is corrected", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      const seen = version(c);
+      c.apply(g, "league", SPEAR, NOW + 60);
+      expect(version(c)).toBeGreaterThan(seen);
+      expect(() =>
+        act(c, "warning-dismiss", NOW + 60, { expectedVersion: seen }),
+      ).toThrow("This warning changed. Reload and try again.");
+    });
+  });
+
+  it("opens again, as the log says, when a rule change raises the suspension", async () => {
+    await inServer((c) => {
+      open(c);
+      act(c, "warning-dismiss");
+      recountChangedRules(c.sql, NOW + 30);
+      expect(state(c)).toMatchObject({ warning: "dismissed" });
+      c.sql.exec(
+        "UPDATE rule_values SET value = '{\"games\":3}', set_by='admin' WHERE key = 'major_minimum'",
+      );
+      recountChangedRules(c.sql, NOW + 60);
+      expect(state(c)).toEqual({
+        warning: "open",
+        dismiss_reason: null,
+        decided_by: null,
+        decided_at: null,
+      });
+      expect(log(c).at(-1)).toEqual({
+        before: "dismissed",
+        after: "open",
+        actor_id: "system",
+        at: (NOW + 60) * 1000,
+      });
+    });
+  });
+
+  it("lists a dismissal only while it can be brought back", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      act(c, "warning-dismiss");
+      expect(view(c)?.dismissed).toHaveLength(1);
+      expect(view(c, NOW + 30 * DAY)?.dismissed).toEqual([]);
+      c.apply(g, "league", MINOR, NOW + 60);
+      expect(view(c)?.dismissed).toEqual([]);
+      c.apply(g, "league", FIGHT, NOW + 120);
+      expect(view(c)?.dismissed).toHaveLength(1);
+    });
+  });
+
+  it("reopens one dismissed before its facts were kept", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      act(c, "warning-dismiss");
+      c.sql.exec("UPDATE discipline_events SET facts = NULL");
+      c.sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, basis, warning, opened_at)
+         VALUES ('bad', 'major', 'b', ?, 'g1', '2030-01-05', 1, 'x', 'dismissed', 0)`,
+        c.team,
+      );
+      c.sql.exec(
+        "DELETE FROM _migrations WHERE name = 'team-0074-warning-facts'",
+      );
+      runMigrations(c.core.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      expect(
+        c.sql
+          .exec("SELECT facts FROM discipline_events WHERE id = 'bad'")
+          .one(),
+      ).toEqual({ facts: null });
+      c.sql.exec("DELETE FROM discipline_events WHERE id = 'bad'");
+      c.apply(g, "league", SPEAR, NOW + 60);
+      expect(state(c)).toMatchObject({ warning: "open" });
+    });
+  });
+
+  it("does not hide another penalty", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      act(c, "warning-dismiss");
+      c.apply(g, "league", [...FIGHT, ...FIGHT], NOW + 60);
+      expect(view(c)?.warnings).toHaveLength(1);
+      expect(view(c)?.dismissed).toHaveLength(1);
+    });
+  });
+
+  it("does not hide the league's ruling", async () => {
+    await inServer((c) => {
+      open(c);
+      act(c, "warning-dismiss");
+      const id = c.enter("a", "2030-01-08", NOW + 3 * DAY);
+      expect(c.events()).toMatchObject([
+        { warning: "published", suspension_id: id },
+      ]);
+      expect(() => act(c, "warning-restore")).toThrow("Already a suspension");
+      expect(() => act(c, "warning-dismiss")).toThrow("Already a suspension");
+    });
+  });
+
+  it("answers plainly and changes nothing when it cannot be done", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      expect(() => act(c, "warning-restore")).toThrow("Not dismissed");
+      expect(() =>
+        act(c, "warning-dismiss", NOW, { expectedVersion: 99 }),
+      ).toThrow("This warning changed. Reload and try again.");
+      expect(() => act(c, "warning-dismiss", NOW, { reason: "no" })).toThrow(
+        "Pick a reason.",
+      );
+      expect(() => act(c, "warning-dismiss", NOW, { id: "x" })).toThrow(
+        "Warning not found",
+      );
+      act(c, "warning-dismiss", NOW, { reason: "sheet-wrong" });
+      expect(() => act(c, "warning-dismiss")).toThrow("Already dismissed");
+      expect(() => act(c, "warning-restore", NOW + 30 * DAY)).toThrow(
+        "This warning has expired",
+      );
+      expect(state(c)).toMatchObject({
+        warning: "dismissed",
+        dismiss_reason: "sheet-wrong",
+      });
+      expect(log(c)).toHaveLength(1);
+      c.apply(g, "league", MINOR, NOW + 60);
+      expect(() => act(c, "warning-restore")).toThrow("This warning is gone");
+    });
+  });
+});
 
 describe("a game more than 14 days past", () => {
   it("a sheet backfilled late stores the warning expired and plans no fetch", async () => {

@@ -5,12 +5,11 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
-import { useLayoutEffect } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { RULEBOOK } from "../../src/copy";
 import type { Search } from "../router";
 import { playerPaths } from "../routes";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { rallySelection } from "./gameday/calendar-search";
 import { gameDestination } from "./player/game-search";
 import type { GameBack } from "./shell";
 
@@ -30,7 +29,7 @@ declare module "@tanstack/react-router" {
 // Both browser Back and the header link can return to a page whose controls
 // mount after a read. Only the matching visit may take back keyboard focus.
 let returning: string | undefined;
-export function rulebookTarget(node: HTMLElement | null) {
+function rulebookTarget(node: HTMLElement | null) {
   if (!node || returning !== location.href) return;
   returning = undefined;
   // The frame gives an arriving page to its heading; the way back still wins.
@@ -42,29 +41,30 @@ export function rulebookTarget(node: HTMLElement | null) {
 export function RulebookLink({
   team,
   game = false,
-  tab,
+  className = "button button--secondary rulebook-link",
+  children = (
+    <>
+      <BookOpen size={18} aria-hidden />
+      {RULEBOOK}
+    </>
+  ),
+  ...props
 }: {
   team?: string;
   game?: boolean;
-  tab?: string;
+  /** A row that opens gives the link its own look and name. */
+  className?: string;
+  children?: ReactNode;
 }) {
   const { guild } = useWorkspace();
   const current = useSearch({ strict: false });
   const { gameId } = useParams({ strict: false });
   const previous = gameDestination(current);
-  const origin: Search = team
-    ? {
-        ...(current.origin === "schedule" && {
-          origin: "schedule",
-          ...rallySelection(current),
-        }),
-        tab: current.tab === "game" ? "game" : tab,
-      }
-    : {
-        origin: current.origin,
-        ...previous.search,
-        person: previous.params?.personId,
-      };
+  const origin: Search = {
+    origin: current.origin,
+    ...previous.search,
+    person: previous.params?.personId,
+  };
   // The link stands among the game's Details, which the way back opens again.
   if (!team && current.detail === "details") origin.detail = current.detail;
   const from = {
@@ -80,15 +80,15 @@ export function RulebookLink({
     : { to: playerPaths.rules };
   return (
     <Link
+      {...props}
       {...destination}
-      ref={team && game ? undefined : rulebookTarget}
+      ref={rulebookTarget}
       state={{ rulebookFrom: from }}
       search={scopedSearch(current, guild, team ? { team } : {})}
-      className="button button--secondary rulebook-link"
+      className={className}
       title={RULEBOOK}
     >
-      <BookOpen size={18} aria-hidden />
-      {RULEBOOK}
+      {children}
     </Link>
   );
 }
@@ -115,17 +115,10 @@ export function useRulebookBack(
   const scope = scopedSearch(current, guild, team ? { team } : {});
   if (from?.game && from.gameId)
     return {
-      to: team ? "/apps/gameday/$gameId" : playerPaths.game,
+      to: playerPaths.game,
       params: { gameId: from.gameId },
       search: { ...from.search, ...scope },
-      label: team ? "game" : "Game details",
-      replace: true,
-    };
-  if (from?.game && team)
-    return {
-      to: "/apps/gameday",
-      label: "Game day",
-      search: scope,
+      label: "Game details",
       replace: true,
     };
   const back = { label: "Settings", search: scope, replace: true };

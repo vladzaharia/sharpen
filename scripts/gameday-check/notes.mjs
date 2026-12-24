@@ -15,7 +15,7 @@ const said = (personId, status, more = {}) => ({
 
 /** The Lineup rows say how each player arrives or leaves and what they wrote; on time says nothing. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, lineupGame, row } = h;
+  const { open, shot, noOverflow, url, lineupGame } = h;
   const t = await open(size, (s) => {
     s.games = [
       lineupGame({
@@ -38,56 +38,64 @@ export async function run(h, size) {
     ];
   });
   await t.page.goto(`${url("/g1")}&tab=lineup`);
-  const small = async (name) =>
-    (await row(t, name).locator("small").allTextContents()).join("");
-  await row(t, "Jo Park").waitFor();
-  assert.match(await small("Jo Park"), /10 minutes late · Note: Parking/);
-  assert.match(await small("Sam Ortiz"), /Leaves early · Note: Gone by 7/);
-  assert.match(await small("Alex Wu"), /Running late/);
+  // The players stand beside the ice on a desktop, behind "Details" below it.
+  const openPlayers = async () => {
+    const chips = t.page.getByRole("group", { name: "Show" });
+    const details = t.page.getByRole("button", {
+      name: "Details",
+      exact: true,
+    });
+    await chips.or(details).filter({ visible: true }).first().waitFor();
+    if (!(await chips.isVisible())) await details.click();
+    await chips.waitFor();
+    return chips;
+  };
+  const chips = await openPlayers();
+  const row = (name) =>
+    t.page.getByRole("listitem").filter({ hasText: name }).first();
+  await row("Jo Park").waitFor();
+  const words = async (name) => (await row(name).textContent()) ?? "";
+  assert.match(await words("Jo Park"), /Note: Parking.*10 minutes late/);
+  assert.match(await words("Sam Ortiz"), /Note: Gone by 7.*Leaves early/);
+  assert.match(await words("Alex Wu"), /Running late/);
   assert.match(
-    await small("Riley Fox"),
+    await words("Riley Fox"),
     /30 minutes or more late, leaves early/,
   );
   // On time is the default: no word for it.
-  assert.doesNotMatch(await small("Kim Lee"), /late|early|Note|on time/i);
+  assert.doesNotMatch(await words("Kim Lee"), /late|early|Note|on time/i);
   await noOverflow(t, "lineup-notes");
-  // A long unbroken note wraps inside its row and stops at two lines.
-  const long = row(t, "Alex Wu").locator("small").last();
-  const box = await long.evaluate((el) => ({
-    lines: Math.round(
-      el.getBoundingClientRect().height /
-        parseFloat(getComputedStyle(el).lineHeight),
-    ),
-    inside:
-      el.getBoundingClientRect().right <=
-      el.closest(".player-row").getBoundingClientRect().right,
-  }));
-  assert.ok(box.lines <= 2 && box.inside, `note is ${box.lines} lines`);
-  // The five filter chips share one line each, and the row never scrolls at rest.
-  const chips = await t.page
-    .locator(".gd-main .filter-chips .segmented > .button")
-    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-  assert.equal(new Set(chips.map(Math.round)).size, 1, "chips are one height");
-  const fit = await t.page
-    .locator(".gd-main .filter-chips .segmented")
-    .evaluate((el) => el.scrollWidth - el.clientWidth);
+  // A long unbroken note stays inside its row.
+  assert.ok(
+    await row("Alex Wu").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    "the note stays inside its row",
+  );
+  // The filter chips are one height, and the row never scrolls at rest.
+  const heights = () =>
+    chips
+      .getByRole("button")
+      .evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().height)),
+      );
+  assert.equal(new Set(await heights()).size, 1, "chips are one height");
+  const fit = await chips.evaluate((el) => el.scrollWidth - el.clientWidth);
   assert.ok(fit <= 1, `chips are ${fit}px too wide`);
-  // And at 320.
-  await t.page.setViewportSize({ width: 320, height: 700 });
-  const narrow = await t.page
-    .locator(".gd-main .filter-chips .segmented > .button")
-    .evaluateAll((els) =>
-      els.map((el) => Math.round(el.getBoundingClientRect().height)),
-    );
-  assert.equal(new Set(narrow).size, 1, "chips are one height at 320");
-  await noOverflow(t, "lineup-notes-320");
-  await t.page.setViewportSize({ width: t.size[1], height: t.size[2] });
   await shot(t, "lineup-notes");
-  // A folded group and a chip list say it too.
-  await t.page.getByText(/^Out · 1/).click();
-  await t.page.getByText("Note: Away").waitFor();
-  await t.page.getByText(/^Out · 1/).click();
-  await t.page.getByRole("button", { name: /^Out/ }).click();
-  await t.page.getByText("Note: Away").waitFor();
+  // Who is out says it too, folded and behind its chip.
+  await t.page.getByText("Out 1", { exact: true }).last().click();
+  await row("Max Hill").getByText("Note: Away").waitFor();
+  await chips.getByRole("button", { name: "Out 1", exact: true }).click();
+  await row("Max Hill").getByText("Note: Away").waitFor();
+  // And at 320, as a phone that narrow has it.
+  if (size[0] === "phone") {
+    await t.page.setViewportSize({ width: 320, height: 700 });
+    await openPlayers();
+    assert.equal(
+      new Set(await heights()).size,
+      1,
+      "chips are one height at 320",
+    );
+    await noOverflow(t, "lineup-notes-320");
+  }
   await t.context.close();
 }

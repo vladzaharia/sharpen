@@ -3,24 +3,25 @@ import {
   PHONE,
   PHONE_CHANGE_LABEL,
   PHONE_CLEARED_LINE,
-  PHONE_NONE,
   PHONE_SAVED_BY,
   PHONE_WHO,
   POSITION_NAMES,
   RANK_WORDS,
-  TEST_DM,
+  TEST_DM_SEND,
 } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
 import { positionEmoji, textEmoji } from "../emojis";
+import { teamClub } from "../pictures/club";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { appealButton } from "./appeal-discord";
 import { rankRoles, teamMemberIds } from "./card";
 import { trainingButton } from "./coaching/discord-controls";
 import { ownDiscipline } from "./discipline-own";
+import { playerTarget } from "./league/matching";
 import { phoneFor, phoneSource } from "./phone";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
-import { linkSection } from "./players-card";
+import { leagueButton, linkSection, rosterRow } from "./players-card";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
 import { settingsOf } from "./posts";
 import {
@@ -107,11 +108,10 @@ function phoneSection(core: Core, personId: string): ProfileSection {
       : null;
   return {
     lines: [
-      `${PHONE}: ${number === null ? PHONE_NONE : escapeMarkdown(number)}`,
       ...(by ? [by] : []),
       ...(number === null && source.refused ? [PHONE_CLEARED_LINE] : []),
-      PHONE_WHO,
     ],
+    card: { phone: number, phoneLines: [] },
     buttons: guildId
       ? [
           ...phoneChangeRow(
@@ -124,6 +124,21 @@ function phoneSection(core: Core, personId: string): ProfileSection {
   };
 }
 
+/** "wing, then center", or nothing while no position is set. */
+function playsWords(
+  sql: Pick<SqlStorage, "exec">,
+  personId: string,
+): string | undefined {
+  const kind = playerKind(sql, personId, null);
+  if (kind === "goalie") return "goal";
+  const ranked = rankedPositions(kind, skaterPositions(sql, personId, null));
+  return ranked.length
+    ? ranked
+        .map(({ position }) => POSITION_NAMES[position].toLowerCase())
+        .join(", then ")
+    : undefined;
+}
+
 /** What the team module adds to the profile card: the positions line and button, My Games for a member of a team, and the blocked DMs line with Test DM. */
 export function teamProfileSection(
   core: Core,
@@ -134,13 +149,37 @@ export function teamProfileSection(
   const blocked = dmBlocked(sql, personId);
   const link = linkSection(core, personId);
   const phone = personId === viewerId ? phoneSection(core, personId) : null;
+  const teamId = sql
+    .exec<{ team_id: string | null }>(
+      "SELECT team_id FROM people WHERE id = ?",
+      personId,
+    )
+    .toArray()[0]?.team_id;
+  const linked = sql
+    .exec<{ provider: string; league_ref: string; player_ref: string }>(
+      "SELECT provider, league_ref, player_ref FROM player_league_links WHERE person_id = ? AND conflict IS NULL ORDER BY confirmed_at DESC LIMIT 1",
+      personId,
+    )
+    .toArray()[0];
+  const row =
+    linked &&
+    rosterRow(
+      sql,
+      playerTarget(linked.provider, linked.league_ref, linked.player_ref),
+    );
+  const [league] = row ? leagueButton(row) : [];
   return {
+    card: {
+      plays: playsWords(sql, personId),
+      club: teamId ? teamClub(core, teamId) : undefined,
+      leagueUrl: league && "url" in league ? league.url : undefined,
+      phone: phone?.card?.phone,
+      phoneLines: phone?.lines ?? [],
+    },
     lines: [
-      positionsLine(sql, personId, null),
       ...(blocked ? [`${textEmoji("dm_blocked")} DMs blocked`] : []),
       ...link.lines,
       ...disciplineLines(core, personId),
-      ...(phone?.lines ?? []),
     ],
     buttons: [
       positionsButton(),
@@ -169,7 +208,7 @@ export function teamProfileSection(
             {
               type: 2 as const,
               style: 2 as const,
-              label: TEST_DM,
+              label: TEST_DM_SEND,
               custom_id: "tm:me:-:testdm",
             },
           ]

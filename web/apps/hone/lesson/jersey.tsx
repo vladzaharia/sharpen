@@ -1,7 +1,7 @@
 import { createContext, memo, useContext } from "react";
 import type { Point, Scene } from "../../../../src/training/motion";
 
-import { round } from "./geometry";
+import { leadOf, round } from "./geometry";
 export type Jerseys = {
   self?: string;
   assigned?: Record<string, string | undefined>;
@@ -12,28 +12,21 @@ export const DrillJerseys = createContext<Jerseys>({});
 // teammate's identity for an opponent or infer the number of an unfilled role.
 export function markerNumber(scene: Scene, id: string, kit: Jerseys) {
   if (id === "p" || id.startsWith("-")) return;
-  const lead =
-    scene.focus === "G"
-      ? "G"
-      : scene.tracks.A
-        ? "A"
-        : scene.focus === "p"
-          ? Object.keys(scene.tracks).find(
-              (key) => key !== "p" && !key.startsWith("-"),
-            )
-          : scene.focus;
   const value = kit.assigned
     ? kit.assigned[id]
-    : id === lead
+    : id === leadOf(scene)
       ? kit.self
       : undefined;
   return value?.trim().match(/^#?(\d{1,3})$/)?.[1];
 }
-// Only timed rink cues use standalone capital letters as role markers.
-// Free-form training instructions retain the role names in the key.
+// The letter A before one of these is a word, not the player.
+const article =
+  /^A (?=(catch|centered|clean|clear|controlled|fixed|full|gap|goalie|hard|late|long|low|measured|moving|partner|pass|pickup|push|rebound|return|rigid|self|short|shot|small|soft|stationary|stiff|straight|successful|third|wide)\b)/;
+/** Words name a player as the sweater does: by number, or else by letter. */
 export function rinkCue(text: string, scene: Scene, kit: Jerseys) {
-  return text.replace(/\b[A-Z]\d?\b/g, (id) => {
-    if (!Object.hasOwn(scene.tracks, id)) return id;
+  return text.replace(/\b[A-Z]\d?\b/g, (id, at: number) => {
+    if (!Object.hasOwn(scene.tracks, id) || article.test(text.slice(at)))
+      return id;
     const number = markerNumber(scene, id, kit);
     return number ? `#${number}` : id;
   });
@@ -146,13 +139,13 @@ export const Skater = memo(function Skater({
   id,
   team,
   number,
-  tiny,
+  size = 1,
   offset,
   facing,
 }: {
   id: string;
   team: Team;
-  tiny?: boolean;
+  size?: number;
   number?: string;
   offset?: Point;
   facing?: number;
@@ -168,14 +161,12 @@ export const Skater = memo(function Skater({
         </g>
       )}
       <g transform={`translate(${x} ${y})`}>
-        <Sweater
-          team={team}
-          label={tiny ? undefined : label}
-          goalie={id === "G"}
-        />
+        <g transform={`scale(${size})`}>
+          <Sweater team={team} label={label} goalie={id === "G"} />
+        </g>
         {facing !== undefined && (
           <path
-            d="M24-9 39 0 24 9 27 0Z"
+            d={`M${24 * size}-9 ${24 * size + 15} 0 ${24 * size} 9 ${24 * size + 3} 0Z`}
             fill="#122e3e"
             stroke="#fff"
             strokeWidth={1.7}

@@ -77,7 +77,9 @@ vi.mock("../../use-page-search", async (original) => ({
 
 vi.mock("../device/device.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./settings.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("../hone/hub/home.css?url", () => ({ default: "/sheet.css" }));
 
+import { StageContext } from "../../shell/stage";
 import { HonePage } from "./hone";
 import { ProfileSheet } from "./profile-sheet";
 import { SettingsSide } from "./settings";
@@ -90,6 +92,14 @@ const paused = {
   isPaused: true,
   isSuccess: false,
   refetch: () => undefined,
+};
+const noop = () => undefined;
+const stage = {
+  setTop: noop,
+  setLit: noop,
+  setQuiet: noop,
+  name: noop,
+  arrive: noop,
 };
 const side = (name: string) =>
   renderToStaticMarkup(
@@ -114,7 +124,11 @@ describe("a side opened without a signal", () => {
     expect(side("settings")).toContain("Try again");
   });
   it("titles training and says so", () => {
-    const html = renderToStaticMarkup(<HonePage />);
+    const html = renderToStaticMarkup(
+      <StageContext value={stage}>
+        <HonePage />
+      </StageContext>,
+    );
     expect(html).toContain("<h1>Training</h1>");
     expect(html).toContain("Try again");
   });

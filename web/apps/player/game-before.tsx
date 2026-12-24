@@ -11,7 +11,6 @@ import {
   Failure,
   Foot,
   outcome as finish,
-  Pending,
   Plate,
   Poster,
   Stack,
@@ -22,6 +21,7 @@ import { rinkPositionName } from "../../brand/rink";
 import { playerPaths } from "../../routes";
 import { useStage, useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
@@ -35,7 +35,13 @@ import { DetailsAction, PlaceFacts, TonightBody } from "./game/tonight";
 import { type GameView, useView } from "./game/view";
 import { dayLine, shifts, threat, unitName, untilLine } from "./game/words";
 import styles from "./game-before.css?url";
-import { ACTION, crestOf, DirectionsAction, gameLine } from "./next/parts";
+import {
+  ACTION,
+  askedWho,
+  crestOf,
+  DirectionsAction,
+  gameLine,
+} from "./next/parts";
 import { hereTimes, SUB_ENDED } from "./next/sub-words";
 import {
   apart,
@@ -54,7 +60,7 @@ import {
   subSeat,
   useLeaveGame,
 } from "./shared";
-import { SubAnswer, Until } from "./sub-answer";
+import { AskLede, SubAnswer } from "./sub-answer";
 
 type Part = Omit<BlockProps, "pinned" | "heading">;
 
@@ -323,7 +329,7 @@ function themPart(
           <HoneMark plus size={20} /> Game prep
         </span>
       ) : (
-        star && `Watch ${star.name}`
+        star && `Their top scorer, ${star.name}`
       ),
     },
     opened: { sign: crestOf(game), name: opponentOf(game) },
@@ -456,7 +462,7 @@ function subPart(
         {view.wrong}
         <div ref={poster}>
           <Poster
-            lede={!ended && <Until ask={ask} now={now} />}
+            lede={!ended && <AskLede ask={ask} now={now} timed />}
             lines={ended ? SUB_ENDED[ended] : ["Can you sub?"]}
           />
         </div>
@@ -470,6 +476,7 @@ function subPart(
           <Facts
             items={[
               { icon: Shield, text: subSeat(ask) },
+              ...askedWho(ask),
               ...[here.deadline, here.puck].flatMap((text) =>
                 text ? [{ icon: Globe, text }] : [],
               ),

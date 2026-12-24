@@ -72,7 +72,7 @@ export const drawn = {
       );
   },
   // Name the two teams everywhere, and give a scrimmage a 4–2 game.
-  dress(data) {
+  dress(data, saves = false, alone = false) {
     const walk = (value) => {
       if (!value || typeof value !== "object") return;
       if (typeof value.opponent === "string") {
@@ -80,9 +80,50 @@ export const drawn = {
         value.opponentTeamLogo = logos.opponent;
         value.teamLogo = logos.team;
       }
+      // Every clip of the drawn game has its three pictures, and is about the
+      // reader: number 19, or 31 in the net.
+      if (value.replay && value.angle === "rink") {
+        value.stills = { at: 1, before: 0, after: 2 };
+        value.print = {
+          number: data.next?.role === "goalie" ? 31 : 19,
+          color: 2,
+        };
+      }
       Object.values(value).forEach(walk);
     };
+    // In the net every clip of the last game is on the rink view.
+    if (data.next?.role === "goalie")
+      for (const [k, { games }] of (data.evidence?.personal ?? []).entries())
+        for (const [i, clip] of (games[0]?.clips ?? []).entries())
+          Object.assign(clip, {
+            angle: "rink",
+            reel: data.replays[0].id,
+            at: 92 + k * 100 + i * 50,
+            replay: {
+              start: 88 + k * 100 + i * 50,
+              end: 98 + k * 100 + i * 50,
+            },
+            matched: saves || (k + i) % 2 > 0,
+          });
+    // A first review: one clip, from before the ice was read.
+    if (alone) {
+      const [first] = data.evidence.personal;
+      const [game] = first.games;
+      const [clip] = game.clips;
+      delete clip.print;
+      data.evidence.personal = [
+        { ...first, games: [{ ...game, clips: [clip] }] },
+      ];
+    }
+    if (saves)
+      data.evidence.personal = data.evidence.personal.filter(
+        ({ key }) => key !== "hold",
+      );
     walk(data);
+    for (const game of data.replays ?? []) {
+      game.myNumber = data.next?.role === "goalie" ? 31 : 19;
+      game.myColor = 2;
+    }
     for (const session of data.scrimmages?.sessions ?? []) {
       session.goals = [4, 12, 17, 27, 37, 46].map((at, i) => ({
         at,

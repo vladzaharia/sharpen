@@ -8,42 +8,30 @@ import {
 } from "../../src/core/app-names";
 import assets from "../generated/promotion-assets.json";
 import type { Link, Selection } from "./links";
+import { CAP, fitSize, measure, write, xml } from "./type";
 
-const { marks, archivo } = assets;
+const { marks } = assets;
 export const VIVID = {
   sharpen: APP_MARK_ACCENTS.launcher.snow,
   player: APP_DEFAULT_ACCENTS.player,
   gameday: APP_DEFAULT_ACCENTS.gameday,
-  pennant: APP_MARK_ACCENTS.gameday.snow,
   ink: APP_INK,
   snow: APP_SNOW,
+  white: "#ffffff",
 } as const;
 
+export type Paper = "letter" | "a4";
 export type Data = {
   app: Selection;
   team: string;
   links: readonly Link[];
+  paper?: Paper;
 };
 
 export const products = {
-  sharpen: {
-    name: "Sharpen",
-    audience: "",
-    title: "Playing and captaining?",
-    tasks: ["Stride for your trip.", "Rally for your team."],
-  },
-  player: {
-    name: APP_NAMES.player,
-    audience: "Players",
-    title: "When do I leave?",
-    tasks: ["Get directions", "Find the locker room", "Check your jersey"],
-  },
-  gameday: {
-    name: APP_NAMES.gameday,
-    audience: "Captains & alternates",
-    title: "Who’s in?",
-    tasks: ["Mark arrivals", "Check the bench", "Confirm attendance"],
-  },
+  sharpen: { name: "Sharpen", audience: "" },
+  player: { name: APP_NAMES.player, audience: "Players" },
+  gameday: { name: APP_NAMES.gameday, audience: "Captains and alternates" },
 };
 
 /** Include the caption in the PDF link, in untransformed sheet coordinates. */
@@ -55,44 +43,12 @@ export function target(
   height: number,
   content: string,
 ) {
-  return `<g data-link-index="${index}" data-link-box="${x} ${y} ${width} ${height}">${content}</g>`;
-}
-
-export function channelName(label: string) {
-  return label === "Android download" ? "Download" : clean(label);
-}
-
-export function downloadLabel({ platform, label }: Link) {
-  return {
-    title: clean(platform ?? label),
-    detail: platform ? channelName(label) : "",
-  };
-}
-
-// Keep the official 16-unit paths. No nested document, styles or repeated IDs.
-export function mark(app: Data["app"], dark: boolean) {
-  const id = app === "sharpen" ? "launcher" : app;
-  const paths = marks[id];
-  const colors = APP_MARK_ACCENTS[id];
-  return paths
-    .map((path, i) => {
-      const fill =
-        i === paths.length - 1
-          ? dark
-            ? app === "player"
-              ? VIVID.player
-              : colors.snow
-            : colors.ink
-          : dark
-            ? APP_SNOW
-            : APP_INK;
-      return `<path fill="${fill}" fill-rule="evenodd" d="${path}"/>`;
-    })
-    .join("");
+  const box = [x, y, width, height].map((n) => +n.toFixed(2)).join(" ");
+  return `<g data-link-index="${index}" data-link-box="${box}">${content}</g>`;
 }
 
 // XML 1.0 excludes lone surrogates and control characters. User text only
-// appears in text nodes, including when the SVG is downloaded and reopened.
+// appears in labels and text nodes, also when the SVG is reopened.
 export function clean(value: string) {
   return value
     .replace(/\s+/gu, " ")
@@ -100,116 +56,56 @@ export function clean(value: string) {
     .replace(/[\u202a-\u202e\u2066-\u2069]/gu, "")
     .trim();
 }
-function xmlText(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
 
-export function text(
-  value: string,
+/* ---------- the cut ---------- */
+
+/** Everything loud climbs five degrees to the right. */
+export const SLOPE = 0.0875;
+export const climb = (body: string) =>
+  `<g transform="matrix(1 ${-SLOPE} 0 1 0 0)">${body}</g>`;
+export const band = (from: number, to: number, fill: string, width = 1020) =>
+  climb(`<path fill="${fill}" d="M-60 ${from}H${width + 60}V${to}H-60Z"/>`);
+
+/* ---------- the mark ---------- */
+
+/** White on black with the blade in its colour. Off black it brings its own tile. */
+export function mark(
+  app: Selection,
   x: number,
   y: number,
-  size: number,
-  width: number,
-  align: "middle" | "start" | "end" = "start",
-  display = false,
-  fill?: string,
+  side: number,
+  onInk: boolean,
 ) {
-  const face = display
-    ? "Archivo, system-ui, Arial, sans-serif"
-    : "Helvetica Neue, Arial, sans-serif";
-  const em = Array.from(value).reduce(
-    (sum, char) =>
-      sum +
-      (/[^ -~]|[WMw@]/u.test(char)
-        ? 1
-        : /[ ilI.]/.test(char)
-          ? 0.32
-          : /[A-Z]/.test(char)
-            ? 0.8
-            : 0.62),
-    0,
-  );
-  const fit =
-    !display && em * size > width
-      ? ` textLength="${width}" lengthAdjust="spacingAndGlyphs"`
-      : "";
-  const color = fill ? ` fill="${xmlText(fill)}"` : "";
-  return `<text x="${x}" y="${y}" text-anchor="${align}" font-family="${face}" font-size="${size}" font-weight="${display ? 830 : 650}" letter-spacing="${display ? -0.033 : -0.018}em"${fit}${color}>${xmlText(value)}</text>`;
-}
-
-export function teamLines(team: string) {
-  const value = clean(team);
-  if (!value) return [];
-  // Prefer the word break nearest the middle. A single long word can
-  // break between graphemes without splitting an accent or joined character.
-  const glyphs = Array.from(
-    new Intl.Segmenter().segment(value),
-    ({ segment }) => segment,
-  );
-  if (glyphs.length <= 26) return [value];
-  const middle = Math.floor(glyphs.length / 2);
-  const spaces = glyphs.flatMap((glyph, i) => (glyph === " " ? [i] : []));
-  const near = spaces.sort(
-    (a, b) => Math.abs(a - middle) - Math.abs(b - middle),
-  )[0];
-  const split = near && Math.abs(near - middle) <= 7 ? near : middle;
-  return [
-    glyphs.slice(0, split).join("").trim(),
-    glyphs.slice(split).join("").trim(),
-  ];
-}
-
-/** Keep the brand and type self-contained through WebKit's SVG-to-canvas export. */
-export function sheet(
-  title: string,
-  width: number,
-  height: number,
-  color: string,
-  body: string,
-) {
-  const bleed = height === 600 ? 40 : 0;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" fill="${VIVID.ink}" font-family="Helvetica Neue,Arial,sans-serif" role="img">
-    <title>${xmlText(title)}</title>
-    <style>@font-face{font-family:Archivo;src:url("data:font/woff2;base64,${archivo}") format("woff2");font-weight:100 900}</style>
-    <rect x="${-bleed}" y="${-bleed}" width="${width + bleed * 2}" height="${height + bleed * 2}" fill="${color}"/>
-    ${body}
-  </svg>`;
-}
-
-export function icon(app: Selection, x: number, y: number, size: number) {
-  return `<g transform="translate(${x} ${y})">
-   <rect width="${size}" height="${size}" rx="${size * 0.232}" fill="${VIVID.ink}"/>
-   <g transform="translate(${size / 6} ${size / 6}) scale(${size / 24})">${mark(app, true)}</g>
-  </g>`;
-}
-
-export function club(
-  team: string,
-  x: number,
-  y: number,
-  size: number,
-  width: number,
-  align: "middle" | "end" = "end",
-) {
-  const lines = teamLines(team);
-  return lines
-    .map((line, i) =>
-      text(
-        line,
-        x,
-        y + (i - (lines.length - 1) / 2) * (size + 5),
-        size,
-        width,
-        align,
-      ),
+  const id = app === "sharpen" ? "launcher" : app;
+  const inner = onInk ? side / 14 : (side / 16) * (6 / 7);
+  const dx = onInk ? x - inner : x + side / 2 - 8 * inner;
+  const dy = onInk ? y - inner : y + side / 2 - 8 * inner;
+  const paths = marks[id];
+  const blade = app === "sharpen" ? VIVID.sharpen : VIVID[app];
+  return `${
+    onInk
+      ? ""
+      : `<rect x="${x}" y="${y}" width="${side}" height="${side}" rx="${((side * 3.5) / 16).toFixed(1)}" fill="${VIVID.ink}"/>`
+  }<g transform="translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${inner.toFixed(4)})">${paths
+    .map(
+      (path, i) =>
+        `<path fill-rule="evenodd" fill="${i === paths.length - 1 ? blade : VIVID.white}" d="${path}"/>`,
     )
-    .join("");
+    .join("")}</g>`;
 }
+
+/** The mark and the name, with the name's capitals this high on the base line. */
+export function sign(x: number, base: number, cap: number, onInk: boolean) {
+  const side = cap * (onInk ? 1.24 : 1.42);
+  const at = x + side + cap * 0.3;
+  const size = cap / CAP;
+  return {
+    svg: `${mark("sharpen", x, base - cap / 2 - side / 2, side, onInk)}${write("Sharpen", at, base, size, onInk ? VIVID.white : VIVID.ink, { face: "name" })}`,
+    right: at + measure("Sharpen", size, { face: "name" }),
+  };
+}
+
+/* ---------- codes ---------- */
 
 // Four white modules of quiet space survive a dark background and a crop.
 // Join adjacent modules to avoid white seams when rasterized between pixels.
@@ -235,4 +131,136 @@ export function qr(url: string, x: number, y: number, side: number) {
   return `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="#fff"/>
     <path transform="translate(${x + inset} ${y + inset}) scale(${unit})"
       shape-rendering="crispEdges" d="${path}" fill="#000"/>`;
+}
+
+const channelName = (label: string) =>
+  label === "Android download" ? "Download" : clean(label);
+
+/** What a code opens, in words. */
+export function words({ label, platform, channel }: Link) {
+  if (!platform)
+    return products.player.name === label || products.gameday.name === label
+      ? { title: label, detail: "Web guide" }
+      : { title: clean(label), detail: channel ? clean(channel) : "" };
+  return channel
+    ? { title: clean(label), detail: `${platform}, ${channelName(channel)}` }
+    : { title: platform, detail: channelName(label) };
+}
+
+type Codes = {
+  /** The right edge of the last code. */
+  right: number;
+  top: number;
+  side: number;
+  gap?: number;
+  size?: number;
+  ink: string;
+  first?: number;
+};
+
+export const codesWidth = (count: number, side: number, gap = 22) =>
+  count * side + (count - 1) * gap;
+export const codesHeight = (links: readonly Link[], side: number, size = 28) =>
+  side + size * (links.some((link) => words(link).detail) ? 2.35 : 1.25);
+
+/** A row of codes with its words under each. */
+export function codes(
+  links: readonly Link[],
+  { right, top, side, gap = 22, size = 28, ink, first = 0 }: Codes,
+) {
+  const left = right - codesWidth(links.length, side, gap);
+  return links
+    .map((link, i) => {
+      const x = left + i * (side + gap);
+      const mid = x + side / 2;
+      const { title, detail } = words(link);
+      const room = side + gap * 0.5;
+      const height = side + size * (detail ? 2.35 : 1.25);
+      const small = fitSize(detail, room, size * 0.8, { face: "body" });
+      return target(
+        first + i,
+        x,
+        top,
+        side,
+        height,
+        qr(link.url, x, top, side) +
+          write(
+            title,
+            mid,
+            top + side + size * 1.05,
+            fitSize(title, room, size * 1.1, { face: "name" }),
+            ink,
+            { face: "name", align: "middle" },
+          ) +
+          (detail
+            ? write(detail, mid, top + side + size * 2.05, small, ink, {
+                face: "body",
+                align: "middle",
+              })
+            : ""),
+      );
+    })
+    .join("");
+}
+
+/* ---------- the sheet ---------- */
+
+export function sheet(
+  title: string,
+  width: number,
+  height: number,
+  color: string,
+  body: string,
+  { bleed = 0, top = 0 } = {},
+) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${top} ${width} ${height}" width="${width}" height="${height}" role="img">
+    <title>${xml(title)}</title>
+    <rect x="${-bleed}" y="${top - bleed}" width="${width + bleed * 2}" height="${height + bleed * 2}" fill="${color}"/>
+    ${body}
+  </svg>`;
+}
+
+/** A page on Letter. On A4 the same page has more field above and below. */
+export const page = (
+  title: string,
+  body: string,
+  paper: Paper = "letter",
+  color: string = VIVID.white,
+) =>
+  sheet(
+    title,
+    1020,
+    paper === "a4" ? 1470 : 1320,
+    color,
+    body,
+    paper === "a4" ? { top: -75 } : {},
+  );
+
+/** Whose page it is, after a stroke, on the masthead's line. */
+export function beside(
+  team: string,
+  x: number,
+  base: number,
+  ink: string,
+  room: number,
+) {
+  const name = clean(team);
+  if (!name) return "";
+  const size = fitSize(name, room, 40, { face: "name" });
+  return `<path d="M${x + 9} ${base + 5}L${x + 17} ${base - 35}h5L${x + 14} ${base + 5}Z" fill="${ink}"/>${write(name, x + 34, base, size, ink, { face: "name" })}`;
+}
+
+/** The name, whose page it is, and the headline climbing under them. */
+export function masthead(title: string, team: string, onInk: boolean) {
+  const ink = onInk ? VIVID.white : VIVID.ink;
+  const name = sign(54, 92, 32, onInk);
+  return `${band(-400, 244, onInk ? VIVID.ink : VIVID.sharpen)}${climb(
+    `${name.svg}${beside(team, name.right + 14, 92, ink, 660 - name.right)}${write(
+      title,
+      54,
+      227,
+      fitSize(title, 912, 128),
+      onInk ? VIVID.sharpen : VIVID.ink,
+    )}`,
+  )}`;
 }

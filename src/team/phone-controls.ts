@@ -4,9 +4,8 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import {
-  PHONE,
   PHONE_CHANGE,
-  PHONE_CLEAR,
+  PHONE_DELETE,
   PHONE_MODAL_TITLE,
   PHONE_WHO,
 } from "../copy";
@@ -25,8 +24,8 @@ export const phoneClearRow = (guildId: string): MessageRows[number] => ({
   components: [
     {
       type: 2,
-      style: 2,
-      label: PHONE_CLEAR,
+      style: 4,
+      label: PHONE_DELETE,
       custom_id: phoneIds(guildId).clear,
     },
   ],
@@ -55,13 +54,14 @@ export function phoneModal(guildId: string) {
     .setTitle(PHONE_MODAL_TITLE)
     .addLabelComponents(
       new LabelBuilder()
-        .setLabel(PHONE)
+        .setLabel(PHONE_MODAL_TITLE)
         .setDescription(PHONE_WHO)
         .setTextInputComponent(
           new TextInputBuilder()
             .setCustomId("phone")
             .setStyle(1)
             .setRequired(true)
+            .setPlaceholder("555 0142")
             .setMaxLength(32),
         ),
     );

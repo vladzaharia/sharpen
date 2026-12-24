@@ -2,13 +2,19 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ApiError } from "../../client";
+import {
+  gamesOf,
+  inGoal,
+  lineFrom,
+  lineOf,
+  thisSeason,
+} from "../../parts/season/log";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { gamesQuery, type PlayerMe, type Read } from "./api";
 import { gamesParams } from "./game-search";
-import { gamesOf, inGoal, lineFrom, lineOf, thisSeason } from "./season-log";
 
 /** The team and the season that were picked, and where a tab leads with them. */
 export function useSeasonPlace() {
@@ -74,6 +80,8 @@ export function useMySeason(
     goalie: !!line && !!person && inGoal(person.kind, line),
     /** Which games there were is not known yet. */
     waiting: results.isLoading || lost,
+    /** An older season that could not be read: not the same as one without games. */
+    unread: older && !data && !results.isLoading,
     error: lost ? null : error,
     retry: () => void results.refetch(),
   };

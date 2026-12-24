@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import {
+  type CSSProperties,
   createContext,
   lazy,
   type ReactNode,
@@ -68,7 +69,7 @@ import {
   plainClick,
   useAppDirectory,
 } from "./directory";
-import { FirstFrame, inShell } from "./first-frame";
+import { FirstFrame } from "./first-frame";
 import { IconUnlock } from "./icon-unlock";
 import { OpenInApp, SharePage } from "./page-actions";
 
@@ -93,7 +94,7 @@ export type GameBack = {
     }
   | {
       to: "/apps/gameday/team/$view";
-      params: { view: "calendar" | "settings" };
+      params: { view: "calendar" | "settings" | "season" | "players" };
     }
   | {
       to: "/apps/gameday/$gameId" | typeof playerPaths.game;
@@ -161,19 +162,7 @@ export function AppPending({ app }: { app: AppId }) {
     () => false,
   );
   if (starting) return <AppStart app={app} />;
-  if (inShell(app)) return <FirstFrame name={appName(app)} />;
-  return (
-    <main aria-label={appName(app)}>
-      <header className="app-header" aria-hidden>
-        <span className="app-wordmark">
-          <AppMark app={app} />
-        </span>
-      </header>
-      <div className="app-content">
-        <Pending page />
-      </div>
-    </main>
-  );
+  return <FirstFrame name={appName(app)} />;
 }
 
 const SWITCH_APPS = "Switch apps";
@@ -261,20 +250,12 @@ function AppChooser({
       {error ? (
         <Failure error={error} action={<MembershipActions retry={retry} />} />
       ) : !list ? (
-        <>
-          <p className="sr-only" role="status" tabIndex={-1}>
-            Loading…
-          </p>
-          <ul className="app-list" aria-busy="true" aria-hidden inert>
-            {Object.keys(APP_NAMES)
-              .slice(0, pendingCount || 1)
-              .map((key) => (
-                <li key={key}>
-                  <span className="choice-placeholder" />
-                </li>
-              ))}
-          </ul>
-        </>
+        <div
+          className="choice-wait"
+          style={{ "--rows": pendingCount || 1 } as CSSProperties}
+        >
+          <Pending />
+        </div>
       ) : !club ? (
         <Empty action={<MembershipActions retry={retry} />}>
           Server unavailable.

@@ -16,8 +16,11 @@ import {
   type Clock,
   Cookie,
   Disc3,
+  DoorOpen,
   Droplet,
   type LucideIcon,
+  MapPin,
+  User,
   WashingMachine,
 } from "lucide-react";
 import {
@@ -31,6 +34,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Facts } from "../../../packages/ui/src";
 import {
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
@@ -45,7 +49,7 @@ import {
   TIME_CHANGED,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import { HERO_FROM_HOUR } from "../../../src/player/timing";
+import { lateFrom } from "../../../src/team/ticket/times";
 import {
   AnswerControl,
   type AnswerOption,
@@ -82,7 +86,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
 import { CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
-import { useWaiting } from "./answers";
+import { eventShown, useWaiting } from "./answers";
 import {
   type ActionName,
   type Actions,
@@ -99,6 +103,9 @@ import {
   useAct,
 } from "./api";
 import { GameDetailsLink, gamePlaceLink, useGameBack } from "./game-link";
+import { askedWho, placeFacts } from "./next/parts";
+import { subDeadline } from "./next/sub-words";
+import { useTripOf } from "./trip";
 
 /** `symbol` makes TypeScript refuse a spread: a spread function adds nothing to a link. */
 export type ClubSearch = ((current: Search) => Search) & symbol;
@@ -766,12 +773,7 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
   const { isBusy, write, reload } = useWrite();
   const key = `event-${event.id}`;
   const [latest, setLatest] = useState<Actions["event-answer"]["result"]>();
-  const ahead =
-    !event.cancelled &&
-    latest?.answer.eventId === event.id &&
-    latest.answer.version > (event.myAnswerVersion ?? -1)
-      ? latest
-      : undefined;
+  const shown = eventShown(event, latest);
   const answer = async (status: AnswerStatus) => {
     const outcome = await write(
       key,
@@ -779,7 +781,7 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
       {
         eventId: event.id,
         answer: status,
-        expectedVersion: ahead?.answer.version ?? event.myAnswerVersion,
+        expectedVersion: shown.version,
       },
       { waitForRead: true },
     );
@@ -802,8 +804,8 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
     saved?.();
   };
   return {
-    value: ahead?.answer.status ?? event.myAnswer,
-    counts: ahead?.counts ?? event.counts,
+    value: shown.value,
+    counts: shown.counts,
     busy: isBusy(key),
     answer,
   };
@@ -1026,12 +1028,7 @@ export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
       // The device clock changed before a fresh read confirmed time remains.
       setEnded(null);
     }
-    const morning = watchMorning
-      ? Temporal.Instant.fromEpochMilliseconds(startsAt * 1000)
-          .toZonedDateTimeISO(timeZone)
-          .with({ hour: HERO_FROM_HOUR, minute: 0, second: 0 })
-          .epochMilliseconds
-      : 0;
+    const morning = watchMorning ? lateFrom(startsAt, timeZone) * 1000 : 0;
     let next =
       morning > at() && morning < startsAt * 1000 ? morning : startsAt * 1000;
     let timer: ReturnType<typeof setTimeout>;
@@ -1144,6 +1141,7 @@ export function SubReply({
     [client, guild],
   );
   const passed = now >= ask.until;
+  const trip = useTripOf()(row);
   const deadlineMotion = useChangeMotion<HTMLSpanElement>(ask.until, "count");
   useEffect(() => {
     if (passed) void refresh();
@@ -1193,10 +1191,14 @@ export function SubReply({
         : null;
   const turn = ask.until < ask.closesAt;
   const until = calendarTime({ startsAt: ask.until, timeZone: row.timeZone });
-  const showDay =
-    !turn ||
-    !!until.visitor ||
-    dayKey(ask.until, row.timeZone) !== dayKey(now, row.timeZone);
+  const bring = [
+    ...(ask.asker ? [{ icon: User, text: `${ask.asker} asks` }] : []),
+    // The row over this says the day, the time and the rink already.
+    ...placeFacts({ game: row }, { arrive: trip?.arrive }).filter(
+      ({ icon }) => icon !== MapPin && icon !== DoorOpen,
+    ),
+    ...askedWho(ask),
+  ];
   const game =
     showGame &&
     calendarTime({ startsAt: row.startsAt, timeZone: row.timeZone });
@@ -1211,9 +1213,7 @@ export function SubReply({
             showGame ? undefined : turn ? "player-turn" : "player-deadline"
           }
         >
-          {turn ? "Your turn until" : "Answer by"}{" "}
-          {showDay && `${weekday(ask.until, row.timeZone)} `}
-          {until.local}
+          {subDeadline(ask, now, row.timeZone, true)}
           {until.visitor && (
             <span className="calendar-visitor">{until.visitor}</span>
           )}
@@ -1245,6 +1245,7 @@ export function SubReply({
           {subSeat(ask)}
         </div>
       )}
+      <Facts items={bring} />
       {ask.turnEnded && (
         <p className="player-note">Turn ended · Spot still open</p>
       )}

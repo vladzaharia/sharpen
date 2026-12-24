@@ -188,6 +188,8 @@ describe("Front Office Home", () => {
     const home = await stub.officeHome(operator);
     const report = await stub.sharpenerDashboard(operator);
     expect(report.requests).toHaveLength(200);
+    // Who asked is the sharpener's and the manager's to see, never a scheduler's.
+    expect((await stub.schedulingView(as(organizerRole))).requests).toEqual([]);
     expect(report.stats.completed).toBe(4);
     expect(home?.sharpening).toEqual({
       completed: report.stats.completed,

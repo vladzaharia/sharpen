@@ -16,6 +16,9 @@ export const RULES = [
     title: "Three penalties in a game",
     body: "A player with three penalties in one game is ejected and sits the next game.",
     source: "KHL rules p.13",
+    group: "league",
+    citation: "KHL rules p.13",
+    page: 13,
     url: "https://example.com/rules.pdf#page=13",
     leagueDecides: false,
     replaces: "USAH 401(b)",
@@ -27,6 +30,9 @@ export const RULES = [
     title: "Subs after the roster lock",
     body: "A sub who is not on the roster by the lock may not play unless the league approves.",
     source: "KHL rules p.7",
+    group: "league",
+    citation: "KHL rules p.7",
+    page: 7,
     url: "https://example.com/rules.pdf#page=7",
     leagueDecides: true,
     replaces: null,
@@ -38,6 +44,9 @@ export const RULES = [
     title: "Equipment check",
     body: "Helmets and cages are mandatory. Neck guards are strongly advised.",
     source: "USAH 201(a)",
+    group: "usah",
+    citation: "USAH 201(a)",
+    page: null,
     url: "https://example.com/rules.pdf#page=3",
     leagueDecides: false,
     replaces: null,
@@ -625,6 +634,7 @@ export function homePayload(
     teamId: "t2",
     teamName: "Purple Team",
     opponent: "Wolves",
+    jersey: "light",
     startsAt: now + 3 * DAY,
     endsAt: now + 3 * DAY + HOUR,
     mine: null,
@@ -672,6 +682,12 @@ export function homePayload(
           until: now + 12 * HOUR,
           closesAt: askGame.startsAt - 1800,
           turnEnded: false,
+          asker: "Vic",
+          counts: {
+            skaters: { in: 11, max: 15 },
+            goalies: { in: 1, max: 1 },
+            waitlist: { skaters: 0, goalies: 0 },
+          },
         },
       },
       { kind: "time-changed", actBy: now + 20 * HOUR, game: moved },
@@ -1773,7 +1789,9 @@ export const settle = (page) =>
       document
         .getAnimations()
         .filter(
+          // One that follows the scroll has no end to wait for.
           (animation) =>
+            animation.timeline instanceof DocumentTimeline &&
             animation.effect?.getComputedTiming().iterations !== Infinity,
         )
         .map((animation) => animation.finished.catch(() => undefined)),

@@ -112,6 +112,62 @@ describe("What waits in Front Office", () => {
     expect(sourceTeam("members")).toBeUndefined();
     expect(sourceTeam('["pack","source","rinks"]')).toBeUndefined();
   });
+
+  it("asks for players to review by name, and only when there are some", () => {
+    const [job, ...rest] = officeJobs({
+      ...nothing,
+      requests: 1,
+      review: ["Jane Doe", "Theo Brandt"],
+    });
+    expect(job).toEqual({ kind: "review", names: ["Jane Doe", "Theo Brandt"] });
+    expect(rest.map((next) => next.kind)).toEqual(["requests"]);
+    expect(officeJobs({ ...nothing, review: [] })).toEqual([]);
+  });
+
+  it("says who asked for which hollow, longest waiting first", () => {
+    const ask = (hollow_id: string, name: string, created_at: number) => ({
+      hollow_id,
+      name,
+      created_at,
+    });
+    const jobs = officeJobs({
+      ...nothing,
+      requests: 6,
+      asked: [
+        ask("d", "Di", 6000),
+        ask("a", "Moe", 3000),
+        ask("b", "Lu", 2000),
+        ask("a", "Sam", 1000),
+        ask("c", "Kit", 4000),
+        ask("e", "Ada", 5000),
+      ],
+    });
+    expect(jobs).toEqual([
+      {
+        kind: "requests",
+        count: 2,
+        hollow: "a",
+        names: ["Sam", "Moe"],
+        since: 1000,
+      },
+      { kind: "requests", count: 1, hollow: "b", names: ["Lu"], since: 2000 },
+      { kind: "requests", count: 1, hollow: "c", names: ["Kit"], since: 4000 },
+      { kind: "requests", count: 2, more: true },
+    ]);
+    expect(new Set(jobs.map(jobId)).size).toBe(jobs.length);
+    expect(officeJobs({ ...nothing, asked: [] })).toEqual([]);
+  });
+
+  it("only counts requests when the read may have left some out", () => {
+    const asked = Array.from({ length: 200 }, (_, at) => ({
+      hollow_id: "a",
+      name: "Moe",
+      created_at: at,
+    }));
+    expect(officeJobs({ ...nothing, requests: 240, asked })).toEqual([
+      { kind: "requests", count: 240 },
+    ]);
+  });
 });
 
 describe("What Front Office says before it knows", () => {

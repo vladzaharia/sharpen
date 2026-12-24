@@ -352,10 +352,12 @@ describe("Private training in Discord", () => {
     const profile = await handle(
       interaction({ member: me, data: { name: "profile" } }),
     );
-    expect(profile.id("Training")).toBe("tm:me:-:train");
+    // The profile card reaches Training by the tabs under Next.
+    const next = await click(profile.id("Next"), me);
+    expect(next.id("Training")).toBe("tm:me:-:train");
     // From a public message the reply is a new private one, not an edit.
     const reply = await workshop().handle(
-      press(profile.id("Training"), me, undefined, 0),
+      press(next.id("Training"), me, undefined, 0),
     );
     expect(reply).toMatchObject({ type: 5 });
     const first = view(await shown(reply));
@@ -558,7 +560,8 @@ describe("Practice sessions in Discord", () => {
     const profile = await handle(
       interaction({ member: me, data: { name: "profile" } }),
     );
-    let page = await sessionsFrom(await click(profile.id("Training")));
+    const next = await click(profile.id("Next"));
+    let page = await sessionsFrom(await click(next.id("Training")));
     const options = [menu, "More sessions"].flatMap(
       (m) => page.control(m).options ?? [],
     );

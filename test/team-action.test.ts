@@ -1,6 +1,10 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { LEAGUE_NOT_FOLLOWING, LEAGUE_NOT_OFFERED } from "../src/copy";
+import {
+  LEAGUE_NOT_FOLLOWING,
+  LEAGUE_NOT_OFFERED,
+  SETTINGS_STALE,
+} from "../src/copy";
 import type { Actor } from "../src/settings";
 import { LEAGUE_SOURCES } from "../src/team/league/sources";
 import { teamModule } from "../src/team/module";
@@ -246,6 +250,32 @@ describe("team action dispatcher", () => {
         useDefaults: true,
       }),
     ).toBe("");
+  });
+
+  it("does not save one team's messages over a colleague's", async () => {
+    await server(true);
+    const save = (value: number, opened: number) =>
+      refused(manager, {
+        action: "settings-team",
+        teamId: "t1",
+        patch: { max_lines: value },
+        base: { max_lines: opened, min_dressed: 1 },
+      });
+    await refused(manager, {
+      action: "settings-team",
+      teamId: "t1",
+      useDefaults: true,
+    });
+    expect(
+      await refused(manager, {
+        action: "settings-team",
+        teamId: "t1",
+        patch: { max_lines: 3 },
+      }),
+    ).toBe("");
+    expect(await save(2, 4)).toBe(SETTINGS_STALE);
+    // Only the changed columns are compared.
+    expect(await save(2, 3)).toBe("");
   });
 
   it("moves rank and positions writes here and still answers the old names", async () => {

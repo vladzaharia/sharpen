@@ -171,6 +171,26 @@ export function server(h) {
       return { saved: true, changed: true, current: ask, revision: 2 };
     }
     const ask = state.asks.find((item) => item.askId === body.askId);
+    if (body.action === "ask-reply") {
+      const yes = body.reply === "accept";
+      const person = ask.askedPeople.find(
+        (item) => item.personId === body.personId,
+      );
+      person.state = yes ? "yes" : "no";
+      const next = yes ? undefined : ask.next.shift();
+      if (next) ask.askedPeople.push({ ...next, state: "asked", at: h.now });
+      ask.upPersonId = next?.personId ?? null;
+      ask.current = next
+        ? {
+            personId: next.personId,
+            name: next.name,
+            until: h.now + 25 * 60,
+          }
+        : null;
+      if (yes) ask.acceptedBy = who(body.personId);
+      if (!next) ask.state = yes ? "filled" : "ended";
+      return { saved: true, changed: true, current: ask, revision: 3 };
+    }
     ask.state = "stopped";
     ask.current = null;
     ask.upPersonId = null;
@@ -220,14 +240,34 @@ const until = async (check, what) => {
 export async function run(h, size) {
   const { open, shot, noOverflow, url, game, now, lineupGame } = h;
   const later = (s) => (s.games = [game("g1", { startsAt: now + 5 * 3600 })]);
+  /** A task is a sheet below the desktop width, and beside the page from there. */
+  const task = (t, name) =>
+    t.page
+      .getByRole("dialog", { name, exact: true })
+      .or(t.page.getByRole("region", { name, exact: true }));
   const names = (t, group) =>
     t.page
-      .locator(".gd-subs .gd-section")
+      .locator(".rally-subs__group")
       .filter({ has: t.page.getByRole("heading", { name: group }) })
-      .locator(".gd-sub-name strong")
+      .locator("[data-sub] .list-row__name")
       .allTextContents();
+  const row = (t, name) =>
+    t.page
+      .locator("[data-sub]")
+      .filter({ has: t.page.getByRole("button", { name, exact: true }) });
+  /** The row opens the person, where Remove asks once more. */
+  const remove = async (t, name) => {
+    await row(t, name).getByRole("button", { name, exact: true }).click();
+    await t.page.getByRole("button", { name: `Remove ${name}` }).click();
+    await t.page
+      .getByRole("alertdialog")
+      .or(t.page.getByRole("dialog", { name: `Remove ${name}?` }))
+      .getByRole("button", { name: "Remove", exact: true })
+      .click();
+    await task(t, name).waitFor({ state: "detached" });
+  };
   const sheetRow = (t, name) =>
-    t.page.locator(".sheet .player-row-label", { hasText: name });
+    task(t, "Add sub").getByRole("button", { name, exact: true });
   const moves = (fake) =>
     fake.state.posts.filter((post) => post.action === "move");
 
@@ -237,33 +277,29 @@ export async function run(h, size) {
     const t = await open(size);
     await fake.install(t);
     await t.page.goto(url("/team/subs"));
-    const empty = t.page.getByText("No subs.", { exact: true });
+    const empty = t.page.getByText("No subs", { exact: true });
     await empty.waitFor();
-    assert.equal(await t.page.locator(".gd-subs").count(), 0);
+    assert.equal(await t.page.locator("[data-sub]").count(), 0);
     assert.equal(
       await t.page.getByRole("link", { name: "Back", exact: true }).count(),
       0,
     );
-    const heading = t.page
-      .locator(".gd-title")
-      .filter({ has: t.page.locator("h1") });
-    const add = heading.getByRole("button", { name: "Add sub" });
+    // The page's one action stands at its foot, across the list's width.
+    const add = t.page
+      .locator(".rally-subs__do")
+      .getByRole("button", { name: "Add sub" });
     await add.waitFor();
-    const center = ({ y, height }) => y + height / 2;
-    assert.ok(
-      Math.abs(
-        center(await add.boundingBox()) -
-          center(await heading.locator("h1").boundingBox()),
-      ) <= 1,
-    );
-    assert.equal(
-      (await empty.boundingBox()).x,
-      (await heading.boundingBox()).x,
-    );
+    const { x, width } = await add.boundingBox();
+    assert.ok(x >= 0 && x + width <= t.page.viewportSize().width);
+    const title = t.page.getByRole("heading", {
+      name: "Sub list",
+      exact: true,
+    });
+    assert.equal((await empty.boundingBox()).x, (await title.boundingBox()).x);
     await noOverflow(t, "empty subs");
     await shot(t, "subs-empty");
     await add.click();
-    await t.page.getByRole("dialog").waitFor();
+    await task(t, "Add sub").waitFor();
     await t.context.close();
   }
 
@@ -280,32 +316,41 @@ export async function run(h, size) {
     assert.ok(fake.state.reads.every((game) => game === null));
     for (const word of ["Goalies", "Centers", "Wings", "Defense"])
       await t.page.getByRole("heading", { name: new RegExp(word) }).waitFor();
-    assert.equal(await t.page.locator(".gd-sub").count(), LIST.length);
+    assert.equal(await t.page.locator("[data-sub]").count(), LIST.length);
     assert.equal(
       await t.page
-        .locator(".gd-subs")
+        .locator(".rally-subs")
         .getByRole("heading", { name: /^Subs/ })
         .count(),
       0,
     );
     assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
-    assert.match(await t.page.locator(".gd-sub").first().textContent(), /30/);
-    assert.equal(await t.page.locator(".gd-sub svg.lucide").count(), 0);
+    assert.match(
+      await t.page.locator("[data-sub]").first().textContent(),
+      /30/,
+    );
+    // The only signs on a row are on its two move buttons.
+    assert.equal(
+      await t.page.locator("[data-sub] svg.lucide").count(),
+      await t.page.locator("[data-sub] button svg.lucide").count(),
+    );
+    assert.equal(
+      await t.page.locator("[data-sub] svg.lucide").count(),
+      LIST.length * 2,
+    );
     await noOverflow(t, "subs");
     await shot(t, "subs-list");
 
-    // A row's controls show when it is chosen; the first cannot move up.
-    const cole = t.page.locator(".gd-sub-name", { hasText: "Cole" });
-    await cole.click();
-    const lines = await cole
-      .locator("strong")
+    // A row's controls always show, beside a name that stays whole; the first cannot move up.
+    const lines = await row(t, "Cole")
+      .locator(".list-row__name")
       .evaluate((name) =>
         Math.round(
           name.getBoundingClientRect().height /
             Number.parseFloat(getComputedStyle(name).lineHeight),
         ),
       );
-    assert.equal(lines, 1, "Opening reorder controls split Cole's name");
+    assert.equal(lines, 1, "The reorder controls split Cole's name");
     await noOverflow(t, "subs-reorder");
     await t.page.getByRole("button", { name: "Move Cole up" }).click();
     await until(() => moves(fake).length === 1, "move up saved");
@@ -328,7 +373,7 @@ export async function run(h, size) {
       true,
     );
     assert.match(
-      await t.page.locator(".sr-only[aria-live=polite]").textContent(),
+      await t.page.locator(".rally-subs p[aria-live=polite]").textContent(),
       /^Cole, 1st$/,
     );
     await shot(t, "subs-reorder");
@@ -342,7 +387,7 @@ export async function run(h, size) {
 
     // A drag from the ordinal moves a row inside its position only.
     const grip = t.page.getByRole("button", { name: /^Dana, 1st/ });
-    const target = t.page.locator(".gd-sub-name", { hasText: "Ravi" });
+    const target = row(t, "Ravi");
     const from = await grip.boundingBox();
     const to = await target.boundingBox();
     await t.page.mouse.move(from.x + 10, from.y + from.height / 2);
@@ -355,8 +400,7 @@ export async function run(h, size) {
     assert.deepEqual(await names(t, /Centers/), ["Ravi", "Dana"]);
 
     // Remove, then Add sub from who can be added.
-    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
-    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await remove(t, "Otto");
     await until(
       () => fake.state.posts.some((post) => post.action === "remove"),
       "remove saved",
@@ -386,7 +430,10 @@ export async function run(h, size) {
     await reader.page.goto(candidate.href);
     await reader.page.getByRole("button", { name: /^Add Nils as/ }).waitFor();
     await reader.page.keyboard.press("Escape");
-    await reader.page.getByRole("dialog").waitFor({ state: "detached" });
+    await reader.page
+      .getByRole("button", { name: /^Add Nils as/ })
+      .waitFor({ state: "detached" });
+    await task(reader, "Sub list").waitFor();
     const closed = new URL(reader.page.url());
     assert.equal(closed.searchParams.has("person"), false);
     assert.equal(closed.searchParams.has("detail"), false);
@@ -403,7 +450,9 @@ export async function run(h, size) {
       "add saved",
     );
     const added = fake.state.posts.at(-1);
-    await t.page.getByRole("dialog").waitFor({ state: "detached" });
+    await t.page
+      .getByRole("button", { name: /^Add Nils as/ })
+      .waitFor({ state: "detached" });
     assert.equal(new URL(t.page.url()).searchParams.has("detail"), false);
     assert.equal(added.personId, "x1");
     assert.equal(added.position, "D");
@@ -424,10 +473,11 @@ export async function run(h, size) {
       ...fake.state.list.filter((x) => x.personId !== "s3"),
     ];
     fake.state.version = 6;
-    await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
     await t.page.getByRole("button", { name: "Move Cole up" }).click();
     await t.page.getByText("Not saved: move Cole").waitFor();
     assert.equal(await t.page.getByText(/^Not saved:/).count(), 1);
+    // A change that was not saved is never also reported as made.
+    assert.equal(await t.page.getByText(/^Cole is asked/).count(), 0);
     assert.deepEqual(await names(t, /Goalies/), ["Ines", "Remy", "Cole"]);
     assert.equal(
       fake.state.posts.filter((post) => post.action === "move").length,
@@ -444,15 +494,12 @@ export async function run(h, size) {
     await t.page.goto(url("/team/subs"));
     await t.page.getByRole("button", { name: "Add sub" }).waitFor();
     await t.context.setOffline(true);
-    await t.page.locator(".gd-sub-name", { hasText: "Ines" }).click();
     await t.page.getByRole("button", { name: "Move Ines up" }).click();
-    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
-    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await remove(t, "Otto");
     await t.page.getByRole("button", { name: "Add sub" }).click();
     await sheetRow(t, "Nils").click();
     await t.page.getByRole("button", { name: /^Add Nils as/ }).click();
-    await t.page.locator(".gd-sub-name", { hasText: "Dana" }).click();
-    await t.page.getByRole("button", { name: "Remove Dana" }).click();
+    await remove(t, "Dana");
     // Meanwhile someone else removed Otto and Mika.
     fake.state.list = fake.state.list.filter(
       (x) => x.personId !== "s7" && x.personId !== "s6",
@@ -489,10 +536,8 @@ export async function run(h, size) {
     await t.page.goto(url("/team/subs"));
     await t.page.getByRole("button", { name: "Add sub" }).waitFor();
     fake.state.lose = 1;
-    await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
     await t.page.getByRole("button", { name: "Move Cole up" }).click();
-    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
-    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await remove(t, "Otto");
     await until(
       () => fake.state.list.every((x) => x.personId !== "s7"),
       "the one behind it was sent",
@@ -504,8 +549,34 @@ export async function run(h, size) {
     );
     assert.equal(await t.page.getByText(/^Not saved:/).count(), 0);
     assert.deepEqual(await names(t, /Goalies/), ["Cole", "Remy", "Ines"]);
-    const remove = fake.state.posts.find((p) => p.action === "remove");
-    assert.equal(remove.expectedVersion, 1);
+    const gone = fake.state.posts.find((p) => p.action === "remove");
+    assert.equal(gone.expectedVersion, 1);
+    await t.context.close();
+  }
+
+  {
+    // A later read that fails keeps the list already read.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    await t.page.route(`${h.origin}/api/gameday/bench/subs**`, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 500, json: { error: "Broken" } })
+        : route.fallback(),
+    );
+    const failed = t.page.waitForResponse((r) => r.status() === 500);
+    await t.page.getByRole("button", { name: "Move Cole up" }).click();
+    await failed;
+    await t.page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    assert.equal(await t.page.getByText("Couldn’t load subs.").count(), 0);
+    assert.deepEqual(await names(t, /Goalies/), ["Cole", "Remy", "Ines"]);
     await t.context.close();
   }
 
@@ -517,7 +588,6 @@ export async function run(h, size) {
     await t.page.goto(url("/team/subs"));
     await t.page.getByRole("button", { name: "Add sub" }).waitFor();
     await t.context.setOffline(true);
-    await t.page.locator(".gd-sub-name", { hasText: "Ines" }).click();
     await t.page.getByRole("button", { name: "Move Ines up" }).click();
     await t.page.getByRole("button", { name: "Move Ines up" }).click();
     await t.page.getByText("Not saved yet").first().waitFor();
@@ -547,7 +617,7 @@ export async function run(h, size) {
     fake.state.candidates.goalie[2].availableUntil = now + 4 * 3600;
     await fake.install(t);
     await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
-    await t.page.getByText(/^Available until /).waitFor();
+    await t.page.getByText(/^Free until /).waitFor();
     const ask = t.page.getByRole("button", { name: "Ask 1 available sub" });
     await ask.waitFor();
     await ask.evaluate((button) => button.scrollIntoView({ block: "center" }));
@@ -570,9 +640,8 @@ export async function run(h, size) {
     await t.page.goto(
       `${url("/team/find-sub")}&game=g1&kind=skater&position=D`,
     );
-    const candidate = t.page.locator(".gd-who", { hasText: "Mika" });
-    await candidate.getByText("D", { exact: true }).waitFor();
-    await candidate.getByText(/^Available until /).waitFor();
+    const candidate = t.page.locator(".gd-ask .list-row", { hasText: "Mika" });
+    await candidate.getByText(/^D · Free until /).waitFor();
     assert.equal(await candidate.count(), 1);
     await t.context.close();
   }
@@ -586,30 +655,41 @@ export async function run(h, size) {
     await t.page.goto(find);
     await t.page.getByRole("heading", { name: "Find goalie" }).waitFor();
     assert.equal(
-      await t.page
-        .locator(".gd-find")
-        .getByRole("heading", { name: /^Find sub/ })
-        .count(),
+      await t.page.getByRole("heading", { name: /^Find sub/ }).count(),
       0,
     );
-    await t.page
-      .getByText("Everyone at once. The first yes takes the spot.")
-      .waitFor();
+    assert.equal(
+      await t.page.getByRole("radio", { name: "All at once" }).isChecked(),
+      true,
+    );
     for (const group of ["Waitlist", "Team subs", "Server list"])
-      await t.page.getByRole("heading", { name: new RegExp(group) }).waitFor();
+      await t.page.getByRole("list", { name: group }).waitFor();
     await t.page.getByText("Requests off").waitFor();
-    assert.ok((await t.page.locator(".gd-pos").count()) >= 2);
     await noOverflow(t, "find sub");
     await shot(t, "find-sub-idle");
 
-    await t.page.getByRole("button", { name: "Ask in order" }).click();
+    await t.page.getByRole("radio", { name: "In order" }).click();
+    // Each turn is numbered and twenty minutes long.
     await t.page
-      .getByText(/^One at a time, 20 minutes each\. Stops /)
+      .getByText(/^until \d/)
+      .first()
       .waitFor();
-    for (const ordinal of ["1st", "2nd", "3rd", "4th"])
-      await t.page.getByText(ordinal, { exact: true }).waitFor();
+    assert.deepEqual(await t.page.locator(".gd-ask-lead b").allTextContents(), [
+      "1",
+      "2",
+      "3",
+      "4",
+    ]);
+    const turns = (await t.page.getByText(/^until \d/).allTextContents()).map(
+      (words) => {
+        const [, hour, minute] = words.match(/(\d+):(\d+)/);
+        return Number(hour) * 60 + Number(minute);
+      },
+    );
+    assert.equal((turns[1] - turns[0] + 720) % 720, 20);
     await shot(t, "find-sub-order");
-    const before = await t.page.locator(".gd-find").boundingBox();
+    const heading = t.page.getByRole("heading", { name: "Find goalie" });
+    const before = await heading.boundingBox();
     const start = t.page.getByRole("button", { name: "Start asking" });
     await start.dblclick();
     await until(
@@ -626,14 +706,16 @@ export async function run(h, size) {
     await t.page.getByText(/^Asking Ann until /).waitFor();
     await t.page.getByText("Asked 1 of 4 goalies").waitFor();
     await t.page.getByText("Up now", { exact: true }).waitFor();
-    await t.page.getByRole("main").getByText("Next", { exact: true }).waitFor();
-    // The form stays where it was: no jump when the ask starts.
-    await t.page.getByRole("button", { name: "Ask all" }).waitFor();
+    await t.page
+      .locator(".gd-ask")
+      .getByText("Next", { exact: true })
+      .waitFor();
+    // The task stays where it was: no jump when the ask starts, and no second start.
     assert.equal(
-      await t.page.getByRole("button", { name: "Ask all" }).isDisabled(),
-      true,
+      await t.page.getByRole("button", { name: "Start asking" }).count(),
+      0,
     );
-    const during = await t.page.locator(".gd-find").boundingBox();
+    const during = await heading.boundingBox();
     assert.ok(Math.abs(during.y - before.y) < 2);
     await noOverflow(t, "find sub asking");
     await shot(t, "find-sub-asking");
@@ -697,6 +779,90 @@ export async function run(h, size) {
   }
 
   {
+    // An answer noted for a sub, then their own: the same row says what stands, when, where it stood.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    const up = (personId) => ({ ...fake.who(personId), until: now + 25 * 60 });
+    const ask = {
+      askId: "a1",
+      kind: "goalie",
+      position: null,
+      mode: "order",
+      of: 2,
+      stopsAt: now + 4 * 3600,
+      endedAt: null,
+    };
+    const filled = (at) => ({
+      ...ask,
+      state: "filled",
+      endedAt: at,
+      askedPeople: [{ ...fake.who("w2"), state: "yes", at }],
+      current: null,
+      upPersonId: null,
+      next: [],
+      skipped: [fake.who("s1")],
+      acceptedBy: fake.who("w2"),
+      asked: 1,
+    });
+    const refused = (at) => ({
+      ...ask,
+      state: "asking",
+      askedPeople: [
+        { ...fake.who("w2"), state: "no", at },
+        { ...fake.who("s1"), state: "asked", at },
+      ],
+      current: up("s1"),
+      upPersonId: "s1",
+      next: [],
+      skipped: [],
+      acceptedBy: null,
+      asked: 2,
+    });
+    const row = t.page
+      .locator(".gd-ask")
+      .getByRole("listitem")
+      .filter({ hasText: fake.who("w2").name });
+    const told = async (next, word) => {
+      fake.state.asks = [next];
+      // The finder reads again when the window is looked at.
+      await t.page.evaluate(() =>
+        window.dispatchEvent(new Event("visibilitychange")),
+      );
+      await row.getByText(word, { exact: true }).waitFor();
+      assert.equal(await row.count(), 1, "one row for the sub");
+      return { box: await row.boundingBox(), words: await row.innerText() };
+    };
+    fake.state.asks = [filled(now - 3600)];
+    await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
+    await row.getByText("Accepted", { exact: true }).waitFor();
+    const noted = {
+      box: await row.boundingBox(),
+      words: await row.innerText(),
+    };
+    await shot(t, "find-sub-noted-yes");
+    const no = await told(refused(now - 1800), "No");
+    await shot(t, "find-sub-own-no");
+    const yes = await told(filled(now - 60), "Accepted");
+    await shot(t, "find-sub-own-yes");
+    for (const after of [no, yes])
+      for (const side of ["x", "y", "width", "height"])
+        assert.ok(
+          Math.abs(after.box[side] - noted.box[side]) < 1,
+          `the sub's row moved: ${side} ${noted.box[side]} to ${after.box[side]}`,
+        );
+    const time = (words) => words.match(/\d+:\d+/)?.[0];
+    assert.equal(
+      new Set([noted, no, yes].map(({ words }) => time(words))).size,
+      3,
+      "each answer shows its own time",
+    );
+    await noOverflow(t, "find sub noted answers");
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+  }
+
+  {
     // A skater seat lists only the skaters who fit; the lineup's open seat links here.
     const fake = server(h);
     const t = await open(size, later);
@@ -705,14 +871,14 @@ export async function run(h, size) {
       `${url("/team/find-sub")}&game=g1&kind=skater&position=C`,
     );
     await t.page.getByRole("heading", { name: "Find center" }).waitFor();
-    await t.page.getByText(/^Dana/).waitFor();
-    await t.page.getByText(/^Pia/).waitFor();
+    await t.page.locator(".gd-ask").getByText(/^Dana/).waitFor();
+    await t.page.locator(".gd-ask").getByText(/^Pia/).waitFor();
     await t.page.getByText("Clash").waitFor();
     await t.context.close();
   }
 
   {
-    // The goalie's ask sits in the lineup, right under the empty goalie seat.
+    // The goalie's ask opens from the lineup, over it: the person does not leave the page.
     const fake = server(h);
     const t = await open(size, (s) => {
       const g = lineupGame({ startsAt: now + 5 * 3600 });
@@ -723,20 +889,33 @@ export async function run(h, size) {
     });
     await fake.install(t);
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.getByRole("heading", { name: "Find goalie" }).waitFor();
-    assert.equal(await t.page.locator(".player-panel + .gd-find").count(), 1);
-    const panel = await t.page
-      .locator(".player-panel + .gd-find")
-      .boundingBox();
-    const above = await t.page
-      .locator(".player-panel:has(+ .gd-find)")
-      .boundingBox();
-    assert.ok(
-      Math.abs(panel.width - above.width) < 2,
-      "same width as the lineup",
-    );
+    await t.page.getByRole("button", { name: "Goal, open" }).click();
+    const sheet = task(t, "Find goalie");
+    await sheet.getByRole("button", { name: "Start asking" }).waitFor();
+    await sheet.getByRole("list", { name: "Team subs" }).waitFor();
+    assert.equal(new URL(t.page.url()).searchParams.get("tab"), "lineup");
     await noOverflow(t, "lineup find goalie");
     await shot(t, "lineup-find-goalie");
+    await t.context.close();
+  }
+
+  {
+    // The sheet stands only on a read game. A signal lost before that says so, with a way to try again.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    const held = [];
+    await t.page.route(`${h.origin}/api/gameday/home?*`, (route) => {
+      held.push(route);
+    });
+    await t.page.goto(url("/team/subs"));
+    await until(() => held.length > 0, "the game was asked for");
+    await t.context.setOffline(true);
+    for (const route of held) await route.abort("internetdisconnected");
+    await t.page
+      .getByRole("button", { name: "Try again" })
+      .waitFor({ timeout: 10_000 });
+    await shot(t, "subs-no-signal");
     await t.context.close();
   }
 
@@ -753,7 +932,7 @@ export async function run(h, size) {
     for (const path of ["/team/subs", `/team/find-sub`]) {
       await t.page.goto(`${url(path)}&game=g1&kind=goalie`);
       await t.page.getByText("Captains and Alternates only").waitFor();
-      assert.equal(await t.page.locator(".gd-subs, .gd-find").count(), 0);
+      assert.equal(await t.page.locator(".rally-subs, .gd-ask").count(), 0);
     }
     await t.context.close();
   }

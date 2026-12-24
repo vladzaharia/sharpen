@@ -77,6 +77,18 @@
       --word: min(6.75rem, 120px);
       font-size: min(var(--word), 96cqi / var(--n, 5));
     }
+    /* What stands beside the word keeps its place in a narrow room. */
+    .hone-room__panel--live {
+      container-type: inline-size;
+    }
+    .hone-room__word:has(+ .hone-room__live-who:not(:empty)) {
+      flex: none;
+      font-size: min(var(--word), 56cqi / (0.36 * var(--n, 5)));
+    }
+    .hone-room__word + .hone-room__live-who {
+      flex: 0 1 auto;
+      text-wrap: balance;
+    }
   }
   .hone-room__word[data-past] {
     opacity: 0.56;
@@ -610,6 +622,16 @@
       --bar: color-mix(in srgb, var(--ink) 40%, var(--block));
       scrollbar-color: var(--bar) transparent;
       clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
+    }
+    /* A side over the room stands where the room's own pane stood, and the
+       frame has already given it that column. */
+    .hone-room:not([data-full]):is(.shell-shell[data-wing="over"] *) {
+      --across: var(--lean);
+    }
+    .hone-room__panel:is(
+      .shell-shell[data-wing="over"] .hone-room:not([data-full]) *
+    ):not(.hone-room__panel--live) {
+      display: none;
     }
     .hone-room :is(.hone-room__panel--clips, .hone-room__panel--games) {
       --block: var(--film);

@@ -90,7 +90,7 @@
     outline: none;
     clip-path: polygon(0 0, 100% 50%, 0 100%, 20% 50%);
   }
-  .hone-rink {
+  svg.hone-rink {
     display: block;
     inline-size: 100%;
     block-size: auto;
@@ -441,7 +441,7 @@
   }
 
   @media (forced-colors: active) {
-    .hone-rink,
+    svg.hone-rink,
     .hone-legend i,
     .hone-bars i {
       forced-color-adjust: none;

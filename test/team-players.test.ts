@@ -2,6 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
+import { joiningSeason, type PlayerCtx } from "../src/player/games";
 import type { Actor } from "../src/settings";
 import { detectAlerts, dispatchAlerts, resolveAlert } from "../src/team/alerts";
 import { disciplineView } from "../src/team/discipline";
@@ -181,6 +182,48 @@ function inServer<T>(run: (sql: Sql) => T): Promise<T> {
   );
 }
 
+describe("the season a newcomer joins", () => {
+  const joining = (sql: Sql, teamIds = ["blue"]) =>
+    joiningSeason({ sql, now: 1_800_000_000 } as PlayerCtx, teamIds);
+  const winter = (sql: Sql) =>
+    sql.exec("UPDATE league_seasons SET name = 'Winter'");
+
+  it("is the linked league season", () =>
+    inServer((sql) => {
+      winter(sql);
+      expect(joining(sql)).toBe("Winter");
+    }));
+  it("is none once the league has removed it", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec("UPDATE league_seasons SET removed_at = 1");
+      expect(joining(sql)).toBeUndefined();
+    }));
+  it("is the one still running beside a newer one that is over", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at, first_game_at, last_game_at) VALUES ('khl', ?, 'cup', 'Holiday cup', 0, 1, 1790000000, 1799999999)",
+        LEAGUE,
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('red', 'khl', ?, 'cup', ?, 'test', 1)",
+        LEAGUE,
+        KRAKEN_RED,
+      );
+      expect(joining(sql, ["blue", "red"])).toBe("Winter");
+      expect(joining(sql, ["red"])).toBe("Winter");
+      sql.exec("UPDATE league_seasons SET last_game_at = 1799999999");
+      expect(joining(sql, ["blue", "red"])).toBeUndefined();
+    }));
+  it("is none once it is archived", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec("UPDATE league_seasons SET state = 'archived'");
+      expect(joining(sql)).toBeUndefined();
+    }));
+});
+
 describe("the strong-match rule", () => {
   it("needs the name and one of number or role, or last season alone", () => {
     expect(isStrongMatch([])).toBe(false);
@@ -244,6 +287,20 @@ describe("the strong-match rule", () => {
 });
 
 describe("suggestions", () => {
+  it("names the players to review to those who may see the players page", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      const review = (who: Who) =>
+        playersView(sql, who, { status: "review" })?.players.map(
+          (row) => row.name,
+        );
+      expect(review(manager)).toEqual([]);
+      refreshPlayerSuggestions(sql);
+      expect(review(manager)).toEqual(["Jane Doe"]);
+      expect(review(playerOnly)).toBeUndefined();
+    }));
+
   it("suggests, links nothing on its own, and puts only strong ones in Confirm N", () =>
     inServer((sql) => {
       rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
@@ -1007,6 +1064,35 @@ describe("Is this you?", () => {
           .toArray().length,
     );
     expect(open).toBe(0);
+  });
+  it("names no file in the profile redrawn after Not me in the server", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    // A team and a number: the profile draws this player's sweater.
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE people SET team_id = (SELECT id FROM teams LIMIT 1) WHERE id = 'pa'",
+      ),
+    );
+    const reply = text(
+      await workshop().handle(
+        interaction({
+          type: 3,
+          message: { id: "100000000000000050", flags: 64 },
+          member: {
+            user: { id: userId, username: "Skater" },
+            roles: [BLUE_ROLE],
+            permissions: "0",
+          },
+          data: {
+            custom_id: `tm:me:${target("900001").replaceAll(":", ".")}:not-me`,
+          },
+        }),
+      ),
+    );
+    expect(reply).toContain("You wear number");
+    expect(reply).not.toContain("attachment://");
   });
 });
 

@@ -116,6 +116,12 @@ export type ChannelChoice = {
 export type { LeagueLogoState } from "../src/team/league/logos";
 export type Teams = {
   teams: Team[];
+  /** Managers: this season's record by team. */
+  records?: Record<string, string>;
+  /** Administrators: whether Hone+ is on, for the teams that have it. */
+  honePlus?: Record<string, boolean>;
+  /** Managers: every game of each team that has any. */
+  games?: Record<string, number>;
   roles: (Choice & { color: string | null })[];
   guildRoleIds: string[];
   /** Null when Discord could not be read. */
@@ -483,6 +489,8 @@ const officeKey = (scope: OfficeScope, page: "office-home" | "sync-history") =>
     ...scope.enabledModules,
   ] as const;
 
+/** A page that comes a moment after the menu shows what the menu read, and does not ask for it again. */
+const JUST_READ = 5_000;
 /** Home and Sync history fail independently. A changed viewer must never
  * inherit a previous server's totals while the new read is in flight. */
 export const officeHomeQuery = (scope: OfficeScope) =>
@@ -495,7 +503,7 @@ export const officeHomeQuery = (scope: OfficeScope) =>
         values: { home: "1" },
       }),
     enabled: !!scope.guild && officeAccess(scope).home,
-    staleTime: 0,
+    staleTime: JUST_READ,
     gcTime: 0,
   });
 export const syncHistoryQuery = (scope: OfficeScope) =>
@@ -508,7 +516,7 @@ export const syncHistoryQuery = (scope: OfficeScope) =>
         values: { sync: "1" },
       }),
     enabled: !!scope.guild && officeAccess(scope).server,
-    staleTime: 0,
+    staleTime: JUST_READ,
     gcTime: 0,
     refetchInterval: 60_000,
   });
@@ -651,6 +659,8 @@ export function rememberServer(id: string) {
     localStorage.setItem("sharpen-server", id);
   } catch {}
   // The server reads this one to open the right server from /apps.
-  // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
-  document.cookie = `sharpen_server=${id};${cookieDomain(location.hostname) ? ` Domain=${cookieDomain(location.hostname)};` : ""} Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
+  try {
+    // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
+    document.cookie = `sharpen_server=${id};${cookieDomain(location.hostname) ? ` Domain=${cookieDomain(location.hostname)};` : ""} Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
+  } catch {}
 }

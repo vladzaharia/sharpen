@@ -56,6 +56,25 @@ export function servedCount(
     .one().n;
 }
 
+/** A team's scheduled league games after a date that this person has no mark on yet, in order. */
+export const upcomingGames = (
+  sql: Sql,
+  teamId: string,
+  after: string,
+  personId: string,
+) =>
+  sql
+    .exec<{ id: string }>(
+      `SELECT id FROM games WHERE team_id = ? AND kind IN ('game','playoff') AND status = 'scheduled' AND archived_at IS NULL AND local_date > ?
+         AND id NOT IN (SELECT game_id FROM suspension_games WHERE person_id = ?)
+       ORDER BY starts_at, id`,
+      teamId,
+      after,
+      personId,
+    )
+    .toArray()
+    .map((game) => game.id);
+
 /** What a person owes now: active suspensions and their served games (the recount writes those). */
 export function standing(sql: Sql, personId: string): Standing {
   const active = sql
@@ -92,18 +111,9 @@ export function standing(sql: Sql, personId: string): Standing {
     if (!row.team_id || left === 0) continue;
     const used = taken.get(row.team_id) ?? new Set<string>();
     taken.set(row.team_id, used);
-    const next = sql
-      .exec<{ id: string }>(
-        `SELECT id FROM games WHERE team_id = ? AND kind IN ('game','playoff') AND status = 'scheduled' AND archived_at IS NULL AND local_date > ?
-           AND id NOT IN (SELECT game_id FROM suspension_games WHERE person_id = ?)
-         ORDER BY starts_at, id`,
-        row.team_id,
-        row.on_date,
-        personId,
-      )
-      .toArray()
-      .map((game) => game.id)
-      .filter((id) => !used.has(id));
+    const next = upcomingGames(sql, row.team_id, row.on_date, personId).filter(
+      (id) => !used.has(id),
+    );
     for (const id of left === null ? next : next.slice(0, left)) {
       used.add(id);
       covered.push(id);

@@ -225,6 +225,31 @@ const unstarted = (rink: string) =>
     .map(sessionKey);
 
 describe("going picks", () => {
+  it("shows the club's coming saved times on the Front Office week", async () => {
+    const next = sessionsOf(RINKS[0] as string).find(
+      (session) => session.startsAt * 1000 > at(TUESDAY),
+    ) as Session;
+    const gone = sessionsOf(RINKS[0] as string)[0] as Session;
+    expect((await workshop().officeHome(admin))?.openIce).toBeUndefined();
+    await runInDurableObject(workshop(), (_instance, state) => {
+      for (const session of [gone, next])
+        state.storage.sql.exec(
+          "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, ?, ?, ?, 1)",
+          WEEK,
+          RINKS[0],
+          sessionKey(session),
+          MAYA,
+        );
+    });
+    expect((await workshop().officeHome(admin))?.openIce).toEqual([
+      {
+        id: sessionKey(next),
+        at: next.startsAt,
+        name: "Stick and Puck",
+        rink: SEATTLE.rinks[0]?.name,
+      },
+    ]);
+  });
   it("labels sessions in the pack's zone and leaves out the ones that started", () => {
     const week = arenaWeek("kraken", 0);
     const early = arenaOptions(week, at("2026-12-13T00:00:00Z"));
@@ -553,7 +578,7 @@ describe("the private Going message", () => {
     await pass();
     const stale = await handled(press(BUTTON("kraken"), MAYA));
     expect(messageViolations(stale.data as never)).toEqual([]);
-    expect(words(stale)).toContain("can't be read right now");
+    expect(words(stale)).toContain("Iceplex's times can't be read right now");
     expect(buttons(stale).map((b) => (b as { label?: string }).label)).toEqual([
       "Try again",
       "Arena site",
@@ -652,7 +677,7 @@ describe("the private Going message", () => {
         // An in-place update keeps the message it replaces private.
         if (type === 4) expect((reply.data.flags as number) & 64).toBe(64);
         expect(messageViolations(reply.data as never)).toEqual([]);
-        expect(words(reply)).toContain("Ice times are off");
+        expect(words(reply)).toContain("Ice Times are off");
         expect(JSON.stringify(reply)).toContain("profile:view");
         expect(JSON.stringify(reply).includes("/settings")).toBe(manager);
         expect(JSON.stringify(reply)).not.toContain("sharpen:settings:modules");
@@ -691,7 +716,7 @@ describe("the private Going message", () => {
     );
     const reply = await handled(press(BUTTON("kraken"), MAYA));
     expect(messageViolations(reply.data as never)).toEqual([]);
-    expect(words(reply)).toContain("Ice times are unavailable");
+    expect(words(reply)).toContain("Ice Times are unavailable");
     expect(JSON.stringify(reply)).toContain("tm:me:-:my-games");
   });
 });
@@ -789,7 +814,7 @@ describe("going end to end", () => {
           action: "not-a-listed-action",
         }),
       ),
-    ).toContain("Ice times are off");
+    ).toContain("Ice Times are off");
   });
 
   it("prunes stored replies while no area or channel is set", async () => {

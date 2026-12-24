@@ -431,6 +431,32 @@ describe("Player API reads", () => {
     expect(stranger.phoneSource).toBeNull();
   });
 
+  it("the join page names the newest linked season, and none that is over", async () => {
+    await seed();
+    const now = la("2026-12-15", "09:00");
+    const season = async () =>
+      ((await read("me", now)) as PlayerMe).registration.season;
+    const link = (ref: string, name: string, first: number, last: number) =>
+      inServer((sql) => {
+        sql.exec(
+          "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at, first_game_at, last_game_at) VALUES ('khl', 'L1', ?, ?, 0, ?, ?, ?)",
+          ref,
+          name,
+          first < now ? first : null,
+          first,
+          last,
+        );
+        sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', 'L1', ?, 'ours', 't', 1)",
+          ref,
+        );
+      });
+    await link("S0", "Fall", now - 90 * 86400, now - 7 * 86400);
+    expect(await season()).toBeUndefined();
+    await link("S1", "Winter", now + 14 * 86400, now + 90 * 86400);
+    expect(await season()).toBe("Winter");
+  });
+
   it("keeps the preceding night until the scheduled game ends", async () => {
     await seed();
     const start = la("2026-12-14", "23:30");
@@ -628,6 +654,30 @@ describe("Player API reads", () => {
         person,
       ),
     );
+
+  it("only the player who moved up learns it; the one behind sees who is ahead, and a sub sees no names", async () => {
+    await seed();
+    const id = await addGame(la("2026-12-21", "19:00"), "t1");
+    const at = la("2026-12-18", "09:00");
+    await answerIn(id, "me");
+    await answerIn(id, "mate");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE availability SET moved_up_at = ? WHERE person_id = 'me'",
+        at,
+      ),
+    );
+    const view = async (who?: Parameters<typeof read>[2]) =>
+      (await read("game", at + 60, who, { id })) as PlayerGame;
+    const mate = { id: MATE, person: "mate", ranks: { t1: "player" as const } };
+    expect((await view()).game.mine).toMatchObject({ movedUpAt: at });
+    expect(JSON.stringify(await view(mate))).not.toContain("movedUp");
+    // Back on the waitlist, the news is gone.
+    await inServer((sql) =>
+      sql.exec("UPDATE availability SET wait_seq = 1 WHERE person_id = 'me'"),
+    );
+    expect((await view()).game.mine).not.toHaveProperty("movedUpAt");
+  });
 
   it("the game view carries whoIsIn exactly as the shared reader returns it", async () => {
     await seed();
@@ -1091,7 +1141,7 @@ describe("Player API reads", () => {
       );
       sql.exec("INSERT INTO people (id, name) VALUES ('sub', 'Sub')");
       sql.exec(
-        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', 'all', 'asking', 'mate', 0)",
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', 'all', 'asking', 'ghost', 0)",
         id,
       );
       sql.exec(
@@ -1109,6 +1159,8 @@ describe("Player API reads", () => {
     expect(view.whoIsIn.groups).toEqual([]);
     expect(view.whoIsIn.header.skaters.in).toBe(1);
     expect(view.duties).toEqual([]);
+    // Who asks is named; nobody else is.
+    expect(view.ask?.asker).toBe("Ghost");
     expect(JSON.stringify(view)).not.toContain("Mate");
   });
 
@@ -1697,7 +1749,7 @@ describe("Player app fields", () => {
         "INSERT INTO people (id, name, number) VALUES ('sub', 'Sub', '77')",
       );
       sql.exec(
-        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', 'all', 'asking', 'mate', 0)",
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', 'all', 'asking', 'ghost', 0)",
         id,
       );
       sql.exec(
@@ -1722,6 +1774,7 @@ describe("Player app fields", () => {
     )) as PlayerGame;
     expect(view.hero.lineup).toBeNull();
     expect(view.game.dutyCount).toBeNull();
+    expect(view.ask?.asker).toBe("Ghost");
     expect(JSON.stringify(view)).not.toContain("Mate");
     await inServer((sql) => {
       sql.exec(
@@ -2660,7 +2713,7 @@ describe("Player app profile fields", () => {
       );
     });
     const ids = [await addGame(NOW - 30 * 86400, "t1", { status: "final" })];
-    for (let day = 1; day <= 6; day++)
+    for (let day = 1; day <= 11; day++)
       ids.push(await addGame(NOW - day * 86400, "t2", { status: "final" }));
     await inServer((sql) => {
       sql.exec(
@@ -2672,7 +2725,8 @@ describe("Player app profile fields", () => {
       id: "mate",
     })) as PlayerProfile;
     expect(mate.lastGames.map((game) => game.gameId)).toEqual([
-      ...ids.slice(1, 6),
+      // The eleventh-newest of that team is left out.
+      ...ids.slice(1, 11),
       ids[0],
     ]);
   });

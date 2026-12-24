@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
+import { SEASON_VIEWS } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
@@ -14,12 +15,11 @@ import { gamesSearch } from "./game-search";
 import styles from "./season.css?url";
 import { useSeasonPlace } from "./season-read";
 
-export type SeasonView = "me" | "results" | "leaders" | "team";
+export type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
 export const VIEWS: { value: SeasonView; label: string }[] = [
+  { value: "upcoming", label: "Upcoming" },
   { value: "me", label: "Me" },
-  { value: "results", label: "Results" },
-  { value: "leaders", label: "Leaders" },
-  { value: "team", label: "Team" },
+  ...SEASON_VIEWS,
 ];
 
 /** Where each view of the season is, for the season page and All games. */

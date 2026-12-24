@@ -23,7 +23,12 @@ import { isSkaterSlot } from "../team/lineup-slots";
 import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
 import { skaterRanksByPerson } from "../team/positions";
-import type { Rank } from "../team/ranks";
+import {
+  effectiveRank,
+  isOnTeam,
+  type Rank,
+  type RankRoles,
+} from "../team/ranks";
 import {
   mvpNames,
   RESULT_WAIT,
@@ -53,12 +58,12 @@ import {
   leaders,
 } from "../team/stats";
 import { fixtureHome, teamMarks } from "../team/team-marks";
+import { lateFrom } from "../team/ticket/times";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
-import { people, whoIsIn } from "../team/whos-in";
+import { NAMED_PEOPLE, people, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
-import { HERO_FROM_HOUR } from "./timing";
 import type {
   GameDayFlag,
   GameState,
@@ -87,6 +92,8 @@ export type PlayerCtx = {
   sql: Sql;
   personId: string | undefined;
   rank: (teamId: string) => Rank | null;
+  /** Which roles make a Captain or Alternate, for the letters on Leaders; unset shows none. */
+  ranks?: RankRoles;
   now: number;
   /** The server's time zone, for lines with no game of their own. */
   zone: string;
@@ -180,7 +187,7 @@ export function heroStage(
   const days = today
     .toPlainDate()
     .until(start.toPlainDate(), { largestUnit: "days" }).days;
-  if (days === 0 && today.hour >= HERO_FROM_HOUR)
+  if (now >= lateFrom(row.starts_at, zone))
     return { stage: "day", until: null };
   return { stage: days <= WEEK_DAYS ? "week" : "far", until: null };
 }
@@ -205,6 +212,9 @@ function myAnswer(row: AnswerRow): MyAnswer {
     note: row.note,
     away: row.source === "away",
     version: row.version,
+    ...(row.status === "in" && row.wait_seq === null && row.moved_up_at
+      ? { movedUpAt: row.moved_up_at }
+      : {}),
   };
 }
 
@@ -348,7 +358,8 @@ export function gameRow(
     ...(guest ? { guest } : {}),
     reconfirm,
     rink: row.rink,
-    ...(!guest &&
+    // A guest is told the jersey while they are asked, so they know what to bring.
+    ...((!guest || guest.state === "asked") &&
       (row.jersey === "dark" || row.jersey === "light") && {
         jersey: row.jersey,
       }),
@@ -418,6 +429,14 @@ const invited = `FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id
          (b.owner=r.discord_id AND b.target=f.discord_id)))) AND
     (p.state IN ('asked','accepted') OR (p.state = 'expired' AND a.state = 'asking'))`;
 
+/** What someone asked to sub calls whoever asks; nothing when they have no name. */
+function firstName(sql: Sql, personId: string) {
+  const name = sql
+    .exec<{ name: string }>(`${NAMED_PEOPLE} WHERE people.id = ?`, personId)
+    .toArray()[0]?.name;
+  return name && name !== "Player" ? name.split(" ")[0] : undefined;
+}
+
 /** Read only this player's seats for the games in this response. An accepted seat
  * wins over any earlier ask for the same game. No candidates' details leave SQL. */
 function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
@@ -433,8 +452,9 @@ function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
     state: string;
     until: number | null;
     open: number;
+    started_by: string;
   }>(
-    `SELECT a.game_id, a.id AS ask_id, a.kind, a.position, a.state AS status, p.state, p.until,
+    `SELECT a.game_id, a.id AS ask_id, a.kind, a.position, a.state AS status, p.state, p.until, a.started_by,
     EXISTS (SELECT 1 FROM sub_ask_people q WHERE q.ask_id = a.id AND
       (q.state = 'waiting' OR (q.state = 'asked' AND (q.until IS NULL OR q.until > ?)))) AS open
     ${invited} AND a.game_id IN (SELECT value FROM json_each(?))
@@ -469,6 +489,8 @@ function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
       askId: ask.ask_id,
       turnEnded,
       closesAt,
+      asker: firstName(ctx.sql, ask.started_by),
+      counts: benchCount(ctx.sql, game.id),
       until: turnEnded ? closesAt : Math.min(ask.until ?? closesAt, closesAt),
     });
   }
@@ -748,20 +770,36 @@ function lineupFor(
 }
 
 /** Leaders with each player's jersey number and whether the row is the reader. */
-function leadersWithPeople(ctx: PlayerCtx, found: ReturnType<typeof leaders>) {
+function leadersWithPeople(
+  ctx: PlayerCtx,
+  teamId: string,
+  found: ReturnType<typeof leaders>,
+) {
   const names = people(ctx.sql);
+  // Only somebody still on the team wears its letter.
+  const letter = (personId: string): { letter?: "C" | "A" } => {
+    const { ranks, sql } = ctx;
+    if (!ranks || !isOnTeam(sql, ranks, personId, teamId)) return {};
+    const rank = effectiveRank(sql, ranks, personId, teamId);
+    if (rank === "captain") return { letter: "C" };
+    return rank === "alternate" ? { letter: "A" } : {};
+  };
   const extra = (personId: string) => ({
     numeral: names.get(personId)?.number ?? "",
     mine: personId === ctx.personId,
   });
   return {
-    points: found.points.map((p) => ({ ...p, ...extra(p.personId) })),
+    points: found.points.map((p) => ({
+      ...p,
+      ...extra(p.personId),
+      ...letter(p.personId),
+    })),
     goalies: found.goalies.map((g) => ({ ...g, ...extra(g.personId) })),
   };
 }
 
 /** The seasons stats are kept for on these teams, newest first. */
-function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
+export function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
   if (teamIds.length === 0) return [];
   const seen = new Set<string>();
   const seasons = ctx.sql
@@ -787,6 +825,30 @@ function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
       return [{ id, name: seasonName(r) }];
     });
   return seasons;
+}
+
+/** The season a newcomer joins: the newest linked one that is not over, begun or not. */
+export function joiningSeason(ctx: PlayerCtx, teamIds: string[]) {
+  if (teamIds.length === 0) return;
+  const newest = ctx.sql
+    .exec<{
+      provider: string;
+      name: string;
+      season_ref: string;
+      first_game_at: number | null;
+      last_game_at: number | null;
+      source_name: string;
+    }>(
+      `SELECT ls.provider, ls.name, ls.season_ref, ls.source_name, ls.first_game_at, ls.last_game_at
+       FROM team_league_links l JOIN league_seasons ls ON ls.provider = l.provider AND ls.league_ref = l.league_ref AND ls.season_ref = l.season_ref
+       WHERE l.team_id IN (${teamIds.map(() => "?").join(",")}) AND ls.removed_at IS NULL AND ls.state != 'archived'
+         AND (ls.last_game_at IS NULL OR ls.last_game_at >= ?)
+       ORDER BY COALESCE(ls.first_game_at, ls.started_at, ls.discovered_at) DESC, ls.season_ref DESC LIMIT 1`,
+      ...teamIds,
+      ctx.now,
+    )
+    .toArray()[0];
+  return newest && (seasonName(newest) || undefined);
 }
 
 export function playerTeams(
@@ -899,7 +961,7 @@ export function gamesView(
       ...base,
       seasons,
       season,
-      leaders: { teamId, ...leadersWithPeople(ctx, found) },
+      leaders: { teamId, ...leadersWithPeople(ctx, teamId, found) },
     };
   }
   if (segment === "upcoming") {

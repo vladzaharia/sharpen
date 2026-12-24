@@ -2,10 +2,12 @@ import { Temporal } from "@js-temporal/polyfill";
 import {
   A_MANAGER,
   NO_PUBLISHED_SPOT,
-  PHONE_AT,
+  PHONE_CHANGE_IT,
   PHONE_CLEARED,
   PHONE_CLEARED_LINE,
+  PHONE_ENDS_IN,
   PHONE_SAVED,
+  PHONE_SAVED_YOURS,
   PHONE_SET_TITLE,
   PHONE_WHO,
   runningLateWords,
@@ -13,7 +15,15 @@ import {
   testDmWait,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { cut, name, press, sentence, stubs } from "../discord/parts";
+import {
+  type Buttons,
+  cut,
+  name,
+  press,
+  sentence,
+  stubs,
+  type Thumb,
+} from "../discord/parts";
 import {
   escapeMarkdown,
   escapeText,
@@ -368,12 +378,13 @@ export type AnsweredBy = {
   rank: "captain" | "alternate" | "manager";
 };
 
-/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. */
+/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. A sub (`guest`) gets the request's own Can't while the yes is not theirs. */
 export function answeredForMessage(
   game: DmGame,
   guildId: string,
   status: Answer,
   by: AnsweredBy | undefined,
+  guest?: { askId: string; noted: number },
 ): Message {
   const [emoji, state] = STATES[status];
   const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
@@ -384,6 +395,25 @@ export function answeredForMessage(
       label,
       custom_id: dmId(guildId, withKind("af", game.id), action),
     }) as const;
+  const answers = guest
+    ? guest.noted && status !== "out"
+      ? [
+          {
+            type: 2 as const,
+            style: 2 as const,
+            label: "Can't",
+            custom_id: dmId(guildId, guest.askId, "sub-decline"),
+          },
+        ]
+      : []
+    : [
+        ...(["in", "maybe", "out"] as const)
+          .filter((action) => action !== status)
+          .map((action) =>
+            button(action, { in: "In", maybe: "Maybe", out: "Out" }[action]),
+          ),
+        button("note", "Note"),
+      ];
   return richMessage(
     title(game),
     [
@@ -393,17 +423,7 @@ export function answeredForMessage(
       `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
     ],
     keepOrder([
-      {
-        type: 1,
-        components: [
-          ...(["in", "maybe", "out"] as const)
-            .filter((action) => action !== status)
-            .map((action) =>
-              button(action, { in: "In", maybe: "Maybe", out: "Out" }[action]),
-            ),
-          button("note", "Note"),
-        ],
-      },
+      ...(answers.length ? [{ type: 1 as const, components: answers }] : []),
       {
         type: 1,
         components: [
@@ -421,6 +441,7 @@ export function movedUpMessage(
   guildId: string,
   spot?: Spot,
   room?: TeamRoom,
+  thumb?: Thumb,
 ): Message {
   const [guide] = room ? roomEntry(game, guildId, true) : [];
   const out = press("drop", dmId(guildId, game.id, "out"));
@@ -440,6 +461,7 @@ export function movedUpMessage(
         note: [kit, spot !== undefined && spotLine(spot)]
           .filter(Boolean)
           .join("\n"),
+        ...(thumb && { thumb }),
       },
     ],
     buttons:
@@ -515,7 +537,8 @@ export type MovedState = Pick<AnswerRow, "status" | "reconfirm"> | null;
  * The Moved DM (design 8.7). A date change asks again: Still In keeps what the
  * player said and Out drops them. A change on the same day keeps the answers,
  * so Out and the card are what is left. After an answer the DM shows it and
- * keeps the other choice; it is never turned into another message.
+ * keeps the other choice; it is never turned into another message. A sub answers
+ * by the request that brought them (`askId`).
  */
 export function movedMessage(
   game: DmGame & { previous_starts_at: number | null },
@@ -523,6 +546,9 @@ export function movedMessage(
   reask: boolean,
   cardUrl: string | undefined,
   mine: MovedState = null,
+  askId?: string,
+  /** Who answered for them, where someone did. */
+  notedBy?: string,
 ): Message {
   const kind = reask ? "mr" : "mv";
   const answered = reask && mine !== null && !mine.reconfirm;
@@ -533,6 +559,10 @@ export function movedMessage(
     const [emoji, state] = STATES[mine.status];
     lines.push(`${textEmoji(emoji)} ${state}`);
   }
+  if (notedBy && mine)
+    lines.push(
+      `${textEmoji(STATES[mine.status][0])} ${escapeMarkdown(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}. Still in?`,
+    );
   const button = (action: "still-in" | "in" | "out", label: string) =>
     ({
       type: 2,
@@ -540,8 +570,19 @@ export function movedMessage(
       label,
       custom_id: dmId(guildId, withKind(kind, game.id), action),
     }) as const;
-  const choices =
-    reask && !answered
+  const own = (action: "sub-accept" | "sub-decline", label: string) =>
+    ({
+      type: 2,
+      style: 2,
+      label,
+      custom_id: dmId(guildId, askId ?? "", action),
+    }) as const;
+  const choices = askId
+    ? [
+        ...(reask ? [own("sub-accept", "Still in")] : []),
+        own("sub-decline", "Can't"),
+      ]
+    : reask && !answered
       ? [button("still-in", "Still in"), button("out", "Out")]
       : mine?.status === "out"
         ? [button("in", "In")]
@@ -551,7 +592,8 @@ export function movedMessage(
     lines,
     keepOrder([
       { type: 1, components: choices },
-      ...(reask ? [] : cardLink(cardUrl)),
+      // The team's own channel is not a sub's to open.
+      ...(reask || askId ? [] : cardLink(cardUrl)),
     ]),
     [],
     AMBER,
@@ -622,22 +664,47 @@ export function lineupChangedMessage(
   );
 }
 
-/** The DM that tells a person someone else saved a number for them, with the one control that clears it. */
+/** The DM that tells a person someone else saved a number for them: clear it or change it. */
 export const phoneSetMessage = (
   guildId: string,
   role: keyof typeof PHONE_SET_TITLE,
+  number: string,
   serverName?: string,
-): Message =>
-  richMessage(
-    PHONE_SET_TITLE[role],
-    [...(serverName ? [PHONE_AT(escapeMarkdown(serverName))] : []), PHONE_WHO],
-    [phoneClearRow(guildId)],
-  );
+  saver?: string,
+): Message => {
+  const title = saver
+    ? PHONE_SAVED_YOURS(escapeMarkdown(saver))
+    : PHONE_SET_TITLE[role];
+  const digits = number.replace(/\D/g, "").slice(-2);
+  return sentence({
+    say: serverName ? `${escapeMarkdown(serverName)}: ${title}` : title,
+    note: `${PHONE_ENDS_IN(digits)} ${PHONE_WHO}`,
+    buttons: [
+      [
+        ...phoneClearRow(guildId).components,
+        ...phoneChangeRow(guildId, PHONE_CHANGE_IT).components,
+      ] as unknown as Buttons,
+    ],
+  });
+};
 
 /** What that DM becomes once the number is cleared: the way back is to add one. */
-export const phoneClearedMessage = (guildId: string): Message =>
-  richMessage(PHONE_CLEARED, [PHONE_CLEARED_LINE], [phoneChangeRow(guildId)]);
+export const phoneClearedMessage = (
+  guildId: string,
+  serverName?: string | null,
+): Message =>
+  sentence({
+    say: serverName
+      ? `${escapeMarkdown(serverName)}: ${PHONE_CLEARED.replace("Your", "your")}`
+      : PHONE_CLEARED,
+    note: PHONE_CLEARED_LINE,
+    buttons: [phoneChangeRow(guildId).components as unknown as Buttons],
+  });
 
 /** The answer to a number the person added themself: it can be cleared again. */
 export const phoneSavedMessage = (guildId: string): Message =>
-  richMessage(PHONE_SAVED, [PHONE_WHO], [phoneClearRow(guildId)]);
+  sentence({
+    say: PHONE_SAVED,
+    note: PHONE_WHO,
+    buttons: [phoneClearRow(guildId).components as unknown as Buttons],
+  });

@@ -205,7 +205,7 @@ export function goaliePaths(skill: SkillBuilder) {
     skill(
       "g-give",
       "Reading a return pass",
-      "Follow the pass to the new threat. Stop on that angle before looking back for the return.",
+      "Follow the pass to the new shooter. Stop on that angle before looking back for the return.",
       [54, 64, 68],
       "return-track",
       true,

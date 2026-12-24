@@ -35,8 +35,7 @@ export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
 
-/** The hollow-change rule, as a label, a badge and a sentence. */
-export const HOLLOW_CHANGE_RULE = `Hollow change · ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade`;
+/** The hollow-change rule, as a badge and a sentence. */
 export const HOLLOW_CHANGE_BADGE = `${HOLLOW_CHANGE_PASSES} ${PASSES}`;
 export const HOLLOW_CHANGE_ORDER = "takes longer · sharpened last";
 export const HOLLOW_CHANGE_NEEDS = `Hollow change needs ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade.`;
@@ -89,7 +88,6 @@ export const NOT_ON_OFFER = "Not on offer";
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
-export const ADD_WALK_IN = "Add Walk-in";
 /** What a sharpener writes on a pair, and who reads it. */
 export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
@@ -108,7 +106,7 @@ export const SECTION_NAMES = {
   teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
-  "ice-times": "Ice times",
+  "ice-times": "Ice Times",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
 export const SETTING_GROUP_NAMES = {
@@ -222,7 +220,7 @@ export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 export const MODULE_NAMES = {
   team: "Teams",
   sharpening: "Sharpening",
-  "stick-puck": "Ice times",
+  "stick-puck": "Ice Times",
 } as const;
 /** The groups of places in every app, in the menu and in Everything. */
 export const PLACE_GROUP_NAMES = {
@@ -231,6 +229,7 @@ export const PLACE_GROUP_NAMES = {
   ice: "Ice Times",
   sharpening: MODULE_NAMES.sharpening,
   settings: "Settings",
+  platform: "Platform",
 } as const;
 export const TRAINING = "Training";
 /** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
@@ -263,23 +262,55 @@ export const SLOT_COPY = {
     receives: "The weekly Drop in post",
   },
 } as const;
-/** Role slots: the label and what the role grants (settings design 3.2, second table). */
+/** Role slots: the label, what the role grants (settings design 3.2, second table)
+ * and what is lost without it. */
 export const ROLE_SLOT_COPY = {
   "core.administrators": {
     label: "Administrators",
     grants: "Everything, including roles",
+    // Discord's own administrators still can, so nothing is lost without the role.
+    lost: undefined,
   },
-  "core.managers": { label: "Managers", grants: "Settings and teams" },
-  "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions" },
-  "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions" },
-  "sharpening.reserve": { label: "Can reserve", grants: "Book a slot" },
-  "sharpening.priority": { label: "Priority", grants: "Book early" },
-  "team.captains": { label: "Captains", grants: "Captain on their teams" },
+  "core.managers": {
+    label: "Managers",
+    grants: "Settings and teams",
+    lost: "Nobody but administrators can change settings",
+  },
+  "sharpening.sharpeners": {
+    label: "Sharpeners",
+    grants: "Run sessions",
+    lost: "Nobody can run sessions",
+  },
+  "sharpening.organizers": {
+    label: "Organizers",
+    grants: "Schedule sessions",
+    lost: "Nobody can schedule sessions",
+  },
+  "sharpening.reserve": {
+    label: "Can reserve",
+    grants: "Book a slot",
+    lost: undefined,
+  },
+  "sharpening.priority": {
+    label: "Priority",
+    grants: "Book early",
+    lost: "Nobody can book early",
+  },
+  "team.captains": {
+    label: "Captains",
+    grants: "Captain on their teams",
+    lost: "Nobody is a Captain",
+  },
   "team.alternates": {
     label: "Alternates",
     grants: "Alternate on their teams",
+    lost: "Nobody is an Alternate",
   },
-  "team.role": { label: "Team role", grants: "Team membership and card ping" },
+  "team.role": {
+    label: "Team role",
+    grants: "Team membership and card ping",
+    lost: "Nobody gets team membership or card pings",
+  },
 } as const;
 /** A slot's value that is not a channel id. */
 export const SLOT_CHANNEL_INVALID = "Choose a channel.";
@@ -353,12 +384,10 @@ export const POSITION_GROUP_NAMES = {
   G: "Goalies",
 } as const;
 export const SKATERS = "Skaters";
-export const NO_POSITION = "No position";
 export const RANK_NAMES = {
   captain: "Captain",
   alternate: "Alternate",
 } as const;
-export const NO_PLAYERS = "No players.";
 /** The rank a member holds when no Captain or Alternate role applies. */
 export const PLAYER_RANK_NAME = "Player";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
@@ -426,13 +455,10 @@ export const JOIN_TWO_ACCOUNTS =
   "Both players have a Discord account. Only one of them can stay linked.";
 export const JOIN_KEEP_ACCOUNT =
   "Keep the record with the Discord account and join the other into it.";
-export const JOIN_CHOOSE_PLAYER = "Choose a player";
+export const JOIN_BOTH = "Both have a Discord account";
 export const JOIN_KEEP = "Keep";
 export const JOIN_ACTION = "Join";
 export const JOINED = "Records joined.";
-export const joinSame = (name: string) => `Same person as ${name}`;
-export const joinTitle = (keep: string, drop: string) =>
-  `Join ${drop} into ${keep}?`;
 /** One option of the picker: enough to tell two records apart. */
 export const joinOption = (name: string, account: boolean, games: number) =>
   [name, account && "Discord account", games > 0 && counted(games, "game")]
@@ -487,24 +513,25 @@ export const alreadyAsking = (name: string) => `${name} is already asking.`;
 export const REMINDER_LEVELS = [
   {
     value: "all",
-    label: "All",
-    emoji: "reminder",
-    description: "Who's in, reminders, game day, lineup, offers, changes",
+    label: "Everything",
+    description: "Reminders, your night, lineup, subs, changes",
   },
   {
     value: "gameday",
-    label: "Game day",
-    emoji: "game_day",
-    description: "Game day, lineup, offers, changes",
+    label: "Your night",
+    description: "When to leave, lineup, subs, changes",
   },
   {
     value: "essentials",
-    label: "Essentials",
-    emoji: undefined,
-    description: "Lineup, changes and cancellations",
+    label: "Changes only",
+    description: "Lineup, moves and cancelled games",
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+/** What a sharpener's level adds, where it sends the list. */
+export const BENCH_NOTE = "sharpening list";
+/** What every level adds where the server sharpens. */
+export const SPOT_NOTE = "sharpening spots";
 
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
@@ -785,7 +812,7 @@ export const LEAGUE_UPDATE_NOW = "Update now";
 export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
-export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
+export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
@@ -938,9 +965,9 @@ export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
 export const SUSPENSIONS = "Suspensions";
-export const NO_SUSPENSIONS = "No open suspensions.";
+export const ANNOUNCEMENTS = "Announcements";
+export const TEAM_EVENTS = "Team events";
 export const SUSPENDED = "Suspended";
-export const MARK_GAMES = "Mark games";
 export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
@@ -984,7 +1011,7 @@ export const SUB_ASK_ENDED = {
 export const SUB_ASK_GONE = "Ask closed";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
-export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
+export const PHONE_WHO = "Your Captains, Alternates and managers see it";
 export const PHONE_WHO_THEIRS =
   "Their Captains, Alternates and managers see it.";
 /** What a write refuses with when the person asked that nobody keep a number for them. */
@@ -996,13 +1023,17 @@ export const PHONE_SET_TITLE = {
   manager: "A manager saved your phone number",
 } as const;
 export const PHONE_CLEAR = "Clear";
+export const PHONE_DELETE = "Delete my number";
+export const PHONE_CHANGE_IT = "Change it";
+export const PHONE_ENDS_IN = (digits: string) => `Ends in ${digits}.`;
+export const PHONE_SAVED_YOURS = (who: string) =>
+  `${who} saved your phone number`;
 export const PHONE_CHANGE = "Add my number";
 export const PHONE_MODAL_TITLE = "Phone number";
 export const PHONE_SAVED = "Number saved";
 export const PHONE_RETRY = "Try again";
-export const PHONE_AT = (server: string) => `In ${server}.`;
-export const PHONE_CLEARED = "Number cleared";
-export const PHONE_CLEARED_LINE = "Nobody can add one for you.";
+export const PHONE_CLEARED = "Your phone number is deleted";
+export const PHONE_CLEARED_LINE = "Nobody but you can add one again";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
@@ -1032,6 +1063,8 @@ export function subAudience(
     : `${audience} will see your availability if you share it.`;
 }
 export const subUntil = (time: string) => `Available until ${time}`;
+/** The same time in a row of the people who can be asked. */
+export const subFree = (time: string) => `Free until ${time}`;
 export const askAvailable = (count: number) =>
   `Ask ${counted(count, "available sub")}`;
 export const subAt = (positions: readonly string[]) =>
@@ -1065,13 +1098,14 @@ export const LEADERS_SKATERS = "Skaters";
 export const LEADERS_GOALIES = "Goalies";
 export const LEADERS_EMPTY = "No stats yet";
 export const LEADERS_SHOWN = 5;
-export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
+/** The yes after a game's time moved, on Next and the game. */
+export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";
 export const ON_TIME = "On time";
 export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
@@ -1145,7 +1179,6 @@ export const REQUEST_HOLLOW_INVALID =
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
-export const PHONE_NONE = "No number saved";
 export const PHONE_SAVED_BY = {
   captain: "A Captain saved it",
   alternate: "An Alternate saved it",
@@ -1171,6 +1204,8 @@ export const RULES = "Rules";
 export const RULEBOOK = "Rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
+/** The button that sends it, on Discord and on the web. */
+export const TEST_DM_SEND = "Send me a test DM";
 export const TEST_DM_SENT = "Test DM sent";
 /** The refusal of a second Test DM within a minute: when to try again, in words. */
 export const testDmWait = (seconds: number) =>
@@ -1226,7 +1261,7 @@ export function issueTag(issue: {
     case "suspended-elsewhere":
       return { text: "Suspended elsewhere", tone: "warning" };
     case "likely":
-      return { text: "Likely suspension", tone: "warning" };
+      return { text: "Suspension likely", tone: "warning" };
     case "not-on-roster":
       return { text: "Not on roster", tone: "warning" };
     case "approved":
@@ -1356,14 +1391,20 @@ export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
 /** Subs and Find sub in Game Day. */
 export const SUBS = "Subs";
 export const FIND_SUB = "Find sub";
-export const NO_SUBS = "No subs.";
+export const NO_SUBS = "No subs";
 export const NO_SUB_GAME = "No games.";
-export const ASK_ALL = "Ask all";
-export const ASK_ORDER = "Ask in order";
+export const ASK_ALL = "All at once";
+export const ASK_ORDER = "In order";
+export const ASK_AGAIN = "Ask again";
+/** The second in line is asked before the first. */
+export const NEXT_FIRST = "Next first";
+export const SOMEONE_ELSE = "Someone else";
 export const ASK_START = "Start asking";
 export const ASK_STOP = "Stop asking";
+/** A Captain passes on what the sub answered outside the app. */
+export const SAID_YES = "Said yes";
+export const SAID_NO = "Said no";
 export const ASK_MODE_LABEL = "How to ask";
-export const ASK_ALL_GETS = "Everyone at once. The first yes takes the spot.";
 export const ASK_NOBODY = "Nobody to ask.";
 export const ASK_CLOSED = "Too close to the game to ask.";
 export const ASK_AWAY = "Out";
@@ -1388,6 +1429,9 @@ export const SUB_ANSWER = {
 } as const;
 export const SUB_LIST_FAILED = "Couldn't save the sub list";
 export const SUB_ASK_FAILED = "Couldn't ask";
+/** A noted yes that no message can pass on. */
+export const subNotTold = (name: string) =>
+  `${name} is in, but couldn't be messaged. Tell them yourself`;
 const SUB_CHANGE_WORDS = {
   add: "add",
   remove: "remove",
@@ -1453,12 +1497,18 @@ export const findWho = (kind: "skater" | "goalie", position: string | null) =>
 export const DUTIES_HEADING = "Duties";
 export const dutyHeading = (count: number) =>
   count === 1 ? "Duty" : DUTIES_HEADING;
-export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
 export const DUTY_SKIPPED = "Skipped";
 export const DUTY_UNSKIP = "Undo skip";
 export const DUTY_NOBODY = "Nobody";
-export const DUTY_TOLD = "They get a message on Discord.";
+/** Whoever is given a duty hears of it: "Rae gets a message on Discord". */
+export const dutyTold = (who: string) =>
+  `${who} ${who === "They" ? "get" : "gets"} a message on Discord`;
+export const DUTY_TOLD = `${dutyTold("They")}.`;
+/** "3 turns, last Nov 22". */
+export const dutyTurnsOf = (turns: number, last?: string | 0 | null) =>
+  `${turns ? counted(turns, "turn") : "No turns"}${last ? `, last ${last}` : ""}`;
+export const dutyFewest = (who: string) => `${who} has had the fewest turns`;
 export const DUTY_SAVING = "Saving…";
 export const DUTY_FAILED = "Couldn't save the duty";
 export const DUTY_NO_ONE_IN = "No one is in yet.";
@@ -1468,7 +1518,6 @@ export const gamesOf = (count: number, of: number) =>
   `${count} of ${counted(of, "game")}`;
 
 /** Game Day alerts: a failed post and a difference from the league. */
-export const POST_RETRY = "Try again";
 export const POST_RETRYING = "Retrying";
 /** What the Game Day screen says of a failed post, beside its Try again button; Discord's own posts say Repost. */
 export const POST_FAILED_FACT = "Discord kept failing";
@@ -1478,7 +1527,6 @@ export const LEAGUE_DECIDED = "Decided.";
 /** A queued answer while there is no connection; the dock says the same: not saved. */
 export const ALERT_NOT_SAVED = "Not saved";
 export const LEAGUE_DECIDING = "Deciding";
-export const ALERTS_TITLE = "Alerts";
 /** The top-bar count of alerts that need a Captain. */
 export const alertsLabel = (count: number) =>
   `${count} ${count === 1 ? "alert" : "alerts"}`;
@@ -1522,7 +1570,7 @@ export const RULES_SAVE = "Save";
 export const RULES_CLEAR = "Clear";
 export const RULES_TOPIC = "Topic";
 export const RULES_NONE = "No rules yet.";
-export const RULES_OFFLINE = "You are offline.";
+export const RULES_OFFLINE = "No signal.";
 export const RULES_FAILED = "Couldn’t do that. Try again.";
 export const RULES_FIELD_TITLE = "Title";
 export const RULES_FIELD_TEXT = "Text";
@@ -1549,6 +1597,9 @@ export const EVENT_START_LABEL = "Start";
 export const EVENT_END_LABEL = "End";
 export const EVENT_WHO = "The team sees the title and place.";
 export const TEAM_TEXT_REFUSED = "Remove threats or spam before sharing.";
+export const EVENT_TITLE_MISSING = "Enter a title.";
+export const EVENT_DATE_MISSING = "Enter a date.";
+export const EVENT_TIME_MISSING = "Enter a time.";
 export const EVENT_END_AFTER = "The end must be after the start.";
 export const EVENT_BAD_DATE = "That date doesn’t exist.";
 export const EVENT_CANCEL = "Cancel event";
@@ -1565,9 +1616,11 @@ export const eventTimeGap = (day: string) =>
 export const eventTimeFold = (day: string) =>
   `That time happens twice on ${day}. Choose another.`;
 export const eventChanged = (by: string | null) =>
-  `${by ?? "Someone"} changed this event. Your changes are still here.`;
+  `${by ?? "Someone"} changed this. Save to keep yours.`;
 export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
+export const eventChangedKeep = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Check it, then keep it again.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
 
@@ -1594,6 +1647,19 @@ export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
 export const DISC_DECIDED = "Already decided";
+export const DISC_ALREADY_DISMISSED = "Already dismissed";
+export const DISC_ALREADY_SUSPENSION = "Already a suspension";
+export const DISC_NOT_DISMISSED = "Not dismissed";
+export const DISC_WARNING_GONE = "Warning not found";
+export const DISC_WARNING_WITHDRAWN = "This warning is gone";
+export const DISC_WARNING_EXPIRED = "This warning has expired";
+export const DISC_WARNING_CHANGED =
+  "This warning changed. Reload and try again.";
+export const DISC_WARNING_CHANGED_HERE = "This warning changed";
+export const discWarningDismissed = (name: string) =>
+  `Likely suspension dismissed for ${name}`;
+export const discWarningRestored = (name: string) =>
+  `Likely suspension brought back for ${name}`;
 export const DISC_APPEAL_DONE = "Appeal already recorded";
 export const DISC_APPEAL_RECORDED = "Appeal recorded";
 export const DISC_APPEAL_LATE = "The appeal deadline has passed";
@@ -1603,7 +1669,7 @@ export const DISC_EXPIRED = "This control expired";
 export const DISC_LIFTED = "Suspension lifted";
 export const DISC_LIFTED_LINE = "You can answer In again";
 export const DISC_SERVED = "Suspension served";
-export const DISC_LIKELY = "Likely suspension";
+export const DISC_LIKELY = "Suspension likely";
 export const DISC_UNLINKED = "Unlinked penalty";
 export const DISC_CHECK = "Penalty to check";
 export const DISC_SITS_OUT = "Sits out";
@@ -1657,8 +1723,6 @@ export const resultChanged = (by: string | null, words: string | null) =>
 export const SYNC_NOW = "Sync now";
 export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
-const count = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 export const CHOOSE_REASON = "Choose a reason";
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
 const SCHEDULE_WHAT = {

@@ -77,11 +77,10 @@
   /* A crashed page stands in for the whole page: it clears the header itself. */
   .shell-shell__main > .app-page--crashed {
     position: static;
-    padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
-  }
-  /* The first load stands under the header, not behind its icons. */
-  .shell-shell__main > .pending--page {
-    padding-block-start: calc(var(--head, 56px) + var(--safe-top, 0px) + 8px);
+    grid-template-columns: minmax(0, 1fr);
+    place-content: start normal;
+    padding: calc(var(--head) + var(--safe-top) + 18px) var(--pad-r) 14px
+      var(--pad);
   }
   .shell-shell__main:focus {
     outline: none;
@@ -147,7 +146,8 @@
       min-block-size: 640px;
       overflow: clip;
     }
-    .shell-shell[data-wing="beside"] {
+    /* A side opened over a full page takes a column too: nothing lies under it. */
+    .shell-shell:is([data-wing="beside"], [data-wing="over"]) {
       grid-template-columns: var(--aisle) minmax(0, 1fr) var(--wing);
     }
     /* Over the bench its slanted edge is part of the width. Elsewhere a page can
@@ -170,11 +170,48 @@
       outline: 3px solid var(--accent);
       outline-offset: -3px;
     }
+    /* A page that narrows for a side, or widens after it, keeps its scroll
+       position, as in Safari. */
+    .shell-shell[data-wing] > .shell-shell__main {
+      overflow-anchor: none;
+    }
     /* One long cut down the right edge of the page. */
-    .shell-shell[data-wing="beside"] > .shell-shell__main {
+    .shell-shell:is([data-wing="beside"], [data-wing="over"])
+      > .shell-shell__main {
       clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
     }
-    .shell-shell:not([data-wing="beside"]) > .shell-shell__main {
+    /* The bar of a row that waits ends at the page's edge, so it stands in from
+       it by the cut at the row's own height, and leans with it. Where nothing
+       can follow the scroll, it stands in by the whole cut. */
+    .shell-shell:is([data-wing="beside"], [data-wing="over"])
+      > .shell-shell__main
+      .ui-stack__block[data-bar]
+      > .ui-stack__field
+      > .ui-stack__inside::after {
+      translate: calc(var(--lean) * -1);
+      transform: skewX(atan(var(--tan) * -1));
+    }
+    @supports (animation-range: entry-crossing 50% exit-crossing 50%) {
+      .shell-shell:is([data-wing="beside"], [data-wing="over"])
+        > .shell-shell__main
+        .ui-stack__block[data-bar]
+        > .ui-stack__field
+        > .ui-stack__inside::after {
+        animation: shell-row-bar linear both;
+        animation-timeline: view(block 0px);
+        animation-range: entry-crossing 50% exit-crossing 50%;
+      }
+    }
+    @keyframes shell-row-bar {
+      from {
+        translate: calc(var(--lean) * -1);
+      }
+      to {
+        translate: 0;
+      }
+    }
+    .shell-shell:not([data-wing="beside"], [data-wing="over"])
+      > .shell-shell__main {
       --pad-r: var(--pad);
     }
     .shell-shell__lit {
@@ -250,6 +287,16 @@
   @media print {
     .shell-shell > :not(.shell-shell__main) {
       display: none;
+    }
+    /* The room of the rail and the bar goes with them, and the page runs on over the sheets. */
+    .shell-shell__page .shell-shell,
+    .shell-shell__page .shell-shell > .shell-shell__main {
+      display: block;
+      block-size: auto;
+      min-block-size: 0;
+      padding: 0;
+      overflow: visible;
+      clip-path: none;
     }
   }
 

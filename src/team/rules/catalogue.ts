@@ -5,6 +5,9 @@ export type RuleLink = {
   label: "League rule" | "Local variation" | "National rule";
   title: string;
   url: string;
+  /** The rule itself, so an app can open it beside this one. */
+  key: string;
+  rule_set_id: string;
 };
 
 export type RuleGroup = {

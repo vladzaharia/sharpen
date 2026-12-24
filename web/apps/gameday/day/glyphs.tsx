@@ -2,7 +2,6 @@ import {
   Beer,
   ClipboardList,
   Cookie,
-  Disc3,
   GlassWater,
   type LucideIcon,
   WashingMachine,
@@ -11,13 +10,13 @@ import type { ReactNode } from "react";
 
 const DUTY_SIGNS: Record<string, LucideIcon> = {
   beer: Beer,
-  pucks: Disc3,
   water: GlassWater,
   snacks: Cookie,
   laundry: WashingMachine,
-  scorekeeper: ClipboardList,
 };
 export const dutySign = (duty: string) => {
+  if (duty === "pucks") return <Outline shape="puck" weight={2} />;
+  if (duty === "scorekeeper") return <Outline shape="scoreboard" weight={2} />;
   const Sign = DUTY_SIGNS[duty] ?? ClipboardList;
   return <Sign aria-hidden />;
 };
@@ -52,6 +51,13 @@ const SHAPES = {
       <path d="M2 9v6c0 2.2 4.5 4 10 4s10-1.8 10-4V9" />
     </>
   ),
+  scoreboard: (
+    <>
+      <rect x="2" y="6" width="20" height="14.5" rx="2" />
+      <path d="M7 6V3M17 6V3M6.4 11.2 8 10v6.6M12 11.4v.01M12 15.4v.01" />
+      <rect x="15" y="10" width="3" height="6.6" rx="1.5" />
+    </>
+  ),
   resurfacer: (
     <>
       <path d="M4 17H3a1 1 0 0 1-1-1V8.5a2 2 0 0 1 2-2h8.5V17M9 17h5M12.5 11.5H20a2 2 0 0 1 2 2V21h-3v-4M16.5 11.5V8.2M14.8 5.5 17.5 8" />
@@ -66,12 +72,18 @@ const SHAPES = {
 export type Shape = keyof typeof SHAPES;
 
 /** A thing from the rink in outline, as big as the room beside the words. */
-export const Outline = ({ shape }: { shape: Shape }) => (
+export const Outline = ({
+  shape,
+  weight = 1.75,
+}: {
+  shape: Shape;
+  weight?: number;
+}) => (
   <svg
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.75"
+    strokeWidth={weight}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"

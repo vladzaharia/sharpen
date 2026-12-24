@@ -206,6 +206,17 @@ export async function checkMySignIn(page, state, { surface, open }) {
       assert.equal(await notices.count(), 1, `${surface} ${width}: one notice`);
       const notice = notices.first();
       await notice.locator("bdi").waitFor();
+      // The dialog eases in, and until it stands every box in it is a little smaller.
+      await dialog.evaluate((node) =>
+        Promise.all(
+          node
+            .getAnimations({ subtree: true })
+            .filter(
+              ({ effect }) => effect?.getComputedTiming().endTime !== Infinity,
+            )
+            .map(({ finished }) => finished.catch(() => undefined)),
+        ),
+      );
       const found = await notice.evaluate((node) => {
         const style = getComputedStyle(node);
         const bdi = node.querySelector("bdi");
@@ -380,7 +391,8 @@ export async function checkMySignIn(page, state, { surface, open }) {
     state.hold = pending();
     const removing = state.writes.length;
     const go = confirm.getByRole("button", { name: "Remove", exact: true });
-    await go.click();
+    // By key: Safari gives a clicked button no focus, and busy must not lose a held one.
+    await go.press("Enter");
     await page.waitForFunction(() =>
       [...document.querySelectorAll("[role=dialog] button")].some(
         (button) =>

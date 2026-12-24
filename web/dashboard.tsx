@@ -21,7 +21,7 @@ export function QueryFailure({
   const root = useRecoveryFocus(blocked);
   if (!blocked) return <Failure error={error} action={action} {...props} />;
   return (
-    <div ref={root} tabIndex={-1}>
+    <div ref={root} tabIndex={-1} data-recovery="">
       <Failure
         error={error}
         action={
@@ -42,9 +42,12 @@ export function QueryContent<T>({
   query,
   children,
   accessAction,
+  headed,
 }: {
   query: UseQueryResult<T, Error>;
   accessAction?: ReactNode;
+  /** Whether its heading stands already, so that only the rows are waited for. */
+  headed?: boolean;
   children: (data: T) => ReactNode;
 }) {
   const failure = query.isError && (
@@ -54,7 +57,7 @@ export function QueryContent<T>({
       accessAction={accessAction}
     />
   );
-  if (query.isPending) return <Pending page />;
+  if (query.isPending) return headed ? <Pending /> : <Pending page />;
   if (query.isError && (query.data === undefined || accessRefused(query.error)))
     return failure;
   return (

@@ -15,6 +15,7 @@
 import {
   actionEmoji,
   built,
+  chosenEmoji,
   escapeMarkdown,
   linkEmoji,
   withoutEmoji,
@@ -26,7 +27,7 @@ import { type Message, noMentions } from "../protocol";
 const V2 = 32768;
 const PRIVATE = 64;
 
-type Part = NonNullable<Message["components"]>[number];
+export type Part = NonNullable<Message["components"]>[number];
 type Row = Extract<Part, { type: 1 }>;
 type RowOf = Row["components"][number];
 type Section = Extract<Part, { type: 9 }>;
@@ -83,6 +84,8 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   howto: "drill",
   site: "venue",
   guide: "rink",
+  session: "blade",
+  askhollow: "request",
 };
 /** The presses whose emoji their custom id does not tell, or that carry none:
  * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
@@ -95,6 +98,18 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   stay: false,
   again: "sync",
   back: "back",
+  next: "next",
+  calendar: "calendar",
+  leavelist: "waitlist",
+  else: "people",
+  session: "blade",
+  browse: "radius_ring",
+  create: "sharpening",
+  keepit: false,
+  bench: false,
+  byoverview: false,
+  byhollow: false,
+  bymember: false,
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -103,6 +118,10 @@ export const ACTIONS = {
   maybe: ["Maybe", "plain"],
   out: ["Out", "plain"],
   more: ["More", "plain"],
+  know: ["I know a goalie", "main"],
+  ontime: ["I'm on time after all", "plain"],
+  here: ["Tell the Captain I'm here", "main"],
+  bring: ["I know a skater", "main"],
   open: ["Open the game", "plain"],
   site: ["Arena site", "plain"],
   dashboard: ["Open the dashboard", "plain"],
@@ -114,6 +133,8 @@ export const ACTIONS = {
   leavelist: ["Leave the waitlist", "plain"],
   stats: ["Game stats", "plain"],
   next: ["Next", "plain"],
+  board: ["Leaders", "plain"],
+  season: ["My season", "plain"],
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
@@ -149,13 +170,22 @@ export const ACTIONS = {
   guide: ["Rink guide", "plain"],
   post: ["Post it again", "main"],
   drop: ["Can't make it", "plain"],
+  late: ["Running late", "plain"],
+  down: ["Tonight's ticket", "plain"],
   reminders: ["Reminders", "plain"],
   going: ["I'm going", "yes"],
   goal: ["I'm in goal", "main"],
   notgoing: ["Not going", "plain"],
   another: ["Another time", "plain"],
   days: ["Other days", "plain"],
+  source: ["League's own page", "plain"],
+  websearch: ["Search on the web", "plain"],
+  byhand: ["Another word", "main"],
   week: ["This week's post", "plain"],
+  card: ["Change", "main"],
+  register: ["Register", "main"],
+  tel: ["Phone number", "plain"],
+  leaguecard: ["League profile", "plain"],
   subs: ["Sub requests", "plain"],
   addplan: ["Add to my plan", "main"],
   unplan: ["Remove from plan", "plain"],
@@ -226,11 +256,34 @@ export const ACTIONS = {
   reviewedclips: ["Reviewed clips", "plain"],
   fullcoaching: ["Full coaching", "plain"],
   scrimmagelist: ["Scrimmages", "plain"],
+  pairdone: ["Done", "yes"],
+  ringon: ["Change the ring", "yes"],
+  skip: ["Skip", "plain"],
+  walkin: ["Add Walk-in", "plain"],
+  bench: ["Back to the list", "main"],
+  keepit: ["Keep it", "plain"],
+  callsession: ["Cancel session", "danger"],
+  rings: ["All rings", "plain"],
+  ring: ["View ring", "plain"],
+  log: ["Log sharpening", "main"],
+  replace: ["Replace ring", "plain"],
+  off: ["Take out of use", "plain"],
+  shopstats: ["Statistics", "plain"],
+  byoverview: ["Overview", "plain"],
+  byhollow: ["By hollow", "plain"],
+  bymember: ["By member", "plain"],
+  askdone: ["Done", "yes"],
+  askno: ["Dismiss", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
 /** Drawn with words alone, whatever the same id carries elsewhere. */
 const PLAIN: ReadonlySet<Action> = new Set([
+  "in",
+  "maybe",
+  "out",
+  "card",
+  "board",
   "open",
   "reserve",
   "sure",
@@ -253,13 +306,14 @@ export function press(
   if (to.startsWith("https://")) {
     const name = LINK[action] ?? linkEmoji(to);
     const emoji = name && componentEmoji(name);
-    return {
+    const link: Button = {
       type: 2,
       style: 5,
       label: words,
       url: to,
       ...(emoji && { emoji }),
     };
+    return LINK[action] ? chosenEmoji(link, LINK[action]) : link;
   }
   const icon = PLAIN.has(action)
     ? undefined
@@ -272,7 +326,9 @@ export function press(
     custom_id: to,
     ...(emoji && { emoji }),
   };
-  return PLAIN.has(action) ? withoutEmoji(button) : button;
+  if (PLAIN.has(action)) return withoutEmoji(button);
+  const chosen = PRESS[action];
+  return chosen ? chosenEmoji(button, chosen) : button;
 }
 /** Four buttons do not fit on a phone with their emoji. */
 export const row = (buttons: Buttons): Row => ({
@@ -314,8 +370,12 @@ export const pick = (
     value: string;
     note?: string;
     emoji?: EmojiName;
+    /** One of several present ones, in a list that takes more than one. */
+    on?: boolean;
   }[],
   now?: string,
+  /** Any number of them, none included. */
+  many?: boolean,
 ): Row => ({
   type: 1,
   components: [
@@ -323,14 +383,15 @@ export const pick = (
       type: 3,
       custom_id: id,
       placeholder,
-      options: options.slice(0, 25).map(({ label, value, note, emoji }) => {
+      ...(many && { min_values: 0, max_values: Math.min(options.length, 25) }),
+      options: options.slice(0, 25).map(({ label, value, note, emoji, on }) => {
         const icon = emoji && componentEmoji(emoji);
         return {
           label: cut(label, 100),
           value,
           ...(note && { description: cut(note, 100) }),
           ...(icon && { emoji: icon }),
-          ...(value === now && { default: true }),
+          ...((on || value === now) && { default: true }),
         };
       }),
     },
@@ -600,8 +661,18 @@ export type Field = ReturnType<typeof field> | ReturnType<typeof said>;
 export const F = {
   /** A line of words above the fields. */
   say: said,
-  choose: (id: string, label: string, options: readonly Option[]) =>
-    field(label, { type: 21, custom_id: id, options: options.map(option) }),
+  choose: (
+    id: string,
+    label: string,
+    options: readonly Option[],
+    /** A line above the choices. */
+    about?: string,
+  ) =>
+    field(
+      label,
+      { type: 21, custom_id: id, options: options.map(option) },
+      about,
+    ),
   tick: (id: string, label: string, options: readonly Option[]) =>
     field(label, {
       type: 22,

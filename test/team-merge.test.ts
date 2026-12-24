@@ -1620,6 +1620,42 @@ describe("Player app rows on a merge", () => {
       expect(snapshot(sql)).toEqual(before);
     }));
 
+  it("carries the newer I'm in when two asked records are joined", () =>
+    inServer((sql) => {
+      seed(sql);
+      const tapped = (id: string, who: string, at: number) =>
+        sql.exec(
+          "UPDATE sub_ask_people SET tapped_at = ? WHERE ask_id = ? AND person_id = ?",
+          at,
+          id,
+          who,
+        );
+      for (const [id, kept, dropped] of [
+        ["k1", null, 5],
+        ["k2", 9, 5],
+      ] as const) {
+        ask(sql, id, "pb");
+        asked(sql, id, "pa", "taken");
+        asked(sql, id, "px", "taken");
+        if (kept) tapped(id, "pa", kept);
+        tapped(id, "px", dropped);
+      }
+      act(sql, manager, {
+        action: "player-join",
+        keepId: "pa",
+        dropId: "px",
+      });
+      expect(
+        rows(
+          sql,
+          "SELECT ask_id, tapped_at FROM sub_ask_people ORDER BY ask_id",
+        ),
+      ).toEqual([
+        { ask_id: "k1", tapped_at: 5 },
+        { ask_id: "k2", tapped_at: 9 },
+      ]);
+    }));
+
   describe("a refused number", () => {
     const meta = (
       sql: Sql,

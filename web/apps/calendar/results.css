@@ -36,10 +36,25 @@
     --on: var(--accent);
     --block: var(--on-accent);
   }
+  /* The views and the head of the list share a line where both fit, at any size of text. */
+  .calendar-results__hero:not([data-record], [data-leaders]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    align-items: center;
+  }
   .calendar-results__hero:not([data-record], [data-leaders])
     .calendar-results__hero-slab {
-    max-inline-size: 36rem;
-    margin-block-end: 8px;
+    flex: 0 1 36rem;
+    min-inline-size: 0;
+  }
+  /* There before the list is. */
+  .calendar-results__hero:not([data-record], [data-leaders])
+    .calendar-results__hero-line {
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+    min-block-size: 48px;
+    gap: 16px;
   }
   /* The record's right end stands higher than its left: the room it climbs into is its own, so
      it never lies over the views above it. */
@@ -211,8 +226,8 @@
 
   @media (min-width: 68.75em) {
     /* With no third pane the header's shortcuts stand over this column: the views stop short. */
-    .calendar-results__hero[data-alone] .calendar-results__hero-slab {
-      max-inline-size: min(36rem, 100% - 12rem);
+    .calendar-results__hero[data-alone] {
+      padding-inline-end: calc(var(--pad-r) + 12rem);
     }
     .calendar-results {
       margin-block-start: -16px;

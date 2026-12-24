@@ -130,7 +130,7 @@ export function moments(
 // the attempt failed or whether a referee made a call.
 const focus: Partial<Record<Metric, string>> = {
   onTime:
-    "Pause at the blue line. Compare the puck with the supporting skater’s trailing skate.",
+    "Pause at the blue line. Compare the puck with your teammate’s back skate.",
   touch:
     "Check the first stride after the catch. Is the puck still within stick reach?",
   returning: "At the top of the circle, who has the inside lane to the net?",
@@ -143,8 +143,7 @@ const focus: Partial<Record<Metric, string>> = {
   press2: "Watch the second forechecker. Which passing lane stays open?",
   ownClear:
     "Follow the clear from the defending half. Look for a touch before the far goal line.",
-  offside:
-    "When the puck clears the line, is a supporting skate touching the line or neutral ice?",
+  offside: "Did your teammate keep a skate back until the puck crossed?",
   retrieval: "Track the first pass from the pickup to the receiver’s stick.",
   finish: "Trace the shot toward the posts. Is there a clear lane?",
   support:

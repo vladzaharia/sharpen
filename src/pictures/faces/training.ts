@@ -116,7 +116,7 @@ export function drill(data: Drill, club: Club, alt: string) {
     return sweater(
       `p${wears++}`,
       side,
-      number,
+      { number },
       x - size / 2,
       y - size / 2,
       size,

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   Check,
-  CircleQuestionMark,
+  Clock3,
   Disc3,
   Hourglass,
   Info,
@@ -24,9 +24,10 @@ import { ACTION, DirectionsAction, inAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
 import { dayWord, timeParts } from "../player/next/words";
 import { ANSWER_WORDS, clubSearch, useEventAnswerer } from "../player/shared";
-import { untilWords } from "./dates";
+import { startAndEnd } from "./dates";
 import { hereFact } from "./here";
 import type { DayLook } from "./model";
+import { asking, isUnderway, underway } from "./waits";
 import { eventCountsWords, linkedGameWords } from "./words";
 
 type Answer = "in" | "maybe" | "out";
@@ -53,11 +54,19 @@ export const eventLook = (
   states:
     event.cancelled || now >= event.endsAt
       ? []
-      : event.myAnswer
-        ? [{ sign: SAID[event.myAnswer], text: ANSWER_WORDS[event.myAnswer] }]
-        : event.canAnswer
-          ? [{ sign: <CircleQuestionMark aria-hidden />, text: "In or out?" }]
-          : [],
+      : [
+          ...(isUnderway(event, now) ? [underway()] : []),
+          ...(event.myAnswer
+            ? [
+                {
+                  sign: SAID[event.myAnswer],
+                  text: ANSWER_WORDS[event.myAnswer],
+                },
+              ]
+            : event.canAnswer && !isUnderway(event, now)
+              ? [asking()]
+              : []),
+        ],
   place: event.place || undefined,
   word: event.teamName,
 });
@@ -87,6 +96,7 @@ export function EventDay({
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const zone = event.timeZone ?? timeZone;
   const day = dayWord(event.startsAt, now, zone);
+  const { start, rest } = startAndEnd(event.startsAt, event.endsAt, zone);
   const canReply = event.canAnswer && !event.cancelled && now < event.endsAt;
   const who = eventCountsWords(counts);
   const game = event.game?.id === event.gameId ? event.game : null;
@@ -105,13 +115,13 @@ export function EventDay({
                   ? "In or out?"
                   : undefined
           }
-          lines={[day]}
+          lines={[day, start]}
           width={0.6}
-          aside={untilWords(event.startsAt, event.endsAt, zone)}
         />
       )}
       <Facts
         items={[
+          ...(event.cancelled ? [] : [{ icon: Clock3, text: rest }]),
           ...(event.place ? [eventPlace(event.place)] : []),
           ...(who ? [{ icon: Users, text: who }] : []),
           ...(event.cancelled ? [] : hereFact(event.startsAt, zone)),

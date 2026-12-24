@@ -141,16 +141,11 @@
     fill: none;
     stroke: var(--film-red);
     stroke-width: 0.5;
-  }
-  .hone-rink__lines [data-wide] {
-    stroke-width: 1.1;
+    --rink-red: var(--film-red);
+    --rink-blue: var(--film-blue);
   }
   .hone-rink__lines [data-blue] {
     stroke: var(--film-blue);
-  }
-  .hone-rink__lines [data-dot] {
-    fill: var(--film-red);
-    stroke: none;
   }
   .hone-rink__lines [data-crease] {
     fill: var(--crease);
@@ -187,6 +182,35 @@
     stroke: var(--film-ink);
     stroke-width: 1.3;
   }
+  .hone-rink__from {
+    fill: var(--film);
+    stroke: var(--film-ink);
+    stroke-width: 1.3;
+  }
+  .hone-rink__arrow {
+    fill: var(--hone);
+    stroke: var(--film-ink);
+    stroke-width: 0.6;
+  }
+  /* Asked and answered are one row of one height: an answer moves nothing. */
+  .hone-rink__ends,
+  .hone-rink__ask {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    min-width: 0;
+    min-height: var(--control-height);
+    margin: 8px 0 0;
+    font-weight: 700;
+  }
+  .hone-rink__ask {
+    border: 0;
+    padding: 0;
+  }
+  .hone-rink__ask > span {
+    margin-right: 4px;
+  }
   .hone-rink__dim {
     fill: var(--film);
     opacity: 0.62;
@@ -204,6 +228,18 @@
   .hone-rink__map--heat .hone-rink__ice {
     height: 100%;
     aspect-ratio: 85 / 200;
+  }
+  /* Upright, the rink and its zones share the width: the ends lie under both. */
+  .hone-rink__map--heat:not(.hone-rink__stage > *):has(
+    > :is(.hone-rink__ends, .hone-rink__ask)
+  ) {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr);
+    column-gap: 4px;
+  }
+  .hone-rink__map--heat:not(.hone-rink__stage > *)
+    > :is(.hone-rink__ends, .hone-rink__ask) {
+    grid-area: 2 / 1 / auto / -1;
   }
   .hone-rink__zones {
     flex: 1;
@@ -246,6 +282,11 @@
     font-stretch: 62%;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
+  }
+  @media (max-height: 500px) {
+    .hone-rink__zones b {
+      font-size: min(4.25rem, 16.5vw);
+    }
   }
   .hone-rink__zones[data-one] button[aria-pressed="false"] > b {
     opacity: 0.45;
@@ -469,6 +510,7 @@
       z-index: 6;
       inset: 0 0 auto;
       height: var(--pic);
+      container-type: size;
       background: var(--film-ice);
       clip-path: polygon(
         0 var(--r),
@@ -486,6 +528,52 @@
       grid-template-columns: var(--w);
       gap: 12px;
     }
+    /* What the slanted edges leave free holds the ice, the ends and the times. */
+    .hone-rink__stage
+      > .hone-rink__map--heat:has(> :is(.hone-rink__ends, .hone-rink__ask)) {
+      --free: calc(var(--pic) - 1.9 * var(--r) - 75px - var(--control-height));
+      --w: min(
+        100cqw -
+        80px,
+        max(var(--free) * 1.8, (var(--free) - 47px) * 2.35)
+      );
+    }
+    .hone-rink__stage .hone-rink__map--heat .hone-rink__ends,
+    .hone-rink__stage .hone-rink__map--heat .hone-rink__ask {
+      justify-self: center;
+      width: max-content;
+      max-width: none;
+      margin: 8px 0 0;
+      white-space: nowrap;
+    }
+    /* A low and wide stage: the ends stand beside the ice. */
+    @container (min-width: 500px) and (min-aspect-ratio: 7 / 5) {
+      .hone-rink__stage
+        > .hone-rink__map--heat:has(> :is(.hone-rink__ends, .hone-rink__ask)) {
+        --free: calc(var(--pic) - 1.9 * var(--r) - 55px);
+        --w: min(
+          100cqw -
+          9.5rem -
+          80px,
+          max(var(--free) * 1.8, (var(--free) - 47px) * 2.35)
+        );
+        grid-template-columns: var(--w) 9.5rem;
+        column-gap: 16px;
+      }
+      .hone-rink__stage .hone-rink__map--heat .hone-rink__ends,
+      .hone-rink__stage .hone-rink__map--heat .hone-rink__ask {
+        flex-wrap: wrap;
+        align-self: center;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        white-space: normal;
+      }
+      .hone-rink__stage .hone-rink__ask > span {
+        flex: 1 0 100%;
+        margin: 0;
+      }
+    }
     .hone-rink__stage .hone-rink__map--heat .hone-rink__ice {
       width: 100%;
       height: auto;
@@ -500,6 +588,7 @@
       padding: 8px 0 2px;
       gap: 7px;
       font-size: min(1.125rem, 20px);
+      white-space: nowrap;
     }
     .hone-rink__stage .hone-rink__zones button + button::before {
       left: -1.5px;
@@ -508,7 +597,7 @@
       height: 100%;
     }
     .hone-rink__stage .hone-rink__zones b {
-      font-size: min(3.5rem, 58px);
+      font-size: min(3.5rem, 58px, var(--w) * 0.16);
     }
     .hone-rink__stage[data-mode="line"] {
       inset: 0 0 auto auto;

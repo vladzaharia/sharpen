@@ -344,12 +344,14 @@ describe("operator flows", () => {
       [a, "request-resolved"],
     ]);
     expect(notices[0]?.message).toContain("was dismissed");
-    expect(notices[0]?.message).toContain("Open the server");
-    expect(notices[0]?.message).toContain("Open Sharpen");
+    expect(notices[0]?.message).toContain("Browse hollows");
+    expect(notices[0]?.message).toContain("Request a hollow");
     expect(notices[0]?.message).toContain("/apps/player/sharpening");
     expect(notices[0]?.message).not.toContain("Open dashboard");
     expect(notices[0]?.message).not.toContain("/dashboard");
     expect(notices[1]?.message).toContain("is done");
+    // No session is open for booking: the way to the others stands for a slot.
+    expect(notices[1]?.message).toContain("Other sessions");
     expect(
       await attempt((i) =>
         i.mutate(admin, guildId, {

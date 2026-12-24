@@ -1,34 +1,31 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
-import { Button, Foot } from "../../../../packages/ui/src";
-import { DUTY_UNSKIP, findWho } from "../../../../src/copy";
+import { findWho } from "../../../../src/copy";
 import { useLayer } from "../../../shell/layers";
 import { Task } from "../../../shell/side";
-import { clock } from "../../../team/format";
 import { Pending } from "../../../ui";
 import { useReturn, useWaited } from "../../player/next/opening";
 import { useGameAlerts } from "../alerts";
-import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
+import { useComposer } from "../announcement-form";
 import { useRollRows } from "../attendance";
+import { paintOf } from "../bench";
+import { FillSlot } from "../board/slot";
 import type { Home } from "../data";
 import { DockStatus } from "../dock";
-import { dutyName, useDuties } from "../duties";
+import { useDuties } from "../duties";
 import type { ScreenProps } from "../frame";
 import { useGameActions } from "../game-actions";
-import { Composer } from "../game-announcements";
 import { GameNoticeFor } from "../game-extras";
 import { type DayGame, rallyJobs } from "../jobs";
-import { FillSlot, PlayerSheet } from "../lineup";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
-import { useRallyQueues } from "../queues";
+import { PlayerSheet } from "../player-sheet";
 import { ConflictReview } from "../review";
 import type { GameStep } from "../steps";
 import { useGamePlace } from "../tactics";
 import { useToldJobs } from "../tells";
 import { useGoalieAsk } from "./ask";
 import { useCues } from "./brief-look";
-import { DutyBoard } from "./chase";
 import { type Day, DayProvider, type Night } from "./context";
-import { ourPaint } from "./parts";
+import { DutyTask } from "./duty-task";
 import { useRollTour } from "./roll";
 import { RallyNext } from "./stage";
 
@@ -54,20 +51,16 @@ export function GameNight({
   const now = Math.floor(time.nowMs / 1000);
   const finding = useLayer("find-goalie");
   useRollTour(props);
-  const [message, setMessage] = useState<AnnouncementChange>();
-  const {
-    announcements: { drafts, offline },
-  } = useRallyQueues();
-  /** A change that waited for a signal and met a newer one. */
-  const review = drafts.records.find(({ payload }) =>
-    waitingForGame(payload, game.teamId, game.id),
-  );
-  const change = message ?? review?.payload;
+  const announcement = useComposer(game, now);
   const [duty, setDuty] = useState<string>();
   const [reviewing, setReviewing] = useState(false);
   const acts = useGameActions(props);
   // The page shows no lineup to answer on, so the bell counts what waits there too.
-  const alerts = useGameAlerts({ ...props, step: "roll" });
+  const alerts = useGameAlerts({
+    ...props,
+    step: "roll",
+    findGoalie: finding.show,
+  });
   const ask = useGoalieAsk(game, time.beforeStart);
   const duties = useDuties({
     guild,
@@ -131,7 +124,7 @@ export function GameNight({
     ask,
     acts,
     findGoalie: finding.show,
-    announce: setMessage,
+    announce: announcement.write,
     give: setDuty,
     mark: (person, status) =>
       void props.send({
@@ -151,19 +144,18 @@ export function GameNight({
     plus,
     night,
   };
-  const held = duties.duties?.find((one) => one.duty === duty);
   return (
     <DayProvider value={day}>
       {/* The shell says there is no signal; this says what of the game is not saved. */}
-      {(props.ops.length > 0 || props.conflicts.length > 0) && (
-        <div className="rally-day__save">
+      <div className="rally-day__save">
+        {(props.ops.length > 0 || props.conflicts.length > 0) && (
           <DockStatus
             home
             sync={{ ...props, onReview: () => setReviewing(true) }}
           />
-        </div>
-      )}
-      <GameNoticeFor props={props} />
+        )}
+        <GameNoticeFor props={props} />
+      </div>
       <RallyNext jobs={jobs} />
       {reviewing && props.conflicts.length > 0 && (
         <ConflictReview
@@ -198,67 +190,8 @@ export function GameNight({
           />
         </Suspense>
       )}
-      {change && (
-        <Composer
-          key={message ? "editing" : review?.opId}
-          game={game}
-          now={now}
-          change={change}
-          onRemove={() => {
-            if (change.action !== "announcement-edit") return;
-            if (!message && review)
-              void drafts.remove(offline.store, review.opId);
-            const { gameId, team, audience, announcementId, expectedVersion } =
-              change;
-            setMessage({
-              gameId,
-              team,
-              audience,
-              announcementId,
-              expectedVersion,
-              action: "announcement-remove",
-            });
-          }}
-          onClose={() => {
-            if (!message && review)
-              void drafts.remove(offline.store, review.opId);
-            setMessage(undefined);
-          }}
-        />
-      )}
-      {held && (
-        <Task
-          title={dutyName(held.duty)}
-          paint={ourPaint(home)}
-          fact={clock(game.startsAt, home.timeZone)}
-          onClose={() => setDuty(undefined)}
-          footer={
-            <Foot>
-              {held.skipped ? (
-                <Button
-                  disabled={
-                    held.pending || !held.mayEdit || now >= game.startsAt
-                  }
-                  onClick={() => void duties.skip(held, false)}
-                >
-                  {DUTY_UNSKIP}
-                </Button>
-              ) : (
-                <Button
-                  disabled={
-                    !held.holder || !held.mayEdit || now >= game.startsAt
-                  }
-                  onClick={() => void duties.send(held, null)}
-                >
-                  Clear
-                </Button>
-              )}
-            </Foot>
-          }
-        >
-          <DutyBoard duty={held.duty} big />
-        </Task>
-      )}
+      {announcement.composer}
+      <DutyTask duty={duty} onClose={() => setDuty(undefined)} />
       {alerts.sheet}
       <PlaceLayer props={props} />
       {acts.layers}
@@ -294,6 +227,7 @@ function PlaceLayer({ props }: { props: ScreenProps }): ReactNode {
         people={people}
         answers={answers}
         person={person}
+        paint={paintOf(props)}
         slot={row.slot}
         frozen={!time.lineupOpen}
         send={send}
