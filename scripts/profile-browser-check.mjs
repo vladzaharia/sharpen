@@ -3098,9 +3098,10 @@ try {
       assert.equal(relink.items[0].personId, "pm");
       assert.equal(relink.expectedLink.holderId, null);
       assert.ok(relink.expectedLink.previous.endsWith(":990009"));
+      await linkDialog.waitFor({ state: "detached" });
       await leagueSheet.waitFor({ state: "detached" });
       // Closing the sheet steps back in history; a reload before it lands is aborted.
-      await page.waitForURL((url) => !url.searchParams.has("player"));
+      await page.waitForURL((url) => !url.searchParams.has("side"));
       if (device === "phone")
         await checkPlayerDecisions({
           page,
