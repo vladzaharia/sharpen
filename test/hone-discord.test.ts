@@ -638,7 +638,7 @@ describe("Practice sessions in Discord", () => {
     expect(share.type).toBe(9);
     const detail = await choose(await sessionsFrom(named), menu, me, "9");
     const drill = await choose(detail, "View a drill", me, "7.1g");
-    expect((await click(drill.id("Keep my plan"))).text).toBe(detail.text);
+    expect((await click(drill.id("Back"))).text).toBe(detail.text);
     const bypass = detail.id("Use this plan").replace("-replace:", "-use:");
     expect((await click(bypass)).text).toContain("plan changed");
     const confirm = await click(detail.id("Use this plan"));
