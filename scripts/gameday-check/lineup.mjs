@@ -284,7 +284,7 @@ export async function run(h, size) {
     );
     assert.deepEqual(
       cells.map((c) => c.text),
-      ["All 6", "Not marked 6", "Here 0", "Late 0", "No-show 0", "Excused 0"],
+      ["All6", "Not marked6", "Here0", "Late0", "No-show0", "Excused0"],
     );
     cells.forEach((c, i) => {
       assert.ok(c.fits, `after ${size[0]}: summary cell ${i} overflows`);

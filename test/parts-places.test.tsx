@@ -25,10 +25,9 @@ describe("places and states", () => {
     ).toContain('aria-hidden="true"><svg');
   });
 
-  it("paints only the tab of a low band, so its actions keep the page's ink", () => {
+  it("paints nothing on a low band, so its whole line keeps the page's ink", () => {
     const low = html(<Band low paint="accent" sign={<svg />} name="Teams" />);
-    expect(low).not.toMatch(/<section[^>]*data-paint/);
-    expect(low).toMatch(/<span[^>]*data-paint="accent"/);
+    expect(low).not.toContain("data-paint");
     expect(html(<Band paint="accent" name="Teams" />)).toMatch(
       /<section[^>]*data-paint="accent"/,
     );

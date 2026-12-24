@@ -154,7 +154,7 @@ describe("Front Office home by grant", () => {
     for (const visible of [
       "to fix",
       "This week",
-      "Coming up",
+      "Upcoming",
       "2 league changes",
     ])
       expect(html, visible).toContain(visible);
@@ -180,7 +180,7 @@ describe("Front Office home by grant", () => {
     expect(view.reads).toEqual(["office-home", "sync-history", "settings"]);
     expect(html).toContain("Nothing to fix");
     for (const absent of [
-      "Coming up",
+      "Upcoming",
       "Registered profiles",
       "4 rinks",
       "league changes",

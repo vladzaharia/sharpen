@@ -491,7 +491,7 @@ const event = {
 const session = {
   key: "k",
   kind: "drop-in",
-  kindName: "Drop in",
+  kindName: "Drop-in",
   title: "Friday",
   rinkId: "r1",
   rinkName: "Iceplex",

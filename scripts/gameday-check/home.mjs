@@ -125,7 +125,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save" }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
@@ -268,7 +268,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save" }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },

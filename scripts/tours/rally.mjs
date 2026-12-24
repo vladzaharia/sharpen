@@ -241,7 +241,7 @@ export async function rally({
         chip.scrollWidth > chip.clientWidth + 1 ||
         chip.getBoundingClientRect().height > 56
           ? `Overflow: ${chip.textContent}`
-          : chip.textContent.trim().replace(/\d+$/, "#"),
+          : chip.textContent.trim().replace(/ ?\d+$/, " #"),
       );
     });
     assert.deepEqual(
