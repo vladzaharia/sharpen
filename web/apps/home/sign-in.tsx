@@ -38,7 +38,7 @@ import {
 } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { internalPath, publicUrl } from "../../../src/hosts";
-import { get, post } from "../../client";
+import { framed, get, post } from "../../client";
 import { accountHref } from "../../hosts";
 import { ProfileFormStyles } from "../../profile-form";
 import { playerPaths } from "../../routes";
@@ -72,9 +72,10 @@ export const accountMethods = {
     get<OwnMethods>("/api/account/methods", { signal }),
 };
 
-/** The signed-in person's own methods, with the email actions only a session that started with Discord may use. Renders nothing for a demo session. */
+/** The signed-in person's own methods, with the email actions only a session that started with Discord may use. Renders nothing for a demo session, nor in another site's frame. */
 export function MySignInMethods() {
   const read = useQuery(accountMethods);
+  if (framed) return null;
   if (read.isError)
     return (
       <section className="staff-section">
