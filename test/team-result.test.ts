@@ -555,7 +555,12 @@ describe("what a final asks of the Captain", () => {
         )
         .toArray();
     });
-  const press = (who: string, custom_id: string, values?: string[]) =>
+  const press = (
+    who: string,
+    custom_id: string,
+    values?: string[],
+    score?: [string, string],
+  ) =>
     workshop().handleDm(
       interaction({
         id: nextId(),
@@ -563,7 +568,16 @@ describe("what a final asks of the Captain", () => {
         guild_id: undefined,
         member: undefined,
         user: { id: who, username: "x" },
-        data: { custom_id: `tm:dm:${guildId}:${custom_id}`, values },
+        data: {
+          custom_id: `tm:dm:${guildId}:${custom_id}`,
+          values,
+          components: score?.map((value, at) => ({
+            type: 1,
+            components: [
+              { custom_id: at ? "goalsAgainst" : "goalsFor", value },
+            ],
+          })),
+        },
       } as never),
     );
   const unplayed = () =>
@@ -772,7 +786,7 @@ describe("what a final asks of the Captain", () => {
   });
 
   /** The league's sheet for g1, as a sync brings it in. */
-  const sheetSays = (home: number, away: number) =>
+  const sheetSays = (home: number, away: number, at = NOW) =>
     inServer((core) => {
       applySheet(
         core,
@@ -805,7 +819,7 @@ describe("what a final asks of the Captain", () => {
           score: { home, away },
         },
         "league",
-        NOW,
+        at,
       );
     });
 
@@ -860,5 +874,86 @@ describe("what a final asks of the Captain", () => {
       expect(edits[0]?.message).toContain("kept 4–2");
       expect(edits[1]?.message).toBe(edits[0]?.message);
     });
+  });
+
+  /** A game to come, its card up in the channel, and every call made for it. */
+  async function carded() {
+    const calls: { method: string; path: string; body: string }[] = [];
+    outbound.mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname.replace("/api/v10", "");
+      const method = init?.method ?? "GET";
+      const sent = init?.body;
+      const body =
+        sent instanceof FormData ? sent.get("payload_json") : (sent ?? "");
+      calls.push({ method, path, body: String(body) });
+      return Response.json({
+        id: method === "POST" ? "200000000000000001" : "1",
+        roles: [],
+      });
+    });
+    await unplayed();
+    await inServer((core, sql) => {
+      core.storage.kv.put("guild-id", guildId);
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = 'g1'",
+        NOW + 2 * 86400,
+        NOW + 2 * 86400 + HOUR,
+      );
+    });
+    const later = async (seconds: number) => {
+      vi.setSystemTime(new Date(seconds * 1000));
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.setAlarm(Date.now()),
+      );
+      await runDurableObjectAlarm(workshop());
+    };
+    // The system clock of this file is years ahead of the game's: the card goes out on the game's.
+    await later(NOW);
+    await later(NOW + 60);
+    const inChannel = (method: string) =>
+      calls.filter(
+        (call) =>
+          call.method === method &&
+          call.path.startsWith(`/channels/${channelId}/messages`),
+      );
+    return { later, inChannel };
+  }
+  /** After the game, at an hour a message may go out. */
+  const AFTER = NOW + 3 * 86400;
+
+  it("turns the only ticket into the final where the game never had a Tonight message", async () => {
+    const { later, inChannel } = await carded();
+    expect(inChannel("POST")).toHaveLength(1);
+    vi.setSystemTime(new Date(AFTER * 1000));
+    await press(CA, "g1:score-submit", undefined, ["4", "2"]);
+    await later(AFTER);
+    expect(inChannel("POST")).toHaveLength(1);
+    expect(inChannel("PATCH").at(-1)?.body).toContain("Won 4\u20132");
+    await inServer((_, sql) =>
+      expect(
+        sql.exec("SELECT id FROM posts WHERE kind = 'game-week'").toArray(),
+      ).toEqual([]),
+    );
+  });
+
+  it("shows one score on one ticket when the result and the sheet come in the same second", async () => {
+    const { later, inChannel } = await carded();
+    vi.setSystemTime(new Date(AFTER * 1000));
+    await Promise.all([
+      press(CA, "g1:score-submit", undefined, ["4", "2"]),
+      sheetSays(4, 3, AFTER),
+    ]);
+    await later(AFTER);
+    const stored = await inServer((_, sql) =>
+      sql
+        .exec<{ goals_for: number; goals_against: number }>(
+          "SELECT goals_for, goals_against FROM games WHERE id = 'g1'",
+        )
+        .one(),
+    );
+    const score = `${stored.goals_for}\u2013${stored.goals_against}`;
+    expect(inChannel("POST")).toHaveLength(1);
+    expect(inChannel("PATCH").at(-1)?.body).toContain(`Won ${score}`);
+    expect(inChannel("PATCH")).toHaveLength(1);
   });
 });
