@@ -1,4 +1,4 @@
-import { LEAGUE_UNREADABLE, SCHEDULE_SOMEONE } from "../../copy";
+import { answeredBy, LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { accountNames } from "../../people/facts";
 import { toldBy } from "../games";
@@ -58,6 +58,7 @@ function decidedRows(sql: Pick<SqlStorage, "exec">) {
       yours?: unknown;
       key?: unknown;
       source?: string;
+      answeredAs?: string;
     };
     const chosen = row.decision === "apply" ? detail.league : detail.yours;
     const score = chosen as { for?: unknown; against?: unknown } | null;
@@ -92,7 +93,7 @@ function decidedRows(sql: Pick<SqlStorage, "exec">) {
       by:
         row.decided_by === SHARPEN_ACTOR
           ? SHARPEN_ACTOR
-          : (names.get(row.decided_by) ?? SCHEDULE_SOMEONE),
+          : (names.get(row.decided_by) ?? answeredBy(detail.answeredAs)),
       at: row.decided_at,
     };
   });

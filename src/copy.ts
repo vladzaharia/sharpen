@@ -1815,7 +1815,13 @@ export const scheduleAuto = (source: ScheduleSource, text: string) =>
 export const SCHEDULE_EXPIRED =
   "Closed: that time passed before anyone answered";
 export const SCHEDULE_CLOSED = "Closed: nothing is left to decide";
-export const SCHEDULE_SOMEONE = "A manager";
+/** Who answered, when their name is not known: by the role kept with the answer. */
+export const answeredBy = (role: unknown) =>
+  role === "manager"
+    ? "A manager"
+    : role === "captain"
+      ? "A Captain"
+      : "Someone on the team";
 
 export const SIGN_IN_METHODS_HEADING = "Sign-in methods";
 export const SIGN_OUT_EVERYWHERE = "Sign out everywhere";

@@ -2084,12 +2084,13 @@ export function decideReview(
       ? JSON.stringify({ ...detail, kept: detail.key ?? detail.league })
       : row.detail;
   sql.exec(
-    "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = ?, updated_at = ?, detail = ? WHERE id = ?",
+    "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = ?, updated_at = ?, detail = json_set(?, '$.answeredAs', ?) WHERE id = ?",
     decision,
     who.actorId,
     now,
     now,
     kept,
+    who.access.manager ? "manager" : "captain",
     id,
   );
   if (row.game_id) {

@@ -67,6 +67,10 @@ async function seed() {
     add("suspension", "suspension", "apply", DECIDER, 800);
     add("system", "result", "apply", "Sharpen", 700);
     add("person", "result", "keep", DECIDER, 600);
+    add("nameless", "result", "keep", "100000000000000998", 500);
+    sql.exec(
+      "UPDATE league_review SET detail = json_set(detail, '$.answeredAs', 'captain') WHERE id = 'nameless'",
+    );
     for (let n = 0; n < 60; n++)
       add(`old${n}`, "missing", "keep", DECIDER, n + 1);
   });
@@ -89,6 +93,7 @@ describe("decisions already taken", () => {
           at: 600,
         },
       ]);
+      expect(rows[2]).toMatchObject({ id: "nameless", by: "A Captain" });
       expect(rows.map((row) => row.id)).not.toContain("suspension");
       expect(rows.map((row) => row.id)).not.toContain("closed");
       const sent = JSON.stringify(rows);
