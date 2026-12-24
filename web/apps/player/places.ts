@@ -238,8 +238,9 @@ export function stridePlaces(
     if (plus) {
       add("training", signFor("film"), REVIEWS, hone("findings"), "film clips");
       const reviews = entries.at(-1);
-      // One player's review is this page too.
-      if (reviews) reviews.also = [hone("review"), hone("players")];
+      // One player's review and the team's are this page too.
+      if (reviews)
+        reviews.also = [hone("review"), hone("players"), hone("team")];
       add(
         "training",
         signFor("coaching"),
