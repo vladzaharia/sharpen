@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   anyHours,
+  beyondWords,
   dayFits,
   fieldHour,
   hourField,
@@ -9,6 +10,7 @@ import {
   hourWord,
   inPeriod,
   keyHour,
+  knowsDays,
   moveEnd,
   onBoard,
   searchPeriod,
@@ -98,6 +100,18 @@ describe("what is searched for a board's ice", () => {
     expect(period.start).toBeLessThanOrEqual(at("2026-12-20T23:00"));
     expect(onBoard("2026-12-27", days)).toBe(true);
     expect(onBoard("2026-12-28", days)).toBe(false);
+  });
+
+  it("knows nothing of a week gone by or past the plans, and says how far it reaches", () => {
+    expect(knowsDays(days, zone, known)).toBe(true);
+    expect(knowsDays(boardDays("2026-11-20"), zone, known)).toBe(false);
+    expect(knowsDays(boardDays("2027-01-05"), zone, known)).toBe(false);
+    expect(beyondWords(known.to, zone)).toEqual([
+      "Ice can be",
+      "searched until",
+      "Jan 4",
+    ]);
+    expect(beyondWords(at("2027-01-05T12:00"), zone)[2]).toBe("Jan 5");
   });
 
   it("never searches before the plans were read", () => {

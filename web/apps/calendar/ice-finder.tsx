@@ -18,10 +18,12 @@ import { usePlayerIdentity } from "../player/app";
 import { calendarDay } from "./dates";
 import {
   anyHours,
+  beyondWords,
   hourOf,
   type IceHours,
   inPeriod,
   isAnyHours,
+  knowsDays,
   onBoard,
   searchPeriod,
   tripFits,
@@ -89,7 +91,7 @@ export function useIceFinder({
     [at, to, days, zone],
   );
   // Days gone by and days past what the phone knows have no ice to look for.
-  const inside = window.end > window.start;
+  const inside = knowsDays(days, zone, { at, to });
   const found = useIceSearch(inside ? source : undefined, window, taken);
   const { ice, now, busy } = found;
   const bounds = trip ?? window;
@@ -320,7 +322,12 @@ export function useIceFinder({
       !!source &&
       (!!coverage || found.unchecked || !!source.snapshot.incomplete?.length),
     /** Why there is nothing, and the way on. */
-    none(ways: { clear(): void; next(): void; leave(): void }): ReactNode {
+    none(ways: {
+      clear(): void;
+      next(): void;
+      today(): void;
+      leave(): void;
+    }): ReactNode {
       if (shut)
         return <IceShut off={ice?.status === "off"} close={ways.leave} />;
       if (failed === "plans")
@@ -335,6 +342,15 @@ export function useIceFinder({
           <NoIce lines={["No rink", "times"]} name="Couldn’t refresh">
             <Button variant="primary" size="big" wide onClick={found.refetch}>
               Try again
+            </Button>
+            {again}
+          </NoIce>
+        );
+      if (!inside && to)
+        return (
+          <NoIce lines={beyondWords(to, zone)} name="Nothing you can make">
+            <Button variant="primary" size="big" wide onClick={ways.today}>
+              Today
             </Button>
             {again}
           </NoIce>

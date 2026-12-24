@@ -443,6 +443,7 @@ export function Calendar({
                     apply(cleared(filters.mode));
                   },
                   next: () => choose(move(7), "agenda"),
+                  today: () => choose(range.today),
                   leave: () => leave("mine"),
                 })
               ) : (

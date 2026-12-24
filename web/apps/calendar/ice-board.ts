@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { dayWords } from "./words";
 
 /** The hours that the board shows. An end that stands on its edge is open. */
 export const FIRST = 5;
@@ -37,6 +38,27 @@ export function searchPeriod(
     end: Math.min(to, midnight(days.at(-1) as string, zone, 1) + SPILL),
   };
 }
+
+/** Whether any of a board's days lie in what the phone knows. */
+export const knowsDays = (
+  days: readonly string[],
+  zone: string,
+  { at, to }: { at: number; to: number },
+) =>
+  Math.min(to, midnight(days.at(-1) as string, zone, 1)) >
+  Math.max(at, midnight(days[0] as string, zone));
+
+/** How far ahead ice can be found: up to the last day that the phone's plans reach into. */
+export const beyondWords = (to: number, zone: string) => [
+  "Ice can be",
+  "searched until",
+  dayWords(
+    Temporal.Instant.fromEpochMilliseconds(to - 1)
+      .toZonedDateTimeISO(zone)
+      .toPlainDate()
+      .toString(),
+  ),
+];
 
 /** Whether a day is one of the board's, or of the month from its first to its last. */
 export const onBoard = (day: string, days: readonly string[]) =>
