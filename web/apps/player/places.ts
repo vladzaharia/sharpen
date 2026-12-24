@@ -158,6 +158,15 @@ export function stridePlaces(
   // Settings open beside the page the person is on.
   const settings = (part?: string) =>
     part ? `?side=settings/${part}` : "?side=settings";
+  // The page of the season's Team tab, so the menu says what the tab says.
+  if (now.team && now.rostered)
+    add(
+      "team",
+      signFor("teams"),
+      "Team",
+      link(playerPaths.profile, { view: "team" }),
+      "roster captain players",
+    );
   add(
     "team",
     now.number ? `plate:${now.number}` : signFor("profile"),

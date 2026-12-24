@@ -91,9 +91,14 @@ export function SeasonFrame({
   const open = useOpenView(picked);
   // While the season is read, the header cannot say yet which team it is.
   const reading = useIsFetching() > 0;
+  // The Team tab is a page of its own name, as the menu says it.
+  const name =
+    view === "team"
+      ? (VIEWS.find(({ value }) => value === view)?.label ?? title)
+      : title;
   return (
     <PlayerPage
-      title={title}
+      title={name}
       kind="bare"
       paint={paint}
       {...page}
@@ -131,7 +136,7 @@ export function SeasonFrame({
         {under && <div className="stride-season__rest">{under}</div>}
       </div>
       {(beside || waits) && pane && (
-        <Touches of={of} title={title} paint="black">
+        <Touches of={of} title={name} paint="black">
           {beside && <div>{beside}</div>}
         </Touches>
       )}
