@@ -205,7 +205,6 @@ function App() {
                 name: query.has("long")
                   ? "Northern Lakes Ice Owls Selects"
                   : "Ice Owls",
-                detail: "Lakeside",
                 sign: (
                   <Crest
                     decorative

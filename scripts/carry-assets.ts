@@ -46,6 +46,14 @@ export async function carryInto(
     bytes: MAX_BYTES,
     signal,
   });
+  const have = new Set(current);
+  const missed = (live?.current ?? []).filter(
+    (name) => !have.has(name) && !files.has(name),
+  );
+  if (missed.length)
+    console.log(
+      `::warning::${missed.length} files of the live build were not carried: ${missed.slice(0, 5).join(", ")}`,
+    );
   const previous: string[] = [];
   for (const [name, body] of files) {
     const target = path.join(hashed, name);
