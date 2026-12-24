@@ -180,7 +180,15 @@ export function checkTeaching(capture) {
           const summary = page.getByRole("region", { name: "Overall review" });
           await unfold(page, "Numbers");
           await summary.getByText("10:21", { exact: true }).waitFor();
-          assert.match((await summary.textContent()) ?? "", /all 3 scrimmages/);
+          // All three reviewed scrimmages: the row's count and the numbers'.
+          await page
+            .locator(".hone-frame__also summary", { hasText: "Numbers" })
+            .getByText("3 games", { exact: true })
+            .waitFor();
+          assert.match(
+            (await summary.textContent()) ?? "",
+            /^Scrimmages3Total/,
+          );
           await capture(t, "stride-archive-overall");
           const period = page.getByRole("group", { name: "Game", exact: true });
           const chosen = period.getByRole("button", { pressed: true });
@@ -208,6 +216,16 @@ export function checkTeaching(capture) {
             .getByRole("heading", { name: "Reviews", exact: true })
             .waitFor();
           await chosen.filter({ hasText: "Jan 12" }).waitFor();
+        }
+        // A player's own review keeps the team's film behind its own row.
+        if (screen === "Reviews") {
+          await page
+            .getByRole("group", { name: "Game", exact: true })
+            .getByRole("button", { name: "Overall", exact: true })
+            .click();
+          await page
+            .getByRole("button", { name: "Team film", exact: true })
+            .click();
         }
         await page
           .getByRole("heading", { name: "Team film", exact: true })
