@@ -33,7 +33,7 @@ import { Touches } from "../../../shell/side";
 import { momentStills } from "../film";
 import { iceStyle } from "../lesson/ice";
 import { Still } from "../replay/clips-list";
-import { Band, MINE, Rink } from "./band";
+import { Band, type Head, MINE, Rink } from "./band";
 import { observationTime } from "./model";
 
 /** The latest games that stand beside Overall. The rest are behind the filter button. */
@@ -340,6 +340,11 @@ function AlsoRows({
 export type Act = { label: string; sign?: LucideIcon; go: () => void };
 
 export function ReviewFrame({
+  head = MINE,
+  selected,
+  pick,
+  main,
+  clips,
   positions,
   picker,
   dates,
@@ -356,6 +361,14 @@ export function ReviewFrame({
   drill,
   also,
 }: {
+  head?: Head;
+  /** The skill that is shown, where the address of the page holds it. */
+  selected?: Metric | null;
+  pick?: (key: Metric) => void;
+  /** What stands in the band of a game that has no result to count. */
+  main?: ReactNode;
+  /** The clips of such a game. */
+  clips?: ReactNode;
   positions?: ReactNode;
   /** A Captain chooses whose reviews these are. */
   picker?: ReactNode;
@@ -371,12 +384,13 @@ export function ReviewFrame({
   busy?: boolean;
   choose: (game?: string) => void;
   watch: (key: Metric, game: string, clip: string) => void;
-  drill?: ReactNode;
+  drill?: (focus?: Finding) => ReactNode;
   also: Also[];
 }) {
   const [key, setKey] = useState<Metric>();
   const wide = !!useContext(PaneContext)?.pane;
-  const focus = findings.find((f) => f.key === key) ?? findings[0];
+  const focus =
+    findings.find((f) => f.key === (pick ? selected : key)) ?? findings[0];
   const games = focus
     ? focus.games.filter((g) => g.seen > 0).toSorted((a, b) => b.at - a.at)
     : [];
@@ -384,16 +398,26 @@ export function ReviewFrame({
     focus && watch(focus.key, game.id, clip.id);
   const side = (
     <div className="hone-frame__side" style={iceStyle}>
-      {focus && (
+      {focus ? (
         <Clips key={focus.key} focus={focus} games={games} watch={play} />
+      ) : (
+        clips
       )}
-      {drill && <section className="hone-frame__drill">{drill}</section>}
-      <AlsoRows rows={also} own={!picker} busy={busy} />
+      {drill && (
+        <section
+          className="hone-frame__drill"
+          key={`drill-${focus?.key}`}
+          aria-label="Drill"
+        >
+          {drill(focus)}
+        </section>
+      )}
+      <AlsoRows rows={also} own={head === MINE && !picker} busy={busy} />
     </div>
   );
   return (
     <div className="hone-frame" style={iceStyle}>
-      <Band head={MINE} paint={focus ? "plus" : "steel"} fact={fact}>
+      <Band head={head} paint={focus || main ? "plus" : "steel"} fact={fact}>
         {positions}
         {picker && <div className="hone-frame__picker">{picker}</div>}
         <Games
@@ -413,7 +437,7 @@ export function ReviewFrame({
               findings={findings}
               focus={focus}
               busy={busy}
-              choose={setKey}
+              choose={pick ?? setKey}
             />
             <Plot
               focus={focus}
@@ -422,6 +446,8 @@ export function ReviewFrame({
               watch={play}
             />
           </Fragment>
+        ) : main ? (
+          main
         ) : (
           <Fragment>
             <Rink />
@@ -441,7 +467,7 @@ export function ReviewFrame({
         )}
       </Band>
       {wide ? (
-        <Touches of={MINE.id} title={MINE.title} paint="plus" beside>
+        <Touches of={head.id} title={head.title} paint="plus" beside>
           {side}
         </Touches>
       ) : (

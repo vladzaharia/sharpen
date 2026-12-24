@@ -370,6 +370,113 @@
     color: var(--danger);
   }
 
+  /* The drill for the skill */
+  .hone-frame__drill {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  .hone-frame__drill > header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: start;
+  }
+  .hone-frame__drill > header > div {
+    display: grid;
+    flex: 1 1 9rem;
+    gap: 6px;
+  }
+  .hone-frame__drill p {
+    margin: 0;
+  }
+  .hone-frame__drill > header p,
+  .hone-frame__drill .hone-frame__drill-target {
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  .hone-frame__drill-map {
+    display: block;
+    width: min(38%, 12rem);
+    min-width: 7rem;
+    height: auto;
+    clip-path: polygon(
+      0 calc(38cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 38cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .hone-frame__drill-go {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 8px;
+  }
+  .hone-frame__drill-watch {
+    display: grid;
+    gap: 6px;
+  }
+  .hone-frame__drill-watch h3 {
+    margin: 0;
+    font: 800 1rem / 1.2 var(--heading);
+  }
+  .hone-frame__drill-more {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+  }
+  .hone-frame__drill-more > * {
+    padding-inline: 0;
+    text-align: start;
+  }
+
+  /* A scrimmage stands with its score and one play on film */
+  .hone-frame__play {
+    display: grid;
+    gap: 14px;
+    max-width: 44rem;
+  }
+  /* The film keeps to the measure of the words under it. */
+  .hone-frame__play-film {
+    --pad: 0px;
+    --pad-r: 0px;
+    --reel: clamp(200px, 34vh, 320px);
+    min-width: 0;
+    color: var(--ink);
+  }
+  /* The ruler under the film has the one that plays it. */
+  .hone-frame__play-film .hone-reel__play {
+    display: none;
+  }
+  .hone-frame__play h3,
+  .hone-frame__play p {
+    margin: 0;
+  }
+  .hone-frame__play h3 {
+    font: 850 var(--t-title) / 1.05 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-frame__play dl {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+  }
+  .hone-frame__play dt {
+    font-weight: 800;
+  }
+  .hone-frame__play dd {
+    margin: 0;
+  }
+  .hone-frame__play-go {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hone-frame__all {
+    justify-self: start;
+  }
+
   .hone-frame__also {
     display: grid;
   }

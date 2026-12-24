@@ -90,8 +90,8 @@ export type ReviewProps = {
     goalies: boolean;
     readings: Finding[];
     reviews: Recap[];
-    /** The drill to do next, with what was practiced. */
-    drill?: ReactNode;
+    /** The drill for a skill that film showed, or the next one of the skill being built. */
+    drill?: (focus?: Finding) => ReactNode;
     /** The recording that was asked for is not there. */
     gone?: boolean;
     /** Set by the review surface: the other pages about the same film. */

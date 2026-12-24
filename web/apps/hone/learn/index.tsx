@@ -8,6 +8,7 @@ import { Development } from "../development";
 import { Heading } from "../practice/drill";
 import practice from "../practice/practice.css?url";
 import { useOrigin } from "../return";
+import { SkillDrill } from "../review/drill";
 import type { ReviewProps } from "../review/model";
 import { SkillDetail } from "./ice";
 import style from "./learn.css?url";
@@ -59,13 +60,9 @@ export function Learn({
         gone: profile
           ? !!game && !sample(profile, game).date
           : !!(game || topic || (subject && subject !== "personal")),
-        drill: staff ? undefined : (
-          <div className="hone-practice hone-learn">
-            <link rel="stylesheet" href={practice} precedence="hone-practice" />
-            <link rel="stylesheet" href={style} precedence="hone-learn" />
-            <Development {...props} />
-          </div>
-        ),
+        drill: staff
+          ? undefined
+          : (focus) => <SkillDrill {...props} focus={focus} />,
       },
     });
   }
