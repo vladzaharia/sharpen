@@ -2208,4 +2208,31 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       )`);
     },
   },
+  {
+    // What a team is going for in a season, and how many were In at 6 PM the
+    // evening before each game. A removed goal keeps its row so its version
+    // never starts again.
+    name: "team-0082-season-goals",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS season_goals (
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        season TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        number REAL NOT NULL,
+        set_by TEXT NOT NULL,
+        set_at INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        reached_game TEXT,
+        removed_at INTEGER,
+        PRIMARY KEY (team_id, season, kind)
+      )`);
+      sql.exec(`CREATE TABLE IF NOT EXISTS game_evening_counts (
+        game_id TEXT NOT NULL PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        local_date TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        at INTEGER NOT NULL
+      )`);
+    },
+  },
 ];
