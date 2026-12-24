@@ -60,7 +60,7 @@ export function PairForm({
               wide
               disabled={busy}
             >
-              {pair ? "Save changes" : "Add pair"}
+              {pair ? "Save" : "Add pair"}
             </Button>
             {pair && (
               <Button

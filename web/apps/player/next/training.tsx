@@ -19,6 +19,7 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { TRAINING_TITLES } from "../../../../src/copy";
+import { dateLabel, today } from "../../../../src/core/game-clock";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import { scoring } from "../../../../src/team/coaching/scrimmage-review";
 import {
@@ -78,12 +79,7 @@ export function ownReview(film: Film) {
     ? game
     : undefined;
 }
-const monthDay = (date: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date.slice(0, 10)}T12:00:00Z`));
+const monthDay = (date: string) => dateLabel(date.slice(0, 10), today());
 
 export function filmLook({ session }: Film): Look {
   const { score } = scoring(session);

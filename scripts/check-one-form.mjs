@@ -266,7 +266,6 @@ export const WAITING = {
     "web/apps/device/trip-widgets.tsx": 1,
     "web/apps/device/trip-words.ts": 1,
     "web/apps/device/trips.tsx": 1,
-    "web/apps/home/facts.ts": 1,
     "web/apps/hone/credit-view.ts": 1,
     "web/apps/hone/credits.tsx": 1,
     "web/apps/hone/hub/states.tsx": 1,
@@ -278,8 +277,6 @@ export const WAITING = {
     "web/apps/office/settings-sections/pictures.tsx": 1,
     "web/apps/office/settings-sections/reads.ts": 1,
     "web/apps/office/setup/fields.tsx": 1,
-    "web/apps/player/next/training.tsx": 1,
-    "web/apps/player/shared.tsx": 1,
     "web/rinks/shelf.ts": 1,
     "web/settings/fields.tsx": 1,
   },
@@ -326,11 +323,6 @@ export const WAITING = {
   words: {
     "web/apps/hone/away/editor.tsx": 1,
     "web/apps/hone/practice/setup.tsx": 1,
-    "web/apps/player/profile-sheet.tsx": 1,
-    "web/apps/player/season-tasks.tsx": 1,
-    "web/apps/player/shared.tsx": 1,
-    "web/apps/player/skates/pair-form.tsx": 1,
-    "web/apps/player/skates/skate-form.tsx": 1,
   },
   segmented: {
     "web/apps/hone/away/editor.tsx": 1,

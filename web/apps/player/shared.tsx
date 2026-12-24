@@ -49,6 +49,13 @@ import {
   waitlistLine,
   yesWords,
 } from "../../../src/copy";
+import {
+  clock as clockWords,
+  dayLabel,
+  gameDateTime,
+  monthOf,
+  weekdayOf,
+} from "../../../src/core/game-clock";
 import { resultWords } from "../../../src/core/results";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { lateFrom } from "../../../src/team/ticket/times";
@@ -138,54 +145,31 @@ export function PlayerEmpty({
 
 /* Time: always the payload's zone, never the browser's. */
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function parts(
-  seconds: number,
-  timeZone: string,
-  options: Intl.DateTimeFormatOptions,
-) {
-  const key = `${timeZone}|${JSON.stringify(options)}`;
-  let format = formatters.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", { timeZone, ...options });
-    formatters.set(key, format);
-  }
-  return format.formatToParts(seconds * 1000);
-}
-const pick = (
-  seconds: number,
-  timeZone: string,
-  options: Intl.DateTimeFormatOptions,
-  type: Intl.DateTimeFormatPartTypes,
-) =>
-  parts(seconds, timeZone, options).find((part) => part.type === type)?.value ??
-  "";
-
+const dateOf = (seconds: number, timeZone: string) =>
+  gameDateTime(seconds, timeZone).toPlainDate();
 /** "10:15 PM". */
 export const clock = (seconds: number, timeZone: string) =>
-  parts(seconds, timeZone, { hour: "numeric", minute: "2-digit" })
-    .map((part) => part.value)
-    .join("");
+  clockWords(seconds, timeZone);
 /** "Thu". */
 export const weekday = (seconds: number, timeZone: string) =>
-  pick(seconds, timeZone, { weekday: "short" }, "weekday");
+  weekdayOf(dateOf(seconds, timeZone));
 /** "Thursday". */
 export const weekdayLong = (seconds: number, timeZone: string) =>
-  pick(seconds, timeZone, { weekday: "long" }, "weekday");
+  weekdayOf(dateOf(seconds, timeZone), true);
 /** 10: the day of the month. */
 export const dayNumber = (seconds: number, timeZone: string) =>
-  Number(pick(seconds, timeZone, { day: "numeric" }, "day"));
+  dateOf(seconds, timeZone).day;
 export const monthName = (seconds: number, timeZone: string) =>
-  pick(seconds, timeZone, { month: "short" }, "month");
+  monthOf(dateOf(seconds, timeZone));
 /** "Dec 10". */
 export const monthDay = (seconds: number, timeZone: string) =>
   `${monthName(seconds, timeZone)} ${dayNumber(seconds, timeZone)}`;
-/** "Thu Dec 10". */
+/** "Thu Dec 10", with the year when it is another one. */
 export const dateShort = (seconds: number, timeZone: string) =>
-  `${weekday(seconds, timeZone)} ${monthDay(seconds, timeZone)}`;
+  dayLabel(seconds, Date.now() / 1000, timeZone);
 /** A sortable key for the calendar day in the zone. */
 export const dayKey = (seconds: number, timeZone: string) =>
-  `${pick(seconds, timeZone, { year: "numeric" }, "year")}-${pick(seconds, timeZone, { month: "2-digit" }, "month")}-${pick(seconds, timeZone, { day: "2-digit" }, "day")}`;
+  dateOf(seconds, timeZone).toString();
 export function previousTime(row: PlayerGameRow, zone = row.timeZone) {
   const before = row.previousStartsAt;
   if (!before) return "";
@@ -1338,7 +1322,7 @@ export function ReserveLayer({
         Go back
       </Button>
       <Button type="submit" form={form} variant="primary" disabled={working}>
-        {editing ? "Save changes" : "Confirm reservation"}
+        {editing ? "Save" : "Confirm reservation"}
       </Button>
     </>
   );
