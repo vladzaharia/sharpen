@@ -63,7 +63,8 @@ ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = ${names.slice(1).join(" ")}
   }
   await contents("");
   for (const [name, hex] of [
-    ["Ink", APP_INK],
+    // The ground of the web pages that follow the native ones.
+    ["Ink", "#000000"],
     ["AccentColor", APP_DEFAULT_ACCENTS[id]],
   ]) {
     const [red, green, blue] = hex

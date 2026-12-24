@@ -748,7 +748,7 @@ export async function run(h, size) {
     ];
     await t.page.goto(find);
     await t.page.getByText("Accepted", { exact: true }).waitFor();
-    await t.page.getByText("Passed over").waitFor();
+    await t.page.getByText("Not asked").waitFor();
     assert.equal(
       await t.page.getByRole("button", { name: "Start asking" }).count(),
       0,
@@ -859,6 +859,109 @@ export async function run(h, size) {
     );
     await noOverflow(t, "find sub noted answers");
     assert.deepEqual(t.errors, []);
+    await t.context.close();
+  }
+
+  // The put-in of an accepted goalie, and the two ways a lineup can refuse it.
+  for (const refusal of [null, "issues", "conflict"]) {
+    // A sub who accepted and stands nowhere is put in from the finder, with the button Next has.
+    const fake = server(h);
+    fake.state.asks = [
+      {
+        askId: "a2",
+        kind: "goalie",
+        position: null,
+        mode: "order",
+        of: 1,
+        stopsAt: now + 4 * 3600,
+        endedAt: now - 60,
+        state: "filled",
+        askedPeople: [{ ...fake.who("s1"), state: "yes", at: now - 60 }],
+        current: null,
+        upPersonId: null,
+        next: [],
+        skipped: [],
+        acceptedBy: fake.who("s1"),
+        asked: 1,
+      },
+    ];
+    const t = await open(size, (s) => {
+      const g = lineupGame();
+      g.roster.slots = g.roster.slots.map((x) =>
+        x.slot === "G1" ? { ...x, personId: null, vacatedBy: "p6" } : x,
+      );
+      g.roster.slots.push({
+        slot: "UN1",
+        personId: "s1",
+        position: "G",
+        locked: false,
+      });
+      g.people = [
+        ...g.people,
+        { id: "s1", name: "Remy", number: "30", issues: [] },
+      ];
+      g.answers.push({
+        personId: "s1",
+        status: "in",
+        sub: { kind: "goalie", position: null },
+      });
+      s.games = [g];
+    });
+    await fake.install(t);
+    if (refusal === "issues")
+      t.server.action = (route, payload) =>
+        payload.action === "roster-update" && !payload.anyway
+          ? route.fulfill({
+              status: 409,
+              json: {
+                error: "Publish anyway?",
+                code: "issues",
+                hash: "h1",
+                lines: ["Remy is not eligible."],
+                ineligible: false,
+              },
+            })
+          : undefined;
+    await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
+    const sheet = task(t, "Find goalie");
+    const put = sheet.getByRole("button", { name: "Put Remy in and update" });
+    await put.waitFor();
+    if (refusal === "conflict") t.server.games[0].roster.revision += 1;
+    else await noOverflow(t, "find sub put in");
+    if (!refusal) await shot(t, "find-sub-put-in");
+    await put.click();
+    if (refusal === "issues") {
+      const ask = h.layer(t, "Publish anyway?");
+      await ask.getByText("Remy is not eligible.").waitFor();
+      assert.equal(
+        await t.page.locator(".ui-toast").count(),
+        0,
+        "the question is not also a toast",
+      );
+      await shot(t, "find-sub-anyway");
+      await ask.getByRole("button", { name: "Publish anyway" }).click();
+    }
+    if (refusal === "conflict") {
+      await t.page.getByText("Lineup changed").waitFor();
+      await sheet.getByRole("link", { name: "Review lineup" }).waitFor();
+      await shot(t, "find-sub-conflict");
+    }
+    await put.waitFor({ state: "hidden" });
+    const sent = t.writes.map(({ action, put: to, anyway, hash }) => [
+      action,
+      to,
+      anyway,
+      hash,
+    ]);
+    const update = ["roster-update", { personId: "s1", to: "G1" }];
+    assert.deepEqual(sent, [
+      [...update, undefined, undefined],
+      ...(refusal === "issues" ? [[...update, true, "h1"]] : []),
+    ]);
+    assert.deepEqual(
+      t.errors.filter((error) => !/409/.test(error)),
+      [],
+    );
     await t.context.close();
   }
 

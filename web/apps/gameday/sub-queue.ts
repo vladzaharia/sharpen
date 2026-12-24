@@ -5,6 +5,7 @@ import {
   SUB_LIST_FAILED,
   subChange,
   subNotTold,
+  subReplyStood,
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
@@ -87,6 +88,9 @@ export type SubPayload =
       reply: "accept" | "decline";
     };
 
+/** How the server says the sub stands after an answer. */
+type ReplyStands = "subbing" | "taken" | "passed" | "closed";
+
 type Answer = {
   current?: unknown;
   conflict?: { current: ListView };
@@ -148,8 +152,7 @@ export function useSubQueue(session: QueueSession) {
   const { guild, team, viewer } = session;
   const client = useQueryClient();
   const refreshTeam = useCallback(
-    (id: string) =>
-      void client.invalidateQueries({ queryKey: subsRoot(guild, id) }),
+    (id: string) => client.invalidateQueries({ queryKey: subsRoot(guild, id) }),
     [client, guild],
   );
   const refresh = useCallback(() => refreshTeam(team), [team, refreshTeam]);
@@ -174,9 +177,23 @@ export function useSubQueue(session: QueueSession) {
       },
       onResult: async (op, result) => {
         const owner = origin(op);
-        const { told, acceptedBy } = (result.current ?? {}) as Partial<
-          AskLine & { told: boolean }
-        >;
+        const { told, acceptedBy, reply, askedPeople } = (result.current ??
+          {}) as Partial<AskLine & { told: boolean; reply: ReplyStands }>;
+        const said = op.payload as SubPayload;
+        // An earlier answer stands: the press changed nothing.
+        if (
+          said.action === "ask-reply" &&
+          reply &&
+          reply !== (said.reply === "accept" ? "subbing" : "passed")
+        )
+          toast(
+            subReplyStood(
+              reply,
+              askedPeople?.find((one) => one.personId === said.personId)
+                ?.name ?? "They",
+            ),
+            "neutral",
+          );
         if (told === false && acceptedBy)
           toast(subNotTold(acceptedBy.name), "neutral");
         const view = result.conflict?.current ?? (result.current as ListView);
@@ -211,7 +228,10 @@ export function useSubQueue(session: QueueSession) {
               ...next,
               payload: { ...next.payload, expectedVersion: view.version },
             });
-          return refreshTeam(owner);
+          // An answered person takes no second press before the read says so.
+          if (said.action === "ask-reply") await refreshTeam(owner);
+          else void refreshTeam(owner);
+          return;
         }
         const current = result.conflict.current;
         const addable = known?.addable ?? [];

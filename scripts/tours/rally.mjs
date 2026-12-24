@@ -286,7 +286,7 @@ export async function rally({
     assert.equal(state.progress.rallyReplies.status, "done");
     assert.equal(
       await target(page, "gd-no-reply").textContent(),
-      "Nudge all 2 players",
+      "Nudge 2 players",
     );
 
     server.current = draft();

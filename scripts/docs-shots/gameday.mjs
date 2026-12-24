@@ -30,6 +30,7 @@ export const people = [
 ].map((p, i) => ({
   ...p,
   discordId: `200000000000000${String(i + 1).padStart(3, "0")}`,
+  played: [],
 }));
 const slots = seats.map((seat) =>
   seat.slot === "S1" ? { ...seat, slot: "SP1" } : seat,
@@ -279,7 +280,7 @@ async function frame(kind, prepare) {
   const go = (path = "", tab) =>
     page.goto(h.url(path) + (tab ? `&tab=${tab}` : ""));
   const shot = async (name, options = {}) => {
-    await page.locator(".app-header").waitFor();
+    await page.getByRole("main").first().waitFor();
     await page.locator(".toast").waitFor({ state: "hidden" });
     await capture(page, `captain-${name}-${kind}`, options);
   };
@@ -382,36 +383,43 @@ export async function run(kinds) {
     arrived,
     async ({ page, go, shot, kind }) => {
       await go();
-      await page.locator(".gd-duty-name").first().waitFor();
-      await page.locator(".tactical-rink").waitFor();
-      await button(page, "Block sender").waitFor();
+      // The card's own controls: the region stands before its content does.
+      await page
+        .getByRole("region", { name: "Next" })
+        .first()
+        .getByRole("button")
+        .first()
+        .waitFor();
       await shot("home");
-      for (const [name, selector] of [
-        ["duties", ".gd-duties"],
-        ["watch", ".rally-day__leaders"],
+      // A row opens in the place of the game's card.
+      for (const [name, row] of [
+        ["duties", /^Who has water/],
+        ["watch", /^Watch /],
       ]) {
         if (!wanted(`captain-${name}-${kind}`)) continue;
-        await page
-          .locator(selector)
-          .evaluate((el) => el.scrollIntoView({ block: "center" }));
-        if (kind === "desktop" && name === "duties") {
-          await button(page, "Set Water").click();
-          await dialog(page, "Water")
-            .getByText("They get a message on Discord.")
-            .waitFor();
-          await shot(name, sheet);
-        } else await shot(name, { selector });
+        await go();
+        await page.getByRole("button", { name: row }).click();
+        const card = page.getByRole("region", { name: /Northshore 9:30/ });
+        await card
+          .getByText(
+            name === "duties"
+              ? "They get a message on Discord."
+              : /^Watch Dane/,
+          )
+          .first()
+          .waitFor();
+        await shot(name, { selector: "role=region[name=/Northshore 9:30/]" });
       }
     },
   );
   await scene(kinds, ["roll-call"], arrived, async ({ page, go, shot }) => {
     await go("/g1", "roll");
-    await page.locator(".gd-roll").waitFor();
+    await page.getByRole("region", { name: "Roll call" }).first().waitFor();
     await shot("roll-call");
   });
   await scene(kinds, ["wrap-up"], finished, async ({ page, go, shot }) => {
     await go("/g1", "after");
-    await button(page, "Choose MVP").waitFor();
+    await page.getByRole("group", { name: "MVP" }).waitFor();
     await shot("wrap-up");
   });
 }

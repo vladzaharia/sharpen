@@ -190,7 +190,7 @@
       --block: var(--ground);
       --focus: var(--accent);
 
-      inline-size: calc(var(--aisle) - 12px);
+      inline-size: calc(var(--aisle) - max(12px, env(safe-area-inset-left)));
     }
     .shell-header__side:not(.shell-header__side--right) .shell-header__mark {
       background: none;

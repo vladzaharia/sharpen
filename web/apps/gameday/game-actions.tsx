@@ -430,9 +430,10 @@ export function useGameActions({
       <Menu
         label="More"
         trigger={
-          <IconButton label="More" variant="secondary">
+          <Button>
             <Ellipsis aria-hidden />
-          </IconButton>
+            More
+          </Button>
         }
       >
         <MenuItem disabled={!online} onClick={open("add", hide)}>

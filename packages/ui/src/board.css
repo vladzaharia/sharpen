@@ -70,6 +70,8 @@
   }
   .ui-board__name {
     max-inline-size: 100%;
+    /* The clip below keeps the tails of g, p and y. */
+    padding-block-end: 0.15em;
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-box-orient: vertical;
