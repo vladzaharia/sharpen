@@ -159,6 +159,16 @@ public class ShellTest {
                 assertEquals(2400 - Math.max(60, keyboard), cover.getBottom());
                 assertEquals(120, cover.getTop());
             }
+            // Three buttons: the page reaches under the clock and stops above them.
+            ViewCompat.dispatchApplyWindowInsets(frame, new WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 120, 0, 144))
+                    .setInsets(WindowInsetsCompat.Type.tappableElement(), Insets.of(0, 120, 0, 144))
+                    .build());
+            frame.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
+            frame.layout(0, 0, 1080, 2400);
+            assertEquals(0, page.getTop());
+            assertEquals(2256, page.getBottom());
             frame.reachesTop = false;
             frame.requestLayout();
             frame.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
@@ -173,7 +183,14 @@ public class ShellTest {
         scenario.onActivity(activity -> {
             SafeFrame frame = new SafeFrame(activity);
             View child = new View(activity);
+            child.setId(R.id.web);
             frame.addView(child);
+            frame.reachesTop = true;
+            Insets[] told = {Insets.NONE};
+            ViewCompat.setOnApplyWindowInsetsListener(child, (view, insets) -> {
+                told[0] = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                return insets;
+            });
             float density = activity.getResources().getDisplayMetrics().density;
             int width = Math.round(880 * density);
             int fold = Math.round(425 * density);
@@ -181,15 +198,20 @@ public class ShellTest {
             int nav = Math.round(32 * density);
             frame.setHinge(new WindowSpace.Hinge(fold, fold, false));
             for (int keyboard : new int[] {0, Math.round(330 * density), 0}) {
-                ViewCompat.dispatchApplyWindowInsets(frame, new WindowInsetsCompat.Builder()
+                WindowInsetsCompat window = new WindowInsetsCompat.Builder()
                         .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, top, 0, nav))
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
-                        .build());
-                frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(2 * fold, View.MeasureSpec.EXACTLY));
-                frame.layout(0, 0, width, 2 * fold);
-                assertEquals(top, child.getTop());
+                        .build();
+                // The second pass carries what the first one measured.
+                for (int pass = 0; pass < 2; pass++) {
+                    ViewCompat.dispatchApplyWindowInsets(frame, window);
+                    frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(2 * fold, View.MeasureSpec.EXACTLY));
+                    frame.layout(0, 0, width, 2 * fold);
+                }
+                assertEquals(0, child.getTop());
                 assertEquals(fold, child.getBottom());
+                assertEquals(Insets.of(0, top, 0, 0), told[0]);
             }
         });
     }

@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.util.Consumer;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter;
@@ -29,6 +30,7 @@ final class SafeFrame extends FrameLayout {
     private int underClock;
     private int underBar;
     private boolean typing;
+    private boolean buttons;
 
     public SafeFrame(Context context) {
         super(context);
@@ -42,6 +44,8 @@ final class SafeFrame extends FrameLayout {
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             bars = new WindowSpace(area.left, area.top, area.right, area.bottom);
             typing = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0;
+            // Only navigation by buttons has something to tap at the bottom; gestures have none.
+            buttons = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom > 0;
             requestLayout();
             // The page is told of the strips it covers above and below this rectangle and of
             // nothing else, so no other inset is applied a second time.
@@ -97,17 +101,21 @@ final class SafeFrame extends FrameLayout {
                 hinge, getLayoutDirection() == View.LAYOUT_DIRECTION_RTL,
                 getResources().getDisplayMetrics().density);
         setPadding(space.left(), space.top(), space.right(), space.bottom());
-        // The page alone reaches under the clock and the navigation bar. A pane that ends
+        // The page alone reaches under the clock and the gesture bar. It stays above
+        // navigation buttons, which nothing keeps readable over a page. A pane that ends
         // short of an edge, as at a fold, has neither over it, and native views stay clear
         // of both. A keyboard shortens the page.
         View web = findViewById(R.id.web);
         boolean reaches = reachesTop && web != null;
         int under = reaches && space.top() == bars.top() ? space.top() : 0;
-        int below = reaches && !typing && space.bottom() == bars.bottom() ? space.bottom() : 0;
+        int below = reaches && !typing && !buttons && space.bottom() == bars.bottom() ? space.bottom() : 0;
         if (web != null) {
             ((LayoutParams) web.getLayoutParams()).topMargin = -under;
             ((LayoutParams) web.getLayoutParams()).bottomMargin = -below;
         }
+        // With no page under the clock its signs stand on the dark ground.
+        if (under == 0 && underClock > 0)
+            WindowCompat.getInsetsController(activity.getWindow(), this).setAppearanceLightStatusBars(false);
         if (under != underClock || below != underBar) {
             underClock = under;
             underBar = below;

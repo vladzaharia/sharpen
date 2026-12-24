@@ -38,7 +38,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -110,6 +111,8 @@ public class MainActivity extends ComponentActivity {
     private int navigation;
     private String calendarLink;
     private boolean signingIn;
+    /** Whether the page last said the paint under the clock is light. */
+    private boolean lightTop;
     private final Runnable timeout = () -> {
         if (web != null) web.stopLoading();
         problem(R.string.cant_open);
@@ -219,23 +222,31 @@ public class MainActivity extends ComponentActivity {
         frame.reachesTop &= WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
                 && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
         if (!frame.reachesTop) return;
-        // The client refuses every page that is not ours, and the message only picks a colour.
-        Set<String> any = Collections.singleton("*");
+        // Only the product's own origins get the script and its way back.
+        Set<String> ours = new HashSet<>(Arrays.asList(Routes.publicUrl(routes.host, ""),
+                Routes.publicUrl(Routes.AUTH, "")));
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try (InputStream script = getAssets().open("top-edge.js")) {
                 ByteArrayOutputStream text = new ByteArrayOutputStream();
                 byte[] part = new byte[4096];
                 for (int read = script.read(part); read > 0; read = script.read(part)) text.write(part, 0, read);
-                WebViewCompat.addDocumentStartJavaScript(web, text.toString("UTF-8"), any);
+                WebViewCompat.addDocumentStartJavaScript(web, text.toString("UTF-8"), ours);
             } catch (IOException missing) {
                 throw new IllegalStateException(missing);
             }
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(web, "sharpenTop", any, (view, message, source, main, reply) -> {
-                if (main && view == web) darkClock("light".equals(message.getData()));
+            WebViewCompat.addWebMessageListener(web, "sharpenTop", ours, (view, message, source, main, reply) -> {
+                if (!main || view != web) return;
+                // A hidden page is kept for later: a loading one shows its colour when it arrives.
+                lightTop = "light".equals(message.getData());
+                dressClock();
             });
         }
+    }
+
+    private void dressClock() {
+        darkClock(lightTop && web != null && web.getVisibility() == View.VISIBLE);
     }
 
     private void darkClock(boolean dark) {
@@ -486,6 +497,8 @@ public class MainActivity extends ComponentActivity {
         recovery.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         web.setVisibility(View.INVISIBLE);
+        lightTop = false;
+        darkClock(false);
         frame.removeCallbacks(timeout);
         frame.postDelayed(timeout, 30000);
     }
@@ -535,6 +548,7 @@ public class MainActivity extends ComponentActivity {
         frame.removeCallbacks(timeout);
         progress.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
+        dressClock();
     }
 
     void problem(int message) {
@@ -608,6 +622,8 @@ public class MainActivity extends ComponentActivity {
         super.onConfigurationChanged(next);
         // Keep the actual document, form state, JS history and focus through a fold or resize.
         frame.requestApplyInsets();
+        // The edge-to-edge setup dresses the bars again after this.
+        frame.post(this::dressClock);
         if (web != null) {
             web.requestLayout();
             web.invalidate();
