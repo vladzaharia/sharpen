@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SearchField } from "../../../packages/ui/src";
 import { Empty, Sheet } from "../../ui";
 import { type effectiveMarks, markWord, type RollRow } from "./ops";
 import { Jersey } from "./parts";
@@ -28,9 +29,9 @@ export function FindPlayer({
   });
   return (
     <Sheet title="Find player" onClose={onClose}>
-      <input
-        type="search"
-        aria-label="Name or number"
+      <SearchField
+        label="Name or number"
+        hideLabel
         placeholder="Name or number"
         value={text}
         onChange={(event) => setText(event.target.value)}

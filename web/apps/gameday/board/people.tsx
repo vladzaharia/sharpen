@@ -1,5 +1,4 @@
 import { useSearch } from "@tanstack/react-router";
-import { Search } from "lucide-react";
 import { useState } from "react";
 import {
   Chips,
@@ -7,6 +6,7 @@ import {
   ListRow,
   Plate,
   RowList,
+  SearchField,
 } from "../../../../packages/ui/src";
 import {
   ISSUES_LABEL,
@@ -271,16 +271,14 @@ export function LineupPeople({
           <i key={id} data-on={at < coming ? "" : undefined} />
         ))}
       </div>
-      <label className="rally-board__find">
-        <Search aria-hidden />
-        <input
-          type="search"
-          aria-label="Name or number"
-          placeholder="Name or number"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <SearchField
+        className="rally-board__find"
+        label="Name or number"
+        hideLabel
+        placeholder="Name or number"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
       <div data-tour={open.length ? "gd-line-short" : "gd-line-in"}>
         <Chips
           label="Show"

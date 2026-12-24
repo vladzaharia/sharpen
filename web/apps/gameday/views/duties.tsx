@@ -15,6 +15,7 @@ import {
   Actions,
   Crest,
   Facts,
+  Failure,
   Foot,
   Group,
   ListRow,
@@ -203,12 +204,7 @@ function Blank({
   return (
     <>
       {failed ? (
-        <Meanwhile
-          sign={<TriangleAlert aria-hidden />}
-          answers={retry ? [{ label: "Try again", onClick: retry }] : []}
-        >
-          {words}
-        </Meanwhile>
+        <Failure error={words} retry={retry} />
       ) : (
         <span className="sr-only" role="status">
           Loading
