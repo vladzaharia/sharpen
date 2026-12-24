@@ -43,6 +43,7 @@ import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import { countEvenings, eveningWake } from "./season-goal-evenings";
+import { keepReachedGames } from "./season-goals-store";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
@@ -135,6 +136,7 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:evenings", async () => {
       countEvenings(core, Math.floor(Date.now() / 1000));
+      keepReachedGames(core.storage.sql);
     });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));

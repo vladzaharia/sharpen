@@ -721,6 +721,7 @@ import {
   seasonAction,
   seasonView,
 } from "./team/season";
+import { goalAction } from "./team/season-goals-store";
 import { isSeasonChange, seasonRequest } from "./team/season-removal";
 import {
   clearGameSettings,
@@ -4052,6 +4053,12 @@ export class Workshop extends DurableObject<Env> {
   async gamedayBenchAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "bench", input, (caller, now) =>
       bench.benchAction(this.ctx.storage.sql, caller, now, input),
+    );
+  }
+  /** A team's season goals: goal-set, goal-change and goal-remove. */
+  async gamedayGoalAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "goals", input, (caller, now) =>
+      goalAction(this.ctx.storage.sql, caller, now, input),
     );
   }
   /** The sub list and the asks: sub-list-save, ask-start, ask-stop, ask-reply. */
