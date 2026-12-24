@@ -185,7 +185,8 @@ function Stock({ data }: { data: Dashboard }) {
             disabled={empty}
             onClick={() => choose({ kind: "usage" })}
           >
-            <Plus size={18} aria-hidden /> Record usage
+            <Plus size={18} aria-hidden />
+            <span className="ui-add__word">Record usage</span>
           </Button>
         </div>
       }

@@ -33,36 +33,12 @@
     display: flex;
     gap: 8px;
   }
-  .grind-rings-page__acts svg,
   .grind-rings-page__acts .grind-rings-page__wide {
     display: none;
   }
 
-  @media (max-width: 767.98px) {
-    /* The name, the count and the one button stay on one line. */
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__field {
-      flex-wrap: nowrap;
-      column-gap: 10px;
-    }
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__line {
-      flex: 1 1 0;
-      flex-wrap: nowrap;
-      min-inline-size: 0;
-    }
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__fact {
-      font-size: var(--t-body);
-      white-space: nowrap;
-    }
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__action {
-      flex: none;
-    }
-  }
-
   @media (min-width: 768px) {
-    /* The name stays whole: beside the menu the two buttons stack instead. */
-    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__field {
-      grid-template-columns: minmax(max-content, 1fr) auto;
-    }
+    /* Beside the menu the two buttons stack. */
     .grind-rings-page__place .grind-rings-page__acts {
       flex-wrap: wrap;
       justify-content: flex-end;

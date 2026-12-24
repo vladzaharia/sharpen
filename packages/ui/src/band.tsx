@@ -39,13 +39,8 @@ export function Band({
   const painted = paintProps(paint, quiet);
   const line = (name || fact || action) && (
     <>
-      {/* A low band's paint is its tab: what stands beside it keeps the page's ink. */}
       {sign && (
-        <span
-          {...(low && painted)}
-          className="ui-band__sign"
-          aria-hidden="true"
-        >
+        <span className="ui-band__sign" aria-hidden="true">
           {sign}
         </span>
       )}

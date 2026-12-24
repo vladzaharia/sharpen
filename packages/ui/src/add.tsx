@@ -12,7 +12,7 @@ type AddProps = Omit<ComponentProps<typeof Button>, "children"> & {
 export const AddButton = ({ children, ...props }: AddProps) => (
   <Button {...props}>
     <Plus size={18} aria-hidden />
-    {children}
+    <span className="ui-add__word">{children}</span>
   </Button>
 );
 
