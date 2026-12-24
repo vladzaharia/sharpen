@@ -39,7 +39,6 @@ import {
   technique,
   validSetup,
 } from "../../training/summary";
-import { DEFAULT_TIMEZONE } from "../../zones";
 import { playerKind } from "../positions";
 import { check, select, type Training } from "./discord-controls";
 import { home } from "./discord-home";
@@ -492,7 +491,7 @@ function dayStub(c: Training, i: number) {
   const ice = planIce(c);
   if (!ice) return;
   const day = new Intl.DateTimeFormat("en-US", {
-    timeZone: DEFAULT_TIMEZONE,
+    timeZone: c.zone(ice.starts_at),
     weekday: "short",
     day: "numeric",
   }).formatToParts(ice.starts_at * 1000);
@@ -711,7 +710,7 @@ function receipt(c: Training, action: string) {
   // The plan's own date, where one is chosen.
   const on = c.practice.plan?.on ?? next?.startsAt;
   if (ids.length === 1 && on)
-    return `Set for ${local(on).toLocaleString("en-US", { weekday: "long" })}`;
+    return `Set for ${c.when(on, { weekday: "long" })}`;
   const total = ids.reduce((sum, id) => sum + drillAt(id).minutes, 0);
   return `In your plan, ${counted(total, "minute")}`;
 }

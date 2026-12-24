@@ -21,7 +21,6 @@ import {
   previewDrill,
   ratingFor,
 } from "../../training/practice";
-import { DEFAULT_TIMEZONE } from "../../zones";
 import { playerKind } from "../positions";
 import { cameraMenu } from "./discord-camera";
 import { button, type Training } from "./discord-controls";
@@ -79,20 +78,19 @@ function suggested(c: Training, offset: number) {
         : [];
     });
   // A new drill at the club's midnight, not at UTC's.
-  const { year, month, day: date } = local(c.actor.now);
+  const { year, month, day: date } = local(c.actor.now, c.zone());
   const day = Date.UTC(year, month - 1, date) / 86_400_000;
   return all[(day + offset) % all.length];
 }
 
-/** "Sat 12:30 PM", in the club's time; "Saturday, 12:30 PM" spelled out. */
-const iceTime = (at: number, weekday: "short" | "long" = "short") =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: DEFAULT_TIMEZONE,
-    weekday,
-    hour: "numeric",
-    minute: "2-digit",
-  })
-    .format(at * 1000)
+/** "Sat 12:30 PM", in the game's time; "Saturday, 12:30 PM" spelled out. */
+const iceTime = (
+  c: Training,
+  at: number,
+  weekday: "short" | "long" = "short",
+) =>
+  c
+    .when(at, { weekday, hour: "numeric", minute: "2-digit" })
     .replace(",", weekday === "short" ? "" : ",");
 
 /** What a goalie's Hone+ opens besides what every home lists. */
@@ -235,7 +233,7 @@ export function home(
     if (!plan?.drills.length)
       buttons.push(
         press("addplan", c.id("add", c.stamp(`${value}_h${offset || ""}`)), {
-          label: `Set for ${local(plan?.on || next.startsAt).toLocaleString("en-US", { weekday: "long" })}`,
+          label: `Set for ${c.when(plan?.on || next.startsAt, { weekday: "long" })}`,
           look: "main",
         }),
       );
@@ -262,8 +260,8 @@ export function home(
           !one
             ? "### No drill yet"
             : set
-              ? `### ${escapeMarkdown(one.x.title)}. ${iceTime(next.startsAt, "long")}`
-              : `### ${iceTime(next.startsAt)}: ${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
+              ? `### ${escapeMarkdown(one.x.title)}. ${iceTime(c, next.startsAt, "long")}`
+              : `### ${iceTime(c, next.startsAt)}: ${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
                   one.x.players,
                   levels[ratingFor(one.x).difficulty]?.toLowerCase(),
                 ].join(", ")}`,

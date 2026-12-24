@@ -11,6 +11,7 @@ import { privateMessage } from "../../discord-ui";
 import { InputError } from "../../errors";
 import type { MessageRows } from "../../protocol";
 import type { Position } from "../../training/platform";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import type { TeamContext } from "../discord";
 import { applyPractice, notePassed } from "./practice";
 import type { PracticeChange } from "./practice-api";
@@ -72,6 +73,33 @@ export class Training {
     this.data = positionView(this.authorized, actor.staff);
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];
+  }
+
+  /** The zone a time is told in: the game's own where the team plays then, else the server's. */
+  zone(at?: number) {
+    const game =
+      at === undefined
+        ? undefined
+        : this.sql
+            .exec<{ time_zone: string }>(
+              "SELECT time_zone FROM games WHERE team_id=? AND starts_at=? AND archived_at IS NULL LIMIT 1",
+              this.actor.teamId,
+              at,
+            )
+            .toArray()[0];
+    return (
+      game?.time_zone ??
+      this.context.core.storage.kv.get<{ timeZone?: string }>("settings")
+        ?.timeZone ??
+      DEFAULT_TIMEZONE
+    );
+  }
+  /** A day or time of a training page, in that zone. */
+  when(at: number, parts: Intl.DateTimeFormatOptions) {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: this.zone(at),
+      ...parts,
+    }).format(at * 1000);
   }
 
   get staff() {

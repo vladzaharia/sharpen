@@ -242,12 +242,6 @@ function changePlan(c: Training) {
   });
 }
 
-const clubDate = (at: number, parts: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    ...parts,
-  }).format(at * 1000);
-
 /** A workout left open for hours says nothing about how long it took. */
 const minutesOf = (seconds: number) =>
   seconds > 4 * 3600
@@ -301,7 +295,7 @@ function logged(c: Training, total?: number, id?: string) {
   const item = state?.log.find((w) => w.id === id) ?? state?.log[0];
   const sheet = item && loggedSheet(item);
   if (!item || !sheet) return trainingLog(c);
-  const day = clubDate(item.at, { weekday: "long" });
+  const day = c.when(item.at, { weekday: "long" });
   return panel(c, {
     done: `${day} is logged`,
     title: doneTitle(
@@ -693,7 +687,7 @@ export function awayAction(c: Training, action: string) {
       if (action === "away-delete") {
         check(c.arg === id);
         return panel(c, {
-          title: `Remove ${clubDate(item.at, { weekday: "long" })}'s ${escapeMarkdown(plan.name)} from the log?`,
+          title: `Remove ${c.when(item.at, { weekday: "long" })}'s ${escapeMarkdown(plan.name)} from the log?`,
           body: [some(press("removeit", c.id("away-forget", id)))],
           back: c.id("away-log"),
         });
@@ -702,7 +696,7 @@ export function awayAction(c: Training, action: string) {
       const unit = c.practice.strength?.unit ?? DEFAULT_LOAD_UNIT;
       const took = duration === undefined ? "" : minutesOf(duration);
       return panel(c, {
-        title: `${escapeMarkdown(plan.name)}, ${clubDate(item.at, { weekday: "long", month: "long", day: "numeric" })}`,
+        title: `${escapeMarkdown(plan.name)}, ${c.when(item.at, { weekday: "long", month: "long", day: "numeric" })}`,
         lines: [
           `${counted(setCount(plan), "set")}${took && `, ${took}`}`,
           escapeText(plan.note ?? ""),

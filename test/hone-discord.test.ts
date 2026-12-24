@@ -1098,6 +1098,36 @@ describe("Ice plans from Discord", () => {
     const drill = await choose(entry, "Choose a drill");
     expect((await click(drill.id("Back"))).text).toBe(entry.text);
   });
+  it("tells a game's time in its own zone and a log's day in the server's", async () => {
+    await seed();
+    // Tuesday 2030-01-01 at 12:00 UTC: already Wednesday in Auckland.
+    vi.setSystemTime(Date.UTC(2030, 0, 1, 12));
+    try {
+      await runInDurableObject(workshop(), (_, { storage }) => {
+        storage.kv.put("settings", {
+          ...storage.kv.get<Record<string, unknown>>("settings"),
+          timeZone: "Pacific/Auckland",
+        });
+        storage.sql.exec(
+          "INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at) VALUES('next',?,?,?,'America/New_York','2030-01-05','13:00','Wolves','manual','scheduled',0,0)",
+          team,
+          Date.UTC(2030, 0, 5, 18) / 1000,
+          Date.UTC(2030, 0, 5, 19) / 1000,
+        );
+      });
+      const home = await click(personal);
+      expect(home.text).toMatch(/### Sat 1:00\sPM: /);
+      let run = await running();
+      const planned = (await state()).plan?.drills.length ?? 0;
+      for (let n = 1; n < planned; n++)
+        run = await click(run.id("Done, next drill"));
+      const form = await click(run.id("Log it"));
+      const logged = await handle(logForm(form));
+      expect(JSON.stringify(logged)).toContain("Wednesday is logged");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 function games(sql: SqlStorage) {

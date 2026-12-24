@@ -33,7 +33,11 @@ import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Owner = Pick<PracticeActor, "teamId" | "userId" | "staff" | "personId">;
-type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
+type StoredPlan = IceSetup & {
+  participants: string[];
+  drills: number[];
+  ran?: number;
+};
 type Stored = {
   position?: PracticeState["position"];
   goals?: PracticeState["goals"];

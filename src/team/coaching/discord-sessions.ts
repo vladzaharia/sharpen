@@ -21,7 +21,6 @@ import {
 } from "../../training/practice";
 import { goalieSessionPace, validSetup } from "../../training/summary";
 import { elapsedSeconds } from "../../training/timing";
-import { DEFAULT_TIMEZONE } from "../../zones";
 import { awayAction } from "./discord-away";
 import { check, keyOf, type Training } from "./discord-controls";
 import {
@@ -48,16 +47,11 @@ export function label(p: PracticePerson) {
   const name = p.name.trim() || "Player";
   return p.number ? `${name} #${p.number}` : name;
 }
-const clubDay = (at: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: DEFAULT_TIMEZONE,
-    ...options,
-  }).format(at * 1000);
 const minutes = (seconds: number) =>
   counted(Math.max(1, Math.round(seconds / 60)), "minute");
-const weekday = (at: number) => clubDay(at, { weekday: "long" });
-const shortDay = (at: number) =>
-  clubDay(at, { weekday: "short", month: "short", day: "numeric" });
+const weekday = (c: Training, at: number) => c.when(at, { weekday: "long" });
+const shortDay = (c: Training, at: number) =>
+  c.when(at, { weekday: "short", month: "short", day: "numeric" });
 function sessionTime(plan: IcePlan | PracticeLog) {
   const elapsed = "started" in plan ? elapsedSeconds(plan, plan.at) : undefined;
   return minutes(elapsed ?? plan.minutes * 60);
@@ -235,7 +229,7 @@ function sessionLabel(item: PracticeLog | SharedSkate) {
 /** "3 times this week", or how many are kept. */
 function count(c: Training, entries: { at: number }[]) {
   const week = (at: number) => {
-    const { yearOfWeek, weekOfYear } = local(at);
+    const { yearOfWeek, weekOfYear } = local(at, c.zone());
     return `${yearOfWeek}-${weekOfYear}`;
   };
   const n = entries.filter((e) => week(e.at) === week(c.data.now)).length;
@@ -300,14 +294,14 @@ function history(
         : count(c, entries),
     lines: items
       .slice(0, 5)
-      .map((item) => `${shortDay(item.at)}: ${escapeMarkdown(item.about)}`),
+      .map((item) => `${shortDay(c, item.at)}: ${escapeMarkdown(item.about)}`),
     body: [
       items.length > 0 &&
         pick(
           c.id(shared ? "skate" : "entry", tail),
           "Open one",
           items.map((item) => ({
-            label: `${shortDay(item.at)}, ${clock(item.at)}`,
+            label: `${shortDay(c, item.at)}, ${clock(item.at, c.zone())}`,
             note: item.about,
             value: keyOf(item.id),
           })),
@@ -372,7 +366,7 @@ function entry(c: Training, action: string) {
     );
   }
   const lines = [
-    clubDay(item.at, { weekday: "long", month: "short", day: "numeric" }),
+    c.when(item.at, { weekday: "long", month: "short", day: "numeric" }),
     "owner" in item ? `Shared by ${escapeMarkdown(sessionLabel(item))}` : "",
     "note" in item && item.note ? `**Note:** ${escapeMarkdown(item.note)}` : "",
     ...setupLines(item),
@@ -579,7 +573,7 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
   }
   if (action === "complete") {
     c.change({ op: "complete", people, goalie, drills });
-    return history(c, false, 0, `${weekday(c.data.now)} is logged`, "p");
+    return history(c, false, 0, `${weekday(c, c.data.now)} is logged`, "p");
   }
   return panel(c, {
     title: "Log drill?",
@@ -597,7 +591,7 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
 function logForm(c: Training, drills: number[], ran = drills.length) {
   const plan = c.practice.plan as IcePlan;
   const modal = new ModalBuilder()
-    .setTitle(`Log ${weekday(c.data.now)}`)
+    .setTitle(`Log ${weekday(c, c.data.now)}`)
     .setCustomId(c.id("logged", c.stamp()));
   // A checkbox group holds ten.
   for (let at = 0; at < drills.length; at += 10)
@@ -631,7 +625,7 @@ function logged(c: Training) {
   check(drills.length, "Choose what you did.");
   const { people, goalie } = plan;
   c.change({ op: "complete", people, goalie, drills });
-  return history(c, false, 0, `${weekday(c.data.now)} is logged`, "p");
+  return history(c, false, 0, `${weekday(c, c.data.now)} is logged`, "p");
 }
 
 export function sessionAction(c: Training, action: string) {
