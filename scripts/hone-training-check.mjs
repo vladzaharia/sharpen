@@ -456,7 +456,7 @@ export function checkCoaching(capture) {
       true,
     );
     if (!staff) {
-      await button("Team findings").click();
+      await button("Team reviews").click();
       await heading("Reviews");
       await select("Footage").waitFor();
       await back(title);
@@ -496,7 +496,7 @@ export function checkCoaching(capture) {
       await back("Reviewed clips");
       await select("View").selectOption("team");
       assert.equal(await button("Reviews").count(), 0);
-      await button("Team findings").waitFor();
+      await button("Team reviews").waitFor();
       await select("View").selectOption("personal");
     } else {
       await select("View").selectOption({ index: 1 });

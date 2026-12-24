@@ -321,14 +321,14 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         ...(teamDate
           ? [
               {
-                name: "Team findings",
+                name: "Team reviews",
                 go: () => open({ name: "team", game: teamDate }),
               },
             ]
           : team && visit
             ? [
                 {
-                  name: team === "recordings" ? "Team film" : "Team findings",
+                  name: team === "recordings" ? "Team film" : "Team reviews",
                   go: () =>
                     visit({ page: "findings", filters: { subject: team } }),
                 },

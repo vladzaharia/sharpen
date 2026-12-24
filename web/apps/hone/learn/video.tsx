@@ -161,7 +161,7 @@ export function Video(props: Props & { heading: ReactNode }) {
             <div className="hp-line hl-film-review">
               <strong>{plural(findings.length, "finding")}</strong>
               <Button variant="quiet" onClick={() => go("team", current.id)}>
-                Team findings
+                Reviews
                 <ArrowRight size={16} aria-hidden />
               </Button>
             </div>

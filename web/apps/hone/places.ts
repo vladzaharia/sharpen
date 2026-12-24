@@ -54,7 +54,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
       plus
         ? [
             staff
-              ? { name: "Team findings", sign: "findings", go: ["team"] }
+              ? { name: REVIEWS, sign: "findings", go: ["team"] }
               : { name: REVIEWS, sign: "findings", go: ["findings"] },
             !!data.replays?.length && {
               name: "Game replays",

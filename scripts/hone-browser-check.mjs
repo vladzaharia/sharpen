@@ -425,7 +425,6 @@ async function enter(t, options, traffic) {
       .waitFor();
     for (const label of [
       "Reviews",
-      "Team findings",
       "Player coaching",
       "Scouting",
       "Manage film",
@@ -796,7 +795,6 @@ async function player(t, traffic) {
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
-  // The drill page writes its steps out; no track stands over them.
   await heading(page, "Steps");
 }
 
@@ -2197,7 +2195,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Shifts");
   const teamNotes = page.getByRole("region", { name: "Team observations" });
   await positioning.getByText("2 examples").waitFor();
-  // The team's notes are read behind "Team findings", not on a player's own.
+  // The team's notes are read behind "Team reviews", not on a player's own.
   assert.equal(await teamNotes.count(), 0);
   await chooseExample.click();
   await page.getByRole("option", { name: /0:15 · Inside support/ }).click();
@@ -2235,8 +2233,8 @@ async function skatingReview(t, traffic) {
   await heading(page, "Low outlet");
   await back.click();
   await watch.waitFor();
-  await button(page, "Team findings").click();
-  await heading(page, "Team findings");
+  await button(page, "Team reviews").click();
+  await heading(page, "Reviews");
   await page.getByText("The defender closes on the wall.").waitFor();
   await unfold(page, "Team observations");
   await teamNotes.getByText("3 examples").waitFor();
@@ -2252,7 +2250,7 @@ async function skatingReview(t, traffic) {
   await scrim.date.waitFor();
   assert.equal(await scrim.jersey(), "");
   await back.click();
-  await heading(page, "Team findings");
+  await heading(page, "Reviews");
   await back.click();
   await unfold(page, "Skating");
   await heading(page, "Shifts");
