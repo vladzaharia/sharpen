@@ -258,13 +258,10 @@ final class SessionPrivacyTests: XCTestCase {
     /// Waits until an empty page stands on the app's own address. A simulator that is too slow for
     /// that fails here, and not as a fault in the clearing.
     @MainActor
-    private func open(_ web: WKWebView) async throws {
+    private func open(_ web: WKWebView) throws {
         web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
-        func stands() -> Bool { !web.isLoading && web.url?.host() == Product.current.host }
-        for _ in 0..<600 where !stands() { try await Task.sleep(for: .milliseconds(50)) }
-        guard stands() else { throw PageNeverLoaded() }
+        try until("The page never loaded") { !web.isLoading && web.url?.host() == Product.current.host }
     }
-    private struct PageNeverLoaded: Error {}
 
     /// Another person's clear, from the page's message to the empty phone.
     @MainActor
@@ -276,8 +273,7 @@ final class SessionPrivacyTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
-        try until("The page never loaded") { !web.isLoading && web.url?.host() == Product.current.host }
+        try open(web)
         let cookies = AppWebSession.store.httpCookieStore
         let cookie = try XCTUnwrap(
             HTTPCookie(properties: [
@@ -365,8 +361,7 @@ final class SessionPrivacyTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
-        try until("The page never loaded") { !web.isLoading && web.url?.host() == Product.current.host }
+        try open(web)
         // A clear that failed or ran out of time leaves this behind.
         UserDefaults.standard.set(true, forKey: "site-data-owed")
         owner.verifiedSession()
@@ -377,7 +372,7 @@ final class SessionPrivacyTests: XCTestCase {
 
     /// Rally with Teams off syncs no plan: this is how its owed clear ends.
     @MainActor
-    func testAnOwedClearEndsWhenThePageSaysWhoIsConfirmed() async throws {
+    func testAnOwedClearEndsWhenThePageSaysWhoIsConfirmed() throws {
         let blank = try XCTUnwrap(URL(string: "about:blank"))
         let owner = AppController(start: blank)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -386,36 +381,37 @@ final class SessionPrivacyTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        try await open(web)
+        try open(web)
         UserDefaults.standard.set(true, forKey: "site-data-owed")
-        let ok = try await web.callAsyncJavaScript(
-            """
-            const reply = await window.webkit.messageHandlers.sharpenDevice.postMessage(
-              JSON.stringify({ v: 1, id: "confirmed-1", action: "confirmed" }));
-            return JSON.parse(reply).ok;
-            """, contentWorld: .page)
-        XCTAssertEqual(ok as? Bool, true)
+        XCTAssertTrue(
+            try answer(
+                web,
+                """
+                const reply = await window.webkit.messageHandlers.sharpenDevice.postMessage(
+                  JSON.stringify({ v: 1, id: "confirmed-1", action: "confirmed" }));
+                return JSON.parse(reply).ok;
+                """))
         XCTAssertFalse(AppWebSession.owesClear)
-        await AppWebSession.clearSiteData().value
     }
 
     @MainActor
-    func testAStartStopsWaitingForAClearThatDoesNotFinish() async {
+    func testAStartStopsWaitingForAClearThatDoesNotFinish() throws {
         let unfinished = Task<Void, Never> { try? await Task.sleep(for: .seconds(600)) }
         defer { unfinished.cancel() }
-        let went = expectation(description: "the start goes on")
+        var went = false
         Task {
             await AppWebSession.wait(for: unfinished)
-            went.fulfill()
+            went = true
         }
-        await fulfillment(of: [went], timeout: 30)
+        try until("The start never went on") { went }
     }
 
     @MainActor
-    func testAClearIsOwedUntilItHasFinished() async {
-        let removal = AppWebSession.clearSiteData()
+    func testAClearIsOwedUntilItHasFinished() throws {
+        var done = false
+        AppWebSession.clearSiteData { done = true }
         XCTAssertTrue(AppWebSession.owesClear)
-        await removal.value
+        try until("The clear never ended") { done }
         XCTAssertFalse(AppWebSession.owesClear)
     }
 }
