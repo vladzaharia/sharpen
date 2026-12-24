@@ -158,7 +158,7 @@ export function PlanPage({
         disabled={busy || !valid}
         onClick={save}
       >
-        Save changes
+        Save
       </Button>
       <Button size="big" disabled={busy} onClick={reset}>
         Discard changes

@@ -276,7 +276,13 @@ it("quotes a Captain an account that is short and still refuses the run", () =>
   inside(({ preview, run, sql }) => {
     reserveCredits(
       sql,
-      { teamId, userId: null, reference: "all", amount: 300, feature: "dropIn" },
+      {
+        teamId,
+        userId: null,
+        reference: "all",
+        amount: 300,
+        feature: "dropIn",
+      },
       iceNow,
     );
     const club = preview(staff, 0, id, "team");

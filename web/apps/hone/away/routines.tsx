@@ -109,6 +109,7 @@ export function Routines({
           {state.routines.map((r) => (
             <ListRow
               key={r.id}
+              item={r.id}
               name={r.name}
               meta={totals(r).join(" · ")}
               open={
@@ -197,6 +198,7 @@ export function SheetList({
           return (
             <ListRow
               key={x.id}
+              item={x.id}
               name={x.title}
               lead={<Figure id={x.id} time={50} />}
               meta={[

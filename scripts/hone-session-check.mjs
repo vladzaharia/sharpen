@@ -208,7 +208,7 @@ export function checkSharing(capture) {
       .getByRole("combobox", { name: "Skater 2" })
       .selectOption({ index: 1 });
     // What is shared is what is saved.
-    await share.getByRole("button", { name: "Save changes" }).click();
+    await share.getByRole("button", { name: "Save", exact: true }).click();
     await send.click();
     await share.getByRole("button", { name: "Stop sharing" }).waitFor();
     await capture(t, `${staff ? "rally" : "stride"}-shared`);

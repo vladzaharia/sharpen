@@ -384,6 +384,7 @@ export function Players({
       {viewerFirst(list, (p) => p.id === data.practice.self?.id).map((p) => (
         <ListRow
           key={p.id}
+          item={p.id}
           lead={<JerseyDisc number={p.jersey?.number} size={40} />}
           name={p.name}
           meta={

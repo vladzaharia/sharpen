@@ -61,6 +61,7 @@ export function CalendarPane({
       return (
         <ComingRow
           key={item.key}
+          item={item.key}
           look={item.look}
           startsAt={item.startsAt}
           zone={item.timeZone ?? zone}
@@ -137,11 +138,13 @@ export function CalendarPane({
 
 /** One of the days to come, small: its day, who it is, what it asks and when. */
 export function ComingRow({
+  item,
   look,
   startsAt,
   zone,
   open,
 }: {
+  item: string;
   look: DayLook;
   startsAt: number;
   zone: string;
@@ -150,6 +153,7 @@ export function ComingRow({
   const { weekday, number } = dayParts(calendarDay(startsAt, zone));
   return (
     <ListRow
+      item={item}
       data-bar={waitsOf(look)}
       lead={
         <span className="calendar-schedule__pane-lead">

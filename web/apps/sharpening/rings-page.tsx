@@ -12,6 +12,7 @@ import {
   Table,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { HOLLOW_REQUESTS } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { publicUrl } from "../../../src/hosts";
@@ -297,7 +298,7 @@ function Faults({
         const { status, pairs } = life(ring, settings);
         const kept = ring.reserved ? reserved(ring.reserved) : "";
         return (
-          <li key={ring.id} data-status={status}>
+          <li key={ring.id} data-wear={wearOf(ring.id)} data-status={status}>
             <Drawn id={ring.id} />
             <p>
               <strong>

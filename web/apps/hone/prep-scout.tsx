@@ -162,9 +162,21 @@ export function Opponent({
             </button>
             <ul className="hone-prep__facts">
               <li>{plural(retained(findings), "clip")}</li>
-              {!game && <li>Through {dayLabel(side.last, Date.now() / 1000, data.timeZone)}</li>}
+              {!game && (
+                <li>
+                  Through{" "}
+                  {dayLabel(side.last, Date.now() / 1000, data.timeZone)}
+                </li>
+              )}
               {data.next?.opponent === id && (
-                <li>Plays you {dayLabel(data.next.startsAt, Date.now() / 1000, data.timeZone)}</li>
+                <li>
+                  Plays you{" "}
+                  {dayLabel(
+                    data.next.startsAt,
+                    Date.now() / 1000,
+                    data.timeZone,
+                  )}
+                </li>
               )}
             </ul>
           </div>
@@ -307,6 +319,7 @@ function ByGame({
         {rows.map((g) => (
           <ListRow
             key={g.id}
+            item={g.id}
             name={`${when(g.at)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
             meta={[
               g.seen > 0 ? "" : "No observations",
@@ -363,6 +376,7 @@ function Opponents({
         {scouts.map((s) => (
           <ListRow
             key={s.id}
+            item={s.id}
             name={s.name}
             meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last, Date.now() / 1000, data.timeZone)}`}
             open={
@@ -382,6 +396,7 @@ function Opponents({
             {recent.map((g) => (
               <ListRow
                 key={g.id}
+                item={g.id}
                 name={
                   g.sides.length > 1
                     ? g.sides.map((s) => s.name).join(" vs ")

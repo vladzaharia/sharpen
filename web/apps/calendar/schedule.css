@@ -7,6 +7,14 @@
     flex: 1;
     min-inline-size: 0;
   }
+  /* The sign of a special theme, on the ground below a short list. */
+  @media (min-width: 68.75em) {
+    .calendar-schedule:is(:root[data-worn]:not([data-volume="calm"]) *) {
+      background:
+        var(--th-far, none) calc(100% - 24px) calc(100% - 24px) /
+        min(300px, 50%) auto no-repeat;
+    }
+  }
 
   /* The days and their week, on the black. The first stripe rises into its foot. */
   .calendar-schedule__top {
@@ -272,7 +280,11 @@
     --edge-top: var(--rise);
   }
   .calendar-schedule__days
-    .ui-stack__block[data-first]
+    .ui-stack__block[data-first]:not(
+      [data-wear]:not([data-paint="accent"], [data-paint="trouble"]):is(
+        :root[data-worn]:not([data-volume="calm"]) *
+      )
+    )
     > .ui-stack__field::before {
     content: none;
   }

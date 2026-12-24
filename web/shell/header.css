@@ -111,6 +111,21 @@
   .shell-header__side[data-over-dark] .shell-header__mark > img {
     content: var(--mark-night);
   }
+  /* A special theme pins something small to the mark. */
+  .shell-header__side:not([data-paint])
+    .shell-header__mark:is(:root[data-worn] *) {
+    position: relative;
+  }
+  .shell-header__side:not([data-paint])
+    .shell-header__mark:is(:root[data-worn] *)::after {
+    content: "";
+    position: absolute;
+    inset: -7px -8px auto auto;
+    inline-size: 18px;
+    block-size: 13px;
+    background: var(--th-sprig, none) center / contain no-repeat;
+    pointer-events: none;
+  }
   .shell-header__app {
     display: none;
     font: inherit;

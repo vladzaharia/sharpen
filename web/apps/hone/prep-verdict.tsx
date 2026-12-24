@@ -51,6 +51,7 @@ export function Cues({
       {verdicts.map(({ finding, scout, before, better }) => (
         <ListRow
           key={finding.key}
+          item={finding.key}
           lead={
             better === undefined ? (
               <span />

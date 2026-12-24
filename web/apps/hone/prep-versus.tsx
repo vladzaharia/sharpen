@@ -302,6 +302,7 @@ export function Match({
             {units.map((u, at) => (
               <ListRow
                 key={u.players.join()}
+                item={u.players.join()}
                 name={u.name}
                 open={
                   <button
@@ -324,6 +325,7 @@ export function Match({
             {others.map((m) => (
               <ListRow
                 key={m.id}
+                item={m.id}
                 name={m.name}
                 meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at, Date.now() / 1000, data.timeZone)}`}
                 open={

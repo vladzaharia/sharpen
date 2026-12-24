@@ -35,6 +35,7 @@ export function Dates({
         {sessions.map((session) => (
           <ListRow
             key={session.date}
+            item={session.date}
             name={
               <span className={chosen(session.date === current)}>
                 {clubDay(session.startsAt)}

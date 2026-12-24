@@ -754,9 +754,9 @@ export async function mockHone(
       },
     ];
   }
-  if (openIce && !staff && data.plus) {
+  if (openIce && data.plus) {
     const played = data.replays?.[0];
-    if (played) {
+    if (played && !staff) {
       played.kind = "scrimmage";
       played.sessionId = "b".repeat(32);
     }

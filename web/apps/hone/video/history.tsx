@@ -174,6 +174,7 @@ export function History({ desk }: { desk: Desk }) {
             {corrections.map((c) => (
               <ListRow
                 key={JSON.stringify([c.job, c.id])}
+                item={JSON.stringify([c.job, c.id])}
                 name={`${c.player} · ${printLabel(printKey(c.number, c.color))}`}
                 meta={stamp(c.at, Date.now() / 1000)}
                 action={button(
@@ -200,6 +201,7 @@ export function History({ desk }: { desk: Desk }) {
             {jobs.map((j) => (
               <ListRow
                 key={j.id}
+                item={j.id}
                 name={j.title}
                 open={open(j)}
                 className="hv-job"

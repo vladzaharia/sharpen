@@ -116,6 +116,7 @@ export function TrainingList({
       {rows.map((r) => (
         <ListRow
           key={r.id}
+          item={r.id}
           className="hp-rated"
           name={r.title}
           lead={r.preview}

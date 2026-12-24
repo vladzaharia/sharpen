@@ -238,6 +238,7 @@ export function WithPhone({
           return (
             <ListRow
               key={alarm.plan}
+              item={alarm.plan}
               lead={<AlarmClock aria-hidden />}
               name={alarm.reminder ? "Cancel reminder" : "Cancel alarm"}
               meta={[other?.title, when(alarm.time, other?.zone ?? agenda.zone)]

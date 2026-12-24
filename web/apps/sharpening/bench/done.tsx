@@ -9,6 +9,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { media } from "../../../../packages/ui/src/tokens";
+import { wearOf } from "../../../../packages/ui/src/wear";
 import { passes, WALK_IN } from "../../../../src/copy";
 import { hollowLabel } from "../../../../src/hollows";
 import { dashboardQuery, type EventRoster } from "../../../client";
@@ -85,7 +86,7 @@ function Spent({ used }: { used: string[] }) {
   return (
     <ul className="grind-bench__spent" aria-label="Rings">
       {rings.map((ring) => (
-        <li key={ring.id}>
+        <li key={ring.id} data-wear={wearOf(ring.id)}>
           <RingLife ring={ring} settings={data.settings} figures />
           <b>
             <span className="sr-only">{hollowLabel(ring.id)}, </span>
@@ -119,7 +120,10 @@ export function DoneBody({ event }: { event: EventRoster }) {
       </div>
       <ul className="grind-bench__rows" data-tour="grind-reviewed-filter">
         {work.map((item, index) => (
-          <li key={`${item.player}-${item.at}`}>
+          <li
+            key={`${item.player}-${item.at}`}
+            data-wear={wearOf(`${item.player}-${item.at}`)}
+          >
             <button
               type="button"
               data-tour={index ? undefined : "grind-open-receipt"}

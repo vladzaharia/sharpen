@@ -31,6 +31,7 @@ export function Lines({ surface, read }: { surface: Surface; read: Read }) {
             {lines.map(({ players, name, full, subject, found }) => (
               <ListRow
                 key={players.join()}
+                item={players.join()}
                 name={name}
                 meta={[full !== name && full, !found && "No observations"]
                   .filter(Boolean)

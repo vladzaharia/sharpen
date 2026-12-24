@@ -1078,18 +1078,30 @@ async function route(
           ? await workshop.dashboard(auth.actor, guildId)
           : await workshop.sharpenerDashboard(auth.actor, guildId);
       await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
-      const choices = await guildChoices(env, guildId, auth.actor, manager);
+      const choices = guildChoices(
+        await workshop.guildLists(guildId),
+        guildId,
+        auth.actor,
+        manager,
+      );
+      if (!choices) return accessUnavailable("lists");
       return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && setupRoute) {
       const view = await workshop.setupRead(auth.actor);
       // Ordinary onboarding polls do not need Discord's pick lists.
-      if (url.searchParams.get("lists") === "1")
-        await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
-      const choices =
-        url.searchParams.get("lists") === "1"
-          ? await guildChoices(env, guildId, auth.actor, true)
-          : {};
+      // "1" as the page opens; "fresh" when the person asks for the lists again.
+      const lists = url.searchParams.get("lists");
+      if (lists !== "1" && lists !== "fresh")
+        return Response.json({ ...view, csrf: auth.csrf });
+      await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
+      const choices = guildChoices(
+        await workshop.guildLists(guildId, lists === "fresh"),
+        guildId,
+        auth.actor,
+        true,
+      );
+      if (!choices) return accessUnavailable("lists");
       return Response.json({ ...view, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && settingsRoute) {
@@ -1112,12 +1124,14 @@ async function route(
       const view = await workshop.settingsRead(auth.actor, guildId);
       const manager = view.scope === "manager";
       await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
-      const { channels, roles } = await guildChoices(
-        env,
+      const choices = guildChoices(
+        await workshop.guildLists(guildId),
         guildId,
         auth.actor,
         manager,
       );
+      if (!choices) return accessUnavailable("lists");
+      const { channels, roles } = choices;
       // Only a manager can edit the role fields.
       return Response.json({
         ...view,
