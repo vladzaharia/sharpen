@@ -77,15 +77,15 @@ export default function PhoneSettings({
     else detail.open(`${initial}.${to}`);
   };
   const loaded = !!snapshot && !!agenda;
-  const options = snapshot
-    ? upcoming(snapshot, phone.supports("gameDay")).filter(
-        (p) => page !== "drive" || canEstimate(p, snapshot.at),
-      )
-    : [];
-  const plan = selected
-    ? options.find((p) => p.id === selected)
-    : firstTrip(options);
-  const lost = !!selected && !plan;
+  const ahead = snapshot ? upcoming(snapshot, phone.supports("gameDay")) : [];
+  const options = ahead.filter(
+    (p) => page !== "drive" || canEstimate(p, snapshot?.at ?? 0),
+  );
+  // A plan with no drive left to time is still there: only a gone one changed.
+  const lost = !!selected && !ahead.some((p) => p.id === selected);
+  const plan = lost
+    ? undefined
+    : (options.find((p) => p.id === selected) ?? firstTrip(options));
   const said = useChangedWords(
     lost ? selected : undefined,
     lost ? snapshot?.plans.find((p) => p.id === selected) : undefined,
@@ -220,7 +220,13 @@ export default function PhoneSettings({
             ) : null}
             {page === "trips" || page === "schedule" || page === "drive" ? (
               <>
-                {changed && <Empty>{changedLine(changed)}</Empty>}
+                {(changed || (lost && options.length > 0)) && (
+                  <Empty>
+                    {changed
+                      ? changedLine(changed)
+                      : "That plan changed. Choose another."}
+                  </Empty>
+                )}
                 {options.length > 0 ? (
                   <>
                     <PlanPicker
@@ -233,9 +239,6 @@ export default function PhoneSettings({
                         setProblem("");
                       }}
                     />
-                    {!plan && !changed && (
-                      <Empty>That plan changed. Choose another.</Empty>
-                    )}
                   </>
                 ) : changed ? null : (
                   <Empty>

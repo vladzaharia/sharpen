@@ -233,6 +233,7 @@ describe("a trip that is no longer ahead", () => {
   const kept = {
     cancelled: false,
     start: row.startsAt * 1000,
+    end: row.endsAt * 1000,
     place: "Twin Rinks",
   };
   const before = row.startsAt * 1000 - 3_600_000;
@@ -264,6 +265,10 @@ describe("a trip that is no longer ahead", () => {
       changedWords({ ...kept, final: true }, undefined, before)?.lines,
     ).toEqual(["Final"]);
     expect(changedWords(undefined, undefined, before)).toBeUndefined();
+  });
+  it("never calls a plan still ahead over", () => {
+    expect(changedWords(kept, undefined, before)).toBeUndefined();
+    expect(changedWords(kept, undefined, kept.end)?.lines).toEqual(["Over"]);
   });
   it("says a move only when the time or the place differs", () => {
     const same = changedWords(
