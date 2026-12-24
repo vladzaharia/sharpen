@@ -21,7 +21,7 @@ export function Gone({
   return (
     <>
       <Poster as={as} lines={lines} cap={0.2} />
-      <div className="shell-gone">
+      <div className="shell-shell__gone">
         <Button variant="primary" size="big" onClick={go}>
           {action}
         </Button>

@@ -1,25 +1,22 @@
 import type { CSSProperties, ReactNode } from "react";
 import { DayBlock } from "../../../packages/ui/src";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import {
+  gameDateTime,
+  monthAndYear,
+  monthOf,
+  weekdayOf,
+} from "../../../src/core/game-clock";
 
 /* The one log, on the ice and off it: bars, then rows under a day block. */
-
-const part = (at: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    ...options,
-    timeZone: DEFAULT_TIMEZONE,
-  }).format(new Date(at * 1000));
 
 /** How long something took, as every list says it. */
 export const lengthWords = (seconds: number) =>
   `${Math.max(1, Math.round(seconds / 60))} min`;
 
-export const LogDay = ({ at }: { at: number }) => (
-  <DayBlock
-    weekday={part(at, { weekday: "short" })}
-    date={part(at, { day: "numeric" })}
-  />
-);
+export const LogDay = ({ at }: { at: number }) => {
+  const date = gameDateTime(at);
+  return <DayBlock weekday={weekdayOf(date)} date={date.day} />;
+};
 
 export type Run = {
   id: string;
@@ -57,8 +54,8 @@ export function LogRuns({ runs }: { runs: Run[] }) {
                 </span>
               ))}
             </span>
-            <b>{part(run.at, { day: "numeric" })}</b>
-            <small>{part(run.at, { month: "short" })}</small>
+            <b>{gameDateTime(run.at).day}</b>
+            <small>{monthOf(gameDateTime(run.at))}</small>
           </button>
         </li>
       ))}
@@ -82,7 +79,7 @@ export function LogMonths<T>({
 }) {
   const months = new Map<string, T[]>();
   for (const entry of entries) {
-    const month = part(at(entry), { month: "long", year: "numeric" });
+    const month = monthAndYear(gameDateTime(at(entry)));
     months.set(month, [...(months.get(month) ?? []), entry]);
   }
   return [...months].map(([month, list]) => (

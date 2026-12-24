@@ -106,10 +106,10 @@
     outline-offset: -3px;
     list-style: none;
   }
-  div.hone-log__row {
+  .hone-log__row:is(div) {
     cursor: auto;
   }
-  div.hone-log__row:hover .hone-log__name b {
+  .hone-log__row:is(div):hover .hone-log__name b {
     text-decoration: none;
   }
   .hone-log__clock {
