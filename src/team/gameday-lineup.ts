@@ -29,6 +29,7 @@ import {
   revisionOf,
 } from "./gameday";
 import { issuesDetail } from "./issues-view";
+import { onIce } from "./lineup-slots";
 import { publishLineup } from "./manage-discord";
 import {
   ensureRoster,
@@ -235,6 +236,35 @@ function rebuildOp(
   }
 }
 
+/** "Put him in and publish": the one move the publish carries, saved with it or not at all. Never a swap. */
+function putIn(
+  sql: Sql,
+  gameId: string,
+  caller: LineupCaller,
+  roster: Roster,
+  payload: Record<string, unknown>,
+  now: number,
+): Roster {
+  if (payload.put === undefined) return roster;
+  const put = (payload.put ?? {}) as Record<string, unknown>;
+  const personId = text(put.personId);
+  const to = text(put.to);
+  const from = roster.slots.find((slot) => slot.personId === personId);
+  const target = roster.slots.find((slot) => slot.slot === to);
+  if (!from || !target || !onIce(to)) throw bad("Lineup changed");
+  if (from === target) return roster;
+  if (target.personId) throw bad("Lineup changed");
+  return moveSlot(
+    sql,
+    gameId,
+    caller.personId,
+    from.slot,
+    to,
+    roster.revision,
+    now,
+  );
+}
+
 /** Publish Lineup (a draft) and Update Lineup (a published one): the same write, card revision and told count as Discord's button. */
 function publishOp(
   caller: LineupCaller,
@@ -249,11 +279,12 @@ function publishOp(
   if ((at.roster.state === "draft") !== first)
     throw bad(first ? "Already published" : "Publish the lineup first");
   try {
+    const { revision } = putIn(sql, game.id, caller, at.roster, payload, now);
     const result = publishLineup(
       caller.core,
       game.id,
       caller.personId,
-      at.roster.revision,
+      revision,
       now,
       { acknowledged: acknowledgedOf(payload) },
     );

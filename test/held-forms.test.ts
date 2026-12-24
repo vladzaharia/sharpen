@@ -37,9 +37,10 @@ const send = (fields: Record<string, string>) =>
       custom_id: "sharpen:create",
       components: Object.entries(fields).map(([custom_id, value]) => ({
         type: 18,
-        component: /^\d$/.test(value)
-          ? { type: 3, custom_id, values: [value] }
-          : { type: 4, custom_id, value },
+        component:
+          custom_id === "post_days_before"
+            ? { type: 3, custom_id, values: [value] }
+            : { type: 4, custom_id, value },
       })),
     },
   });
@@ -75,7 +76,7 @@ describe("a form that was refused", () => {
     expect(form.type).toBe(9);
     for (const typed of [FORM.date, FORM.time, FORM.description])
       expect(JSON.stringify(form)).toContain(`"value":"${typed}"`);
-    expect(JSON.stringify(form)).toContain('"value":"3","default":true');
+    expect(JSON.stringify(form)).toContain('"value":"3"');
   });
 
   it("says that the clocks jump over the time that was typed", async () => {

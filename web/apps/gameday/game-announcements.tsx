@@ -1,215 +1,27 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { Megaphone } from "lucide-react";
+import { Group, ListRow, Plate, RowList } from "../../../packages/ui/src";
 import { EVENT_TO_SEND } from "../../../src/copy";
-import {
-  ANNOUNCEMENT_MAX,
-  ANNOUNCEMENT_MISSING,
-  announcementTextError,
-} from "../../../src/core/game-announcements";
-import type { GameAnnouncement } from "../../../src/team/announcements";
-import { Crest, clubCrest } from "../../brand";
-import { RowMenu, RowMenuItem } from "../../row-menu";
-import { dayLabel } from "../../team/format";
-import { Button, ConfirmDialog, Field, Form, Notice, Sheet } from "../../ui";
-import { CalendarTime } from "../calendar/row";
-import {
-  AnnouncementNotice,
-  AnnouncementText,
-  GameAnnouncements,
-} from "../game-announcements";
-import { useTeamText } from "../team-text";
+import { BlockButton } from "../../shell/account/block";
+import { Styles } from "../../shell/styles";
+import { clock, dayLabel } from "../../team/format";
+import { Button } from "../../ui";
+import { AnnouncementNotice } from "../game-announcements";
+import { useComposer } from "./announcement-form";
+import styles from "./announcement-form.css?url";
 import { type AnnouncementChange, waitingForGame } from "./announcement-queue";
 import { gameKey, todayKey } from "./data";
-import { gameLink } from "./game-links";
-import { gameTitle } from "./gameday";
 import type { Game } from "./ops";
 import { useRallyQueues } from "./queues";
 
-export function GameContext({ game }: { game: Game }) {
-  return (
-    <div className="gd-cancel-game">
-      {game.team && <Crest team={clubCrest(game.team)} size={32} decorative />}
-      <span>
-        <strong>
-          {game.kind === "practice"
-            ? `${game.team?.name ?? ""} practice`
-            : gameTitle(game)}
-        </strong>
-        <small>
-          {dayLabel(game.startsAt, game.timeZone)} ·{" "}
-          <CalendarTime
-            startsAt={game.startsAt}
-            timeZone={game.timeZone}
-            className="gd-context-clock"
-          />
-        </small>
-      </span>
-    </div>
+/** A plate only when no two people have this name. */
+const authorSign = (game: Game, by: string | null) => {
+  const named = game.people.filter(({ name }) => name === by);
+  return named.length === 1 ? (
+    <Plate number={named[0]?.number} />
+  ) : (
+    <Megaphone aria-hidden />
   );
-}
-
-export function Composer({
-  game,
-  now,
-  change,
-  onClose,
-  onRemove,
-}: {
-  game: Game;
-  now: number;
-  change: AnnouncementChange;
-  onClose: () => void;
-  /** Where the list has no menu, the edit sheet is the way to remove. */
-  onRemove?: () => void;
-}) {
-  const id = useId();
-  const { announcements } = useRallyQueues();
-  const sharing = useTeamText();
-  const [text, setText] = useState("text" in change ? change.text : "");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Error | null>(null);
-  const [conflict, setConflict] = useState<GameAnnouncement>();
-  const adding = change.action === "announcement-add";
-  const current =
-    !adding &&
-    game.announcements?.find(
-      (note) =>
-        note.id === change.announcementId &&
-        note.gameId === game.id &&
-        note.audience === "team",
-    );
-  const latest =
-    current && conflict && conflict.version > current.version
-      ? conflict
-      : current;
-  const removed =
-    !adding && (!latest || failure?.message === ANNOUNCEMENT_MISSING);
-  const changed = latest && !adding && latest.version > change.expectedVersion;
-  const clock = { timeZone: game.timeZone, now };
-  const warning = removed
-    ? "This announcement was removed."
-    : changed
-      ? "This announcement changed."
-      : null;
-
-  async function submit() {
-    if (busy || removed) return;
-    const removing = change.action === "announcement-remove";
-    if (!removing) {
-      const problem = announcementTextError(text);
-      if (problem) {
-        setFailure(new Error(problem));
-        return;
-      }
-      if (!(await sharing.allow(text))) return;
-    }
-    const payload = removing
-      ? change
-      : {
-          ...change,
-          text: text.trim(),
-          ...(changed && latest && { expectedVersion: latest.version }),
-        };
-    setBusy(true);
-    setFailure(null);
-    try {
-      const answer = await announcements.save(payload);
-      if (answer && "conflict" in answer) setConflict(answer.conflict.current);
-      else onClose();
-    } catch (error) {
-      setFailure(error as Error);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (change.action === "announcement-remove")
-    return (
-      <ConfirmDialog
-        title="Remove announcement?"
-        confirm="Remove"
-        tone="danger"
-        busy={busy}
-        disabled={Boolean(warning)}
-        cancel={warning ? "Close" : "Keep"}
-        onClose={onClose}
-        onConfirm={() => void submit()}
-        error={warning ? null : failure}
-      >
-        <GameContext game={game} />
-        {warning && <Notice tone="warning">{warning}</Notice>}
-        {!removed && latest && (
-          <AnnouncementText announcement={latest} {...clock} />
-        )}
-      </ConfirmDialog>
-    );
-
-  return (
-    <Sheet
-      title={adding ? "Add announcement" : "Edit announcement"}
-      busy={busy}
-      onClose={onClose}
-      footer={
-        <>
-          {onRemove && change.action === "announcement-edit" && (
-            <Button
-              variant="danger"
-              disabled={busy || removed}
-              onClick={onRemove}
-            >
-              <Trash2 size={16} aria-hidden /> Remove
-            </Button>
-          )}
-          <Button disabled={busy} onClick={onClose}>
-            {removed ? "Close" : changed ? "Keep latest" : "Cancel"}
-          </Button>
-          <Button
-            type="submit"
-            form={id}
-            variant="primary"
-            disabled={busy || removed}
-          >
-            {adding ? "Post" : changed ? "Replace" : "Save changes"}
-          </Button>
-        </>
-      }
-    >
-      <GameContext game={game} />
-      {warning && <Notice tone="warning">{warning}</Notice>}
-      {!removed && changed && latest && (
-        <AnnouncementText announcement={latest} {...clock} />
-      )}
-      <Form
-        id={id}
-        method="post"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <Field
-          label={`Visible to ${game.team?.name || "team"} members`}
-          error={!removed ? failure?.message : null}
-        >
-          <textarea
-            name="text"
-            rows={4}
-            required
-            maxLength={ANNOUNCEMENT_MAX}
-            value={text}
-            readOnly={busy || removed}
-            onChange={(event) => {
-              setText(event.currentTarget.value);
-              setFailure(null);
-            }}
-          />
-        </Field>
-      </Form>
-      {sharing.dialog}
-    </Sheet>
-  );
-}
+};
 
 const readerOf = (game: Game, home?: boolean) => ({
   guild: game.guildId,
@@ -221,20 +33,8 @@ const readerOf = (game: Game, home?: boolean) => ({
     : gameKey(game.guildId, game.id),
 });
 
-/** The unread announcement over Rally's home. */
-export function RallyNotice({ game, now }: { game: Game; now: number }) {
-  return (
-    <AnnouncementNotice
-      gameId={game.id}
-      reader={readerOf(game, true)}
-      announcements={game.announcements}
-      now={now}
-      timeZone={game.timeZone}
-    />
-  );
-}
-
-export function RallyAnnouncements({
+/** The unread announcement, a line of the page it is about. */
+export function RallyNotice({
   game,
   now,
   home,
@@ -243,11 +43,25 @@ export function RallyAnnouncements({
   now: number;
   home?: boolean;
 }) {
+  return (
+    <AnnouncementNotice
+      gameId={game.id}
+      reader={readerOf(game, home)}
+      announcements={game.announcements}
+      now={now}
+      timeZone={game.timeZone}
+    />
+  );
+}
+
+const CELLS = { lead: true, action: true, menu: true };
+
+/** Everything the team has been told about this game, with the ways to add to it and to change it. */
+export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
   const {
-    announcements: { offline, drafts },
+    announcements: { offline },
   } = useRallyQueues();
-  const search = useSearch({ strict: false });
-  const [chosen, setChosen] = useState<AnnouncementChange>();
+  const { write, composer } = useComposer(game, now);
   const target = {
     gameId: game.id,
     team: game.teamId,
@@ -255,94 +69,92 @@ export function RallyAnnouncements({
   };
   const here = (op: { payload: object }) =>
     waitingForGame(op.payload, game.teamId, game.id);
-  const pending = offline.ops.filter(here);
-  const review = drafts.records.find(here);
-  const active = chosen ?? review?.payload;
-  const change = (note: GameAnnouncement) => ({
-    ...target,
-    announcementId: note.id,
-    expectedVersion: note.version,
-  });
+  const pending = offline.ops.filter(
+    (op) => here(op) && op.opId !== offline.sending,
+  );
+  const notes = (game.announcements ?? []).filter(
+    ({ gameId, audience, text }) =>
+      gameId === game.id && audience === "team" && text.trim(),
+  );
+  const at = (seconds: number) =>
+    dayLabel(seconds, game.timeZone) === dayLabel(now, game.timeZone)
+      ? clock(seconds, game.timeZone)
+      : `${dayLabel(seconds, game.timeZone)}, ${clock(seconds, game.timeZone)}`;
   return (
-    <div>
-      <GameAnnouncements
-        gameId={game.id}
-        reader={readerOf(game, home)}
-        announcements={game.announcements}
-        now={now}
-        timeZone={game.timeZone}
-        more={
-          home && (
-            <Link {...gameLink(search, game.guildId, game, "game", false)}>
-              All announcements <ArrowRight size={16} aria-hidden />
-            </Link>
-          )
-        }
-        add={
-          <Button
-            variant="quiet"
-            aria-label="Add announcement"
-            aria-haspopup="dialog"
-            onClick={() =>
-              setChosen({ ...target, action: "announcement-add", text: "" })
-            }
-          >
-            <Plus size={16} aria-hidden /> Add
-          </Button>
-        }
-        options={(note) => (
-          <RowMenu
-            label={`Announcement options · ${note.text}`}
-            disabled={pending.some(
-              ({ payload }) =>
-                (payload as { announcementId?: string }).announcementId ===
-                note.id,
-            )}
-          >
-            <RowMenuItem
-              onClick={() =>
-                setChosen({
-                  ...change(note),
-                  action: "announcement-edit",
-                  text: note.text,
-                })
-              }
-            >
-              <Pencil size={16} aria-hidden /> Edit announcement
-            </RowMenuItem>
-            <RowMenuItem
-              destructive
-              onClick={() =>
-                setChosen({ ...change(note), action: "announcement-remove" })
-              }
-            >
-              <Trash2 size={16} aria-hidden /> Remove announcement
-            </RowMenuItem>
-          </RowMenu>
+    <Group name="Announcements">
+      <Styles href={styles} />
+      <div className="rally-announcement-form__told">
+        {notes.length + pending.length > 0 ? (
+          <RowList label="Announcements" cells={CELLS}>
+            {notes.map((note) => (
+              <ListRow
+                key={note.id}
+                lead={authorSign(game, note.by)}
+                name={note.text}
+                meta={[note.by, at(note.updatedAt)].filter(Boolean).join(", ")}
+                action={
+                  <Button
+                    aria-label={`Edit announcement ${note.text}`}
+                    aria-haspopup="dialog"
+                    disabled={offline.ops.some(
+                      ({ payload }) =>
+                        (payload as { announcementId?: string })
+                          .announcementId === note.id,
+                    )}
+                    onClick={() =>
+                      write({
+                        ...target,
+                        announcementId: note.id,
+                        expectedVersion: note.version,
+                        action: "announcement-edit",
+                        text: note.text,
+                      })
+                    }
+                  >
+                    Edit
+                  </Button>
+                }
+                menu={
+                  note.canBlock && (
+                    <BlockButton
+                      guild={game.guildId}
+                      name={note.by}
+                      target={{
+                        source: "announcement",
+                        announcementId: note.id,
+                        version: note.version,
+                      }}
+                    />
+                  )
+                }
+              />
+            ))}
+            {pending.map(({ opId, payload }) => {
+              const op = payload as AnnouncementChange;
+              return (
+                <ListRow
+                  key={opId}
+                  lead={<Megaphone aria-hidden />}
+                  name={"text" in op ? op.text : "Remove announcement"}
+                  meta={EVENT_TO_SEND}
+                />
+              );
+            })}
+          </RowList>
+        ) : (
+          <p>No announcements</p>
         )}
-      />
-      {pending.map(({ opId, payload }) => {
-        const op = payload as AnnouncementChange;
-        if (opId === offline.sending) return null;
-        return (
-          <Notice key={opId}>
-            {EVENT_TO_SEND} · {"text" in op ? op.text : "Remove announcement"}
-          </Notice>
-        );
-      })}
-      {active && (
-        <Composer
-          key={chosen ? "editing" : review?.opId}
-          change={active}
-          game={game}
-          now={now}
-          onClose={() => {
-            if (!chosen && review)
-              void drafts.remove(offline.store, review.opId);
-            setChosen(undefined);
-          }}
-        />
-      )}
-    </div>
+        <Button
+          variant="primary"
+          aria-haspopup="dialog"
+          onClick={() =>
+            write({ ...target, action: "announcement-add", text: "" })
+          }
+        >
+          Announce
+        </Button>
+      </div>
+      {composer}
+    </Group>
   );
 }

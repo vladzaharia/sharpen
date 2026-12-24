@@ -1,0 +1,334 @@
+/* The duties of a game: four slats on one field, black where nobody has it yet. */
+@layer screens {
+  .rally-duties {
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+  /* With the games under it the field is as tall as what it holds. */
+  .rally-duties:has(.rally-duties__below) .ui-stack {
+    min-block-size: 0;
+  }
+  .rally-duties:has(.rally-duties__below) .ui-stack__block[data-last] {
+    --edge-foot: var(--rise);
+  }
+  .rally-duties:has(.rally-duties__below)
+    .ui-stack__block[data-last]
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-end: calc(var(--rise) + 14px);
+  }
+  .rally-duties .facts-row,
+  .rally-duties .facts-row:has(> :nth-child(2)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .rally-duties__crates {
+    /* The slats keep their colors in the bright theme too. */
+    --snow: var(--solid-ink);
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 5px;
+    margin: 20px 0 16px;
+    padding-inline: 9px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .rally-duties__crate {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-rows: 28px 1fr auto;
+    place-items: center;
+    min-inline-size: 0;
+    min-block-size: clamp(142px, 20dvh, 300px);
+    padding: 11px 0 13px;
+    border: 0;
+    background: none;
+    color: var(--black);
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 80%;
+    outline-offset: 3px;
+    cursor: pointer;
+  }
+  .rally-duties__crate > i {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--snow);
+    transform: skewX(var(--slant));
+    transition: background-color 160ms;
+  }
+  .rally-duties__crate > svg:not([class*="sweater"]) {
+    inline-size: 25px;
+    block-size: 25px;
+    stroke-width: 2.4;
+  }
+  .rally-duties__crate > [class*="sweater"] {
+    inline-size: min(98%, 21cqi);
+    block-size: auto;
+  }
+  .rally-duties__crate strong {
+    font: 900 min(2.1rem, 8.4cqi) / 0.8 var(--heading);
+    font-stretch: 70%;
+    letter-spacing: -0.02em;
+  }
+  .rally-duties__crate > span:last-child {
+    font-size: min(1em, 4.6cqi);
+  }
+  .rally-duties__crate[data-state="open"] {
+    color: var(--snow);
+  }
+  .rally-duties__crate[data-state="open"] > i {
+    background: var(--black);
+  }
+  .rally-duties__crate[data-state="asked"] {
+    color: var(--ink);
+  }
+  .rally-duties__crate[data-state="asked"] > i {
+    border: 3px dashed var(--ink);
+    background: none;
+  }
+  .rally-duties__crate[data-state="none"] {
+    color: var(--ink);
+    opacity: 0.62;
+  }
+  .rally-duties__crate[data-state="none"] > i {
+    border: 3px dashed currentColor;
+    background: none;
+  }
+  .rally-duties__crate[data-state="none"] strong {
+    font-size: min(1.4rem, 5.4cqi);
+  }
+  .rally-duties__crate[data-state="blank"] > i {
+    opacity: 0.5;
+  }
+  /* All given: each in the color of the team. */
+  .rally-duties__crate[data-paint] {
+    color: var(--paint-ink);
+  }
+  .rally-duties__crate[data-paint] > i {
+    background: var(--paint);
+  }
+  .rally-duties__crate:active:not(:disabled) {
+    scale: 0.97;
+  }
+  .rally-duties__crate:is(:disabled, span) {
+    cursor: default;
+  }
+  .rally-duties__crate:disabled:not([data-state="none"]) {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .rally-duties__crate:hover:not(:disabled) > span:last-child {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  .rally-duties__bar {
+    inline-size: 100%;
+    block-size: 64px;
+    margin-block-end: 10px;
+    transform: skewX(var(--slant));
+    background: currentColor;
+    opacity: 0.18;
+  }
+  .rally-duties__bar + .rally-duties__bar {
+    inline-size: 64%;
+  }
+  /* A team without duties: the empty slats fill the page. */
+  .rally-duties[data-full] .rally-duties__crates {
+    margin-block: auto;
+    padding-inline: calc(17dvh * var(--tan) * 1.2 + 9px);
+  }
+  .rally-duties[data-full] .rally-duties__crate {
+    grid-template-rows: 1fr;
+    min-block-size: 34dvh;
+  }
+  .rally-duties[data-full] .rally-duties__crate > svg {
+    inline-size: 40px;
+    block-size: 40px;
+    stroke-width: 2;
+  }
+  .rally-duties__below {
+    padding: 8px var(--pad-r, 16px) calc(var(--nav) + var(--safe-bottom) + 20px)
+      var(--pad, 16px);
+  }
+  .rally-duties__table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .rally-duties__table th {
+    background: none;
+  }
+  .rally-duties__table thead th {
+    block-size: 34px;
+    color: var(--muted);
+    font: 700 var(--t-small) / 1 var(--body);
+    text-align: center;
+  }
+  .rally-duties__table th:first-child {
+    inline-size: 28%;
+    text-align: start;
+  }
+  .rally-duties__table tbody tr {
+    border-block-start: 1px solid var(--rule);
+  }
+  .rally-duties__table td {
+    block-size: 56px;
+    padding: 0;
+    text-align: center;
+  }
+  .rally-duties__table :is(th, td) > button,
+  .rally-duties__table td > span[role] {
+    min-block-size: 48px;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+  }
+  .rally-duties__table :is(th, td) > button {
+    cursor: pointer;
+  }
+  .rally-duties__table th > :is(button, a) {
+    min-block-size: 48px;
+    color: inherit;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font: 700 1rem / 1.15 var(--body);
+    text-align: start;
+    white-space: nowrap;
+  }
+  .rally-duties__table td > * {
+    display: grid;
+    place-items: center;
+  }
+  .rally-duties__table td i {
+    display: grid;
+    place-items: center;
+    inline-size: 34px;
+    block-size: 34px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 2px var(--muted);
+  }
+  .rally-duties__table td i svg {
+    inline-size: 18px;
+    block-size: 18px;
+    stroke-width: 2.6;
+  }
+  .rally-duties__table tr[data-now] {
+    background: var(--raised);
+    box-shadow:
+      calc(var(--pad, 16px) * -1) 0 0 var(--raised),
+      var(--pad-r, 16px) 0 0 var(--raised);
+  }
+  @media (hover: hover) {
+    .rally-duties__table td > button:hover > * {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    .rally-duties__table th > :is(button, a):hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  .rally-duties__all {
+    margin-block-start: 12px;
+  }
+  .rally-duties__turns-count {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .rally-duties__turns-count > span {
+    display: flex;
+    gap: 4px;
+    inline-size: 132px;
+    block-size: 18px;
+  }
+  .rally-duties__turns-count i {
+    flex: 1 1 0;
+    max-inline-size: 30px;
+    transform: skewX(var(--slant));
+    background: var(--raised);
+  }
+  .rally-duties__turns-count i[data-on] {
+    background: var(--accent);
+  }
+  .rally-duties__turns-count b {
+    min-inline-size: 1ch;
+    text-align: end;
+  }
+  @media (max-width: 47.99em) {
+    .rally-duties__below {
+      margin-block-start: -56px;
+    }
+  }
+  @media (max-width: 379px) {
+    .rally-duties__table th:first-child {
+      inline-size: 31%;
+    }
+  }
+  @media (min-width: 48em) {
+    .rally-duties__crate {
+      grid-template-rows: 40px 1fr auto;
+      min-block-size: clamp(200px, 24dvh, 320px);
+      padding-block: 18px;
+      font-size: 1.375rem;
+    }
+    .rally-duties__crate strong {
+      font-size: min(3.4rem, 7.6cqi);
+    }
+    .rally-duties__crate > svg:not([class*="sweater"]) {
+      inline-size: 34px;
+      block-size: 34px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .rally-duties .ui-poster[data-lines="2"] {
+      --tall: 0.21;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rally-duties__crate[data-fresh] > [class*="sweater"] {
+      animation: rally-duties-drop 420ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    }
+    .rally-duties__say[data-rose] {
+      animation: rally-duties-rise 480ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    }
+    .rally-duties__table tr[data-more] {
+      animation: rally-duties-more 180ms ease-out;
+    }
+    @keyframes rally-duties-more {
+      from {
+        opacity: 0;
+      }
+    }
+    @keyframes rally-duties-drop {
+      from {
+        opacity: 0;
+        translate: 0 -44px;
+      }
+      60% {
+        opacity: 1;
+        translate: 0 5px;
+      }
+    }
+    @keyframes rally-duties-rise {
+      from {
+        opacity: 0;
+        translate: 0 60px;
+      }
+      62% {
+        opacity: 1;
+        translate: 0 -6px;
+      }
+    }
+  }
+}

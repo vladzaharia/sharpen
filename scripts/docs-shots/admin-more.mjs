@@ -185,7 +185,7 @@ const settings = [
         section,
       )
     )
-      return { selector: ".settings-main", fit: true };
+      return { selector: ".office-form", fit: true };
     return kind === "desktop" ? { fit: true } : {};
   },
 }));

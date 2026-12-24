@@ -1,6 +1,4 @@
-import type { ReactNode } from "react";
-import { clubCrest, GameHero, gameMatchup } from "../../brand";
-import { useSessionClock } from "../../session-clock";
+import { clubCrest, gameMatchup } from "../../brand";
 import type { Game } from "./ops";
 
 type HeroGame = Pick<
@@ -43,37 +41,3 @@ export const heroMatchup = (game: HeroGame) =>
     status: game.status,
     home: game.home,
   });
-
-/** The facts, score and countdown all belong to this game. */
-export function Hero({
-  game,
-  rinkAction,
-  showEnd,
-}: {
-  game: HeroGame;
-  rinkAction?: ReactNode;
-  showEnd?: boolean;
-}) {
-  const now = useSessionClock([], game.timeZone, game.serverClock, 1);
-  return (
-    <GameHero
-      heading="h2"
-      {...heroMatchup(game)}
-      startsAt={game.startsAt}
-      endsAt={game.endsAt}
-      now={now}
-      showEnd={showEnd}
-      timeZone={game.timeZone}
-      rink={game.rink}
-      rinkAction={rinkAction}
-      lockerRoom={
-        game.room
-          ? game.room.label
-          : game.scheduleRoom !== undefined
-            ? game.scheduleRoom
-            : game.lockerRoom
-      }
-      jersey={typeof game.jersey === "string" ? game.jersey : null}
-    />
-  );
-}

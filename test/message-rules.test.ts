@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { RINK_GUIDES } from "../src/core/rink-guides";
 import { actionEmoji, COMPONENTS_V2, linkEmoji } from "../src/discord-layout";
 import { componentEmoji, textEmoji } from "../src/emojis";
+import { publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { noMentions } from "../src/protocol";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { errorControls } from "../src/workshop";
@@ -208,9 +210,17 @@ describe("message rules", () => {
     ).toContain("Open dashboard that leads elsewhere");
     expect(
       messageViolations(
-        link("https://sharpen.here/dashboard", "Open dashboard"),
+        link(publicUrl("/dashboard", CANONICAL_ORIGIN), "Open dashboard"),
       ).join(),
     ).toBe("");
+  });
+
+  it("reports a link to Sharpen on a host that does not serve its page", () => {
+    expect(
+      messageViolations(
+        message("[Dashboard](https://sharpen.here/dashboard)"),
+      ).join(),
+    ).toContain("link not built with publicUrl");
   });
 });
 

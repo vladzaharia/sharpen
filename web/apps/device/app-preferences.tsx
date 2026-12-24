@@ -10,51 +10,17 @@ import {
   Smartphone,
   Timer,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
-import { embedded } from "../../client";
 import { playerPaths } from "../../routes";
 import { Failure, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { AccountSettings } from "../shell";
 import { widgetChoices } from "./bridge";
-import { type Phone, usePhone } from "./context";
-import styles from "./device.css?url";
+import type { Phone } from "./context";
 import { menu, type PreferencePage, PreferenceSheet } from "./phone";
 import { canEstimate, firstTrip, upcoming } from "./plans";
 import { Beside, isPlace, usePreference } from "./preference";
 import { nextTime } from "./timeline";
-
-const MySignInMethods = lazy(() =>
-  import("../home/sign-in").then((module) => ({
-    default: module.MySignInMethods,
-  })),
-);
-
-export function AppPreferences(
-  props:
-    | { app: "player"; children?: ReactNode }
-    | { app: "gameday"; canPlanTrips: boolean; children?: ReactNode },
-) {
-  const phone = usePhone();
-  const player = props.app === "player";
-  return (
-    <div className="app-preferences">
-      <link rel="stylesheet" href={styles} precedence="trip" />
-      {phone && (player || (props.canPlanTrips && phone.native)) && (
-        <PlanPreferences phone={phone} player={player} />
-      )}
-      {props.children}
-      <AccountSettings app={props.app} />
-      {!embedded && (
-        <Suspense fallback={null}>
-          <MySignInMethods />
-        </Suspense>
-      )}
-    </div>
-  );
-}
 
 /** Stride's open beside a page, Rally's stand on one. */
 export function PlanPreferences(props: { phone: Phone; player: boolean }) {

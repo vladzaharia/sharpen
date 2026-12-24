@@ -14,96 +14,18 @@
   .roster-count:empty {
     display: none;
   }
-  :is(.roster-list, .roster-index section)
-    > .list-rows:has(.list-row + .list-row) {
+  .roster-list > .list-rows:has(.list-row + .list-row) {
     border-radius: var(--radius-panel);
     background: var(--surface);
   }
 }
 
 @layer features {
-  .link-options {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .link-options .list-row {
-    border-inline-start: 2px solid transparent;
-  }
-  .link-options .list-row:has(:checked) {
-    background: var(--raised);
-    border-inline-start-color: var(--accent);
-  }
-  .link-options .list-row__name label {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  .link-options .list-row__name label::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .link-options .list-row:has(input:disabled) label {
-    cursor: not-allowed;
-  }
-  .role-dot {
-    inline-size: 0.7rem;
-    block-size: 0.7rem;
-    border-radius: 50%;
-    flex: none;
-    background: var(--line-strong);
-  }
   .logo-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space);
-  }
-  .logo-tiles {
-    display: grid;
-    border-block: 1px solid var(--line);
-  }
-  .logo-tile {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    padding-block: 0.5rem;
-  }
-  .logo-tile + .logo-tile {
-    border-block-start: 1px solid var(--line);
-  }
-  .logo-tile.is-disabled > :not(.button) {
-    opacity: 0.55;
-  }
-  .logo-tile-head {
-    display: flex;
-    flex-wrap: wrap;
-    min-inline-size: 0;
-    min-block-size: var(--control-height);
-    flex: 1 1 10rem;
-    align-items: center;
-    gap: 0.5rem;
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-  }
-  .logo-tile-head:has(:disabled) {
-    cursor: not-allowed;
-  }
-  .logo-tile-head .badge {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .logo-tile input[type="radio"]:not(:disabled) {
-    cursor: pointer;
-  }
-  .logo-tile .actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
   }
   .logo-swap {
     display: flex;
@@ -113,60 +35,18 @@
 }
 
 @layer features {
-  .office-teams {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    container: office-teams / inline-size;
-  }
-  .office-teams:not(:has(.roster-index)) {
-    inline-size: min(100%, 59rem);
-    justify-self: center;
-  }
-  .office-teams > .page-heading {
-    margin: 0;
-  }
-  .roster-columns,
-  .roster-index,
-  .roster-index section {
+  .roster-columns {
     display: grid;
     min-inline-size: 0;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(18px, 3cqi, 32px);
   }
-  .roster-index section {
-    gap: var(--space-sm);
-  }
-  .roster-list,
-  .roster-index section {
+  .roster-list {
     min-inline-size: 0;
   }
-  .roster-list .list-row__badge,
-  .team-line .list-row__badge {
+  .roster-list .list-row__badge {
     pointer-events: none;
-  }
-  .roster-index h2 {
-    margin: 0;
-  }
-  .roster-index .list-row {
-    padding-inline-start: var(--space);
-  }
-  .office-teams .team-line .list-row__end:has(> :not(:empty)) {
-    gap: var(--space-sm);
-  }
-  @container office-teams (inline-size >= 57rem) {
-    .roster-columns:has(.roster-index) {
-      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    }
-  }
-  @container office-teams (inline-size < 22rem) {
-    .office-teams .page-heading h1 {
-      font-size: var(--text-xl);
-    }
-    .office-teams .page-heading .actions {
-      gap: var(--space-sm);
-    }
   }
 
   .roster-conflict,
@@ -202,60 +82,9 @@
     font-weight: var(--weight-strong);
     margin: 0;
   }
-  .link-options .list-row__badge {
-    pointer-events: none;
-  }
-  .link-options .empty {
-    gap: var(--space);
-    justify-content: start;
-  }
-  .team-editor .logo-tile {
-    gap: var(--space-sm) var(--space);
-  }
-  .team-editor .logo-tile-head {
-    flex: 1 1 7rem;
-  }
-  .team-editor .upload-control:has(:disabled) {
-    cursor: not-allowed;
-    opacity: 0.45;
-  }
-  .team-editor .upload-control:focus-within {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .team-editor .logo-tile.is-disabled > .logo-tile-head {
-    opacity: 1;
-    color: var(--muted);
-  }
-  .team-editor .logo-tile-head input {
-    margin: 0;
-  }
 }
 
 @layer features {
-  .team-desk {
-    container: team-desk / inline-size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    align-content: start;
-  }
-  .team-desk > .page-heading {
-    margin: 0;
-    flex-wrap: nowrap;
-  }
-  .team-desk > .page-heading h1 {
-    overflow-wrap: anywhere;
-  }
-  .team-desk > .page-heading .actions:empty {
-    display: none;
-  }
-  .team-sections {
-    inline-size: min(100%, 31rem);
-  }
-  .team-settings {
-    inline-size: min(100%, 44rem);
-  }
   .team-columns {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -263,7 +92,6 @@
     align-items: start;
     gap: clamp(var(--space), 3cqi, 42px);
   }
-  .team-desk .rank-select,
   .team-section-title,
   .team-review {
     display: flex;
@@ -275,13 +103,6 @@
   }
   .team-section-title h2 {
     margin: 0;
-  }
-  .team-desk .rank-select .select-trigger {
-    inline-size: min(100%, 11rem);
-  }
-  .team-desk .roster-list .empty {
-    justify-content: flex-start;
-    gap: var(--space);
   }
   .team-review {
     padding-block-end: var(--space);
@@ -310,17 +131,7 @@
     font-weight: var(--weight-regular);
     color: var(--muted);
   }
-  .team-desk .roster-index .roster-facts > div:last-child {
-    padding-block-end: 0;
-  }
   @container team-desk (inline-size >= 52rem) {
-    .team-desk > .page-heading {
-      justify-content: start;
-      gap: var(--space);
-    }
-    .team-desk > .page-heading h1 {
-      flex-grow: 0;
-    }
     .team-columns:has(> :nth-child(2)) {
       grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     }
@@ -328,130 +139,11 @@
       inline-size: calc((100% - clamp(var(--space), 3cqi, 42px)) * 1.6 / 2.6);
     }
   }
-  @container team-desk (inline-size < 22rem) {
-    .team-desk > .page-heading h1 {
-      font-size: var(--text-xl);
-    }
-    .team-desk .rank-select .select-trigger {
-      inline-size: 100%;
-    }
-    .team-sections .segmented > .button {
-      padding-inline: 6px;
-    }
-  }
-  @container team-desk (inline-size < 17.5rem) {
-    .team-sections .segmented > .button {
-      flex-basis: 100%;
-    }
-  }
 }
 
 @layer features {
-  .team-rulings:not(:has(.discipline-held)) {
-    inline-size: min(100%, 52rem);
-  }
-  .team-rulings > section,
-  .discipline-held ul,
-  .discipline-held li,
-  .discipline-block,
-  .discipline-games,
-  .discipline-list {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    overflow-wrap: anywhere;
-  }
-  .team-rulings > section {
-    gap: var(--space-sm);
-  }
-  .team-rulings .team-section-title,
-  .discipline-held h2,
-  .discipline-list > li {
-    min-block-size: var(--control-height);
-  }
-  .discipline-held h2 {
-    display: flex;
-    align-items: center;
-    margin: 0;
-  }
-  .discipline-held ul,
-  .discipline-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    gap: 0;
-  }
-  .discipline-held li {
-    gap: var(--space-sm);
-    padding-block: var(--space-sm) var(--space);
-  }
-  .discipline-held p,
-  .discipline-block p,
-  .discipline-block h3,
-  .discipline-block h4,
   .team-person h2 {
     margin: 0;
-  }
-  .discipline-held p,
-  .discipline-meta {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .discipline-held .actions,
-  .discipline-block .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-    margin-block-start: var(--space-sm);
-    justify-content: start;
-  }
-  .team-rulings .list-row__meta {
-    display: grid;
-    gap: 2px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .team-rulings .list-row__meta > strong {
-    color: var(--ink);
-  }
-  .discipline-counts {
-    font-variant-numeric: tabular-nums;
-  }
-  .discipline-block {
-    gap: var(--space-sm);
-  }
-  .discipline-block + .discipline-block {
-    padding-block-start: var(--space);
-  }
-  .discipline-line,
-  .discipline-list > li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-  }
-  .discipline-block h4 {
-    font-size: var(--text-md);
-  }
-  .discipline-games {
-    gap: var(--space-sm);
-    margin-block-start: var(--space);
-  }
-  .discipline-list > li {
-    padding-block: var(--space-sm);
-  }
-  .discipline-list .field {
-    inline-size: min(100%, 11rem);
-  }
-  .discipline-held li + li,
-  .discipline-list > li + li,
-  .discipline-block + .discipline-block {
-    border-block-start: 1px solid var(--line);
-  }
-  .discipline-held li + li {
-    padding-block-start: var(--space);
   }
   .suspension-length {
     display: flex;
@@ -468,166 +160,17 @@
     flex: 1 1 6rem;
     min-inline-size: 0;
   }
-  @container team-desk (inline-size >= 52rem) {
-    .team-columns.team-rulings:has(.discipline-held) {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
-    }
-  }
 }
 
 @layer features {
   .players,
-  .player-facts,
-  .player-match,
-  .match-details,
-  .join-options {
+  .match-details {
     display: grid;
     min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
   }
-  .player-facts .actions,
-  .player-badges,
-  .player-flags,
-  .player-removal {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .player-removal {
-    justify-content: space-between;
-  }
-  .join-options label,
-  .join-options input {
-    cursor: pointer;
-  }
-  .player-facts,
-  .player-match {
-    gap: var(--space-sm);
-  }
-  .player-facts .actions,
-  .player-flags,
-  .player-badges {
-    gap: var(--space-sm);
-    justify-content: start;
-  }
-  .player-facts dl:empty {
-    display: none;
-  }
-  .player-facts h3 {
-    margin: 0;
-  }
-  .player-match + .player-match {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-    margin-block-start: var(--space-sm);
-  }
   .match-details {
     gap: 2px;
-  }
-  .join-options {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .join-options > legend {
-    padding: 0 0 var(--space-xs);
-    color: var(--muted);
-    font-size: var(--text-action);
-  }
-  .join-options > label {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    gap: var(--space-sm);
-    padding-block: var(--space-xs);
-  }
-  .join-options > label + label {
-    border-block-start: 1px solid var(--line);
-  }
-  .join-options > label:has(:checked) {
-    font-weight: var(--weight-strong);
-  }
-  .join-options input {
-    flex: none;
-    margin: 0;
-  }
-  .join-options label:has(:disabled),
-  .join-options input:disabled {
-    color: var(--muted);
-    cursor: not-allowed;
-  }
-}
-
-@layer features {
-  .jersey-editor {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-    container: jerseys / inline-size;
-  }
-  .jersey-pairs,
-  .jersey-themes {
-    display: grid;
-    gap: var(--space);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .jersey-pairs .sweater-rack {
-    padding: 0;
-  }
-  .jersey-pairs .sweater {
-    block-size: clamp(96px, 17dvh, 144px);
-  }
-  .jersey-pairs input[type="color"]:enabled {
-    cursor: pointer;
-  }
-  .jersey-pairs legend {
-    text-align: center;
-  }
-  .jersey-pairs input[type="text"] {
-    font-variant-numeric: tabular-nums;
-  }
-  .jersey-themes {
-    gap: 0;
-    border-radius: var(--radius);
-    overflow: hidden;
-    border: 1px solid var(--line);
-  }
-  .jersey-themes > div {
-    display: grid;
-    gap: var(--space-xs);
-    padding: var(--space-sm);
-    justify-items: center;
-  }
-  .jersey-icons {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: var(--space-xs);
-  }
-  @container jerseys (width < 20rem) {
-    .jersey-pairs {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .jersey-pairs .ui-fieldset {
-      display: grid;
-      grid-template-columns: minmax(3rem, 1fr) minmax(0, 2fr);
-      gap: var(--space-sm);
-    }
-    .jersey-pairs .sweater-rack {
-      grid-row: span 2;
-    }
-    .jersey-pairs legend {
-      text-align: start;
-    }
-    .jersey-icons {
-      gap: 0;
-    }
-    .jersey-icons img {
-      inline-size: min(24px, 9cqi);
-      block-size: auto;
-    }
   }
 }

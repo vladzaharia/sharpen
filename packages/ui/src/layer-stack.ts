@@ -77,7 +77,10 @@ export function rememberPlace(node: Element | null): Place {
       }
     }
     if (!near) return undefined;
-    const heading = document.querySelector<HTMLElement>("main h1, h1, main");
+    // Asked for one at a time: a list of selectors answers in page order, `main` first.
+    const heading = ["main h1", "h1", "main"]
+      .map((wanted) => document.querySelector<HTMLElement>(wanted))
+      .find((found) => !!found);
     if (!heading || !usable(heading)) return undefined;
     if (!heading.matches(FOCUSABLE)) heading.tabIndex = -1;
     return heading;

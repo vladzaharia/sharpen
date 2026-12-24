@@ -52,8 +52,8 @@ import {
 import { download } from "../../dashboard";
 import { accessRefused } from "../../query-client";
 import { FrameContext } from "../../shell/frame";
-import { imageData } from "../../teams";
 import { useWrite } from "../../use-write";
+import { imageData } from "../office/team-logo";
 import {
   type Batch,
   columns,

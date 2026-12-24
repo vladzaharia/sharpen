@@ -7,6 +7,8 @@ import {
   RowList,
   Sweater,
 } from "../../../packages/ui/src";
+import { lineWords } from "../../parts/season/card";
+import type { SeasonGame } from "../../parts/season/log";
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { gameQuery, type PlayerMe } from "./api";
@@ -18,8 +20,6 @@ import { type GoalStep, goalSteps } from "./game/goals";
 import { isWhole, leadOf } from "./game/lead";
 import { GameDetailsLink } from "./game-link";
 import { scoreOf } from "./next/words";
-import { lineWords } from "./season-card";
-import type { SeasonGame } from "./season-log";
 import { dateShort } from "./shared";
 
 const words = (game: SeasonGame) =>

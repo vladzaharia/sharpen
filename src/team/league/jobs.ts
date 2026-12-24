@@ -1646,13 +1646,21 @@ export type UploadKind = "schedule" | "roster" | "sheet";
  * Applies an uploaded schedule (the KHL export or the schedule template) or
  * roster template to a linked team, through the same parser and apply
  * engine as a fetched page (5.8: the league's version replaces it later).
+ * `rows` is how many the file holds, the ones that could not be read among them.
  */
 export function uploadFile(
   core: Core,
   who: Who,
   payload: Record<string, unknown>,
   nowMs = Date.now(),
-): Omit<ApplyResult, "applied"> & { complete: boolean; summary?: string } {
+): Omit<ApplyResult, "applied"> & {
+  complete: boolean;
+  summary?: string;
+  rows?: number;
+  added?: number;
+  updated?: number;
+  skipped?: number;
+} {
   if (payload.kind === "sheet")
     return uploadGameSheet(core, who, payload, nowMs);
   if (!who.access.manager) throw new InputError("Only a manager can upload.");
@@ -1708,6 +1716,8 @@ export function uploadFile(
     kind === "schedule"
       ? Array.isArray(batch.games)
       : Array.isArray(batch.roster);
+  const rows = (kind === "schedule" ? batch.games : batch.roster)?.length ?? 0;
+  const held = rows + batch.warnings.length;
   if (
     (batch.games?.length ?? 0) > UPLOAD_GAMES ||
     (batch.roster?.length ?? 0) > UPLOAD_PLAYERS
@@ -1726,7 +1736,7 @@ export function uploadFile(
       throw new InputError(
         "Check this team's league link first. It needs attention.",
       );
-    return uploadForTeam(
+    const out = uploadForTeam(
       core,
       teamId,
       team.name,
@@ -1735,6 +1745,7 @@ export function uploadFile(
       now,
       confirmedMoves(payload.confirmMoves),
     );
+    return { ...out, rows: held };
   }
   const { applied: _applied, ...result } = applyBatch(
     core,
@@ -1755,6 +1766,11 @@ export function uploadFile(
     ...result,
     warnings,
     complete: batch.coverage.complete,
+    rows: held,
+    // A linked roster is taken whole: its rows are not listed as added or changed.
+    added: kind === "roster" ? rows : result.inserted.length,
+    updated: result.changed.length,
+    skipped: batch.warnings.length,
     summary:
       kind === "schedule"
         ? uploadSummary(

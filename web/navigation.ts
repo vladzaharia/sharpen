@@ -1,7 +1,9 @@
 import {
+  Ban,
   BookOpen,
   Building2,
   CalendarDays,
+  CalendarRange,
   ChartColumn,
   CircleDot,
   Clock3,
@@ -11,6 +13,7 @@ import {
   House,
   Inbox,
   Library,
+  ListChecks,
   type LucideIcon,
   MapPin,
   Radius,
@@ -21,6 +24,7 @@ import {
   Snowflake,
   Tags,
   Trophy,
+  Upload,
   UserCog,
   Users,
   Wrench,
@@ -50,6 +54,7 @@ type Page =
   | "/profiles"
   | "/games"
   | "/players"
+  | "/suspensions"
   | "/teams"
   | "/league"
   | "/rules"
@@ -85,7 +90,18 @@ const people = { to: "/profiles", label: "People", icon: Users } as const;
 const games = { to: "/games", label: "Games", icon: CalendarDays } as const;
 const players = { to: "/players", label: "Players", icon: Users } as const;
 const teams = { to: "/teams", label: "Team list", icon: Shield } as const;
+const suspended = {
+  to: "/suspensions",
+  label: "Suspended",
+  icon: Ban,
+} as const;
 const league = { to: "/league", label: "League sync", icon: Trophy } as const;
+/** The parts of League sync that have their own place in the office menu. */
+const leagueParts = [
+  { ...league, part: "review", label: "League changes", icon: ListChecks },
+  { ...league, part: "seasons", label: "Seasons", icon: CalendarRange },
+  { ...league, part: "upload", label: "Add from a file", icon: Upload },
+] as const;
 const rules = { to: "/rules", label: "Rules", icon: BookOpen } as const;
 export const hollows = {
   to: "/hollows",
@@ -98,7 +114,7 @@ export const requests = {
   icon: Inbox,
 } as const;
 const labels = { to: "/labels", label: "Labels", icon: Tags } as const;
-const syncHistory = {
+export const syncHistory = {
   to: "/sync-history",
   label: "Sync history",
   icon: History,
@@ -139,6 +155,9 @@ export function officeNavigation(
         ],
       },
     });
+  // Off, the team list stays: its switch stands on it.
+  if (access.server && !access.teams)
+    groups.push({ label: MODULE_NAMES.team, icon: Shield, items: [teams] });
   if (access.teams)
     groups.push({
       label: MODULE_NAMES.team,
@@ -147,7 +166,8 @@ export function officeNavigation(
         teams,
         ...(capabilities?.players === false ? [] : [players]),
         games,
-        ...(capabilities?.league ? [league] : []),
+        suspended,
+        ...(capabilities?.league ? [league, ...leagueParts] : []),
         rules,
       ],
       more: {
@@ -235,6 +255,11 @@ export function currentDestination(
       );
     return links.find((item) => item.part === search.part) ?? links[0];
   }
+  if (pathname === "/league" || pathname.startsWith("/league/seasons/")) {
+    const part = pathname === "/league" ? search.part : "seasons";
+    const links = items.filter((item) => item.to === "/league");
+    return links.find((item) => item.part === part) ?? links[0];
+  }
   if (pathname === "/sessions" && search.view === "reports") {
     const reports = items.find((item) => item.view === "reports");
     if (reports) return reports;
@@ -249,7 +274,7 @@ export const hasDashboardShell = (who: {
   scheduler?: boolean;
 }) => who.operator || who.manager || !!who.scheduler;
 
-const teamPages = [games, players, teams, league, rules];
+const teamPages = [games, players, teams, suspended, league, rules];
 
 /** Managers may set up teams while the module is off. Other disabled links
  * explain why they are unavailable without fetching the page's data. */

@@ -275,7 +275,18 @@ export function setPhone(
           ring: "dm.answeredFor",
           startsAt: null,
           module: "team",
-          message: phoneSetMessage(actor.guildId, role, actor.guildName),
+          message: phoneSetMessage(
+            actor.guildId,
+            role,
+            next,
+            actor.guildName,
+            sql
+              .exec<{ name: string }>(
+                "SELECT name FROM people WHERE id = ?",
+                actorPersonId,
+              )
+              .toArray()[0]?.name,
+          ),
         },
       );
       sql.exec(

@@ -106,7 +106,9 @@ function GoalieChange({
         <Review game={game} />
       </Decision>
     );
-  const eligible = board?.candidates.goalie.filter((who) => !who.off).length;
+  const eligible = board?.candidates.goalie.filter(
+    (who) => !who.off && !who.out,
+  ).length;
   const title = name ? "Goalie out" : NO_GOALIE;
   const note = [
     name,

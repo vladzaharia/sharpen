@@ -59,7 +59,11 @@ import {
 } from "../../workspace";
 import { AppFrame, OldPage } from "../frame";
 import styles from "./frame.css?url";
+import { jobCount } from "./jobs";
 import { officeHere, officePlaces } from "./places";
+import { useSuspended } from "./suspended-data";
+import { failedSyncs } from "./sync-words";
+import { MENU_READ, useOfficeJobs } from "./use-jobs";
 
 const NO_CRESTS = new Map<string, never>();
 const beside = () => matchMedia(media.side);
@@ -202,8 +206,32 @@ export function OfficeFrame({
     guild,
     managesTeams &&
       (seen || pathname.startsWith("/league") || teamScoped(pathname)),
+    MENU_READ,
   );
-  const facts = overview.isSuccess ? overview.data : undefined;
+  // The counts are read only for a menu somebody opens.
+  const suspended = useSuspended(
+    guild,
+    managesTeams && seen && moduleOn(scope, "team"),
+    MENU_READ,
+  ).data?.length;
+  const { jobs, counting, home, history } = useOfficeJobs(seen, MENU_READ);
+  const toFix = counting ? 0 : jobCount(jobs);
+  const toDecide = home.data?.server?.teams?.held;
+  const { failed, leagueFailed } = failedSyncs(history.data ?? []);
+  const facts = useMemo(
+    () =>
+      overview.isSuccess
+        ? { ...overview.data, suspended, toDecide, failed, leagueFailed }
+        : undefined,
+    [
+      overview.isSuccess,
+      overview.data,
+      suspended,
+      toDecide,
+      failed,
+      leagueFailed,
+    ],
+  );
 
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(search, guild));
@@ -223,8 +251,9 @@ export function OfficeFrame({
             ...values,
           }),
         facts,
+        toFix,
       ),
-    [scope, router, kept, labelsFor, pathname, facts],
+    [scope, router, kept, labelsFor, pathname, facts, toFix],
   );
   const crests = useMemo(
     () =>
@@ -257,6 +286,8 @@ export function OfficeFrame({
         staff ? "office office-frame" : "office office-frame office-member"
       }
       // Hidden only with nowhere to go: away from a sole place, the places lead back.
+      // Setup stands its own way through where the menu is.
+      data-setup={shownPath === "/setup" || undefined}
       data-alone={
         !pages.length ||
         (pages.length === 1 && pages[0]?.id === here.mark) ||
@@ -339,10 +370,19 @@ export function OfficeFrame({
             (isCurrent("/dashboard", shownPath) &&
               dashboardOpens(shownPath, scope)) ||
             shownPath === "/rules" ||
+            shownPath === "/league" ||
+            shownPath.startsWith("/league/seasons/") ||
+            shownPath === "/sync-history" ||
+            shownPath === "/setup" ||
             shownPath === "/players" ||
+            shownPath === "/games" ||
+            shownPath.startsWith("/games/") ||
             shownPath === "/profiles" ||
-            (shownPath === "/settings/teams" &&
-              shownSearch.part === "rulebooks")
+            shownPath === "/suspensions" ||
+            shownPath === "/teams" ||
+            shownPath.startsWith("/teams/") ||
+            shownPath === "/settings" ||
+            shownPath.startsWith("/settings/")
           }
           listed={pages.length > 0}
         >
@@ -395,9 +435,7 @@ function OfficePage({
 }) {
   const scope = useWorkspace();
   const wide =
-    listed &&
-    ((path.startsWith("/games/") && moduleOn(scope, "team")) ||
-      (path.startsWith("/events/") && moduleOn(scope, "sharpening")));
+    listed && path.startsWith("/events/") && moduleOn(scope, "sharpening");
   if (own) return children;
   return (
     <OldPage

@@ -287,6 +287,20 @@ describe("the strong-match rule", () => {
 });
 
 describe("suggestions", () => {
+  it("names the players to review to those who may see the players page", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      const review = (who: Who) =>
+        playersView(sql, who, { status: "review" })?.players.map(
+          (row) => row.name,
+        );
+      expect(review(manager)).toEqual([]);
+      refreshPlayerSuggestions(sql);
+      expect(review(manager)).toEqual(["Jane Doe"]);
+      expect(review(playerOnly)).toBeUndefined();
+    }));
+
   it("suggests, links nothing on its own, and puts only strong ones in Confirm N", () =>
     inServer((sql) => {
       rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
@@ -1050,6 +1064,35 @@ describe("Is this you?", () => {
           .toArray().length,
     );
     expect(open).toBe(0);
+  });
+  it("names no file in the profile redrawn after Not me in the server", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    // A team and a number: the profile draws this player's sweater.
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE people SET team_id = (SELECT id FROM teams LIMIT 1) WHERE id = 'pa'",
+      ),
+    );
+    const reply = text(
+      await workshop().handle(
+        interaction({
+          type: 3,
+          message: { id: "100000000000000050", flags: 64 },
+          member: {
+            user: { id: userId, username: "Skater" },
+            roles: [BLUE_ROLE],
+            permissions: "0",
+          },
+          data: {
+            custom_id: `tm:me:${target("900001").replaceAll(":", ".")}:not-me`,
+          },
+        }),
+      ),
+    );
+    expect(reply).toContain("You wear number");
+    expect(reply).not.toContain("attachment://");
   });
 });
 

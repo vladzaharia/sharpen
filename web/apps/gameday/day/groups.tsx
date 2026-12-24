@@ -114,26 +114,20 @@ export function Who() {
   );
   const one =
     standing.nudge.count === 1 && rows.find(({ id }) => silent.has(id));
-  const total = Math.max(
-    standing.in,
-    game.people.filter(({ id, suspended }) => !suspended && id !== goalie)
-      .length,
-  );
+  const { skaters, skatersOf: total } = standing;
   const toList = scopedSearch(search, guild, { team: home.team.id });
   return (
     <Group
       name="Who’s in"
       fact={
         <span data-tour="gd-reply-counts">
-          {total > standing.in ? `${standing.in} of ${total}` : standing.in}
+          {total > skaters ? `${skaters} of ${total}` : skaters}
         </span>
       }
       data-tour="gd-who"
     >
       {total > 0 && (
-        <Ticks
-          on={Array.from({ length: total }, (_, at) => at < standing.in)}
-        />
+        <Ticks on={Array.from({ length: total }, (_, at) => at < skaters)} />
       )}
       <ul className="gd-need-rows">
         <NeedRows game={game} guild={guild} online={online} />
@@ -185,19 +179,33 @@ export function Who() {
 
 export function Duties() {
   const { online } = useDay();
-  const { duties: held, props, give } = useNight();
+  const { game, duties: held, props, give } = useNight();
   const { read, duties, nameOf } = held;
   if (read.error instanceof ApiError && read.error.status === 403) return null;
   if ((read.error || read.isPaused) && !read.data)
     return (
       <Group name={DUTIES_HEADING}>
         <Failure
-          error={readFailure(read.error, online)}
+          error={readFailure(read.error, online, "Couldn’t load duties.")}
           retry={() => void read.refetch()}
         />
       </Group>
     );
-  if (!duties?.length) return null;
+  if (!duties?.length) {
+    // The game already says how many it has, so their rows are held while they load.
+    const count = read.data ? 0 : (game.information?.duties ?? 0);
+    if (!count) return null;
+    return (
+      <Group name={DUTIES_HEADING} aria-busy="true">
+        <RowList label={DUTIES_HEADING} cells={FACT} aria-hidden="true">
+          {Array.from({ length: count }, (_, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a held place is only its place
+            <ListRow key={at} lead={<span />} name={"\u00a0"} data-waiting="" />
+          ))}
+        </RowList>
+      </Group>
+    );
+  }
   const needed = duties.filter(({ skipped }) => !skipped);
   const given = needed.filter(({ holder }) => holder).length;
   return (
@@ -288,6 +296,7 @@ export function Contact({ person }: { person: string }) {
           csrf={home.csrf}
           team={home.team.id}
           personId={person}
+          mine={home.viewer?.personId === person}
         />
       </Group>
       {played.length > 0 && (

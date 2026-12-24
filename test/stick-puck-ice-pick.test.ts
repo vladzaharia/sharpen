@@ -458,7 +458,7 @@ describe("icePick", () => {
       setModule(state.storage, "stick-puck", false, "test", 0),
     );
     expect(await pick(MAYA, drop(), true)).toEqual({
-      error: "Ice times are off",
+      error: "Ice Times are off",
     });
     expect(await pick(MAYA, drop(), true, { requestId: "x" })).toEqual({
       error: "This request is out of date.",

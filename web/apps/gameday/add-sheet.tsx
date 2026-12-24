@@ -14,6 +14,7 @@ import { OPPONENT_MAX, RINK_MAX } from "../../../src/team/limits";
 import { clubCrest } from "../../brand";
 import { clock } from "../../team/format";
 import { useAddGame } from "./add-game";
+import { readFailure } from "./data";
 import { EventName, EventRest } from "./entry-event";
 import { addFields, gameNear, startOf, twiceOf } from "./entry-model";
 import {
@@ -209,7 +210,14 @@ export function AddSheet({
           }}
         />
         {failed ? (
-          <Failure error={failed} retry={() => void list.refetch()} />
+          <Failure
+            error={readFailure(
+              failed,
+              navigator.onLine,
+              "Couldn’t load players.",
+            )}
+            retry={() => void list.refetch()}
+          />
         ) : own && !list.data ? (
           <Pending />
         ) : (

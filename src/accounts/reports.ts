@@ -1,12 +1,13 @@
+import { appDocument } from "../app-install";
 import { loginSession, secretMatches } from "../auth";
 import { base64url } from "../bytes";
 import { REPORT_ABUSE, USER_REPORTS } from "../core/app-head";
+import type { PlatformReport } from "../core/platform";
 import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { requirePlatformOperator } from "../platform-routes";
 import { ownAccount } from "../server-brand";
-import { escapeHtml } from "../web-routes";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
   demoPage,
@@ -16,16 +17,7 @@ import {
   reportSentPage,
   reportSignInPage,
 } from "./account-page";
-import {
-  again,
-  csrf,
-  date,
-  inboxPage,
-  link,
-  page,
-  post,
-  redirect,
-} from "./forms";
+import { again, inboxRead, link, page, post, redirect } from "./forms";
 import type { SignedIn } from "./session";
 
 const token = () => base64url(crypto.getRandomValues(new Uint8Array(16)));
@@ -203,14 +195,13 @@ export async function reportAbuse(request: Request, env: Env, origin: string) {
   );
 }
 
-type Pending = Omit<Receipt, "resolved_at"> & {
-  subject: string;
-  context: string;
-  details: string;
-  discordId: string;
-};
-
-export async function userReports(request: Request, env: Env, url: URL) {
+/** The inbox's page, its read (`read`) and its write: one check for all three. */
+export async function userReports(
+  request: Request,
+  env: Env,
+  url: URL,
+  read: boolean,
+) {
   if (request.headers.has("Authorization")) return null;
   const operator = await requirePlatformOperator(request, env);
   if (!operator) return null;
@@ -243,33 +234,14 @@ export async function userReports(request: Request, env: Env, url: URL) {
       );
     return redirect(inbox);
   }
-  return inboxPage<Pending>(request, url, inbox, {
-    title: "Reports",
-    empty: "No open reports.",
-    items: env.ACCOUNTS.prepare(`
-    SELECT r.id, r.kind, r.subject, r.context, r.details, r.submitted_at, u.discordId
+  if (!read) return appDocument(env, request, "dashboard");
+  return inboxRead<PlatformReport>(
+    url,
+    operator.csrf,
+    "reports",
+    env.ACCOUNTS.prepare(`
+    SELECT r.id, r.kind, r.subject, r.context, r.details, r.submitted_at AS submittedAt, u.discordId
     FROM content_reports r JOIN "user" u ON u.id = r.reporter_id
     WHERE r.resolved_at IS NULL ORDER BY r.submitted_at, r.id LIMIT ? OFFSET ?`),
-    render: (row) => `<li class="stack">
-    <strong>${kindLabel(row.kind)} · <bdi>${escapeHtml(row.subject)}</bdi></strong>
-    <span class="muted"><bdi>${escapeHtml(row.context)}</bdi> · ${date(row.submitted_at)}</span>
-    <p dir="auto">${escapeHtml(row.details)}</p>
-    <span>Reporter’s Discord ID <code>${escapeHtml(row.discordId)}</code></span>
-    <span class="muted">Report <code>${escapeHtml(row.id)}</code></span>
-    <form method="post" action="${escapeHtml(inbox)}" class="stack">
-      ${csrf(operator.csrf)}
-      <input type="hidden" name="report" value="${escapeHtml(row.id)}">
-      <div class="field">
-        <label for="outcome-${escapeHtml(row.id)}">Review outcome</label>
-        <select id="outcome-${escapeHtml(row.id)}" name="outcome" required>
-          <option value="" disabled selected>Choose an outcome</option>
-          <option value="action">Action taken</option>
-          <option value="no-violation">No violation</option>
-          <option value="duplicate">Duplicate</option>
-        </select>
-      </div>
-      <button type="submit" class="button button--secondary">Resolve report</button>
-    </form>
-  </li>`,
-  });
+  );
 }

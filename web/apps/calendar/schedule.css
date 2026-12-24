@@ -18,7 +18,6 @@
   }
   .calendar-schedule__head-days {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
   }
@@ -305,6 +304,30 @@
     grid-row: 1 / -1;
     align-self: center;
   }
+  /* A narrow stripe keeps its three facts on one line. */
+  @container (14rem <= inline-size < 26rem) {
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .calendar-schedule__day-states {
+      column-gap: 5px;
+      font-size: var(--t-small);
+      font-stretch: 75%;
+      letter-spacing: -0.01em;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .calendar-schedule__day-states
+      > span {
+      gap: 3px;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .calendar-schedule__day-states
+      svg {
+      inline-size: 14px;
+      block-size: 14px;
+    }
+  }
   /* What the line says about me takes the width under the name and the time. */
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
@@ -312,6 +335,11 @@
     grid-template:
       "sign name when" auto "sign states states" auto / auto
       minmax(0, 1fr) auto;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-states {
+    column-gap: min(12px, 1.6cqi);
   }
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
@@ -361,7 +389,7 @@
   .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
     flex: 1 0 auto;
     min-block-size: calc(var(--rise) + 68px);
-    max-block-size: calc(var(--rise) + 7rem);
+    max-block-size: calc(var(--rise) + 12rem);
   }
   /* With large text on a phone a stripe is as tall as its lines. */
   @container (inline-size < 14rem) {

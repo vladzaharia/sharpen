@@ -143,14 +143,14 @@ const inFor = async (b: Bench) => {
   await b.alarm();
   return b.press("tm:game:northshore:in");
 };
-const nextView = (b: Bench) => b.press("Next");
+const nextView = (b: Bench) => b.command("next", [], "Bo");
 /** The offer's own button, and its form. */
 const takeOffer = async (b: Bench) => {
   await b.press("Reserve a slot");
   return b.submit({ hollow: "radius-1_2" });
 };
 
-const request = async (b: Bench) => {
+export const request = async (b: Bench) => {
   await b.press("hollows:browse");
   await b.press("hollows:request");
   return b.submit({ hollow: "radius-5_16" });
@@ -180,7 +180,7 @@ const panel = async (b: Bench) => {
   );
   await b.alarm();
 };
-const answered = async (b: Bench, outcome: string) => {
+export const answered = async (b: Bench, outcome: string) => {
   await dashboard(b, {
     action: "request-resolve",
     userId: PEOPLE.Bo.id,

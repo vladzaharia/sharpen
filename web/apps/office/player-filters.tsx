@@ -72,6 +72,7 @@ export function PlayerFilters({
   text,
   onText,
   apply,
+  children,
 }: {
   data: PlayersView;
   /** The club without a filter, once it is read. */
@@ -81,6 +82,8 @@ export function PlayerFilters({
   text: string;
   onText(text: string): void;
   apply(team: string, status: string): void;
+  /** What there is to do about the list, at its line's end. */
+  children?: ReactNode;
 }) {
   const count = (filter: { team?: string; status?: string }) =>
     everyone && countOf(everyone, filter);
@@ -162,6 +165,7 @@ export function PlayerFilters({
           onChange={(value) => apply(team, value)}
         />
       </fieldset>
+      {children}
     </div>
   );
 }

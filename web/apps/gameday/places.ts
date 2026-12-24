@@ -1,4 +1,12 @@
-import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
+import {
+  ANNOUNCEMENTS,
+  BLOCKED_PEOPLE,
+  DUTIES_HEADING,
+  RULEBOOK,
+  SUBS,
+  SUSPENSIONS,
+  TEAM_EVENTS,
+} from "../../../src/copy";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
 import type { Bar } from "../../../src/shell/places";
@@ -22,6 +30,15 @@ export type RallySnapshot = {
     roll?: { here: number; total: number };
   };
   counts?: { players: number; subs: number; week: number };
+  /** The record of the season, once it is read and has a score. */
+  record?: string | null;
+  /** Of the next game, once read: its duties, and those nobody holds. */
+  duties?: { all: number; open: number };
+  /** Announcements made today on the next game. */
+  announced?: number;
+  /** Team events to come, and people suspended, once their page was read. */
+  events?: number;
+  suspended?: number;
   /** How many people this person blocked, once read. */
   blocked?: number;
   /** The search of the calendar, with its filters. */
@@ -46,7 +63,7 @@ export function rallyPlaces(
     to: string,
     words: string,
     fact?: string,
-    tone?: "bad",
+    tone?: "bad" | "warn",
   ) =>
     entries.push({
       id: `${group} ${name}`,
@@ -103,6 +120,31 @@ export function rallyPlaces(
   if (!now.team) return entries;
   add(
     "games",
+    "icon:chart-column",
+    "Season",
+    link(view("season")),
+    "results leaders record standings",
+    now.record ?? undefined,
+  );
+  if (game)
+    add(
+      "games",
+      "icon:megaphone",
+      ANNOUNCEMENTS,
+      link(`/apps/gameday/${encodeURIComponent(game.id)}`, { tab: "game" }),
+      "post message",
+      now.announced ? `${now.announced} today` : undefined,
+    );
+  add(
+    "games",
+    "icon:utensils",
+    TEAM_EVENTS,
+    link(view("events")),
+    "party dinner replies",
+    now.events ? `${now.events} coming` : undefined,
+  );
+  add(
+    "games",
     "icon:book-open",
     RULEBOOK,
     link(view("rules")),
@@ -123,6 +165,25 @@ export function rallyPlaces(
     link(view("subs")),
     "substitutes find goalie",
     now.counts && String(now.counts.subs),
+  );
+  const { duties } = now;
+  add(
+    "team",
+    "icon:glass-water",
+    DUTIES_HEADING,
+    link(view("duties")),
+    "beer pucks water snacks laundry scorekeeper",
+    duties?.all ? (duties.open ? `${duties.open} open` : "All set") : undefined,
+    duties?.open ? "warn" : undefined,
+  );
+  add(
+    "team",
+    "icon:shield",
+    SUSPENSIONS,
+    link(view("discipline")),
+    "discipline appeal served",
+    now.suspended ? String(now.suspended) : undefined,
+    "warn",
   );
   add(
     "team",

@@ -1,4 +1,10 @@
-import { authenticate, validJsonWrite } from "./auth";
+import {
+  authenticate,
+  chargeReads,
+  GUILD_CHOICE_UNITS,
+  validJsonWrite,
+} from "./auth";
+import { guildChoices } from "./channel-permissions";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { jsonObject } from "./request-body";
@@ -24,6 +30,7 @@ const READS = new Set([
   "/api/gameday/bench/phone",
   "/api/gameday/bench/reliability",
   "/api/gameday/bench/events",
+  "/api/gameday/bench/lineup-channel",
 ]);
 const WRITES = new Set([
   "/api/gameday/bench/action",
@@ -96,6 +103,23 @@ export async function gamedayBenchRoute(
       await workshop.playerPhone(actor, { team, person: query("person") }),
       { headers: { "Cache-Control": "no-store" } },
     );
+  if (url.pathname === "/api/gameday/bench/lineup-channel") {
+    const id = await workshop.lineupChannel(actor, {
+      team,
+      game: query("game"),
+    });
+    let name: string | null = null;
+    if (id) {
+      await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
+      try {
+        const { channels } = await guildChoices(env, guildId, actor, false);
+        name = channels.find((channel) => channel.id === id)?.name ?? null;
+      } catch {
+        // Discord could not be asked: nothing is said about where it goes.
+      }
+    }
+    return Response.json({ channel: name });
+  }
   const read =
     url.pathname === "/api/gameday/bench/duties"
       ? await workshop.gamedayDuties(actor, { team, game: query("game") })

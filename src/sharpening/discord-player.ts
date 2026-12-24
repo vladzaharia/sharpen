@@ -11,21 +11,10 @@ import {
   profileMessage,
   registrationModal,
 } from "../discord-profiles";
-import {
-  myRequests,
-  requestForm,
-  requestNote,
-  requestsMessage,
-} from "../discord-requests";
-import {
-  modalValue,
-  privateMessage,
-  privateReply,
-  richMessage,
-} from "../discord-ui";
-import { hollowWords } from "../emojis";
+import { myRequests, requestForm, requestNote } from "../discord-requests";
+import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import type { HollowStock } from "../hollows";
-import { bookable, HOLLOW_CATALOG, hollowImage, hollowLabel } from "../hollows";
+import { bookable, HOLLOW_CATALOG } from "../hollows";
 import {
   InputError,
   phase,
@@ -51,8 +40,10 @@ import {
 import { recordOfferMessage } from "../team/offer-store";
 import { renderSession, upcomingMessage } from "./discord-session";
 import {
+  catalogueMessage,
   changeCheck,
   renderPanel,
+  type Shelf,
   slotCancelled,
   slotCard,
   slotForm,
@@ -112,7 +103,7 @@ export type PlayerHost = {
 
 const placeOf = (h: PlayerHost, config: SessionConfig): SessionPlace => {
   const zone = h.settings().timeZone;
-  return { zone, game: sessionGame(h.storage.sql, config, zone) };
+  return { zone, ...sessionGame(h.storage.sql, config, zone) };
 };
 /** When it closed: the hour alone on the day itself. */
 const since = (h: PlayerHost, at: number) => {
@@ -256,25 +247,6 @@ export function playerRoute(
     );
   const mine = (page?: number) =>
     myRequests(h.requestRows(actor.id), h.settings().timeZone, page);
-  if (i.type === 3 && custom === "hollows:review") {
-    h.operator(actor);
-    return privateMessage(
-      requestsMessage(h.requestRows(), i.data?.values?.[0]),
-      i,
-    );
-  }
-  const requestPage = /^hollows:review-page:([a-z0-9_-]+):(\d{1,3})$/.exec(
-    custom,
-  );
-  if (i.type === 3 && requestPage) {
-    h.operator(actor);
-    const message = requestsMessage(
-      h.requestRows(),
-      requestPage[1],
-      Number(requestPage[2]),
-    );
-    return privateMessage(message, i);
-  }
   const withdraw = /^hollows:withdraw:([a-z0-9_-]+)$/.exec(custom);
   if (i.type === 3 && withdraw) {
     h.withdrawRequest(actor.id, withdraw[1] ?? "");
@@ -334,8 +306,7 @@ export function playerRoute(
   const action = match[1];
   if (!config || config.guildId !== i.guild_id)
     throw new InputError("This session is no longer available.");
-  if (config.channelId !== i.channel_id && !h.viewable?.has(config.channelId))
-    throw new InputError("This session is no longer available.");
+  inReach(h, i, config);
   if (i.type === 3 && action === "view") {
     const bookings = h.bookings(config.id);
     return show(
@@ -349,8 +320,7 @@ export function playerRoute(
           slot: bookings.find((r) => r.user_id === actor.id),
           manage:
             config.channelId === i.channel_id &&
-            (actor.id === config.creatorId ||
-              isOperator(actor, h.settings(), h.sharpeningOn())),
+            isOperator(actor, h.settings(), h.sharpeningOn()),
         },
       ),
     );
@@ -426,11 +396,16 @@ export function playerRoute(
     return h.respond(i, cancel(h, config, actor.id));
   return undefined;
 }
+/** A session is read and booked only by a member who can see its channel, pressed there or in a direct message. */
+function inReach(h: PlayerHost, i: Interaction, config: SessionConfig): void {
+  if (config.channelId !== i.channel_id && !h.viewable?.has(config.channelId))
+    throw new InputError("This session is no longer available.");
+}
 const ownCard = (h: PlayerHost, config: SessionConfig, own: Reservation) => {
   const profile = h.profiles.read(own.user_id);
   return slotCard(config, own, placeOf(h, config), {
     from: profile.current_hollow,
-    earlier: profile.history.length > 0,
+    earlier: profile.current_hollow === own.hollow_id,
     url: h.postUrl(config),
   });
 };
@@ -510,15 +485,39 @@ export function dmReserve(
       ),
       i,
     );
+  if (match?.[3] === "browse")
+    return privateMessage(
+      catalogueMessage(
+        h.stock(),
+        (match[2] === "-" ? "common" : match[2]) as Shelf,
+        h.profiles.read(actor.id).current_hollow,
+        guildId,
+      ),
+      i,
+    );
   // Go Back on the confirmation reopens the form, as Reserve does; it has its own action so its emoji is its own.
   const action =
     match?.[3] === "revise-hollow" ? "reserve" : (match?.[3] ?? "");
   if (
-    !["reserve", "reserve-submit", "reserve-confirm", "cancel"].includes(action)
+    ![
+      "reserve",
+      "reserve-submit",
+      "reserve-confirm",
+      "cancel",
+      "slot",
+      "slot-submit",
+    ].includes(action)
   )
     return undefined;
   const core = { storage: h.storage };
-  if (teamBroken(core) || !teamOn(core)) return undefined;
+  // A notice about a requested hollow reaches servers with and without teams.
+  const asked = action.startsWith("slot");
+  if (
+    !asked &&
+    action !== "reserve-confirm" &&
+    (teamBroken(core) || !teamOn(core))
+  )
+    return undefined;
   // An offer's Reserve is a booking: refused while Sharpening is off, with the web app as its control.
   if (!h.sharpeningOn()) return privateReply(SHARPENING_OFF, dmRows());
   const sql = h.storage.sql;
@@ -578,10 +577,17 @@ export function dmReserve(
     );
   const sessionId = pending?.session_id ?? match?.[2] ?? "";
   const config = h.config(sessionId);
-  // The offer is the presser's own: a forwarded or guessed id finds none of theirs.
+  // An offer is the presser's own: a forwarded or guessed id finds none of theirs.
+  // A requested hollow and a confirmation need none: canBook decides.
+  if (!config || config.guildId !== guildId)
+    return offerEnded(sql, sessionId, actor.id, true, guildId);
   if (
-    !config ||
-    config.guildId !== guildId ||
+    !asked &&
+    !confirming &&
+    !(
+      hasOffer(i.message?.components ?? [], sessionId) &&
+      h.bookings(config.id).length >= config.capacity
+    ) &&
     !sql
       .exec(
         "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
@@ -591,6 +597,7 @@ export function dmReserve(
       .toArray().length
   )
     return offerEnded(sql, sessionId, actor.id, true, guildId);
+  inReach(h, i, config);
   // Only a press on the offer message itself says where the offer is; a confirmation or Go Back is another message.
   const onOffer = hasOffer(i.message?.components ?? [], sessionId);
   if (onOffer && i.message?.id && i.channel_id)
@@ -636,8 +643,9 @@ function dmReserveOpen(
   canBook(h, config, actor, false);
   if (!profile.registered_at)
     throw new InputError("Open Sharpen to finish your profile.");
-  if (action === "reserve")
-    return askSlot(h, config, actor.id, `${here}:reserve-submit`);
+  const asked = action.startsWith("slot");
+  if (action === "reserve" || action === "slot")
+    return askSlot(h, config, actor.id, `${here}:${action}-submit`);
   return runMutation(h.storage, "mutations", `tm-int:${i.id}`, () => {
     const finish = (message: Message) => {
       // The offer message itself was replaced; otherwise the tick edits it.
@@ -693,7 +701,7 @@ function dmReserveOpen(
           baseline,
           hollow,
           `tm:dm:${guildId}:${i.id}:reserve-confirm`,
-          `${here}:revise-hollow`,
+          `${here}:${asked ? "slot" : "revise-hollow"}`,
         ),
       );
     }
@@ -727,9 +735,10 @@ function fullOffer(
       actor.id,
     )
     .toArray();
-  if (!open.length) return undefined;
-  endOffers(sql, open, "expired");
   const components = i.message?.components ?? [];
+  // A full session closes its offers, and the one still under his answer says so.
+  if (!open.length && !hasOffer(components, sessionId)) return undefined;
+  endOffers(sql, open, "expired");
   if (hasOffer(components, sessionId))
     sql.exec(
       "UPDATE offer_messages SET edited_at = ? WHERE session_id = ? AND user_id = ?",
@@ -917,22 +926,9 @@ export function reserve(
     placeOf(h, config),
     {
       from: baseline,
-      earlier: h.profiles.read(actor.id).history.length > 0,
+      earlier: h.profiles.read(actor.id).current_hollow === hollow,
       url: h.postUrl(config),
     },
-  );
-}
-export function hollowConfirmation(
-  title: string,
-  hollow: string,
-  rows: import("../protocol").MessageRows = [],
-  lines: string[] = [],
-): Message {
-  return richMessage(
-    title,
-    [...lines, `Hollow · ${hollowWords(hollow)}`],
-    rows,
-    [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
   );
 }
 export function cancel(

@@ -150,7 +150,7 @@ const STATUS_LABEL = {
   "likely-suspension": "Likely suspension",
   suspended: "Suspended",
   "not-on-league": "Not on league",
-  ignored: "Ignored",
+  ignored: "Hidden",
   revoked: "Revoked",
   "update-failed": "Update failed",
   stale: "Stale",

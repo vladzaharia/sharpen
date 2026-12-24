@@ -16,7 +16,7 @@
   .ui-sweater__seam {
     fill: none;
     stroke: var(--ink);
-    stroke-width: 1.6;
+    stroke-width: var(--seam, 1.6);
     stroke-linejoin: round;
   }
   .ui-sweater__lace {

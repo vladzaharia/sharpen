@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 
 // The web client reads the page location when it loads; the renderers themselves do not.
 vi.stubGlobal("location", new URL("http://127.0.0.1/settings"));
-const { fieldLabel, rendererOf, unrenderable } = await import(
+const { fieldLabel, fieldSummary, rendererOf, unrenderable } = await import(
   "../web/settings/fields"
 );
 
@@ -181,5 +181,16 @@ describe("integer fields", () => {
         expect(save(section.id, field, min - 1), field.id).toThrow();
         expect(save(section.id, field, max + 1), field.id).toThrow();
       }
+  });
+
+  // The page says its hours as "10:00 PM", so what a row held before is said the same way.
+  it("sums up a quiet hour by the twelve-hour clock", () => {
+    const summary = (id: string, draft: string) =>
+      fieldSummary({
+        field: fields.find((item) => item.id === id),
+        draft,
+      } as never);
+    expect(summary("quietStart", "22:00")).toBe("10:00 PM");
+    expect(summary("quietEnd", "00:30")).toBe("12:30 AM");
   });
 });

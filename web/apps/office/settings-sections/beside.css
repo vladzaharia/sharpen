@@ -1,0 +1,11 @@
+/* Front Office: the picture that stands with a settings form. */
+@layer screens {
+  .office-beside {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .office-beside > h2 {
+    margin: 0;
+  }
+}

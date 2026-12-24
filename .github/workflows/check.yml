@@ -135,7 +135,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [test]
-        shard: [1/3, 2/3, 3/3]
+        shard: [1/4, 2/4, 3/4, 4/4]
         include:
           # The focused replay with both optional modules failing runs on one runner.
           - mode: broken
@@ -198,9 +198,9 @@ jobs:
       - name: Merge shards and check message rules over the whole suite
         run: |
           # A rerun can find only some artifacts if the successful shards' reports have expired.
-          for shard in 1 2 3; do
+          for shard in 1 2 3 4; do
             if [ ! -s "reports/blob-$shard.json" ]; then
-              echo "::error::Missing Vitest report for shard $shard of 3. Rerun the full Check workflow if the reports expired."
+              echo "::error::Missing Vitest report for shard $shard of 4. Rerun the full Check workflow if the reports expired."
               exit 1
             fi
           done
