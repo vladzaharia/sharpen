@@ -270,7 +270,7 @@ async function lost(browser, origin) {
   }
 }
 
-/** The views of the season run across their column, alone and beside what is open. */
+/** The views of the season run across the page and keep that length beside what is open. */
 async function wideViews(browser, origin) {
   for (const width of [1100, 1440, 1900]) {
     const page = await browser.newPage({ viewport: { width, height: 1000 } });
@@ -279,10 +279,12 @@ async function wideViews(browser, origin) {
       await mockPlayer(page, origin);
       await page.goto(playerUrl(origin, "/profile"));
       const bar = page.getByRole("radiogroup", { name: "Season" });
-      const across = async (state, end) => {
+      const across = async (state) => {
         await settle(page);
         const { right } = placed(await bar.boundingBox());
-        const edge = await end();
+        const { left: edge } = placed(
+          await page.locator(".shell-header__side--right").boundingBox(),
+        );
         assert.ok(
           right <= edge && right >= edge - 40,
           `${width} ${state}: the views end at ${right}, the room at ${edge}`,
@@ -293,12 +295,7 @@ async function wideViews(browser, origin) {
         );
       };
       await bar.waitFor();
-      await across(
-        "alone",
-        async () =>
-          placed(await page.locator(".shell-header__side--right").boundingBox())
-            .left,
-      );
+      await across("alone");
       await page
         .getByRole("main")
         .getByRole("link", { name: "Edit", exact: true })
@@ -309,10 +306,7 @@ async function wideViews(browser, origin) {
         )
         .click();
       await page.getByRole("button", { name: "Close" }).last().waitFor();
-      await across(
-        "beside My profile",
-        async () => placed(await page.locator("main").boundingBox()).right,
-      );
+      await across("beside My profile");
     } finally {
       await page.close();
     }

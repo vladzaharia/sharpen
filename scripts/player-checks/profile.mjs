@@ -438,7 +438,10 @@ export default async function ({ browser, origin, output }) {
         await figure(page, "21 points");
       }
       if (kind === "empty") {
-        await page.getByRole("link", { name: "Find ice" }).click();
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "Calendar", exact: true })
+          .click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
           .getByRole("heading", { name: "Calendar", exact: true })

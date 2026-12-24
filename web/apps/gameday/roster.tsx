@@ -1,12 +1,13 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { AddButton, Poster, Sweater } from "../../../packages/ui/src";
+import { AddButton, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { PLAYER_ADD, SUSPENDED } from "../../../src/copy";
 import type {
   GamedayPlayer,
   GamedayPlayers,
 } from "../../../src/team/gameday-home";
+import { SeasonNone } from "../../parts/season/season-none";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -30,6 +31,7 @@ export function RosterFrame({
   title,
   tab = "team",
   paint,
+  dress,
   line,
   action,
   of,
@@ -39,6 +41,8 @@ export function RosterFrame({
   title: string;
   tab?: RallySeasonView;
   paint: Paint;
+  /** A field with nothing on it yet, dressed by a special theme. */
+  dress?: boolean;
   line?: ReactNode;
   /** What can be done, at the end of that line. */
   action?: ReactNode;
@@ -53,10 +57,18 @@ export function RosterFrame({
     <>
       <Styles href={season} />
       <div className="stride-season rally-roster">
-        <div className="stride-season__over" {...paintProps(paint)}>
-          <SeasonTabs value={tab} line={line} action={action} />
+        <div
+          className="stride-season__over"
+          {...paintProps(paint)}
+          data-dress={dress ? "flush" : undefined}
+        >
+          <SeasonTabs value={tab} paint={paint} line={line} action={action} />
         </div>
-        <div className="stride-season__hero" {...paintProps(paint)}>
+        <div
+          className="stride-season__hero"
+          {...paintProps(paint)}
+          data-dress={dress ? "" : undefined}
+        >
           {children}
         </div>
         {beside && !pane && <div className="stride-season__rest">{beside}</div>}
@@ -179,23 +191,17 @@ function Under({ player }: { player: GamedayPlayer }) {
 
 export const headcount = (count: number) => plural(count, "player");
 
-/** A team without players: the sweater nobody wears yet. */
-export function NoPlayers({
-  colors,
+/** A team without players. */
+export const NoPlayers = ({
+  team,
   onAdd,
 }: {
-  colors?: { primary: string; secondary: string };
+  team: string;
   onAdd: () => void;
-}) {
-  return (
-    <div className="stride-season__none">
-      <Sweater number="" colors={colors} />
-      <Poster as="h2" lines={["No players"]} cap={0.16} />
-      <div className="stride-season__stand">
-        <AddButton variant="primary" size="big" wide onClick={onAdd}>
-          {PLAYER_ADD}
-        </AddButton>
-      </div>
-    </div>
-  );
-}
+}) => (
+  <SeasonNone team={team} lines={["No players", "yet"]}>
+    <AddButton variant="primary" onClick={onAdd}>
+      {PLAYER_ADD}
+    </AddButton>
+  </SeasonNone>
+);

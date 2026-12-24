@@ -155,6 +155,7 @@ function Screen() {
     bar: [] as unknown as Frame["bar"],
     here: undefined,
     pane: wide ? pane : null,
+    views: null,
     quiet: wide ? null : quiet,
     openEverything: () => {},
   };

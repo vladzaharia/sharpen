@@ -111,7 +111,8 @@ export function stridePlaces(
     signFor("calendar"),
     "Calendar",
     link(playerPaths.schedule),
-    "schedule agenda month plans events",
+    // Ice to find is a view of the calendar, not a place of its own.
+    "schedule agenda month plans events find ice drop in stick and puck open public",
     now.facts?.week,
   );
   if (now.team) {
@@ -213,14 +214,6 @@ export function stridePlaces(
     );
     add("ice", signFor("rinks"), "At the rink", kit("rink"), "locker room");
   }
-  if (now.ice)
-    add(
-      "ice",
-      signFor("findIce"),
-      "Find ice",
-      link(playerPaths.schedule, { preference: "ice" }),
-      "drop in stick and puck open public",
-    );
   if (now.team || now.ice)
     add(
       "ice",
