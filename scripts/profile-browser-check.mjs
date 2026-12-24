@@ -50,6 +50,7 @@ import {
   teamMembers,
 } from "./office-fixture.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
+import { mePayload } from "./player-checks/fixture.mjs";
 import { checkLeagueControls } from "./office-league-check.mjs";
 import {
   assertTapTargets,
@@ -197,6 +198,7 @@ const profile = {
       description: "Friday game",
       channel_id: "100000000000000003",
       starts_at: fridayStarts + 2 * slotSeconds,
+      session_starts_at: fridayStarts,
       slot: 2,
       hollow_id: "radius-5_8",
       completed_at: null,
@@ -1507,7 +1509,26 @@ try {
         return route.fulfill({
           json: { progress: {}, available: [], csrf: "csrf" },
         });
-      // The Player app's own reads are not under test here: the redirect is.
+      // My profile reads the member's own record; the rest of Stride is not under test here.
+      if (u.pathname === "/api/player/me" && playerApp)
+        return route.fulfill({
+          json: {
+            ...mePayload(),
+            csrf: "fixture-csrf",
+            guildId,
+            personId: profile.person.id,
+            name: profile.name,
+            discipline: ownDisciplineFixture,
+          },
+        });
+      if (u.pathname === "/api/player/action") {
+        const payload = route.request().postDataJSON();
+        writes.push(payload);
+        for (const waiter of [...writeWaiters])
+          if (waiter(payload))
+            writeWaiters.splice(writeWaiters.indexOf(waiter), 1);
+        return route.fulfill({ json: { saved: true } });
+      }
       if (u.pathname.startsWith("/api/player"))
         return route.fulfill({ status: 404, json: { error: "Not found." } });
       throw new Error(`Unexpected route ${u.pathname}`);
@@ -1556,11 +1577,14 @@ try {
     ].filter(([path]) => part(PAGE_PARTS[path]))) {
       // A team is added only while Teams is on; off, the page offers its switch alone.
       if (path === "teams") teamsOn = true;
+      // Every member holds Stride, so /profile leads to its My profile page.
+      playerApp = path === "profile";
       await page.goto(`${origin}/${path}?guild=${guildId}`);
       await page
         .getByRole("heading", { name: heading, exact: true })
         .waitFor({ timeout: 8000 });
       if (path === "profile") {
+        await page.waitForURL((url) => url.pathname === "/apps/player/me");
         assert.equal(profileRequests.at(-1)?.searchParams.has("id"), false);
         await page.getByRole("region", { name: "My profile" }).waitFor();
         assert.equal(phoneRequests.length, 0);
@@ -1638,15 +1662,17 @@ try {
         }
         teamsOn = true;
         await page.reload();
-        await own.waitFor();
-        await own.getByText("2 games left").waitFor();
-        await own.getByText("Fog Hawks vs Ice Owls").waitFor();
-        await own.scrollIntoViewIfNeeded();
+        const rulings = page.getByRole("list", { name: "Suspensions" });
+        await rulings.getByText("2 games left").waitFor();
+        await rulings.getByText(/^Fog Hawks/).waitFor();
+        await rulings.scrollIntoViewIfNeeded();
         await screenshot("profile-discipline");
         const beforeAppeal = writes.length;
-        const startAppeal = own.getByRole("button", { name: "Record appeal" });
+        const startAppeal = rulings.getByRole("button", { name: "Record appeal" });
         await startAppeal.click();
-        const appeal = page.getByRole("dialog", { name: "Record appeal" });
+        const appeal = page.getByRole("dialog", {
+          name: "Record your appeal?",
+        });
         await appeal.getByText(/already sent your appeal/).waitFor();
         await appeal.getByRole("button", { name: "Cancel" }).click();
         await appeal.waitFor({ state: "hidden" });
@@ -1656,15 +1682,27 @@ try {
           appeal.getByRole("button", { name: "Record", exact: true }).click(),
         );
         await appeal.waitFor({ state: "hidden" });
-        assert.equal(ownAppeal.action, "susp-appeal");
+        assert.equal(ownAppeal.action, "appeal");
         assert.equal(ownAppeal.expectedVersion, 2);
-        await page.evaluate(() => window.scrollTo(0, 0));
+        // The game sat out stands on My season.
+        await page.getByRole("link", { name: "My season" }).first().click();
+        await page.getByText("Fog Hawks vs Ice Owls").waitFor();
+        // A person's pane carries that person to Labels, from the pane and the menu.
+        playerApp = false;
+        await page.goto(
+          `${origin}/profile?guild=${guildId}&id=${profile.discord_id}`,
+        );
+        const pane = page.getByRole(device === "desktop" ? "region" : "dialog", {
+          name: profile.person.name,
+          exact: true,
+        });
+        // The pane's rows stand once the person has been read.
+        await pane.getByRole("button", { name: /^Hollow/ }).waitFor();
         {
-          const direct = page
-            .locator("main")
-            .getByRole("link", { name: "Labels", exact: true });
-          assert.equal(await direct.count(), device === "desktop" ? 1 : 0);
-          if (device === "desktop")
+          const direct = pane.getByRole("link", { name: "Labels", exact: true });
+          // Labels are printed from a wider screen than a phone.
+          assert.equal(await direct.count(), width >= 768 ? 1 : 0);
+          if (width >= 768)
             assert.equal(
               new URL(
                 await direct.getAttribute("href"),
