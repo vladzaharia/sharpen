@@ -28,6 +28,8 @@ export function CalendarPane({
   choose,
   openItem,
   askAll,
+  opened,
+  under,
   children,
 }: {
   range: CalendarRange;
@@ -40,6 +42,10 @@ export function CalendarPane({
   openItem(item: CalendarItem, day: string): void;
   /** Every plan that waits for an answer, from the day of the first. */
   askAll(day: string): void;
+  /** The day of the opened row, marked in the month. */
+  opened?: string;
+  /** Where what the opened row touches stands, in the place of what waits. */
+  under(element: HTMLElement | null): void;
   children?: ReactNode;
 }) {
   const [jumping, setJumping] = useState(false);
@@ -59,11 +65,19 @@ export function CalendarPane({
             </Button>
           }
         >
-          <CalendarMonth small range={range} byDay={byDay} choose={choose} />
+          <CalendarMonth
+            small
+            range={range}
+            byDay={byDay}
+            marked={opened}
+            choose={choose}
+          />
         </Group>
       )}
+      <div className="calendar-schedule__under" ref={under} />
       {asks.length > 0 && filters.mode !== "asks" && (
         <Group
+          className="calendar-schedule__asks"
           name="No reply yet"
           action={
             <Button onClick={() => askAll(dayOf(asks[0] as CalendarItem))}>

@@ -392,6 +392,12 @@
     block-size: 17px;
     stroke-width: 2.8;
   }
+  /* On the narrowest phones the words and the place take the sign's room. */
+  @container (inline-size < 21rem) {
+    .calendar-schedule__day-line:has(> [data-place]) svg {
+      display: none;
+    }
+  }
 
   /* The words keep off the cut above and under them. */
   .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__press {
@@ -738,6 +744,10 @@
   .calendar-schedule__pane {
     display: grid;
     gap: 20px;
+  }
+  .calendar-schedule__under:empty,
+  .calendar-schedule__under:not(:empty) ~ .calendar-schedule__asks {
+    display: none;
   }
   .calendar-schedule__pane-lead {
     display: grid;

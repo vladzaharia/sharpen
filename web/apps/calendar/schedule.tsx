@@ -21,7 +21,7 @@ import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { Search } from "../../router";
 import { DetailsPlace } from "../../shell/place";
-import { SideInSheet, Touches } from "../../shell/side";
+import { SideInSheet, SideUnder, Touches } from "../../shell/side";
 import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
@@ -263,9 +263,9 @@ export function Calendar({
   useBoardFold(position.ref, open, `${week} ${only} ${pending}`);
   // Narrower than this, the month would squeeze the days: its button opens it.
   const monthBeside = useMedia("(min-width: 80em)");
-  // A team event and a sharpening time have no side: the month stays beside them.
-  const kind = visible.find(({ item }) => item.key === open)?.item.kind;
-  const hasOwnSide = !!kind && kind !== "event" && kind !== "sharpening";
+  // What the opened row touches stands under the month, which stays.
+  const [under, setUnder] = useState<HTMLElement | null>(null);
+  const openedDay = visible.find(({ item }) => item.key === open)?.day;
   const board = days.map((on) =>
     boardDay(
       on,
@@ -412,72 +412,74 @@ export function Calendar({
             className="calendar-schedule__days"
             onKeyDown={(event) => dayKey(event, turn)}
           >
-            {pending && !visible.length ? (
-              <Pending />
-            ) : shown.length ? (
-              <HoldReturn value={hold}>
-                <Stack
-                  label={view === "month" ? "The day" : "Days"}
-                  open={open}
-                  onOpen={setOpen}
-                  shuts
-                  steady
-                  inView={{ ready: !pending, left }}
-                >
-                  {dayBlocks(
-                    shown,
-                    timeZone,
-                    range.today,
-                    open,
-                    nextIce?.key,
-                    drawn,
-                  )}
-                </Stack>
-              </HoldReturn>
-            ) : only && visible.length ? (
-              <Nothing
-                name={dayWords(only)}
-                lines={["Nothing", `on ${dayWords(only)}`]}
-                week={() => setOnly("")}
-              />
-            ) : finds ? (
-              finds.none({
-                clear: () => {
-                  finds.setRole("all");
-                  apply(cleared(filters.mode));
-                },
-                next: () => choose(move(7), "agenda"),
-                leave: () => leave("mine"),
-              })
-            ) : (
-              !incomplete && (
+            <SideUnder value={monthBeside || beside ? under : null}>
+              {pending && !visible.length ? (
+                <Pending />
+              ) : shown.length ? (
+                <HoldReturn value={hold}>
+                  <Stack
+                    label={view === "month" ? "The day" : "Days"}
+                    open={open}
+                    onOpen={setOpen}
+                    shuts
+                    steady
+                    inView={{ ready: !pending, left }}
+                  >
+                    {dayBlocks(
+                      shown,
+                      timeZone,
+                      range.today,
+                      open,
+                      nextIce?.key,
+                      drawn,
+                    )}
+                  </Stack>
+                </HoldReturn>
+              ) : only && visible.length ? (
                 <Nothing
-                  name={view === "month" ? "" : weekWords(day)}
-                  lines={
-                    filtered || filters.mode === "asks"
-                      ? ["No match"]
-                      : view === "month"
-                        ? ["Nothing on"]
-                        : choices.teams.length
-                          ? ["Bye week"]
-                          : ["No plans", "this week"]
-                  }
-                  clear={
-                    filtered || filters.mode === "asks"
-                      ? () => apply(clearedFrom(filters, !!filtered))
-                      : undefined
-                  }
-                  all={
-                    showAll
-                      ? () => apply({ ...filters, mode: "all" })
-                      : undefined
-                  }
-                  next={() => choose(move(7), "agenda")}
+                  name={dayWords(only)}
+                  lines={["Nothing", `on ${dayWords(only)}`]}
+                  week={() => setOnly("")}
                 />
-              )
-            )}
+              ) : finds ? (
+                finds.none({
+                  clear: () => {
+                    finds.setRole("all");
+                    apply(cleared(filters.mode));
+                  },
+                  next: () => choose(move(7), "agenda"),
+                  leave: () => leave("mine"),
+                })
+              ) : (
+                !incomplete && (
+                  <Nothing
+                    name={view === "month" ? "" : weekWords(day)}
+                    lines={
+                      filtered || filters.mode === "asks"
+                        ? ["No match"]
+                        : view === "month"
+                          ? ["Nothing on"]
+                          : choices.teams.length
+                            ? ["Bye week"]
+                            : ["No plans", "this week"]
+                    }
+                    clear={
+                      filtered || filters.mode === "asks"
+                        ? () => apply(clearedFrom(filters, !!filtered))
+                        : undefined
+                    }
+                    all={
+                      showAll
+                        ? () => apply({ ...filters, mode: "all" })
+                        : undefined
+                    }
+                    next={() => choose(move(7), "agenda")}
+                  />
+                )
+              )}
+            </SideUnder>
           </div>
-          {!hasOwnSide && (monthBeside || beside) && (
+          {(monthBeside || beside) && (
             <Touches
               of="calendar"
               title="Calendar"
@@ -492,6 +494,8 @@ export function Calendar({
                 zone={timeZone}
                 filters={filters}
                 items={choices.items}
+                opened={openedDay}
+                under={setUnder}
                 choose={(next) => choose(next)}
                 openItem={(item, on) => {
                   if (!openAddress(item.key)) return;
