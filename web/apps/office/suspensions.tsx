@@ -1,4 +1,5 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { DataTable, Empty, Pending, Plate } from "../../../packages/ui/src";
 import { gamesLeft, MANAGERS_ONLY, SUSPENSIONS } from "../../../src/copy";
 import { QueryFailure } from "../../dashboard";
@@ -6,30 +7,50 @@ import { RosterStyles } from "../../office-roster";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { usePageDetail } from "../../use-page-search";
+import { useWorkspace } from "../../workspace";
+import { TeamDiscipline } from "./discipline";
 import css from "./discipline.css?url";
 import { NameCell, PersonCellStyles, TeamCell } from "./parts/person-cells";
 import { useSuspended } from "./suspended-data";
+import { teamQuery } from "./team-data";
+
+/** One player's record beside the list, from the team they sit out for. */
+function Record({
+  teamId,
+  teamName,
+  onClose,
+}: {
+  teamId: string;
+  teamName: string;
+  onClose: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const team = useQuery(teamQuery(guild, teamId));
+  return (
+    <TeamDiscipline
+      teamId={teamId}
+      teamName={teamName}
+      members={team.data?.members.filter((member) => !member.inactive) ?? []}
+      onClose={onClose}
+    />
+  );
+}
 
 /** Who is sitting out, whichever team they play for. A row opens their record. */
 export function SuspensionsPage() {
   const scope = useWorkspace();
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
   const query = useSuspended(scope.guild, scope.manager);
   const rows = query.data;
+  const detail = usePageDetail("player");
+  // A record stays open when a change takes its player off the list.
+  const [held, setHeld] = useState<NonNullable<typeof rows>[number]>();
+  const shown =
+    rows?.find((one) => one.personId === detail.value) ??
+    (held && held.personId === detail.value ? held : undefined);
   const open = (personId: string) => {
-    const row = rows?.find((one) => one.personId === personId);
-    if (!row) return;
-    void navigate({
-      to: "/teams/$teamId",
-      params: { teamId: row.teamId },
-      search: {
-        ...scopedSearch(search, scope.guild),
-        part: "discipline",
-        player: personId,
-      },
-    });
+    setHeld(rows?.find((one) => one.personId === personId));
+    detail.open(personId);
   };
   return (
     <Place
@@ -91,6 +112,14 @@ export function SuspensionsPage() {
             ],
           }))}
           onOpen={(id) => open(String(id))}
+        />
+      )}
+      {scope.manager && shown && (
+        <Record
+          key={shown.personId}
+          teamId={shown.teamId}
+          teamName={shown.team}
+          onClose={detail.close}
         />
       )}
     </Place>

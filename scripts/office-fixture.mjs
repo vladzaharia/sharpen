@@ -1073,11 +1073,11 @@ export async function officeReads(page) {
     "/api/team/suspensions": () => ({
       suspended: [
         {
-          personId: "pa",
-          name: "Jane Doe",
+          personId: "p4",
+          name: "Grace Liu",
           number: "17",
-          teamId: "red",
-          team: "Red",
+          teamId: team.id,
+          team: team.name,
           openEnded: false,
           remaining: 2,
         },
