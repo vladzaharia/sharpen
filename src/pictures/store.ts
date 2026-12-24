@@ -59,6 +59,20 @@ async function readyLogo(
   };
 }
 
+/** A still of the film ready to draw. Without it there is no picture at all. */
+async function readyStill(
+  core: Core,
+  { key, offset, bytes }: { key: string; offset: number; bytes: number },
+) {
+  const file = await core.env?.HONE_FILM?.get(key, {
+    range: { offset, length: bytes },
+  });
+  const data = file && new Uint8Array(await file.arrayBuffer());
+  if (data?.byteLength !== bytes || imageProblem(data) || !imageSize(data))
+    throw new Error("The still could not be read");
+  return dataUrl(data.buffer, "image/jpeg");
+}
+
 /** Each kept refusal and unfinished drawing, with the time it is too old to keep. */
 const marks = (kv: SyncKvStorage) => [
   ...[...kv.list<number>({ prefix: REFUSED })].map(
@@ -93,6 +107,13 @@ function forget(sql: SqlStorage, now: number) {
 /** The spec as it can be drawn now, with the logos of its clubs that can be read. */
 async function ready(core: Core, spec: PictureSpec) {
   const logos = new Map<string, LogoImage>();
+  if (spec.face === "clip") {
+    const href = await readyStill(core, spec.data.still);
+    return {
+      drawing: { ...spec, data: { ...spec.data, href } } as PictureSpec,
+      logos,
+    };
+  }
   if (!("us" in spec.data)) return { drawing: spec, logos };
   const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
   for (const side of ["us", "them"] as const) {

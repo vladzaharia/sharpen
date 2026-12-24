@@ -2,6 +2,7 @@ import { counted } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
+import type { PictureSpec } from "../../pictures/spec";
 import type { MessageRows } from "../../protocol";
 import { filmClock, filmFacts } from "../film-facts";
 import type { Film } from "../film-types";
@@ -10,6 +11,7 @@ import { check, keyOf, row, type Training } from "./discord-controls";
 import { gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
+import { clipStills } from "./evidence";
 import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
 import { profiles } from "./practice-reads";
@@ -29,7 +31,7 @@ import { teamExamples } from "./scrimmage-review";
 import { scrimmageKey } from "./scrimmage-types";
 import { skatingReview } from "./skating-review";
 import { sampleTime } from "./time";
-import { topics } from "./topics";
+import { type Finding, topics } from "./topics";
 import type { Recap } from "./view";
 
 const SUPPRESS_EMBEDS = 1 << 2;
@@ -248,7 +250,10 @@ function review(c: Training, action: string) {
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
   const { recaps, dates, overall } = history(c);
   const role = c.staff ? undefined : c.practice.position;
-  const title = c.staff ? "Reviews" : role ? `My ${role} review` : "Reviews";
+  const title =
+    role && c.switchReviews().length
+      ? `${role === "goalie" ? "Goalie" : "Skater"} reviews`
+      : "Reviews";
   const prefix = role ? `${role}.` : "";
   // Only the player's private menu offers the multi-game view. Bookmarks,
   // saved cues and corrections keep their original game.
@@ -577,7 +582,42 @@ function review(c: Training, action: string) {
   if (facts?.chart) rows.push(row(facts.chart));
   const reply = c.page(title, lines, rows);
   reply.data.flags |= replay || session ? SUPPRESS_EMBEDS : (facts?.flags ?? 0);
-  return reply;
+  return c.pictured(reply, clipFace(c, focus, date.id));
+}
+
+/** A still of the finding's own film in this game; without one, no picture. */
+function clipFace(
+  c: Training,
+  finding: Finding | undefined,
+  game: string,
+): PictureSpec | undefined {
+  if (!finding) return;
+  for (const clip of finding.games.find((g) => g.id === game)?.clips ?? []) {
+    if (clip.stills === undefined) continue;
+    const [still] = clipStills(
+      c.sql,
+      c.actor,
+      Math.floor(Date.now() / 1000),
+      undefined,
+      [
+        {
+          id: clip.id,
+          source: clip.id,
+          game: false,
+          n: clip.stills.at,
+          size: "l",
+        },
+      ],
+    );
+    if (still)
+      return {
+        face: "clip",
+        alt: topics[finding.key].name,
+        data: {
+          still: { key: still.key, offset: still.offset, bytes: still.bytes },
+        },
+      };
+  }
 }
 
 export function reviewAction(c: Training, action: string) {
