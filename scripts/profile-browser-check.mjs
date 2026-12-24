@@ -3105,7 +3105,8 @@ try {
         .waitFor();
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();
-      assert.equal(await currentDestination(page), "League");
+      // The menu entry says what waits, as the title does.
+      assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(await page.locator(".badge").count(), 0);
       // Columns with nothing in them are left out; the budget shows only near its limit.
       assert.equal(
@@ -3218,7 +3219,8 @@ try {
       const said = (words) =>
         teams.getByText(words).filter({ visible: true }).first();
       await said(/^(Schedule failed|Failed)$/).waitFor();
-      await said(/^Retrying \d/).waitFor();
+      // The day stands before the time, as for every time of this list.
+      await said(/^Retrying .*\d:\d\d/).waitFor();
       await screenshot("league-failed");
       leagueState = leagueStates.stopped;
       await page.goto(`${origin}/league?guild=${guildId}`);
