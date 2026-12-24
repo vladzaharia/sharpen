@@ -128,8 +128,8 @@
 }
 
 /* The house round the pages: the rim of the barrel along the top of the window,
- * a menu of dark steel in the lamp's hard bands, and at its foot the cup itself, in
- * the light and over its own reflection. */
+ * a menu of dark steel in the lamp's hard bands, and at its foot the rafters, with one
+ * more banner on its way up. */
 [data-worn="cup"] {
   --th-menu: linear-gradient(
     101deg,
@@ -143,26 +143,23 @@
   );
   --th-menu-soft: #c3ced6;
   --th-menu-rule: 2px solid #46555f;
-  --th-here:
-    linear-gradient(
-      transparent calc(100% - 5px),
-      #ffffff 0 calc(100% - 3px),
-      #a9b5bf 0 calc(100% - 1px),
-      #66737e 0
-    ),
-    linear-gradient(
-      112deg,
-      #34434e 0 58%,
-      #465763 0 74%,
-      #34434e 0 79%,
-      #465763 0 82%,
-      #34434e 0
-    );
+  --th-here: linear-gradient(
+    112deg,
+    #34434e 0 58%,
+    #465763 0 74%,
+    #34434e 0 79%,
+    #465763 0 82%,
+    #34434e 0
+  );
+  --th-here-line: 2px solid #dce3e8;
   --th-foot:
-    var(--th-day) 160px calc(100% - 17px) / 96px 152px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 176'%3E%3Cpath fill='%231c262d' d='M300 0L20 158H262z'/%3E%3Cpath fill='%2326323b' d='M300 0L112 158h104z'/%3E%3Cpath fill='%2334434e' d='M300 0L232 158h10z'/%3E%3Cpath fill='%230b1013' d='M0 158h300v18H0z'/%3E%3Cpath fill='%2366737e' d='M0 158h300v1H0z'/%3E%3Cpath fill='%23a9b5bf' d='M20 158h242v1H20z'/%3E%3Cpath fill='%2326323b' d='M170 161h76v4h-76zM174 167h68v4h-68z'/%3E%3Cpath fill='%2366737e' d='M184 161h13v4h-13zM187 167h11v4h-11z'/%3E%3Cpath fill='%2334434e' d='M224 161h9v4h-9zM223 167h8v4h-8z'/%3E%3C/svg%3E") 0 100% / 300px 176px no-repeat, linear-gradient(
-      #0b1013 0 0
-    ) 0 100% / 100% 18px no-repeat;
-  --th-foot-h: 176px;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 140'%3E%3Cpath fill='none' stroke='%2334434e' stroke-width='4' d='M-14 22.8L3 43.8L20 20.9L37 42L54 19L71 40.1L88 17.2L105 38.2L122 15.3L139 36.4L156 13.4L173 34.5L190 11.6L207 32.6L224 9.7L241 30.7L258 7.8L275 28.9L292 5.9L309 27' stroke-linejoin='bevel'/%3E%3Cpath fill='%2346555f' d='M0 18L300 1.5L300 7.5L0 24z'/%3E%3Cpath fill='%2366737e' d='M0 18L300 1.5L300 3.5L0 20z'/%3E%3Cpath fill='%2346555f' d='M0 41L300 24.5L300 31.5L0 48z'/%3E%3Cpath fill='%23a9b5bf' d='M0 41L300 24.5L300 26.5L0 43z'/%3E%3C/svg%3E")
+    0 0 / 300px 140px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 140'%3E%3Cpath fill='none' stroke='%23a9b5bf' stroke-width='1.6' d='M190 35.5V62M247 32.4V54'/%3E%3Cg transform='rotate(-7 217 56)'%3E%3Cpath fill='%230b1013' d='M184 58L250 58L250 133L217 120L184 133z' stroke='%230b1013' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath fill='%23dce3e8' d='M184 58L250 58L250 133L217 120L184 133z'/%3E%3Cpath fill='%23a9b5bf' d='M231.5 58L250 58L250 133L240.8 127.4z'/%3E%3Cpath fill='%2366737e' d='M184 66L250 66L250 71L184 71z'/%3E%3Cpath fill='%23a9b5bf' d='M184 75L250 75L250 78L184 78z'/%3E%3Cpath fill='%231f282f' d='M217 81L221.4 92.9L234.1 93.4L224.2 101.3L227.6 113.6L217 106.6L206.4 113.6L209.8 101.3L199.9 93.4L212.6 92.9z'/%3E%3C/g%3E%3Cpath fill='none' stroke='%23a9b5bf' stroke-width='1.6' d='M101 40.6V46.6M161 37V43'/%3E%3Cpath fill='%230b1013' d='M98 46.6L164 43L164 127L131 115.8L98 130.6z' stroke='%230b1013' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath fill='%2346555f' d='M98 46.6L164 43L164 127L131 115.8L98 130.6z'/%3E%3Cpath fill='%2334434e' d='M145.5 44L164 43L164 127L154.8 123.3z'/%3E%3Cpath fill='%23dce3e8' d='M98 54.6L164 51L164 56L98 59.6z'/%3E%3Cpath fill='%23a9b5bf' d='M98 63.6L164 60L164 63L98 66.6z'/%3E%3Cg transform='skewY(-3.1)'%3E%3Cpath fill='%23fff' d='M114.1 82H122.9L129.5 88.6V113.4L122.9 120H114.1L107.5 113.4V108.6H115.1V112.4H121.9V105.6H114.1L107.5 98.9V88.6zM115.1 89.6V98H121.9V89.6z' fill-rule='evenodd'/%3E%3Cpath fill='%23fff' d='M139.1 82H147.9L154.5 88.6V113.4L147.9 120H139.1L132.5 113.4V108.6H140.1V112.4H146.9V105.6H139.1L132.5 98.9V88.6zM140.1 89.6V98H146.9V89.6z' fill-rule='evenodd'/%3E%3C/g%3E%3Cpath fill='none' stroke='%23a9b5bf' stroke-width='1.6' d='M19 45.1V51.1M79 41.5V47.5'/%3E%3Cpath fill='%230b1013' d='M16 51.1L82 47.5L82 131.5L49 120.3L16 135.1z' stroke='%230b1013' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath fill='%23f3f7f8' d='M16 51.1L82 47.5L82 131.5L49 120.3L16 135.1z'/%3E%3Cpath fill='%23c0cad2' d='M63.5 48.5L82 47.5L82 131.5L72.8 127.8z'/%3E%3Cpath fill='%2366737e' d='M16 59.1L82 55.5L82 60.5L16 64.1z'/%3E%3Cpath fill='%23a9b5bf' d='M16 68.1L82 64.5L82 67.5L16 71.1z'/%3E%3Cg transform='translate(60.5 110.3) rotate(4)'%3E%3Cpath fill='%231f282f' d='M-24.9 -38.7L-21.1 -40.9L-2.2 -8.1Q4 -6.5 4.5 -6.5L9 -8Q15 -7.5 14 -2.6Q13 0 7 0L3 0Q-3 0 -4.9 -4.1z'/%3E%3Cpath fill='%231f282f' d='M-24.9 -38.7L-23.4 -39.6L-3.3 -4.8L-4.4 -3.2z'/%3E%3C/g%3E%3Cg transform='translate(37.5 110.3) scale(-1 1) rotate(4)'%3E%3Cpath fill='%231f282f' d='M-24.9 -38.7L-21.1 -40.9L-2.2 -8.1Q4 -6.5 4.5 -6.5L9 -8Q15 -7.5 14 -2.6Q13 0 7 0L3 0Q-3 0 -4.9 -4.1z'/%3E%3Cpath fill='%231f282f' d='M-24.9 -38.7L-23.4 -39.6L-3.3 -4.8L-4.4 -3.2z'/%3E%3C/g%3E%3C/svg%3E")
+    0 0 / 300px 140px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 140'%3E%3Cpath fill='%231c262d' d='M0 176L48 54L150 48L30 176zM150 176L196 46L296 40L262 176z'/%3E%3Cpath fill='%23232f37' d='M0 176L66 52L112 50L10 176zM176 176L228 44L262 42L212 176z'/%3E%3Cpath fill='%2326323b' d='M0 122Q150 130 300 113V140H0z'/%3E%3Cpath fill='%231a242b' d='M0 130Q150 136 300 123V140H0z'/%3E%3Cpath fill='%23101619' d='M0 136Q150 140 300 131V140H0z'/%3E%3C/svg%3E")
+    0 0 / 300px 140px no-repeat;
+  --th-foot-h: 140px;
   --th-seam: linear-gradient(
     90deg,
     #a9b5bf 0 1px,
@@ -246,10 +243,10 @@
   [data-worn="cup"]
     .shell-everything[data-view="pane"]
     .shell-everything__list::after {
-    animation: cu-lift 720ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: cu-hang 720ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
 }
-/* The lamp goes along the rim, and the cup is lifted into the light. */
+/* The lamp goes along the rim, and the banners come down from the beam. */
 @keyframes cu-lamp {
   from {
     clip-path: polygon(0 0, 0 0, -20px 100%, 0 100%);
@@ -258,13 +255,11 @@
     clip-path: polygon(0 0, calc(100% + 20px) 0, 100% 100%, 0 100%);
   }
 }
-@keyframes cu-lift {
+@keyframes cu-hang {
   from {
-    clip-path: inset(0 0 70% 0);
-    transform: translateY(70%);
-  }
-  to {
-    clip-path: inset(0);
-    transform: none;
+    background-position:
+      0 0,
+      0 -150px,
+      0 0;
   }
 }

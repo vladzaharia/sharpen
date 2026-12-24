@@ -1,14 +1,20 @@
-import { type ReactNode, useState } from "react";
-import { Button, SelectField } from "../../../../packages/ui/src";
-import { Slab } from "../../../../packages/ui/src/slab";
+import type { ReactNode } from "react";
 import { trainingOptions } from "../../../../src/training/away/session";
 import type { Position } from "../../../../src/training/platform";
-import { Task } from "../../../shell/side";
+import { plural } from "../../../team/format";
+import { FilterTask, type Pick } from "../find";
 import { type Filters, HARD, LONGEST, MUSCLES, TENSE } from "./model";
+
+/** The orders of a list off the ice. A skill has no length of its own. */
+export const sortsOf = (kind: "workouts" | "skills" | "exercises") => [
+  "Easiest",
+  ...(kind === "exercises" ? [] : ["Shortest"]),
+  "Most intense",
+  "A–Z",
+];
 
 export const used = (f: Filters, role?: Position) =>
   [
-    f.sort && f.sort !== "Easiest",
     f.role !== role,
     f.level,
     f.intensity,
@@ -31,8 +37,9 @@ export function Field({
     </div>
   );
 }
-const options = (...values: string[]) =>
-  values.map((value) => ({ value, label: value }));
+
+const named = (values: readonly string[], names: readonly string[]) =>
+  values.map((value, n) => ({ value, label: names[n + 1] ?? value }));
 
 export function FiltersTask({
   filters,
@@ -49,135 +56,65 @@ export function FiltersTask({
   count: (filters: Filters) => number;
   close: () => void;
 }) {
-  const [now, setNow] = useState(filters);
-  const set = (patch: Filters) => setNow({ ...now, ...patch });
-  const all = trainingOptions(now.role);
-  const kit = all.equipment.filter((e) => e !== "All equipment");
-  const n = count(now);
+  const all = trainingOptions(filters.role);
+  const set = (patch: Filters) => filter({ ...filters, ...patch });
+  const anyOf = { value: "", label: "Any" };
+  const pick = (
+    label: string,
+    key: "level" | "intensity" | "place" | "equipment" | "muscle",
+    options: Pick["options"],
+  ): Pick => ({
+    label,
+    value: filters[key],
+    set: (value) => set({ [key]: value }),
+    options: [anyOf, ...options],
+  });
+  const picks: Pick[] = [
+    {
+      label: "Position",
+      value: filters.role,
+      set: (value) => set({ role: value as Position }),
+      options: [
+        anyOf,
+        { value: "skater", label: "Skater" },
+        { value: "goalie", label: "Goalie" },
+      ],
+    },
+    pick("Difficulty", "level", named(all.level, HARD)),
+    pick("Intensity", "intensity", named(all.intensity, TENSE)),
+    ...(kind === "skills" ? [] : [pick("Location", "place", ["Home", "Gym"])]),
+    ...(kind === "skills"
+      ? []
+      : [
+          pick(
+            "Equipment",
+            "equipment",
+            all.equipment
+              .filter((e) => e !== "All equipment")
+              .map((value) => ({
+                value,
+                label: value === "None" ? "No equipment" : value,
+              })),
+          ),
+        ]),
+    ...(kind === "exercises" ? [pick("Muscle", "muscle", MUSCLES)] : []),
+  ];
+  const total = count(filters);
   return (
-    <Task
-      title="Filters"
+    <FilterTask
       paint="plus"
-      onClose={close}
-      footer={
-        <>
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            disabled={!n}
-            onClick={() => {
-              filter(now);
-              close();
-            }}
-          >
-            {`Show ${n} ${n === 1 ? kind.slice(0, -1) : kind}`}
-          </Button>
-          <Button
-            wide
-            onClick={() =>
-              setNow({ role, query: now.query, max: LONGEST, sort: "Easiest" })
-            }
-          >
-            Clear filters
-          </Button>
-        </>
+      {...{ total, picks }}
+      count={plural(total, kind.slice(0, -1))}
+      narrowed={used(filters, role) > 0}
+      clear={() =>
+        filter({
+          role,
+          max: LONGEST,
+          sort: filters.sort,
+          query: filters.query,
+        })
       }
-    >
-      <div className="hone-workouts hone-workouts__form">
-        <Field label="Sort by">
-          <Slab
-            label="Sort by"
-            options={options(
-              "Easiest",
-              ...(kind === "exercises" ? [] : ["Shortest"]),
-              "Most intense",
-              "A–Z",
-            )}
-            value={now.sort ?? "Easiest"}
-            onChange={(sort) => set({ sort })}
-          />
-        </Field>
-        <Field label="Position">
-          <Slab
-            label="Position"
-            options={[
-              { value: "", label: "All" },
-              { value: "skater", label: "Skater" },
-              { value: "goalie", label: "Goalie" },
-            ]}
-            value={now.role ?? ""}
-            onChange={(v) => set({ role: (v || undefined) as Position })}
-          />
-        </Field>
-        <Field label="Difficulty">
-          <Slab
-            label="Difficulty"
-            options={[
-              { value: "", label: "All" },
-              ...[1, 2, 3].map((i) => ({
-                value: all.level[i - 1] ?? "",
-                label: HARD[i] ?? "",
-              })),
-            ]}
-            value={now.level ?? ""}
-            onChange={(v) => set({ level: v || undefined })}
-          />
-        </Field>
-        <Field label="Intensity">
-          <Slab
-            label="Intensity"
-            options={[
-              { value: "", label: "All" },
-              ...[1, 2, 3].map((i) => ({
-                value: all.intensity[i - 1] ?? "",
-                label: TENSE[i] ?? "",
-              })),
-            ]}
-            value={now.intensity ?? ""}
-            onChange={(v) => set({ intensity: v || undefined })}
-          />
-        </Field>
-        {kind !== "skills" && (
-          <>
-            <Field label="Location">
-              <Slab
-                label="Location"
-                options={[
-                  { value: "", label: "Anywhere" },
-                  ...options("Home", "Gym"),
-                ]}
-                value={now.place ?? ""}
-                onChange={(v) => set({ place: v || undefined })}
-              />
-            </Field>
-            <SelectField
-              label="Equipment"
-              value={now.equipment ?? "Any equipment"}
-              options={[
-                { value: "Any equipment", label: "Any equipment" },
-                ...kit.map((value) => ({
-                  value,
-                  label: value === "None" ? "No equipment" : value,
-                })),
-              ]}
-              onValueChange={(v) =>
-                set({ equipment: v === "Any equipment" ? undefined : v })
-              }
-            />
-          </>
-        )}
-        {kind === "exercises" && (
-          <SelectField
-            label="Muscle"
-            value={now.muscle ?? "All muscles"}
-            options={options("All muscles", ...MUSCLES)}
-            onValueChange={(v) =>
-              set({ muscle: v === "All muscles" ? undefined : v })
-            }
-          />
-        )}
-      </div>
-    </Task>
+      onClose={close}
+    />
   );
 }

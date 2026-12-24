@@ -436,15 +436,7 @@ function Workspace(props: Props) {
         <TrainingLibrary
           tab={page}
           side={beside}
-          title={
-            goalie
-              ? staff
-                ? "Goalie practice"
-                : GOALIE_TRAINING
-              : staff
-                ? "OnIce practice"
-                : TRAINING_TITLES.onice
-          }
+          title={goalie ? GOALIE_TRAINING : TRAINING_TITLES.onice}
           goalie={goalie}
           setGoalie={(on) => {
             setGoalie(on);

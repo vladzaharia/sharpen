@@ -84,7 +84,7 @@ export function checkPlan(capture) {
       .getByRole("button", { name: /^Standing calf raise/ })
       .waitFor();
     await edit("Glute bridge", "Remove");
-    await page.getByText("3 of 12", { exact: true }).first().waitFor();
+    await list.getByRole("listitem").nth(3).waitFor({ state: "detached" });
     await button("Add exercises").click();
     await heading("Press a muscle");
     await counted(page, "Exercises", 84);
@@ -132,7 +132,7 @@ export function checkPlan(capture) {
           (w.change.op === "strength" || w.change.op === "workout") &&
           w.change.move,
       ),
-      ["copy", "earlier", "remove", "add", "start", "check", "stop", "copy"],
+      ["copy", "later", "remove", "add", "start", "check", "stop", "copy"],
     );
     assert.deepEqual(t.errors, []);
   };
@@ -146,17 +146,13 @@ async function sift({ page }, picks, left) {
     .getByRole("dialog", { name: "Filters" })
     .or(page.getByRole("region", { name: "Filters" }));
   await task.waitFor();
-  await task.getByRole("button", { name: "Clear filters" }).click();
-  for (const [group, option] of picks) {
-    if (group === "Equipment") {
-      await task.getByRole("combobox", { name: group, exact: true }).click();
-      await page.getByRole("option", { name: option, exact: true }).click();
-    } else
-      await task
-        .getByRole("radiogroup", { name: group, exact: true })
-        .getByRole("radio", { name: option, exact: true })
-        .check();
-  }
+  const clear = task.getByRole("button", { name: "Clear", exact: true });
+  if (await clear.isEnabled()) await clear.click();
+  for (const [group, option] of picks)
+    await task
+      .getByRole("group", { name: group, exact: true })
+      .getByRole("button", { name: option, exact: true })
+      .click();
   await task.getByRole("button", { name: `Show ${left}`, exact: true }).click();
   await task.waitFor({ state: "hidden" });
 }
@@ -559,8 +555,8 @@ export function checkCoaching(capture) {
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
     await back("Reviewed clips");
     await back(home);
-    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
-    await heading(staff ? "OnIce practice" : "OnIce Training");
+    await visitHone(page, "OnIce Training");
+    await heading("OnIce Training");
     await capture(t, `${id}-ice`);
     await radio("Skills").click();
     await libraryRow(page, "Skills", "Entering the zone").click();
@@ -568,7 +564,7 @@ export function checkCoaching(capture) {
     await button("Staggered entry").click();
     await heading("Staggered entry");
     await back("Entering the zone");
-    await back(staff ? "OnIce practice" : "OnIce Training");
+    await back("OnIce Training");
     await libraryRow(page, "Skills", "Entering the zone").waitFor();
     await back(home);
     if (!staff) {
@@ -598,8 +594,8 @@ export function checkNet(capture) {
     const { button, radio, heading, select, back } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
-    await visitHone(page, staff ? "Goalie practice" : "OnIce Training");
-    await heading(staff ? "Goalie practice" : "Goalie training");
+    await visitHone(page, staff ? "Goalie training" : "OnIce Training");
+    await heading(staff ? "Goalie training" : "Goalie training");
     await heading("21 sessions");
     // The goalie side opens the one Reviews page.
     await button("Reviews").click();
@@ -671,7 +667,7 @@ export function checkNet(capture) {
     await back("What to practice");
     assert.equal(await select("Focus").inputValue(), "reset");
     await back("Reviews");
-    await back(staff ? "Goalie practice" : "Goalie training");
+    await back(staff ? "Goalie training" : "Goalie training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);
     await filterBy(t, "Group", "Trio", "7 sessions");
@@ -685,12 +681,12 @@ export function checkNet(capture) {
       .getByRole("listitem")
       .filter({ hasText: /^Slow feeds/ })
       .waitFor();
-    await back(staff ? "Goalie practice" : "Goalie training");
+    await back(staff ? "Goalie training" : "Goalie training");
     await radio("Skills").click();
     await heading("42 skills");
     await libraryRow(page, "Skills", "Post play").click();
     await heading("Post play");
-    await back(staff ? "Goalie practice" : "Goalie training");
+    await back(staff ? "Goalie training" : "Goalie training");
     await heading("42 skills");
     if (staff) assert.equal(await radio("Log").count(), 0);
     else await radio("Log").click();
@@ -704,8 +700,8 @@ export function checkNet(capture) {
     }
     await back("Hone+");
     if (!staff) await setGoalie(page, false);
-    await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
-    await heading(staff ? "OnIce practice" : "OnIce Training");
+    await visitHone(page, "OnIce Training");
+    await heading("OnIce Training");
     await radio("Skills").click();
     await heading("40 skills");
     assert.equal(await libraryRow(page, "Skills", "Post play").count(), 0);
@@ -841,7 +837,7 @@ export function checkAway(capture) {
         .getByRole("button", { name: new RegExp(`^${title} \\d`) });
     await tile("Bird dog").click();
     await named(page, "Exercise", "Bird dog");
-    const cue = page.locator(".hone-workouts__steps li[data-on]");
+    const cue = page.locator(".ui-steps li[aria-current]");
     // Its place in the field: a press further down scrolls the page.
     const placed = () =>
       button("Start exercise").evaluate((node) => {
@@ -930,7 +926,7 @@ export function checkAway(capture) {
       name: "Remove this workout?",
     });
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-    await button("Choose a workout").waitFor();
+    await button("Browse workouts").waitFor();
     await radio("Workouts").click();
     await counted(page, "Pick your own", 34);
     await button(/^Filters/).click();
@@ -938,13 +934,13 @@ export function checkAway(capture) {
       .getByRole("dialog", { name: "Filters" })
       .or(page.getByRole("region", { name: "Filters" }));
     for (const [group, option] of [
-      ["Difficulty", "Hard"],
+      ["Difficulty", "Advanced"],
       ["Intensity", "High"],
     ])
       await task
-        .getByRole("radiogroup", { name: group, exact: true })
-        .getByRole("radio", { name: option, exact: true })
-        .check();
+        .getByRole("group", { name: group, exact: true })
+        .getByRole("button", { name: option, exact: true })
+        .click();
     await task.getByRole("button", { name: "Show 7 workouts" }).click();
     await task.waitFor({ state: "hidden" });
     const cards = page
@@ -952,7 +948,7 @@ export function checkAway(capture) {
       .getByRole("listitem");
     await cards.first().waitFor();
     for (const card of await cards.allTextContents())
-      assert.match(card, /Hard/);
+      assert.match(card, /Advanced/);
     assert.equal(await cards.count(), 7);
     // The row has room for how hard; how intense stands on the workout's page.
     await cards.first().getByRole("button").click();
@@ -1057,7 +1053,7 @@ export function checkWorkout(capture) {
       .click();
     await page
       .getByRole("list", { name: "Workouts", exact: true })
-      .getByRole("button", { name: "My workout", exact: true })
+      .getByRole("button", { name: /My workout/ })
       .click();
     await heading("My workout");
     assert.equal(
