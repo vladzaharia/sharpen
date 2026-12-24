@@ -326,11 +326,10 @@ export function TeamForm({
           {(!tiles || !draft.hasUpload || draft.emojiEdited) && (
             <SelectField
               label="Emoji"
-              options={(activeLogo &&
-              !data.emojis.some((emoji) => emoji.id === activeLogo.id)
-                ? [...data.emojis, activeLogo]
-                : data.emojis
-              ).map(({ id, name }) => ({ value: id, label: name }))}
+              options={draft.emojis.map(({ id, name }) => ({
+                value: id,
+                label: name,
+              }))}
               value={activeLogo?.id ?? ""}
               empty="None"
               disabled={blocked}
