@@ -26,16 +26,45 @@ export function forgetCalendarChecks(storage: Store, scope?: string) {
 
 /** What each account's trips were called, so one that is gone can still be named. */
 export const TRIP_NAMES = "sharpen-trip-names:";
+/** What the phone did for each account, to offer again after a sign-in. */
+export const WAS_ON = "sharpen-was-on:";
+
+type Kept = Pick<Storage, "length" | "key" | "removeItem">;
 
 /** Without a scope, everyone's. */
-export function forgetTripNames(
-  storage: Pick<Storage, "length" | "key" | "removeItem">,
-  scope?: string,
-) {
+function forget(storage: Kept, prefix: string, scope?: string) {
   for (let i = storage.length - 1; i >= 0; i--) {
     const key = storage.key(i);
-    if (scope ? key === TRIP_NAMES + scope : key?.startsWith(TRIP_NAMES))
+    if (scope ? key === prefix + scope : key?.startsWith(prefix))
       storage.removeItem(key as string);
+  }
+}
+export const forgetTripNames = (storage: Kept, scope?: string) =>
+  forget(storage, TRIP_NAMES, scope);
+export const forgetWasOn = (storage: Kept, scope?: string) =>
+  forget(storage, WAS_ON, scope);
+
+/** The app is about to turn everything off: what was on is now only remembered. */
+export function markTurnedOff(storage: Store) {
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (!key?.startsWith(WAS_ON)) continue;
+    try {
+      const was = JSON.parse(storage.getItem(key) ?? "");
+      storage.setItem(key, JSON.stringify({ ...was, off: true }));
+    } catch {
+      // A record that doesn't read offers nothing.
+    }
+  }
+}
+
+/** Deleting the account takes what the phone remembers of it. */
+export function forgetForDeletion() {
+  try {
+    forgetWasOn(localStorage);
+    forgetTripNames(localStorage);
+  } catch {
+    // Unavailable web storage holds nothing to forget.
   }
 }
 

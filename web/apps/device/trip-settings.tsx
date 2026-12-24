@@ -44,6 +44,7 @@ import styles from "./trip-settings.css?url";
 import { Tags } from "./trip-tags";
 import { Widgets } from "./trip-widgets";
 import { stopsOf } from "./trip-words";
+import { TurnOnAgain } from "./turn-on-again";
 
 export const SETTING_PAGES = ["times", "choices", "tags", "widgets"] as const;
 export type SettingPage = (typeof SETTING_PAGES)[number];
@@ -132,6 +133,15 @@ export function TripSettings({
           Trip settings
         </p>
         {trouble}
+        {phone.native && (
+          <TurnOnAgain
+            scope={agenda.scope}
+            phone={phone}
+            snapshot={snapshot}
+            command={command}
+            blocked={blocked}
+          />
+        )}
         <TravelTimes
           key={JSON.stringify(settings.trip)}
           settings={settings}

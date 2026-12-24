@@ -7,7 +7,9 @@ import {
   forgetCalendarChecks,
   forgetStrideTeams,
   forgetTripNames,
+  forgetWasOn,
   HOME_CLOTH,
+  markTurnedOff,
 } from "./privacy";
 
 export const features = [
@@ -385,6 +387,13 @@ export async function clearDevice(options: ClearOptions = {}) {
     }
   }
   if (!channel()) return;
+  try {
+    // Lost access takes the record; every other clear keeps it to offer again.
+    if (options.revoked) forgetWasOn(localStorage, options.scope);
+    markTurnedOff(localStorage);
+  } catch {
+    // As above.
+  }
   if (options.signedOut || options.otherPerson) await clearSite(options);
   else await send({ action: "clear", ...options });
 }
@@ -395,6 +404,11 @@ export async function clearDevice(options: ClearOptions = {}) {
  */
 export async function clearForOther(kept: boolean) {
   if (!channel()) return;
+  try {
+    markTurnedOff(localStorage);
+  } catch {
+    // Unavailable web storage must never block the clear.
+  }
   if (!kept) return clearSite({ otherPerson: true });
   owed.set(true);
   if ((await send({ action: "clear" })).ok) owed.set(false);
