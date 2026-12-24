@@ -777,61 +777,14 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
       }
     }
     if (canada) {
-      // Sunrise on a glacial lake. The far shore dissolves into paper-cut pines.
-      add("#eb3f36", "M-8 3Q12 -6 24 .4V14H-8Z");
-      add("#fa7652", "M-8 4Q8 -.87 24 1.63V14H-8Z");
-      add("#ffa273", "M-8 5Q7 1 24 3V14H-8Z");
-      add("#ffc483", disc(11.9, 2.42, 3.98));
-      add("#ffe2a2", disc(11.9, 2.42, 3.38));
-      add("#cf252e", "M-8 7L.4 1L4.88 4.45L10.82 0L17.88 6L24 4V12H-8Z");
-      add(
-        "#8e1630",
-        "M10.82 0L18.1 6L13 8L11.08 3.31L9.44 4.41Z M.4 1L7.1 6.2L2.72 8Z",
-      );
-      add(
-        "#fff3da",
-        "M.4 1L4.88 4.45L.81 2.69L.65 3.44L-.26 2.89L-2.84 3.98Z M6 3.57L10.82 -.1L15.4 3.88L11.06 1.73L11.56 3.59L10.33 2.74L9.05 3.75L9.09 2.54Z",
-      );
-      add("#841731", "M-8 4L1 8L5 6L10 8L17.45 1.86L24 5V12H-8Z");
-      add(
-        "#ef5041",
-        "M9 8L17.45 1.86L16.74 3.31L14.61 4.85L15.07 5.48L11.43 7.74Z",
-      );
-      add(
-        "#fff8df",
-        "M13.44 5.19L17.45 1.86L20.83 3.42L17.74 2.98L17.29 4.2L16.45 3.78Z",
-      );
-      for (const [x, h] of [
-        [-4, 9],
-        [-2.54, 10.86],
-        [-1.34, 7.56],
-        [0.23, 5.2],
-        [1.5, 5.82],
-        [3.58, 3.92],
-        [13.14, 2.98],
-        [14.53, 4.35],
-        [16.78, 5.98],
-        [18.64, 11.26],
-        [20, 9.1],
-      ] as const)
-        add("#540e27", pine(x, 11, h));
-      add("#e02e35", "M-8 10H24V24H-8Z");
-      add(
-        "#912032",
-        "M-8 10.22L14.6 11L-8 11.6Z M24 10L8 11.3L22 11.69Z M-8 12L24 16V24H-8Z",
-      );
-      add("#661128", "M-8 18L24 14V24H-8Z");
-      add(
-        "#fa7051",
-        "M12 12L24 12.36L11 12.83Z M7 16.58L18 15.88L12 16.6Z M7.22 18L17 17L12 18.02Z",
-      );
-      add(
-        "#ffcd80",
-        "M8 11L16 11.46L10 11.7Z M7 15.68L16 15.66L11 16.04Z M7.23 17.17H14L11 17.48Z",
-      );
-      colours("#590d28", "#e65644", "#ffe2b7", ink);
-      cutout("#cd1229");
-      stripes("#be1030");
+      // One flat sheet of graphite, bars along the foot, one leaf cropped by the right edge.
+      add("#2b2d30", "M-8 -8H24V24H-8Z");
+      add("#f5222d", maple(12.5, 7, 9));
+      add("#ffffff", "M-1 13.5H5V17H-1Z M6 13.5H7V17H6Z");
+      add("#f5222d", "M8 13.5H13V17H8Z");
+      add("#ffffff", "M14 13.5H17V17H14Z");
+      cutout("#ffffff");
+      return result;
     } else {
       // Across a moonlit harbor, a single golden shell opens over the city.
       add("#182354", "M-8 -8H24V24H-8Z");
