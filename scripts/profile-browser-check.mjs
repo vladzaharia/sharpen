@@ -2546,7 +2546,8 @@ try {
           )
           .filter({ visible: true })
           .count(),
-        playersFixture.players.filter((row) => row.status === "conflict").length,
+        playersFixture.players.filter((row) => row.status === "conflict")
+          .length,
       );
       const reviewRows = playersFixture.players.filter(
         (row) => row.status === "review",
