@@ -70,6 +70,7 @@ import {
 } from "./core/sweater.ts";
 import {
   type Appearance,
+  readWorn,
   type Shown,
   standardThemes,
   THEMES,
@@ -988,6 +989,29 @@ const BARE = {
   string,
   { lines: string[]; emblem: Emblem; way: string; icon: string; href: string }
 >;
+
+/** The page an app that is too old gets on its own address. It works without a script. */
+export function updatePage({
+  request,
+  app,
+}: {
+  request: Request;
+  app: "player" | "gameday";
+  platform: string;
+  channel?: string;
+  account?: string;
+}) {
+  const name = APP_NAMES[app];
+  return shell({
+    title: `Update ${name}`,
+    status: 426,
+    stage: { step: "say", lines: ["Update", name], emblem: { app } },
+    actions: "",
+    theme: readWorn(request),
+    app,
+    origin: new URL(request.url).origin,
+  });
+}
 
 /** A refusal that answers a form or an app's sheet: a whole page with one way on.
  * `token` is the sign-out's own, so that trying again posts it once more. */

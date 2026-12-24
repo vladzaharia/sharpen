@@ -1,4 +1,5 @@
 import {
+  createExecutionContext,
   env,
   evictDurableObject,
   runInDurableObject,
@@ -1188,5 +1189,38 @@ describe("sign-in from the installed apps", () => {
       expect(cookie).not.toContain(SESSION_COOKIE);
       expect(cookie).not.toContain("sharpen_native");
     }
+  });
+});
+
+describe("an app that must be updated first", () => {
+  it("leaves its sign-in code unused and sets no cookie", async () => {
+    const { fields } = await approve();
+    let oldest: number | null = 2;
+    vi.doMock("../src/core/oldest-build", () => ({
+      oldestBuild: async () => oldest,
+    }));
+    vi.resetModules();
+    const { default: worker } = await import("../src/index");
+    const refused = await worker.fetch(
+      new Request(`${origin}/auth/native/exchange`, {
+        method: "POST",
+        body: new URLSearchParams(fields).toString(),
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 SharpenBuild/1 SharpenNative/1 Android Stride direct",
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+      }),
+      bindings,
+      createExecutionContext(),
+    );
+    expect(refused.headers.get("Refresh")).toBe(
+      "0;url=https://stride.sharpen.here/",
+    );
+    expect(refused.headers.getSetCookie()).toEqual([]);
+    oldest = null;
+    const later = await exchange(fields);
+    expect(later.status).toBe(303);
+    expect(await readSessionFrom(later)).toMatchObject({ id: userId });
   });
 });

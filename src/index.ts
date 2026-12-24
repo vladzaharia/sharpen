@@ -74,6 +74,7 @@ import {
 } from "./channel-permissions";
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
+import { appGate } from "./app-gate";
 import { PINNED_ACCOUNT } from "./core/app-head";
 import {
   CONTENT_POLICY,
@@ -479,6 +480,8 @@ async function route(
       : incoming;
   // Cookie renewals the read records for the copy go out with the response to the HEAD.
   if (request !== incoming) carryRenewals(request, incoming);
+  const gated = await appGate(request, env, url);
+  if (gated) return gated;
   // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&

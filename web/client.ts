@@ -334,6 +334,17 @@ async function fetchWithin(url: URL, init: RequestInit) {
   }
 }
 
+/** Reloads once, so a page kept open gives way to the Update page. What it saved stays. */
+function showUpdatePage() {
+  try {
+    if (sessionStorage.getItem("sharpen-update-app")) return;
+    sessionStorage.setItem("sharpen-update-app", "1");
+  } catch {
+    return;
+  }
+  location.reload();
+}
+
 export async function request(
   path: string | URL,
   options: RequestInit = {},
@@ -368,6 +379,7 @@ export async function request(
         ineligible?: boolean;
       }>()
       .catch(() => null);
+    if (body?.code === "update-app") showUpdatePage();
     throw new ApiError(
       body?.error || "Request failed.",
       response.status,
