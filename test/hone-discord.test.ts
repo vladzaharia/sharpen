@@ -397,7 +397,7 @@ describe("Private training in Discord", () => {
     // From a public message the reply is a new private one, not an edit.
     const first = await click(next.id("Training"), me, undefined, 0);
     expect(first.type).toBe(4);
-    expect(first.has("My review")).toBe(false);
+    expect(first.has("Reviews")).toBe(false);
     expect(first.has("Group ice")).toBe(false);
     expect((await click(staff, actor(userId, [role], "8"))).text).toContain(
       "Training unavailable",
@@ -1755,9 +1755,9 @@ describe("Review and game prep", () => {
       );
     });
     for (const [scope, member, path, label] of [
-      [personal, me, "/apps/player/hone", "My review"],
-      [staff, captain, "/apps/gameday/team/hone", "Team findings"],
-      [staff, alternate, "/apps/gameday/team/hone", "Team findings"],
+      [personal, me, "/apps/player/hone", "Reviews"],
+      [staff, captain, "/apps/gameday/team/hone", "Reviews"],
+      [staff, alternate, "/apps/gameday/team/hone", "Reviews"],
     ] as const) {
       const home = await click(scope, member);
       appLink(home, "Game replays", path, { section: "replays" });
@@ -1827,7 +1827,7 @@ describe("Review and game prep", () => {
     });
     const training = `tm:me:${team}:film`;
     const stats = await click(training, me, undefined, 0);
-    const review = await click(stats.id("My review"), me, undefined, 0);
+    const review = await click(stats.id("Reviews"), me, undefined, 0);
     for (const page of [
       stats,
       review,
@@ -2028,7 +2028,7 @@ describe("Review and game prep", () => {
     await seed();
     await db(film);
     const home = await click(personal);
-    const review = await click(home.id("My review"), me, undefined, 0);
+    const review = await click(home.id("Reviews"), me, undefined, 0);
     expect(review.type).toBe(4);
     expect(review.text).toContain("My cue");
     expect(review.text).toContain("Wall receptions");
@@ -2054,10 +2054,8 @@ describe("Review and game prep", () => {
     const request = press(submit);
     expect((await handle(request)).text).toContain("Mismatch reported");
     await handle(request);
-    expect((await click(home.id("My review"))).text).toContain(
-      "No reviews yet",
-    );
-    expect((await click(home.id("My review"), peer)).text).toContain(
+    expect((await click(home.id("Reviews"))).text).toContain("No reviews yet");
+    expect((await click(home.id("Reviews"), peer)).text).toContain(
       "Private partner cue",
     );
     await db((sql) => {
@@ -2102,7 +2100,7 @@ describe("Review and game prep", () => {
     expect(latest.has("Shift chart")).toBe(false);
     const old = await click(latest.id("Older review"), me, undefined, 0);
     expect(old.has("Shift chart")).toBe(false);
-    const review = await click(old.id("My review"));
+    const review = await click(old.id("Reviews"));
     expect(review.text).toContain("Lakers");
     expect(review.has("Shift chart")).toBe(false);
     expect(review.has("Watch replay")).toBe(false);
@@ -2125,7 +2123,7 @@ describe("Review and game prep", () => {
       sql.exec("UPDATE team_hone SET enabled=0");
     });
     expect((await click(submit)).text).toContain("Review unavailable");
-    expect((await click(personal)).has("My review")).toBe(false);
+    expect((await click(personal)).has("Reviews")).toBe(false);
     await db((sql) => {
       sql.exec("UPDATE team_hone SET enabled=1");
       sql.exec("INSERT INTO server_hone(id,enabled) VALUES (1,0)");
@@ -2166,7 +2164,7 @@ describe("Review and game prep", () => {
     expect(scout.url("Full scouting").searchParams.get("section")).toBe(
       "scouting",
     );
-    const teamReport = await click(page.id("Team findings"), alternate);
+    const teamReport = await click(page.id("Reviews"), alternate);
     expect(teamReport.has("Wrong player?")).toBe(false);
     for (const screen of [page, prep, scout, teamReport])
       expect(JSON.stringify(screen.data)).not.toMatch(
@@ -2300,7 +2298,7 @@ describe("Player review positions in Discord", () => {
     expect(before.position).toBeUndefined();
     // A goalie's home is one drill, with the rest under "More training".
     const hub = await click(personal);
-    expect(hub.has("My review")).toBe(false);
+    expect(hub.has("Reviews")).toBe(false);
     const empty = await choose(hub, "More training", me, "coaching");
     expect(empty.text).toContain("No goalie footage reviewed");
     expect(empty.text).not.toMatch(/Wall receptions|My cue/);
@@ -2322,7 +2320,7 @@ describe("Player review positions in Discord", () => {
     const drill = await choose(support, "Practice a drill", me, "2.2s");
     expect(drill.url("Open it").searchParams.get("detail")).toBe("2s");
     const sample = await click(support.id("My focus"));
-    expect(sample.text).toContain("My review · Skater");
+    expect(sample.text).toContain("Reviews · Skater");
     expect(sample.text).toContain("0:05");
     expect(sample.url("All examples").searchParams.get("role")).toBe("skater");
     expect(sample.url("Movement demo").searchParams.get("role")).toBe("skater");
@@ -2430,7 +2428,7 @@ describe("Player review positions in Discord", () => {
     const page = await click(change, third);
     expect(page.has("Choose a game")).toBe(false);
     expect(page.has("My shifts")).toBe(false);
-    const teamReview = await click(page.id("Team findings"), third);
+    const teamReview = await click(page.id("Reviews"), third);
     const sample = await choose(teamReview, "Footage", third, keyOf("past"));
     expect(sample.text).toContain("Outlet support");
     expect(sample.text).not.toMatch(
@@ -2441,7 +2439,7 @@ describe("Player review positions in Discord", () => {
       sql.exec("DELETE FROM hone_reads WHERE clip='shared-example'"),
     );
     expect((await click(change, third)).text).toContain("Review unavailable");
-    expect((await click(page.id("Team findings"), third)).text).toContain(
+    expect((await click(page.id("Reviews"), third)).text).toContain(
       "Review unavailable",
     );
     expect((await click(personal, third)).has("Skater reviews")).toBe(false);
@@ -2471,7 +2469,7 @@ describe("Player review positions in Discord", () => {
       "skater",
     );
     const before = await state();
-    const overall = await click(hub.id("My review"));
+    const overall = await click(hub.id("Reviews"));
     expect(overall.control("Choose a game").options).toHaveLength(2);
     const goalie = await click(overall.id("Goalie reviews"));
     expect(goalie.text).toContain("Net cue");
@@ -2521,7 +2519,7 @@ describe("Player review positions in Discord", () => {
     expect((await click(chart.id("Back"))).text).toBe(shifts.text);
     const recap = await click(old.id("Wrong player?"));
     expect((await click(recap.id("Back"))).text).toBe(old.text);
-    expect((await click(shifts.id("My review"))).text).toBe(old.text);
+    expect((await click(shifts.id("Reviews"))).text).toBe(old.text);
     expect((await click(old.id("Overall"))).text).toBe(skating.text);
     expect((await click(old.id("Goalie reviews"))).text).toContain("Net cue");
     expect((await click(chart.id("Report mismatch"))).text).toContain(

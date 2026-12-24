@@ -734,7 +734,7 @@ describe("Discord coaching recordings", () => {
     expect(page.text).toContain("Team · Skater");
     expect(page.text).toContain("1 of 1");
     expect(page.text).toContain("0:23");
-    expect(page.text).not.toMatch(/0:13|0:45|0:55|My review/);
+    expect(page.text).not.toMatch(/0:13|0:45|0:55|Reviews/);
     link(page, "All examples", "focus", card.id, false, "early-2");
   });
 
@@ -1002,12 +1002,7 @@ describe("Discord game cues", () => {
   });
 
   it("defaults to the saved personal decision on a follow-up with several findings, while keeping the picker independent", async () => {
-    const cue = await choose(
-      await open(),
-      topics.support.name,
-      me,
-      "My review",
-    );
+    const cue = await choose(await open(), topics.support.name, me, "Reviews");
     await click(cue.id("Set my focus"));
     vi.setSystemTime(start + 2 * 86400000);
     await db((sql) => {

@@ -142,10 +142,10 @@ function history(c: Training) {
 
 export function reviewButton(c: Training) {
   if (!c.data.hone || !c.data.plus || !c.data.evidence) return;
-  if (c.staff) return c.button("review", "Team findings");
+  if (c.staff) return c.button("review", "Reviews");
   const { dates, overall } = history(c);
   if (dates.length)
-    return c.button("review", "My review", overall ? "overall" : "");
+    return c.button("review", "Reviews", overall ? "overall" : "");
 }
 
 function games(
@@ -248,11 +248,7 @@ function review(c: Training, action: string) {
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
   const { recaps, dates, overall } = history(c);
   const role = c.staff ? undefined : c.practice.position;
-  const title = c.staff
-    ? "Team findings"
-    : role
-      ? `My ${role} review`
-      : "My review";
+  const title = c.staff ? "Reviews" : role ? `My ${role} review` : "Reviews";
   const prefix = role ? `${role}.` : "";
   // Only the player's private menu offers the multi-game view. Bookmarks,
   // saved cues and corrections keep their original game.
@@ -302,7 +298,7 @@ function review(c: Training, action: string) {
     );
   }
   const index = key ? dates.findIndex((d) => keyOf(d.id) === key) : 0;
-  // A dated chart can outlive the recent recaps in My review.
+  // A dated chart can outlive the recent recaps in Reviews.
   const chart = correcting
     ? c.data.scrimmages?.sessions.find((s) => s.date === key)
     : undefined;
@@ -324,7 +320,7 @@ function review(c: Training, action: string) {
             ? [
                 c.button(
                   "coaching",
-                  "Team findings",
+                  "Reviews",
                   `${requested === "goalie" ? "g" : "s"}.${keyOf(team.subject)}`,
                 ),
               ]

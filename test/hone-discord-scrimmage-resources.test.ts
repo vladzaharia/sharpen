@@ -324,7 +324,7 @@ describe("Team resources from private Discord scrimmages", () => {
       expect((await practice.click("Back")).text).toBe(notes.text);
       expect(notes.has("TrainAway")).toBe(!staff);
     }
-    const own = await (await (await training()).click("My review")).click(
+    const own = await (await (await training()).click("Reviews")).click(
       "Observations",
     );
     expect(own.text).toContain("Your positioning");
@@ -357,7 +357,7 @@ describe("Team resources from private Discord scrimmages", () => {
     for (const id of [userId, captain, alternate]) {
       const staff = id !== userId;
       const hub = await training(id);
-      const review = await hub.click(staff ? "Team findings" : "My review");
+      const review = await hub.click(staff ? "Reviews" : "Reviews");
       expect(review.text).toContain(scene.read);
       expect(review.text).toContain(play.cue);
       expect(review.text).toContain("Team film · 1–0");
@@ -382,8 +382,8 @@ describe("Team resources from private Discord scrimmages", () => {
     }
     const chart = await archive();
     const mine = await chart.choose(0, "Choose a jersey");
-    expect((await mine.click("My review")).text).toContain(scene.read);
-    expect((await training(peer)).has("My review")).toBe(false);
+    expect((await mine.click("Reviews")).text).toContain(scene.read);
+    expect((await training(peer)).has("Reviews")).toBe(false);
   });
 
   for (const [role, id] of [

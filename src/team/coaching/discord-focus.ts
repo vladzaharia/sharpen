@@ -33,7 +33,7 @@ export const focusButton = (c: Training, id = "") =>
   c.button("focus", name(c), id);
 
 const sources = {
-  personal: "My review",
+  personal: "Reviews",
   report: "My report",
   team: "Team",
   opponent: "Opponent",
