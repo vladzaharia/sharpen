@@ -1,4 +1,5 @@
 import { Check, Clock3, Hand, Hourglass, ListOrdered, X } from "lucide-react";
+import { waitlistLine } from "../../../src/copy";
 import type { DayLook, DayState } from "../calendar/model";
 import { Cone } from "../calendar/signs";
 import { asking, isUnderway, underway } from "../calendar/waits";
@@ -13,7 +14,7 @@ import {
   scoreOf,
   teamPaint,
 } from "./next/words";
-import { ordinal, previousTime } from "./shared";
+import { previousTime } from "./shared";
 
 /** Nobody can answer this invitation to sub any more. */
 export const inviteOver = (
@@ -120,7 +121,7 @@ function saidOf(game: PlayerGameRow, now: number): DayState[] {
       ...again,
       {
         sign: <ListOrdered aria-hidden />,
-        text: `Waitlist, ${ordinal(game.waitlist.place)}`,
+        text: waitlistLine(game.waitlist.place),
       },
     ];
   if (again.length) return again;

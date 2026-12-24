@@ -38,7 +38,8 @@ const stands = (page) =>
       box.left + 40,
       box.top + box.height / 2,
     );
-    return box.top >= 0 && box.bottom <= innerHeight && open.contains(over);
+    // A browser that scrolls by whole pixels leaves a head half a pixel over.
+    return box.top > -2 && box.bottom <= innerHeight && open.contains(over);
   });
 
 /** Nothing moves any more: no animation runs and neither the page nor the open
@@ -140,8 +141,8 @@ async function mock(page, origin, over) {
   );
 }
 
-const top = (locator) =>
-  locator.evaluate((one) => one.getBoundingClientRect().top);
+const top = (element) =>
+  element.evaluate((one) => one.getBoundingClientRect().top);
 
 export default async function inView({ browser, origin, output }) {
   for (const [width, height, reducedMotion] of [
@@ -173,7 +174,8 @@ export default async function inView({ browser, origin, output }) {
     if (reducedMotion !== "reduce")
       await page.screenshot({ path: `${output}/in-view-next-${width}.png` });
 
-    // A press on a row under the open one keeps it under the finger.
+    // A press on a row under the open one: what stands above keeps its place,
+    // unless the new one needs the room to be seen whole.
     const rows = page.locator(".ui-stack button[aria-expanded]");
     await page.goto(
       `${playerUrl(origin, "/schedule")}${address}&iceTime=late-3`,
@@ -181,23 +183,21 @@ export default async function inView({ browser, origin, output }) {
     );
     await stands(page);
     await still(page);
-    const under = rows.filter({ hasText: /./ }).nth(3);
-    await under.evaluate((one) => one.scrollIntoView({ block: "center" }));
+    const above = await rows.nth(1).elementHandle();
+    await above.evaluate((one) => one.scrollIntoView({ block: "nearest" }));
     await still(page);
-    const before = await top(under);
-    const scrolled = await place(page);
-    const id = await under.getAttribute("id");
-    await under.click();
-    const pressed = page.locator(`[id="${id}"][aria-expanded="true"]`);
-    await pressed.waitFor();
+    const before = await top(above);
+    const id = await rows.nth(3).getAttribute("id");
+    await rows.nth(3).click();
+    await page.locator(`[id="${id}"][aria-expanded="true"]`).waitFor();
     await still(page);
-    const after = await top(pressed);
-    const room = await place(page);
-    // As far as the page reaches: it cannot scroll above its head.
+    const moved = (await top(above)) - before;
+    const { fits, under } = await measure(page);
     assert(
-      Math.abs(after - before) < 2 || room === 0,
-      `moved ${after - before} at ${width}, scrolled ${scrolled} to ${room}`,
+      Math.abs(moved) < 2 || (moved < 0 && (!fits || Math.abs(under) < 2)),
+      `above moved ${moved} at ${width}, ends ${under}`,
     );
+    await whole(page, `pressed at ${width}x${height}`);
 
     // A session that is gone: the day, and one line.
     await page.goto(
@@ -276,6 +276,86 @@ export default async function inView({ browser, origin, output }) {
     await held.goto(link, { waitUntil: "domcontentloaded" });
     await stands(held);
     await whole(held, `behind a paused one at ${width}`);
+    await context.close();
+  }
+
+  // A press above the open one, then on the first; and on a screen that the
+  // open card does not fit on, where its head stands at the top.
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+    [390, 420],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await mock(page, origin);
+    await page.goto(
+      `${playerUrl(origin, "/schedule")}${address}&iceTime=late-6`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await stands(page);
+    await still(page);
+    const rows = page.locator(".ui-stack button[aria-expanded]");
+    for (const [at, name] of [
+      [2, "above the open one"],
+      [0, "the first"],
+      [8, "below the open one"],
+    ]) {
+      const id = await rows.nth(at).getAttribute("id");
+      await rows.nth(at).click();
+      await page.locator(`[id="${id}"][aria-expanded="true"]`).waitFor();
+      await still(page);
+      await stands(page);
+      await whole(page, `${name} at ${width}x${height}`);
+    }
+    if (height < 500)
+      assert.equal((await measure(page)).fits, false, "the card is too short");
+    await context.close();
+  }
+
+  // One press is one scroll at most: what grows while the move runs does not
+  // scroll the page a second time. With scroll anchoring none may be needed.
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await mock(page, origin);
+    await page.goto(
+      `${playerUrl(origin, "/schedule")}${address}&iceTime=late-6`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await stands(page);
+    await still(page);
+    const rows = page.locator(".ui-stack button[aria-expanded]");
+    // From the foot of the screen, so that the press has to scroll.
+    await rows.nth(8).evaluate((row) => row.scrollIntoView({ block: "end" }));
+    await still(page);
+    const places = await rows.nth(8).evaluate(async (row) => {
+      const main = document.querySelector(".shell-shell__main");
+      const seen = [];
+      const note = () => seen.push(scrollY + main.scrollTop);
+      document.addEventListener("scroll", note, true);
+      const frame = () => new Promise(requestAnimationFrame);
+      row.click();
+      await frame();
+      await frame();
+      const card = row.closest(".ui-stack__block");
+      const running = document
+        .getAnimations()
+        .some((one) => one.playState === "running");
+      // As tall as the screen, while the move still runs: its end is then past
+      // the foot, wherever the card stands.
+      card.style.paddingBottom = `${innerHeight - card.offsetHeight}px`;
+      for (let at = 0; at < 120; at++) await frame();
+      card.style.removeProperty("padding-bottom");
+      document.removeEventListener("scroll", note, true);
+      return { running, seen };
+    });
+    assert(places.running, `no move to grow in at ${width}`);
+    assert(places.seen.length <= 1, `scrolls at ${width}: ${places.seen}`);
+    await whole(page, `after one press at ${width}`);
     await context.close();
   }
 
