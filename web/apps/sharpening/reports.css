@@ -25,7 +25,7 @@
   }
   .grind-reports__share > li {
     flex: 1 1 0;
-    min-inline-size: 2.1rem;
+    min-inline-size: 2.75rem;
   }
   .grind-reports__share i {
     display: block;
