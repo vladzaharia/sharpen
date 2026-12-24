@@ -1,3 +1,5 @@
+@import "./log.css";
+
 @layer screens {
   .hone-library {
     --up: calc(100cqi * var(--tan));
@@ -141,21 +143,6 @@
   }
   .hone-library__duo > .button:first-child {
     flex-grow: 2.4;
-  }
-  /* The filters open outside the page's own root. */
-  .hone-library__ends {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    inline-size: 100%;
-  }
-  .hone-library__ends > * {
-    padding-inline: 8px;
-    white-space: nowrap;
-  }
-  .hone-library__pick .ui-chips__chip[aria-pressed="true"] {
-    background: var(--accent);
-    color: var(--on-accent);
   }
   .hone-library__plan {
     display: grid;
@@ -401,23 +388,6 @@
   }
 
   /* The log. */
-  .hone-library__log .hone-library__ses {
-    grid-template: "w t m" auto ". ice ice" auto / 44px minmax(0, 1fr) auto;
-  }
-  .hone-library__log .hone-library__ice {
-    margin-inline-start: 0;
-  }
-  .hone-library__day {
-    align-self: center;
-    font: 900 1.75rem / 0.8 var(--heading);
-    font-stretch: 70%;
-  }
-  .hone-library__day small {
-    display: block;
-    margin-block-start: 5px;
-    color: var(--muted);
-    font: 600 var(--t-small) / 1 var(--body);
-  }
   .hone-library__log-in {
     padding-block-end: 18px;
   }
@@ -473,18 +443,6 @@
     max-block-size: 20dvh;
     opacity: 0.45;
   }
-  .hone-library__gone {
-    display: grid;
-    align-items: center;
-    gap: 10px;
-    margin-block-start: 14px;
-  }
-  @container (inline-size >= 480px) {
-    .hone-library__gone {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
   /* Beside the page: the plan and the last sessions. */
   .hone-library__side {
     display: grid;
@@ -512,8 +470,7 @@
     min-block-size: 72px;
     gap: 10px;
   }
-  .hone-library__side .hone-library__row b,
-  .hone-library__last b {
+  .hone-library__side .hone-library__row b {
     font-size: 1rem;
   }
   .hone-library__side .hone-library__small {
@@ -525,24 +482,6 @@
     align-items: center;
     justify-content: space-between;
     margin-block-start: 22px;
-  }
-  .hone-library__last {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-block-size: 72px;
-  }
-  .hone-library__last > .hone-library__day {
-    inline-size: 32px;
-    font-size: 1.25rem;
-    text-align: center;
-  }
-  .hone-library__last > .hone-library__name {
-    flex: 1;
-  }
-  .hone-library__last > em {
-    font: 750 1rem / 1 var(--heading);
-    white-space: nowrap;
   }
 
   /* One session or skill: each drill as deep as it is long. */
@@ -698,12 +637,6 @@
       gap: 0 18px;
       padding: 8px 0;
     }
-    .hone-library__log .hone-library__ses {
-      grid-template: "w t m ice" auto / 44px minmax(0, 1fr) auto minmax(
-          0,
-          1.4fr
-        );
-    }
     .hone-library__ses > .hone-library__ice {
       --h: 74px;
       margin: 0;
@@ -766,14 +699,6 @@
   }
 }
 @layer screens {
-  .hone-library__picks {
-    display: grid;
-    gap: 22px;
-  }
-  .hone-library__pick > p {
-    margin: 0 0 10px;
-    font: 750 1rem / 1 var(--heading);
-  }
   .hone-library__head {
     margin: 28px 0 4px;
     font: 850 1.375rem / 1 var(--heading);

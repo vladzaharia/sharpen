@@ -80,9 +80,15 @@ describe("what an item wears", () => {
     const fixed =
       /(?:\.shell-bar__slats > i|\.home-apps__stripe|(?:^|\s)> i|\.shell-everything li\[data-wear\]:not\(\[role\]\))$/;
     for (const [file, css] of Object.entries(sheets))
-      for (const [, before] of css
-        .replace(/\s+/g, " ")
-        .matchAll(/([^{},]*):nth-(?:child|of-type|last-child|last-of-type)\(/g))
-        expect(before?.trim(), file).toMatch(fixed);
+      for (const { index } of css.matchAll(
+        /:nth-(?:child|of-type|last-child|last-of-type)\(/g,
+      )) {
+        // Back to where its selector starts: a search from every letter of a drawing takes seconds.
+        const start = Math.max(
+          ...["{", "}", ","].map((sign) => css.lastIndexOf(sign, index)),
+        );
+        const before = css.slice(start + 1, index).replace(/\s+/g, " ");
+        expect(before.trim(), file).toMatch(fixed);
+      }
   });
 });

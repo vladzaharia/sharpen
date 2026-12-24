@@ -1,12 +1,10 @@
 import {
-  Bookmark,
   ChevronRight,
   History,
   Layers,
   ListChecks,
   Play,
   Route,
-  Timer,
   X,
 } from "lucide-react";
 import type { BlockProps } from "../../../../packages/ui/src";
@@ -19,7 +17,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
-import { REVIEWS, START_SESSION } from "../../../../src/copy";
+import { ALL_DRILLS, REVIEWS, START_SESSION } from "../../../../src/copy";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
@@ -30,6 +28,7 @@ import { validScene } from "../lesson/geometry";
 import { usePlayback } from "../lesson/playback";
 import { canSave, draftOf } from "../practice/session";
 import { broken } from "../replay/answer";
+import { SaveAction } from "../save-action";
 import { type choices, setupCode } from "../training-choice";
 import { Heading } from "./clips";
 
@@ -165,7 +164,7 @@ function Body({
             size="big"
             onClick={() => go(i, setupCode(x))}
           >
-            <Timer aria-hidden /> Start drill
+            <Play aria-hidden /> {staff ? "Time drill" : "Start drill"}
           </Button>
         )}
         {study && moment && jump ? (
@@ -187,20 +186,18 @@ function Body({
       {!beside && <MoreDrills selection={selection} turn={turn} go={go} />}
       <Foot>
         <Actions>
-          <Action
-            sign={<Bookmark fill={saved ? "currentColor" : "none"} />}
+          <SaveAction
+            saved={saved}
             disabled={busy}
             onClick={() =>
               void send({ op: "favorite", drill: i, save: !saved })
             }
-          >
-            {saved ? "Saved" : "Save"}
-          </Action>
+          />
           <Action sign={<ListChecks />} onClick={() => go("plan")}>
             {staff ? "Group plan" : "My plan"}
           </Action>
           <Action sign={<Layers />} onClick={library}>
-            Library
+            {ALL_DRILLS}
           </Action>
           {example && (
             <Action sign={<History />} onClick={() => examples(example)}>

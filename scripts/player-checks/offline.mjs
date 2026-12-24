@@ -176,6 +176,11 @@ export default async function offline({ browser, origin, output }) {
   await page.goto(playerUrl(origin, "/games/g1"));
   const versus = page.getByRole("main").getByText("Ice Hogs").first();
   await versus.waitFor();
+  // The next page does not read the game again: leave once its copy is written.
+  await until(
+    async () => (await keptReads(page)).includes("g1"),
+    "The game is kept",
+  );
   await page.goto(playerUrl(origin));
   await versus.waitFor();
   await until(async () => {

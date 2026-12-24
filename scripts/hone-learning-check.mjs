@@ -458,7 +458,7 @@ export function checkLearning(capture) {
       const sheet = page.getByRole("dialog", { name: "Why these lines" });
       await sheet.getByText("Past plays together").waitFor();
       await sheet
-        .getByText("Kim Lee, Sam Ortiz, Jo Park", { exact: true })
+        .getByText("Dunlop, Hollander, Shoresy", { exact: true })
         .waitFor();
       await sheet.getByText("Practice together", { exact: true }).waitFor();
       const drillUrl = new URL(

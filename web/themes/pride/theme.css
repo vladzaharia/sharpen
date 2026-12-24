@@ -234,7 +234,8 @@
   --th-menu-soft: #c9cbe0;
   --th-menu-rule: 3px solid transparent;
   --th-here:
-    var(--six-across) 0 100% / 100% 4px no-repeat, linear-gradient(#2b3570 0 0);
+    linear-gradient(#2b3570 0 0) padding-box, var(--six-across) border-box;
+  --th-here-line: 3px solid transparent;
   --th-foot:
     var(--th-empty) 6px -4px / 150px auto no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 170'%3E%3Cpath fill='%23ff455b' d='M288 0C288 62 232 98 120 98H0v12H126C237 110 290 66 290 0z'/%3E%3Cpath fill='%23ff9423' d='M290 0C290 66 237 110 126 110H0v12H132C242 122 292 70 292 0z'/%3E%3Cpath fill='%23ffe033' d='M292 0C292 70 242 122 132 122H0v12H138C247 134 294 74 294 0z'/%3E%3Cpath fill='%2331e278' d='M294 0C294 74 247 134 138 134H0v12H144C252 146 296 78 296 0z'/%3E%3Cpath fill='%2346a0ff' d='M296 0C296 78 252 146 144 146H0v12H150C257 158 298 82 298 0z'/%3E%3Cpath fill='%23bc81ff' d='M298 0C298 82 257 158 150 158H0v12H156C262 170 300 86 300 0z'/%3E%3C/svg%3E")
