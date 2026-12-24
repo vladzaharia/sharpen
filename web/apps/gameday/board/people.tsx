@@ -272,7 +272,6 @@ export function LineupPeople({
         ))}
       </div>
       <SearchField
-        className="rally-board__find"
         label="Name or number"
         hideLabel
         placeholder="Name or number"
