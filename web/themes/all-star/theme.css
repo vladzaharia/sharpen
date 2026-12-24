@@ -71,13 +71,16 @@
   --as-hit: 25%;
   --th-tick: linear-gradient(90deg, #ff8a2b var(--as-hit), #b7b8ff 0);
 }
-[data-worn="all-star"] .ui-stack__block:nth-child(4n + 3) {
+[data-worn="all-star"]
+  .ui-stack__block:is([data-wear="3"], [data-wear="7"], [data-wear="11"]) {
   --as-hit: 50%;
 }
-[data-worn="all-star"] .ui-stack__block:nth-child(4n) {
+[data-worn="all-star"]
+  .ui-stack__block:is([data-wear="0"], [data-wear="4"], [data-wear="8"]) {
   --as-hit: 75%;
 }
-[data-worn="all-star"] .ui-stack__block:nth-child(4n + 1) {
+[data-worn="all-star"]
+  .ui-stack__block:is([data-wear="1"], [data-wear="5"], [data-wear="9"]) {
   --as-hit: 100%;
 }
 

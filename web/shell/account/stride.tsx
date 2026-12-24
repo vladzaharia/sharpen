@@ -15,6 +15,7 @@ import {
   AccountPageDoor,
   DoorFace,
   door,
+  fromAccount,
   PhoneDoor,
   ProfileDoor,
   SignOutDoor,
@@ -81,7 +82,7 @@ export function PlayerAccount({
         }
       : undefined);
   const settings = (
-    <SideLink className={door} side="settings" replace>
+    <SideLink className={door} side="settings" {...fromAccount}>
       <DoorFace sign={<Settings />} name="Settings" />
     </SideLink>
   );

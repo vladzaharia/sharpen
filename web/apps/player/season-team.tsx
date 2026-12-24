@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { Failure, Sweater } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { useWorkspace } from "../../workspace";
@@ -82,11 +83,13 @@ export function TeamRail({
         <ul
           key={rack[0]?.personId}
           className="stride-season__rail-rack"
+          data-plain=""
           style={{ "--n": many } as CSSProperties}
         >
           {rack.map((mate, column) => (
             <li
               key={mate.personId}
+              data-wear={wearOf(mate.personId)}
               style={
                 { "--i": column, "--at": row * many + column } as CSSProperties
               }

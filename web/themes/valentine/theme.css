@@ -77,7 +77,15 @@
     var(--va-lace) 0
   );
 }
-[data-worn="valentine"] .ui-stack__block:nth-child(even) {
+[data-worn="valentine"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="2"],
+    [data-wear="4"],
+    [data-wear="6"],
+    [data-wear="8"],
+    [data-wear="10"]
+  ) {
   --va-lace: #fff1ee;
   --va-thread: #d21f55;
 }

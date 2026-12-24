@@ -49,6 +49,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
   const row = ([key, Icon, summary]: Row) => (
     <ListRow
       key={key}
+      item={key}
       name={menu[key]}
       lead={<Icon size={21} aria-hidden />}
       meta={summary}

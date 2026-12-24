@@ -11,18 +11,12 @@ import {
   AccountPageDoor,
   DoorFace,
   door,
+  fromAccount,
   PhoneDoor,
   SignOutDoor,
 } from "./doors";
 import { Doors, StripeFace } from "./parts";
 import { homeProfile } from "./words";
-
-/** The side takes the account's history entry and closes it: a side written over an entry
- * would else keep what that entry holds. */
-const fromAccount = {
-  replace: true,
-  state: (entry: object) => ({ ...entry, headerMenu: undefined }),
-} as const;
 
 export function HomeAccount({
   clubs,

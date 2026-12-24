@@ -81,6 +81,7 @@ export function FilmTouches({
               {others.map(({ moment, index }) => (
                 <ListRow
                   key={moment.id}
+                  item={moment.id}
                   lead={
                     <Still
                       film={{ id: game.id }}
@@ -181,6 +182,7 @@ export function HoneTouches({
             {log.slice(0, 3).map((entry) => (
               <ListRow
                 key={entry.at}
+                item={entry.at}
                 name={when(entry.at, Date.now() / 1000)}
                 meta={`${entry.minutes} min · ${plural(entry.drills.length, "drill")}`}
                 open={<button type="button" onClick={() => go("log")} />}

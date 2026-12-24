@@ -297,12 +297,52 @@
       justify-self: end;
       inline-size: calc(var(--lean) + 3px);
       margin-inline-end: -1.5px;
-      background: var(--ground);
+      background: var(--th-cut, var(--ground));
       clip-path: polygon(calc(100% - 3px) 0, 100% 0, 3px 100%, 0 100%);
       pointer-events: none;
     }
-    .shell-shell__lit {
+    /* A special theme: a string over the whole window, one seam down the
+       menu's edge. */
+    .shell-shell:is(:root[data-worn]:not([data-volume="calm"]) *)::before {
+      content: "";
+      position: absolute;
+      z-index: 6;
+      inset: 0 0 auto;
+      block-size: var(--th-string-h, 0px);
+      background: var(--th-string, none);
+      pointer-events: none;
+      animation: shell-string 700ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+    }
+    .shell-shell__places:is(:root[data-worn] *)::after {
+      content: "";
+      position: absolute;
       z-index: 1;
+      inset: 0 0 0 auto;
+      inline-size: var(--th-seam-w, 0px);
+      background: var(--th-seam, none);
+      pointer-events: none;
+    }
+    .shell-shell__places:has([data-view="wide"])::after {
+      display: none;
+    }
+    .shell-shell__places:is(:root[data-volume="calm"] *)::after {
+      inline-size: min(3px, var(--th-seam-w, 0px));
+    }
+    @keyframes shell-string {
+      from {
+        clip-path: inset(0 100% 0 0);
+      }
+      to {
+        clip-path: inset(0);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .shell-shell:is(:root[data-worn]:not([data-volume="calm"]) *)::before {
+        animation: none;
+      }
+    }
+    .shell-shell__lit {
+      z-index: 2;
       grid-area: 1 / 2;
       justify-self: end;
       inline-size: calc(var(--lean) + 6px);

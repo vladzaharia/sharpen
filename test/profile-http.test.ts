@@ -262,6 +262,7 @@ describe("profile and label HTTP boundaries", () => {
       const url = String(input);
       if (url.endsWith(`/guilds/${guildId}/emojis`))
         return Response.json([{ id: "100000000000000090", name: "local" }]);
+      if (url.endsWith("/channels")) return Response.json([]);
       const removed = /\/applications\/\d+\/emojis\/(\d+)$/.exec(url)?.[1];
       if (removed && init?.method === "DELETE") {
         items.splice(

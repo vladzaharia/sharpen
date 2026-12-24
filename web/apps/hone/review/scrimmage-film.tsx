@@ -51,6 +51,7 @@ export function ReviewedPlays({
             {rest.map(({ card, jump }) => (
               <ListRow
                 key={card.id}
+                item={card.id}
                 name={`${replayClock(jump.at)} · ${card.title}`}
                 meta={<span className="hr-body">{card.scene?.read}</span>}
                 open={
@@ -106,6 +107,7 @@ export function ScrimmageFilm({
       {more.map(({ card, jump, shift }) => (
         <ListRow
           key={card.id}
+          item={card.id}
           name={card.title}
           meta={[replayClock(jump.at), individual && shift && `Shift ${shift}`]
             .filter(Boolean)

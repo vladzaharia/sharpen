@@ -18,6 +18,7 @@ import {
   Poster,
   Sweater,
 } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { clubCrest } from "../../brand";
@@ -182,7 +183,7 @@ function Teamless({
               me?.teams.find((row) => row.id === team.id)?.role ?? null,
             );
             return (
-              <li key={team.id}>
+              <li key={team.id} data-wear={wearOf(team.id)}>
                 <Crest team={clubCrest(team)} size={44} decorative />
                 <b>
                   {team.name}

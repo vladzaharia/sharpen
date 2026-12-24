@@ -111,12 +111,15 @@ export async function gamedayBenchRoute(
     let name: string | null = null;
     if (id) {
       await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
-      try {
-        const { channels } = await guildChoices(env, guildId, actor, false);
-        name = channels.find((channel) => channel.id === id)?.name ?? null;
-      } catch {
-        // Discord could not be asked: nothing is said about where it goes.
-      }
+      // Discord could not be asked: nothing is said about where it goes.
+      const choices = guildChoices(
+        await workshop.guildLists(guildId),
+        guildId,
+        actor,
+        false,
+      );
+      name =
+        choices?.channels.find((channel) => channel.id === id)?.name ?? null;
     }
     return Response.json({ channel: name });
   }

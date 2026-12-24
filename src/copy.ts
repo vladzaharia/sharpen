@@ -22,6 +22,8 @@ export const ACCESS_ERRORS = {
   servers: "We couldn’t load your Discord servers. Try again in a moment.",
   apps: "We couldn’t load your apps. Try again in a moment.",
   membership: "We couldn’t check your Discord access. Try again in a moment.",
+  lists:
+    "We couldn’t load this server’s channels and roles. Try again in a moment.",
   denied:
     "You don’t have access to this server. Check your Discord account or ask a server admin.",
   "timed-out": "You’re timed out in this server. Try again when it ends.",

@@ -42,6 +42,7 @@ export function Wired() {
         .map((item) => (
           <ListRow
             key={item.id}
+            item={item.id}
             lead={<Sign aria-hidden size={20} />}
             name={item.name}
             meta={used.get(item.id)?.join(", ")}

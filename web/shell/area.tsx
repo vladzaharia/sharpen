@@ -64,6 +64,8 @@ export function sidePart(load: () => Promise<ComponentType<SideProps>>) {
   });
 }
 
+type EntryState = (entry: object) => object;
+
 export function useSide() {
   const router = useRouter();
   const named = (useSearch({ strict: false }) as Search)[SIDE];
@@ -72,18 +74,19 @@ export function useSide() {
   const [name = "", ...rest] = (value ?? "").split("/");
   /** From the address as it is now: a search read earlier would bring a closed side back. */
   const show = useCallback(
-    (side: string | undefined, replace: boolean) =>
+    (side: string | undefined, replace: boolean, state?: EntryState) =>
       void router.navigate({
         to: ".",
         search: (now: Search) => ({ ...now, [SIDE]: side }),
         replace,
+        state,
         resetScroll: false,
       }),
     [router],
   );
   // Stable, so an effect that drops a side asks once and not on every render of the drop.
   const replace = useCallback(
-    (side: string | undefined) => show(side, true),
+    (side: string | undefined, state?: EntryState) => show(side, true, state),
     [show],
   );
   return {
@@ -122,9 +125,15 @@ export function sideAt(value: string) {
 export function SideLink({
   side,
   replace = false,
+  state,
   onClick,
   ...props
-}: Omit<ComponentProps<"a">, "href"> & { side: string; replace?: boolean }) {
+}: Omit<ComponentProps<"a">, "href"> & {
+  side: string;
+  replace?: boolean;
+  /** What the entry holds once the side has taken its place. */
+  state?: EntryState;
+}) {
   const own = useSide();
   return (
     <Link
@@ -147,7 +156,7 @@ export function SideLink({
         // Safari leaves a pressed link unfocused, and what opens gives the
         // focus back to what has it.
         event.currentTarget.focus({ preventScroll: true });
-        if (replace) own.replace(side);
+        if (replace) own.replace(side, state);
         else own.open(side);
       }}
     />

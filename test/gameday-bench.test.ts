@@ -3126,6 +3126,8 @@ describe("the routes", () => {
     mock([teamRole, captainRole]);
     expect(await read()).toEqual({ channel: "ice-owls" });
     view = "0";
+    // Reads that come together share what Discord said.
+    vi.setSystemTime(Date.now() + 4_000);
     expect(await read()).toEqual({ channel: null });
   });
 

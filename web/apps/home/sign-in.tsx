@@ -115,6 +115,7 @@ export function Panel({ data }: { data: OwnMethods }) {
         {methods.map((method) => (
           <ListRow
             key={`${method.id}:${method.identity}`}
+            item={`${method.id}:${method.identity}`}
             name={method.label}
             meta={
               method.identity && (

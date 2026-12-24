@@ -147,4 +147,16 @@
   .stride-settings__hold:where(.shell-side--sheet *) {
     min-block-size: 100dvh;
   }
+  /* A short sheet has the height of its controls before they arrive. */
+  .stride-settings:where(.shell-side--sheet *) {
+    &[data-holds="sub-requests"] {
+      min-block-size: 275px;
+    }
+    &[data-holds="reminders"] {
+      min-block-size: 136px;
+    }
+    &[data-holds="duties"] {
+      min-block-size: 238px;
+    }
+  }
 }

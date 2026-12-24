@@ -131,6 +131,7 @@ export function BriefBody({ job, turn }: { job: JobOf<"brief">; turn: Turn }) {
               {cues.map((one) => (
                 <ListRow
                   key={one.key}
+                  item={one.key}
                   lead={<Play cue={one} />}
                   name={topics[one.key].right}
                   meta={whose(one)}

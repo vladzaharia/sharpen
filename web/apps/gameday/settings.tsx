@@ -61,6 +61,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   // Reminders and sub requests are the person's own, the same as in Stride.
   const read = useQuery({ ...meQuery(guild), enabled: inTeam });
   const mine = read.data?.personId && read.data.prefs ? read.data : undefined;
+  // Unread, their rows still lead to the panels, which say so and try again.
+  const unread = inTeam && !read.data;
   const blocked = useBlockedCount(guild);
   // Credits are a Captain's or an Alternate's: only their teams say what they have.
   const seats = today?.teams.filter(({ coaching }) => coaching !== false) ?? [];
@@ -95,7 +97,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       tall={!own}
       fact={name === "blocked" ? blocked : undefined}
     >
-      <PanelBody>
+      <PanelBody holds={own && !mine ? name : undefined}>
         {name === "blocked" ? (
           <BlockedPeople key={guild} guild={guild} />
         ) : name === "trips" ? (
@@ -132,15 +134,17 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
           <SettingsList>
             {(mine || inTeam) && (
               <SettingsGroup label="Messages and people">
-                {mine?.prefs && (
+                {(mine || unread) && (
                   <>
                     <SettingsRow
                       panel="sub-requests"
-                      value={SUB_REQUESTS[mine.prefs.subRequests]}
+                      value={
+                        mine?.prefs && SUB_REQUESTS[mine.prefs.subRequests]
+                      }
                     />
                     <SettingsRow
                       panel="reminders"
-                      value={levelName(mine.prefs.reminders)}
+                      value={mine?.prefs && levelName(mine.prefs.reminders)}
                     />
                   </>
                 )}

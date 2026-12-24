@@ -38,6 +38,7 @@ function RecentGames({ surface }: { surface: Surface }) {
           return (
             <ListRow
               key={g.id}
+              item={g.id}
               name={`${g.sides[0]?.name} vs ${g.title}`}
               meta={[when(g.at), clips ? plural(clips, "clip") : undefined]
                 .filter(Boolean)
@@ -98,6 +99,7 @@ function NextOpponent({
           return (
             <ListRow
               key={f.key}
+              item={f.key}
               name={
                 <span className="hr-spread">
                   {topic.name}
@@ -154,6 +156,7 @@ export function Scouting({ surface }: { surface: Surface }) {
               {others.map((s) => (
                 <ListRow
                   key={s.id}
+                  item={s.id}
                   name={s.name}
                   meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last, Date.now() / 1000)}`}
                   open={
@@ -197,6 +200,7 @@ function ByGame({
           return (
             <ListRow
               key={date.id}
+              item={date.id}
               name={
                 <span className="hr-spread">
                   <span>

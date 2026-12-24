@@ -61,6 +61,7 @@ export function RecordFacts({
             {suspension.rows.map((row) => (
               <ListRow
                 key={row.id}
+                item={row.id}
                 name={gamesLeft(row.left)}
                 meta={[
                   row.teamName,

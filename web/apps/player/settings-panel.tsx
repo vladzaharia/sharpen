@@ -72,28 +72,38 @@ export function SettingsPanel({
   );
 }
 
-/** What a panel holds, calm over a page that is loud. */
-export const PanelBody = (props: ComponentProps<"div">) => (
-  <div {...props} className="stride-settings" data-volume="calm" />
+/** What a panel holds, calm over a page that is loud. Until it is read, and when it could not
+ * be read, a short sheet stands as high as `holds` is with its controls. */
+export const PanelBody = ({
+  holds,
+  ...props
+}: ComponentProps<"div"> & { holds?: PanelName }) => (
+  <div
+    {...props}
+    className="stride-settings"
+    data-volume="calm"
+    data-holds={holds}
+  />
 );
 
-/** The list, in short groups. Back from a panel, its row has the focus. */
+/** The list, in short groups. Back from a panel or from the rulebook, its row has the focus. */
 export function SettingsList({ children }: { children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const from = left;
     left = undefined;
-    if (!from) return;
     const row = list.current?.querySelector<HTMLElement>(
-      `[data-panel="${from}"] .list-row__open`,
+      from ? `[data-panel="${from}"] .list-row__open` : "[data-landing]",
     );
-    row?.focus({ preventScroll: true });
+    if (!row) return;
     // The sheet takes the focus a frame after the pressed button went, so the row takes it back.
+    // A list that came after its title takes it from there.
     const again = () => {
-      const now = document.activeElement;
-      if (now === document.body || now?.matches(".sheet"))
-        row?.focus({ preventScroll: true });
+      if (document.activeElement?.matches("body, .sheet, h1, h2"))
+        row.focus({ preventScroll: true });
     };
+    if (from) row.focus({ preventScroll: true });
+    else again();
     let frame = requestAnimationFrame(() => {
       again();
       frame = requestAnimationFrame(again);

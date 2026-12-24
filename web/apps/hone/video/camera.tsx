@@ -579,6 +579,7 @@ export function Camera({
                   return (
                     <ListRow
                       key={c.id}
+                      item={c.id}
                       name={title}
                       meta={`${time} PT · ${clock(c.seconds)}`}
                       badge={
@@ -632,6 +633,7 @@ export function Camera({
                 return (
                   <ListRow
                     key={key}
+                    item={key}
                     name={topics[key].name}
                     meta={goalieQuestions[key]}
                     open={

@@ -12,7 +12,16 @@ import { sample } from "./mobile-trip.mjs";
 
 // What opens beside a page leaves the page as it is: the same element, at the same place, and
 // nothing of it read again.
-const SIDES = ["settings/duties", "credits", "blocked", "messages"];
+/** Panels of a few controls. */
+const SHORT = ["sub-requests", "reminders", "duties"];
+const SIDES = [
+  "sub-requests",
+  "reminders",
+  "duties",
+  "credits",
+  "blocked",
+  "messages",
+];
 const PLACES = ["/schedule", "/games", "/games/g1", "/hone"];
 // The sides' own reads. Notices are made of the player's own summary, `/api/player`.
 const OWN =
@@ -34,6 +43,13 @@ const state = (page) =>
 async function go(page, side) {
   if (side === "messages")
     return page.getByRole("button", { name: "Notices" }).dispatchEvent("click");
+  // Settings lists its panels; the menu has only Settings.
+  if (side === "sub-requests") {
+    await go(page, "settings");
+    return page
+      .locator('.stride-settings a[href*="side=sub-requests"]')
+      .dispatchEvent("click");
+  }
   const link = page
     .locator(`a[href*="side=${encodeURIComponent(side)}"]`)
     .first();
@@ -149,17 +165,19 @@ async function trips(browser, origin, width) {
         .or(beside.getByRole("link", { name }))
         .first()
         .click({ timeout: 8000 });
-    await go(page, "credits");
-    await stands("credits");
-    await press("Settings");
+    await go(page, "settings");
+    await stands("settings");
+    await press(/^Credits/);
+    await page.waitForFunction(() => /side=credits/.test(location.search));
+    await press("Back to Settings");
     await stands("settings");
     await press("Trips and alarms");
-    await stands("settings/trips");
+    await stands("trips");
     await press(/^Travel times/);
-    await stands("settings/trips/times");
+    await stands("trips/times");
     await page.goBack();
-    await stands("settings/trips");
-    await press("Settings");
+    await stands("trips");
+    await press("Back to Settings");
     await stands("settings");
   } finally {
     await page.close();
@@ -176,7 +194,7 @@ async function heights(browser, origin) {
     });
     try {
       await fixtureMedia(page);
-      await mockPlayer(page, origin, { player: true });
+      await mockPlayer(page, origin, { player: true, meFields: {} });
       await page.goto(playerUrl(origin, "/schedule"));
       await page.locator("main h1, main h2").first().waitFor();
       await page.waitForLoadState("networkidle");
@@ -203,7 +221,14 @@ async function heights(browser, origin) {
       const seen = {};
       for (const side of [...SIDES, "settings"]) {
         await page.evaluate(() => window.__tall.clear());
-        await go(page, side);
+        // Opened by itself, as a link does: Settings before it has a height of its own.
+        if (side === "sub-requests")
+          await page.evaluate((side) => {
+            const there = new URL(location.href);
+            there.searchParams.set("side", side);
+            history.pushState(history.state, "", there);
+          }, side);
+        else await go(page, side);
         const close = page.getByRole("button", { name: "Close" }).last();
         await close.waitFor();
         await page.evaluate(async () => {
@@ -216,12 +241,50 @@ async function heights(browser, origin) {
         await close.click();
         await close.waitFor({ state: "detached" });
       }
-      const tall = Object.values(seen).flat();
+      // A few controls stand as high as they are, everything else fills the phone.
+      const tall = Object.entries(seen)
+        .filter(([side]) => !SHORT.includes(side))
+        .flatMap(([, one]) => one);
       assert.ok(
         Object.values(seen).every((one) => one.length === 1) &&
           new Set(tall.map((one) => one.split(" ")[0])).size === 1,
         `${fails ? "failed" : "read"}: ${JSON.stringify(seen)}`,
       );
+      // Opened by a link before the person is read, the height is there from the start.
+      await page.unroute(OWN);
+      for (const side of SHORT) {
+        await page.route(`${origin}/api/player/me**`, async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          return fails
+            ? route.fulfill({ status: 500, json: { error: "Unavailable." } })
+            : route.fallback();
+        });
+        await page.addInitScript(() => {
+          window.__high = new Set();
+          const look = () => {
+            const sheet = document.querySelector(".shell-side--sheet");
+            if (sheet?.querySelector(".stride-settings"))
+              window.__high.add(sheet.offsetHeight);
+            requestAnimationFrame(look);
+          };
+          look();
+        });
+        await page.goto(`${playerUrl(origin, "/schedule")}&side=${side}`);
+        await page
+          .locator(
+            fails
+              ? ".stride-settings button"
+              : ".stride-settings:not([data-holds])",
+          )
+          .first()
+          .waitFor();
+        await page.evaluate(async () => {
+          for (let frame = 0; frame < 10; frame++)
+            await new Promise(requestAnimationFrame);
+        });
+        const high = await page.evaluate(() => [...window.__high]);
+        assert.equal(high.length, 1, `${side}, opened by a link: ${high}`);
+      }
     } finally {
       await page.close();
     }
@@ -247,7 +310,7 @@ async function lost(browser, origin) {
     );
     let signal = false;
     let asked = 0;
-    await page.route(/player\/blocked/, (route) => {
+    await page.route(/player\/settings\.tsx/, (route) => {
       asked += 1;
       return signal ? route.continue() : route.abort();
     });
@@ -320,7 +383,7 @@ export default async function ({ browser, origin, output }) {
     try {
       await fixtureMedia(page);
       // They hold Stride, which `/profile` asks before it leads there.
-      await mockPlayer(page, origin, { player: true });
+      await mockPlayer(page, origin, { player: true, meFields: {} });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const reads = [];
@@ -387,7 +450,13 @@ export default async function ({ browser, origin, output }) {
       }
       // The old addresses still lead there, over the first page.
       for (const [old, side] of [
-        ["settings?tab=duties&", "settings/duties"],
+        ["settings?tab=duties&", "duties"],
+        ["settings?tab=subs&", "sub-requests"],
+        ["settings?tab=discord-reminders&", "reminders"],
+        // The old names of the sides, too.
+        ["schedule?side=settings/subs&", "sub-requests"],
+        ["schedule?side=settings/reminders&", "reminders"],
+        ["schedule?side=settings/duties/t1&", "duties/t1"],
         ["settings?tab=extra-usage&", "credits"],
         ["blocked?", "blocked"],
         ["profile?view=profile&", null],
@@ -415,12 +484,23 @@ export default async function ({ browser, origin, output }) {
         const now = await state(page);
         assert.deepEqual(
           [now.path, now.side],
-          [side ? "/apps/player" : "/apps/player/me", side],
+          // A side of its own address stays over its page.
+          [
+            old.startsWith("schedule")
+              ? "/apps/player/schedule"
+              : "/apps/player",
+            side,
+          ],
           `${width} ${old}: ${JSON.stringify(now)}`,
         );
         // The old entry is replaced: Back leaves in one step.
         await page.goBack();
-        await page.waitForURL(/\/apps\/player\/schedule/, { timeout: 8000 });
+        await page.waitForURL(
+          (url) =>
+            url.pathname === "/apps/player/schedule" &&
+            !url.searchParams.has("side"),
+          { timeout: 8000 },
+        );
       }
       // The same path with nothing more is still My season.
       // It leads there once it knows they hold Stride: wait for the address,

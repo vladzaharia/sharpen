@@ -11,6 +11,7 @@ import {
   Sweater,
 } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
+import { wearOf } from "../../../packages/ui/src/wear";
 import {
   CLAIM_CONTESTED,
   CLAIM_LINKED,
@@ -107,7 +108,7 @@ export function ClaimRows({ person }: { person: PlayerMe }) {
       <Climb>{CLAIM_PROMPT}</Climb>
       <ul>
         {claims.map(({ row, said }) => (
-          <li key={row.target}>
+          <li key={row.target} data-wear={wearOf(row.target)}>
             <Plate number={row.numeral} label={row.numeral || undefined} />
             <b>
               {row.name}

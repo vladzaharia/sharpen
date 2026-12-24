@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { JerseyDisc, type JerseySize } from "../../brand";
 import type { Game } from "./ops";
 
@@ -86,7 +87,10 @@ export function PlayerRow({
     </>
   );
   return (
-    <li className={`player-row gd-player ${className}`}>
+    <li
+      className={`player-row gd-player ${className}`}
+      data-wear={wearOf(name)}
+    >
       {onPress ? (
         <button
           type="button"

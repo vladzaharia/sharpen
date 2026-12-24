@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { RULEBOOK } from "../../../src/copy";
 import { usePhone } from "../../apps/device/context";
 import { menu } from "../../apps/device/phone";
+import { tripsSide } from "../../apps/device/preference";
 import { todayQuery } from "../../apps/gameday/data";
 import type { Today } from "../../apps/gameday/ops";
 import { useTeam } from "../../apps/gameday/team";
@@ -32,6 +33,7 @@ import {
   AccountPageDoor,
   DoorFace,
   door,
+  fromAccount,
   PhoneDoor,
   ProfileDoor,
   SignOutDoor,
@@ -139,13 +141,21 @@ function usePhoneLinks(team?: Team, today?: Today) {
   return (
     <>
       {alerts && (
-        <SideLink side="trips/alerts" replace onClick={device.refresh}>
+        <SideLink
+          side={tripsSide("alerts")}
+          {...fromAccount}
+          onClick={device.refresh}
+        >
           <Bell aria-hidden />
           {menu.alerts}
         </SideLink>
       )}
       {calendar && (
-        <SideLink side="trips/calendar" replace onClick={device.refresh}>
+        <SideLink
+          side={tripsSide("calendar")}
+          {...fromAccount}
+          onClick={device.refresh}
+        >
           <CalendarSync aria-hidden />
           {menu.calendar}
         </SideLink>
@@ -217,7 +227,7 @@ export function RallyAccount({
         {team && (
           <>
             <RulesDoor team={team} />
-            <SideLink className={door} side="settings" replace>
+            <SideLink className={door} side="settings" {...fromAccount}>
               <DoorFace sign={<Settings />} name="Settings" />
             </SideLink>
           </>

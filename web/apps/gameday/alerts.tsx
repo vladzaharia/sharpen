@@ -1,5 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { wearOf } from "../../../packages/ui/src/wear";
 import {
   ALERT_NOT_SAVED,
   findWho,
@@ -133,7 +134,7 @@ export function useGameAlerts({
       {needs.shown.map(({ need, done }) => {
         const pending = waiting.has(need.key);
         return (
-          <li key={need.key}>
+          <li key={need.key} data-wear={wearOf(need.key)}>
             <AlertRow
               sign={need.sign}
               title={need.title}
@@ -179,7 +180,7 @@ export function useGameAlerts({
         );
       })}
       {later.map((alert) => (
-        <li key={alert.id}>
+        <li key={alert.id} data-wear={wearOf(alert.id)}>
           <LineupAlert
             alert={alert}
             game={game}

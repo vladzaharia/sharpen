@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Button, Empty } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { passes } from "../../../src/copy";
 import { Ring } from "../../hollows/ring";
 import { Task } from "../../shell/side";
@@ -38,7 +39,7 @@ function LogList({
     parts.push(
       <ul key={rows[0]?.id} className="stride-skates-rest__rows">
         {rows.map((entry) => (
-          <li key={entry.id}>
+          <li key={entry.id} data-wear={wearOf(entry.id)}>
             <button
               type="button"
               className="stride-skates-rest__row"

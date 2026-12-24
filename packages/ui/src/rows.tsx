@@ -10,6 +10,7 @@ import {
   useId,
 } from "react";
 import type { Tone } from "./badge.js";
+import { wearOf } from "./wear.js";
 
 /** Keep a declared cell in the grid even when a particular row has no value. */
 export type RowCells = {
@@ -112,6 +113,7 @@ export function ListRow({
   action,
   menu,
   tour,
+  item = typeof name === "string" ? name : undefined,
   className = "",
   ...props
 }: Omit<ComponentProps<"li">, "children"> & {
@@ -139,6 +141,9 @@ export function ListRow({
   menu?: ReactNode;
   /** A tour step's anchor. */
   tour?: string;
+  /** The id of what the row stands for: a game, a person, a pair. A special theme
+   * chooses its decoration by it. Without one the name is taken. */
+  item?: string | number;
 }) {
   const cells = useContext(Cells);
   const metaId = useId();
@@ -157,6 +162,7 @@ export function ListRow({
       role="listitem"
       className={`list-row ${className}`}
       data-tour={tour}
+      data-wear={item === undefined ? undefined : wearOf(item)}
     >
       {cells.check &&
         (check ? (

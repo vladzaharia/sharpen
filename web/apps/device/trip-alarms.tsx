@@ -82,6 +82,7 @@ export function Alarms({
           return (
             <ListRow
               key={id}
+              item={id}
               lead={
                 plan ? <PlanSign plan={plan} /> : <AlarmClock aria-hidden />
               }

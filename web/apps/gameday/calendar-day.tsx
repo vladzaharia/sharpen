@@ -340,6 +340,7 @@ function GameDay({
         <Group name={practice ? "Practice" : "The game"}>
           <RowList label={name} cells={{ lead: true, last: true }}>
             <ListRow
+              item={id}
               lead={
                 practice ? (
                   <Cone size={32} />

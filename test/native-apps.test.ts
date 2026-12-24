@@ -34,7 +34,7 @@ describe("verified app domains", () => {
     },
   );
 
-  it("carries a side only when there is one of that name, on a page of Stride", () => {
+  it("carries a side only when there is one of that name, on a page of Stride or Rally", () => {
     const of = (path: string) =>
       devicePage(new URL(publicUrl(path, CANONICAL_ORIGIN)))?.next;
     for (const side of [
@@ -42,9 +42,25 @@ describe("verified app domains", () => {
       "credits",
       "rink%2Fr1%2Fdoors",
       "settings%2Ftrips%2Ftrips%2Fdrive%2Fgame-g1",
+      "sub-requests",
+      "reminders",
+      "duties%2Ft1",
+      "trips%2Ftimes",
     ])
       expect(of(`/apps/player/schedule?side=${side}`)).toBe(
         `/apps/player/schedule?side=${side}`,
+      );
+    for (const side of [
+      "settings",
+      "sub-requests",
+      "reminders",
+      "trips%2Ftimes",
+      "credits%2Ft1",
+      "blocked",
+      "rink%2Fr1",
+    ])
+      expect(of(`/apps/gameday/team/players?side=${side}`)).toBe(
+        `/apps/gameday/team/players?side=${side}`,
       );
     for (const side of [
       "evil",
@@ -52,13 +68,38 @@ describe("verified app domains", () => {
       "credits%2F..%2Fx",
       "a%2Fb%2Fc%2Fd%2Fe%2Ff",
       "",
+      "Sub-requests",
+      "SETTINGS",
+      "sub%2Frequests",
+      "%2Fsub-requests",
+      "sub--requests",
+      "-sub-requests",
+      "sub-requests-",
+      "__proto__",
+      "constructor",
     ])
-      expect(of(`/apps/player/schedule?side=${side}`)).toBe(
+      for (const page of [
         "/apps/player/schedule",
+        "/apps/gameday/team/players",
+      ])
+        expect(of(`${page}?side=${side}`)).toBe(page);
+    // The other app's sides, and an app that has none of these.
+    for (const side of ["duties%2Ft1", "profile", "messages"])
+      expect(of(`/apps/gameday/team/players?side=${side}`)).toBe(
+        "/apps/gameday/team/players",
       );
-    expect(of("/apps/gameday/team/players?side=credits")).toBe(
-      "/apps/gameday/team/players",
-    );
+    expect(of("/players?side=settings")).toBe("/players");
+  });
+
+  it("opens an app at the panel that is open beside the page", () => {
+    for (const [app, page] of order) {
+      const here = new URL(
+        publicUrl(`/apps/${app}?side=sub-requests`, CANONICAL_ORIGIN),
+      );
+      const link = openInApp(here, "Android");
+      expect(link?.href).toContain("side=sub-requests");
+      expect(link?.href).toContain(`package=here.sharpen.${page};`);
+    }
   });
 
   it("shares the old address of one's own profile as its page in Stride", () => {
