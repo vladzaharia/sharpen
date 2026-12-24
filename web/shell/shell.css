@@ -4,6 +4,7 @@
     --head-own: var(--head);
     --aisle: 0px;
     --rail: 0px;
+    --tabs: 60px;
 
     background: var(--ground);
     scroll-padding-block: 12px
@@ -498,27 +499,21 @@
 }
 
 @layer shell {
-  /* "Update by": it lies over the page, above the tabs, so nothing moves when it comes. */
+  /* "Update by": a strip of its own, and everything else ends above it. On a phone
+     it stands on the tabs, so what the foot takes grows by its height. */
   .shell-shell__update {
     position: fixed;
     z-index: 55;
-    inset-inline: 10px;
-    inset-block-end: calc(
-      10px +
-      var(
-        --app-nav-clearance,
-        calc(var(--nav, 0px) + env(safe-area-inset-bottom))
-      )
-    );
+    inset: auto 0 calc(var(--tabs) + var(--safe-bottom));
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 8px 8px 8px 16px;
-    border: 1px solid var(--rule);
-    border-radius: 12px;
+    padding: 8px max(8px, env(safe-area-inset-right)) 8px
+      max(16px, env(safe-area-inset-left));
+    border-block-start: 1px solid var(--rule);
     background: var(--steel);
     color: var(--ink);
-    box-shadow: var(--shadow-overlay);
     animation: shell-update-in 0.24s ease-out;
   }
   .shell-shell__update p {
@@ -526,10 +521,44 @@
     margin: 0;
     font-weight: 700;
   }
+  .shell-shell__page[data-keys] .shell-shell__update {
+    display: none;
+  }
+  @media (max-width: 37.49em) {
+    .shell-shell__page:not([data-keys]) {
+      --nav: calc(var(--tabs) + var(--update-strip, 0px));
+    }
+  }
+  @media (min-width: 37.5em) and (max-width: 47.99em) {
+    .shell-shell__page:not([data-keys]) {
+      --nav: var(--update-strip, 0px);
+    }
+    .shell-shell__update {
+      inset: auto 0 0 var(--rail);
+      padding-block-end: calc(8px + env(safe-area-inset-bottom));
+    }
+    .shell-shell__page .toast-viewport {
+      inset-block-end: var(--app-nav-clearance, var(--nav, 0px));
+    }
+  }
+  /* Wider it is the foot of the menu column, where the other notices stand. */
   @media (min-width: 48em) {
     .shell-shell__update {
-      inset-inline: auto 16px;
-      min-inline-size: 22rem;
+      inset: auto auto 0 0;
+      box-sizing: border-box;
+      inline-size: var(--aisle);
+      padding-block-end: calc(8px + env(safe-area-inset-bottom));
+    }
+    .shell-shell__places {
+      box-sizing: border-box;
+      padding-block-end: var(--update-strip, 0px);
+    }
+    .shell-shell__page .toast-viewport {
+      inset-block-end: calc(
+        20px +
+        var(--app-nav-clearance, 0px) +
+        var(--update-strip, 0px)
+      );
     }
   }
   @keyframes shell-update-in {

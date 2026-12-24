@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { IconButton } from "../../packages/ui/src";
 import { dateLabel } from "../../src/core/game-clock";
 import { nativeClient } from "../../src/core/native-client";
@@ -32,9 +32,22 @@ export function UpdateBy() {
       gone = true;
     };
   }, []);
+  // The page, the menu and the toasts end above the strip, however tall its words make it.
+  const strip = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    const root = document.documentElement.style;
+    const watch = new ResizeObserver(() =>
+      root.setProperty("--update-strip", `${node.offsetHeight}px`),
+    );
+    watch.observe(node, { box: "border-box" });
+    return () => {
+      watch.disconnect();
+      root.removeProperty("--update-strip");
+    };
+  }, []);
   if (!notice) return null;
   return (
-    <aside className="shell-shell__update" aria-label="Update">
+    <aside ref={strip} className="shell-shell__update" aria-label="Update">
       <p role="status">Update by {dateLabel(notice.by, null)}</p>
       <a className="button button--primary" href={notice.href}>
         Update

@@ -18,7 +18,7 @@
     place-items: center;
     gap: 4px;
     min-inline-size: 0;
-    block-size: var(--nav);
+    block-size: var(--tabs, var(--nav));
     padding: 0 2px;
     border: 0;
     background: none;
