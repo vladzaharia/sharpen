@@ -124,7 +124,7 @@ function hub(c: Training, picker: MessageRows) {
   if (c.captain)
     rows.push(
       row(
-        trainingButton(c.actor.teamId),
+        trainingButton(c.actor.teamId, c.data.plus),
         ...(draft && next ? [c.button("why-lines", "Why these lines")] : []),
       ),
     );
@@ -203,7 +203,7 @@ export function training(
         ].includes(action))
     )
       return privateReply("Personal training", [
-        row(trainingButton(teamId), c.home),
+        row(trainingButton(teamId, c.data.plus), c.home),
       ]);
     check(
       (i.type === 5) ===

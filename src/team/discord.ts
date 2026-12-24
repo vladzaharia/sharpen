@@ -85,6 +85,7 @@ import {
   rulesComponent,
 } from "./rules/discord";
 import { scheduleAlert } from "./schedule-alerts";
+import { lineupSettings } from "./smartmatch/method";
 import {
   filmHandler,
   leadersFigure,
@@ -509,7 +510,13 @@ function teamCommand(
     rows.push({ type: 1, components: [addGameButton(shown.id)] });
   if (game)
     rows.push(...gameExtrasRows(core, now < game.ends_at ? game : game.id));
-  if (rank) rows.push({ type: 1, components: [trainingButton(shown.id)] });
+  if (rank)
+    rows.push({
+      type: 1,
+      components: [
+        trainingButton(shown.id, lineupSettings(sql, shown.id).honePlusEnabled),
+      ],
+    });
   if (!rows.length) rows.push(teamsLinkRow(manager));
   const lines =
     next?.lines ??

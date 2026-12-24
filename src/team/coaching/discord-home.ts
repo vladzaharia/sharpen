@@ -177,7 +177,7 @@ function plusMore(c: Training) {
   const plan = practice.plan;
   const on = plan?.on || c.data.next?.startsAt;
   return [
-    ...(reviewButton(c) ? [{ label: "My review", value: "review" }] : []),
+    ...(reviewButton(c) ? [{ label: "Reviews", value: "review" }] : []),
     ...(focus
       ? [{ label: "My focus", value: "focus", note: current?.card.title }]
       : []),
