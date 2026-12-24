@@ -33,6 +33,7 @@ import { useSessionClock } from "../../../session-clock";
 import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
+import { useTourPlan } from "../../../tour/context";
 import {
   Button,
   IconButton,
@@ -161,6 +162,21 @@ export function SessionList({ data }: { data: Dashboard }) {
   const coming = range === "past" ? [] : listed.ahead;
   const gone = range === "upcoming" ? [] : listed.past;
   const whole = data.sessions.length === 0;
+  useTourPlan(
+    "officeSessions",
+    !scheduler || changed
+      ? { steps: [] }
+      : {
+          subject: `${zone}:true:0`,
+          steps: [
+            "sessions-schedule",
+            "office-schedule-date",
+            "office-schedule-slots",
+            "office-schedule-post",
+            ...(data.channels.length ? ["office-schedule-channel"] : []),
+          ],
+        },
+  );
   const ready = split(data.sessions, now).ahead.filter(
     (session) => !session.cancelled,
   ).length;

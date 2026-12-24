@@ -45,11 +45,10 @@ export const OFFICE_PAGES = {
 
 // Organizers without equipment access start directly in the form. Only a
 // person who also sees the session list needs to open a dialog first.
-function scheduleFields(inline: boolean): TourStep[] {
+function scheduleFields(): TourStep[] {
   const field = (key: string, title: string, body: string): TourStep => ({
     route: "/sessions",
-    anchor: `office-${inline ? "inline" : "schedule"}-${key}`,
-    within: inline ? undefined : "dialog",
+    anchor: `office-schedule-${key}`,
     kind: "point",
     title,
     body,
@@ -170,8 +169,7 @@ export const OFFICE_TOURS: readonly TourDescriptor[] = [
         title: "New session",
         body: "Open a draft to review booking options.",
       },
-      ...scheduleFields(false),
-      ...scheduleFields(true),
+      ...scheduleFields(),
     ],
   },
   {
