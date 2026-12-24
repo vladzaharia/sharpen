@@ -139,8 +139,10 @@ export default async function ({ browser, origin, output }) {
     );
     // The game page keeps its Rulebook way among its details.
     await page.getByRole("button", { name: /^Details/ }).click();
+    // They stand at the side where there is room, else over the page.
     const shortcut = page
       .getByRole("dialog", { name: "Details" })
+      .or(page.getByRole("complementary", { name: "Details" }))
       .getByRole("link", { name: "Rulebook" });
     await shortcut.focus();
     await settle(page);

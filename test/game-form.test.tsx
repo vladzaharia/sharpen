@@ -12,8 +12,11 @@ const stubOrigin = vi.hoisted(() => {
 });
 beforeEach(stubOrigin);
 
+/** The fields by name. The game type's radios carry a made-up one. */
 const named = (html: string) =>
-  [...html.matchAll(/<input[^>]* name="(\w+)"/g)].map((found) => found[1]);
+  [...html.matchAll(/<input[^>]* name="(\w+)"/g)]
+    .filter(([input]) => !input.includes('type="radio"'))
+    .map((found) => found[1]);
 const shared = {
   timeZone: "America/Los_Angeles",
   error: null,
