@@ -286,8 +286,8 @@ export async function run(h, size) {
   await old.getByText(newer, { exact: true }).waitFor();
   assert.equal(await altText.inputValue(), draft);
   await h.shot(alternate, "announcement-conflict");
-  // "Replace" answers the other change; the draft stays until it is saved.
-  await button(old, "Replace").click();
+  // "Keep mine" answers the other change; the draft stays until it is saved.
+  await button(old, "Keep mine").click();
   assert.equal(await altText.inputValue(), draft);
   await button(old, "Save").click();
   await old.waitFor({ state: "hidden" });
@@ -420,7 +420,7 @@ export async function run(h, size) {
   const held = composer(other);
   await held.getByText("Sam Ortiz changed this").waitFor();
   assert.equal(await held.getByRole("textbox").inputValue(), hers);
-  await button(held, "Replace").click();
+  await button(held, "Keep mine").click();
   await button(held, "Remove").click();
   const asked = other.getByRole("dialog", { name: "Remove announcement?" });
   await asked.waitFor();

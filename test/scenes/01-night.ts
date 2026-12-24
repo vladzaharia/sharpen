@@ -20,15 +20,15 @@ const press =
     for (const person of who) await bench.press(name, person);
   };
 const SKATERS = [
-  "Bo",
-  "Rae",
-  "Tay",
-  "Kim",
-  "Sam",
-  "Lu",
-  "Nik",
-  "Moe",
-  "Ola",
+  "Moreau",
+  "Germaine",
+  "Jonesy",
+  "Hollander",
+  "Dunlop",
+  "Conway",
+  "Dolo",
+  "Shoresy",
+  "Hitch",
 ] as const;
 
 /** Thursday's card up a week before, who is in, and what the scene adds before noon of the day. */
@@ -57,22 +57,22 @@ const up = (before: Add[], ...after: Add[]) => {
 
 const goalie: Add = (bench) =>
   bench.inServer((_, sql) => {
-    savePositions(sql, "Dee", { kind: "goalie" }, "self", "Dee");
+    savePositions(sql, "Goldberg", { kind: "goalie" }, "self", "Goldberg");
   });
-const everyone = press("tm:game:northshore:in", ...SKATERS, "Dee");
+const everyone = press("tm:game:northshore:in", ...SKATERS, "Goldberg");
 const lines: Add = (bench) =>
   bench.inServer((_, sql) => {
     const slots = [
-      ["L1W1", "Kim"],
-      ["L1C", "Bo"],
-      ["L1W2", "Sam"],
-      ["L2W1", "Lu"],
-      ["L2C", "Rae"],
-      ["L2W2", "Tay"],
-      ["P1L", "Nik"],
-      ["P1R", "Moe"],
-      ["P2L", "Ola"],
-      ["G1", "Dee"],
+      ["L1W1", "Hollander"],
+      ["L1C", "Moreau"],
+      ["L1W2", "Dunlop"],
+      ["L2W1", "Conway"],
+      ["L2C", "Germaine"],
+      ["L2W2", "Jonesy"],
+      ["P1L", "Dolo"],
+      ["P1R", "Shoresy"],
+      ["P2L", "Hitch"],
+      ["G1", "Goldberg"],
     ].map(([slot, personId]) => ({ slot, personId, rankUsed: 1 }));
     sql.exec(
       "INSERT OR REPLACE INTO rosters (game_id, state, published_at, published_slots, published_revision, updated_at) VALUES ('northshore', 'published', ?, ?, 0, 0)",
@@ -86,10 +86,10 @@ const beer: Add = (bench) =>
     saveDutiesOn(sql, TEAM, ["beer"], now);
     setDuty(
       sql,
-      { personId: "Kim", rank: () => "captain" },
+      { personId: "Hollander", rank: () => "captain" },
       "northshore",
       "beer",
-      "Bo",
+      "Moreau",
       now,
     );
   });
@@ -101,15 +101,15 @@ const dropped: Add = (bench) =>
       TEAM,
     );
     sql.exec(
-      "UPDATE availability SET status = 'out' WHERE game_id = 'northshore' AND person_id = 'Dee'",
+      "UPDATE availability SET status = 'out' WHERE game_id = 'northshore' AND person_id = 'Goldberg'",
     );
     refreshRoom(sql, "northshore");
   });
-/** Bo is in, and twenty minutes behind. */
+/** Moreau is in, and twenty minutes behind. */
 const behind: Add = (bench) =>
   bench.inServer((_, sql) => {
     sql.exec(
-      "UPDATE availability SET timing = 'late', running_late_minutes = 20, running_late_at = 1 WHERE game_id = 'northshore' AND person_id = 'Bo'",
+      "UPDATE availability SET timing = 'late', running_late_minutes = 20, running_late_at = 1 WHERE game_id = 'northshore' AND person_id = 'Moreau'",
     );
   });
 const room =
@@ -126,15 +126,15 @@ const room =
 /** A sub goalie who was asked and said yes. */
 const cole: Add = (bench) =>
   bench.inServer((_, sql) => {
-    savePositions(sql, "Cole", { kind: "goalie" }, "self", "Cole");
+    savePositions(sql, "Belchior", { kind: "goalie" }, "self", "Belchior");
     sql.exec(
-      "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', 'northshore', 'goalie', 'all', 'filled', 'Kim', 0)",
+      "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', 'northshore', 'goalie', 'all', 'filled', 'Hollander', 0)",
     );
     sql.exec(
-      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('a1', 'Cole', 0, 'accepted')",
+      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('a1', 'Belchior', 0, 'accepted')",
     );
     sql.exec(
-      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('northshore', 'Cole', 'in', 'card', 'Cole', 1, 1)",
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('northshore', 'Belchior', 'in', 'card', 'Belchior', 1, 1)",
     );
   });
 
@@ -206,8 +206,11 @@ export default [
             TEAM,
           );
           for (const [names, at] of [
-            [["Kim", "Rae", "Bo", "Sam", "Tay", "Lu"], "W"],
-            [["Nik", "Moe", "Ola"], "D"],
+            [
+              ["Hollander", "Germaine", "Moreau", "Dunlop", "Jonesy", "Conway"],
+              "W",
+            ],
+            [["Dolo", "Shoresy", "Hitch"], "D"],
           ] as const)
             for (const name of names)
               savePositions(
@@ -237,7 +240,7 @@ export default [
     "A team-mate knows a goalie",
     lined(
       later("2026-12-17T16:51", dropped),
-      press("tm:game:northshore:know", "Tay"),
+      press("tm:game:northshore:know", "Jonesy"),
     ),
     reply,
   ),
@@ -246,9 +249,9 @@ export default [
     "Marta is not on Discord",
     lined(
       later("2026-12-17T16:51", dropped),
-      press("tm:game:northshore:know", "Tay"),
+      press("tm:game:northshore:know", "Jonesy"),
       async (bench) => {
-        await bench.submit({ name: "Marta", reach: "555 0134" }, "Tay");
+        await bench.submit({ name: "Marta", reach: "555 0134" }, "Jonesy");
         await bench.alarm();
       },
     ),
@@ -263,13 +266,13 @@ export default [
   scene(
     "01",
     "Running late",
-    lined(at("2026-12-17T20:40"), press("tm:game:northshore:late", "Bo")),
+    lined(at("2026-12-17T20:40"), press("tm:game:northshore:late", "Moreau")),
     reply,
   ),
   scene(
     "01",
     "Can't make it, from a line",
-    lined(press("tm:game:northshore:out", "Bo")),
+    lined(press("tm:game:northshore:out", "Moreau")),
     async (bench) => [await second(bench), await reply(bench)],
   ),
   scene(
@@ -277,8 +280,8 @@ export default [
     "Running late, answered",
     lined(
       at("2026-12-17T20:40"),
-      press("tm:game:northshore:late", "Bo"),
-      async (bench) => bench.submit({ minutes: "20" }, "Bo"),
+      press("tm:game:northshore:late", "Moreau"),
+      async (bench) => bench.submit({ minutes: "20" }, "Moreau"),
     ),
     reply,
   ),
@@ -287,14 +290,14 @@ export default [
     "Late, without an answer first",
     lined(async (bench) => {
       bench.at("2026-12-17T20:40");
-      await bench.press("tm:game:northshore:late", "Pat");
+      await bench.press("tm:game:northshore:late", "Mendoza");
     }),
     reply,
   ),
   scene(
     "01",
     "Too late for an answer",
-    lined(later("2026-12-17T21:30"), press("tm:game:northshore:in", "Pat")),
+    lined(later("2026-12-17T21:30"), press("tm:game:northshore:in", "Mendoza")),
     reply,
   ),
   scene(
@@ -302,9 +305,9 @@ export default [
     "Tell the Captain I'm here",
     lined(
       later("2026-12-17T21:30"),
-      press("tm:game:northshore:in", "Pat"),
+      press("tm:game:northshore:in", "Mendoza"),
       async (bench) => {
-        await bench.press("tm:game:northshore:here", "Pat");
+        await bench.press("tm:game:northshore:here", "Mendoza");
         await bench.alarm();
       },
     ),

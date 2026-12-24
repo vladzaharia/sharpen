@@ -5,6 +5,7 @@ import type { Core, Post } from "../src/core/module";
 import { jerseyEmoji, textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
 import type { SessionConfig } from "../src/model";
+import { ICE_OWLS, player } from "../src/review/cast";
 import { renderSession } from "../src/sharpening/discord-session";
 import { renderPanel } from "../src/sharpening/discord-slot";
 import { arenaMessage } from "../src/stick-puck/render";
@@ -87,7 +88,7 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
     "goalie-out": {
       title: `Goalie out · ${vs}`,
       lines: [
-        `${textEmoji("goalie_start")} ${jerseyEmoji("31")} Dee dropped out · <t:${at}:t>`,
+        `${textEmoji("goalie_start")} ${jerseyEmoji("33")} Goldberg dropped out · <t:${at}:t>`,
       ],
     },
     "below-min": {
@@ -99,7 +100,7 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       title: `Late out · ${vs}`,
       slot: "L1W1",
       lines: [
-        `${textEmoji("answer_out")} ${jerseyEmoji("7")} Sam`,
+        `${textEmoji("answer_out")} ${jerseyEmoji("7")} Dunlop`,
         `Dropped out · <t:${at}:t>`,
       ],
     },
@@ -107,7 +108,7 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       title: `Late in · ${vs}`,
       slot: "X1",
       lines: [
-        `${jerseyEmoji("14")} Pat`,
+        `${jerseyEmoji("22")} Mendoza`,
         `${textEmoji("lineup_published")} Lineup out <t:${at - hour}:t>`,
         `${textEmoji("answer_in")} Answered <t:${at}:t>`,
       ],
@@ -124,19 +125,19 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       title: `Could not post · ${vs}`,
       lines: ["The Who's in card could not be posted in the team channel"],
     },
-    "sheet-differs": sheetAlertText("Pat Lee", "no_show", "sheet-played"),
+    "sheet-differs": sheetAlertText("Mendoza", "no_show", "sheet-played"),
     "access-request": {
-      title: accessAskTitle("Tay"),
+      title: accessAskTitle("Jonesy"),
       key: "tay",
       lines: [
-        `${textEmoji("team")} On the Ice Owls roster · ${jerseyEmoji("17")} Tay`,
+        `${textEmoji("team")} On the Ice Owls roster · ${jerseyEmoji("74")} Jonesy`,
         `${textEmoji("pos_w")} Wing`,
       ],
     },
     eligibility: {
-      title: "Played while suspended · Pat Lee",
+      title: "Played while suspended · Mendoza",
       lines: [
-        `${textEmoji("susp_active")} Pat Lee played · ${vs} · <t:${starts}:f>`,
+        `${textEmoji("susp_active")} Mendoza played · ${vs} · <t:${starts}:f>`,
       ],
     },
     "roster-size": {
@@ -270,29 +271,30 @@ const team = () =>
       game.locker_room,
     );
     const players = [
-      ["Kim", 19, "C", "L1C"],
-      ["Sam", 7, "W", "L1W1"],
-      ["Moe", 12, "W", "L1W2"],
-      ["Rae", 9, "C", "L2C"],
-      ["Lu", 27, "W", "L2W1"],
-      ["Jo", 22, "W", "L2W2"],
-      ["Nik", 4, "D", "P1L"],
-      ["Ola", 2, "D", "P1R"],
-      ["Dee", 31, "G", "G1"],
-      ["Pat", 14, "C", "maybe"],
-      ["Tay", 17, "W", "out"],
+      ["Hollander", "C", "L1C"],
+      ["Dunlop", "W", "L1W1"],
+      ["Shoresy", "W", "L1W2"],
+      ["Germaine", "C", "L2C"],
+      ["Conway", "W", "L2W1"],
+      ["Braden", "W", "L2W2"],
+      ["Dolo", "D", "P1L"],
+      ["Hitch", "D", "P1R"],
+      ["Goldberg", "G", "G1"],
+      ["Mendoza", "C", "maybe"],
+      ["Jonesy", "W", "out"],
     ] as const;
     const names: Record<string, string> = { [role]: game.team_name };
     const slots = [];
-    for (const [name, number, pos, slot] of players) {
+    for (const [name, pos, slot] of players) {
+      const { number } = player(ICE_OWLS, name);
       const person = name.toLowerCase();
-      const discord = `1000000000000010${number.toString().padStart(2, "0")}`;
+      const discord = `1000000000000010${number.padStart(2, "0")}`;
       names[discord] = name;
       const roles = [
         role,
-        ...(name === "Kim"
+        ...(name === "Hollander"
           ? [captainRoleId]
-          : name === "Nik"
+          : name === "Dolo"
             ? [alternateRoleId]
             : []),
       ];
@@ -300,7 +302,7 @@ const team = () =>
         "INSERT INTO people (id,name,number) VALUES (?,?,?)",
         person,
         name,
-        String(number),
+        number,
       );
       sql.exec(
         "INSERT INTO profiles (discord_id,person_id,roles) VALUES (?,?,?)",
@@ -440,7 +442,10 @@ function reminders() {
       at,
     ),
     answered: guideMessage(
-      answeredForMessage(game, guildId, "in", { rank: "captain", name: "Kim" }),
+      answeredForMessage(game, guildId, "in", {
+        rank: "captain",
+        name: "Hollander",
+      }),
       at,
     ),
     promoted: guideMessage(movedUpMessage(game, guildId, wing), at),
@@ -506,7 +511,11 @@ function sharpening() {
   const at = starts - day;
   const second = "100000000000000015";
   const priority = "100000000000000016";
-  const names = { [userId]: "Sam", [second]: "Jo", [priority]: "Ice Owls" };
+  const names = {
+    [userId]: "Dunlop",
+    [second]: "Braden",
+    [priority]: "Ice Owls",
+  };
   const bookings = [
     { user_id: second, slot: 0, hollow_id: "radius-1_2" },
     { user_id: userId, slot: 1, hollow_id: "radius-1_2" },
@@ -580,7 +589,7 @@ function sharpening() {
         stock,
       ),
       at,
-      { [userId]: "Sam" },
+      { [userId]: "Dunlop" },
     ),
     offer: guideMessage(
       offerMessage({ guildId }, config, 7, "radius-1_2", place.zone, null, at),
@@ -596,7 +605,7 @@ function iceTimes() {
     const people = new Map(
       goerIds(2).map((id, index) => [
         id,
-        { name: index ? "Rae" : "Kim", number: "" },
+        { name: index ? "Germaine" : "Hollander", number: "" },
       ]),
     );
     return guideMessage(arenaMessage(week, { people }), week.now / 1000);

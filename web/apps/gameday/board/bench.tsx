@@ -143,7 +143,9 @@ export function RestBench({
           const shown = people.length > SHOWN ? 1 : SHOWN;
           return (
             <span className="rally-board__who" key={word}>
-              <b>{word}</b>
+              <b>
+                {word} {people.length}
+              </b>
               {people.slice(0, shown).map((person) => (
                 <button
                   type="button"
@@ -157,6 +159,9 @@ export function RestBench({
                     letter={markLetter(person.mark)}
                     state={word === "Out" ? "out" : undefined}
                   />
+                  {people.length === 1 && (
+                    <small>{firstName(person.name)}</small>
+                  )}
                 </button>
               ))}
               {people.length > shown && (

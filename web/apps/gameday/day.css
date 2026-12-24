@@ -304,15 +304,6 @@
   .rally-day__word {
     margin-block-start: 12px;
   }
-  /* A task lies over the page here, which keeps its width: the gate takes what is left. */
-  .rally-day:is(.shell-shell[data-wing="over"] *)
-    :is(
-      .rally-day__word,
-      .rally-day__word + .facts-row,
-      .rally-day__foot:has(.ui-actions-row)
-    ) {
-    max-inline-size: calc(100cqi - var(--wing) - var(--lean) - 2 * var(--pad));
-  }
   /* Its button and its actions stand side by side only where both fit. */
   .rally-day:is(.shell-shell[data-wing="over"] *)
     .rally-day__foot:has(> .ui-actions-row:not(:only-child)) {
@@ -422,5 +413,15 @@
   .rally-day__time {
     display: grid;
     justify-items: end;
+  }
+
+  /* A sheet headed "Games" does not say it again. */
+  .rally-day__own > .ui-group__head .ui-group__name:where([role="dialog"] *) {
+    display: none;
+  }
+
+  .rally-day__own .list-row__last .icon-button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
   }
 }

@@ -222,7 +222,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           <Bell aria-hidden />
           {target
             ? `Nudge ${firstName(target.name)}`
-            : `Nudge all ${plural(count, "player")}`}
+            : `Nudge ${plural(count, "player")}`}
         </Button>
         <Actions>
           {chosen && (

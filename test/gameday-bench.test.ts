@@ -1727,6 +1727,26 @@ describe("the sub list and who was asked", () => {
       expect(saved(await say(manager, id)).changed).toBe(true);
     });
 
+    it("takes a no and then a yes for anyone asked together", async () => {
+      const { g1, id } = await ask("all");
+      expect(saved(await say(captain, id, "decline"))).toMatchObject({
+        changed: true,
+        current: { state: "asking", reply: "passed" },
+      });
+      expect(
+        saved(await say(captain, id, "accept", { personId: "s2" })),
+      ).toMatchObject({
+        changed: true,
+        current: { state: "filled", reply: "subbing" },
+      });
+      const { people } = await rows(g1);
+      expect(people.map((one) => one.state)).toEqual([
+        "declined",
+        "accepted",
+        "taken",
+      ]);
+    });
+
     it("lets the sub's own answer stand when it came first", async () => {
       const { g1, id } = await ask();
       await inServer((sql) =>

@@ -96,6 +96,7 @@ function Table({
   colors,
   ghost,
   silent,
+  unread,
   onReplies,
 }: {
   event: ListedEvent;
@@ -103,6 +104,8 @@ function Table({
   ghost?: boolean;
   /** Who has not answered, once the team is known. */
   silent?: number;
+  /** The read failed: nothing is said about who has replied. */
+  unread?: boolean;
   onReplies?: () => void;
 }) {
   const answers = event.answers ?? [];
@@ -130,32 +133,30 @@ function Table({
     >
       <span aria-hidden>{side(far, "far")}</span>
       <div className="rally-events-page__table-top">
-        {!counts || (!counts.in && !counts.maybe && !counts.out) ? (
-          <span>No replies yet</span>
-        ) : (
-          [
-            ...REPLY_GROUPS.map(({ answer, name }) => ({
-              name,
-              count: counts[answer],
-            })),
-            { name: NO_REPLY, count: silent ?? 0 },
-          ]
-            .filter(({ name, count }) => name === "In" || count > 0)
-            .map(({ name, count }) => {
-              const words = (
-                <>
-                  {count} <small>{name.toLowerCase()}</small>
-                </>
-              );
-              return onReplies ? (
-                <button key={name} type="button" onClick={onReplies}>
-                  {words}
-                </button>
-              ) : (
-                <span key={name}>{words}</span>
-              );
-            })
-        )}
+        {!counts || (!counts.in && !counts.maybe && !counts.out)
+          ? !unread && !ghost && <span>No replies yet</span>
+          : [
+              ...REPLY_GROUPS.map(({ answer, name }) => ({
+                name,
+                count: counts[answer],
+              })),
+              { name: NO_REPLY, count: silent ?? 0 },
+            ]
+              .filter(({ name, count }) => name === "In" || count > 0)
+              .map(({ name, count }) => {
+                const words = (
+                  <>
+                    {count} <small>{name.toLowerCase()}</small>
+                  </>
+                );
+                return onReplies ? (
+                  <button key={name} type="button" onClick={onReplies}>
+                    {words}
+                  </button>
+                ) : (
+                  <span key={name}>{words}</span>
+                );
+              })}
       </div>
       <span aria-hidden>{side(near, "near")}</span>
     </div>
@@ -417,6 +418,8 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const { event, pending } = shown;
   // It is over: there is nothing left to change.
   const gone = !rows.includes(shown);
+  // The read this event came from says when it has failed.
+  const { failure } = gone ? past : events;
   const edit = () => {
     adding.current = false;
     events.edit(event.id);
@@ -467,7 +470,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       )}
       {list("Coming up", others)}
       {list("Past", ended, true)}
-      {past.failure}
+      {!gone && past.failure}
     </>
   );
   return page(
@@ -538,22 +541,13 @@ export function EventsPage({ team, guild, today }: ViewProps) {
             >
               {game.opponent}
             </Link>
-            {!off && !gone && (
-              <button
-                type="button"
-                className="rally-events-page__swap"
-                disabled={pending}
-                onClick={() => edit()}
-              >
-                Change game
-              </button>
-            )}
           </li>
         )}
       </ul>
       <Table
         event={listed}
         colors={colors}
+        unread={Boolean(failure)}
         silent={
           roster && listed.answers && noReply(roster, listed.answers).length
         }
@@ -562,6 +556,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         }
       />
       <div className="rally-events-page__stand">
+        {failure}
         {!off && !gone && (
           <Button
             variant="primary"

@@ -68,6 +68,7 @@ import {
 import { ACTION, inAction, ourDeepPaint } from "./day/parts";
 import { firstName } from "./day/words";
 import { type DisciplinePayload, isDiscipline } from "./discipline-ops";
+import { todayWord } from "./event-model";
 import { TopPaint } from "./events-page";
 import { gameLink } from "./game-links";
 import { useOnline, type ViewProps } from "./gameday";
@@ -425,7 +426,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                 name={game.opponent || "TBD"}
                 meta={[
                   calendarDay(game.startsAt, read.data.timeZone) === today
-                    ? "Tonight"
+                    ? todayWord(game.startsAt, read.data.timeZone)
                     : dayLabel(
                         game.startsAt,
                         Date.now() / 1000,

@@ -63,7 +63,7 @@ const press =
 
 const keeper: Add = (bench) =>
   bench.inServer((_, sql) => {
-    savePositions(sql, "Dee", { kind: "goalie" }, "self", "Dee");
+    savePositions(sql, "Goldberg", { kind: "goalie" }, "self", "Goldberg");
   });
 
 /** Thursday's game, its card up since 9:00 AM a week before. */
@@ -85,28 +85,28 @@ const show = (seed: Add, pick: (bench: Bench) => Out = card) =>
   stored(seed, async (bench) => pick(bench));
 const reply = (bench: Bench) => bench.out.at(-1) as Out;
 
-const MAYBE_TAY = answers({ Tay: "maybe" });
+const MAYBE_JONESY = answers({ Jonesy: "maybe" });
 const few = up(
-  press("In", "Kim", "Rae", "Bo", "Nik", "Dee"),
-  MAYBE_TAY,
-  press("In", "Kim"),
+  press("In", "Hollander", "Germaine", "Moreau", "Dolo", "Goldberg"),
+  MAYBE_JONESY,
+  press("In", "Hollander"),
 );
-const boIn = up(
-  press("In", "Bo"),
+const moreauIn = up(
+  press("In", "Moreau"),
   (bench) =>
     bench.inServer((_, sql) => {
       saveDutiesOn(sql, TEAM, ["beer"], Math.floor(Date.now() / 1000));
       setDuty(
         sql,
-        { personId: "Kim", rank: () => "captain" },
+        { personId: "Hollander", rank: () => "captain" },
         "northshore",
         "beer",
-        "Bo",
+        "Moreau",
         Math.floor(Date.now() / 1000),
       );
     }),
-  press("More", "Bo"),
-  press("Add a note", "Bo"),
+  press("More", "Moreau"),
+  press("Add a note", "Moreau"),
 );
 
 /** Twelve skaters and a goalie, one spot each taken. */
@@ -117,18 +117,18 @@ const limits: Add = (bench) =>
       TEAM,
     );
     const plays: Partial<Record<Person, string>> = {
-      Bo: "C",
-      Rae: "C",
-      Tay: "C",
-      Kim: "W",
-      Sam: "W",
-      Lu: "W",
-      Jo: "W",
-      Theo: "W",
-      Nik: "D",
-      Moe: "D",
-      Ola: "D",
-      Pat: "D",
+      Moreau: "C",
+      Germaine: "C",
+      Jonesy: "C",
+      Hollander: "W",
+      Dunlop: "W",
+      Conway: "W",
+      Braden: "W",
+      Reed: "W",
+      Dolo: "D",
+      Shoresy: "D",
+      Hitch: "D",
+      Mendoza: "D",
     };
     for (const [name, position] of Object.entries(plays))
       savePositions(
@@ -145,28 +145,28 @@ const limits: Add = (bench) =>
         "self",
         name,
       );
-    savePositions(sql, "Dee", { kind: "goalie" }, "self", "Dee");
+    savePositions(sql, "Goldberg", { kind: "goalie" }, "self", "Goldberg");
   });
 const THIRTEEN = [
-  "Bo",
-  "Rae",
-  "Tay",
-  "Kim",
-  "Sam",
-  "Lu",
-  "Jo",
-  "Theo",
-  "Nik",
-  "Moe",
-  "Ola",
-  "Pat",
-  "Dee",
+  "Moreau",
+  "Germaine",
+  "Jonesy",
+  "Hollander",
+  "Dunlop",
+  "Conway",
+  "Braden",
+  "Reed",
+  "Dolo",
+  "Shoresy",
+  "Hitch",
+  "Mendoza",
+  "Goldberg",
 ] as const;
 const taken = (id = "northshore") =>
   then(
     press(`tm:game:${id}:in`, ...THIRTEEN),
-    press(`tm:game:${id}:out`, "Robin"),
-    press(`tm:game:${id}:in`, "Bartholomew-James", "Wojciechowska"),
+    press(`tm:game:${id}:out`, "Averman"),
+    press(`tm:game:${id}:in`, "Tyler", "Wu"),
   );
 const full = (...adds: Add[]) =>
   club(
@@ -240,7 +240,7 @@ const edit =
 /** The game moves on Monday evening; the ticket is redrawn by the alarm. */
 const moved = (date: string, time: string) =>
   up(
-    press("In", "Bo"),
+    press("In", "Moreau"),
     at("2026-12-14T19:15"),
     edit({ date, time }),
     later(SETTLE_MS),
@@ -278,13 +278,13 @@ export default [
     "01",
     "More, on the card",
     show(
-      then(boIn, async (bench) => {
-        await bench.submit({ note: "Straight from work" }, "Bo");
+      then(moreauIn, async (bench) => {
+        await bench.submit({ note: "Straight from work" }, "Moreau");
         await bench.inServer((_, sql) => {
           sql.exec(
             "INSERT OR REPLACE INTO rosters (game_id, state, published_slots, updated_at) VALUES ('northshore', 'published', ?, 0)",
             JSON.stringify(
-              ["Rae", "Bo", "Tay"].map((personId, at) => ({
+              ["Germaine", "Moreau", "Jonesy"].map((personId, at) => ({
                 slot: ["L2W1", "L2C", "L2W2"][at],
                 personId,
                 rankUsed: null,
@@ -292,12 +292,12 @@ export default [
             ),
           );
         });
-        await bench.press("More", "Bo");
+        await bench.press("More", "Moreau");
       }),
       reply,
     ),
   ),
-  scene("01", "Change your note", show(boIn, reply)),
+  scene("01", "Change your note", show(moreauIn, reply)),
   scene(
     "01",
     "A suspended player presses In",
@@ -306,11 +306,11 @@ export default [
         (bench) =>
           bench.inServer((_, sql) => {
             sql.exec(
-              "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES ('s1', 'Bo', ?, 'entered', 'active', '2026-12-01', 2, '', 'Kim', 0)",
+              "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES ('s1', 'Moreau', ?, 'entered', 'active', '2026-12-01', 2, '', 'Hollander', 0)",
               TEAM,
             );
           }),
-        press("In", "Bo"),
+        press("In", "Moreau"),
       ),
       reply,
     ),
@@ -321,10 +321,10 @@ export default [
     show(
       up(
         gone,
-        press("In", "Bo"),
+        press("In", "Moreau"),
         later(SETTLE_MS),
         later(120_000),
-        press("In", "Rae"),
+        press("In", "Germaine"),
         later(SETTLE_MS),
         later(120_000),
       ),
@@ -341,7 +341,7 @@ export default [
   scene(
     "01",
     "Out or Maybe, when others wait for the spot",
-    show(full(press("tm:game:northshore:out", "Theo")), reply),
+    show(full(press("tm:game:northshore:out", "Reed")), reply),
   ),
   scene(
     "01",
@@ -350,8 +350,8 @@ export default [
       full(
         leagueCrest,
         at("2026-12-16T18:10"),
-        press("tm:game:northshore:out", "Theo"),
-        press("Drop out", "Theo"),
+        press("tm:game:northshore:out", "Reed"),
+        press("Drop out", "Reed"),
         alarm,
       ),
       (bench) =>
@@ -371,10 +371,10 @@ export default [
     "Another rink",
     show(
       up(
-        press("In", "Bo"),
+        press("In", "Moreau"),
         at("2026-12-14T19:15"),
         edit({ rink: "Rink 4" }),
-        press("In", "Rae"),
+        press("In", "Germaine"),
         later(SETTLE_MS),
       ),
     ),
@@ -391,7 +391,7 @@ export default [
               "UPDATE games SET status = 'final' WHERE id = 'northshore'",
             );
           }),
-        press("In", "Bo"),
+        press("In", "Moreau"),
       ),
       reply,
     ),
@@ -414,7 +414,7 @@ export default [
               "northshore",
             );
           }),
-        press("In", "Bo"),
+        press("In", "Moreau"),
       ),
       reply,
     ),
@@ -427,16 +427,16 @@ export default [
       practice(
         press(
           "tm:game:practice:in",
-          "Kim",
-          "Rae",
-          "Bo",
-          "Lu",
-          "Nik",
-          "Moe",
-          "Dee",
+          "Hollander",
+          "Germaine",
+          "Moreau",
+          "Conway",
+          "Dolo",
+          "Shoresy",
+          "Goldberg",
         ),
-        press("tm:game:practice:maybe", "Tay"),
-        press("tm:game:practice:out", "Sam"),
+        press("tm:game:practice:maybe", "Jonesy"),
+        press("tm:game:practice:out", "Dunlop"),
       ),
       pucks,
     ),

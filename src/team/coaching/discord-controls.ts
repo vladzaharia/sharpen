@@ -1,4 +1,10 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
+import {
+  clock,
+  dayLabel,
+  gameDateTime,
+  weekdayOf,
+} from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import { playerPaths } from "../../core/player-paths";
 import {
@@ -11,8 +17,9 @@ import { privateMessage } from "../../discord-ui";
 import { InputError } from "../../errors";
 import type { MessageRows } from "../../protocol";
 import type { Position } from "../../training/platform";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import type { TeamContext } from "../discord";
-import { applyPractice } from "./practice";
+import { applyPractice, notePassed } from "./practice";
 import type { PracticeChange } from "./practice-api";
 import { hasReview, positionView } from "./practice-reads";
 import { keyOf } from "./report-key";
@@ -72,6 +79,38 @@ export class Training {
     this.data = positionView(this.authorized, actor.staff);
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];
+  }
+
+  /** The zone a time is told in: the game's own where the team plays then, else the server's. */
+  zone(at?: number) {
+    const game =
+      at === undefined
+        ? undefined
+        : this.sql
+            .exec<{ time_zone: string }>(
+              "SELECT time_zone FROM games WHERE team_id=? AND starts_at=? AND archived_at IS NULL LIMIT 1",
+              this.actor.teamId,
+              at,
+            )
+            .toArray()[0];
+    return (
+      game?.time_zone ??
+      this.context.core.storage.kv.get<{ timeZone?: string }>("settings")
+        ?.timeZone ??
+      DEFAULT_TIMEZONE
+    );
+  }
+  /** "Saturday" of a training page, in that zone; "Sat" when short. */
+  weekday(at: number, long = true) {
+    return weekdayOf(gameDateTime(at, this.zone(at)), long);
+  }
+  /** "Sat Dec 19", with the year when it is another one. */
+  day(at: number) {
+    return dayLabel(at, this.data.now, this.zone(at));
+  }
+  /** "12:30 PM" */
+  time(at: number) {
+    return clock(at, this.zone(at), "context");
   }
 
   get staff() {
@@ -329,6 +368,12 @@ export class Training {
       );
     });
     if (change.op === "position") this.reload();
+  }
+
+  /** Kept in the run's own JSON: the plan's revision, and its ids, stand. */
+  passed(drills: number) {
+    this.once(() => notePassed(this.sql, this.actor, drills));
+    this.reload();
   }
 
   update(write: () => void) {

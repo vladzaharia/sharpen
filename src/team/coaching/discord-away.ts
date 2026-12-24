@@ -1,327 +1,494 @@
 import { counted, TRAINING_TITLES } from "../../copy";
-import { dayAndTime } from "../../core/game-clock";
+import { pick, press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
-import type { MessageRows } from "../../protocol";
+import { textEmoji } from "../../emojis";
 import type { Exercise } from "../../training/away/catalog";
 import {
   exerciseLabel,
   forPosition,
   otherPosition,
 } from "../../training/away/positions";
+import { workouts } from "../../training/away/presets";
 import {
   activeSheet,
   currentSet,
-  equipmentLabel,
   exercise,
   exerciseRating,
   loggedSheet,
   planKey,
   planLimit,
+  type Routine,
   routine,
   safety,
-  workload,
 } from "../../training/away/session";
-import { awaySkill } from "../../training/away/skills";
 import {
+  DEFAULT_LOAD_UNIT,
   doseText,
   elapsedSeconds,
+  type LoadUnit,
   limits,
+  measure,
   movementFor,
   previousSet,
+  recorded,
   secondsLeft,
   setCount,
+  sideWord,
+  type Workout,
 } from "../../training/away/workout";
 import { ratingText } from "../../training/platform";
-import { awayLibrary, browse, movements } from "./discord-away-library";
-import { check, keyOf, link, row, type Training } from "./discord-controls";
-import { overview, routines } from "./discord-routines";
-import { editRow, editWorkout, finishPrompt } from "./discord-workout";
+import { awayLibrary, browse } from "./discord-away-library";
+import { check, keyOf, type Training } from "./discord-controls";
+import { panel, some, usClub } from "./discord-library";
+import { gearWords, routines } from "./discord-routines";
+import { trainingLog } from "./discord-sessions";
+import { editWorkout } from "./discord-workout";
 
-function instructions(x: Exercise) {
+const sets = (x: { sets: number; reps: string }) =>
+  `${counted(x.sets, "set")} of ${x.reps.replace(/ reps\b/, "")}`;
+/** The parts of an exercise that are read before or after, not while doing it. */
+const parts = {
+  need: "What you need",
+  watch: "What to watch for",
+  easier: "Easier and harder",
+} as const;
+function partLines(x: Exercise, part: keyof typeof parts) {
   const other = otherPosition(x);
+  if (part === "need")
+    return [
+      `${gearWords(x.equipment)}. ${exerciseLabel(x)}, ${x.focus.toLowerCase()}, ${ratingText(exerciseRating(x)).replace(" · ", ", ").toLowerCase()}`,
+      `**Muscles:** ${x.muscles}`,
+      x.why,
+      other ? `**${other.focus}:** ${other.why}` : "",
+      `**Setup:** ${x.setup}`,
+      safety,
+    ];
+  if (part === "easier")
+    return [`**Easier:** ${x.easier}`, `**Harder:** ${x.harder}`];
   return [
-    `${exerciseLabel(x)} · ${x.focus} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
-    `**Muscles** ${x.muscles}`,
-    x.why,
-    ...(other ? [`**${other.focus}** · ${other.why}`] : []),
-    `**Setup** ${x.setup}`,
-    ...x.steps.map((s, i) => `${i + 1}. ${s}`),
-    `**Target** ${x.target}`,
-    `**Form check** ${x.fix}`,
-    `**Easier** ${x.easier}`,
-    `**Harder** ${x.harder}`,
+    `**Form check:** ${x.fix}`,
+    `**Target:** ${x.target}`,
+    `[Exercise guide](${x.source})`,
   ];
 }
-function references(c: Training, x: Exercise, role?: Exercise["role"]) {
-  return row(
-    c.open("Movement demo", { away: x.id, role }),
-    link("Exercise guide", x.source),
-  );
-}
-function bookmark(c: Training, x: Exercise) {
-  const saved = c.practice.strength?.saved.includes(x.id);
-  return c.button(
-    saved ? "away-unsave" : "away-save",
-    saved ? "Unsave exercise" : "Save exercise",
-    c.stamp(x.id),
-  );
-}
-function detail(c: Training, key: string) {
+const address = (button: object) => (button as { url: string }).url;
+
+/** An exercise or a ready-made workout; `from` is where Back leads. */
+function detail(c: Training, key: string, from?: string, part?: string) {
   const plan = routine(key);
   check(plan, "Workout unavailable.");
   const original = exercise(key);
-  const library = c.arg.startsWith("moves.goalie.")
-    ? "goalie"
-    : c.arg.startsWith("moves.skater.")
-      ? "skater"
-      : undefined;
+  // A list of one role's exercises keeps that role, and Back returns to it.
+  const [, listed, page = "0"] =
+    (from ?? c.arg).match(/^moves\.(goalie|skater)(?:\.(\d+))?/) ?? [];
+  const library = listed as Exercise["role"] | undefined;
   const role = library ?? c.practice.position ?? plan.role;
   const x = original && (forPosition(original, role) ?? original);
-  const lines = x
-    ? [`${workload(x)} · Rest ${x.rest}s`, ...instructions(x)]
-    : [
-        [
-          plan.position,
-          plan.minutes && `${plan.minutes} min`,
-          ratingText(plan.rating),
-          plan.gear,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        ...plan.moves.map((x, i) => `${i + 1}. ${x.title} · ${workload(x)}`),
-      ];
-  const origin = c.arg.replace(/^more\.\d+\./, "");
-  const parent =
-    original && c.value && routine(origin)?.moves.includes(original);
-  const path =
-    x && c.value && origin.startsWith("skill-") && awaySkill(origin.slice(6));
-  const rows: MessageRows = x
-    ? [references(c, x, library)]
-    : movements(c, plan.moves, key);
-  rows.push(
-    row(
-      c.practice.strength?.active
-        ? c.button("away-resume", "Resume workout", "", 1)
-        : c.button(
-            "away-start",
-            x ? "Start exercise" : "Start workout",
-            c.stamp(key),
-            1,
+  const back = from?.startsWith("skill-")
+    ? c.id("away-skill", from.slice(6))
+    : from === "plan"
+      ? c.id("away-plan")
+      : from === "resume"
+        ? c.id("away-resume")
+        : from && routine(from)
+          ? c.id("away-show", from)
+          : library
+            ? c.id("away-moves", `${library}.${page}`)
+            : c.id("away", role);
+  const active = c.practice.strength?.active;
+  const start = active
+    ? press("goon", c.id("away-resume"))
+    : press("start", c.id("away-start", c.stamp(key)));
+  if (!x)
+    return panel(c, {
+      title: plan.minutes
+        ? `${plan.title}, ${counted(plan.minutes, "minute")}`
+        : plan.title,
+      lines: [
+        gearWords(plan.gear),
+        ...plan.moves.map((m) => `${m.title}: ${sets(m)}`),
+      ],
+      body: [
+        some(
+          start,
+          press("addplan", c.id("away-copy", c.stamp(key)), { look: "plain" }),
+        ),
+        pick(c.id("away-also"), "More on this workout", [
+          ...plan.moves.map((m) => ({
+            ...choice(m.title, "away-show", `${m.id}_${key}`),
+            note: "How to do it",
+          })),
+          choice("Find an exercise", "away-search", role),
+        ]),
+      ],
+      back,
+    });
+  if (part && part in parts)
+    return panel(c, {
+      title: `${x.title}: ${parts[part as keyof typeof parts].toLowerCase()}`,
+      lines: partLines(x, part as keyof typeof parts),
+      back: c.id("away-show", from ? `${x.id}_${from}` : x.id),
+    });
+  const ids = c.practice.strength?.plan ?? [];
+  const added = ids.includes(x.id);
+  const saved = c.practice.strength?.saved.includes(x.id);
+  const at = from ? `${x.id}_${from}` : x.id;
+  return panel(c, {
+    title: `${x.title}, ${sets(x)}`,
+    lines: [
+      `${x.rest} seconds of rest, ${gearWords(x.equipment).toLowerCase()}`,
+      ...x.steps.map((s, i) => `${i + 1}. ${s}`),
+    ],
+    body: [
+      some(
+        start,
+        (added || ids.length < planLimit) &&
+          press(
+            added ? "unplan" : "addplan",
+            c.id(added ? "away-remove" : "away-add", c.stamp(x.id)),
+            { look: "plain" },
           ),
-      ...(x ? [bookmark(c, x)] : []),
-      ...(x ? [] : [c.button("away-copy", "Edit plan", c.stamp(key))]),
-      path
-        ? c.button("away-skill", "Back to skill", path.id)
-        : parent
-          ? c.button("away-show", "Back to workout", origin)
-          : c.button("away", "TrainAway", role),
-    ),
-  );
-  if (x) {
-    const ids = c.practice.strength?.plan ?? [];
-    const added = ids.includes(x.id);
-    rows.push(
-      row(
-        ...(added || ids.length < planLimit
-          ? [
-              c.button(
-                added ? "away-remove" : "away-add",
-                added ? "Remove from plan" : "Add to plan",
-                c.stamp(x.id),
-              ),
-            ]
-          : []),
-        ...(ids.length ? [c.button("away-plan", "My plan")] : []),
+        press(
+          "open",
+          address(c.open("Movement demo", { away: x.id, role: library })),
+          {
+            label: "Movement demo",
+          },
+        ),
       ),
-    );
-  }
-  return c.page(plan.title, [...lines, safety], rows);
+      pick(c.id("away-also"), "More on this exercise", [
+        ...Object.entries(parts).map(([id, label]) =>
+          choice(label, "away-part", `${id}_${at}`),
+        ),
+        choice(
+          saved ? "Unsave it" : "Save it",
+          saved ? "away-unsave" : "away-save",
+          from ? `${c.stamp(x.id)}_${from}` : c.stamp(x.id),
+        ),
+        choice("My off-ice plan", "away-plan"),
+      ]),
+    ],
+    back,
+  });
 }
-function myPlan(c: Training) {
-  const state = c.practice.strength;
-  const key = planKey(state?.plan ?? []);
-  const plan = key && routine(key);
-  const rows: MessageRows = [];
-  const lines: string[] = [];
-  if (plan) {
-    lines.push(
-      `${plan.position} · ${ratingText(plan.rating)} · ${plan.gear}`,
-      ...plan.moves.map((x, i) => `${i + 1}. ${x.title} · ${workload(x)}`),
-      safety,
-    );
-    const choices = plan.moves.map((x, i) => ({
-      value: x.id,
-      label: `${i + 1}. ${x.title}`,
-      description: `${exerciseLabel(x)} · ${ratingText(exerciseRating(x))}`,
-    }));
-    rows.push(...movements(c, plan.moves, "plan"));
-    if (choices.length > 1) {
-      rows.push(
-        c.select("away-earlier", "Move up", choices.slice(1), c.stamp()),
-        c.select("away-later", "Move down", choices.slice(0, -1), c.stamp()),
-      );
-    }
-    rows.push(
-      c.select("away-remove", "Remove from plan", choices, c.stamp()),
-      row(
-        state?.active
-          ? c.button("away-resume", "Resume workout", "", 1)
-          : c.button("away-start", "Start workout", c.stamp(plan.key), 1),
+function planLines(plan: Routine) {
+  return [
+    gearWords(plan.gear),
+    ...plan.moves.map((x) => `${x.title}: ${sets(x)}`),
+  ];
+}
+const planTitle = (plan?: Routine) =>
+  plan
+    ? `Off-ice plan, ${counted(plan.moves.length, "exercise")}`
+    : "Off-ice plan";
+const ownPlan = (c: Training) => {
+  const key = planKey(c.practice.strength?.plan ?? []);
+  return key ? routine(key) : undefined;
+};
+/** A plan taken from a ready-made workout keeps its name. */
+const planName = (plan: Routine) =>
+  workouts.find(
+    (w) =>
+      routine(w.id)
+        ?.moves.map((m) => m.id)
+        .join() === plan.moves.map((m) => m.id).join(),
+  )?.title ?? "Off-ice plan";
+function myPlan(c: Training, done?: string) {
+  const plan = ownPlan(c);
+  const active = c.practice.strength?.active;
+  return panel(c, {
+    done,
+    title: planTitle(plan),
+    lines: plan ? planLines(plan) : ["No exercises in your plan"],
+    body: [
+      some(
+        active
+          ? press("goon", c.id("away-resume"))
+          : plan && press("start", c.id("away-start", c.stamp(plan.key))),
+        plan && press("changeplan", c.id("away-change")),
       ),
-    );
-  } else lines.push("No exercises in your plan");
-  rows.push(
-    row(
-      c.button("away", "Skater exercises", "skater"),
-      c.button("away", "Goalie exercises", "goalie"),
-      c.button("away-skills", "Skills"),
-      c.home,
-    ),
-  );
-  return c.page("My plan", lines, rows);
+      pick(c.id("away-also"), "More on this plan", [
+        ...(plan?.moves ?? []).map((m) => ({
+          ...choice(m.title, "away-show", `${m.id}_plan`),
+          note: "How to do it",
+        })),
+        choice("Skater workouts", "away-home", "skater"),
+        choice("Goalie workouts", "away-home", "goalie"),
+        choice("Skills", "away-skills"),
+      ]),
+    ],
+    back: c.id("away", c.practice.position ?? "skater"),
+  });
+}
+function changePlan(c: Training) {
+  const plan = ownPlan(c);
+  if (!plan) return myPlan(c);
+  const each = (label: string, action: string, from: number) =>
+    plan.moves
+      .slice(from)
+      .map((x, i) =>
+        choice(`${label} ${i + from + 1}. ${x.title}`, action, c.stamp(x.id)),
+      );
+  return panel(c, {
+    title: "Change my off-ice plan",
+    lines: planLines(plan),
+    body: [
+      pick(c.id("away-also"), "Change the plan", [
+        ...each("Move up", "away-earlier", 1),
+        ...each("Take out", "away-remove", 0),
+      ]),
+    ],
+    back: c.id("away-plan"),
+  });
 }
 
+/** A workout left open for hours says nothing about how long it took. */
+const minutesOf = (seconds: number) =>
+  seconds > 4 * 3600
+    ? ""
+    : seconds > 90 * 60
+      ? counted(Math.round(seconds / 3600), "hour")
+      : counted(Math.max(1, Math.round(seconds / 60)), "minute");
+/** `total` is the sets planned, where the log kept only those that were done. */
+function doneTitle(
+  name: string,
+  sheet: Workout,
+  total: number,
+  seconds?: number,
+) {
+  const done = setCount(sheet);
+  const took = seconds === undefined ? "" : minutesOf(seconds);
+  if (done < total)
+    return `${name}, ${done} of ${counted(total, "set")}${took && ` in ${took}`}`;
+  return `${name}, done${took && ` in ${took}`}`;
+}
+const doneLines = (sheet: Workout, unit: LoadUnit) =>
+  sheet.lines.map((line) => {
+    const x = movementFor(line.id);
+    const sets = line.sets.map((d) =>
+      doseText(x, d, unit).replace(sideWord(x), ""),
+    );
+    const summary = sets.every((s) => s === sets[0])
+      ? `${sets.length} × ${sets[0]}`
+      : counted(sets.length, "set");
+    return `**${x.title}:** ${summary}${sideWord(x)}`;
+  });
+/** The first clause of a form check, as something to keep. */
+const keep = (fix: string) => {
+  const clause = (fix.split(/[.;]/)[0] ?? "").replace(/^Keep /, "");
+  return clause.charAt(0).toLowerCase() + clause.slice(1);
+};
+/** "Split squat, 3 sets of 8", where the set just done was an exercise's last. */
+function finished(sheet: Workout) {
+  const order = (line: Workout["lines"][number]) =>
+    Math.max(0, ...line.sets.map((s) => s.order ?? 0));
+  const line = [...sheet.lines].sort((a, b) => order(b) - order(a))[0];
+  const first = line?.sets[0];
+  if (!line || !first || line.sets.some((s) => s.order === undefined)) return;
+  const x = movementFor(line.id);
+  const seconds = measure(x).timed ? " seconds" : "";
+  return `${x.title}, ${counted(line.sets.length, "set")} of ${first.value}${seconds}${sideWord(x)}`;
+}
+/** A workout just logged: how long it took and what was done. */
+function logged(c: Training, total?: number, id?: string) {
+  const state = c.practice.strength;
+  const item = state?.log.find((w) => w.id === id) ?? state?.log[0];
+  const sheet = item && loggedSheet(item);
+  if (!item || !sheet) return trainingLog(c);
+  const day = c.weekday(item.at);
+  return panel(c, {
+    done: `${day} is logged`,
+    title: doneTitle(
+      escapeMarkdown(sheet.name),
+      sheet,
+      total ?? setCount(sheet),
+      elapsedSeconds(item, item.at),
+    ),
+    lines: doneLines(sheet, state?.unit ?? DEFAULT_LOAD_UNIT),
+    body: [
+      some(
+        press("routine", c.id("away-keep", c.stamp(keyOf(item.id)))),
+        press("removelog", c.id("away-delete", c.stamp(keyOf(item.id)))),
+        press("workoutlog", c.id("away-log")),
+      ),
+    ],
+    back: c.id("away", c.practice.position ?? "skater"),
+  });
+}
+
+/** A choice that answers as the button of the same action would. */
+const choice = (label: string, action: string, arg = "") => ({
+  label,
+  value: `${action}:${arg}`,
+});
+
+/** The workout under way: the set to do, the rest before it, or where it was stopped. */
 function active(c: Training) {
   const state = c.practice.strength;
   const run = state?.active;
   const sheet = run && activeSheet(run);
-  if (!run || !sheet || !state) return history(c);
+  if (!run || !sheet || !state) return trainingLog(c);
   const step = currentSet(state);
   const stamp = c.stamp(run.key);
   const left = secondsLeft(run, c.data.now);
-  const unit = state.unit ?? "kg";
-  const lines = [escapeText(sheet.note ?? "")];
-  const rows: MessageRows = [];
+  const unit = state.unit ?? DEFAULT_LOAD_UNIT;
   const name = escapeMarkdown(sheet.name);
-  const end = c.button("away-end", "End workout", stamp);
-  const log = c.button("away-wrap", "Log completed sets", c.stamp());
-  if (run.paused !== undefined) {
-    return c.page(
-      name,
-      ["Paused", ...overview(sheet, unit)],
-      [
-        row(
-          c.button("away-go", "Resume workout", c.stamp(), 1),
-          ...(run.done ? [log] : []),
+  const end = press("endit", c.id("away-end", stamp));
+  const undo = run.done > 0 && press("undo", c.id("away-undo", stamp));
+  const back = c.id("away", step?.x.role ?? c.practice.position ?? "skater");
+  const options = [
+    ...(step
+      ? [
+          choice("How to do it", "away-show", `${step.x.id}_resume`),
+          choice(
+            state.saved.includes(step.x.id)
+              ? "Unsave exercise"
+              : "Save exercise",
+            state.saved.includes(step.x.id) ? "away-unsave" : "away-save",
+            c.stamp(step.x.id),
+          ),
+        ]
+      : []),
+    ...(sheet.lines.length < limits.exercises
+      ? [choice("Add exercise", "away-insert", c.stamp())]
+      : []),
+    ...sheet.lines.map((l, i) =>
+      choice(
+        `Edit ${i + 1}. ${movementFor(l.id).title}`,
+        "away-edit",
+        `${c.stamp()}.${i}`,
+      ),
+    ),
+    choice("Edit workout", "away-title", c.stamp()),
+    choice(unit === "lb" ? "Use kg" : "Use lb", "away-unit", c.stamp()),
+    ...(sheet.lines.length
+      ? [choice("Save as a routine", "away-keep", c.stamp("active"))]
+      : []),
+    choice("End without logging", "away-end", stamp),
+  ];
+  const more = pick(c.id("away-also"), "More on this workout", options);
+  // Changing the workout is for while it is stopped; a set keeps only its own.
+  if (run.paused !== undefined)
+    return panel(c, {
+      title: step
+        ? `${name}, stopped at ${step.x.title.toLowerCase()}`
+        : `${name}, paused`,
+      lines: [`**Done:** ${run.done} of ${counted(setCount(sheet), "set")}`],
+      body: [
+        some(
+          press("goon", c.id("away-go", c.stamp())),
+          run.done > 0 && press("logit", c.id("away-finish", c.stamp())),
+          undo,
+        ),
+        more,
+      ],
+      back,
+    });
+  const note = escapeText(sheet.note ?? "");
+  if (!step && run.done > 0)
+    return panel(c, {
+      title: doneTitle(
+        name,
+        recorded(sheet),
+        setCount(sheet),
+        elapsedSeconds(run, c.data.now),
+      ),
+      lines: [note, ...doneLines(recorded(sheet), unit)],
+      body: [
+        some(
+          press("logit", c.id("away-finish", c.stamp())),
+          press("routine", c.id("away-keep", c.stamp("active"))),
+          undo,
           end,
         ),
+        more,
       ],
-    );
-  }
-  if (step) {
-    const { x, plan, line, n, last, index, set } = step;
-    const previous = previousSet(state.log, x.id, n - 1);
-    lines.push(
-      plan.moves.length > 1
-        ? `${name} · Exercise ${index + 1} of ${plan.moves.length}`
+      back,
+    });
+  if (!step)
+    return panel(c, {
+      title: name,
+      lines: [note, "No exercises yet"],
+      body: [
+        some(
+          sheet.lines.length < limits.exercises &&
+            press("addexercise", c.id("away-insert", c.stamp())),
+          undo,
+          end,
+        ),
+        more,
+      ],
+      back,
+    });
+  const { x, line, n, last, index, set } = step;
+  const previous = previousSet(state.log, x.id, n - 1);
+  const how = pick(c.id("away-also"), "More on this set", [
+    choice("How to do it", "away-show", `${step.x.id}_resume`),
+    choice(
+      state.saved.includes(step.x.id) ? "Unsave exercise" : "Save exercise",
+      state.saved.includes(step.x.id) ? "away-unsave" : "away-save",
+      c.stamp(step.x.id),
+    ),
+  ]);
+  const movement = measure(x);
+  const picture = {
+    face: "set",
+    alt: `${x.title}, ${doseText(x, set, unit)}${sideWord(x)}, set ${n} of ${line.sets.length}`,
+    data: {
+      us: usClub(c),
+      name: x.title,
+      big: String(set.value),
+      word: movement.sides ? "each side" : movement.timed ? "seconds" : "reps",
+      set: n,
+      sets: line.sets.length,
+    },
+  } as const;
+  if (left > 0)
+    return panel(c, {
+      title: `Rest, then ${x.title.toLowerCase()}`,
+      done: finished(sheet),
+      picture,
+      lines: [
+        note,
+        `${textEmoji("clock")} **Go:** <t:${c.data.now + left}:T>, after ${left} seconds`,
+        `**Set ${n} of ${line.sets.length}:** ${doseText(x, set, unit)}${movement.sides ? " on each side" : ""}`,
+      ],
+      body: [
+        some(
+          press(last ? "finishworkout" : "setdone", c.id("away-set", stamp)),
+          press("skiprest", c.id("away-skip", c.stamp())),
+          press("more15", c.id("away-extend", c.stamp())),
+        ),
+        some(undo, press("pause", c.id("away-pause", c.stamp()))),
+      ],
+      back,
+    });
+  return panel(c, {
+    title: `${x.title}, set ${n} of ${line.sets.length}`,
+    picture,
+    lines: [
+      note,
+      set.kind && set.kind !== "Working" ? `**Kind:** ${set.kind}` : "",
+      set.grams || line.note
+        ? `**Do:** ${doseText(x, set, unit)}${sideWord(x)}`
         : "",
-      `**Set ${n} of ${line.sets.length}** · ${set.kind ?? "Working"} · ${doseText(x, set, unit)}`,
-      previous ? `Previous · ${doseText(x, previous, unit)}` : "",
-      left > 0 ? `Rest until <t:${c.data.now + left}:T>` : `Rest ${line.rest}s`,
+      previous ? `**Last time:** ${doseText(x, previous, unit)}` : "",
       escapeText(line.note ?? ""),
-      ...instructions(x),
-    );
-    rows.push(
-      row(
-        c.button(
-          "away-set",
-          last ? "Finish workout" : "Complete set",
-          stamp,
-          1,
-        ),
-        c.button("away-fill", "Log set", c.stamp(`${index}.${n - 1}`)),
-        ...(run.done ? [c.button("away-undo", "Undo set", stamp)] : []),
-      ),
-      references(c, x),
-    );
-    if (left > 0)
-      rows.push(
-        row(
-          c.button("away-skip", "Skip rest", c.stamp()),
-          c.button("away-extend", "Add 15 sec", c.stamp()),
-        ),
-      );
-  } else {
-    lines.push(
-      sheet.lines.length
-        ? `${counted(run.done, "set")} completed`
-        : "No exercises yet",
-      ...overview(sheet, unit),
-    );
-    if (run.done)
-      rows.push(
-        row(
-          c.button("away-finish", "Finish workout", c.stamp(), 1),
-          c.button("away-undo", "Undo set", stamp),
-        ),
-      );
-  }
-  if (sheet.lines.length) rows.push(editRow(c, sheet));
-  rows.push(
-    row(
-      ...(sheet.lines.length < limits.exercises
-        ? [c.button("away-insert", "Add exercise", c.stamp())]
-        : []),
-      c.button("away-title", "Edit workout", c.stamp()),
-      c.button("away-unit", unit === "lb" ? "Use kg" : "Use lb", c.stamp()),
-      ...(sheet.lines.length
-        ? [c.button("away-keep", "Save routine", c.stamp("active"))]
-        : []),
-    ),
-    row(
-      c.button("away-pause", "Pause workout", c.stamp()),
-      ...(run.done && step ? [log] : []),
-      end,
-    ),
-    row(
-      ...(step ? [bookmark(c, step.x)] : []),
-      c.button("away", "TrainAway", step?.x.role ?? "skater"),
-    ),
-  );
-  return c.page(step?.x.title ?? name, lines, rows);
-}
-function history(c: Training, complete?: string) {
-  const log = c.practice.strength?.log ?? [];
-  const rows: MessageRows = [];
-  for (let i = 0; i < log.length; i += 25) {
-    const part = log.slice(i, i + 25);
-    rows.push(
-      c.select(
-        "away-entry",
-        log.length <= 25
-          ? "Logged workouts"
-          : `Workouts ${i + 1} to ${i + part.length}`,
-        part.map((item) => ({
-          label: loggedSheet(item)?.name ?? "Workout",
-          value: keyOf(item.id),
-          description: dayAndTime(
-            item.at,
-            Date.now() / 1000,
-            undefined,
-            "context",
-          ),
-        })),
-        i,
-      ),
-    );
-  }
-  rows.push(
-    row(
-      c.button("away", "Skater", "skater"),
-      c.button("away", "Goalie", "goalie"),
-      c.home,
-    ),
-  );
-  return c.page(
-    "Workout log",
-    [
-      complete ? `**Workout logged** ${escapeMarkdown(complete)}` : "",
-      log.length ? counted(log.length, "workout") : "No workouts logged",
+      `**Keep:** ${keep(x.fix)}`,
+      last ? "" : `**Then:** ${line.rest} seconds of rest`,
     ],
-    rows,
-  );
+    body: [
+      some(
+        press(last ? "finishworkout" : "setdone", c.id("away-set", stamp)),
+        press("changeset", c.id("away-fill", c.stamp(`${index}.${n - 1}`))),
+        press("pause", c.id("away-pause", c.stamp())),
+        undo,
+      ),
+      how,
+    ],
+    back,
+  });
 }
-
 export function awayAction(c: Training, action: string) {
   if (action !== "away" && !action.startsWith("away-")) return;
   check(c.data.plus && c.data.hone, `${TRAINING_TITLES.away} unavailable.`);
@@ -330,14 +497,15 @@ export function awayAction(c: Training, action: string) {
     case "away-empty":
       c.change({ op: "workout", move: "empty" }, c.stamp());
       return active(c);
+    // Older messages ask under this name; the log's own "Remove" takes it back.
     case "away-wrap":
-      return finishPrompt(c);
     case "away-finish":
     case "away-go": {
       const run = c.practice.strength?.active;
       check(run);
       const sheet = activeSheet(run);
       check(sheet);
+      const total = setCount(sheet);
       c.change(
         {
           op: "workout",
@@ -346,7 +514,7 @@ export function awayAction(c: Training, action: string) {
         },
         c.stamp(),
       );
-      return action === "away-go" ? active(c) : history(c, sheet.name);
+      return action === "away-go" ? active(c) : logged(c, total);
     }
     case "away-build":
     case "away-generate":
@@ -363,6 +531,8 @@ export function awayAction(c: Training, action: string) {
       return routines(c, action) ?? active(c);
     case "away-plan":
       return myPlan(c);
+    case "away-change":
+      return changePlan(c);
     case "away-add":
     case "away-earlier":
     case "away-later":
@@ -380,7 +550,8 @@ export function awayAction(c: Training, action: string) {
         { op: "strength", move, key: id },
         c.value ? c.stamp() : c.stamp(key),
       );
-      return myPlan(c);
+      // Moved or taken out from the Change view: stay there for the next one.
+      return c.value && action !== "away-add" ? changePlan(c) : myPlan(c);
     }
     case "away-copy":
     case "away-replace": {
@@ -392,34 +563,54 @@ export function awayAction(c: Training, action: string) {
       const existing = planKey(c.practice.strength?.plan ?? []);
       if (existing === planKey(proposed.moves.map((x) => x.id)))
         return myPlan(c);
-      if (existing && action === "away-copy")
-        return c.page(
-          "Replace your plan?",
-          [proposed.title],
-          [
-            row(
-              c.button("away-replace", "Replace plan", c.arg, 4),
-              c.button("away-cancel", "Cancel", key),
+      const mine = ownPlan(c);
+      if (mine && action === "away-copy")
+        return panel(c, {
+          title: "Replace your off-ice plan?",
+          lines: [
+            `**Yours:** ${planName(mine)}, ${counted(mine.moves.length, "exercise")}`,
+            `**New:** ${proposed.title}, ${counted(proposed.moves.length, "exercise")}`,
+          ],
+          body: [
+            some(
+              press("replaceplan", c.id("away-replace", c.arg), {
+                label: "Replace it",
+              }),
+              press("keepplan", c.id("away-show", key)),
             ),
           ],
-        );
+          back: "",
+        });
       c.change({ op: "strength", move: "copy", key }, c.stamp(key));
-      return myPlan(c);
+      return myPlan(c, `${proposed.title} is your off-ice plan`);
     }
     case "away-cancel":
-    case "away-show":
-      return detail(c, c.value ?? c.arg);
+      return detail(c, c.arg);
+    case "away-part": {
+      const [part, shown = "", from] = c.arg.split("_");
+      return detail(c, shown, from, part);
+    }
+    case "away-show": {
+      // A list on an earlier message names the exercise; its id names the list.
+      if (c.value) return detail(c, c.value, c.arg.replace(/^more\.\d+\./, ""));
+      const [shown = "", from] = c.arg.split("_");
+      return detail(c, shown, from);
+    }
     case "away-save":
-    case "away-unsave":
+    case "away-unsave": {
+      // "_moves.goalie.1" after the exercise: where it was opened.
+      const [stamped = "", from] = c.arg.split("_");
+      const shown = stamped.split(".")[1] ?? "";
       c.change(
         {
           op: "strength",
-          key,
+          key: shown,
           move: action === "away-save" ? "save" : "unsave",
         },
-        c.stamp(key),
+        from ? `${c.stamp(shown)}_${from}` : c.stamp(shown),
       );
-      return c.practice.strength?.active ? active(c) : detail(c, key);
+      return c.practice.strength?.active ? active(c) : detail(c, shown, from);
+    }
     case "away-resume":
       return active(c);
     case "away-end": {
@@ -429,18 +620,18 @@ export function awayAction(c: Training, action: string) {
         run && sheet && run.key === key && c.stamp(key) === c.arg,
         "Open your current workout.",
       );
-      return c.page(
-        "End without logging?",
-        [
-          `${escapeMarkdown(sheet.name)} · ${run.done} of ${counted(setCount(sheet), "set")} complete`,
+      return panel(c, {
+        title: `End ${escapeMarkdown(sheet.name)} without logging?`,
+        lines: [
+          run.done
+            ? `${counted(run.done, "set")} ${run.done === 1 ? "is" : "are"} lost`
+            : "",
         ],
-        [
-          row(
-            c.button("away-stop", "End workout", c.arg, 4),
-            c.button("away-resume", "Resume workout"),
-          ),
+        body: [
+          some(press("endit", c.id("away-stop", c.arg), { look: "danger" })),
         ],
-      );
+        back: c.id("away-resume"),
+      });
     }
     case "away-start":
     case "away-stop":
@@ -458,14 +649,22 @@ export function awayAction(c: Training, action: string) {
             : action === "away-undo"
               ? "undo"
               : "set";
+      const planned = live && setCount(live);
       c.change({ op: "strength", key, move }, c.stamp(key));
-      if (move === "stop") return browse(c, plan?.role ?? "skater", "away");
+      if (move === "stop")
+        return browse(
+          c,
+          plan?.role ?? "skater",
+          "away",
+          0,
+          "Workout ended, nothing logged",
+        );
       if (move === "set" && !c.practice.strength?.active)
-        return history(c, live?.name ?? plan?.title);
+        return logged(c, planned);
       return active(c);
     }
     case "away-log":
-      return history(c);
+      return trainingLog(c);
     case "away-repeat":
     case "away-entry":
     case "away-delete":
@@ -483,50 +682,41 @@ export function awayAction(c: Training, action: string) {
       }
       if (action === "away-forget") {
         c.change({ op: "strength", move: "forget", key: item.id }, id);
-        return history(c);
+        return trainingLog(c);
       }
       if (action === "away-delete") {
         check(c.arg === id);
-        return c.page(
-          "Remove workout from log?",
-          [`${escapeMarkdown(plan.name)} · <t:${item.at}:f>`],
-          [
-            row(
-              c.button("away-forget", "Remove", id, 4),
-              c.button("away-log", "Back"),
-            ),
-          ],
-        );
+        return panel(c, {
+          title: `Remove ${c.weekday(item.at)}'s ${escapeMarkdown(plan.name)} from the log?`,
+          body: [some(press("removeit", c.id("away-forget", id)))],
+          back: c.id("away-log"),
+        });
       }
       const duration = elapsedSeconds(item, item.at);
-      const unit = c.practice.strength?.unit ?? item.unit ?? "kg";
-      return c.page(
-        escapeMarkdown(plan.name),
-        [
-          `<t:${item.at}:f> · ${counted(setCount(plan), "set")}`,
-          duration === undefined
-            ? ""
-            : `${Math.floor(duration / 60)} min ${duration % 60}s`,
+      const unit = c.practice.strength?.unit ?? DEFAULT_LOAD_UNIT;
+      const took = duration === undefined ? "" : minutesOf(duration);
+      return panel(c, {
+        title: `${escapeMarkdown(plan.name)}, ${c.day(item.at)}`,
+        lines: [
+          `${counted(setCount(plan), "set")}${took && `, ${took}`}`,
           escapeText(plan.note ?? ""),
           ...plan.lines.map((line) => {
             const x = movementFor(line.id);
-            return `**${x.title}** · ${line.sets.map((s) => doseText(x, s, unit)).join(" · ")}`;
+            return `${x.title}: ${line.sets.map((s) => doseText(x, s, unit)).join(", ")}`;
           }),
+          `[Workout details](${address(c.open("Workout details", { away: "log" }))})`,
         ],
-        [
-          row(
-            ...(c.practice.strength?.active
-              ? [c.button("away-resume", "Resume workout")]
-              : [c.button("away-repeat", "Repeat workout", id, 1)]),
-            c.button("away-keep", "Save routine", id),
-            c.open("Workout details", { away: "log" }),
-          ),
-          row(
-            c.button("away-delete", "Remove from log", id),
-            c.button("away-log", "Workout log"),
+        body: [
+          some(
+            c.practice.strength?.active
+              ? press("goon", c.id("away-resume"))
+              : press("repeat", c.id("away-repeat", id)),
+            press("routine", c.id("away-keep", id)),
+            press("removelog", c.id("away-delete", id)),
           ),
         ],
-      );
+        back: c.id("away-log"),
+      });
     }
     default:
       return awayLibrary(c, action) ?? editWorkout(c, action) ?? active(c);

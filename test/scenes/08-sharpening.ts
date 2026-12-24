@@ -31,7 +31,7 @@ const reserve = async (b: Bench, hollow = "radius-1_2") => {
 const at = (
   title: string,
   act: Parameters<typeof stored>[1],
-  facts = club(night, game(), sharpening(), skates("Bo")),
+  facts = club(night, game(), sharpening(), skates("Moreau")),
 ): Scene => ({ page: "04", title, ...stored(facts, act) });
 
 const named = (b: Bench) =>
@@ -43,15 +43,15 @@ const jo = async (b: Bench, says: string, change: Record<string, unknown>) => {
   await named(b);
   const answer = await workshop().submitProfile(
     {
-      id: PEOPLE.Kim.id,
-      name: "Kim",
-      roles: PEOPLE.Kim.roles,
+      id: PEOPLE.Hollander.id,
+      name: "Hollander",
+      roles: PEOPLE.Hollander.roles,
       permissions: "32",
     },
     {
       requestId: crypto.randomUUID(),
       sessionId: await session(b),
-      profileId: PEOPLE.Bo.id,
+      profileId: PEOPLE.Moreau.id,
       ...change,
     },
   );
@@ -79,11 +79,11 @@ const set = (b: Bench, facts: Record<string, unknown>) =>
     ),
   );
 const full: Partial<Record<Person, string>> = {
-  Kim: "radius-1_2",
-  Rae: "radius-5_8",
-  Tay: "radius-1_2",
-  Nik: "radius-1_2",
-  Sam: "radius-1_2",
+  Hollander: "radius-1_2",
+  Germaine: "radius-5_8",
+  Jonesy: "radius-1_2",
+  Dolo: "radius-1_2",
+  Dunlop: "radius-1_2",
 };
 const [teamRole = "", captains = ""] = Object.keys(CLUB.roles);
 /** The session's post in the channel, as it stands now. */
@@ -107,15 +107,15 @@ const posted = (
       await b.alarm();
       return post(b);
     },
-    club(night, game(), sharpening(given), skates("Bo")),
+    club(night, game(), sharpening(given), skates("Moreau")),
   );
 /** In the order of their slots. */
 const five: Partial<Record<Person, string>> = {
-  Kim: "radius-1_2",
-  Rae: "radius-5_8",
-  Bo: "radius-1_2",
-  Tay: "radius-1_2",
-  Sam: "radius-1_2",
+  Hollander: "radius-1_2",
+  Germaine: "radius-5_8",
+  Moreau: "radius-1_2",
+  Jonesy: "radius-1_2",
+  Dunlop: "radius-1_2",
 };
 /** The sharpener works down the list. */
 const done = async (b: Bench, slots: number, not?: number) => {
@@ -143,7 +143,7 @@ const inFor = async (b: Bench) => {
   await b.alarm();
   return b.press("tm:game:northshore:in");
 };
-const nextView = (b: Bench) => b.command("next", [], "Bo");
+const nextView = (b: Bench) => b.command("next", [], "Moreau");
 /** The offer's own button, and its form. */
 const takeOffer = async (b: Bench) => {
   await b.press("Reserve a slot");
@@ -160,9 +160,9 @@ const dashboard = async (b: Bench, payload: Record<string, unknown>) => {
   await named(b);
   const answer = await workshop().submit(
     {
-      id: PEOPLE.Kim.id,
-      name: "Kim",
-      roles: PEOPLE.Kim.roles,
+      id: PEOPLE.Hollander.id,
+      name: "Hollander",
+      roles: PEOPLE.Hollander.roles,
       permissions: "32",
     },
     String(await b.inServer(({ storage }) => storage.kv.get("guild-id"))),
@@ -183,18 +183,18 @@ const panel = async (b: Bench) => {
 export const answered = async (b: Bench, outcome: string) => {
   await dashboard(b, {
     action: "request-resolve",
-    userId: PEOPLE.Bo.id,
+    userId: PEOPLE.Moreau.id,
     hollow: "radius-5_16",
     outcome,
   });
-  return b.out.findLast((one) => one.reader === "Bo" && one.message);
+  return b.out.findLast((one) => one.reader === "Moreau" && one.message);
 };
 
 const scenes: Scene[] = [
   at(
     "The last slot went first",
     (b) => b.press("sharpen:reserve"),
-    club(night, game(), sharpening({ reserved: full }), skates("Bo")),
+    club(night, game(), sharpening({ reserved: full }), skates("Moreau")),
   ),
   at("Not his turn yet", async (b) => {
     const now = Math.floor(Date.now() / 1000);
@@ -245,7 +245,13 @@ const scenes: Scene[] = [
         cyclesPerBlade: 4,
       });
       await b.inServer(({ storage }) => {
-        setModule(storage, "sharpening", false, PEOPLE.Kim.id, Date.now());
+        setModule(
+          storage,
+          "sharpening",
+          false,
+          PEOPLE.Hollander.id,
+          Date.now(),
+        );
       });
       return b.press("sharpen:reserve");
     }),
@@ -294,7 +300,7 @@ const scenes: Scene[] = [
   at("Full before he answered", async (b) => {
     await inFor(b);
     b.at("2026-12-17T10:20");
-    for (const name of ["Tay", "Nik", "Sam"] as const) {
+    for (const name of ["Jonesy", "Dolo", "Dunlop"] as const) {
       await skates(name)(b);
       await b.press("sharpen:reserve", name);
       await b.submit({ hollow: "radius-1_2" }, name);
@@ -316,7 +322,7 @@ const scenes: Scene[] = [
     await reserve(b);
     b.at("2026-12-17T16:31");
     await b.alarm();
-    return b.out.findLast((one) => one.reader === "Bo" && one.message);
+    return b.out.findLast((one) => one.reader === "Moreau" && one.message);
   }),
   at("Not sharpened", async (b) => {
     await reserve(b);
@@ -343,7 +349,7 @@ const scenes: Scene[] = [
         sql
           .exec(
             "SELECT completed_at FROM reservations WHERE user_id = ?",
-            PEOPLE.Bo.id,
+            PEOPLE.Moreau.id,
           )
           .one().completed_at,
       ),
@@ -419,7 +425,7 @@ const scenes: Scene[] = [
       ),
     );
     await b.alarm();
-    return b.out.findLast((one) => one.reader === "Bo" && one.message);
+    return b.out.findLast((one) => one.reader === "Moreau" && one.message);
   }),
   at("Request done", async (b) => {
     await request(b);
@@ -436,7 +442,7 @@ const scenes: Scene[] = [
       await panel(b);
       return b.press("sharpen:upcoming");
     },
-    club(night, game(), skates("Bo")),
+    club(night, game(), skates("Moreau")),
   ),
   at("Already reserved", async (b) => {
     await reserve(b);

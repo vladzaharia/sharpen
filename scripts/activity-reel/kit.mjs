@@ -15,7 +15,8 @@ const built = buildSync({
       export { yours } from "./src/pictures/faces/yours";
       export { ICE } from "./packages/ui/src/ice";
       export { cuts } from "./packages/ui/src/numerals";
-      export { rim } from "./web/hollows/blade";`,
+      export { rim } from "./web/hollows/blade";
+      export { ICE_OWLS, player } from "./src/review/cast";`,
     resolveDir: new URL(".", root).pathname,
   },
   bundle: true,

@@ -119,7 +119,7 @@ export function RallyFrame() {
       when: `${dayWord(next.startsAt, now, day.timeZone)} ${timeParts(next.startsAt, day.timeZone).time}`,
       opponent: !!next.opponent,
       lineup: next.lineupEnabled !== false,
-      openGoal: goalieMissing(next),
+      openGoal: next.startsAt > now && goalieMissing(next),
       roll:
         roll?.game === next.id && roll.total
           ? { here: roll.here, total: roll.total }

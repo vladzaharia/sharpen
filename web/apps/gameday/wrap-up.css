@@ -6,6 +6,12 @@
   .rally-wrap-up__score {
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
+  /* On a phone the score, Save and the quiet actions stand above the bar together. */
+  @media (max-width: 47.99em) {
+    .rally-wrap-up__score:has(+ .rally-wrap-up__save) .ui-score-entry__half {
+      --crest: min(26cqi, 132px, 9dvh);
+    }
+  }
   /* Both halves are dark paint in every look, and a lit digit is white on either. */
   .rally-wrap-up__score .ui-score-entry__half {
     color: var(--white);
@@ -45,8 +51,9 @@
   .rally-wrap-up__sweater[data-ghost] {
     opacity: 0.4;
   }
+  /* Wide enough for a surname of nine letters in one piece. */
   .rally-wrap-up__picks .ui-board__places {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   }
   .rally-wrap-up__picks .ui-board__tick {
     display: none;
@@ -241,7 +248,7 @@
       inline-size: min(40cqi, 46dvh);
     }
     .rally-wrap-up__picks .ui-board__places {
-      grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
     }
     .rally-wrap-up__final .rally-wrap-up__score {
       margin-inline-end: 0;
@@ -259,5 +266,11 @@
     .rally-wrap-up__sweater {
       transition: none;
     }
+  }
+
+  /* "Add penalty" keeps room between its words and its own border. */
+  .rally-wrap-up__choose > .button {
+    padding-inline: 12px;
+    flex: 1 0 auto;
   }
 }

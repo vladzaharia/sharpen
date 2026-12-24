@@ -1,6 +1,6 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { TEAMS_OFF } from "../src/copy";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { counted, TEAMS_OFF } from "../src/copy";
 import { giveCredits } from "../src/credits/grants";
 import { linkEmoji, messageSize } from "../src/discord-layout";
 import { internalPath, publicUrl } from "../src/hosts";
@@ -24,11 +24,13 @@ import {
   interaction,
   namespace,
   nextId,
+  shown,
   teamsOff,
   userId,
   workshop,
 } from "./helpers";
 import { partsOf } from "./message-aggregate";
+import { formViolations } from "./message-rules";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -121,6 +123,7 @@ function view(response: object) {
   };
   const { lines, controls } = partsOf(data);
   const items = controls as Control[];
+  if (type === 9) expect(formViolations(data)).toEqual([]);
   if (type !== 9) {
     expect([4, 7]).toContain(type);
     const filmLink = items.some((n) => n.label === "Watch replay");
@@ -163,7 +166,8 @@ function view(response: object) {
       items.some((n) => n.label === name || n.placeholder === name),
   };
 }
-const handle = async (i: Interaction) => view(await workshop().handle(i));
+const handle = async (i: Interaction) =>
+  view(await shown(await workshop().handle(i)));
 const press = (
   custom_id: string,
   member = me,
@@ -214,7 +218,6 @@ function form(page: Page, fields: Record<string, string>, member = me) {
         type: 18,
         component: [
           "query",
-          "minutes",
           "note",
           "name",
           "weight",
@@ -227,6 +230,41 @@ function form(page: Page, fields: Record<string, string>, member = me) {
     ),
   );
 }
+/** Sends "Log Saturday" with everything left checked. */
+const logForm = (page: Page, member = me) => {
+  expect(page.type).toBe(9);
+  const fields = page.data.components as unknown as {
+    component: { custom_id: string; options: { value: string }[] };
+  }[];
+  return press(
+    String(page.data.custom_id),
+    member,
+    undefined,
+    64,
+    fields.map(({ component }) => ({
+      type: 18,
+      component: {
+        type: 22,
+        custom_id: component.custom_id,
+        values: component.options.map((o) => o.value),
+      },
+    })),
+  );
+};
+/** Submits "Share the plan" with these people picked. */
+const shareWith = (form: Page, members: (typeof me)[], member = me) =>
+  handle(
+    press(String(form.data.custom_id), member, undefined, 64, [
+      {
+        type: 18,
+        component: {
+          type: 5,
+          custom_id: "who",
+          values: members.map((m) => m.user.id),
+        },
+      },
+    ]),
+  );
 async function build(
   group: string,
   minutes = "30",
@@ -234,10 +272,10 @@ async function build(
   scope = personal,
 ) {
   const plan = await click(`${scope}-plan`, member);
-  const modal = await click(
-    plan.id(plan.has("Build session") ? "Build session" : "Rebuild session"),
-    member,
-  );
+  const from = plan.has("Build a plan")
+    ? plan
+    : await choose(plan, "More on this plan", member, "presets");
+  const modal = await click(from.id("Build a plan"), member);
   return form(modal, { group, minutes, focus: "0" }, member);
 }
 function choose(page: Page, label: string, member = me, value?: string) {
@@ -246,6 +284,31 @@ function choose(page: Page, label: string, member = me, value?: string) {
   if (!selected) throw Error(`No ${value} in ${JSON.stringify(menu)}`);
   return click(String(menu.custom_id), member, selected.value);
 }
+// The ready-made sessions sit on My plan where a team has no Hone+.
+const sessionsFrom = async (page: Page, member = me) => {
+  const plan = page.has("More training")
+    ? await choose(page, "More training", member, "plan")
+    : page;
+  if (plan.has("Ready-made plans"))
+    return click(plan.id("Ready-made plans"), member);
+  return plan.has("More on this plan")
+    ? choose(plan, "More on this plan", member, "presets")
+    : plan;
+};
+/** A choice under the workout that is under way. */
+const also = (page: Page, label: string) => {
+  const menu = page.control("More on this workout");
+  const found = menu.options?.find((o) => o.label === label);
+  if (!found) throw Error(`No ${label} in ${JSON.stringify(menu)}`);
+  return click(String(menu.custom_id), me, found.value);
+};
+const opened = (page: Page, menu: string, label: string, member = me) => {
+  const option = page.control(menu).options?.find((o) => o.label === label);
+  if (!option) throw Error(`No ${label} in ${menu}`);
+  return choose(page, menu, member, option.value);
+};
+const menu = async (page: Page, label: string) =>
+  opened(await click(page.id("More")), "More on this list", label);
 const drillMenus = (page: Page) =>
   page.items.filter((n) => n.custom_id?.includes("-drill:"));
 describe("Private training in Discord", () => {
@@ -314,6 +377,7 @@ describe("Private training in Discord", () => {
     // The profile card reaches Training by the tabs under Next.
     const next = await click(profile.id("Next"), me);
     expect(next.id("Training")).toBe("tm:me:-:train");
+    // From a public message the reply is a new private one, not an edit.
     const first = await click(next.id("Training"), me, undefined, 0);
     expect(first.type).toBe(4);
     expect(first.has("My review")).toBe(false);
@@ -329,9 +393,10 @@ describe("Private training in Discord", () => {
       .getByName(another)
       .handle({ ...press(personal), guild_id: another });
     expect(view(crossServer).text).toContain("Training unavailable");
-    expect(
-      (await click(first.id("Drill library"), actor(userId, []))).text,
-    ).toContain("Training unavailable");
+    const menu = String(first.control("More training").custom_id);
+    expect((await click(menu, actor(userId, []), "library")).text).toContain(
+      "Training unavailable",
+    );
     await db((sql) => {
       sql.exec(
         "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES('other','p0','test',0)",
@@ -342,16 +407,14 @@ describe("Private training in Discord", () => {
     expect((await choose(teams, "Choose a team", me, "other")).text).toContain(
       "Red Team",
     );
-    expect((await click(first.id("Drill library"))).text).toContain(
-      "70 drills",
-    );
+    expect((await click(menu, me, "library")).text).toContain("70 drills");
     expect((await click(`${personal}-review`)).text).toContain(
       "Review unavailable",
     );
     await db((sql) => {
       sql.exec("UPDATE teams SET archived_at=1 WHERE id=?", team);
     });
-    expect((await click(first.id("Drill library"))).text).toContain(
+    expect((await click(menu, me, "library")).text).toContain(
       "Team unavailable",
     );
   });
@@ -360,29 +423,51 @@ describe("Private training in Discord", () => {
     const library = await click(`${personal}-library`);
     expect(library.type).toBe(7);
     const seen = new Set<number>();
-    for (const menu of drillMenus(library)) {
+    const lists = [
+      library,
+      await click(`${personal}-library:g`),
+    ] as (typeof library)[];
+    for (const list of lists) {
+      const [menu] = drillMenus(list);
+      if (!menu) throw Error("No drills");
       for (const option of menu.options ?? []) {
+        if (option.label === "More drills") {
+          lists.push(await click(String(menu.custom_id), me, option.value));
+          continue;
+        }
         const id = Number(option.value.split(".")[0]);
         seen.add(id);
         const lesson = await click(String(menu.custom_id), me, option.value);
         expect(lesson.text).toContain(option.label);
-        expect(lesson.id("Drill library")).toBe(`${personal}-library`);
+        expect(lesson.id("Back")).toBe(
+          `${personal}-library${String(menu.custom_id).endsWith("g") ? ":g" : ""}`,
+        );
         expect(lesson.has("Training")).toBe(false);
-        for (const label of ["Setup", "1. ", "Target", "Technique"])
+        for (const label of ["1. ", "Target"])
           expect(lesson.text).toContain(label);
-        const url = lesson.url("Animated lesson");
+        const url = lesson.url("Open it");
         expect(internalPath(url)).toBe("/apps/player/hone");
         expect(url.searchParams.get("section")).toBe(String(id));
         expect(url.searchParams.get("detail")).toBe(option.value.split(".")[1]);
         expect(url.searchParams.get("guild")).toBe(guildId);
         expect(url.searchParams.get("team")).toBe(team);
         expect(url.searchParams.has("sig")).toBe(true);
-        expect(lesson.url("Technique video").protocol).toBe("https:");
-        expect(lesson.url("Guide").protocol).toBe("https:");
+        const part = (name: string) =>
+          choose(lesson, "More on this drill", me, name);
+        expect((await part("need")).text).toContain("**Setup:**");
+        const watch = (await part("watch")).text;
+        expect(watch).toContain("[Technique video](https:");
+        expect(watch).toContain("[Guide](https:");
       }
     }
     expect(seen).toEqual(new Set(summaries.keys()));
-    const basic = await choose(library, "Filter by skill", me, "1");
+    const skill = async (category: string) =>
+      form(await click(library.id("Search")), {
+        query: "",
+        group: "any",
+        category,
+      });
+    const basic = await skill("1");
     expect(drillMenus(basic)[0]?.options?.[0]?.value).toMatch(/^8\./);
     const modal = await click(library.id("Search"));
     const found = await form(modal, {
@@ -396,13 +481,13 @@ describe("Private training in Discord", () => {
       drillMenus(found).flatMap((n) => n.options?.map((o) => o.value)),
     ).toContain("16.1s");
     const empty = await form(modal, { query: "nofindings", group: "any" });
-    expect(empty.text).toContain("No matching drills");
+    expect(empty.text).toContain("### No drill");
     await build("1s");
-    const goalies = await choose(library, "Filter by skill", me, "5");
+    const goalies = await skill("5");
     expect(
       drillMenus(goalies).flatMap((n) => n.options?.map((o) => o.value)),
     ).toContain("7.1g");
-    const planned = await choose(library, "Filter by skill", me, "7");
+    const planned = await skill("7");
     expect(
       drillMenus(planned)
         .flatMap((n) => n.options?.map((o) => Number(o.value.split(".")[0])))
@@ -420,20 +505,24 @@ describe("Private training in Discord", () => {
       for (const group of ["1s", "2s", "3s", "1g", "2g", "3g"]) {
         const changed = await choose(
           lesson,
-          "Change players",
+          "More on this drill",
           member,
-          `7.${group}`,
+          group,
         );
-        const url = changed.url("Animated lesson");
+        const url = changed.url("Open it");
         expect(internalPath(url)).toBe(path);
         expect(url.searchParams.get("team")).toBe(team);
         expect(url.searchParams.get("section")).toBe("7");
         expect(url.searchParams.get("detail")).toBe(group);
         expect(url.searchParams.has("game")).toBe(false);
       }
-      for (const value of ["7.4g", "7.", "7.2s.3g", "6.1g"]) {
-        const refused = await click(lesson.id("Change players"), member, value);
-        expect(refused.has("Animated lesson")).toBe(false);
+      for (const value of ["4g", "x", "2s.3g", "6.1g"]) {
+        const refused = await click(
+          lesson.id("More on this drill"),
+          member,
+          value,
+        );
+        expect(refused.has("Open it")).toBe(false);
       }
     }
     expect(outbound).not.toHaveBeenCalled();
@@ -442,36 +531,36 @@ describe("Private training in Discord", () => {
     await seed();
     const drill = await click(`${personal}-drill:8.1s`);
     expect(drill.has("My plan")).toBe(false);
-    const save = press(drill.id("Save"));
+    const save = press(drill.id("Save it"));
     const [saved] = await Promise.all([handle(save), handle(save)]);
     expect((await state()).revision).toBe(1);
     expect(saved.has("Unsave")).toBe(true);
     await evictDurableObject(workshop());
     expect((await handle(save)).has("Unsave")).toBe(true);
     expect((await state()).revision).toBe(1);
-    expect((await click(drill.id("Add to plan"))).text).toContain(
+    expect((await click(drill.id("Add to my plan"))).text).toContain(
       "plan changed",
     );
     const library = await click(`${personal}-saved`);
     expect(library.text).toContain("1 drill");
     const unsaved = await click(saved.id("Unsave"));
     expect((await state()).favorites).toEqual([]);
-    const added = await click(unsaved.id("Add to plan"));
+    const added = await click(unsaved.id("Add to my plan"));
     expect((await state()).plan?.drills).toEqual([8]);
     expect((await click(added.id("My plan"))).text).toContain(
       "Three-point handles",
     );
     const removed = await click(added.id("Remove from plan"));
     expect((await state()).plan?.drills).toEqual([]);
-    const logged = await click(removed.id("Log drill"));
+    const logged = await choose(removed, "More on this drill", me, "log");
     const replay = press(logged.id("Confirm completion"));
     await Promise.all([handle(replay), handle(replay)]);
     expect((await state()).log).toHaveLength(1);
     const log = await click(`${personal}-log`);
-    const entry = await choose(log, "Choose a session");
-    const confirm = await click(entry.id("Forget session"));
+    const entry = await choose(log, "Open one");
+    const confirm = await click(entry.id("Remove from log"));
     expect((await state()).log).toHaveLength(1);
-    expect((await click(confirm.id("Forget session"))).text).toContain(
+    expect((await click(confirm.id("Remove from log"))).text).toContain(
       "No sessions logged",
     );
     expect((await state()).log).toHaveLength(0);
@@ -489,7 +578,7 @@ describe("Practice sessions in Discord", () => {
       interaction({ member: me, data: { name: "profile" } }),
     );
     const next = await click(profile.id("Next"));
-    let page = await click(next.id("Training"));
+    let page = await sessionsFrom(await click(next.id("Training")));
     const options = [menu, "More sessions"].flatMap(
       (m) => page.control(m).options ?? [],
     );
@@ -504,17 +593,17 @@ describe("Practice sessions in Discord", () => {
       const { people, goalie, minutes } = setup;
       const group = `${people}${goalie ? "g" : "s"}`;
       expect(options[i]?.description).toBe(
-        `${minutes} min · ${groupLabel(people, goalie)} · ${goalie ? `${goalieSessionPace(drills)} · ` : ""}${ratingText(rating)}`,
+        `${minutes} minutes, ${groupLabel(people, goalie)}, ${goalie ? `${goalieSessionPace(drills)}, ` : ""}${ratingText(rating)}`,
       );
       const detail = await choose(
-        page,
+        await sessionsFrom(page),
         i < 25 ? menu : "More sessions",
         me,
         String(i),
       );
       expect(detail.text).toContain(title);
       expect(detail.text).toContain(ratingText(rating));
-      expect(detail.text).toContain("Warm-up and resets · 4 min");
+      expect(detail.text).toContain("Warm-up and resets, 4 minutes");
       expect(minutes).toBe(work + 4);
       const url = detail.url("Open in app");
       expect(internalPath(url)).toBe("/apps/player/hone");
@@ -529,26 +618,23 @@ describe("Practice sessions in Discord", () => {
       for (const [n, d] of drills.entries()) {
         const x = activity(d, people, goalie);
         expect(detail.text).toContain(
-          `${n + 1}. ${x.title} · ${x.minutes} min`,
+          `${n + 1}. ${x.title}, ${counted(x.minutes, "minute")}`,
         );
         const drill = await choose(detail, "View a drill", me, `${d}.${group}`);
         expect(drill.text).toContain(x.title);
-        expect(drill.url("Animated lesson").searchParams.get("detail")).toBe(
-          group,
-        );
-        expect(drill.url("Technique video").searchParams.get("t")).toMatch(
-          /^\d+s$/,
-        );
-        expect(drill.has("Back to session")).toBe(true);
+        expect(drill.url("Open it").searchParams.get("detail")).toBe(group);
+        const watch = await choose(drill, "More on this drill", me, "watch");
+        expect(watch.text).toMatch(/\[Technique video\]\(\S+[?&]t=\d+s/);
+        expect(drill.has("Back")).toBe(true);
       }
-      page = await click(detail.id("Use session"));
+      page = await click(detail.id("Use this plan"));
       if (i > 0) {
         expect(page.text).toContain("Replace your plan?");
         expect((await state()).revision).toBe(i);
-        page = await click(page.id("Replace plan"));
+        page = await click(page.id("Replace it"));
       }
-      expect(page.has("Start session")).toBe(true);
-      expect(page.has("Share session")).toBe(false);
+      expect(page.has("Start")).toBe(true);
+      expect(page.has("Share")).toBe(true);
       expect(await state()).toMatchObject({
         revision: i + 1,
         plan: { ...setup, drills, participants: [] },
@@ -560,35 +646,36 @@ describe("Practice sessions in Discord", () => {
   });
   it("guards both steps of replacement, preserves shares and logs a session only once", async () => {
     await seed();
-    const hub = await click(personal);
+    const hub = await sessionsFrom(await click(personal));
     const empty = await choose(hub, menu, me, "4");
-    const pressOnce = press(empty.id("Use session"));
+    const pressOnce = press(empty.id("Use this plan"));
     const [plan] = await Promise.all([handle(pressOnce), handle(pressOnce)]);
     expect((await state()).revision).toBe(1);
-    const players = await click(plan.id("Choose players"));
+    const players = await choose(plan, "More on this plan", me, "players");
     const partner = await choose(players, "Choose skater 1", me, "p0");
     const named = await choose(partner, "Choose skater 2", me, "p1");
-    const share = await click(named.id("Share session"));
-    const detail = await choose(named, menu, me, "9");
+    const share = await click(named.id("Share"));
+    expect(share.type).toBe(9);
+    const detail = await choose(await sessionsFrom(named), menu, me, "9");
     const drill = await choose(detail, "View a drill", me, "7.1g");
-    expect((await click(drill.id("Back to session"))).text).toBe(detail.text);
-    const bypass = detail.id("Use session").replace("-replace:", "-use:");
+    expect((await click(drill.id("Back"))).text).toBe(detail.text);
+    const bypass = detail.id("Use this plan").replace("-replace:", "-use:");
     expect((await click(bypass)).text).toContain("plan changed");
-    const confirm = await click(detail.id("Use session"));
+    const confirm = await click(detail.id("Use this plan"));
     expect(confirm.text).toContain("clears your player choices");
-    expect((await click(confirm.id("Back"))).text).toBe(detail.text);
+    expect((await click(confirm.id("Keep my plan"))).text).toBe(detail.text);
     expect((await state()).plan?.participants).toHaveLength(2);
     expect((await state(peer)).shared).toEqual([]);
-    await click(share.id("Share session"));
+    await shareWith(share, [peer]);
     for (const id of [
-      empty.id("Use session"),
-      detail.id("Use session"),
-      confirm.id("Replace plan"),
+      empty.id("Use this plan"),
+      detail.id("Use this plan"),
+      confirm.id("Replace it"),
     ])
       expect((await click(id)).text).toContain("plan changed");
     const fresh = await choose(empty, "Other sessions", me, "9");
-    const replace = await click(fresh.id("Use session"));
-    const save = press(replace.id("Replace plan"));
+    const replace = await click(fresh.id("Use this plan"));
+    const save = press(replace.id("Replace it"));
     const saved = await handle(save);
     await evictDurableObject(workshop());
     expect((await handle(save)).text).toBe(saved.text);
@@ -600,14 +687,14 @@ describe("Practice sessions in Discord", () => {
     expect((await state(peer)).shared.map((s) => s.drills)).toEqual([
       quickSessions[4]?.drills,
     ]);
-    expect((await click(share.id("Share session"))).text).toContain(
-      "Choose your teammates first",
-    );
-    let run = await click(saved.id("Start session"));
+    expect((await shareWith(share, [peer])).text).toContain("changed");
+    let run = await click(saved.id("Start"));
     expect(run.text).toContain("In net");
     for (let n = 1; n < (quickSessions[9]?.drills.length ?? 0); n++)
-      run = await click(run.id("Complete drill"));
-    const finish = press(run.id("Complete session"));
+      run = await click(run.id("Done, next drill"));
+    const logging = await click(run.id("Log it"));
+    expect((await state()).log).toEqual([]);
+    const finish = logForm(logging);
     await Promise.all([handle(finish), handle(finish)]);
     expect((await state()).log).toMatchObject([
       { drills: quickSessions[9]?.drills, minutes: quickSessions[9]?.work },
@@ -621,6 +708,7 @@ describe("Practice sessions in Discord", () => {
     );
     const mine = await click(teamPage.id("Training"), captain);
     const group = await click(mine.id("Group ice"), alternate);
+    const groupList = await sessionsFrom(group, alternate);
     expect(mine.has("TrainAway")).toBe(true);
     expect(mine.has("Training log")).toBe(true);
     expect(group.has("TrainAway")).toBe(false);
@@ -630,9 +718,9 @@ describe("Practice sessions in Discord", () => {
     const skill = await choose(skills, "Choose a skill", alternate);
     expect(skill.has("TrainAway")).toBe(false);
     const drill = await choose(skill, "Practice a drill", captain);
-    expect(drill.has("Log drill")).toBe(false);
-    expect(drill.has("Save")).toBe(true);
-    const detail = await choose(group, menu, captain, "11");
+    expect(drill.has("Log it")).toBe(false);
+    expect(drill.has("Save it")).toBe(true);
+    const detail = await choose(groupList, menu, captain, "11");
     const url = detail.url("Open in app");
     expect(internalPath(url)).toBe("/apps/gameday/team/hone");
     expect(url.searchParams.get("section")).toBe("sessions");
@@ -641,7 +729,7 @@ describe("Practice sessions in Discord", () => {
     expect(JSON.stringify(detail.data)).not.toMatch(
       /private-marker|private-source|Private partner cue|My cue/,
     );
-    const use = detail.id("Use session");
+    const use = detail.id("Use this plan");
     for (const member of [me, actor(userId, []), actor(userId, [role], "8")])
       expect((await click(use, member)).text).toContain("Training unavailable");
     expect(
@@ -652,27 +740,32 @@ describe("Practice sessions in Discord", () => {
     expect(groupPlan.text).toContain("Group plan");
     expect(groupPlan.has("Log session")).toBe(false);
     expect(groupPlan.has("Training log")).toBe(false);
-    let step = await click(groupPlan.id("Start session"), captain);
+    let step = await click(groupPlan.id("Start"), captain);
     for (let n = 1; n < (quickSessions[11]?.drills.length ?? 0); n++)
-      step = await click(step.id("Next drill"), captain);
-    expect(step.has("Complete session")).toBe(false);
-    expect(step.has("Group plan")).toBe(true);
+      step = await click(step.id("Done, next drill"), captain);
+    expect(step.has("Log it")).toBe(false);
+    expect(step.has("End it")).toBe(true);
     expect((await state(me, true)).plan?.drills).toEqual(
       quickSessions[11]?.drills,
     );
     expect((await state()).plan).toBeNull();
-    const other = await choose(groupPlan, menu, alternate, "0");
-    const replace = await click(other.id("Use session"), captain);
-    expect((await click(replace.id("Replace plan"), me)).text).toContain(
+    const other = await choose(
+      await sessionsFrom(groupPlan, alternate),
+      menu,
+      alternate,
+      "0",
+    );
+    const replace = await click(other.id("Use this plan"), captain);
+    expect((await click(replace.id("Replace it"), me)).text).toContain(
       "Training unavailable",
     );
     await db((sql) => {
       sql.exec("DELETE FROM team_roles WHERE team_id=?", team);
     });
-    expect((await click(replace.id("Replace plan"), captain)).text).toContain(
+    expect((await click(replace.id("Replace it"), captain)).text).toContain(
       "Training unavailable",
     );
-    expect((await choose(group, menu, alternate, "0")).text).toContain(
+    expect((await choose(groupList, menu, alternate, "0")).text).toContain(
       "Training unavailable",
     );
     expect(outbound).not.toHaveBeenCalled();
@@ -693,7 +786,7 @@ describe("Practice sessions in Discord", () => {
       const stale = await click(`${staff}-${action}`, captain);
       expect(stale.id("Training")).toBe(personal);
       expect(stale.id("Group ice")).toBe(staff);
-      expect(stale.has("Start workout")).toBe(false);
+      expect(stale.has("Start")).toBe(false);
     }
     for (const scope of [false, true]) {
       const projection = await state(captain, scope);
@@ -705,21 +798,19 @@ describe("Practice sessions in Discord", () => {
   });
   it("refuses empty, malformed and deleted selections without falling back to the first session", async () => {
     await seed();
-    const hub = await click(personal);
+    const hub = await sessionsFrom(await click(personal));
     for (const value of [undefined, "00", "-1", "0.0", "34", "missing"]) {
       const refused = await click(hub.id(menu), me, value);
       expect(refused.text).toContain("Session unavailable");
-      expect(refused.has("Use session")).toBe(false);
+      expect(refused.has("Use this plan")).toBe(false);
     }
     const detail = await choose(hub, menu, me, "0");
     for (const other of ["16.2s", "28.1g", undefined])
       expect(
-        (await click(detail.id("View a drill"), me, other)).has(
-          "Animated lesson",
-        ),
+        (await click(detail.id("View a drill"), me, other)).has("Open it"),
       ).toBe(false);
-    const use = detail.id("Use session");
-    expect((await click(use, me, "1")).has("Start session")).toBe(false);
+    const use = detail.id("Use this plan");
+    expect((await click(use, me, "1")).has("Start")).toBe(false);
     expect((await click(use.replace(".0.", ".1."))).text).toContain(
       "plan changed",
     );
@@ -745,7 +836,7 @@ describe("Ice plans from Discord", () => {
     for (const n of [1, 2, 3])
       for (const g of ["s", "g"]) {
         const plan = await build(`${n}${g}`, "20");
-        expect(plan.has("Share session")).toBe(false);
+        expect(plan.has("Share")).toBe(true);
         expect((await state()).plan).toMatchObject({
           people: n,
           goalie: g === "g",
@@ -754,24 +845,23 @@ describe("Ice plans from Discord", () => {
         });
       }
     const plan = await click(`${personal}-plan`);
-    let now = await click(plan.id("Start session"));
-    expect(now.text).toContain("In net");
-    expect(now.url("Animated lesson").searchParams.get("detail")).toBe("3g");
+    let now = await click(plan.id("Start"));
+    expect(now.text).toContain("Now:");
+    const watch = await choose(now, "More on this drill", me, "watch");
+    expect(watch.text).toMatch(/\[Animated lesson\]\(https:[^)]*detail=3g/);
     expect(now.text).toContain("Drill 1 of");
     expect((await state()).log).toEqual([]);
     const session = await state();
     for (let i = 1; i < (session.plan?.drills.length ?? 0); i++)
-      now = await click(now.id("Complete drill"));
-    const result = await click(now.id("Complete session"));
-    expect(result.text).toContain("Training log");
+      now = await click(now.id("Done, next drill"));
+    const result = await handle(logForm(await click(now.id("Log it"))));
+    expect(result.text).toContain("Tuesday is logged");
     expect((await state()).log[0]).toMatchObject({
       people: 3,
       goalie: true,
       drills: session.plan?.drills,
     });
-    expect((await click(now.id("Complete session"))).text).toContain(
-      "plan changed",
-    );
+    expect((await click(now.id("Log it"))).text).toContain("plan changed");
     expect((await state()).log).toHaveLength(1);
     expect((await build("4g")).text).toContain("Choose players");
     expect((await build("1s", "121")).text).toContain("Choose 5 to 120");
@@ -779,10 +869,10 @@ describe("Ice plans from Discord", () => {
   it("refuses stale sharing after a Stride edit and blocks a saved control when Teams is off", async () => {
     await seed();
     const plan = await build("2s");
-    const first = await click(plan.id("Choose players"));
+    const first = await choose(plan, "More on this plan", me, "players");
     const next = await choose(first, "Choose skater 1", me, "p0");
     const complete = await choose(next, "Choose skater 2", me, "p1");
-    const confirm = await click(complete.id("Share session"));
+    const confirm = await click(complete.id("Share"));
     const saved = await state();
     const edited = await workshop().honePanel(
       {
@@ -806,23 +896,19 @@ describe("Ice plans from Discord", () => {
       },
     );
     expect(edited).toHaveProperty("result");
-    expect((await click(confirm.id("Share session"))).text).toContain(
-      "group changed",
-    );
+    expect((await shareWith(confirm, [peer])).text).toContain("changed");
     expect((await state(peer)).shared).toEqual([]);
     expect((await state()).shared).toEqual([]);
-    const updated = await click(complete.id("Share session"));
-    expect(updated.text).toContain("Player 3");
+    const updated = await click(complete.id("Share"));
+    expect(JSON.stringify(updated.data)).toContain(third.user.id);
     await teamsOff();
-    expect((await click(updated.id("Share session"))).text).toContain(
-      TEAMS_OFF,
-    );
+    expect((await shareWith(updated, [third])).text).toContain(TEAMS_OFF);
     expect((await state()).shared).toEqual([]);
   });
   it("requires named players, confirms sharing, copies only for recipients, and revokes future access", async () => {
     await seed();
     const plan = await build("3g");
-    const goalie = await click(plan.id("Choose players"));
+    const goalie = await choose(plan, "More on this plan", me, "players");
     expect(goalie.text).toContain("Choose the goalie");
     const skater = await choose(goalie, "Choose the goalie", me, "p1");
     expect(
@@ -830,17 +916,17 @@ describe("Ice plans from Discord", () => {
     ).not.toContain("p1");
     const second = await choose(skater, "Choose skater 1", me, "p0");
     const named = await choose(second, "Choose skater 2", me, "p2");
-    expect(named.text).toContain("Goalie · Player 2");
-    const share = await click(named.id("Share session"));
-    expect(share.text).toContain("will see the players, drills and timing");
+    expect(named.text).toContain("Goalie Player 2");
+    const share = await click(named.id("Share"));
+    expect(share.data.title).toBe("Share the plan");
     expect((await state(peer)).shared).toHaveLength(0);
-    const shared = await click(share.id("Share session"));
+    const shared = await shareWith(share, [peer, third]);
     expect(
       (await state(peer)).shared[0]?.participants.map((p) => p.id),
     ).toEqual(["p1", "p0", "p2"]);
     const peerList = await click(`${personal}-shared`, peer);
-    const mine = await choose(shared, "Choose a session");
-    const theirs = await choose(peerList, "Choose a session", peer);
+    const mine = await choose(shared, "Open one");
+    const theirs = await choose(peerList, "Open one", peer);
     expect(theirs.has("Stop sharing")).toBe(false);
     expect((await click(`${personal}-shared`, other)).text).toContain(
       "No shared plans",
@@ -848,20 +934,104 @@ describe("Ice plans from Discord", () => {
     expect((await click(mine.id("Stop sharing"), peer)).text).toContain(
       "Session unavailable",
     );
-    const copy = await click(theirs.id("Copy session"), peer);
+    const copy = await click(theirs.id("Copy plan"), peer);
     expect((await state(peer)).plan).toBeNull();
-    const copied = await click(copy.id("Copy session"), peer);
-    expect(copied.text).toContain("Session copied");
+    const copied = await click(copy.id("Copy plan"), peer);
+    expect(copied.text).toContain("Plan copied");
     expect((await state(peer)).plan).toEqual((await state()).plan);
     const unshare = await click(mine.id("Stop sharing"));
     expect((await state(peer)).shared).toHaveLength(1);
     await click(unshare.id("Stop sharing"));
     expect((await state(peer)).shared).toEqual([]);
-    expect((await click(theirs.id("Copy session"), peer)).text).toContain(
+    expect((await click(theirs.id("Copy plan"), peer)).text).toContain(
       "Session unavailable",
     );
     expect((await state(peer)).plan).not.toBeNull();
     expect(outbound).not.toHaveBeenCalled();
+  });
+  const whoField = (page: Page) =>
+    (
+      page.data.components as unknown as {
+        component: { default_values?: { id: string }[] };
+      }[]
+    )[0]?.component;
+  const shareOrder = async () =>
+    (await state()).shared[0]?.participants.map((p) => p.id);
+  it("asks who is in net before it shares a goalie plan with nobody named", async () => {
+    await seed();
+    const plan = await build("3g");
+    const net = await click(plan.id("Share"));
+    expect(net.text).toContain("Who is in net?");
+    const share = await choose(net, "Who is in net?", me, "p1");
+    expect(share.data.title).toBe("Share the plan");
+    expect(whoField(share)?.default_values).toHaveLength(1);
+    await shareWith(share, [peer, third]);
+    expect(await shareOrder()).toEqual(["p1", "p2", "p0"]);
+  });
+  it("keeps every named person's place when another one is replaced", async () => {
+    await seed();
+    const plan = await build("3g");
+    const goalie = await choose(plan, "More on this plan", me, "players");
+    const skater = await choose(goalie, "Choose the goalie", me, "p1");
+    const second = await choose(skater, "Choose skater 1", me, "p2");
+    const named = await choose(second, "Choose skater 2", me, "p0");
+    await shareWith(await click(named.id("Share")), [peer, other]);
+    expect(await shareOrder()).toEqual(["p1", "p3", "p0"]);
+  });
+  it("shares a plan that keeps a teammate without an account", async () => {
+    await seed();
+    const plan = await build("3s");
+    const first = await choose(plan, "More on this plan", me, "players");
+    const named = await choose(first, "Choose skater 1", me, "p1");
+    await choose(named, "Choose skater 2", me, "p2");
+    await db((sql) => {
+      sql.exec("DELETE FROM profiles WHERE person_id='p1'");
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES(?,'p1','test',0)",
+        team,
+      );
+    });
+    const page = await click(`${personal}-plan`);
+    await shareWith(await click(page.id("Share")), [third]);
+    expect(await shareOrder()).toContain("p1");
+    expect(await shareOrder()).toHaveLength(3);
+  });
+  it("changes the copy already shared when the same drills go out again", async () => {
+    await seed();
+    const plan = await build("3g");
+    const net = await click(plan.id("Share"));
+    const share = await choose(net, "Who is in net?", me, "p1");
+    await shareWith(share, [peer, third]);
+    const again = await click((await click(`${personal}-plan`)).id("Share"));
+    await shareWith(again, [peer, other]);
+    expect((await state()).shared.map((s) => s.participants.length)).toEqual([
+      3,
+    ]);
+    expect(await shareOrder()).toContain("p3");
+  });
+  it.each([
+    ["one named", false],
+    ["a teammate without an account", true],
+  ])("opens the share form for a plan for three with %s", async (_, gone) => {
+    await seed();
+    const plan = await build("3s");
+    const first = await choose(plan, "More on this plan", me, "players");
+    const named = await choose(first, "Choose skater 1", me, "p1");
+    if (gone) {
+      await choose(named, "Choose skater 2", me, "p2");
+      // A player added by hand, who never linked Discord.
+      await db((sql) => {
+        sql.exec("DELETE FROM profiles WHERE person_id='p1'");
+        sql.exec(
+          "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES(?,'p1','test',0)",
+          team,
+        );
+      });
+    }
+    const page = await click(`${personal}-plan`);
+    const share = await click(page.id("Share"));
+    expect(share.data.title).toBe("Share the plan");
+    expect(whoField(share)?.default_values).toHaveLength(1);
   });
   it("lets either staff rank plan for others while keeping personal plans separate, including a roster beyond one select", async () => {
     await seed();
@@ -881,26 +1051,123 @@ describe("Ice plans from Discord", () => {
     });
     expect((await click(personal, captain)).id("Group ice")).toBe(staff);
     const plan = await build("2s", "30", alternate, staff);
-    const pick = await click(plan.id("Choose players"), alternate);
+    const pick = await choose(plan, "More on this plan", alternate, "players");
     expect(pick.control("Choose skater 1").options).toHaveLength(25);
-    const next = await click(pick.id("Next"), alternate);
-    expect(next.has("Previous")).toBe(true);
+    const next = await click(pick.id("Next page"), alternate);
+    expect(next.has("Previous page")).toBe(true);
     const last = await choose(pick, "Choose skater 1", alternate, "p1");
     const ready = await choose(last, "Choose skater 2", captain, "p2");
-    const confirm = await click(ready.id("Share session"), captain);
-    expect((await click(confirm.id("Share session"), me)).text).toContain(
+    const confirm = await click(ready.id("Share"), captain);
+    expect((await shareWith(confirm, [peer, third], me)).text).toContain(
       "Training unavailable",
     );
     expect((await state(peer)).shared).toHaveLength(0);
-    await click(confirm.id("Share session"), alternate);
+    await shareWith(confirm, [peer, third], alternate);
     expect((await state(peer)).shared).toHaveLength(1);
     expect((await state()).plan).toBeNull();
     expect((await state(me, true)).plan?.participants.map((p) => p.id)).toEqual(
       ["p1", "p2"],
     );
-    const turn = await click(ready.id("Choose players"), captain);
+    const turn = await choose(ready, "More on this plan", captain, "players");
     const clear = await click(turn.id("Clear names"), captain);
-    expect(clear.has("Share session")).toBe(false);
+    expect(clear.has("Share")).toBe(true);
+  });
+  const ticked = (page: Page) =>
+    (
+      page.data.components as unknown as {
+        component: { options: { default?: boolean }[] };
+      }[]
+    ).flatMap(({ component }) => component.options.map((o) => !!o.default));
+  const running = async () => {
+    await build("2s", "40");
+    return click((await click(`${personal}-plan`)).id("Start"));
+  };
+  it("checks only the drills the run went past in the log form", async () => {
+    await seed();
+    let run = await running();
+    const planned = (await state()).plan?.drills.length ?? 0;
+    expect(planned).toBeGreaterThan(2);
+    const revision = (await state()).revision;
+    run = await click(run.id("Done, next drill"));
+    run = await click(run.id("End it"));
+    expect((await state()).revision).toBe(revision);
+    const form = await choose(run, "More on this plan", me, "finish");
+    expect(ticked(form)).toEqual(
+      Array.from({ length: planned }, (_, n) => n < 1),
+    );
+  });
+  it("returns on Undo to the drill the home showed after Another", async () => {
+    await seed();
+    await db((sql) =>
+      sql.exec(
+        "INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at) VALUES('next',?,?,?,'America/Los_Angeles','2030-01-01','12:00','Wolves','manual','scheduled',0,0)",
+        team,
+        current() + 3 * 86400,
+        current() + 3 * 86400 + 3600,
+      ),
+    );
+    const heading = (page: Page) =>
+      page.text.match(/### [^:]*:\d\d [AP]M: ([^,]+)/)?.[1];
+    const first = await click(personal);
+    const other = await click(first.id("Another"));
+    expect(heading(other)).not.toBe(heading(first));
+    const weekday = other.items.find((n) => n.label?.startsWith("Set for "));
+    const set = await click(String(weekday?.custom_id));
+    const undone = await click(set.id("Undo"));
+    expect(heading(undone)).toBe(heading(other));
+  });
+  it("returns from a drill to the log entry it was opened in", async () => {
+    await seed();
+    let run = await running();
+    const planned = (await state()).plan?.drills.length ?? 0;
+    for (let n = 1; n < planned; n++)
+      run = await click(run.id("Done, next drill"));
+    const form = await click(run.id("Log it"));
+    expect(ticked(form).every(Boolean)).toBe(true);
+    await handle(logForm(form));
+    const entry = await choose(await click(`${personal}-log`), "Open one", me);
+    const drill = await choose(entry, "Choose a drill");
+    expect((await click(drill.id("Back"))).text).toBe(entry.text);
+  });
+  it("tells each role by its letter where only the reader is named", async () => {
+    await seed();
+    const plan = await build("2s");
+    const players = await choose(plan, "More on this plan", me, "players");
+    const named = await choose(players, "Choose skater 1", me, "p0");
+    const back = await click(named.id("My plan"));
+    const run = await click(back.id("Start"));
+    // The reader is the drill's A, so the other one is B, though told first.
+    expect(run.text).toMatch(/\*\*Now:\*\* B /);
+  });
+  it("tells a game's time in its own zone and a log's day in the server's", async () => {
+    await seed();
+    // Tuesday 2030-01-01 at 12:00 UTC: already Wednesday in Auckland.
+    vi.setSystemTime(Date.UTC(2030, 0, 1, 12));
+    try {
+      await runInDurableObject(workshop(), (_, { storage }) => {
+        storage.kv.put("settings", {
+          ...storage.kv.get<Record<string, unknown>>("settings"),
+          timeZone: "Pacific/Auckland",
+        });
+        storage.sql.exec(
+          "INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at) VALUES('next',?,?,?,'America/New_York','2030-01-05','13:00','Wolves','manual','scheduled',0,0)",
+          team,
+          Date.UTC(2030, 0, 5, 18) / 1000,
+          Date.UTC(2030, 0, 5, 19) / 1000,
+        );
+      });
+      const home = await click(personal);
+      expect(home.text).toMatch(/### Sat 1:00\sPM: /);
+      let run = await running();
+      const planned = (await state()).plan?.drills.length ?? 0;
+      for (let n = 1; n < planned; n++)
+        run = await click(run.id("Done, next drill"));
+      const form = await click(run.id("Log it"));
+      const logged = await handle(logForm(form));
+      expect(JSON.stringify(logged)).toContain("Wednesday is logged");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -1572,9 +1839,7 @@ describe("Review and game prep", () => {
       const finding = await choose(review, "Choose a finding", me, key);
       const drill = await choose(finding, "Practice a drill", me, "1.3s");
       expect(drill.text).toContain("Low outlet");
-      expect(drill.url("Animated lesson").searchParams.get("detail")).toBe(
-        "3s",
-      );
+      expect(drill.url("Open it").searchParams.get("detail")).toBe("3s");
     }
     const prep = await click(`${personal}-prep`);
     expect((await choose(prep, "Practice a drill", me, "1.3s")).text).toContain(
@@ -1625,7 +1890,7 @@ describe("Review and game prep", () => {
       ]);
       const net = await choose(prep, exercise, me, "7.3g");
       expect(net.text).toContain("Post to angle");
-      expect(net.url("Animated lesson").searchParams.get("detail")).toBe("3g");
+      expect(net.url("Open it").searchParams.get("detail")).toBe("3g");
       const scout = await click(bench.id("Scouting"), alternate);
       for (const page of [bench, scout]) {
         expect(page.control(exercise).options?.map((o) => o.value)).toEqual(
@@ -1709,7 +1974,7 @@ describe("Review and game prep", () => {
     expect(url.searchParams.get("team")).toBe(team);
     expect(url.searchParams.has("sig")).toBe(true);
     const drill = await choose(review, "Practice a drill", me, "2.2s");
-    expect(drill.has("Add to plan")).toBe(true);
+    expect(drill.has("Add to my plan")).toBe(true);
     const confirm = await click(review.id("Wrong player?"));
     expect(confirm.text).toContain("Official results stay");
     const submit = confirm.id("Report mismatch");
@@ -1961,9 +2226,10 @@ describe("Player review positions in Discord", () => {
     const before = await state();
     expect(before.usual).toBe("goalie");
     expect(before.position).toBeUndefined();
+    // A goalie's home is one drill, with the rest under "More training".
     const hub = await click(personal);
     expect(hub.has("My review")).toBe(false);
-    const empty = await click(hub.id("Coaching"));
+    const empty = await choose(hub, "More training", me, "coaching");
     expect(empty.text).toContain("No goalie footage reviewed");
     expect(empty.text).not.toMatch(/Wall receptions|My cue/);
     const switcher = empty.id("Skater reviews");
@@ -1982,7 +2248,7 @@ describe("Player review positions in Discord", () => {
     expect(support.url("Full review").searchParams.get("game")).toBe("past");
     expect(support.url("Full review").searchParams.get("role")).toBe("skater");
     const drill = await choose(support, "Practice a drill", me, "2.2s");
-    expect(drill.url("Animated lesson").searchParams.get("detail")).toBe("2s");
+    expect(drill.url("Open it").searchParams.get("detail")).toBe("2s");
     const sample = await click(support.id("My focus"));
     expect(sample.text).toContain("My review · Skater");
     expect(sample.text).toContain("0:05");
@@ -2402,7 +2668,7 @@ describe("Private scrimmages in Discord", () => {
         "INSERT INTO hone_scrimmages(team_id,local_date,report) SELECT 'other',local_date,report FROM hone_scrimmages",
       );
     });
-    const hub = await click(personal);
+    const hub = await sessionsFrom(await click(personal));
     const archive = await click(hub.id("Scrimmages"));
     const jersey = await choose(archive, jerseys);
     const goal = await choose(archive, goals);
@@ -2644,14 +2910,16 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     ]);
     expect(home.text).toContain("Stops and starts");
     const net = await choose(home, "Coaching view", me, "goalie");
-    expect(net.text).toContain("Finding center");
+    expect(net.text).toContain("No ice on your calendar");
     expect(net.has("Practice sessions")).toBe(false);
-    expect(net.control("Goalie sessions").options).toHaveLength(21);
+    const skills = await choose(net, "More training", me, "goalies");
+    expect(skills.control("Goalie sessions").options).toHaveLength(21);
     expect(net.has("Upload goalie clip")).toBe(false);
-    const away = await click(net.id("TrainAway"));
-    expect(away.has("Skater workouts")).toBe(false);
-    expect(away.has("Goalie workouts")).toBe(true);
-    const plan = await click(net.id("Skill plan"));
+    const away = await choose(net, "More training", me, "away");
+    expect(away.text).toContain("goalies");
+    expect(away.control("Open one").options).toHaveLength(21);
+    const plan = await choose(net, "More training", me, "develop");
+    expect(plan.text).toContain("Finding center");
     expect(plan.text).toContain("What to watch for");
     expect(plan.has("Upload goalie clip")).toBe(false);
     const next = await choose(plan, "Skill to build", me, "g-short-side");
@@ -2662,7 +2930,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     );
     await evictDurableObject(workshop());
     const restored = await click(personal);
-    expect(restored.text).toContain("Short-side seal");
+    expect(
+      (await choose(restored, "More training", me, "develop")).text,
+    ).toContain("Short-side seal");
     await choose(restored, "Coaching view", me, "skater");
     expect((await state()).position).toBe("skater");
     expect((await state(peer)).position).toBeUndefined();
@@ -2691,7 +2961,12 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       await seed();
       const home = await click(personal);
       expect(home.has("TrainAway")).toBe(false);
-      const p = await click(home.id(title));
+      const p = await choose(
+        home,
+        "More training",
+        me,
+        title === "OnIce" ? "skills" : "goalies",
+      );
       expect(p.has("TrainAway")).toBe(false);
       if (title === "Goalies") {
         expect(p.control("Goalie sessions").options).toHaveLength(21);
@@ -2703,21 +2978,29 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       const library = await click(p.id("Drill library"));
       const drills = drillMenus(library).flatMap((m) => m.options ?? []);
       expect(drills.length).toBeGreaterThan(0);
-      expect(drills.every((o) => o.value.endsWith(suffix))).toBe(true);
+      expect(
+        drills
+          .filter((o) => o.label !== "More drills")
+          .every((o) => o.value.endsWith(suffix)),
+      ).toBe(true);
       const entries = p.control(label).options ?? [];
       expect(entries).toHaveLength(label === "Skills 41 to 42" ? 2 : 20);
       for (const o of entries) {
         const path = await choose(p, label, me, o.value);
         expect(path.text).toContain(o.label);
         const first = await choose(path, "Practice a drill");
-        expect((await click(first.id("Back to skill"))).text).toBe(path.text);
-        expect(path.id("Skills")).toBe(home.id(title));
-        expect(p.id("Training")).toBe(personal);
-        expect(first.url("Animated lesson").searchParams.get("detail")).toMatch(
+        expect((await click(first.id("Back"))).text).toBe(path.text);
+        expect(path.id("Back")).toMatch(
+          new RegExp(`train-${title === "OnIce" ? "skills" : "goalies"}$`),
+        );
+        expect(p.id("Back")).toBe(personal);
+        expect(first.url("Open it").searchParams.get("detail")).toMatch(
           title === "OnIce" ? /s$/ : /g$/,
         );
-        if (title === "Goalies")
-          expect(first.text).toMatch(/No shots|Slow feeds|Low shots/);
+        if (title === "Goalies") {
+          const need = await choose(first, "More on this drill", me, "need");
+          expect(need.text).toMatch(/No shots|Slow feeds|Low shots/);
+        }
       }
       expect((await click(`${personal}-away:skater`)).text).toContain(
         "unavailable",
@@ -2784,50 +3067,55 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       );
     });
     const skater = await click((await click(personal)).id("TrainAway"));
-    return role === "skater" ? skater : click(skater.id("Goalie"));
+    return role === "skater" ? skater : menu(skater, "Goalie workouts");
   }
   it.each(["skater", "goalie"] as const)(
     "opens every %s workout and returns from its exercise",
     async (role) => {
       const page = await trainingPage(role);
-      const menu = role === "skater" ? "Skater workouts" : "Goalie workouts";
-      expect(page.text).toContain("TrainAway Training");
-      expect(page.control("Skater workouts").options).toHaveLength(14);
-      expect(page.control("Goalie workouts").options).toHaveLength(20);
-      expect(page.id("Training")).toBe(personal);
-      for (const o of page.control(menu).options ?? []) {
-        expect(o.description).toContain("intensity");
-        const plan = await choose(page, menu, me, o.value);
-        expect(plan.id("TrainAway")).toBe(`${personal}-away:${role}`);
-        const move = await choose(plan, "Choose an exercise");
-        expect((await click(move.id("Back to workout"))).text).toBe(plan.text);
+      expect(page.text).toContain(`workouts for ${role}s`);
+      expect(page.id("Back")).toBe(personal);
+      const workouts = (page.control("Open one").options ?? []).filter((o) =>
+        o.value.startsWith("away-show:"),
+      );
+      expect(workouts).toHaveLength(role === "skater" ? 14 : 20);
+      for (const o of workouts) {
+        expect(o.description).toContain("minutes");
+        const plan = await choose(page, "Open one", me, o.value);
+        expect(plan.id("Back")).toBe(`${personal}-away:${role}`);
+        const how = plan.control("More on this workout").options?.[0];
+        const move = await choose(plan, "More on this workout", me, how?.value);
+        expect((await click(move.id("Back"))).text).toBe(plan.text);
       }
     },
   );
   it.each([
-    ["skater", "Exercises 1 to 25"],
-    ["skater", "Exercises 26 to 50"],
-    ["skater", "Exercises 51 to 58"],
-    ["goalie", "Exercises 1 to 25"],
-    ["goalie", "Exercises 26 to 50"],
-    ["goalie", "Exercises 51 to 70"],
+    ["skater", 0, 58],
+    ["skater", 1, 58],
+    ["skater", 2, 58],
+    ["goalie", 0, 70],
+    ["goalie", 1, 70],
+    ["goalie", 2, 70],
   ] as const)(
-    "keeps the %s movement demo and cue together for %s",
-    async (role, menu) => {
-      const page = await trainingPage(role);
-      const ids = page.items
-        .filter((n) => n.placeholder?.startsWith("Exercises "))
-        .flatMap((n) => n.options?.map((o) => o.value) ?? []);
-      expect(new Set(ids).size).toBe(role === "goalie" ? 70 : 58);
-      for (const x of page.control(menu).options ?? []) {
-        const r = await choose(page, menu, me, x.value);
+    "keeps the %s movement demo and cue together on page %i",
+    async (role, at, total) => {
+      let page = await menu(await trainingPage(role), `All ${role} exercises`);
+      expect(page.text).toContain(`${total} exercises`);
+      for (let n = 0; n < at; n++)
+        page = await click(page.id("More exercises"));
+      const options = page.control("Open an exercise").options ?? [];
+      expect(options).toHaveLength(Math.min(25, total - at * 25));
+      for (const x of options) {
+        const r = await choose(page, "Open an exercise", me, x.value);
         expect(r.text).toContain(x.label);
-        expect(r.text).toContain("Form check");
-        expect(r.id("TrainAway")).toBe(`${personal}-away:${role}`);
-        expect(r.has("My plan")).toBe(false);
-        expect(r.has("Training")).toBe(false);
+        const watch = r
+          .control("More on this exercise")
+          .options?.find((o) => o.label === "What to watch for");
+        const cue = await choose(r, "More on this exercise", me, watch?.value);
+        expect(cue.text).toContain("Form check");
+        expect(r.id("Back")).toBe(`${personal}-away-moves:${role}.${at}`);
         const url = r.url("Movement demo");
-        expect(url.searchParams.get("detail")).toBe(x.value);
+        expect(x.value).toContain(`:${url.searchParams.get("detail")}_`);
         expect(url.searchParams.get("section")).toBe("away");
         expect(url.searchParams.get("team")).toBe(team);
         expect(url.searchParams.get("role")).toBe(role);
@@ -2838,8 +3126,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await seed();
     await db((sql) => film(sql));
     const skater = await click((await click(personal)).id("TrainAway"));
-    const keeper = await click(skater.id("Goalie"));
-    const search = await click(skater.id("Find exercises"));
+    const keeper = await menu(skater, "Goalie workouts");
+    const search = await click(skater.id("Find an exercise"));
     const matches = await form(search, {
       query: "squat",
       place: "Home",
@@ -2847,31 +3135,48 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       level: "Beginner",
       muscle: "Quads",
     });
-    const x = await choose(matches, "Choose an exercise", me, "squat");
-    const saved = await click(x.id("Save exercise"));
-    expect(saved.has("Unsave exercise")).toBe(true);
+    const x = await choose(
+      matches,
+      "Open an exercise",
+      me,
+      "away-show:squat_moves.skater.0",
+    );
+    const saved = await opened(x, "More on this exercise", "Save it");
+    const unsave = () =>
+      saved
+        .control("More on this exercise")
+        .options?.find((o) => o.value.includes("save"))?.label;
+    expect(unsave()).toBe("Unsave it");
     expect((await state(peer)).strength).toBeUndefined();
-    expect((await click(skater.id("Saved exercises"))).text).toContain(
+    expect((await menu(skater, "Saved exercises")).text).toContain(
       "1 exercise",
     );
-    expect((await click(keeper.id("Saved exercises"))).text).toContain(
+    expect((await menu(keeper, "Saved exercises")).text).toContain(
       "1 exercise",
     );
+    const gone = await opened(saved, "More on this exercise", "Unsave it");
     expect(
-      (await click(saved.id("Unsave exercise"))).has("Save exercise"),
-    ).toBe(true);
+      gone
+        .control("More on this exercise")
+        .options?.find((o) => o.value.includes("save"))?.label,
+    ).toBe("Save it");
   });
   it("connects all TrainAway skills to the same on-ice role and filters both workout lists", async () => {
     await seed();
     await db((sql) => film(sql));
     const page = await click(`${personal}-away:skater`);
-    const list = await click(page.id("Skills"));
+    const list = await menu(page, "Skills");
     expect(list.control("Choose a skill").options).toHaveLength(13);
     for (const option of list.control("Choose a skill").options ?? []) {
       const skill = await choose(list, "Choose a skill", me, option.value);
-      const first = await choose(skill, "Choose an exercise");
-      expect((await click(first.id("Back to skill"))).text).toBe(skill.text);
-      const ice = await click(skill.id("OnIce Training"));
+      const first = await choose(
+        skill,
+        "Open an exercise",
+        me,
+        skill.control("Open an exercise").options?.[0]?.value,
+      );
+      expect((await click(first.id("Back"))).text).toBe(skill.text);
+      const ice = await click(skill.id("On the ice"));
       const steps = ice.control("Practice a drill").options ?? [];
       expect(steps.length).toBeGreaterThan(0);
       for (const step of steps)
@@ -2879,170 +3184,312 @@ describe("Skills, coaching and TrainAway in private messages", () => {
           option.description?.startsWith("Goalie") ? /g$/ : /s$/,
         );
     }
-    const filtered = await form(await click(page.id("Find workouts")), {
+    const filtered = await form(await menu(page, "Find workouts"), {
       place: "Home",
       equipment: "None",
       level: "Beginner",
       intensity: "Low",
     });
-    for (const label of ["Skater workouts", "Goalie workouts"]) {
-      const options = filtered.control(label).options;
-      expect(options?.length).toBeGreaterThan(0);
-      for (const option of options ?? []) {
-        expect(option.description).toContain(
-          "Beginner · Low intensity · No equipment",
-        );
-      }
-    }
+    const options = filtered.control("Open a workout").options ?? [];
+    expect(options.length).toBeGreaterThan(1);
+    for (const option of options)
+      expect(option.description).toContain("no gear");
     expect((await state()).strength).toBeUndefined();
   });
   it("confirms replacement and keeps private, ordered workouts across edits and duplicate presses", async () => {
     await seed();
     await db((sql) => film(sql));
     const page = await click(`${personal}-away:skater`);
-    const workout = await choose(page, "Skater workouts", me, "steady-start");
-    expect((await click(page.id("My plan"))).text).toContain("No exercises");
-    const first = await click(workout.id("Edit plan"));
-    const stale = first.id("Move down");
-    const next = await choose(first, "Move up", me, "calf-raise");
+    const workout = await choose(
+      page,
+      "Open one",
+      me,
+      "away-show:steady-start",
+    );
+    const planPage = `${personal}-away-plan`;
+    expect((await click(planPage)).text).toContain("No exercises");
+    const first = await click(workout.id("Add to my plan"));
+    const change = await click(first.id("Change"));
+    const pickIn = (view: Page, action: string, id: string) => {
+      const found = view
+        .control("Change the plan")
+        .options?.find(
+          (o) =>
+            o.value.startsWith(`away-${action}:`) && o.value.endsWith(`.${id}`),
+        );
+      return choose(view, "Change the plan", me, found?.value);
+    };
+    const next = await pickIn(change, "earlier", "calf-raise");
     expect((await state()).strength?.plan?.[0]).toBe("calf-raise");
-    expect((await click(stale, me, "squat")).text).toContain("plan changed");
-    const restored = await choose(next, "Move down", me, "calf-raise");
-    const removed = await choose(restored, "Remove from plan", me, "bridge");
+    expect((await pickIn(change, "remove", "squat")).text).toContain(
+      "plan changed",
+    );
+    const restored = await pickIn(
+      await click(next.id("Change")),
+      "earlier",
+      "squat",
+    );
+    const removed = await pickIn(
+      await click(restored.id("Change")),
+      "remove",
+      "bridge",
+    );
     expect(removed.text).not.toContain("Glute bridge");
     const exercise = await click(`${personal}-away-show:wall-sit`);
-    expect(exercise.has("My plan")).toBe(true);
-    const add = press(exercise.id("Add to plan"));
+    expect(exercise.has("More on this exercise")).toBe(true);
+    const add = press(exercise.id("Add to my plan"));
     await Promise.all([handle(add), handle(add)]);
     const ids = ["squat", "calf-raise", "dead-bug", "wall-sit"] as const;
     expect((await state()).strength?.plan).toEqual(ids);
-    const plan = await click(page.id("My plan"));
-    const active = await click(plan.id("Start workout"));
-    expect(active.text).toContain("Exercise 1 of 4");
-    const goalie = await choose(page, "Goalie workouts", me, "set-position");
-    const confirm = await click(goalie.id("Edit plan"));
-    expect(confirm.text).toContain("Replace your plan?");
-    await click(confirm.id("Cancel"));
+    const plan = await click(planPage);
+    const active = await click(plan.id("Start"));
+    expect(active.text).toContain("set 1 of");
+    const goalie = await choose(
+      await menu(page, "Goalie workouts"),
+      "Open one",
+      me,
+      "away-show:set-position",
+    );
+    const confirm = await click(goalie.id("Add to my plan"));
+    expect(confirm.text).toContain("Replace your off-ice plan?");
+    await click(confirm.id("Keep my plan"));
     expect((await state()).strength?.plan).toEqual(ids);
-    await click(confirm.id("Replace plan"));
+    await click(confirm.id("Replace it"));
     expect((await state()).strength?.plan).not.toEqual(ids);
     expect((await state()).strength?.active?.key).toBe(planKey(ids));
     expect((await state(peer)).strength).toBeUndefined();
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_enabled=0");
     });
-    expect((await click(page.id("My plan"))).text).toContain("unavailable");
+    expect((await click(planPage)).text).toContain("unavailable");
   });
   it("starts empty, logs actual sets, saves a routine and repeats only completed work", async () => {
     await seed();
     await db((sql) => film(sql));
     const root = await click(`${personal}-away:skater`);
-    const empty = await click(root.id("Start empty"));
+    const empty = await menu(root, "Start an empty workout");
     expect(empty.text).toContain("No exercises yet");
     const emptyAgain = await click(
       (await click(personal)).id("Resume workout"),
     );
     const add = await click(emptyAgain.id("Add exercise"));
-    const active = await choose(add, "Skater exercises 1 to 25", me, "squat");
-    const renamed = await form(await click(active.id("Edit workout")), {
-      name: "After work",
-      note: "Light effort",
-    });
-    expect(renamed.text).toContain("Light effort");
-    const edit = await choose(renamed, "Edit exercise");
-    const more = await click(edit.id("Add set"));
-    expect(more.control("Edit set").options).toHaveLength(3);
-    const cfg = await form(await click(more.id("Rest and notes")), {
+    const active = await choose(
+      add,
+      "Exercises for skaters, 1 to 25",
+      me,
+      "squat",
+    );
+    const renamed = await form(
+      await also(await click(active.id("Pause")), "Edit workout"),
+      {
+        name: "After work",
+        note: "Light effort",
+      },
+    );
+    const edit = await also(renamed, "Edit 1. Bodyweight squat");
+    const exerciseAlso = async (page: Page, label: string) =>
+      opened(page, "Change this exercise", label);
+    const more = await exerciseAlso(edit, "Add a set");
+    expect(
+      more
+        .control("Change this exercise")
+        .options?.filter((o) => /^Set \d/.test(o.label)),
+    ).toHaveLength(3);
+    const cfg = await form(await exerciseAlso(more, "Rest and notes"), {
       rest: "45",
       note: "Slow",
     });
-    const run = await click(cfg.id("Back to workout"));
-    const saved = await form(await click(run.id("Save routine")), {
+    const run = await click(cfg.id("Back"));
+    const saved = await form(await also(run, "Save as a routine"), {
       name: "My squats",
     });
     const option = await choose(saved, "Choose a routine");
     expect(option.text).toContain("My squats");
-    const pending = await click(option.id("Resume workout"));
-    const done = await form(await click(pending.id("Log set")), {
+    const stopped = await click(option.id("Go on"));
+    const pending = await click(stopped.id("Go on"));
+    const done = await form(await click(pending.id("Change this set")), {
       count: "9",
       weight: "12.5",
       kind: "Warm-up",
-      status: "Completed",
+      status: "Done",
     });
     expect(done.text).toContain("Set 2 of 3");
-    const paused = await click(done.id("Pause workout"));
-    expect(paused.text).toContain("Paused");
-    expect(paused.has("Complete set")).toBe(false);
-    const resumed = await click(paused.id("Resume workout"));
-    const confirm = await click(resumed.id("Log completed sets"));
-    const log = await click(confirm.id("Log workout"));
-    const entry = await choose(log, "Logged workouts");
-    expect(entry.text).toContain("12.5 kg × 9 reps");
+    const paused = await click(done.id("Pause"));
+    expect(paused.text).toContain("stopped at");
+    expect(paused.has("Set done")).toBe(false);
+    const resumed = await click(paused.id("Go on"));
+    const stoppedAgain = await click(resumed.id("Pause"));
+    const finished = await click(stoppedAgain.id("Log it"));
+    expect(finished.text).toContain("After work, 1 of");
+    expect(finished.text).toContain("is logged");
+    const log = await click(finished.id("Training log"));
+    const entry = await choose(log, "Open one");
+    expect(entry.text).toContain("12.5 lb × 9 reps");
     expect(entry.text).toContain("After work");
-    const again = await click(entry.id("Repeat workout"));
-    expect(again.text).toContain("Set 1 of 1");
+    const again = await click(entry.id("Do it again"));
+    expect(again.text).toContain("set 1 of 1");
     expect(again.text).toContain("Warm-up");
-    await click((await click(again.id("End workout"))).id("End workout"));
+    const halted = await click(again.id("Pause"));
+    await click((await also(halted, "End without logging")).id("End workout"));
     const item = await choose(
-      await click(root.id("My routines")),
+      await menu(root, "My routines"),
       "Choose a routine",
     );
-    const started = await click(item.id("Start workout"));
-    expect(started.text).toContain("Set 1 of 3");
+    const started = await click(item.id("Start"));
+    expect(started.text).toContain("set 1 of 3");
     expect((await state(peer)).strength).toBeUndefined();
   });
   it("builds a private goalie workout on demand and preserves the selected focus", async () => {
     await seed();
     await db((sql) => film(sql));
     const root = await click(`${personal}-away:goalie`);
-    const preview = await form(await click(root.id("Build workout")), {
-      place: "Goalie · Home",
-      time: "15 min",
-      gear: "No equipment",
-      level: "Beginner",
-      intensity: "Moderate",
-    });
+    const preview = await form(
+      await choose(root, "Open one", me, "away-build:"),
+      {
+        place: "Goalie · Home",
+        time: "15 min",
+        gear: "No equipment",
+        level: "Beginner",
+        intensity: "Moderate",
+      },
+    );
     const focus = await choose(preview, "Hockey skill", me, "1");
     expect((await state()).strength).toBeUndefined();
-    const launched = await click(focus.id("Start workout"));
-    expect(launched.text).toContain("Goalie");
+    const launched = await click(focus.id("Start"));
+    expect(launched.text).toContain("set 1 of");
     expect((await state()).strength?.active?.sheet?.name).toBe(
       preview.control("Hockey skill").options?.[1]?.label,
     );
+  });
+  const beginWorkout = async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const skater = await click(`${personal}-away:skater`);
+    const workout = await choose(
+      skater,
+      "Open one",
+      me,
+      "away-show:steady-start",
+    );
+    return click(workout.id("Start"));
+  };
+  it("counts a set once when its old button is pressed again", async () => {
+    const begin = await beginWorkout();
+    await click(begin.id("Set done"));
+    const again = await click(begin.id("Set done"));
+    expect(again.text).toContain("Your workout changed");
+    expect(again.has("Go on")).toBe(true);
+    expect((await state()).strength?.active?.done).toBe(1);
+  });
+  it("reaches the next set with one press after a rest has run out", async () => {
+    const begin = await beginWorkout();
+    const rest = await click(begin.id("Set done"));
+    vi.setSystemTime(Date.now() + 3_600_000);
+    try {
+      for (const button of ["Skip the rest", "15 seconds more"])
+        expect((await click(rest.id(button))).text).toContain("set 2 of 2");
+      expect((await state()).strength?.active?.done).toBe(1);
+      await click(rest.id("Set done"));
+      expect((await state()).strength?.active?.done).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps where an exercise was opened when it is saved", async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const workout = await choose(
+      await click(`${personal}-away:skater`),
+      "Open one",
+      me,
+      "away-show:steady-start",
+    );
+    const exercise = await choose(workout, "More on this workout");
+    const saved = await opened(exercise, "More on this exercise", "Save it");
+    expect((await click(saved.id("Back"))).text).toBe(workout.text);
+  });
+  it("keeps Undo on a set whose rest has run out", async () => {
+    const begin = await beginWorkout();
+    const rest = await click(begin.id("Set done"));
+    vi.setSystemTime(Date.now() + 3_600_000);
+    try {
+      const set = await click(rest.id("Skip the rest"));
+      await click(set.id("Undo"));
+      expect((await state()).strength?.active?.done).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("undoes a set on a paused workout", async () => {
+    const begin = await beginWorkout();
+    const rest = await click(begin.id("Set done"));
+    const paused = await click(rest.id("Pause"));
+    await click(paused.id("Undo"));
+    const run = (await state()).strength?.active;
+    expect([run?.done, run?.paused !== undefined]).toEqual([0, true]);
+  });
+  it("picks a workout up again after a day", async () => {
+    const begin = await beginWorkout();
+    await click(begin.id("Set done"));
+    vi.setSystemTime(Date.now() + 86_400_000);
+    try {
+      await evictDurableObject(workshop());
+      const home = await click(personal);
+      const resume = await click(home.id("Resume workout"));
+      expect(resume.text).toContain("set 2 of 2");
+      const rest = await click(resume.id("Set done"));
+      expect(rest.text).not.toContain("set 2 of 2");
+      expect((await state()).strength?.active?.done).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("checks a set once, resumes after restart and confirms removal and early exit", async () => {
     await seed();
     await db((sql) => film(sql));
     const skater = await click(`${personal}-away:skater`);
-    const workout = await choose(skater, "Skater workouts", me, "steady-start");
-    const begin = await click(workout.id("Start workout"));
-    const first = press(begin.id("Complete set"));
+    const workout = await choose(
+      skater,
+      "Open one",
+      me,
+      "away-show:steady-start",
+    );
+    const begin = await click(workout.id("Start"));
+    const first = press(begin.id("Set done"));
     await Promise.all([handle(first), handle(first)]);
     expect((await state()).strength?.active?.done).toBe(1);
     await evictDurableObject(workshop());
     const resume = await click((await click(personal)).id("Resume workout"));
     expect(resume.text).toContain("Set 2 of 2");
-    const undo = await click(resume.id("Undo set"));
-    expect(undo.text).toContain("Set 1 of 2");
-    const end = await click(undo.id("End workout"));
-    expect(end.text).toContain("End without logging?");
+    const held = await click(resume.id("Pause"));
+    const undone = await click(held.id("Undo"));
+    expect(undone.text).toContain("Done:** 0 of 8 sets");
+    const undo = await click(undone.id("Go on"));
+    expect(undo.text).toContain("set 1 of 2");
+    const end = await also(
+      await click(undo.id("Pause")),
+      "End without logging",
+    );
+    expect(end.text).toContain("End First strides without logging?");
     await click(end.id("End workout"));
     expect((await state()).strength).toEqual({ saved: [], log: [] });
     const exercise = await click(`${personal}-away-show:squat`);
-    const firstSet = await click(exercise.id("Start exercise"));
-    const finalSet = await click(firstSet.id("Complete set"));
-    const log = await click(finalSet.id("Finish workout"));
-    expect(log.text).toContain("Workout logged");
-    const entry = await choose(log, "Logged workouts");
+    const firstSet = await click(exercise.id("Start"));
+    const finalSet = await click(firstSet.id("Set done"));
+    const last = await click(finalSet.id("Skip the rest"));
+    const done = await click(last.id("Finish workout"));
+    expect(done.text).toContain("Bodyweight squat, done in");
+    const log = await click(done.id("Training log"));
+    const entry = await choose(log, "Open one");
     const remove = await click(entry.id("Remove from log"));
     expect((await state()).strength?.log).toHaveLength(1);
     expect((await click(remove.id("Remove"))).text).toContain(
-      "No workouts logged",
+      "No sessions logged",
     );
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_enabled=0");
     });
-    expect((await click(finalSet.id("Finish workout"))).text).toContain(
+    expect((await click(last.id("Finish workout"))).text).toContain(
       "TrainAway Training unavailable",
     );
     expect((await state()).strength).toBeUndefined();

@@ -80,6 +80,8 @@ export function usePairWork({
   // Sent at once even without a signal: a write held back would record later, unasked.
   const write = useWrite(guild, context.csrf, true, "always");
   const [saved, setSaved] = useState(false);
+  // Saved hollows change the passes: nothing is recorded until they are read.
+  const [rereading, setRereading] = useState(false);
   const [seen, setSeen] = useState(() => snapshotOf(context));
   const { profile, equipment } = context;
   const { name } = profile.person;
@@ -118,8 +120,10 @@ export function usePairWork({
     (seen.epoch !== fresh.epoch ||
       seen.id !== fresh.id ||
       seen.rings[hollow] !== fresh.rings[hollow]);
+  // While the saved hollows are being read, the old ones on screen are not a change.
   const hollowsChanged =
-    seen.current !== fresh.current || seen.preferred !== fresh.preferred;
+    !rereading &&
+    (seen.current !== fresh.current || seen.preferred !== fresh.preferred);
   const refused = write.error instanceof ApiError ? write.error : undefined;
   const unconfirmed = write.isError && !(refused && refused.status < 500);
   const reread = () => {
@@ -153,27 +157,28 @@ export function usePairWork({
                     },
                   },
                 }
-              : hollowsChanged
-                ? {
-                    said: "Hollows changed",
-                    fix: {
-                      label: "Use latest",
-                      run: () => {
-                        write.reset();
-                        setEdited(undefined);
-                        setSeen(fresh);
-                      },
-                    },
-                  }
-                : refused
+              : // A read that failed or waits for a signal says nothing of the hollows.
+                work.profile.error || (rereading && work.profile.isPaused)
+                ? { said: "Not loaded", fix: retry }
+                : hollowsChanged
                   ? {
-                      said: refused.message,
-                      fix: FINAL.test(refused.message) ? undefined : retry,
+                      said: "Hollows changed",
+                      fix: {
+                        label: "Use latest",
+                        run: () => {
+                          write.reset();
+                          setEdited(undefined);
+                          setSeen(fresh);
+                        },
+                      },
                     }
-                  : work.profile.error
-                    ? { said: "Not loaded", fix: retry }
+                  : refused
+                    ? {
+                        said: refused.message,
+                        fix: FINAL.test(refused.message) ? undefined : retry,
+                      }
                     : undefined;
-  const locked = write.isPending || saved || !!trouble;
+  const locked = write.isPending || saved || rereading || !!trouble;
 
   const here = useRef(true);
   useEffect(() => {
@@ -209,8 +214,11 @@ export function usePairWork({
           }));
         }
         toast("Hollows saved.", "success", { scope: `pair-${player}` });
+        setRereading(true);
         void work.profile.refetch().then(() => {
-          if (here.current) setEdited(undefined);
+          if (!here.current) return;
+          setEdited(undefined);
+          setRereading(false);
         });
         return;
       }

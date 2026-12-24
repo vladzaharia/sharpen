@@ -246,6 +246,7 @@ export function GameChanges({ props }: { props: ScreenProps }) {
           fallback={
             <Sheet
               title={findWho("goalie", null)}
+              paint="trouble"
               onClose={() => setAsking(false)}
             >
               <Pending />
