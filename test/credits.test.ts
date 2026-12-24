@@ -35,7 +35,7 @@ import { providerRates } from "../src/team/coaching/budget-pricing";
 import { filmPlans } from "../src/team/coaching/film-limits";
 import { teamModule } from "../src/team/module";
 import { guildId, namespace, userId, workshop } from "./helpers";
-import { expectLogs, outbound } from "./setup";
+import { outbound } from "./setup";
 import { seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -440,8 +440,6 @@ it("upgrades an existing goalie upload without charging it or losing its receipt
     ...teamModule,
     migrations: teamModule.migrations.slice(0, at),
   });
-  // The film order's wake reads a table that a later migration makes.
-  expectLogs("module_wake_failed");
   const camera = JSON.stringify({ seconds: 4500, gameId: "game" });
   try {
     await runInDurableObject(stub(), (_, state) => {
