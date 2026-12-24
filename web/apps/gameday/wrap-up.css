@@ -51,8 +51,9 @@
   .rally-wrap-up__sweater[data-ghost] {
     opacity: 0.4;
   }
+  /* Wide enough for a surname of nine letters in one piece. */
   .rally-wrap-up__picks .ui-board__places {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   }
   .rally-wrap-up__picks .ui-board__tick {
     display: none;
@@ -247,7 +248,7 @@
       inline-size: min(40cqi, 46dvh);
     }
     .rally-wrap-up__picks .ui-board__places {
-      grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
     }
     .rally-wrap-up__final .rally-wrap-up__score {
       margin-inline-end: 0;
