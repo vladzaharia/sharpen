@@ -1980,7 +1980,7 @@ describe("player actions", () => {
       { result: { saved: true } },
     );
     const me = await readMe("player");
-    expect(me.numeral).toBe("");
+    expect(me.numeral).toBe("00");
     expect(me.registration.memberships.map((t) => t.numeral)).toEqual([
       "00",
       "0",

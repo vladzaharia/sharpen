@@ -88,7 +88,7 @@ function Profile({ me, onClose, host }: Props & { me: Read<PlayerMe> }) {
   const teams = profileTeams(me);
   const team = teams.find(({ id }) => id === preferredTeamId) ?? teams[0];
   const look = lookOf(team, true);
-  const name = form.name.trim() || me.registration.name;
+  const name = form.name.trim() || me.name;
   const number = form.needsNumber
     ? form.number
     : (team?.numeral ?? me.registration.number ?? "");

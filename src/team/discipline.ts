@@ -26,6 +26,7 @@ import {
 
 export * from "./evaluate";
 
+import { accountNames } from "../people/facts";
 import { openWarningRows, penaltiesOf, teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
 import { sheetKeyOf, sheetRowOf } from "./league/sheet-key";
@@ -2464,12 +2465,14 @@ export function disciplineView(
           .map((row) => ({
             ...row,
             by:
+              accountNames(sql, row.by ? [row.by] : []).get(row.by ?? "") ??
               sql
                 .exec<{ name: string }>(
                   "SELECT name FROM members WHERE id = ?",
                   row.by,
                 )
-                .toArray()[0]?.name ?? null,
+                .toArray()[0]?.name ??
+              null,
           }))
       : [],
     games,

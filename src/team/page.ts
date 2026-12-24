@@ -6,6 +6,7 @@ import {
 } from "../copy";
 import type { Access } from "../core/access";
 import { InputError } from "../model";
+import { accountNames, namesOf, numbersOf } from "../people/facts";
 import type { Actor } from "../settings";
 import { teamMembership } from "./league/matching";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
@@ -112,19 +113,18 @@ export function teamPage(
     sql
       .exec<{
         id: string;
-        name: string;
-        number: string;
         discord_id: string | null;
-        member_name: string | null;
         avatar: string | null;
       }>(
-        `SELECT people.id, people.name, people.number, profiles.discord_id, members.name AS member_name, members.avatar
+        `SELECT people.id, profiles.discord_id, members.avatar
          FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
          WHERE people.merged_into IS NULL`,
       )
       .toArray()
       .map((row) => [row.id, row]),
   );
+  const numbers = numbersOf(sql, [...candidates], teamId);
+  const called = namesOf(sql, [...candidates]);
   const members: Member[] = [];
   for (const personId of candidates) {
     const person = people.get(personId);
@@ -132,8 +132,8 @@ export function teamPage(
     const detail = rankDetail(sql, settings, personId, teamId);
     members.push({
       personId,
-      name: person.name || person.member_name || "Unnamed",
-      number: person.number,
+      name: called.get(personId) ?? "Player",
+      number: numbers.get(personId) ?? "",
       discordId: person.discord_id,
       avatar: person.avatar,
       rank: detail.effective,
@@ -156,13 +156,14 @@ export function teamPage(
       .toArray()
       .map((row) => [row.id, row.name]),
   );
+  const actors = accountNames(sql, [...names.keys()]);
   const who = (id: string) =>
     id === "migration" || id === "system"
       ? "Sharpen"
-      : (names.get(id) ?? "Someone");
+      : (actors.get(id) ?? names.get(id) ?? "Someone");
   const { options, serverHoneEnabled, honePlusEnabled, honePlusGranted } =
     lineupSettings(sql, teamId);
-  const history = sql
+  const audit = sql
     .exec<{
       id: number;
       person_id: string | null;
@@ -176,41 +177,45 @@ export function teamPage(
       teamId,
       Number(honePlusGranted && access.administrator),
     )
-    .toArray()
-    .map((row) => {
-      const person = row.person_id
-        ? (people.get(row.person_id)?.name ?? "A player")
-        : "";
-      const after = row.after as Rank | null;
-      const setting = SWITCHES[row.subject];
-      return {
-        id: row.id,
-        at: row.at,
-        who: who(row.actor_id),
-        what:
-          row.subject === "rank"
-            ? after
-              ? `${person} set to ${LABEL[after]}`
-              : `${person} back to roles`
-            : row.subject === "link:team-role"
-              ? "Roles changed"
-              : row.subject === "link:team-channel"
-                ? "Channel changed"
-                : row.subject.startsWith("discipline-warning:")
-                  ? (row.after === "dismissed"
-                      ? discWarningDismissed
-                      : discWarningRestored)(person)
-                  : row.subject.startsWith("team-rulebook:")
-                    ? "Rulebook changed"
-                    : row.subject === "film" || row.subject === "scrimmage-link"
-                      ? "Game film updated"
-                      : row.subject === "lineup-method"
-                        ? "Lineup method changed"
-                        : setting
-                          ? `${setting} turned ${row.after === "true" ? "on" : "off"}`
-                          : "Changed",
-      };
-    });
+    .toArray();
+  const audited = namesOf(
+    sql,
+    audit.flatMap((row) => row.person_id ?? []),
+  );
+  const history = audit.map((row) => {
+    const person = row.person_id
+      ? (audited.get(row.person_id) ?? "A player")
+      : "";
+    const after = row.after as Rank | null;
+    const setting = SWITCHES[row.subject];
+    return {
+      id: row.id,
+      at: row.at,
+      who: who(row.actor_id),
+      what:
+        row.subject === "rank"
+          ? after
+            ? `${person} set to ${LABEL[after]}`
+            : `${person} back to roles`
+          : row.subject === "link:team-role"
+            ? "Roles changed"
+            : row.subject === "link:team-channel"
+              ? "Channel changed"
+              : row.subject.startsWith("discipline-warning:")
+                ? (row.after === "dismissed"
+                    ? discWarningDismissed
+                    : discWarningRestored)(person)
+                : row.subject.startsWith("team-rulebook:")
+                  ? "Rulebook changed"
+                  : row.subject === "film" || row.subject === "scrimmage-link"
+                    ? "Game film updated"
+                    : row.subject === "lineup-method"
+                      ? "Lineup method changed"
+                      : setting
+                        ? `${setting} turned ${row.after === "true" ? "on" : "off"}`
+                        : "Changed",
+    };
+  });
   return {
     team,
     administrator: access.administrator,

@@ -1,4 +1,5 @@
 import { type Candidate, suggest } from "../../core/links";
+import { numbersOf, sameNumber } from "../../people/facts";
 import type { LeagueRoster } from "../ranks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -214,12 +215,6 @@ export type Person = {
 };
 export type RosterPlayer = { name: string; number: string };
 export type Scored = { confidence: number; evidence: Evidence[] };
-
-const sameNumber = (a: string, b: string) => {
-  const x = a.replace(/^0+(?=\d)/, "").trim();
-  const y = b.replace(/^0+(?=\d)/, "").trim();
-  return x !== "" && x === y;
-};
 
 /**
  * One person against one league roster row, or null when they are not a candidate. An equal number adds a
@@ -446,6 +441,8 @@ export function refreshPlayerSuggestions(sql: Sql): {
       .toArray()
       .map((row) => row.key),
   );
+  // A sheet prints the number a person wears, not the one they typed.
+  const worn = numbersOf(sql);
   const pool = sql
     .exec<Pool>(
       `SELECT people.id, people.name, people.number, members.name AS member, profiles.roles
@@ -453,7 +450,11 @@ export function refreshPlayerSuggestions(sql: Sql): {
        WHERE people.merged_into IS NULL`,
     )
     .toArray()
-    .filter((person) => !ignored.has(`person:${person.id}`));
+    .filter((person) => !ignored.has(`person:${person.id}`))
+    .map((person) => ({
+      ...person,
+      number: worn.get(person.id) ?? person.number,
+    }));
   const teamRoles = new Map<string, string[]>();
   for (const row of sql
     .exec<{ team_id: string; role_id: string }>(

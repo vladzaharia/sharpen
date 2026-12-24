@@ -167,11 +167,8 @@ function sessionRows(roster?: EventRoster): Row[] {
     .sort((a, b) => place(a) - place(b));
 }
 function profileRow(person: Profile, list: Profile[], roster?: EventRoster) {
-  const name = person.person.name || person.discord_name;
-  const twin = list.some(
-    (other) =>
-      other !== person && (other.person.name || other.discord_name) === name,
-  );
+  const name = person.name;
+  const twin = list.some((other) => other !== person && other.name === name);
   return {
     id: person.discord_id,
     name,
