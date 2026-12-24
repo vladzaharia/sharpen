@@ -70,8 +70,14 @@ export async function run(h, size) {
   /** Tab until the link is focused by keyboard, then read its ring. */
   const ring = async (page, link) => {
     await link.waitFor();
+    // Safari's keyboard passes links by on a Mac unless Option is held.
+    const tab =
+      page.context().browser().browserType().name() === "webkit" &&
+      process.platform === "darwin"
+        ? "Alt+Tab"
+        : "Tab";
     for (let i = 0; i < 60; i++) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tab);
       if (await link.evaluate((el) => el === document.activeElement)) break;
     }
     const style = await link.evaluate((el) => {

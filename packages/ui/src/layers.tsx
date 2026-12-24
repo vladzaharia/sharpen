@@ -2,10 +2,12 @@ import { Dialog } from "@base-ui/react/dialog";
 import { CircleAlert, X } from "lucide-react";
 import {
   type ComponentProps,
+  createContext,
   type ReactNode,
   type RefObject,
   Suspense,
   type SyntheticEvent,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -84,7 +86,7 @@ function firstTarget(
   const layer = body?.parentElement;
   if (!body || !layer) return true;
   // Opened on a named part: focus goes there, so no field pulls the scroll back.
-  const landing = body.querySelector<HTMLElement>("[data-landing]");
+  const landing = layer.querySelector<HTMLElement>("[data-landing]");
   if (landing) return landing;
   const heading = layer.querySelector<HTMLElement>(".layer-heading");
   const title =
@@ -384,14 +386,19 @@ function Standing({ onStand }: { onStand: (stands: boolean) => void }) {
 
 type Opener = ReturnType<typeof layerOpener>;
 
+/** Whether what a layer opens from stands already. For content that is drawn apart from the
+ * sheet it is shown in: a layer in it that came first would lie beneath that sheet. */
+export const LayerBase = createContext(true);
+
 /** What a layer still waits for, its styles above all, holds up that layer
  * alone. Without a boundary of its own the page and every layer under it would
  * go and come back. */
 function Layer(props: LayerProps & { kind: Kind }) {
   const [opener] = useState(layerOpener);
+  const based = useContext(LayerBase);
   return (
     <Suspense fallback={null}>
-      <Panel {...props} opener={opener} />
+      {based && <Panel {...props} opener={opener} />}
     </Suspense>
   );
 }
@@ -502,6 +509,9 @@ function Panel({
             {...(confirm && paintProps(paint))}
             ref={attach}
             finalFocus={() => {
+              // What took this one's place already has focus on the part it named.
+              if (document.activeElement?.matches("[data-landing]"))
+                return false;
               const target = opener();
               // Later than this, or it would take focus before it is given.
               queueMicrotask(() => keepFocus(opener));

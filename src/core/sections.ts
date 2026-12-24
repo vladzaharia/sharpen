@@ -454,9 +454,9 @@ export function viewableFields(
   );
 }
 
-/** Count explicit server assignments once. A fallback or a team's own
- * channel is not another server setting. Ice times has a separate store. */
-export function assignments(
+/** The explicit server assignments this person may see, each once. A fallback or
+ * a team's own channel is not another server setting. Ice times has a separate store. */
+export function assigned(
   settings: Settings,
   access: Access,
   available: ModuleSource,
@@ -474,7 +474,12 @@ export function assignments(
       if (typeof id === "string" && id) ids.add(id);
     }
   }
-  return { roles: roles.size, channels: channels.size };
+  return { roles: [...roles], channels: [...channels] };
+}
+
+export function assignments(...given: Parameters<typeof assigned>) {
+  const { roles, channels } = assigned(...given);
+  return { roles: roles.length, channels: channels.length };
 }
 
 /** A stored value at a dotted path. */

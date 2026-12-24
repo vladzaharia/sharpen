@@ -10,11 +10,9 @@ import {
   Smartphone,
   Timer,
 } from "lucide-react";
-import { useContext } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../routes";
-import { Stands } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { widgetChoices } from "./bridge";
@@ -35,8 +33,6 @@ export function PlanPreferences(props: { phone: Phone; player: boolean }) {
 
 function Parts({ phone, player }: { phone: Phone; player: boolean }) {
   const detail = usePreference();
-  // A part named by the address opens above what holds this list, not under it.
-  const stands = useContext(Stands);
   const workspace = useWorkspace();
   const kit = player && moduleOn(workspace, "team");
   const { supports, native, settings, status, snapshot } = phone;
@@ -186,7 +182,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
             ) : null)}
         </>
       )}
-      {page && stands && (
+      {page && (
         <PreferenceSheet page={page} phone={phone} close={detail.close} />
       )}
     </>

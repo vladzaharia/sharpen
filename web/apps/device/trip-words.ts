@@ -1,5 +1,7 @@
 import type { Plan } from "../../../src/mobile/model";
+import type { PlayerGameRow } from "../../../src/player/views";
 import { dayWord, leftWords, timeParts } from "../player/next/words";
+import { clock, dateShort } from "../player/shared";
 
 const MINUTE = 60_000;
 /** The parts of a trip, in their order. */
@@ -21,6 +23,50 @@ export function lostTrip(plans: Plan[], chosen?: string) {
   const plan = plans.find(({ id }) => id === chosen);
   if (!plan) return "gone";
   if (plan.cancelled) return "cancelled";
+}
+/** What a trip that is no longer ahead has to say: which game, and what became of it. */
+export function changedWords(
+  plan?: Pick<Plan, "cancelled" | "final" | "start" | "place">,
+  row?: Pick<
+    PlayerGameRow,
+    | "state"
+    | "startsAt"
+    | "endsAt"
+    | "timeZone"
+    | "place"
+    | "opponent"
+    | "kind"
+    | "mine"
+  >,
+  now = Date.now(),
+) {
+  const name =
+    row &&
+    (row.kind === "practice" ? "Practice" : `vs ${row.opponent || "TBD"}`);
+  const state =
+    row?.state === "postponed"
+      ? "Postponed"
+      : plan?.cancelled || row?.state === "cancelled"
+        ? "Cancelled"
+        : plan?.final || row?.state === "final"
+          ? "Final"
+          : undefined;
+  if (state) return { name, lines: [state] };
+  if (row?.mine?.status === "out") return { name, lines: ["Out"] };
+  if (!row || row.endsAt * 1000 <= now)
+    return (plan || row) && { name, lines: ["Over"] };
+  return {
+    name,
+    // Only what the trip knew can have changed. A rink's room is not another place.
+    moved:
+      !!plan &&
+      (plan.start !== row.startsAt * 1000 || !row.place.startsWith(plan.place)),
+    lines: [
+      dateShort(row.startsAt, row.timeZone),
+      clock(row.startsAt, row.timeZone),
+    ],
+    aside: row.place || undefined,
+  };
 }
 /** What is wrong with a trip under way: its game moved, or the spot is not held. */
 export function spotWords(confirmed: boolean, was: string) {

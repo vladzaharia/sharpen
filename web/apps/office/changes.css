@@ -1,0 +1,177 @@
+@layer screens {
+  /* Changes that wait for an answer. */
+  .office-changes {
+    outline: none;
+    & > ul {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      margin: 0;
+      padding: 0;
+      border-block-start: 1px solid var(--rule);
+      list-style: none;
+    }
+    & > ul > li {
+      display: grid;
+      grid-template-columns: 48px 30px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px 14px;
+      min-block-size: 76px;
+      padding-block: 10px;
+      border-block-end: 1px solid var(--rule);
+      box-shadow: inset 3px 0 var(--warning);
+      &[data-open] {
+        background: var(--surface);
+      }
+    }
+    & time {
+      display: grid;
+      padding-inline-start: 8px;
+      justify-items: center;
+      line-height: 1.05;
+      & > b {
+        font-size: 1.1875rem;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+      }
+      & > small {
+        color: var(--muted);
+      }
+    }
+    & .office-pane__refusal {
+      display: flex;
+      grid-column: 1 / -1;
+      gap: 12px;
+      align-items: center;
+      margin: 0;
+      padding-inline-start: 12px;
+      & > svg {
+        flex: none;
+      }
+      & > span {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+      }
+    }
+  }
+  .office-changes__more {
+    margin-block: 12px 0;
+    color: var(--muted);
+  }
+  .office-changes__what {
+    display: grid;
+    gap: 3px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    & > button {
+      justify-self: start;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: 650;
+      text-align: start;
+      cursor: pointer;
+      @media (hover: hover) {
+        &:hover {
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+      }
+    }
+    & > small {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 10px;
+      color: var(--muted);
+    }
+    & ins {
+      color: var(--warning);
+      font-size: 1rem;
+      font-weight: 750;
+      text-decoration: none;
+    }
+  }
+  .office-changes__do {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  @container office-sync (inline-size <= 34em) {
+    .office-changes__do {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (pointer: coarse) {
+    .office-changes__what > button {
+      position: relative;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -11px 0;
+      }
+    }
+  }
+  .office-changes__pane {
+    display: grid;
+    gap: 18px;
+    overflow-wrap: anywhere;
+  }
+  .office-changes__team {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    & > :first-child:not(span:last-child) {
+      flex: none;
+    }
+    & > span:last-child {
+      display: grid;
+      min-inline-size: 0;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+  }
+  .office-changes__two {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    & > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 2px 12px;
+    }
+    & dt {
+      flex: 0 0 7rem;
+      color: var(--muted);
+    }
+    & dd {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      margin: 0;
+      font-family: var(--heading);
+      font-size: 1.375rem;
+      font-weight: 750;
+      line-height: 1.1;
+    }
+    & s {
+      color: var(--muted);
+    }
+    & > [data-league] > dd {
+      color: var(--warning);
+      font-size: 2.25rem;
+      font-weight: 850;
+      font-stretch: 76%;
+    }
+  }
+  .office-changes__two[data-dates] > [data-league] > dd {
+    font-size: 1.375rem;
+  }
+}

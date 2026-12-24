@@ -19,8 +19,13 @@ import {
   dmAppealSent,
   dmAppeals,
 } from "../src/team/discipline-alerts";
+import {
+  applyWarningAction,
+  type WarningAction,
+} from "../src/team/discipline-warning";
 import { DM_HANDLERS, type TeamContext } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
+import { evaluatePerson } from "../src/team/penalties";
 import { seedRules } from "../src/team/rules/store";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { chooseBook } from "./helpers/team-rulebook";
@@ -153,17 +158,17 @@ const press = (
   data: object = {},
   handler = disciplineAlert,
 ) =>
-  inServer(
-    (core) =>
-      handler({
-        core,
-        i: interaction({ id: nextId(), ...data }),
-        actor: { id: who, name: who, roles, permissions: "0" },
-        access: {} as never,
-        dm: false,
-        target: { scope: "alert", subject: ref, action },
-      } as unknown as TeamContext) as object,
-  );
+  inServer((core) => {
+    const [name, arg] = action.split(":");
+    return handler({
+      core,
+      i: interaction({ id: nextId(), ...data }),
+      actor: { id: who, name: who, roles, permissions: "0" },
+      access: {} as never,
+      dm: false,
+      target: { scope: "alert", subject: ref, action: name, arg },
+    } as unknown as TeamContext) as object;
+  });
 const submitted = (values: Record<string, string>) => ({
   type: 5,
   data: {
@@ -260,21 +265,21 @@ describe("discipline messages", () => {
     await inServer((_, sql) =>
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{}', 'open', 0)`,
         g,
       ),
     );
     await detect();
     const ref = alertRef((await alerts())[0]?.id ?? "");
-    const modal = (await press("dismiss", ref, kim, [role, captainRole])) as {
+    const modal = (await press("dismiss:0", ref, kim, [role, captainRole])) as {
       type: number;
     };
     expect(modal.type).toBe(9);
-    expect(JSON.stringify(await press("dismiss", ref, pat, [role]))).toContain(
-      "Captains",
-    );
+    expect(
+      JSON.stringify(await press("dismiss:0", ref, pat, [role])),
+    ).toContain("Captains");
     await press(
-      "dismiss-submit",
+      "dismiss-submit:0",
       ref,
       kim,
       [role, captainRole],
@@ -295,7 +300,7 @@ describe("discipline messages", () => {
     expect(
       JSON.stringify(
         await press(
-          "dismiss-submit",
+          "dismiss-submit:0",
           ref,
           raj,
           [role, alternateRole],
@@ -309,6 +314,94 @@ describe("discipline messages", () => {
     );
     expect(own).toContain("That is already settled");
     expect(own).not.toContain("faster");
+  });
+
+  it("refuses a dismissal of a warning that changed, and shows the current one", async () => {
+    await seed();
+    const ref = await warn();
+    const stored = () =>
+      inServer((_, sql) =>
+        sql.exec("SELECT warning FROM discipline_events WHERE id = 'e1'").one(),
+      );
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE discipline_events SET version = version + 1 WHERE id = 'e1'",
+      ),
+    );
+    // A button from before versions, and one from the message as it was.
+    for (const action of [
+      "dismiss",
+      "dismiss:0",
+      "dismiss-submit",
+      "dismiss-submit:0",
+    ]) {
+      const reply = JSON.stringify(
+        await press(
+          action,
+          ref,
+          kim,
+          [role, captainRole],
+          action.startsWith("dismiss-submit")
+            ? submitted({ reason: "other" })
+            : {},
+        ),
+      );
+      expect(reply).toContain("This warning changed");
+      expect(reply).toContain("Suspension likely");
+      expect(reply).toContain(`tm:alert:${ref}:dismiss:1`);
+    }
+    expect(await stored()).toEqual({ warning: "open" });
+    // The posted message follows the warning.
+    await detect();
+    expect(JSON.stringify(await alerts())).toContain(`\\"seen\\":1`);
+  });
+
+  it("ends the alert of a warning dismissed on the dashboard, and raises it again when brought back", async () => {
+    await seed();
+    const g = await game(nowSeconds() - 2 * HOUR);
+    await inServer((core, sql) => {
+      seedRules(core.storage);
+      chooseBook(sql, "t1");
+      sql.exec(
+        `INSERT INTO penalties (id, game_id, team_id, person_id, period, clock, infraction, seconds, class, source, pim_mismatch, entered_by, created_at)
+         VALUES ('pen', ?, 't1', 'pat', '2', '10:12', 'Fighting', 300, 'major', 'league', 0, 'test', 0)`,
+        g,
+      );
+      evaluatePerson(sql, "pat", nowSeconds());
+    });
+    const act = (action: WarningAction) =>
+      inServer((core, sql) => {
+        const { id, version } = sql
+          .exec<{ id: string; version: number }>(
+            "SELECT id, version FROM discipline_events",
+          )
+          .one();
+        core.storage.transactionSync(() =>
+          applyWarningAction(
+            core,
+            {
+              sql,
+              who: {
+                access: { manager: true },
+                actorId: kim,
+                rank: () => null,
+              },
+              personId: undefined,
+              now: nowSeconds(),
+              zone: "America/Los_Angeles",
+            },
+            action,
+            { id, expectedVersion: version },
+          ),
+        );
+      });
+    await detect();
+    await act("warning-dismiss");
+    await detect();
+    expect(await alerts()).toMatchObject([{ resolved_at: expect.any(Number) }]);
+    await act("warning-restore");
+    await detect();
+    expect(await alerts()).toMatchObject([{ resolved_at: null }]);
   });
 
   it("adds a suspension from the warning", async () => {
@@ -496,7 +589,7 @@ const warn = async () => {
   await inServer((_, sql) =>
     sql.exec(
       `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-       VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+       VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{}', 'open', 0)`,
       g,
     ),
   );

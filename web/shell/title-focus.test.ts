@@ -20,7 +20,8 @@ function task(focus: "outside" | "inside" | "tour") {
   vi.stubGlobal("document", { activeElement: active });
   const title = {
     checkVisibility: () => true,
-    closest: () => ({ contains: () => focus === "inside" }),
+    closest: (what: string) =>
+      what === "section" ? { contains: () => focus === "inside" } : null,
     focus: vi.fn(),
   };
   focusWhenShown(title as unknown as HTMLElement);

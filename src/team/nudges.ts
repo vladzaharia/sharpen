@@ -974,6 +974,18 @@ function told(sql: Sql, game: Game): Recipient[] {
   );
 }
 
+/** The accounts a change of this game messages. */
+export function toldIds(sql: Sql, gameId: string): string[] {
+  const game = findGame(sql, gameId);
+  return game ? told(sql, game).map((who) => who.discordId) : [];
+}
+
+/** How many players a change of this game messages, for the line above its save. */
+export function toldPlayers(sql: Sql, gameId: string): number {
+  const game = findGame(sql, gameId);
+  return game ? told(sql, game).length : 0;
+}
+
 /**
  * Queues the Moved DM of a game's new start time. The message is rebuilt with the
  * server and the card when it goes out (`noticeReady`); the id holds the new start,

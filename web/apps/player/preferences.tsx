@@ -1,6 +1,7 @@
 import { ChevronRight, Hand } from "lucide-react";
 import {
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -19,7 +20,7 @@ import {
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
   subAt,
-  TEST_DM,
+  TEST_DM_SEND,
   TEST_DM_SENT,
   testDmWait,
 } from "../../../src/copy";
@@ -201,7 +202,7 @@ function Reminders({ data }: { data: Mine }) {
             if (outcome.ok) outcome.notify(TEST_DM_SENT);
           }}
         >
-          {TEST_DM}
+          {TEST_DM_SEND}
         </Button>
       </div>
       <span className="sr-only" role="status">
@@ -329,6 +330,18 @@ export function Preferences({
   onUnsaved: (unsaved: boolean) => void;
 }) {
   const [asked] = useSide().rest.split("/");
+  // Two parts can each hold something unsaved; neither may clear the other's.
+  // Told in the same commit as the part's own change: a later one moves the focus.
+  const held = useRef({ typing: false, choosing: false });
+  const hold = useCallback(
+    (part: "typing" | "choosing", unsaved: boolean) => {
+      held.current[part] = unsaved;
+      onUnsaved(held.current.typing || held.current.choosing);
+    },
+    [onUnsaved],
+  );
+  const setTyping = useCallback((v: boolean) => hold("typing", v), [hold]);
+  const setChoosing = useCallback((v: boolean) => hold("choosing", v), [hold]);
   const box = useRef<HTMLDivElement>(null);
   const parts: [string, string, ReactNode][] = [];
   if (data.prefs)
@@ -339,11 +352,15 @@ export function Preferences({
   if (data.teams.length)
     parts.push(["duties", "Duties", <Duties key="duties" data={data} />]);
   parts.push(
-    ["positions", "Positions", <Positions key="positions" data={data} />],
+    [
+      "positions",
+      "Positions",
+      <Positions key="positions" data={data} onUnsaved={setChoosing} />,
+    ],
     [
       "phone",
       "Phone",
-      <PhoneNumber key="phone" data={data} onUnsaved={onUnsaved} />,
+      <PhoneNumber key="phone" data={data} onUnsaved={setTyping} />,
     ],
     ["more", "More", more],
   );

@@ -433,7 +433,7 @@ export function SessionWork({
                 reserved, {event.offers.open} open
               </div>
             )}
-            {error && <Failure error={error} retry={retry} />}
+            {error && <Failure error={error} retry={retry} action={false} />}
             {page ? (
               <page.Roster
                 event={event}

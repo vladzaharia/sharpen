@@ -32,7 +32,7 @@ import { mapDirections } from "../../../rinks/navigation";
 import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
 import { calendarTime } from "../../calendar/dates";
-import type { PlayerGameRow, PlayerMe } from "../api";
+import type { PlayerGameRow, PlayerInvitation, PlayerMe } from "../api";
 import { rinkOf } from "../game/state";
 import type { Night } from "../jobs";
 import { opponentTeam, ownTeam } from "../shared";
@@ -173,6 +173,11 @@ export const whoFact = ({ hero }: Night, open = false): Fact[] => {
   const words = whoWords(hero?.counts ?? null, open);
   return words ? [{ icon: Users, text: words }] : [];
 };
+/** How many are in, for someone asked to sub: the count the game page says. */
+export function askedWho({ counts }: PlayerInvitation): Fact[] {
+  const words = whoWords(counts ?? null);
+  return words ? [{ icon: Users, text: words }] : [];
+}
 export const spotFact = (game: PlayerGameRow): Fact[] =>
   game.spot ? [{ icon: Armchair, text: game.spot }] : [];
 /** My net tonight, or whose it is. */

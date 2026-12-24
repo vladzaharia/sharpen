@@ -37,6 +37,11 @@
   .rally-board__say .ui-poster__aside {
     inset-block-start: 0;
   }
+  /* The heading's box runs the whole width, past the link to the other games:
+     it takes no presses, so none of the link's are lost to it. */
+  .rally-board__say .ui-poster__text {
+    pointer-events: none;
+  }
   .rally-board__when {
     --crest: 34px;
     display: grid;

@@ -223,7 +223,10 @@
   /* On a desktop the film is the biggest thing on its page. */
   @media (min-width: 68.75em) {
     .hone-reel__cut {
-      block-size: max(420px, var(--reel, clamp(420px, 54dvh, 580px)));
+      block-size: max(
+        var(--reel-least, 420px),
+        var(--reel, clamp(420px, 54dvh, 580px))
+      );
     }
   }
   @media (prefers-reduced-motion: reduce) {

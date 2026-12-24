@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { eventLook } from "../calendar/event-sheet";
+import { waitsOf } from "../calendar/waits";
 import type { PlayerGameRow } from "./api";
 import { endedWords, gameLook, wantsAnswer } from "./calendar-look";
 
@@ -70,5 +72,45 @@ describe("the line of a game among the days", () => {
       true,
     );
     expect(wantsAnswer(game({ state: "cancelled" }), NOW)).toBe(false);
+  });
+});
+
+describe("what waits in the agenda", () => {
+  const on = { startsAt: NOW - 600, endsAt: NOW + 3_000 };
+  const waits = (more?: Partial<PlayerGameRow>) =>
+    waitsOf(gameLook(game(more), NOW));
+
+  it("marks an unanswered game as waiting for an answer", () => {
+    expect(waits()).toBe("answer");
+    expect(waits({ mine: mine("in") })).toBeUndefined();
+  });
+  it("says a game that is on is in progress and asks nothing", () => {
+    expect(states(on)).toEqual(["In progress"]);
+    expect(states({ ...on, mine: mine("in") })).toEqual(["In progress", "In"]);
+    expect(waits(on)).toBe("underway");
+  });
+  it("leaves a game that is over or called off unmarked", () => {
+    expect(waits(past as Partial<PlayerGameRow>)).toBeUndefined();
+    expect(waits({ state: "cancelled" })).toBeUndefined();
+  });
+  it("marks a team event the same two ways", () => {
+    const event = (startsAt: number, cancelled = false) =>
+      waitsOf(
+        eventLook(
+          {
+            title: "Skate",
+            teamName: "Puck Hogs",
+            place: "",
+            startsAt,
+            endsAt: startsAt + 3_600,
+            cancelled,
+            canAnswer: true,
+          },
+          NOW,
+        ),
+      );
+    expect(event(NOW + 86_400)).toBe("answer");
+    expect(event(NOW - 600)).toBe("underway");
+    expect(event(NOW - 600, true)).toBeUndefined();
   });
 });

@@ -654,6 +654,16 @@ export default function TourEngine({
     if (card.current) card.current.scrollTop = 0;
     if (copy.current) copy.current.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
+    // A sheet that closes with the step before gives the focus back to its row in the same moment:
+    // the card takes it once more when that has happened.
+    const shown = focusedStep.current;
+    requestAnimationFrame(() => {
+      if (
+        shown === focusedStep.current &&
+        !card.current?.contains(document.activeElement)
+      )
+        shown.node?.focus({ preventScroll: true });
+    });
   }, [place, state.phase, state.hidden, state.index, state.tour, host]);
 
   // The card stays up, marked busy, while the next step is sought: no flash of the bare page,

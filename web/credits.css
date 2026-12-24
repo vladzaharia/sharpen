@@ -1,15 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  @container platform-page (width >= 44rem) {
-    .credit-report {
-      grid-template-rows: auto 1fr;
-    }
-    .credit-report > .credit-history {
-      grid-column: 2;
-      grid-row: 1 / span 2;
-    }
-  }
   .credit-grant,
   .credit-costs {
     display: grid;
@@ -86,14 +77,5 @@
       justify-content: space-between;
       column-gap: var(--space-sm);
     }
-  }
-  .credit-report .credit-line > .field {
-    flex: 1 1 12rem;
-  }
-  .credit-report .credit-line > .button {
-    flex: 1 1 auto;
-  }
-  .credit-report .credit-costs .ui-pair > dd {
-    justify-self: end;
   }
 }

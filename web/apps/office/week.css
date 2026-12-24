@@ -1,4 +1,4 @@
-/* This week: what waits, the week in lanes, and the quiet lists under it. */
+/* This week: what waits, then the week in lanes. */
 @layer screens {
   .office-week {
     container: week / inline-size;
@@ -23,22 +23,6 @@
     padding: 0;
     border-block-start: 1px solid var(--rule);
     list-style: none;
-  }
-
-  /* The quiet lists. */
-  .office-week__quiet {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    column-gap: 40px;
-    min-inline-size: 0;
-  }
-  .office-week__quiet > .ui-group {
-    padding-block-start: 28px;
-  }
-  .office-week__quiet-none {
-    margin: 0;
-    color: var(--muted);
   }
 
   /* Before the first answer. */
@@ -92,6 +76,11 @@
     inline-size: 24px;
     block-size: 24px;
   }
+  .office-week__lanes-rows [data-tone="danger"] {
+    color: var(--danger);
+    font-weight: 700;
+  }
+
   .office-week__row-time {
     display: inline-block;
     color: var(--snow);
@@ -111,12 +100,6 @@
     }
     .office-week__fixes .ui-fault__since {
       font-size: var(--t-body, 0.9375rem);
-    }
-    .office-week__quiet {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .office-week__quiet-syncs {
-      grid-column: 1 / -1;
     }
   }
 
@@ -153,7 +136,8 @@
       }
     }
     .office-week__lanes-axis {
-      padding-block: 6px 8px;
+      /* The room under the days is where the time now stands. */
+      padding-block: 6px 30px;
       color: var(--muted);
       font-size: var(--t-small, 0.8125rem);
     }
@@ -263,6 +247,10 @@
       color: var(--muted);
       font-size: inherit;
     }
+    .office-week__lane-item [data-tone="danger"] {
+      color: var(--danger);
+      font-weight: 700;
+    }
     /* Now, through every lane. It never takes a click. */
     .office-week__lanes-now {
       position: relative;
@@ -274,14 +262,14 @@
     .office-week__lanes-now::before {
       content: "";
       position: absolute;
-      inset-block: 34px 0;
+      inset-block: 50px 0;
       inset-inline-start: calc(100% * var(--through));
       inline-size: 2px;
       background: var(--accent);
     }
     .office-week__lanes-chip {
       position: absolute;
-      inset-block-start: 10px;
+      inset-block-start: 32px;
       inset-inline-start: calc(100% * var(--through));
       translate: -50% 0;
       padding: 1px 6px;

@@ -43,6 +43,8 @@
     color: var(--status-color);
   }
   .facts-row__item > a {
+    /* Over the next line, which the 8px it is taller than this one reaches. */
+    position: relative;
     min-block-size: 44px;
     margin-block: -4px;
     color: inherit;

@@ -1,10 +1,9 @@
-import { ApiError } from "../../../client";
 import { Styles } from "../../../shell/styles";
 import { useTell } from "../../frame";
-import { FailedGate, GateName, LoadingGate, MissingGate } from "../day/gate";
+import { FailedGate, GateName, LoadingGate } from "../day/gate";
 import dayStyles from "../day.css?url";
 
-/** What stands in for a game that is not there: on its way, unknown, or refused. */
+/** What stands in for a game that is not there yet: on its way, or refused. */
 export function GameGate({
   name,
   error,
@@ -24,8 +23,6 @@ export function GameGate({
       <GateName value={name}>
         {!error ? (
           <LoadingGate />
-        ) : error instanceof ApiError && error.status === 404 ? (
-          <MissingGate />
         ) : (
           <FailedGate error={error} online={online} retry={retry} />
         )}

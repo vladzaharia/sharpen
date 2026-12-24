@@ -6,6 +6,16 @@ type SyncStatus = ReturnType<typeof syncOverview>["sources"][number];
 /** A league change as the League page lists it: what this page needs of it. */
 export type Change = { id: string | number; kind: string; field: string };
 export type FailedPost = { id: string; teamId: string };
+/** An open suspension warning. */
+export type Likely = {
+  id: string;
+  personId: string;
+  teamId: string;
+  name: string;
+  offence: string;
+  /** "2026-12-13". */
+  date: string;
+};
 
 /** One thing on this page that waits for a person. */
 export type Job<C extends Change = Change, P extends FailedPost = FailedPost> =
@@ -16,7 +26,18 @@ export type Job<C extends Change = Change, P extends FailedPost = FailedPost> =
   | { kind: "session-posts"; count: number }
   | { kind: "change"; change: C }
   | { kind: "changes"; count: number; more: boolean }
-  | { kind: "requests"; count: number }
+  | { kind: "likely"; warning: Likely }
+  | { kind: "review"; names: readonly string[] }
+  | {
+      kind: "requests";
+      count: number;
+      hollow?: string;
+      names?: readonly string[];
+      /** When the longest waiting of them asked, in milliseconds. */
+      since?: number;
+      /** The hollows past those that have their own row. */
+      more?: boolean;
+    }
   | { kind: "rings"; count: number }
   | { kind: "no-teams" }
   | { kind: "no-sessions" }
@@ -31,6 +52,8 @@ const RANKS: Job["kind"][] = [
   "session-posts",
   "change",
   "changes",
+  "likely",
+  "review",
   "requests",
   "rings",
   "no-teams",
@@ -52,7 +75,11 @@ export const jobId = (job: Job) =>
         ? `game ${job.game.id}`
         : job.kind === "change"
           ? `change ${job.change.id}`
-          : job.kind;
+          : job.kind === "requests"
+            ? `requests ${job.hollow ?? "rest"}`
+            : job.kind === "likely"
+              ? `likely ${job.warning.id}`
+              : job.kind;
 
 export const jobTone = (job: Job): "warning" | "error" =>
   BROKEN.includes(job.kind) ? "error" : "warning";
@@ -73,6 +100,48 @@ export function sourceTeam(id: string): string | undefined {
 export const answeredHere = (change: Change) =>
   change.kind === "edited" || change.kind === "result";
 
+type Asked = { hollow_id: string; name: string; created_at: number };
+
+/** How many hollows are named before the rest share one row. */
+const HOLLOWS_SHOWN = 3;
+/** The most the dashboard reads: a full page may have left some out. */
+const ASKED_MOST = 200;
+
+/** A row for each hollow asked for, or only the number when who asked is not all here. */
+function requestJobs(count: number, asked?: readonly Asked[]) {
+  if (!asked?.length || asked.length >= ASKED_MOST)
+    return count ? [{ kind: "requests", count } as const] : [];
+  const hollows = new Map<string, { names: string[]; since: number }>();
+  for (const request of [...asked].sort(
+    (a, b) => a.created_at - b.created_at,
+  )) {
+    const group = hollows.get(request.hollow_id);
+    if (group) group.names.push(request.name);
+    else
+      hollows.set(request.hollow_id, {
+        names: [request.name],
+        since: request.created_at,
+      });
+  }
+  const groups = [...hollows];
+  const rest = groups
+    .slice(HOLLOWS_SHOWN)
+    .reduce((sum, [, group]) => sum + group.names.length, 0);
+  return [
+    ...groups.slice(0, HOLLOWS_SHOWN).map(
+      ([hollow, { names, since }]) =>
+        ({
+          kind: "requests",
+          count: names.length,
+          hollow,
+          names,
+          since,
+        }) as const,
+    ),
+    ...(rest ? [{ kind: "requests", count: rest, more: true } as const] : []),
+  ];
+}
+
 export function officeJobs<C extends Change, P extends FailedPost>(from: {
   ringsUnknown: boolean;
   unavailable: readonly ModuleId[];
@@ -82,7 +151,12 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
   held: number;
   /** The changes themselves, once they are read. */
   changes?: readonly C[];
+  likely?: readonly Likely[];
+  /** The players a league suggestion is open for, once they are read. */
+  review?: readonly string[];
   requests: number;
+  /** The requests themselves, once they are read. */
+  asked?: readonly Asked[];
   lowRings: number;
   noTeams: boolean;
   noSessions: boolean;
@@ -109,9 +183,13 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
     ...(rest
       ? [{ kind: "changes", count: rest, more: shown.length > 0 } as const]
       : []),
-    ...(from.requests
-      ? [{ kind: "requests", count: from.requests } as const]
+    ...(from.likely ?? []).map(
+      (warning) => ({ kind: "likely", warning }) as const,
+    ),
+    ...(from.review?.length
+      ? [{ kind: "review", names: from.review } as const]
       : []),
+    ...requestJobs(from.requests, from.asked),
     ...(from.lowRings
       ? [{ kind: "rings", count: from.lowRings } as const]
       : []),

@@ -4,6 +4,7 @@ import {
   avatarHash,
   fixtureMedia,
 } from "./browser-media.mjs";
+import { playersFixture } from "./office-fixture.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { openStaffActions, refreshOffice } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
@@ -135,10 +136,13 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
           return json({ ...common, profile, events: [] });
       }
       if (pathname === "/api/apps") return json({ apps: [] });
+      // The open person's place in the teams; this person is on none of them.
+      if (pathname === "/api/team/players")
+        return json({ ...playersFixture, players: [] });
       if (pathname === "/api/setup") return json({ offered: false });
       // What This week reads before the walk leaves it.
       if (pathname === "/api/team/overview-games")
-        return json({ teams: [], games: [] });
+        return json({ teams: [], games: [], likely: [] });
       if (pathname === "/api/team/league")
         return json({ csrf: "", teams: [], held: [], features: {} });
       if (pathname === "/api/dashboard") return json(fixture);
@@ -185,7 +189,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
     }
     // The list of places asks for the teams; this check has none to name.
-    if (pathname === "/api/team/overview")
+    if (["/api/team/overview", "/api/team/suspensions"].includes(pathname))
       return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected ${req.method()} ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });
@@ -219,16 +223,17 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await action.waitFor({ state: "hidden" });
   };
   try {
-    await page.goto(`${origin}/dashboard?guild=${guildId}`);
+    // The server's totals stand on Reports.
+    await page.goto(`${origin}/sessions?guild=${guildId}&view=reports`);
     const registered = main.getByRole("link", {
-      name: "Registered profiles",
+      name: "Players registered",
       exact: true,
     });
     await main
       .getByRole("listitem")
       .filter({
         has: page.getByRole("link", {
-          name: "Registered profiles",
+          name: "Players registered",
           exact: true,
         }),
       })
@@ -366,11 +371,12 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       await profile.evaluate((link) => link === document.activeElement),
     );
     await page.keyboard.press("Enter");
-    await main
+    // Beside the list, which stays where it was.
+    await page
       .getByRole("heading", { name: "Alex Skater", exact: true })
       .waitFor();
     assert.equal(
-      new URL(page.url()).searchParams.get("id"),
+      new URL(page.url()).searchParams.get("player"),
       member(0, false).discord_id,
     );
     assert.deepEqual(failures, []);
@@ -408,12 +414,12 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await page.goto(
       `${origin}/profile?guild=${guildId}&id=${member(0, false).discord_id}`,
     );
-    await main
+    await page
       .getByRole("heading", { name: "Alex Skater", exact: true })
       .waitFor();
     await page.waitForLoadState("networkidle");
     assert.equal(
-      await main.getByRole("heading", { name: "Sign-in methods" }).count(),
+      await page.getByRole("heading", { name: "Sign-in methods" }).count(),
       0,
     );
     live = { ...manager, manager: false, operator: true };

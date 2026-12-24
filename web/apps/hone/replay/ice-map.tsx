@@ -576,6 +576,9 @@ function RoutePanel({
       </>
     );
   const tall = line === !!slots.stage;
+  const ends = <Ends side={side} tall={tall} ask={ask} />;
+  // The upright ice beside the film has no room for a sentence.
+  const apart = line && !!slots.stage;
   const most = times.indexOf(Math.max(...times));
   const told = zone ?? most;
   const rink = (
@@ -593,7 +596,7 @@ function RoutePanel({
         pick={pick}
         now={now}
       />
-      <Ends side={side} tall={tall} ask={ask} />
+      {!apart && ends}
       {!line && (
         <div
           className="hone-rink__zones"
@@ -629,6 +632,7 @@ function RoutePanel({
       {!line && name}
       {into(rink, slots.stage)}
       {line && name}
+      {apart && ends}
       {line && shifts}
       {!line && (
         <>

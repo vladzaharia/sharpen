@@ -180,6 +180,7 @@ export function RuleEditor({
   return (
     <>
       <Task
+        links
         title={rule.title}
         onClose={leave}
         busy={busy}
@@ -380,6 +381,7 @@ export function RuleReader({
 }) {
   return (
     <Task
+      links
       title={rule.title}
       onClose={onClose}
       className="office-rule-editor"

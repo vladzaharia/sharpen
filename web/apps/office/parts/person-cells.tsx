@@ -53,4 +53,9 @@ export function TeamCell({ teams }: { teams: readonly CellTeam[] }) {
 }
 
 export const orNone = (text?: string | null) =>
-  text || <span className="office-person__none">None</span>;
+  text || (
+    <span className="office-person__none">
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">None</span>
+    </span>
+  );

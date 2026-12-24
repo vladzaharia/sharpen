@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { Paint } from "../../../packages/ui/src/paint";
 import type { ServerClock } from "../../server-clock";
+import type { Waits } from "./waits";
 
 export type TeamKind = "game" | "practice" | "event";
 export type IceKind = "stick-puck" | "drop-in";
@@ -19,7 +20,7 @@ export type CalendarRange = {
   view: CalendarView;
 };
 
-export type DayState = { sign: ReactElement; text: string };
+export type DayState = { sign: ReactElement; text: string; waits?: Waits };
 
 /** How a plan looks as one line of the calendar. */
 export type DayLook = {

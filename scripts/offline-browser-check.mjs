@@ -613,6 +613,18 @@ async function people(browser) {
       net.api = usual;
       await paused.getByRole("button", { name: "Try again" }).click();
       await shown(paused, "Ice Hogs").waitFor();
+      // The list of servers is saved a moment after the game is drawn.
+      const until = Date.now() + 30_000;
+      while (
+        !(await kept(paused)).answers.some(
+          ({ key, kept: list }) =>
+            key === '["servers",true]' &&
+            list.servers.some(({ id }) => id === guildId),
+        )
+      ) {
+        assert.ok(Date.now() < until, "the servers are saved again");
+        await paused.waitForTimeout(100);
+      }
     }
     await paused.close();
   }
@@ -1103,10 +1115,15 @@ const idle = (page) =>
       registration.active.state === "activated"
     );
   });
-const size = (page, name) =>
+/** What the version should hold and does not. The worn theme's files come and go beside them. */
+const missing = (page, name, files) =>
   page.evaluate(
-    async (cache) => (await (await caches.open(cache)).keys()).length,
-    name,
+    async ([cache, listed]) => {
+      const saved = await (await caches.open(cache)).keys();
+      const paths = new Set(saved.map(({ url }) => new URL(url).pathname));
+      return listed.filter((path) => !paths.has(path));
+    },
+    [name, ["/", ...files]],
   );
 
 async function failedInstall(browser) {
@@ -1142,9 +1159,9 @@ async function failedInstall(browser) {
   );
   assert.equal(await states, "redundant");
   net.overrides.clear();
-  assert.equal(
-    await size(page, cache),
-    files.length,
+  assert.deepEqual(
+    await missing(page, cache, files),
+    ["/asset-guard.js"],
     "a failed install keeps the files in use",
   );
   await context.close();
@@ -1553,7 +1570,7 @@ async function unreachablePage(browser) {
   await unreachable;
   await settled(page);
   assert.equal(loads, 1, "no reload without the current page");
-  assert.equal(await size(page, cache), files.length + 1);
+  assert.deepEqual(await missing(page, cache, files), []);
   assert.equal(await registrations(page), 1);
   net.minimum = null;
   net.overrides.clear();

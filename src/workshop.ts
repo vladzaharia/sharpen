@@ -115,6 +115,7 @@ import {
   interactionAction,
   isModuleId,
   MODULE_IDS,
+  type ModuleId,
   moduleOn,
   modulesOf,
   ROLE_SLOTS,
@@ -380,6 +381,7 @@ import {
   isOperator,
   type Settings,
 } from "./settings";
+import { settingsFacts } from "./settings-facts";
 import { sha256Hex } from "./sha256";
 import {
   cancelledNotice,
@@ -469,10 +471,12 @@ import {
   applyDisciplineAction,
   disciplineView,
   isDisciplineAction,
+  sittingOut,
   todayIn,
 } from "./team/discipline";
 import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
+import { applyWarningAction, isWarningAction } from "./team/discipline-warning";
 import { teamBroken, teamOn } from "./team/discord-controls";
 import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
@@ -586,6 +590,7 @@ import {
 } from "./team/league/stop";
 import { readStoredLink } from "./team/league/stored-link";
 import { decideReview } from "./team/league/sync";
+import { personFacts, teamFacts } from "./team/list-people";
 import {
   applyMergeAction,
   isMergeAction,
@@ -696,6 +701,24 @@ const SHARPENER_OPERATING = [
   "lowRingPercent",
   "priorityRoleId",
 ] as const;
+/** Refuses a message save over a column someone else changed since the form
+ * was opened. Only the columns being saved are compared. */
+function keepColleagues(
+  sql: SqlStorage,
+  teamId: string,
+  patch: Record<string, unknown>,
+  opened: unknown,
+) {
+  if (!opened || typeof opened !== "object" || Array.isArray(opened)) return;
+  const current = gameSettings(sql, teamId);
+  for (const key of Object.keys(patch))
+    if (
+      Object.hasOwn(opened, key) &&
+      (opened as Record<string, unknown>)[key] !==
+        current[key as keyof typeof current]
+    )
+      throw new InputError(SETTINGS_STALE, "messages");
+}
 /** The settings a rank below manager reads: the viewable fields and the operating ones, and no other key. */
 export function sharpenerSettings(
   settings: Settings,
@@ -1868,6 +1891,18 @@ export class Workshop extends DurableObject<Env> {
     this.pauseRefusal();
     new TeamLogos(this.ctx.storage.sql).setLeagueImage(teamId, hash);
   }
+  async teamFacts(actor: Actor) {
+    this.teamReader(actor);
+    // A broken Team module has no tables; switched off, its facts still count.
+    if (teamBroken({ storage: this.ctx.storage }))
+      return { records: {}, honePlus: {}, games: {} };
+    return teamFacts(
+      this.ctx.storage.sql,
+      computeAccess(actor, this.settings(), this.sharpeningOn()),
+      this.profiles.teams().map((team) => team.id),
+    );
+  }
+
   /** Links, suggestions and the setup state behind the Teams page. */
   async teamLinks(actor: Actor) {
     this.teamReader(actor);
@@ -2000,6 +2035,24 @@ export class Workshop extends DurableObject<Env> {
         : undefined,
     );
   }
+  /** What an upload would do: the upload itself, undone before anything can see it. */
+  private uploadCheck(actor: Actor, payload: Record<string, unknown>): object {
+    const undo = new Error("Only looking");
+    let found: object = {};
+    try {
+      this.ctx.storage.transactionSync(() => {
+        found = uploadFile(
+          this.leagueCore(),
+          this.teamGamesWho(actor),
+          payload,
+        );
+        throw undo;
+      });
+    } catch (error) {
+      if (error !== undo) throw error;
+    }
+    return found;
+  }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
   async teamUpload(
     actor: Actor,
@@ -2009,6 +2062,8 @@ export class Workshop extends DurableObject<Env> {
       this.pauseRefusal();
       const off = this.teamOff();
       if (off) throw new InputError(off);
+      if (payload.check === true)
+        return { result: this.uploadCheck(actor, payload) };
       if (!isMutationId(payload.requestId))
         throw new InputError(REQUEST_OUT_OF_DATE);
       const result = runMutation(
@@ -2941,6 +2996,7 @@ export class Workshop extends DurableObject<Env> {
         actorName: actor.name,
         personId: teamOn ? personOf(sql, actor.id) : undefined,
         rank: who?.rank ?? (() => null),
+        ranks: this.settings(),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
         roles: actor.roles,
@@ -3989,6 +4045,15 @@ export class Workshop extends DurableObject<Env> {
       zone: this.settings().timeZone,
     });
   }
+  /** Who sits out, across the teams; null for anyone but a manager. */
+  async teamSuspensions(actor: Actor) {
+    const who = this.teamGamesWho(actor);
+    seedRules(this.ctx.storage);
+    return sittingOut(this.ctx.storage.sql, who, {
+      now: Math.floor(Date.now() / 1000),
+      zone: this.settings().timeZone,
+    });
+  }
   /** The member's own discipline for the web profile: never anyone else's; undefined while the team module is off (design 18.12). */
   async profileDiscipline(actor: Actor) {
     if (!this.enabledModules().has("team")) return undefined;
@@ -4024,6 +4089,12 @@ export class Workshop extends DurableObject<Env> {
     return (
       view && {
         ...view,
+        players: personFacts(
+          this.ctx.storage.sql,
+          this.settings(),
+          Math.floor(Date.now() / 1000),
+          view.players,
+        ),
         timeZone,
         league: { roster: rosterTeams.size > 0 },
       }
@@ -4231,6 +4302,8 @@ export class Workshop extends DurableObject<Env> {
         retryGamePost(sql, who, now, gameId, String(payload.key ?? ""));
       else if (action === "settings-team") {
         allow(who, teamId);
+        if (payload.useDefaults !== true)
+          keepColleagues(sql, teamId, patch, payload.base);
         if (payload.useDefaults === true) clearGameSettings(sql, teamId);
         else saveGameSettings(sql, teamId, patch);
         // A raised or cleared maximum moves waiters in with the save.
@@ -4321,6 +4394,22 @@ export class Workshop extends DurableObject<Env> {
           Date.now(),
           this.ctx.storage.kv,
         );
+      } else if (isWarningAction(action)) {
+        deny(access.manager, "Only a manager can do this.");
+        seedRules(this.ctx.storage);
+        const { gameId } = applyWarningAction(
+          this.leagueCore(),
+          {
+            sql,
+            who,
+            personId: personOf(sql, actor.id),
+            now,
+            zone: settings.timeZone,
+          },
+          action,
+          payload,
+        );
+        touchGame(sql, gameId);
       } else if (isDisciplineAction(action)) {
         // The dashboard is for managers; appeals stay open to the suspended person's own profile.
         if (DASHBOARD_DISCIPLINE.has(action))
@@ -8915,6 +9004,12 @@ export class Workshop extends DurableObject<Env> {
       const storage = this.ctx.storage;
       const setup = readOnboarding(storage);
       const modules = modulesOf(storage);
+      // Only an unfinished module enabled after initial setup has a next step here.
+      const unfinished =
+        access.administrator && setup.finished_at
+          ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
+          : [];
+      const steps = unfinished.length ? this.setupState().steps : [];
       return {
         scope: "manager" as const,
         paused: this.suspended(),
@@ -8923,11 +9018,14 @@ export class Workshop extends DurableObject<Env> {
           ? channelOf(resolveChannel(this.slotCore(), "sharpening.panel")) ||
             null
           : null,
-        // Only an unfinished module enabled after initial setup has a next step here.
-        setupModules:
-          access.administrator && setup.finished_at
-            ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
-            : [],
+        setupModules: unfinished,
+        setupLeft: Object.fromEntries(
+          unfinished.map((id) => [
+            id,
+            steps.filter((step) => step.module === id && step.status === "todo")
+              .length,
+          ]),
+        ) as Partial<Record<ModuleId, number>>,
         ...(await this.managerFields(actor, guildId, settings)),
       };
     }
@@ -9591,18 +9689,12 @@ export class Workshop extends DurableObject<Env> {
       if (result.messages) {
         // A Messages form edits several independent defaults. Check only
         // its changed columns, after authorization and before any write.
-        const opened = base?.messages;
-        if (opened && typeof opened === "object" && !Array.isArray(opened)) {
-          const current = gameSettings(this.ctx.storage.sql, "*");
-          for (const key of Object.keys(result.messages)) {
-            if (
-              Object.hasOwn(opened, key) &&
-              (opened as Record<string, unknown>)[key] !==
-                current[key as keyof typeof current]
-            )
-              throw new InputError(SETTINGS_STALE, "messages");
-          }
-        }
+        keepColleagues(
+          this.ctx.storage.sql,
+          "*",
+          result.messages,
+          base?.messages,
+        );
         messages.push(result.messages);
       }
       for (const [id, own] of Object.entries(result.own ?? {}))
@@ -9731,6 +9823,13 @@ export class Workshop extends DurableObject<Env> {
     );
     return {
       ...fields,
+      facts: settingsFacts(
+        this.ctx.storage,
+        settings,
+        this.enabledModules().has("team") &&
+          !teamBroken({ storage: this.ctx.storage }),
+        computeAccess(actor, settings, this.sharpeningOn()).administrator,
+      ),
       equipment: {
         ...fields.equipment,
         connected: await this.equipmentServers(actor, guildId),

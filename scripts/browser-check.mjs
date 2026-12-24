@@ -70,7 +70,7 @@ try {
     ["phone", 390, 844],
     ["tablet", 768, 1024],
     ["desktop", 1440, 1000],
-  ]) {
+  ].filter(([name]) => !process.env.ONLY || name === process.env.ONLY)) {
     const context = await browser.newContext({
       viewport: { width, height },
       reducedMotion: "reduce",
@@ -175,12 +175,42 @@ try {
             json: { error: "Teams are off." },
           }),
     );
+    // The Teams page's own read answers with Teams off too.
+    await page.route(`${origin}/api/teams?*`, (route) =>
+      route.fulfill({
+        json: {
+          manager: true,
+          csrf: "csrf",
+          teams: [],
+          links: [],
+          roles: [],
+          channels: [],
+          logos: [],
+          leagueLogos: [],
+          leagueOptions: [],
+          suggestions: [],
+        },
+      }),
+    );
     await page.route(`${origin}/api/team/overview-games**`, (route) =>
-      route.fulfill({ json: { teams: [], games: [] } }),
+      route.fulfill({ json: { teams: [], games: [], likely: [] } }),
     );
     await page.route(`${origin}/api/team/league**`, (route) =>
       route.fulfill({
         json: { csrf: "", teams: [], held: [], features: {} },
+      }),
+    );
+    await page.route(`${origin}/api/team/players**`, (route) =>
+      route.fulfill({
+        json: {
+          guildId: new URL(route.request().url()).searchParams.get("guild"),
+          manager: true,
+          csrf: "",
+          timeZone: "America/Los_Angeles",
+          league: { roster: false },
+          teams: [],
+          players: [],
+        },
       }),
     );
     const officeReads = [];
@@ -333,16 +363,20 @@ try {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    const totals = page.getByRole("list", { name: "Totals" });
-    const settings = page.getByRole("list", { name: "Settings" });
-    await totals.getByRole("link", { name: "Failed syncs" }).waitFor();
+    // A failed sync is a row to fix, with its way to the attempts.
+    const failedSync = page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Harbor Ice drop in failed" });
+    await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
     await page.getByRole("link", { name: "All games", exact: true }).waitFor();
     await assertOfficeHeader(page, { name: "North Shore" });
     // The list at the side names each team, so a wide screen reads them once.
     // A phone does not until its list is opened.
-    const listed = width >= 768 ? ["/api/team/overview"] : [];
+    const listed =
+      width >= 768 ? ["/api/team/overview", "/api/team/suspensions"] : [];
     // Only the group of the page stands open, so its rows wait closed.
     if (listed.length)
       await page
@@ -367,30 +401,13 @@ try {
         "/api/dashboard",
         "/api/team/league",
         "/api/team/overview-games",
+        "/api/team/players",
         "history",
         "home",
         "settings",
       ].sort(),
     );
-    const facts = (list) =>
-      list
-        .getByRole("listitem")
-        .evaluateAll((rows) =>
-          rows.map((row) => [
-            row.querySelector(".list-row__name").textContent,
-            row.querySelector(".list-row__fact")?.textContent ?? "",
-          ]),
-        );
-    const served = fixture.people.filter((person) => person.completed > 0);
-    assert.deepEqual(await facts(totals), [
-      ["Registered profiles", "9"],
-      ["Teams", "3"],
-      ["Sharpenings", String(fixture.stats.completed)],
-      ["People served", String(served.length)],
-      ["Failed syncs", "1"],
-    ]);
-    assert.deepEqual((await facts(settings))[0], ["Modules", "3 on"]);
-    await assertTapTargets(totals.getByRole("link"));
+    await assertTapTargets(failedSync.getByRole("link"));
     assert.equal(
       await page
         .locator("main .game-hero, main .team-control, main .sport-session")
@@ -399,14 +416,10 @@ try {
     );
     assert.equal(await page.getByRole("link", { name: /Scan/ }).count(), 0);
     for (const [name, section, param, value] of [
-      [/Registered profiles/, "/profiles", "registered", "1"],
-      [/Sharpenings/, "/sessions", "by", "hollow"],
-      [/People served/, "/sessions", "by", "people"],
       [/^Review$/, "/league", "part", "review"],
       [/^Open posts$/, "/settings/sharpening", "part", "posts"],
       [/^Choose rinks$/, "/settings/ice-times", "part", "rinks"],
-      [/Ice times/, "/settings/ice-times", "part", "rinks"],
-      [/Failed sync/, "/sync-history", "status", "failed"],
+      [/^Details$/, "/sync-history", "source", "2"],
     ]) {
       const address = new URL(
         await page
@@ -607,7 +620,7 @@ try {
       (url) => url.searchParams.get("guild") === "100000000000000009",
     );
     await page.getByRole("heading", { name: "To fix", exact: true }).waitFor();
-    await totals.getByRole("link", { name: /Sharpenings/ }).click();
+    await navigation("Reports");
     await page.waitForURL(
       (url) =>
         url.pathname === "/sessions" &&
@@ -627,12 +640,46 @@ try {
         .count(),
       1,
     );
+    // The server's totals stand under what was sharpened.
+    const totals = reports.getByRole("list", { name: "Totals" });
+    await totals.getByRole("listitem").first().waitFor();
+    assert.deepEqual(
+      await totals
+        .getByRole("listitem")
+        .evaluateAll((rows) =>
+          rows.map((row) => [
+            row.querySelector(".list-row__name").textContent,
+            row.querySelector(".list-row__fact").textContent,
+          ]),
+        ),
+      [
+        ["Players registered", "9"],
+        ["Teams", "3"],
+      ],
+    );
+    await assertTapTargets(totals.getByRole("link"));
+    const registered = new URL(
+      await totals
+        .getByRole("link", { name: /Players registered/ })
+        .getAttribute("href"),
+      origin,
+    );
+    assert.equal(registered.pathname, "/profiles");
+    assert.equal(registered.searchParams.get("registered"), "1");
+    assert.equal(registered.searchParams.get("guild"), "100000000000000009");
+    const served = fixture.people.filter((person) => person.completed > 0);
     for (const [group, label, file] of [
       ["By hollow", "Usage by hollow", "sharpen-hollows.csv"],
       ["By person", "Reservations by person", "sharpen-people.csv"],
     ]) {
       await reports.getByRole("button", { name: group }).click();
       await reports.getByRole("region", { name: label }).waitFor();
+      assert.equal(
+        await reports.locator(".report-controls strong").textContent(),
+        group === "By hollow"
+          ? `${fixture.stats.completed} sharpenings`
+          : `${served.length} people served`,
+      );
       assert.equal(await reports.locator("table").count(), 1);
       const chart = reports.getByRole("figure", {
         name: "Sharpenings by hollow",
@@ -662,14 +709,27 @@ try {
       );
       await reports.screenshot({ path: `${output}/${name}-${file}.png` });
     }
+    await navigation("Settings");
+    const index = page.getByRole("main");
+    await index.getByRole("switch", { checked: true }).first().waitFor();
+    assert.equal(await index.getByRole("switch", { checked: true }).count(), 3);
+    const rinks = new URL(
+      await index
+        .getByRole("link", { name: /Area and rinks/ })
+        .getAttribute("href"),
+      origin,
+    );
+    assert.equal(rinks.pathname, "/settings/ice-times");
+    assert.equal(rinks.searchParams.get("part"), "rinks");
+
     await navigation("This week");
-    await totals.getByRole("link", { name: /Failed sync/ }).waitFor();
+    await failedSync.waitFor();
     await screenshot("overview");
 
     await navigation("Sync history");
     await page.getByRole("heading", { name: "Sync history" }).waitFor();
-    const roster = page.getByRole("link", { name: /Ice Owls · Roster/ });
-    await roster.click();
+    const sources = page.getByRole("list", { name: "Sources" });
+    await sources.getByRole("button", { name: "Ice Owls" }).click();
     await page
       .getByRole("list", { name: "Attempts" })
       .getByText("Retrying", { exact: true })
@@ -677,12 +737,12 @@ try {
     await page.getByText("Missing or unrecognized player position").waitFor();
     await screenshot("sync");
     if (width < 820) {
-      const sheet = page.getByRole("dialog", { name: "Ice Owls · Roster" });
+      const sheet = page.getByRole("dialog", { name: "Roster" });
       await assertLayerFits(sheet, "sync attempts");
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "hidden" });
     }
-    await page.getByRole("link", { name: /Harbor Ice · Drop in/ }).waitFor();
+    await sources.getByRole("button", { name: "Harbor Ice" }).waitFor();
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
     // A wide screen reads the rings as a table; a narrow one as rows that open.
@@ -796,7 +856,7 @@ try {
     );
     await screenshot("remaining-stale");
     assert.equal(stale.generation, ring.generation - 1);
-    assert.equal(await page.getByText("Ring life updated.").count(), 0);
+    assert.equal(await page.getByText("Ring life updated").count(), 0);
     const beforeRefresh = writes.length;
     const refreshed = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/dashboard",
@@ -821,7 +881,7 @@ try {
     const first = await written(adjust);
     await remaining.getByText(/still saving/).waitFor();
     await assertSubmittedError(remaining);
-    assert.equal(await page.getByText("Ring life updated.").count(), 0);
+    assert.equal(await page.getByText("Ring life updated").count(), 0);
     assert.equal(first.generation, ring.generation);
     assert.equal(first.equipmentEpoch, equipment.epoch);
     assert.equal(first.remaining, 80);
@@ -833,7 +893,7 @@ try {
       await page.evaluate(() => {
         document.documentElement.style.removeProperty("font-size");
       });
-    await page.getByText("Ring life updated.").waitFor();
+    await page.getByText("Ring life updated").waitFor();
     await stock
       .getByText(wide ? "80 of 320" : "80 cycles")
       .first()
@@ -862,7 +922,7 @@ try {
     const inventorySaved = await written(() => saveOffer.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Availability saved." })
+      .filter({ hasText: "Availability saved" })
       .waitFor();
     assert.equal(inventorySaved.action, "inventory");
     assert.equal(inventorySaved.ids.length, 5);
@@ -1010,7 +1070,7 @@ try {
     const sharpened = await written(() => confirm.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening saved." })
+      .filter({ hasText: "Sharpening saved" })
       .waitFor();
     assert.equal(sharpened.actualHollow, "radius-5_8");
     assert.equal(sharpened.pairs, 1);
@@ -1128,16 +1188,16 @@ try {
     assert.ok((await officeDestinations(page)).includes("Games"));
     await navigation("Settings");
     await page
-      .getByRole("heading", { name: "Modules", exact: true })
+      .locator(".office-settings__group[data-module] h2")
       .first()
       .waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
     // One row per registered module, in registry order, from the settings read.
-    const moduleRows = page.locator(".settings-switches strong");
+    const moduleRows = page.locator(".office-settings__group[data-module] h2");
     assert.deepEqual(await moduleRows.allTextContents(), [
       "Teams",
       "Sharpening",
-      "Ice times",
+      "Ice Times",
     ]);
     const switchButton = (state, module) =>
       page.getByRole("switch", {
@@ -1162,7 +1222,7 @@ try {
       );
       await page
         .getByRole("status")
-        .filter({ hasText: `${module} turned ${state}.` })
+        .filter({ hasText: `${module} turned ${state}` })
         .waitFor();
       return payload;
     }
@@ -1229,14 +1289,28 @@ try {
     assert.equal(switched.on, false);
     await page
       .getByRole("status")
-      .filter({ hasText: "Teams turned off." })
+      .filter({ hasText: "Teams turned off" })
       .waitFor();
     await teamsOn.waitFor();
+    // Teams keeps its place while it is off: its page holds the switch that turns it on.
+    const otherTeamLinks = teamLinks.filter((link) => link !== "Teams");
     await modulesShot(
       "team-off",
-      ["This week", "People", ...sharpeningLinks],
-      teamLinks,
+      ["This week", "People", "Teams", ...sharpeningLinks],
+      otherTeamLinks,
     );
+    await navigation("Teams");
+    await page.waitForURL(/\/teams(\?|$)/);
+    await page.getByText("No teams", { exact: true }).waitFor();
+    await teamsOn.waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Add team" }).count(),
+      0,
+      `${name}: Add team offered with Teams off`,
+    );
+    await screenshot("team-off-teams", true);
+    await navigation("Settings");
+    await teamsOn.waitFor();
     assert.equal(
       await page.getByText("Captain role", { exact: true }).count(),
       0,
@@ -1275,7 +1349,7 @@ try {
     );
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening turned off." })
+      .filter({ hasText: "Sharpening turned off" })
       .waitFor();
     await sharpeningOn.waitFor();
     await modulesShot(
@@ -1286,8 +1360,8 @@ try {
     // The Sharpening pages of Settings follow the module: they leave the settings menu.
     const settingsLink = (title) =>
       page
-        .locator("nav.settings-menu")
-        .getByRole("link", { name: title, exact: true });
+        .locator(".office-settings")
+        .getByRole("link", { name: new RegExp(`^${title}`) });
     for (const title of ["Bookings", "Equipment", "Session posts", "Offers"])
       assert.equal(
         await settingsLink(title).count(),
@@ -1297,8 +1371,8 @@ try {
     await flip("off", "Teams");
     await modulesShot(
       "both-off",
-      ["This week"],
-      ["People", ...sharpeningLinks, ...teamLinks],
+      ["This week", "Teams"],
+      ["People", ...sharpeningLinks, ...otherTeamLinks],
     );
     assert.equal((await flip("on", "Teams")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
@@ -1318,13 +1392,13 @@ try {
     const save = page
       .locator("main")
       .getByRole("button", { name: "Save", exact: true });
-    assert.equal(await save.count(), 1);
-    assert.equal(await save.isDisabled(), true);
-    await page.getByLabel("Slot length").fill("6");
+    // The save bar stands only while something typed is not saved.
+    assert.equal(await save.count(), 0);
+    await page.getByRole("spinbutton", { name: "Slot length" }).fill("6");
     const slotsSaved = await written(() => save.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Bookings saved." })
+      .filter({ hasText: "Bookings saved" })
       .waitFor();
     await assertToastClear(page, `${name} settings toast`);
     await screenshot("settings-toast");
@@ -1332,7 +1406,7 @@ try {
     assert.equal(slotsSaved.values.slotMinutes, 6);
     await page.goto(`${origin}/settings/time`);
     await page
-      .getByLabel("Club time", { exact: true })
+      .getByLabel("Time zone", { exact: true })
       .selectOption("America/Toronto");
     await screenshot("booking-time-zone");
     const zoneSaved = await written(() => save.click());
@@ -1350,16 +1424,14 @@ try {
           likelySuspensions: 0,
         },
       });
-    const leagueReads = [];
-    const noteLeague = (request) => {
-      if (request.url().includes("/api/team/league")) leagueReads.push(request);
-    };
     await page.route(`${origin}/api/team/overview**`, noLeague);
-    page.on("request", noteLeague);
     await page.goto(`${origin}/league?guild=100000000000000009`);
     await page.waitForURL(/\/teams(\?|$)/);
-    assert.equal(leagueReads.length, 0, `${name}: League page was read`);
-    page.off("request", noteLeague);
+    assert.equal(
+      await page.getByRole("heading", { name: "League", exact: true }).count(),
+      0,
+      `${name}: League page was shown`,
+    );
     await page.unroute(`${origin}/api/team/overview**`, noLeague);
     await page.goto(`${origin}/settings/sharpening?part=equipment`);
     await page
@@ -1372,7 +1444,7 @@ try {
     await save.click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Equipment saved." })
+      .filter({ hasText: "Equipment saved" })
       .waitFor();
     const poolSaved = writes.findLast((w) => w.action === "equipment-pool");
     assert.equal(poolSaved.sourceGuildId, "100000000000000002");
@@ -1401,7 +1473,7 @@ try {
     await leave.getByRole("button", { name: "Leave permanently" }).click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Equipment saved." })
+      .filter({ hasText: "Equipment saved" })
       .last()
       .waitFor();
     assert.equal(

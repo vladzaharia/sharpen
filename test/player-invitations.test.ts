@@ -272,6 +272,26 @@ it("blocking an outside sender withdraws only their invitation and a fresh ask s
   expect((await detail("first"))?.ask?.askId).toBe(next);
 });
 
+it("tells a sub who asks, the jersey and how many are in, by first name only", async () => {
+  await db((sql) => {
+    sql.exec("UPDATE people SET name='Vic Tanaka' WHERE id='alternate'");
+    sql.exec("UPDATE games SET jersey='light' WHERE id=?", gameId);
+  });
+  const askId = await ask("all");
+  const { home, games, game } = await visit("first");
+  const told = {
+    askId,
+    asker: "Vic",
+    counts: { skaters: { in: 0 }, goalies: { in: 0 } },
+  };
+  expect(home.stream).toMatchObject([
+    { kind: "ask", ask: { ...told, game: { jersey: "light" } } },
+  ]);
+  expect(game?.ask).toMatchObject(told);
+  expect(games.games).toMatchObject([{ jersey: "light", guest: told }]);
+  expect(JSON.stringify([home, games, game])).not.toContain("Tanaka");
+});
+
 it.each(["all", "order"] as const)(
   "shows the same %s invitation and enforces the game cutoff before the alarm",
   async (mode) => {

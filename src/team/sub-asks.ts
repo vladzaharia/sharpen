@@ -572,7 +572,7 @@ function takeBack(
     source: "dm",
   });
   sql.exec(
-    "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, answered_by = NULL WHERE ask_id = ? AND person_id = ?",
+    "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, answered_by = NULL, tapped_at = NULL WHERE ask_id = ? AND person_id = ?",
     now,
     ask.id,
     personId,
@@ -687,10 +687,13 @@ export function replyAsk(
       );
   }
   if (person.state === "accepted") {
-    // Marked Out since their yes: they take the spot again, if it is still there.
+    // Out since their yes: their own word takes the spot again, if it is still there. A word passed on does not.
     if (!isIn(sql, ask.game_id, personId)) {
+      if (by !== null) return { state: "passed" };
+      if (cannotContact(sql, ask.started_by, personId))
+        return { state: "closed" };
       if (spotTaken(sql, ask)) return { state: "taken" };
-      seatSub(sql, ask.game_id, personId, now, by);
+      seatSub(sql, ask.game_id, personId, now, null);
       return { state: "subbing" };
     }
     // Still in, after the game went to another date.

@@ -108,7 +108,7 @@ export const SECTION_NAMES = {
   teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
-  "ice-times": "Ice times",
+  "ice-times": "Ice Times",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
 export const SETTING_GROUP_NAMES = {
@@ -222,7 +222,7 @@ export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 export const MODULE_NAMES = {
   team: "Teams",
   sharpening: "Sharpening",
-  "stick-puck": "Ice times",
+  "stick-puck": "Ice Times",
 } as const;
 /** The groups of places in every app, in the menu and in Everything. */
 export const PLACE_GROUP_NAMES = {
@@ -231,6 +231,7 @@ export const PLACE_GROUP_NAMES = {
   ice: "Ice Times",
   sharpening: MODULE_NAMES.sharpening,
   settings: "Settings",
+  platform: "Platform",
 } as const;
 export const TRAINING = "Training";
 /** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
@@ -263,23 +264,55 @@ export const SLOT_COPY = {
     receives: "The weekly Drop in post",
   },
 } as const;
-/** Role slots: the label and what the role grants (settings design 3.2, second table). */
+/** Role slots: the label, what the role grants (settings design 3.2, second table)
+ * and what is lost without it. */
 export const ROLE_SLOT_COPY = {
   "core.administrators": {
     label: "Administrators",
     grants: "Everything, including roles",
+    // Discord's own administrators still can, so nothing is lost without the role.
+    lost: undefined,
   },
-  "core.managers": { label: "Managers", grants: "Settings and teams" },
-  "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions" },
-  "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions" },
-  "sharpening.reserve": { label: "Can reserve", grants: "Book a slot" },
-  "sharpening.priority": { label: "Priority", grants: "Book early" },
-  "team.captains": { label: "Captains", grants: "Captain on their teams" },
+  "core.managers": {
+    label: "Managers",
+    grants: "Settings and teams",
+    lost: "Nobody but administrators can change settings",
+  },
+  "sharpening.sharpeners": {
+    label: "Sharpeners",
+    grants: "Run sessions",
+    lost: "Nobody can run sessions",
+  },
+  "sharpening.organizers": {
+    label: "Organizers",
+    grants: "Schedule sessions",
+    lost: "Nobody can schedule sessions",
+  },
+  "sharpening.reserve": {
+    label: "Can reserve",
+    grants: "Book a slot",
+    lost: undefined,
+  },
+  "sharpening.priority": {
+    label: "Priority",
+    grants: "Book early",
+    lost: "Nobody can book early",
+  },
+  "team.captains": {
+    label: "Captains",
+    grants: "Captain on their teams",
+    lost: "Nobody is a Captain",
+  },
   "team.alternates": {
     label: "Alternates",
     grants: "Alternate on their teams",
+    lost: "Nobody is an Alternate",
   },
-  "team.role": { label: "Team role", grants: "Team membership and card ping" },
+  "team.role": {
+    label: "Team role",
+    grants: "Team membership and card ping",
+    lost: "Nobody gets team membership or card pings",
+  },
 } as const;
 /** A slot's value that is not a channel id. */
 export const SLOT_CHANNEL_INVALID = "Choose a channel.";
@@ -424,13 +457,10 @@ export const JOIN_TWO_ACCOUNTS =
   "Both players have a Discord account. Only one of them can stay linked.";
 export const JOIN_KEEP_ACCOUNT =
   "Keep the record with the Discord account and join the other into it.";
-export const JOIN_CHOOSE_PLAYER = "Choose a player";
+export const JOIN_BOTH = "Both have a Discord account";
 export const JOIN_KEEP = "Keep";
 export const JOIN_ACTION = "Join";
 export const JOINED = "Records joined.";
-export const joinSame = (name: string) => `Same person as ${name}`;
-export const joinTitle = (keep: string, drop: string) =>
-  `Join ${drop} into ${keep}?`;
 /** One option of the picker: enough to tell two records apart. */
 export const joinOption = (name: string, account: boolean, games: number) =>
   [name, account && "Discord account", games > 0 && counted(games, "game")]
@@ -783,7 +813,7 @@ export const LEAGUE_UPDATE_NOW = "Update now";
 export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
-export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
+export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
@@ -1072,6 +1102,8 @@ export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
+/** The yes after a game's time moved, on Next and the game. */
+export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";
 export const ON_TIME = "On time";
 export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
@@ -1171,6 +1203,8 @@ export const RULES = "Rules";
 export const RULEBOOK = "Rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
+/** The button that sends it, on Discord and on the web. */
+export const TEST_DM_SEND = "Send me a test DM";
 export const TEST_DM_SENT = "Test DM sent";
 /** The refusal of a second Test DM within a minute: when to try again, in words. */
 export const testDmWait = (seconds: number) =>
@@ -1612,6 +1646,19 @@ export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
 export const DISC_DECIDED = "Already decided";
+export const DISC_ALREADY_DISMISSED = "Already dismissed";
+export const DISC_ALREADY_SUSPENSION = "Already a suspension";
+export const DISC_NOT_DISMISSED = "Not dismissed";
+export const DISC_WARNING_GONE = "Warning not found";
+export const DISC_WARNING_WITHDRAWN = "This warning is gone";
+export const DISC_WARNING_EXPIRED = "This warning has expired";
+export const DISC_WARNING_CHANGED =
+  "This warning changed. Reload and try again.";
+export const DISC_WARNING_CHANGED_HERE = "This warning changed";
+export const discWarningDismissed = (name: string) =>
+  `Likely suspension dismissed for ${name}`;
+export const discWarningRestored = (name: string) =>
+  `Likely suspension brought back for ${name}`;
 export const DISC_APPEAL_DONE = "Appeal already recorded";
 export const DISC_APPEAL_RECORDED = "Appeal recorded";
 export const DISC_APPEAL_LATE = "The appeal deadline has passed";

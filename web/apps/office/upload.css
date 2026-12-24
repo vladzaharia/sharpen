@@ -1,0 +1,68 @@
+/* The upload of a schedule or a roster file, and what it left to decide. */
+@layer screens {
+  .office-upload {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    & p {
+      margin: 0;
+    }
+    & input[type="file"] {
+      inline-size: 100%;
+      block-size: auto;
+      min-block-size: 52px;
+      padding: 6px;
+      line-height: 40px;
+    }
+    & input[type="file"]::file-selector-button {
+      block-size: 40px;
+      margin-inline-end: 12px;
+      padding-inline: 14px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--steel);
+      color: var(--snow);
+      font: 650 var(--t-body) / 1 var(--body);
+      cursor: pointer;
+    }
+    & input[type="file"]:disabled::file-selector-button {
+      cursor: default;
+    }
+  }
+  .office-upload__pick {
+    display: grid;
+    gap: 8px;
+    & > span {
+      font-weight: 650;
+    }
+  }
+  .office-upload__sum {
+    font: 800 var(--t-lead) / 1.25 var(--heading);
+    font-stretch: 86%;
+  }
+  .office-upload__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    & li {
+      display: grid;
+      gap: 2px;
+      padding-block: 10px;
+      border-block-start: 1px solid var(--rule);
+      overflow-wrap: anywhere;
+    }
+    & li:last-child {
+      border-block-end: 1px solid var(--rule);
+    }
+    & span {
+      color: var(--muted);
+    }
+  }
+  .office-upload__foot {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+    inline-size: 100%;
+  }
+}

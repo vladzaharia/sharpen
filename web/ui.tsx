@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type ReactElement,
   type ReactNode,
+  useContext,
   useEffect,
   useRef,
 } from "react";
@@ -18,14 +19,18 @@ import {
   Failure as UiFailure,
   Pending as UiPending,
 } from "../packages/ui/src";
-import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL } from "../src/copy";
+import { waitSays } from "../packages/ui/src/wait";
+import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TRAINING } from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { entryApp } from "../src/core/sweater";
 import { hostRole, internalPath } from "../src/hosts";
+import { type Level, trainingName } from "../src/shell/level";
 import { placeName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
+import { Onward } from "./onward";
 import { ProductIcon } from "./product-icon";
+import { FrameContext } from "./shell/frame";
 
 export * from "../packages/ui/src";
 
@@ -45,16 +50,21 @@ export function Brand({
 
 /** The banner of a page says the place of the address, in the words of the menus. */
 export function Pending({ page }: { page?: boolean }) {
-  return page ? <UiPending page name={placeHere()} /> : <UiPending />;
+  const level = useContext(FrameContext)?.level;
+  return page ? <UiPending page name={placeHere(level)} /> : <UiPending />;
 }
-function placeHere() {
+function placeHere(level: Level | undefined) {
   const url = new URL(location.href);
   const path = internalPath(url) + url.search;
   const role = hostRole(url.hostname);
-  return placeName(
+  const name = placeName(
     entryApp(path) ?? (role === "auth" ? "auth" : "launcher"),
     path,
   );
+  // A wait that began before the team was known keeps the name it began with.
+  return name === TRAINING && level && !waitSays()?.endsWith(TRAINING)
+    ? trainingName(level)
+    : name;
 }
 
 /** A missing record cannot be recovered by retrying the same request. */
@@ -63,9 +73,23 @@ export function Failure({
   retry,
   ...props
 }: ComponentProps<typeof UiFailure>) {
-  const missing = error instanceof ApiError && error.status === 404;
+  const status = error instanceof ApiError ? error.status : undefined;
+  const missing = status === 404;
+  // Only a page read that found nothing leads on. A read hands in its retry; a
+  // form that retries its save turns this off with `action={false}`.
+  const onward = missing && !!retry;
   return (
-    <UiFailure {...props} error={error} retry={missing ? undefined : retry} />
+    <UiFailure
+      {...props}
+      error={error}
+      retry={missing ? undefined : retry}
+      // `false` asks for no way on; left as is it would take the retry too.
+      action={
+        props.action === false
+          ? undefined
+          : (props.action ?? (onward ? <Onward /> : undefined))
+      }
+    />
   );
 }
 
@@ -126,7 +150,7 @@ const STATUS_LABEL = {
   "likely-suspension": "Likely suspension",
   suspended: "Suspended",
   "not-on-league": "Not on league",
-  ignored: "Ignored",
+  ignored: "Hidden",
   revoked: "Revoked",
   "update-failed": "Update failed",
   stale: "Stale",
