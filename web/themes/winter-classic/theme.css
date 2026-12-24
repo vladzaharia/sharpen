@@ -121,13 +121,8 @@
     0 0 / 240px 240px #1f3143;
   --th-menu-soft: #c3d2e0;
   --th-menu-rule: 3px double #58748e;
-  --th-here:
-    linear-gradient(
-      transparent calc(100% - 5px),
-      #f8fbfc 0 calc(100% - 2px),
-      #a3bfd6 0
-    ),
-    #3b5268;
+  --th-here: #3b5268;
+  --th-here-line: 2px solid #f8fbfc;
   --th-foot:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 150'%3E%3Cpath fill='%23ffc58f' d='M0 52h300v5H0z'/%3E%3Cpath fill='%232c4459' d='M0 57V44l22-10 18 9 30-21 26 17 20-7 34 18 26-8 30-20 32 19 24-9 38 14v11z'/%3E%3Cpath fill='%23ffc58f' d='M70 22L40 43l-4 4 30-16zM206 22l-30 20-6 4 34-16zM22 34L0 44v3l20-9z'/%3E%3Cpath fill='%233b5268' d='M0 57h300v93H0z'/%3E%3Cpath fill='%234a647c' d='M0 57h300v7L0 74z'/%3E%3Cpath fill='%23ffc58f' d='M0 86L300 68v5L0 93z'/%3E%3Cpath fill='%2325394d' d='M186 90L40 136l72 2L240 92z'/%3E%3Cpath fill='none' stroke='%233b5268' stroke-width='1.500' d='M172 94L62 129M198 93L88 134M100 116l66 3M146 103l58 1'/%3E%3Cpath fill='none' stroke='%23a3bfd6' stroke-width='.8' d='M194 68l2 20M202 66v24M210 66v24M218 66v24M226 66v24M234 66l-2 24M190 72h48M188 78h50M187 84h52'/%3E%3Cpath fill='none' stroke='%23f8fbfc' stroke-width='3.500' stroke-linejoin='round' d='M186 91V65h54v27'/%3E%3Cpath fill='%23ffc58f' d='M238.300 65h3.500v27h-3.500z'/%3E%3Cpath fill='none' stroke='%23a3bfd6' stroke-width='1.200' d='M14 104c44 4 92-6 120-26M20 108c44 3 91-7 118-27M212 122c30-2 56-12 74-28M214 126c30-3 57-13 75-28'/%3E%3Cpath fill='%23f8fbfc' d='M0 126c34 0 60-14 96-22 4 14 14 20 32 22 40 2 76-4 104-20 6 14 22 22 68 20v24H0z'/%3E%3Cpath fill='%23a3bfd6' d='M96 104c4 14 14 20 32 22 14 4 26 14 40 24H84c10-14 16-30 12-46zM232 106c6 14 22 22 68 20v24h-76c10-14 14-28 8-44z'/%3E%3Cpath fill='%23ffc58f' d='M96 104c-36 8-62 22-96 22v4c36 0 64-14 94-18zM232 106c-28 16-64 22-104 20l12 4c34 1 66-6 90-16z'/%3E%3C/svg%3E")
     0 100% / 300px auto repeat-x;

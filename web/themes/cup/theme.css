@@ -143,21 +143,15 @@
   );
   --th-menu-soft: #c3ced6;
   --th-menu-rule: 2px solid #46555f;
-  --th-here:
-    linear-gradient(
-      transparent calc(100% - 5px),
-      #ffffff 0 calc(100% - 3px),
-      #a9b5bf 0 calc(100% - 1px),
-      #66737e 0
-    ),
-    linear-gradient(
-      112deg,
-      #34434e 0 58%,
-      #465763 0 74%,
-      #34434e 0 79%,
-      #465763 0 82%,
-      #34434e 0
-    );
+  --th-here: linear-gradient(
+    112deg,
+    #34434e 0 58%,
+    #465763 0 74%,
+    #34434e 0 79%,
+    #465763 0 82%,
+    #34434e 0
+  );
+  --th-here-line: 2px solid #dce3e8;
   --th-foot:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 140'%3E%3Cpath fill='none' stroke='%2334434e' stroke-width='4' d='M-14 22.8L3 43.8L20 20.9L37 42L54 19L71 40.1L88 17.2L105 38.2L122 15.3L139 36.4L156 13.4L173 34.5L190 11.6L207 32.6L224 9.7L241 30.7L258 7.8L275 28.9L292 5.9L309 27' stroke-linejoin='bevel'/%3E%3Cpath fill='%2346555f' d='M0 18L300 1.5L300 7.5L0 24z'/%3E%3Cpath fill='%2366737e' d='M0 18L300 1.5L300 3.5L0 20z'/%3E%3Cpath fill='%2346555f' d='M0 41L300 24.5L300 31.5L0 48z'/%3E%3Cpath fill='%23a9b5bf' d='M0 41L300 24.5L300 26.5L0 43z'/%3E%3C/svg%3E")
     0 0 / 300px 140px no-repeat,

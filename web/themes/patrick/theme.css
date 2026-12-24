@@ -101,14 +101,8 @@
   );
   --th-menu-soft: #c3dd9c;
   --th-menu-rule: 2px solid #3a6d0a;
-  --th-here:
-    linear-gradient(
-      transparent calc(100% - 5px),
-      #93c414 0 calc(100% - 3px),
-      #f0ffc4 0 calc(100% - 2px),
-      #467c05 0
-    ),
-    #2a5c00;
+  --th-here: #2a5c00;
+  --th-here-line: 2px solid #93c414;
   --th-foot:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 140'%3E%3Cpath fill='%23467c05' d='M173 22L204.7 5.1L212.8 10L177.2 29.9z'/%3E%3Cpath fill='%238dbd12' d='M181 34L198.6 24.6L203.1 27.4L183.3 38.4z'/%3E%3Cg transform='translate(163 35) rotate(-24)'%3E%3Cpath fill='%230a1c00' d='M-16 0V9.6A16 5.4 0 0 0 16 9.6V0zM-16 0A16 5.4 0 0 1 16 0A16 5.4 0 0 1 -16 0z' stroke='%230a1c00' stroke-width='4.500' stroke-linejoin='round'/%3E%3Cpath fill='%23c98a00' d='M-16 0V9.6A16 5.4 0 0 0 16 9.6V0z'/%3E%3Cpath fill='%23ffc929' d='M-16 0V9.6A16 5.4 0 0 0 3.8 14.9L6.4 0z'/%3E%3Cpath fill='%23ffe68a' d='M-16 0A16 5.4 0 0 1 16 0A16 5.4 0 0 1 -16 0z'/%3E%3C/g%3E%3C/svg%3E")
     0 0 / 300px 140px no-repeat,
