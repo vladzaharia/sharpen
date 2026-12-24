@@ -978,6 +978,37 @@ describe("Ice plans from Discord", () => {
     await shareWith(await click(named.id("Share")), [peer, other]);
     expect(await shareOrder()).toEqual(["p1", "p3", "p0"]);
   });
+  it("shares a plan that keeps a teammate without an account", async () => {
+    await seed();
+    const plan = await build("3s");
+    const first = await choose(plan, "More on this plan", me, "players");
+    const named = await choose(first, "Choose skater 1", me, "p1");
+    await choose(named, "Choose skater 2", me, "p2");
+    await db((sql) => {
+      sql.exec("DELETE FROM profiles WHERE person_id='p1'");
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES(?,'p1','test',0)",
+        team,
+      );
+    });
+    const page = await click(`${personal}-plan`);
+    await shareWith(await click(page.id("Share")), [third]);
+    expect(await shareOrder()).toContain("p1");
+    expect(await shareOrder()).toHaveLength(3);
+  });
+  it("changes the copy already shared when the same drills go out again", async () => {
+    await seed();
+    const plan = await build("3g");
+    const net = await click(plan.id("Share"));
+    const share = await choose(net, "Who is in net?", me, "p1");
+    await shareWith(share, [peer, third]);
+    const again = await click((await click(`${personal}-plan`)).id("Share"));
+    await shareWith(again, [peer, other]);
+    expect((await state()).shared.map((s) => s.participants.length)).toEqual([
+      3,
+    ]);
+    expect(await shareOrder()).toContain("p3");
+  });
   it.each([
     ["one named", false],
     ["a teammate without an account", true],
@@ -1097,6 +1128,16 @@ describe("Ice plans from Discord", () => {
     const entry = await choose(await click(`${personal}-log`), "Open one", me);
     const drill = await choose(entry, "Choose a drill");
     expect((await click(drill.id("Back"))).text).toBe(entry.text);
+  });
+  it("tells each role by its letter where only the reader is named", async () => {
+    await seed();
+    const plan = await build("2s");
+    const players = await choose(plan, "More on this plan", me, "players");
+    const named = await choose(players, "Choose skater 1", me, "p0");
+    const back = await click(named.id("My plan"));
+    const run = await click(back.id("Start"));
+    // The reader is the drill's A, so the other one is B, though told first.
+    expect(run.text).toMatch(/\*\*Now:\*\* B /);
   });
   it("tells a game's time in its own zone and a log's day in the server's", async () => {
     await seed();
