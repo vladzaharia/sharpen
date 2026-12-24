@@ -1,4 +1,3 @@
-import { accountNames } from "../people/facts";
 import {
   CA_ONLY,
   SCHEDULE_CLOSED,
@@ -18,6 +17,7 @@ import { escapeMarkdown } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { accountNames } from "../people/facts";
 import { alertMessage, alertRef, raiseAlert, resolveAlert } from "./alerts";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";

@@ -1,10 +1,10 @@
-import { spellingsOf } from "../people/facts";
 import { REQUEST_OUT_OF_DATE } from "../copy";
 import {
   ANNOUNCEMENT_MISSING,
   announcementTextError,
 } from "../core/game-announcements";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";

@@ -1,9 +1,9 @@
-import { nameOf } from "../people/facts";
 import { alreadyAsking, CA_ONLY, SUB } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { quietSpan } from "../core/quiet-hours";
 import { richMessage } from "../discord-layout";
 import { InputError } from "../errors";
+import { nameOf } from "../people/facts";
 import { type Answerer, answer, answersOpen } from "./availability";
 import { cannotContact } from "./contact";
 import { checkAnswerIn } from "./eligibility";

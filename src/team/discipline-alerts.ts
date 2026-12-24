@@ -1,4 +1,3 @@
-import { nameOf } from "../people/facts";
 import {
   LabelBuilder,
   ModalBuilder,
@@ -62,6 +61,7 @@ import { escapeMarkdown, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { alertRef, claimAlert, raiseAlert, resolveAlert } from "./alerts";
 import {

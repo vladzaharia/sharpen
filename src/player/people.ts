@@ -1,6 +1,11 @@
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
-import { nextTeam, numberOf, sameNumber } from "../people/facts";
+import {
+  namesOf as namesById,
+  nextTeam,
+  numberOf,
+  sameNumber,
+} from "../people/facts";
 import { opponentLogoPath } from "../team/card";
 import { coachingView } from "../team/coaching/practice";
 import { cannotContact } from "../team/contact";
@@ -25,7 +30,6 @@ import { honeTier, lineupSettings } from "../team/smartmatch/method";
 import { lastGames, playerStats } from "../team/stats";
 import { teamMarks } from "../team/team-marks";
 import { people as namesOf } from "../team/whos-in";
-import { namesOf as namesById } from "../people/facts";
 import {
   gameDayFlag,
   gameRow,

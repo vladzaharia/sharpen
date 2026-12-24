@@ -4962,9 +4962,9 @@ export class Workshop extends DurableObject<Env> {
         outcome: string | null;
         note: string;
       }>(
-        `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, m.avatar,
+        `SELECT r.user_id, COALESCE(m.name,r.user_id) AS name, m.avatar,
       r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.actual_pairs, r.outcome, r.confirmation_note AS note FROM reservations r
-      LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
+      LEFT JOIN members m ON m.id=r.user_id
       WHERE r.session_id=? ORDER BY r.slot`,
         eventId,
       )
@@ -5050,12 +5050,12 @@ export class Workshop extends DurableObject<Env> {
         completed_at: number | null;
         note: string;
       }>(
-        `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, m.avatar,
+        `SELECT e.user_id, COALESCE(m.name,e.user_id) AS name, m.avatar,
          e.hollow_id, e.created_at, u.cycles, u.cycles / NULLIF(2 * u.uses, 0) AS passes_per_blade,
          w.completed_at, COALESCE(w.confirmation_note,'') AS note
          FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
          LEFT JOIN walkins w ON w.session_id=e.session_id AND w.user_id=e.user_id
-         LEFT JOIN members m ON m.id=e.user_id LEFT JOIN profiles f ON f.discord_id=e.user_id LEFT JOIN people p ON p.id=f.person_id
+         LEFT JOIN members m ON m.id=e.user_id
          WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at, e.id`,
         eventId,
       )
@@ -5067,8 +5067,8 @@ export class Workshop extends DurableObject<Env> {
     const rows = this.ctx.storage.sql
       .exec<WalkIn & { avatar: string | null }>(
         `SELECT w.*, f.current_hollow IS NOT w.hollow_id AS hollow_change, m.name AS user_name, m.avatar,
-         NULLIF(p.name,'') AS player_name FROM walkins w
-         LEFT JOIN members m ON m.id=w.user_id LEFT JOIN profiles f ON f.discord_id=w.user_id LEFT JOIN people p ON p.id=f.person_id
+         NULL AS player_name FROM walkins w
+         LEFT JOIN members m ON m.id=w.user_id LEFT JOIN profiles f ON f.discord_id=w.user_id
          WHERE w.session_id=? ORDER BY w.added_at, w.user_id`,
         sessionId,
       )
@@ -6286,7 +6286,7 @@ export class Workshop extends DurableObject<Env> {
   private bookings(id: string): Reservation[] {
     const rows = this.ctx.storage.sql
       .exec<Reservation>(
-        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name, (SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=reservations.user_id) AS player_name FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
+        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name, NULL AS player_name FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
         id,
       )
       .toArray();
@@ -7012,7 +7012,8 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
+      | (MemberStatus & { nick?: string | null; roles?: string[] })
+      | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7636,7 +7637,9 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            "overview" | "hollows" | "people",
+            | "overview"
+            | "hollows"
+            | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -7929,7 +7932,11 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          "common" | "radius" | "fire" | "radius-more" | "radius-last",
+          | "common"
+          | "radius"
+          | "fire"
+          | "radius-more"
+          | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);
@@ -9308,7 +9315,7 @@ export class Workshop extends DurableObject<Env> {
       members: this.called(
         sql
           .exec<Statistics["members"][number]>(
-            "SELECT m.id, COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=m.id), m.name) AS name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
+            "SELECT m.id, m.name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
           )
           .toArray(),
       ),

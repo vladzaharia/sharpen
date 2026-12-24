@@ -1,7 +1,7 @@
-import { spellingsOf } from "../people/facts";
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import { reopenWarningAlert, warningFacts } from "./discipline-record";
 import {
   type DisciplineEvent,

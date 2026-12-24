@@ -1,8 +1,8 @@
-import { spellingsOf } from "../people/facts";
 import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import {

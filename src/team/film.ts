@@ -1,7 +1,7 @@
-import { namesOf } from "../people/facts";
 import { fixtureSide, type JerseyColors } from "../core/jerseys";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
+import { namesOf } from "../people/facts";
 import { supersedeScrimmageLinks } from "./coaching/scrimmage-conflicts";
 import { disputeFilmConflicts } from "./coaching/storage";
 import { validFilmDetail } from "./film-detail";
@@ -232,12 +232,14 @@ export function playerFilm(
       now,
     )
     .toArray()
-    .map(({ report, ...entry }): Review => ({
-      ...JSON.parse(report),
-      ...entry,
-      personId,
-      kind: "scrimmage",
-    }));
+    .map(
+      ({ report, ...entry }): Review => ({
+        ...JSON.parse(report),
+        ...entry,
+        personId,
+        kind: "scrimmage",
+      }),
+    );
   if (!archived.length) return current;
   const seen = { skater: 0, goalie: 0 };
   return [...current, ...archived]

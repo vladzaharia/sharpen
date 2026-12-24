@@ -1,5 +1,5 @@
-import { namesOf } from "../people/facts";
 import { Temporal } from "@js-temporal/polyfill";
+import { namesOf } from "../people/facts";
 
 /**
  * A person's penalty record as the dashboard shows it (design 11.4, 18.12): the three-penalty games and majors in the

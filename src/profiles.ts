@@ -885,10 +885,22 @@ export class Profiles {
   }
   labels(query = "", state = "", batch = "", offset = 0) {
     const matches = `FROM skate_labels LEFT JOIN people ON people.id=(SELECT person_id FROM profiles WHERE discord_id=skate_labels.profile_id)
-      WHERE instr(lower(code || ' ' || label || ' ' || COALESCE(people.name,'')),lower(?))>0
+      WHERE (instr(lower(code || ' ' || label),lower(?))>0 OR people.id IN (SELECT value FROM json_each(?)))
       AND (?='' OR batch_id=?) AND (?='' OR (?='unassigned' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))`;
+    const teamOn = this.teamOn();
+    const typed = query.slice(0, 100);
+    const names = spellingsOf(this.sql, undefined, { teamOn });
     const args = [
-      query.slice(0, 100),
+      typed,
+      JSON.stringify(
+        [...names].flatMap(([id, spellings]) =>
+          spellings.some((name) =>
+            name.toLowerCase().includes(typed.toLowerCase()),
+          )
+            ? [id]
+            : [],
+        ),
+      ),
       batch,
       batch,
       state,
@@ -903,15 +915,19 @@ export class Profiles {
     const labels = this.sql
       .exec<
         SkateLabel & {
-          player_name: string | null;
+          person_id: string | null;
           player_number: string | null;
         }
       >(
-        `SELECT skate_labels.*, people.name AS player_name, people.number AS player_number ${matches} ${page}`,
+        `SELECT skate_labels.*, people.id AS person_id, people.number AS player_number ${matches} ${page}`,
         ...args,
         ...(batch ? [] : [Math.max(0, Math.floor(offset))]),
       )
-      .toArray();
+      .toArray()
+      .map(({ person_id, ...label }) => ({
+        ...label,
+        player_name: (person_id && names.get(person_id)?.[0]) || null,
+      }));
     return {
       labels,
       total: batch

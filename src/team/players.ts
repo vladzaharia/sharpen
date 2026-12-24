@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
-import { namesOf, numbersOf } from "../people/facts";
+import { namesOf, numbersOf, spellingsOf } from "../people/facts";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -147,7 +147,6 @@ const positionsText = (sql: Sql, personId: string, teamId: string | null) =>
 
 type PersonRow = {
   id: string;
-  name: string;
   number: string;
   origin: string;
   discord_id: string | null;
@@ -235,7 +234,7 @@ export function playersView(
   };
   const people = sql
     .exec<PersonRow>(
-      `SELECT people.id, people.name, people.number, people.origin, profiles.discord_id, members.name AS member, members.avatar, profiles.roles, people.team_override, teams.name AS team_name
+      `SELECT people.id, people.number, people.origin, profiles.discord_id, members.name AS member, members.avatar, profiles.roles, people.team_override, teams.name AS team_name
        FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id LEFT JOIN teams ON teams.id = people.team_id
        WHERE people.merged_into IS NULL`,
     )
@@ -1474,18 +1473,12 @@ export function claimPlayer(
         .toArray()
         .some((row) => actor.roles.includes(row.role_id)),
     );
-  const person = sql
-    .exec<{ name: string; member: string | null }>(
-      "SELECT people.name, members.name AS member FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",
-      personId,
-    )
-    .toArray()[0];
   const leagueName = rows[0]?.name ?? "";
   const score = Math.max(
     0,
-    ...[person?.name ?? "", person?.member ?? ""]
-      .filter(Boolean)
-      .map((name) => nameScore(name, leagueName)),
+    ...(spellingsOf(sql, [personId]).get(personId) ?? []).map((name) =>
+      nameScore(name, leagueName),
+    ),
   );
   if (holdsRole && !own && score >= NAME_CLAIM) {
     link(sql, personId, target, actor.id, now);

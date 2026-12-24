@@ -1,4 +1,3 @@
-import { spellingsOf } from "../people/facts";
 import {
   botChannelPermissions,
   hasThreadPermissions,
@@ -41,6 +40,7 @@ import {
   textEmoji,
 } from "../emojis";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import type {
   AllowedMentions,
   Interaction,
@@ -1715,10 +1715,12 @@ async function checkParent(
     if (channel?.guild_id !== guildId || channel.type !== 0) note = "channel";
     else if (!hasThreadPermissions(granted)) note = "permission";
   } catch (error) {
-    if (!(
-      error instanceof DiscordError &&
-      (error.status === 403 || error.status === 404)
-    ))
+    if (
+      !(
+        error instanceof DiscordError &&
+        (error.status === 403 || error.status === 404)
+      )
+    )
       throw error;
     note = "channel";
   }
@@ -1916,10 +1918,12 @@ async function resumeMove(
             )
           )?.id;
         } catch (error) {
-          if (!(
-            error instanceof DiscordError &&
-            [400, 403, 404].includes(error.status)
-          ))
+          if (
+            !(
+              error instanceof DiscordError &&
+              [400, 403, 404].includes(error.status)
+            )
+          )
             throw error;
           if (!ours()) return current();
           // This place cannot hold the thread: it is skipped for the hour and the next one is tried now.

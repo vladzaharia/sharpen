@@ -305,6 +305,8 @@ export function spellingsOf(
   personIds?: readonly string[],
   { teamOn = true }: Pick<NumberOptions, "teamOn"> = {},
 ): Map<string, string[]> {
+  // Nobody asked for is no statement: the capped lists ask for whoever they happen to show.
+  if (personIds && !personIds.length) return new Map();
   const only = personIds ? 1 : null;
   const ids = JSON.stringify(personIds ?? []);
   const found = new Map(

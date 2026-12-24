@@ -1,6 +1,6 @@
-import { spellingsOf } from "../../people/facts";
 import { lockerRoomName, ROOM_MAX } from "../../copy";
 import { InputError } from "../../errors";
+import { spellingsOf } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
 import { refreshGameCard } from "../card-post";
 import { queueGameDayEdits } from "../nudges";

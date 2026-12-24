@@ -1,5 +1,5 @@
 import { type Candidate, suggest } from "../../core/links";
-import { numbersOf, sameNumber } from "../../people/facts";
+import { numbersOf, sameNumber, spellingsOf } from "../../people/facts";
 import type { LeagueRoster } from "../ranks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -453,10 +453,11 @@ export function refreshPlayerSuggestions(sql: Sql): {
     }
     return numbers;
   };
+  const spelled = spellingsOf(sql);
   const pool = sql
     .exec<Pool>(
-      `SELECT people.id, people.name, people.number, members.name AS member, profiles.roles
-       FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
+      `SELECT people.id, people.number, profiles.roles
+       FROM people LEFT JOIN profiles ON profiles.person_id = people.id
        WHERE people.merged_into IS NULL`,
     )
     .toArray()
@@ -485,7 +486,7 @@ export function refreshPlayerSuggestions(sql: Sql): {
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
   };
   for (const person of pool)
-    count(peopleNamed, person.name || person.member || "");
+    count(peopleNamed, spelled.get(person.id)?.[0] ?? "");
   const seenPlayers = new Set<string>();
   for (const row of roster) {
     const key = `${row.provider}:${row.league_ref}:${row.player_ref}`;
@@ -507,7 +508,7 @@ export function refreshPlayerSuggestions(sql: Sql): {
       const scored = scoreCandidate(
         {
           id: person.id,
-          names: [person.name, person.member ?? ""].filter(Boolean),
+          names: spelled.get(person.id) ?? [],
           number: wornWith(row.team_id).get(person.id) ?? person.number,
           role: (heldRoles.get(person.id) ?? []).some((r) => roles.includes(r)),
         },

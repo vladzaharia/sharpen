@@ -1,6 +1,6 @@
-import { accountNames } from "../people/facts";
 import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import type { Core } from "../core/module";
+import { accountNames } from "../people/facts";
 import { shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import {

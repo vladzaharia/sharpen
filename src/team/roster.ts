@@ -1,6 +1,6 @@
-import { namesOf, spellingsOf } from "../people/facts";
 import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
+import { namesOf, spellingsOf } from "../people/facts";
 import {
   heldAnswersFor,
   registeredAnswers,
@@ -182,16 +182,18 @@ function loadRoster(
   const slots = sql
     .exec<SlotRow>("SELECT * FROM roster_slots WHERE game_id = ?", gameId)
     .toArray()
-    .map((s): RosterSlot => ({
-      slot: s.slot,
-      personId: s.person_id,
-      position: s.position,
-      line: s.line,
-      rankUsed: s.rank_used,
-      source: s.source,
-      locked: s.locked === 1,
-      vacatedBy: s.vacated_by,
-    }))
+    .map(
+      (s): RosterSlot => ({
+        slot: s.slot,
+        personId: s.person_id,
+        position: s.position,
+        line: s.line,
+        rankUsed: s.rank_used,
+        source: s.source,
+        locked: s.locked === 1,
+        vacatedBy: s.vacated_by,
+      }),
+    )
     .sort((a, b) => slotOrder(a.slot, b.slot));
   return {
     gameId,

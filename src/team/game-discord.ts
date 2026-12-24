@@ -1,4 +1,3 @@
-import { accountNames } from "../people/facts";
 import {
   DUTY_NAMES,
   LATE_CHOICES,
@@ -28,6 +27,7 @@ import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { accountNames } from "../people/facts";
 import { runningLateOpen } from "../player/games";
 import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
