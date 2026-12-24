@@ -828,9 +828,9 @@ describe("Practice sessions in Discord", () => {
       ),
     ).toEqual({ left_at: null, gone_at: null });
     // Without the team's role the old message opens nothing.
-    expect(
-      (await choose(hub, menu, { ...me, roles: [] }, "0")).text,
-    ).toContain("Training unavailable");
+    expect((await choose(hub, menu, { ...me, roles: [] }, "0")).text).toContain(
+      "Training unavailable",
+    );
     await db((sql) => {
       sql.exec("DELETE FROM teams WHERE id=?", team);
     });
