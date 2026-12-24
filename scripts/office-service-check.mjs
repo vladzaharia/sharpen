@@ -352,6 +352,10 @@ async function checkStock({
     user_id: String(100000000000000000n + BigInt(index)),
     name: `Player ${index + 1}`,
   }));
+  // Closing a pane is a step back in history: let it land before leaving.
+  await page.waitForFunction(
+    () => !history.state?.layers && !history.state?.workDialog,
+  );
   await page.goto(`${origin}/requests?guild=${north}`);
   await page.getByText("Latest 200 requests").waitFor();
   const search = by("searchbox", "Search requests");
