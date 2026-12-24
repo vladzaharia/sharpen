@@ -5,6 +5,7 @@ import {
   mockPlayer,
   PINNED_NOW,
   playerUrl,
+  settle,
   sharpeningPayload,
 } from "./fixture.mjs";
 import { sample } from "./mobile-trip.mjs";
@@ -269,9 +270,60 @@ async function lost(browser, origin) {
   }
 }
 
+/** The views of the season run across their column, alone and beside what is open. */
+async function wideViews(browser, origin) {
+  for (const width of [1100, 1440, 1900]) {
+    const page = await browser.newPage({ viewport: { width, height: 1000 } });
+    try {
+      await fixtureMedia(page);
+      await mockPlayer(page, origin);
+      await page.goto(playerUrl(origin, "/profile"));
+      const bar = page.getByRole("radiogroup", { name: "Season" });
+      const across = async (state, end) => {
+        await settle(page);
+        const { right } = placed(await bar.boundingBox());
+        const edge = await end();
+        assert.ok(
+          right <= edge && right >= edge - 40,
+          `${width} ${state}: the views end at ${right}, the room at ${edge}`,
+        );
+        assert.ok(
+          await bar.evaluate((node) => node.scrollWidth <= node.clientWidth),
+          `${width} ${state}: a view is cut`,
+        );
+      };
+      await bar.waitFor();
+      await across(
+        "alone",
+        async () =>
+          placed(await page.locator(".shell-header__side--right").boundingBox())
+            .left,
+      );
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: "Edit", exact: true })
+        .or(
+          page
+            .getByRole("main")
+            .getByRole("button", { name: "Edit", exact: true }),
+        )
+        .click();
+      await page.getByRole("button", { name: "Close" }).last().waitFor();
+      await across(
+        "beside My profile",
+        async () => placed(await page.locator("main").boundingBox()).right,
+      );
+    } finally {
+      await page.close();
+    }
+  }
+}
+const placed = ({ x, width }) => ({ left: x, right: x + width });
+
 export default async function ({ browser, origin, output }) {
   await links(browser, origin, output);
   for (const width of [390, 1440]) await trips(browser, origin, width);
+  await wideViews(browser, origin);
   await heights(browser, origin);
   await lost(browser, origin);
   for (const width of [390, 820, 1440]) {

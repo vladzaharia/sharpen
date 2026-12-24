@@ -99,10 +99,7 @@ export function SeasonFrame({
       teamLoading={page.teamLoading || (waits && reading)}
     >
       <Styles href={styles} />
-      <div
-        className="stride-season"
-        data-full={(!beside && !waits) || undefined}
-      >
+      <div className="stride-season">
         <div
           className="stride-season__over"
           data-quiet={(!paint && waits) || undefined}
