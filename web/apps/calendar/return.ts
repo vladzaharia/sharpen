@@ -152,7 +152,8 @@ export function useCalendarReturn(
     if (!(target instanceof Element)) return;
     const venue = !!target.closest(".rink-place-link");
     if (!venue && !target.closest("a[href]")) return;
-    const row = getRow(target);
+    // What an open plan holds beside its row is that row's too.
+    const row = getRow(target) ?? sheet;
     const page = scrollerOf(root.current);
     if (row && page)
       remember({

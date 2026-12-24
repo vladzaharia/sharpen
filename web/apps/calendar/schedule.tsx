@@ -357,8 +357,13 @@ export function Calendar({
                         ? [{ value: "ice" as const, label: menu.ice }]
                         : []),
                     ]}
+                    // "No reply" is neither list, so either one leads out of it.
                     value={
-                      finds ? "ice" : filters.mode === "all" ? "all" : "mine"
+                      finds
+                        ? "ice"
+                        : filters.mode === "asks"
+                          ? null
+                          : filters.mode
                     }
                     onChange={(next) =>
                       next === "ice" ? finder?.look() : leave(next)
