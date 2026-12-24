@@ -22,27 +22,27 @@ const rings: Add = (bench) =>
       "UPDATE hollows SET cycles_used = cycle_capacity - 14 WHERE id = 'radius-5_8'",
     );
   });
-/** Sam skates on 1/2″ and reserves 3/8″: the hollow change that goes last. */
+/** Dunlop skates on 1/2″ and reserves 3/8″: the hollow change that goes last. */
 const change: Add = async (bench) => {
-  await skates("Sam", "radius-1_2")(bench);
-  await bench.press("sharpen:reserve", "Sam");
-  await bench.submit({ hollow: "radius-3_8" }, "Sam");
-  await bench.press("sharpen:confirm-hollow", "Sam");
+  await skates("Dunlop", "radius-1_2")(bench);
+  await bench.press("sharpen:reserve", "Dunlop");
+  await bench.submit({ hollow: "radius-3_8" }, "Dunlop");
+  await bench.press("sharpen:confirm-hollow", "Dunlop");
 };
 const booked = sharpening({
   reserved: {
-    Kim: "radius-1_2",
-    Rae: "radius-5_8",
-    Bo: "radius-1_2",
-    Tay: "radius-7_16",
+    Hollander: "radius-1_2",
+    Germaine: "radius-5_8",
+    Moreau: "radius-1_2",
+    Jonesy: "radius-7_16",
   },
 });
-/** Jo types a session into the form and sends it. */
+/** Hans types a session into the form and sends it. */
 const make =
   (date: string): Add =>
   async (bench) => {
     bench.at("2026-12-17T12:01");
-    await bench.command("sharpen", [], "Jo");
+    await bench.command("sharpen", [], "Hans");
     await bench.submit(
       {
         date,
@@ -51,7 +51,7 @@ const make =
         slots: "8",
         post_days_before: "2",
       },
-      "Jo",
+      "Hans",
       // View the channel and send messages in it.
       "3072",
     );
@@ -59,8 +59,8 @@ const make =
 const asked: Add = (bench) =>
   bench.inServer((_, sql) => {
     for (const [at, player, note] of [
-      [2, "Bo", "For Sun, Dec 20\nOnly for the tournament"],
-      [1, "Sam", ""],
+      [2, "Moreau", "For Sun, Dec 20\nOnly for the tournament"],
+      [1, "Dunlop", ""],
     ] as const)
       sql.exec(
         "INSERT INTO requests (user_id, hollow_id, note, created_at) VALUES (?, 'radius-5_16', ?, ?)",
@@ -69,46 +69,46 @@ const asked: Add = (bench) =>
         at,
       );
   });
-/** What a sharpener wrote about Tay's pair the last time. */
+/** What a sharpener wrote about Jonesy's pair the last time. */
 const lastTime: Add = (bench) =>
   bench.inServer((_, sql) => {
     sql.exec(
       "INSERT INTO reservations (session_id, user_id, slot, hollow_id, completed_at, confirmation_note) VALUES ('last-time', ?, 1, 'radius-7_16', 1, 'nick near the left toe')",
-      PEOPLE.Tay.id,
+      PEOPLE.Jonesy.id,
     );
   });
 const press =
   (to: string, values?: string[]): Add =>
   (bench) =>
-    bench.press(to, "Jo", values);
+    bench.press(to, "Hans", values);
 const open: Add = async (bench) => {
   bench.at("2026-12-17T20:01");
-  await bench.press("sharpen:view", "Jo");
-  await bench.press("sharpen:manage", "Jo");
+  await bench.press("sharpen:view", "Hans");
+  await bench.press("sharpen:manage", "Hans");
 };
 const walkIn =
   (player: Person, hollow: string): Add =>
   async (bench) => {
-    await bench.press("sharpen:walkin", "Jo");
-    await bench.submit({ player: PEOPLE[player].id, hollow }, "Jo");
+    await bench.press("sharpen:walkin", "Hans");
+    await bench.submit({ player: PEOPLE[player].id, hollow }, "Hans");
   };
 const walkIns = [
-  skates("Pat", "radius-1"),
-  skates("Lu", "radius-1_2"),
-  skates("Dee", "radius-1_2"),
+  skates("Mendoza", "radius-1"),
+  skates("Conway", "radius-1_2"),
+  skates("Goldberg", "radius-1_2"),
 ];
 const guests = [
-  walkIn("Pat", "radius-1"),
-  walkIn("Lu", "radius-1_2"),
-  walkIn("Dee", "radius-1_2"),
+  walkIn("Mendoza", "radius-1"),
+  walkIn("Conway", "radius-1_2"),
+  walkIn("Goldberg", "radius-1_2"),
 ];
 /** One press: the pair that is next, or the ring it needs. */
 const next: Add = async (bench) => {
-  const own = bench.out.findLast((out) => out.reader === "Jo");
+  const own = bench.out.findLast((out) => out.reader === "Hans");
   const shown = JSON.stringify(own?.message);
   await bench.press(
     shown.includes("sharpen:ringon:") ? "sharpen:ringon" : "sharpen:done",
-    "Jo",
+    "Hans",
   );
 };
 const times = (n: number): Add[] => Array.from({ length: n }, () => next);
@@ -119,7 +119,7 @@ const evening = (...adds: Add[]) =>
 const played = (seed: Add, acts: Add[]) =>
   stored(seed, async (bench) => {
     for (const act of acts) await act(bench);
-    return bench.out.findLast((out) => out.reader === "Jo");
+    return bench.out.findLast((out) => out.reader === "Hans");
   });
 const scene = (title: string, ...acts: Add[]): Scene => ({
   page: "04",
@@ -157,25 +157,25 @@ const benched = club(
   sharpener,
   sharpening({
     reserved: {
-      Kim: "radius-1_2",
-      Bo: "radius-1_2",
-      Tay: "radius-1_2",
-      Rae: "radius-5_8",
-      Sam: "radius-5_8",
+      Hollander: "radius-1_2",
+      Moreau: "radius-1_2",
+      Jonesy: "radius-1_2",
+      Germaine: "radius-5_8",
+      Dunlop: "radius-5_8",
     },
   }),
   stock,
 );
 const all: Add = async (bench) => {
   bench.at("2026-12-17T20:07");
-  await bench.command("hollows", [{ name: "manage", type: 1 }], "Jo");
-  await bench.press("hollows:rings:all", "Jo");
+  await bench.command("hollows", [{ name: "manage", type: 1 }], "Hans");
+  await bench.press("hollows:rings:all", "Hans");
 };
 const one =
   (hollow: string): Add =>
   async (bench) => {
     await all(bench);
-    await bench.press("hollows:ring", "Jo", [hollow]);
+    await bench.press("hollows:ring", "Hans", [hollow]);
   };
 const ringScene = (title: string, ...acts: Add[]): Scene => ({
   page: "04",
@@ -187,27 +187,27 @@ const half = one("radius-1_2");
 const low = one("radius-5_8");
 
 const eight = [
-  "1. Kim, 1/2″",
+  "1. Hollander, 1/2″",
   "2. Change to 5/8″",
-  "3. Rae, 5/8″",
+  "3. Germaine, 5/8″",
   "4. Change to 1/2″",
-  "5. Bo, 1/2″",
+  "5. Moreau, 1/2″",
   "6. Change to 7/16″",
-  "7. Tay, 7/16″",
+  "7. Jonesy, 7/16″",
   "8. Change to 1″",
-  "9. Pat, 1″",
+  "9. Mendoza, 1″",
   "10. Change to 1/2″",
-  "11. Lu, 1/2″",
-  "12. Dee, 1/2″",
+  "11. Conway, 1/2″",
+  "12. Goldberg, 1/2″",
   "13. Change to 3/8″",
-  "14. Sam, 3/8″",
+  "14. Dunlop, 3/8″",
 ];
 
 export default [
   scene("The next pair is one press", open),
   scene("Another hollow: the ring first", open, ...times(1)),
   scene("Then the pair, in the same place", open, ...times(2)),
-  scene("Kim's skates are not there", open, press("sharpen:skip")),
+  scene("Hollander's skates are not there", open, press("sharpen:skip")),
   scene(
     "Not sharpened, or not as booked",
     lastTime,
@@ -221,7 +221,7 @@ export default [
     open,
     ...times(3),
     ...walkIns,
-    walkIn("Pat", "radius-1"),
+    walkIn("Mendoza", "radius-1"),
   ),
   scene("Undo", open, ...times(1), press("sharpen:undo")),
   scene(
@@ -229,13 +229,13 @@ export default [
     open,
     ...times(5),
     press("sharpen:bench-more", ["other"]),
-    (bench) => bench.submit({ actual_hollow: "radius-1_2" }, "Jo"),
+    (bench) => bench.submit({ actual_hollow: "radius-1_2" }, "Hans"),
   ),
   scene(
     "Cancel a reservation",
     open,
     press("sharpen:bench-more", ["drop"]),
-    (bench) => bench.submit({ player: PEOPLE.Bo.id }, "Jo"),
+    (bench) => bench.submit({ player: PEOPLE.Moreau.id }, "Hans"),
   ),
   scene("Cancel the session", open, press("sharpen:bench-more", ["cancel"])),
   scene(
@@ -248,10 +248,10 @@ export default [
     "Nobody left",
     open,
     ...times(8),
-    press("sharpen:bench-more", [`no:${PEOPLE.Sam.id}`]),
+    press("sharpen:bench-more", [`no:${PEOPLE.Dunlop.id}`]),
   ),
   ...eight.map((title, at) => full(title, ...times(at))),
-  scene("Create a session", (bench) => bench.command("sharpen", [], "Jo")),
+  scene("Create a session", (bench) => bench.command("sharpen", [], "Hans")),
   scene("Session created", make("Dec 31, 2026")),
   scene("A day nobody can read", make("Dec 32")),
   scene(
@@ -267,7 +267,7 @@ export default [
   ringScene("All rings, the worst first", all),
   ringScene("Replace a ring", low, press("hollows:replace")),
   ringScene("Logged", half, press("hollows:usage"), (bench) =>
-    bench.submit({ uses: "1" }, "Jo"),
+    bench.submit({ uses: "1" }, "Hans"),
   ),
   ringScene("Out of use", one("fire-5_8")),
   full("Statistics", ...times(14), all, stats),

@@ -3,6 +3,7 @@ import { publicUrl } from "../../src/hosts.ts";
 import { openAccount, pickTeam } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
+import { todayHead } from "../gameday-fixture.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
 
 const endpoint = "/api/gameday/bench/events";
@@ -150,7 +151,7 @@ export async function run(h, size) {
   const { page } = captain;
   const notice = gameNotice(page);
   // Home's list is beside the page, or behind Details below the desktop width.
-  const sheet = page.getByRole("dialog", { name: /^Tonight/ });
+  const sheet = page.getByRole("dialog", { name: todayHead });
   const pane = async () => {
     if (size[0] !== "desktop" && !(await sheet.isVisible()))
       await button(page, "Details").click();
@@ -286,8 +287,8 @@ export async function run(h, size) {
   await old.getByText(newer, { exact: true }).waitFor();
   assert.equal(await altText.inputValue(), draft);
   await h.shot(alternate, "announcement-conflict");
-  // "Replace" answers the other change; the draft stays until it is saved.
-  await button(old, "Replace").click();
+  // "Keep mine" answers the other change; the draft stays until it is saved.
+  await button(old, "Keep mine").click();
   assert.equal(await altText.inputValue(), draft);
   await button(old, "Save").click();
   await old.waitFor({ state: "hidden" });
@@ -420,7 +421,7 @@ export async function run(h, size) {
   const held = composer(other);
   await held.getByText("Sam Ortiz changed this").waitFor();
   assert.equal(await held.getByRole("textbox").inputValue(), hers);
-  await button(held, "Replace").click();
+  await button(held, "Keep mine").click();
   await button(held, "Remove").click();
   const asked = other.getByRole("dialog", { name: "Remove announcement?" });
   await asked.waitFor();

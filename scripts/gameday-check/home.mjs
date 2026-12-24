@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { todayHead } from "../gameday-fixture.mjs";
 
 /** Game actions from the list and from a game. */
 export async function run(h, size) {
@@ -6,7 +7,7 @@ export async function run(h, size) {
   if (size[0] === "phone") {
     const t = await open(["small", 320, 568]);
     await t.page.goto(url());
-    const nudge = t.page.getByRole("button", { name: "Nudge all 2 players" });
+    const nudge = t.page.getByRole("button", { name: "Nudge 2 players" });
     await nudge.waitFor();
     await t.page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
@@ -368,7 +369,7 @@ async function today(h, size) {
       await t.page.getByRole("button", { name: "Details" }).first().click();
     // Behind Details, the pane is a sheet of the same name.
     const region = t.page.getByRole(phone ? "dialog" : "region", {
-      name: /^Tonight/,
+      name: todayHead,
     });
     await region.waitFor();
     return region;
@@ -451,7 +452,7 @@ async function today(h, size) {
     await region.getByText("Alex Wu").first().waitFor();
     const first = await region
       .getByRole("heading")
-      .filter({ hasNotText: "Tonight" })
+      .filter({ hasNotText: todayHead })
       .first()
       .textContent();
     assert.match(first, /Alex/);
@@ -495,7 +496,7 @@ async function today(h, size) {
     assert.match(
       await region
         .getByRole("heading")
-        .filter({ hasNotText: "Tonight" })
+        .filter({ hasNotText: todayHead })
         .first()
         .textContent(),
       /dut/i,

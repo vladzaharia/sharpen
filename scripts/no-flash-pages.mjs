@@ -98,7 +98,7 @@ const rostered = (hone) => ({
 const blocks = {
   "/api/people/blocks": () => ({
     players: [],
-    blocked: [{ id: "block-1", name: "Sam", at: 1 }],
+    blocked: [{ id: "block-1", name: "Sam", at: PINNED_NOW - 86400 }],
   }),
 };
 
@@ -226,7 +226,6 @@ const rallyPages = [
   rally("game", "/g1"),
   ...[
     "add-player",
-    "ask-task",
     "blocked",
     "calendar",
     "discipline",
