@@ -3,7 +3,7 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { Temporal } from "@js-temporal/polyfill";
+import { dayAndTime } from "../core/game-clock";
 import { componentEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { type Answerer, type AnswerRow, answer } from "./availability";
@@ -160,17 +160,12 @@ export function myGamesReceipt(sql: Sql, personId: string, ids: string[]) {
 }
 
 const when = (game: CardGame) =>
-  Temporal.Instant.fromEpochMilliseconds(game.starts_at * 1000)
-    .toZonedDateTimeISO(
-      (game as { time_zone?: string }).time_zone ?? "America/Los_Angeles",
-    )
-    .toLocaleString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+  dayAndTime(
+    game.starts_at,
+    (game as { time_zone?: string }).time_zone,
+    undefined,
+    "context",
+  );
 
 /** The Skip Games modal: the next 25 games, each with its team's logo; none when there is nothing to skip. */
 export function skipModal(

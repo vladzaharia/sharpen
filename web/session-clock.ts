@@ -1,6 +1,13 @@
 import type { QueryFunctionContext } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { clock, gameDateTime, gameDay } from "../src/core/game-clock";
+import {
+  awayZone,
+  clock,
+  gameDateTime,
+  gameDay,
+  range,
+  weekdayOf,
+} from "../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { calendarDay } from "./apps/calendar/dates";
@@ -127,21 +134,19 @@ export function useRinkDay(zone = DEFAULT_TIMEZONE, sample?: ServerClock) {
   return calendarDay(now, zone);
 }
 
-const sessionTime = (at: number, zone: string) =>
-  clock(at, zone).replace(":00", "");
+/** " PT" after a time whose place keeps another clock than the reader's. */
+const away = (seconds: number, zone: string) => {
+  const name = awayZone(seconds, zone);
+  return name ? ` ${name}` : "";
+};
 
-export const sessionZone = (seconds: number, timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-    .formatToParts(seconds * 1000)
-    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
-
-/** Pair the calendar tile with the weekday and clock, without repeating the date. */
+/** The pieces of a session's day block, and the time beside it. */
 export function sessionStamp(seconds: number, zone = DEFAULT_TIMEZONE) {
   const date = gameDateTime(seconds, zone);
   return {
-    month: date.toLocaleString("en-US", { month: "short" }),
+    weekday: weekdayOf(date),
     date: date.day,
-    time: `${date.toLocaleString("en-US", { weekday: "short" })} · ${sessionTime(seconds, zone)} ${sessionZone(seconds, zone)}`,
+    time: `${clock(seconds, zone)}${away(seconds, zone)}`,
   };
 }
 
@@ -156,11 +161,10 @@ export function sessionWhen(
   now: number,
   zone = event.timeZone ?? DEFAULT_TIMEZONE,
 ) {
-  const start = sessionTime(event.startsAt, zone);
   const day = gameDay(event.startsAt, now, zone);
-  if (!event.capacity || !event.slotMinutes)
-    return `${day} · ${start} ${sessionZone(event.startsAt, zone)}`;
-  const end = sessionTime(workEndsAt(event) - WORK_GRACE_SECONDS, zone);
-  const from = start.slice(-2) === end.slice(-2) ? start.slice(0, -3) : start;
-  return `${day} · ${from}–${end}`;
+  const time =
+    event.capacity && event.slotMinutes
+      ? range(event.startsAt, workEndsAt(event) - WORK_GRACE_SECONDS, zone)
+      : clock(event.startsAt, zone);
+  return `${day}, ${time}${away(event.startsAt, zone)}`;
 }

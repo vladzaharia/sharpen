@@ -11,7 +11,7 @@ import {
   HOLLOW_CHANGE_RULE,
   passesPerBlade,
 } from "./copy";
-import { dayLabel } from "./core/game-clock";
+import { dayLabel, gameDateTime, monthOf } from "./core/game-clock";
 import type { ProfileSection } from "./core/module";
 import { type Buttons, only, press, sentence, ticket } from "./discord/parts";
 import {
@@ -359,10 +359,7 @@ export function historyMessage(
     Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(zone).year;
   const thisYear = yearOf(Date.now());
   const oldest = history.at(-1)?.created_at ?? Date.now();
-  const month = new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    timeZone: zone,
-  }).format(oldest);
+  const month = monthOf(gameDateTime(oldest / 1000, zone), true);
   return only(
     ticket({
       say: `Sharpened ${history.length === 1 ? "once" : `${history.length} times`} since ${month}${yearOf(oldest) === thisYear ? "" : ` ${yearOf(oldest)}`}`,

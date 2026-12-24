@@ -5,11 +5,11 @@ import {
   USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { gameDateTime, zoneExact } from "../../../src/core/game-clock";
 import type { LeagueView } from "../../../src/team/league/page";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, get, workspaceKey } from "../../client";
-import { sessionZone, withServerClock } from "../../session-clock";
+import { withServerClock } from "../../session-clock";
 import { clock, dayLabel, plural, stamp } from "../../team/format";
 
 export type LeagueData = LeagueView & {
@@ -79,8 +79,8 @@ function heldTimes(row: Held, timeZone: string) {
     const label = (sameDay ? clock : stamp)(value, timeZone);
     return one !== null &&
       two !== null &&
-      sessionZone(one, timeZone) !== sessionZone(two, timeZone)
-      ? `${label} ${sessionZone(value, timeZone)}`
+      zoneExact(one, timeZone) !== zoneExact(two, timeZone)
+      ? `${label} ${zoneExact(value, timeZone)}`
       : label;
   };
   return [show(two), show(one)] as [string, string];

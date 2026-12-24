@@ -1261,7 +1261,7 @@
   "finished": {
     "sent": "Dec 18, 8:10 PM",
     "lines": [
-      "### 1 pair sharpened on Thu, Dec 17, 1 not",
+      "### 1 pair sharpened on Thu Dec 17, 1 not",
       "Ice Owls sharpening",
       "{{e:complete}} **8:00 PM** @Jo, 1/2″, sharpened",
       "{{e:skipped}} **8:05 PM** @Sam, 1/2″, not sharpened"
@@ -1344,7 +1344,7 @@
     "sent": "Dec 16, 9:30 PM",
     "lines": [
       "**Sharpen before the game?**",
-      "{{e:hollow_1_2}} 1/2″ on Thu, Dec 17 at 8:00 PM, 7 slots left"
+      "{{e:hollow_1_2}} 1/2″ on Thu Dec 17 at 8:00 PM, 7 slots left"
     ],
     "rows": [
       [

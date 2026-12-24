@@ -13,15 +13,10 @@ import type {
   PlatformDeletion,
   PlatformReport,
 } from "../../../../src/core/platform";
-import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { ApiError, get, request } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
+import { day } from "./days";
 import { CopyRow, Refreshable, Screen } from "./parts";
-
-const day = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "long",
-  timeZone: DEFAULT_TIMEZONE,
-});
 
 type Page<Name extends string, Row> = { csrf: string; more: boolean } & Record<
   Name,
@@ -158,7 +153,7 @@ function Report({ report, csrf }: { report: PlatformReport; csrf: string }) {
           <bdi>{report.subject}</bdi>
         </h2>
         <p className="platform-id">
-          <bdi>{report.context}</bdi> · {day.format(report.submittedAt)}
+          <bdi>{report.context}</bdi> · {day(report.submittedAt)}
         </p>
         <p className="platform-words" dir="auto">
           {report.details}
@@ -207,7 +202,7 @@ function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
   return (
     <>
       <div className="platform-told">
-        <h2>{day.format(asked.requestedAt)}</h2>
+        <h2>{day(asked.requestedAt)}</h2>
         {!asked.removed && (
           <p className="platform-problem">Account still exists</p>
         )}

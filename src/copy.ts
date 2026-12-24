@@ -1,7 +1,7 @@
 /** Shared wording for the web client and the Discord messages. */
 
-import { Temporal } from "@js-temporal/polyfill";
 import { APP_NAMES } from "./core/app-names.ts";
+import { clockOfDay, dateLabel, monthDay } from "./core/game-clock";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
@@ -60,14 +60,6 @@ export const pairs = (count: number) => counted(count, "pair");
 export const goalsOf = (count: number) => counted(count, "goal");
 export const assistsOf = (count: number) => counted(count, "assist");
 export const pointsOf = (count: number) => counted(count, "point");
-
-/** "Dec 12": a plain date as the server stores it (YYYY-MM-DD). */
-export const dateLabel = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
 
 /** A suspension named for a person choosing among them: "3 games from Dec 1". */
 export const suspensionFrom = (games: number | null, date: string) =>
@@ -710,8 +702,8 @@ export const WEEKDAY_NAMES: Record<number, string> = {
   6: "Saturday",
   7: "Sunday",
 };
-export const hourName = (hour: number) =>
-  `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
+/** "6:00 PM", the hour of a day. */
+export const hourName = (hour: number) => clockOfDay(hour * 60, "context");
 export const skaterSpotsLeft = (count: number) =>
   `${counted(count, "skater spot")} left`;
 export const goalieSpotsLeft = (count: number) =>
@@ -719,11 +711,6 @@ export const goalieSpotsLeft = (count: number) =>
 export const SKATERS_FULL = "Skaters full";
 export const GOALIES_FULL = "Goalies full";
 export const ARENA_SITE = "Arena site";
-/** A time zone as people say it: "Pacific Time", never the IANA name. */
-export const timeZoneName = (timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longGeneric" })
-    .formatToParts(0)
-    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
 
 /** Why league games cannot be read today. */
 export const LEAGUE_UNREADABLE =
@@ -1285,12 +1272,7 @@ export const approvedLine = (
 ) =>
   [
     by ? `Approved by ${by}` : "Approved",
-    dateLabel(
-      Temporal.Instant.fromEpochMilliseconds(at * 1000)
-        .toZonedDateTimeISO(zone)
-        .toPlainDate()
-        .toString(),
-    ),
+    monthDay(at, zone),
     scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
   ]
     .filter(Boolean)

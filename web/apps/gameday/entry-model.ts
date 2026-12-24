@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { dateLabel, zoneExact } from "../../../src/core/game-clock";
 
 /** What a local date and time mean in the team's zone. */
 export type Start =
@@ -7,12 +8,7 @@ export type Start =
   | { kind: "gap" | "twice"; day: string; names: [string, string] };
 
 const nameOf = (time: Temporal.ZonedDateTime) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: time.timeZoneId,
-    timeZoneName: "short",
-  })
-    .formatToParts(time.epochMilliseconds)
-    .find((part) => part.type === "timeZoneName")?.value ?? "";
+  zoneExact(time.epochMilliseconds / 1000, time.timeZoneId);
 
 /** A time the clocks skip or repeat is never guessed at. */
 export function startOf(date: string, time: string, zone: string): Start {
@@ -30,9 +26,7 @@ export function startOf(date: string, time: string, zone: string): Start {
     return { kind: "at", at: first.epochMilliseconds / 1000 };
   return {
     kind: first.toPlainDateTime().equals(local) ? "twice" : "gap",
-    day: local
-      .toPlainDate()
-      .toLocaleString("en-US", { month: "short", day: "numeric" }),
+    day: dateLabel(local),
     names: [nameOf(first), nameOf(second)],
   };
 }

@@ -81,8 +81,8 @@ const kraken = () => {
 
 describe("dates", () => {
   it("labels a day and a week", () => {
-    expect(dayLabel("2026-12-14")).toBe("Mon, Dec 14");
-    expect(dayLabel("2026-12-20")).toBe("Sun, Dec 20");
+    expect(dayLabel("2026-12-14")).toBe("Mon Dec 14");
+    expect(dayLabel("2026-12-20")).toBe("Sun Dec 20");
     expect(weekRange("2026-12-14")).toBe("Dec 14 to 20");
     expect(weekRange("2026-12-28")).toBe("Dec 28 to Jan 3");
   });
@@ -210,7 +210,7 @@ describe("one arena's post", () => {
       { ...week, status, sessions: [] },
       { ...week, status, sessions: gone, today: "2026-12-16", now: 4e12 },
     ]) {
-      expect(said(part)).toContain("is listed through Tue, Dec 15");
+      expect(said(part)).toContain("is listed through Tue Dec 15");
       expect(said(part)).not.toContain("over for this week");
       expect(said(part)).not.toContain("No Stick and Puck");
       expectRich(all(part));

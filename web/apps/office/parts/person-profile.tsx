@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { Sweater, type SweaterColors } from "../../../../packages/ui/src";
+import { monthDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { officeAccess } from "../../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
@@ -90,11 +91,8 @@ export function hollowFacts({ data, sharpening }: Person) {
   const { profile, hollows, timeZone } = data;
   const current = profile.current_hollow;
   const preferred = profile.preferred_hollow;
-  const day = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: timeZone ?? DEFAULT_TIMEZONE,
-  });
+  const day = (seconds: number) =>
+    monthDay(seconds, timeZone ?? DEFAULT_TIMEZONE, Date.now() / 1000);
   const last = profile.history[0];
   const next = profile.reservations
     .filter(
@@ -116,11 +114,11 @@ export function hollowFacts({ data, sharpening }: Person) {
       value: <HollowValue id={current} catalog={hollows} />,
     });
   if (last)
-    facts.push({ label: "Last cut", value: day.format(last.created_at) });
+    facts.push({ label: "Last cut", value: day(last.created_at / 1000) });
   if (next)
     facts.push({
       label: "Next slot",
-      value: day.format(next.starts_at * 1000),
+      value: day(next.starts_at),
     });
   return facts;
 }

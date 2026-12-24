@@ -7,7 +7,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Button, Plate } from "../../../packages/ui/src";
+import { Button } from "../../../packages/ui/src";
 import { cycles, WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import type { EventRoster, ProfileContext } from "../../client";

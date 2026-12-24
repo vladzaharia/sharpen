@@ -8,18 +8,20 @@ import {
 } from "react";
 import { DateField, localSeconds } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import {
+  clock,
+  dateRange,
+  gameDateTime,
+  monthDay,
+  zoneShort,
+} from "../../../src/core/game-clock";
 import type { RepeatRule } from "../../../src/recurrence";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { DayBlock, SegmentTime } from "../../brand";
 import type { Dashboard } from "../../client";
 import { RepeatFields } from "../../repeat";
 import { serverNowMs } from "../../server-clock";
-import {
-  sessionStamp,
-  sessionZone,
-  useSessionClock,
-} from "../../session-clock";
+import { sessionStamp, useSessionClock } from "../../session-clock";
 import { zoneLabel } from "../../team/format";
 import { Button, Field, Form, Modal, Notice, Options, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -47,17 +49,9 @@ function SchedulePreview({
 }) {
   const [expanded, setExpanded] = useState(false);
   const first = dates[0];
-  const dateLabel = (at: number) => {
-    const day = gameDateTime(at, timeZone);
-    return day.toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      year:
-        day.year !== gameDateTime(now, timeZone).year ? "numeric" : undefined,
-    });
-  };
+  const dateLabel = (at: number) => monthDay(at, timeZone, now);
   const timeLabel = (at: number) =>
-    `${clock(at, timeZone)} ${sessionZone(at, timeZone)}`;
+    `${clock(at, timeZone)} ${zoneShort(at, timeZone)}`;
   const stamp = (at: number) => `${dateLabel(at)} · ${timeLabel(at)}`;
   if (!first) return null;
   const list =
@@ -71,7 +65,7 @@ function SchedulePreview({
           const year = gameDateTime(date.startsAt, timeZone).year;
           return (
             <li key={date.sourceLine ?? date.startsAt}>
-              <DayBlock weekday={start.month} date={start.date} />
+              <DayBlock weekday={start.weekday} date={start.date} />
               <span>
                 <strong>{importing ? date.description : start.time}</strong>
                 <span className="muted">
@@ -112,8 +106,7 @@ function SchedulePreview({
       <div className="grind-timing">
         <div className="grind-timing__start">
           <strong>
-            {dateLabel(first.startsAt)} ·{" "}
-            {sessionZone(first.startsAt, timeZone)}
+            {dateLabel(first.startsAt)} · {zoneShort(first.startsAt, timeZone)}
           </strong>
           <SegmentTime
             time={clock(first.startsAt, timeZone)}
@@ -438,14 +431,7 @@ export function Schedule({
     const days = Array.from({ length: 7 }, (_, index) =>
       today.add({ days: index }),
     );
-    const range = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone,
-    }).formatRange(
-      today.toZonedDateTime(timeZone).epochMilliseconds,
-      today.add({ days: 6 }).toZonedDateTime(timeZone).epochMilliseconds,
-    );
+    const range = dateRange(today, today.add({ days: 6 }));
     return (
       <Form
         id={formId}

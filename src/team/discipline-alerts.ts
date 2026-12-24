@@ -54,6 +54,7 @@ import {
   discSuspendedShort,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
+import { dateLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { says } from "../discord/refusals";
@@ -732,10 +733,7 @@ function addModal(
             ? DISC_TODAY
             : back === 1
               ? DISC_YESTERDAY
-              : date.toLocaleString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                }),
+              : dateLabel(date),
         value: date.toString(),
         default: back === 0,
       })),

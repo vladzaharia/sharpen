@@ -1,9 +1,11 @@
 // The picture of a scheduled game, read from the database.
+
 import {
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
+import { clock } from "../core/game-clock";
 import type { Core } from "../core/module";
 import type { Message } from "../protocol";
 import type { CardGame } from "../team/card";
@@ -49,12 +51,8 @@ function opponent(core: Core, game: CardGame): PictureClub | undefined {
   };
 }
 
-const clockOf = (game: CardGame) => {
-  const at = Temporal.Instant.fromEpochMilliseconds(
-    game.starts_at * 1000,
-  ).toZonedDateTimeISO(game.time_zone);
-  return `${at.hour % 12 || 12}:${String(at.minute).padStart(2, "0")} ${at.hour < 12 ? "AM" : "PM"}`;
-};
+const clockOf = (game: CardGame) =>
+  clock(game.starts_at, game.time_zone, "context");
 
 /** Two games on one night, each as the club you would play for. */
 export function clashPicture(

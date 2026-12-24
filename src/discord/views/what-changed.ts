@@ -1,6 +1,12 @@
 /** What changed in a player's own games since they last looked: moved, called off, lineup, duty. */
 
 import { DUTY_NAMES } from "../../copy";
+import {
+  clock as clockOf,
+  monthDay,
+  shortDay,
+  weekdayOf,
+} from "../../core/game-clock";
 import type { EmojiName } from "../../emojis";
 import { escapeMarkdown } from "../../markdown";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
@@ -40,12 +46,7 @@ type Change = {
   news: string;
 };
 
-const say = (at: number, zone: string, options: Intl.DateTimeFormatOptions) =>
-  local(at, zone).toLocaleString("en-US", options);
-const dayOf = (at: number, zone: string) =>
-  `${say(at, zone, { weekday: "short" })} ${local(at, zone).day}`;
-const clock = (at: number, zone: string) =>
-  say(at, zone, { hour: "numeric", minute: "2-digit" });
+const clock = (at: number, zone: string) => clockOf(at, zone, "context");
 const versus = (game: Row) =>
   game.opponent ? `vs ${escapeMarkdown(game.opponent)}` : "practice";
 
@@ -86,12 +87,12 @@ function changes(context: TeamContext, mine: Seat, now: number): Change[] {
     }
     if (game.moved_at && game.previous_starts_at) {
       const was = game.previous_starts_at;
-      const sameDay = dayOf(was, zone) === dayOf(game.starts_at, zone);
+      const sameDay = shortDay(was, zone) === shortDay(game.starts_at, zone);
       found.push({
         at: game.moved_at,
         emoji: "game_moved",
         starts: game,
-        news: `${versus(game)} is at ${clock(game.starts_at, zone)}, was ${sameDay ? "" : `${dayOf(was, zone)} `}${clock(was, zone)}`,
+        news: `${versus(game)} is at ${clock(game.starts_at, zone)}, was ${sameDay ? "" : `${shortDay(was, zone)} `}${clock(was, zone)}`,
       });
     }
     const line = ahead && lineOf(sql, game.id, mine.personId);
@@ -129,7 +130,7 @@ function changes(context: TeamContext, mine: Seat, now: number): Change[] {
         at: held.set_at,
         emoji: dutyFact(held.duty)[0],
         starts: game,
-        news: `${giver ? `${escapeMarkdown(giver)} gave you` : "You were given"} the ${what} for ${dayOf(game.starts_at, zone)}`,
+        news: `${giver ? `${escapeMarkdown(giver)} gave you` : "You were given"} the ${what} for ${shortDay(game.starts_at, zone)}`,
       });
     }
   }
@@ -140,8 +141,8 @@ function changes(context: TeamContext, mine: Seat, now: number): Change[] {
 function sinceWords(since: number, now: number) {
   const zone = "America/Los_Angeles";
   return now - since < 6 * DAY
-    ? say(since, zone, { weekday: "long" })
-    : say(since, zone, { month: "short", day: "numeric" });
+    ? weekdayOf(local(since, zone), true)
+    : monthDay(since, zone);
 }
 
 /** The line in Everything: how much is new, nothing when only old news, false when there is none. */
@@ -173,16 +174,12 @@ function changedView(context: TeamContext) {
   const newer = fresh.map((one) =>
     fact(
       one.emoji,
-      dayOf(one.starts.starts_at, one.starts.time_zone),
+      shortDay(one.starts.starts_at, one.starts.time_zone),
       one.news,
     ),
   );
   const older = before.map((one) =>
-    fact(
-      one.emoji,
-      say(one.at, one.starts.time_zone, { month: "short", day: "numeric" }),
-      one.news,
-    ),
+    fact(one.emoji, monthDay(one.at, one.starts.time_zone), one.news),
   );
   const parts = [newer, older.length ? ["**Before**", ...older] : []];
   return view({

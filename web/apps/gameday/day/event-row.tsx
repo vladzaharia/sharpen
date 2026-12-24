@@ -6,6 +6,7 @@ import {
   EVENT_EDIT_ROW,
   EVENT_TO_SEND,
 } from "../../../../src/copy";
+import { dayAndTime, daysAway } from "../../../../src/core/game-clock";
 import { eventRinkGuide } from "../../../../src/core/rink-guides";
 import { RinkPlace } from "../../../rinks/place";
 import { Styles } from "../../../shell/styles";
@@ -18,11 +19,11 @@ import styles from "./event-row.css?url";
 
 export type TeamEvents = ReturnType<typeof useTeamEvents>;
 
-/** "8:45 PM" today, "Thu, Dec 17, 8:45 PM" on any other day. */
+/** "8:45 PM" today, "Thu Dec 17, 8:45 PM" on any other day. */
 export const momentWords = (seconds: number, now: number, zone: string) =>
-  dayLabel(seconds, zone) === dayLabel(now, zone)
+  daysAway(seconds, now, zone) === 0
     ? clock(seconds, zone)
-    : `${dayLabel(seconds, zone)}, ${clock(seconds, zone)}`;
+    : dayAndTime(seconds, zone, now);
 
 /** One gathering of the team, with who is coming and the way to change it. */
 export function EventRow({

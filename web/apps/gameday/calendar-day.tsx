@@ -26,6 +26,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
+import { dayWord } from "../../../src/core/game-clock";
 import { findInMaps, sideOfRink } from "../../rinks/browse";
 import type { Search } from "../../router";
 import { SideLink } from "../../shell/area";
@@ -42,7 +43,7 @@ import { isUnderway, underway } from "../calendar/waits";
 import { linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
 import { ACTION, inAction } from "../player/next/parts";
-import { dayWord, sameDay, teamPaint } from "../player/next/words";
+import { sameDay, teamPaint } from "../player/next/words";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";

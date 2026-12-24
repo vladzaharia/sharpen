@@ -3,7 +3,13 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Button, Group } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { gameDateTime } from "../../../src/core/game-clock";
+import {
+  clock,
+  dateRange,
+  dayLabel,
+  gameDateTime,
+  monthOf as monthWord,
+} from "../../../src/core/game-clock";
 import type { SeasonView } from "../../../src/team/season";
 import { ApiError, get, workspaceKey } from "../../client";
 import { Task } from "../../shell/side";
@@ -72,10 +78,7 @@ export function monthOf(seconds: number, timeZone: string) {
 const monthStart = (month: number) =>
   Date.UTC(Math.floor(month / 12), month % 12, 1) / 1000;
 export const monthName = (month: number) =>
-  new Date(monthStart(month) * 1000).toLocaleString("en-US", {
-    month: "short",
-    timeZone: "UTC",
-  });
+  monthWord(gameDateTime(monthStart(month), "UTC"));
 
 /** A line of time from the start of one month to the end of another. */
 export function span(from: number, to: number) {
@@ -98,18 +101,11 @@ export function seasonDates(
   timeZone: string,
 ) {
   if (first === null) return "";
-  const format = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone,
-  });
-  const start = new Date(first * 1000);
-  return last !== null && last > first
-    ? format
-        .formatRange(start, new Date(last * 1000))
-        .replace(/\s*–\s*/, " to ")
-    : format.format(start);
+  return dateRange(
+    gameDateTime(first, timeZone),
+    gameDateTime(Math.max(first, last ?? first), timeZone),
+    gameDateTime(Date.now() / 1000, timeZone),
+  );
 }
 
 export function Lines({ line, now }: { line: Span; now: number }) {
@@ -344,12 +340,7 @@ function Overlaps({
           <b>{game.kind === "practice" ? "Practice" : game.opponent}</b>
           <small>{from}</small>
         </span>
-        <em>
-          {gameDateTime(game.starts_at, timeZone).toLocaleString("en-US", {
-            hour: "numeric",
-            minute: "2-digit",
-          })}
-        </em>
+        <em>{clock(game.starts_at, timeZone)}</em>
       </Link>
     </li>
   );
@@ -368,14 +359,7 @@ function Overlaps({
       }
     >
       {pairs.map(({ own, league }) => (
-        <Group
-          key={own.id}
-          name={gameDateTime(own.starts_at, timeZone).toLocaleString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          })}
-        >
+        <Group key={own.id} name={dayLabel(own.starts_at, timeZone)}>
           <ul className="office-season__overlaps">
             {row(own, "Added by hand")}
             {league.map((game) => row(game, "From the league"))}

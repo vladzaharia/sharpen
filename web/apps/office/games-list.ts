@@ -1,5 +1,5 @@
 import { OPPONENT_FALLBACK, POST_FAILED_LABEL } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
 import type { gamesView, readGame } from "../../../src/team/games";
 import { calledOffKey } from "../../team/format";
 
@@ -67,19 +67,11 @@ export function resultWords(game: ListedGame) {
   return `${word} ${ours}–${theirs}${late ? ` ${game.decided_in}` : ""}`;
 }
 
-/** A day of the list. The year shows only when it could be mistaken. */
-export function dayOf(seconds: number, now: number, timeZone: string) {
-  const at = gameDateTime(seconds, timeZone);
-  const far = Math.abs(seconds - now) > 300 * 86_400;
-  return {
-    date: at.toPlainDate().toString(),
-    day: `${at.toLocaleString("en-US", { weekday: "short" })} ${at.day}`,
-    month: at.toLocaleString("en-US", {
-      month: "short",
-      ...(far ? { year: "numeric" } : {}),
-    }),
-  };
-}
+/** A day of the list, "Sat Dec 26". */
+export const dayOf = (seconds: number, now: number, timeZone: string) => ({
+  date: gameDateTime(seconds, timeZone).toPlainDate().toString(),
+  words: dayLabel(seconds, timeZone, now),
+});
 
 export const crestOf = (
   team:

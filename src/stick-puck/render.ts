@@ -7,6 +7,7 @@ import {
   skaterSpotsLeft,
   spotsLeftShort,
 } from "../copy";
+import { dateLabel, dayOfDate } from "../core/game-clock";
 import {
   gameSheet,
   type RinkGuide,
@@ -52,26 +53,6 @@ import {
 } from "./times";
 import type { Session, SessionKind } from "./types";
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const parts = (date: string) => {
-  const [, y = "", m = "", d = ""] = /^(\d+)-(\d+)-(\d+)$/.exec(date) ?? [];
-  return { y: Number(y), m: Number(m), d: Number(d) };
-};
 /** "Dec 14 to 20", "Dec 28 to Jan 3"; from (default: monday) starts it later, "Dec 20" on the last day; to (default: the week's end) ends it sooner. */
 export function weekRange(
   monday: string,
@@ -81,20 +62,14 @@ export function weekRange(
   const weekEnd = addDays(monday, 6);
   const end = [to, weekEnd].sort()[0] ?? weekEnd;
   const start = from > monday && from <= end ? from : monday;
-  const first = parts(start);
-  const last = parts(end);
-  const head = `${MONTHS[first.m - 1]} ${first.d}`;
+  const head = dateLabel(start);
   if (start === end) return head;
-  return last.m === first.m
-    ? `${head} to ${last.d}`
-    : `${head} to ${MONTHS[last.m - 1]} ${last.d}`;
+  return start.slice(0, 7) === end.slice(0, 7)
+    ? `${head} to ${Number(end.slice(-2))}`
+    : `${head} to ${dateLabel(end)}`;
 }
-/** "Mon, Dec 14". */
-export function dayLabel(date: string): string {
-  const { y, m, d } = parts(date);
-  const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
-  return `${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
-}
+/** "Mon Dec 14". */
+export const dayLabel = (date: string) => dayOfDate(date);
 export const goingButtonId = (
   monday: string,
   rinkId: string,

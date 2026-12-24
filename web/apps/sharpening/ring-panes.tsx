@@ -18,7 +18,7 @@ import {
   cyclesLeft,
   NOT_ON_OFFER,
 } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { clock, monthDay } from "../../../src/core/game-clock";
 import { reservationArrival, workEndsAt } from "../../../src/session-state";
 import { ringCycles } from "../../../src/sharpening/work";
 import { ApiError, appHref, type Dashboard } from "../../client";
@@ -765,19 +765,9 @@ function Replace({
   );
 }
 
-const dates = new Map<string, Intl.DateTimeFormat>();
 /** The day of something that happened, in the time of the server. */
-export function day(ms: number, timeZone: string) {
-  const format =
-    dates.get(timeZone) ??
-    new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone,
-    });
-  dates.set(timeZone, format);
-  return format.format(ms);
-}
+export const day = (ms: number, timeZone: string) =>
+  monthDay(ms / 1000, timeZone, Date.now() / 1000);
 
 /** Rings that were thrown away, the last one first. */
 export function Replaced({ data, count }: { data: Dashboard; count: number }) {

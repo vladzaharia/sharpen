@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { WALK_IN } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { clock, dayWord } from "../../../src/core/game-clock";
 import type { SharpeningEvents } from "../../client";
 import type { WorkTarget } from "../../sharpening";
 import { Field, Form, formData } from "../../ui";
@@ -12,15 +12,8 @@ import { Skate } from "./bench/art";
 
 type Sessions = SharpeningEvents["events"];
 
-/** A day this week by its name, a later one by its date. */
-function starts(seconds: number, timeZone?: string) {
-  const near = seconds * 1000 - Date.now() < 6 * 86_400_000;
-  const day = new Date(seconds * 1000).toLocaleDateString("en-US", {
-    timeZone,
-    ...(near ? { weekday: "short" } : { month: "short", day: "numeric" }),
-  });
-  return `${day}${near ? "" : ","} ${clock(seconds, timeZone)}`;
-}
+const starts = (seconds: number, timeZone?: string) =>
+  `${dayWord(seconds, Date.now() / 1000, timeZone)}, ${clock(seconds, timeZone)}`;
 
 /** A label opened outside the scanner: what its pair is sharpened for, then the pair. */
 export function LinkBody({

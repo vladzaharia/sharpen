@@ -94,7 +94,7 @@ import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
 import { Place } from "./shell/place";
 import { TourProvider } from "./tour/launch";
-import { Button, Empty, Notice, PageHeading, Pending, toast } from "./ui";
+import { Button, Empty, Notice, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
 import { usePageDefaults } from "./use-page-search";
 

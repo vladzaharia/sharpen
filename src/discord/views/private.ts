@@ -1,5 +1,12 @@
 /** What the private views share: their custom ids, the four-button row, who is looking and how a day reads. */
+
 import { Temporal } from "@js-temporal/polyfill";
+import {
+  clock as clockOf,
+  dayAndTime,
+  shortDay,
+  weekdayOf,
+} from "../../core/game-clock";
 import { escapeMarkdown } from "../../discord-layout";
 import type { Message } from "../../protocol";
 import { type CardGame, GAME_SQL, rankRoles, versus } from "../../team/card";
@@ -112,20 +119,18 @@ function justPlayed(
 
 export const local = (at: number, zone = ZONE) =>
   Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(zone);
-const say = (game: CardGame, options: Intl.DateTimeFormatOptions) =>
-  local(game.starts_at, game.time_zone).toLocaleString("en-US", options);
 /** "Thu 17" */
-export const day = (game: CardGame) =>
-  `${say(game, { weekday: "short" })} ${local(game.starts_at, game.time_zone).day}`;
-export const weekday = (game: CardGame) => say(game, { weekday: "short" });
+export const day = (game: CardGame) => shortDay(game.starts_at, game.time_zone);
+export const weekday = (game: CardGame) =>
+  weekdayOf(local(game.starts_at, game.time_zone));
 export const clock = (game: CardGame) =>
-  say(game, { hour: "numeric", minute: "2-digit" });
+  clockOf(game.starts_at, game.time_zone, "context");
 /** "9:30 PM vs Northshore" */
 export const what = (game: CardGame) =>
   `${clock(game)}${game.opponent ? " " : ", "}${escapeMarkdown(versus(game))}`;
-/** "Thu, Dec 17, 9:30 PM" */
+/** "Thu Dec 17, 9:30 PM" */
 export const typed = (game: CardGame) =>
-  `${say(game, { weekday: "short" })}, ${say(game, { month: "short", day: "numeric" })}, ${clock(game)}`;
+  dayAndTime(game.starts_at, game.time_zone, undefined, "context");
 export const jersey = (game: CardGame) =>
   game.jersey === "dark"
     ? "Dark jersey"

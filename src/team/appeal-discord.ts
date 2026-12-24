@@ -4,9 +4,9 @@ import {
   APPEAL_RECORD_CONFIRM,
   appealDeadlineStatus,
   appealSent,
-  dateLabel,
   gamesLeft,
 } from "../copy";
+import { dateLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { escapeMarkdown, richMessage } from "../discord-layout";

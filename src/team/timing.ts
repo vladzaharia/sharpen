@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { dateLabel, zoneExact } from "../core/game-clock";
 import { quietSpan } from "../core/quiet-hours";
 import { InputError, SkippedHour, UNREAD } from "../errors";
 import { skippedHour } from "../local-time";
@@ -28,13 +29,8 @@ export function askStep(startsAt: number, now: number): number {
 const seconds = (zoned: Temporal.ZonedDateTime) =>
   Math.floor(zoned.epochMilliseconds / 1000);
 
-function abbreviation(zoned: Temporal.ZonedDateTime) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: zoned.timeZoneId,
-    timeZoneName: "short",
-  }).formatToParts(zoned.epochMilliseconds);
-  return parts.find((part) => part.type === "timeZoneName")?.value ?? "";
-}
+const abbreviation = (zoned: Temporal.ZonedDateTime) =>
+  zoneExact(zoned.epochMilliseconds / 1000, zoned.timeZoneId);
 
 /**
  * A local date and time in a zone as epoch seconds (design 7.4, 8.4). A time
@@ -66,10 +62,7 @@ export function localInstant(
   } catch {
     const first = local.toZonedDateTime(zone, { disambiguation: "earlier" });
     const second = local.toZonedDateTime(zone, { disambiguation: "later" });
-    const day = local.toPlainDate().toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
+    const day = dateLabel(local);
     const skipped = skippedHour(local, zone);
     if (skipped)
       throw new SkippedHour(`That time doesn't exist on ${day}.`, skipped);

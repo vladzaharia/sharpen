@@ -9,7 +9,7 @@ import {
   toast,
   WasNow,
 } from "../../../packages/ui/src";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { gameDateTime, monthOf } from "../../../src/core/game-clock";
 import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
@@ -145,9 +145,7 @@ export function ChangeList({ data }: { data: LeagueData }) {
                   {day && (
                     <>
                       <b>{day.day}</b>
-                      <small>
-                        {day.toLocaleString("en-US", { month: "short" })}
-                      </small>
+                      <small>{monthOf(day)}</small>
                     </>
                   )}
                 </time>

@@ -3,7 +3,7 @@ import { Check, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Plate } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import { clock, gameDateTime, weekdayOf } from "../../../src/core/game-clock";
 import { bookingOutcome } from "../../../src/sharpening/work";
 import { grindPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -185,7 +185,7 @@ export function SessionRow({
     >
       <time dateTime={start.toPlainDate().toString()}>
         <b>{start.day}</b>
-        {start.toLocaleString("en-US", { weekday: "short" })}
+        {weekdayOf(start)}
       </time>
       <button
         type="button"
@@ -197,8 +197,7 @@ export function SessionRow({
         <strong>{session.description}</strong>
         <small>
           {clock(session.startsAt, zone)}
-          {waiting &&
-            `, posts ${waiting.toLocaleString("en-US", { weekday: "short" })} ${waiting.day}`}
+          {waiting && `, posts ${weekdayOf(waiting)} ${waiting.day}`}
         </small>
         {!past && !session.cancelled && (
           <span className="grind-sessions__ticks" aria-hidden="true">

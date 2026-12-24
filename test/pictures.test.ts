@@ -68,7 +68,7 @@ const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>
 
 const spec = (
   data: Partial<GameSpec["data"]> = {},
-  alt = "Thu, Dec 17, 9:30 PM, Ice Owls vs Northshore, Rink 2",
+  alt = "Thu Dec 17, 9:30 PM, Ice Owls vs Northshore, Rink 2",
 ): GameSpec => ({
   face: "announced",
   alt,
@@ -432,7 +432,7 @@ describe("the card's picture", () => {
         {
           id: 0,
           filename: "ticket.png",
-          description: "Wed, Jan 2, 9:30 PM, Ice Owls vs Northshore, Rink 2",
+          description: "Wed Jan 2, 9:30 PM, Ice Owls vs Northshore, Rink 2",
         },
       ],
     });

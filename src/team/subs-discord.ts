@@ -2,7 +2,6 @@ import {
   StringSelectMenuBuilder,
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
-import { Temporal } from "@js-temporal/polyfill";
 import {
   ASK_AWAY,
   askAvailable,
@@ -50,6 +49,7 @@ import {
   withoutSub,
   withSub,
 } from "./subs";
+import { dayClock } from "./ticket/times";
 
 type Sql = SqlStorage;
 type Entry = { personId: string; position: string };
@@ -545,16 +545,9 @@ const askGame = (sql: Sql, askId: string) =>
     )
     .toArray()[0];
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 /** "Fri 9:00 PM": the game's day and time in the team's zone. */
-export function localWhen(startsAt: number, zone: string) {
-  const at = Temporal.Instant.fromEpochMilliseconds(
-    startsAt * 1000,
-  ).toZonedDateTimeISO(zone);
-  const hour = at.hour % 12 || 12;
-  const minute = String(at.minute).padStart(2, "0");
-  return `${DAYS[at.dayOfWeek - 1]} ${hour}:${minute} ${at.hour < 12 ? "AM" : "PM"}`;
-}
+export const localWhen = (startsAt: number, zone: string) =>
+  dayClock(startsAt, zone);
 
 /** The DM that asks one person: "Wing for the Owls, Fri 9:00 PM?" with I'm in and Can't. */
 export function askMessage(guildId: string, askId: string, ask: AskGame) {

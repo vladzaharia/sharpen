@@ -15,7 +15,6 @@ import { useState } from "react";
 import {
   Action,
   Actions,
-  Button,
   ConfirmDialog,
   Crest,
   Facts,
@@ -23,7 +22,7 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { passes as passesWord, WALK_IN } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { awayZone, clock } from "../../../src/core/game-clock";
 import { clubCrest } from "../../brand";
 import type { EventRoster, ProfileContext } from "../../client";
 import { HollowConfirmation } from "../../sharpening";
@@ -139,9 +138,7 @@ export function PairPage({
   const { number } = profile.person;
   const time = (seconds: number) =>
     clock(seconds, zone) +
-    (zone === Intl.DateTimeFormat().resolvedOptions().timeZone
-      ? ""
-      : ` ${zoneName(seconds, zone)}`);
+    (awayZone(seconds, zone) ? ` ${awayZone(seconds, zone)}` : "");
   const asked = !work.edited && known && !trouble;
   const finish = () =>
     work.changed ? setLayer("changed") : work.record(false);
@@ -341,8 +338,3 @@ export function PairPage({
     </Task>
   );
 }
-
-const zoneName = (seconds: number, timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-    .formatToParts(seconds * 1000)
-    .find(({ type }) => type === "timeZoneName")?.value;

@@ -140,7 +140,7 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
                     }}
                   >
                     <time dateTime={new Date(entry.at).toISOString()}>
-                      {clock.format(entry.at)}
+                      {clock(entry.at)}
                     </time>
                     <span
                       className={

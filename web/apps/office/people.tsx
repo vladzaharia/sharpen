@@ -23,6 +23,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { counted } from "../../../src/copy";
+import { monthDay } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import { playerHollow } from "../../../src/hollows";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -344,12 +345,6 @@ function PeopleList({
     scopedSearch(search, guild, filters(q, registered, start));
   const more = offset + data.profiles.length < data.total;
   const several = teams && data.teams.length > 1;
-  const date = new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: data.timeZone ?? DEFAULT_TIMEZONE,
-  });
   if (data.profiles.length === 0) {
     const empty = offset
       ? {
@@ -420,7 +415,11 @@ function PeopleList({
                 catalog={data.hollows}
               />
             ) : (
-              date.format(profile.registered_at)
+              monthDay(
+                profile.registered_at / 1000,
+                data.timeZone ?? DEFAULT_TIMEZONE,
+                Date.now() / 1000,
+              )
             ),
           ],
         }))}

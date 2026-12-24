@@ -96,6 +96,7 @@ import {
   recordKindFailure,
   runModuleStep,
 } from "./core/delivery";
+import { dayAndTime, daysAway } from "./core/game-clock";
 import { isMutationId, pruneWebReceipts, runMutation } from "./core/ledger";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
@@ -3278,16 +3279,7 @@ export class Workshop extends DurableObject<Env> {
     }
     const zone = this.settings().timeZone;
     return out.replace(/<t:(\d+)(?::[a-zA-Z])?>/g, (_, at: string) => {
-      const when = Temporal.Instant.fromEpochMilliseconds(
-        Number(at) * 1000,
-      ).toZonedDateTimeISO(zone);
-      return when.toLocaleString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
+      return dayAndTime(Number(at), zone, undefined, "context");
     });
   }
   private playerEnv(actor: Actor): PlayerEnv {
@@ -4833,14 +4825,10 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()
       .map((row) => JSON.parse(row.config) as SessionConfig);
-    const rinkDay = new Intl.DateTimeFormat("en-CA", {
-      timeZone: this.settings().timeZone,
-    });
+    const { timeZone } = this.settings();
     const next = sessions.find((s) => workEndsAt(s) > now);
     const tonight =
-      next && rinkDay.format(next.startsAt * 1000) <= rinkDay.format(now * 1000)
-        ? next
-        : undefined;
+      next && daysAway(next.startsAt, now, timeZone) <= 0 ? next : undefined;
     const pairs = tonight ? this.bookings(tonight.id) : [];
     const walkIns = tonight ? this.walkIns(tonight.id) : [];
     const wanted = new Map<string, number>();

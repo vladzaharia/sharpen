@@ -1,7 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { OPEN_IN_DISCORD } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
 import { sessionStatus } from "../../../src/session-state";
 import { DayBlock } from "../../brand";
 import type { Dashboard } from "../../client";
@@ -33,11 +33,11 @@ export function SessionSummary({
   const year = gameDateTime(session.startsAt, zone).year;
   return (
     <div className="session-summary">
-      <DayBlock weekday={stamp.month} date={stamp.date} />
+      <DayBlock weekday={stamp.weekday} date={stamp.date} />
       <div>
         {named && <strong>{session.description}</strong>}
         <span>
-          {stamp.time} · {year}
+          {dayLabel(session.startsAt, zone)}, {stamp.time} · {year}
         </span>
         {!named &&
           (session.cancelled ? (

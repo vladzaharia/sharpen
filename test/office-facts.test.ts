@@ -253,14 +253,14 @@ describe("what a delete takes with it", () => {
     const next = { startsAt, opponent: "Wolves", answer: null, asked: true };
     const stats = { games: 3, goals: 1, assists: 0 };
     expect(playerFacts({ next, stats }, ZONE)).toEqual([
-      ["Next game", "Wolves, Thu, Dec 17 · No reply"],
+      ["Next game", "Wolves, Thu Dec 17 · No reply"],
       ["Games this season", "3"],
       ["Goals", "1"],
       ["Assists", "0"],
     ]);
     expect(
       playerFacts({ next: { ...next, asked: false }, stats: null }, ZONE),
-    ).toEqual([["Next game", "Wolves, Thu, Dec 17 · Not asked"]]);
+    ).toEqual([["Next game", "Wolves, Thu Dec 17 · Not asked"]]);
     // No game, no records, or a row read without them: nothing is made up.
     expect(playerFacts({ next: null, stats: null }, ZONE)).toEqual([]);
     expect(playerFacts({}, ZONE)).toEqual([]);

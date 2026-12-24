@@ -11,9 +11,9 @@ import {
   DISC_TODAY,
   DISC_UNTIL_LEAGUE_UP,
   DISC_YESTERDAY,
-  dateLabel,
   discLikelyGames,
 } from "../../../src/copy";
+import { dateLabel } from "../../../src/core/game-clock";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Button, Field, Form, SelectField } from "../../ui";

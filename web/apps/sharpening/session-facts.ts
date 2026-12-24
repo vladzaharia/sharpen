@@ -1,4 +1,12 @@
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import {
+  clock,
+  dayLabel,
+  dayOfDate,
+  gameDateTime,
+  gameDay,
+  monthOf,
+  weekdayOf,
+} from "../../../src/core/game-clock";
 import {
   matchesSessionEdit,
   sessionEditBase,
@@ -66,36 +74,17 @@ export function wanted(session: Session) {
     .sort((a, b) => b.pairs - a.pairs);
 }
 
-export function dayWord(seconds: number, now: number, zone: string) {
-  const start = gameDateTime(seconds, zone);
-  const today = gameDateTime(now, zone).toPlainDate();
-  const days = today.until(start.toPlainDate()).days;
-  if (days === 0) return start.hour >= 17 ? "Tonight" : "Today";
-  if (days === 1) return "Tomorrow";
-  return dayName(seconds, now, zone);
-}
-
+export { gameDay as dayWord };
 /** "Sat Dec 19", with the year when it is another one. */
-export function dayName(seconds: number, now: number, zone: string) {
-  const start = gameDateTime(seconds, zone);
-  const words = start
-    .toLocaleString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    })
-    .replace(",", "");
-  return start.year === gameDateTime(now, zone).year
-    ? words
-    : `${words} ${start.year}`;
-}
+export const dayName = (seconds: number, now: number, zone: string) =>
+  dayLabel(seconds, zone, now);
 
 export function byMonth(sessions: Session[], now: number, zone: string) {
   const year = gameDateTime(now, zone).year;
   const groups: { name: string; sessions: Session[] }[] = [];
   for (const session of sessions) {
     const start = gameDateTime(session.startsAt, zone);
-    const month = start.toLocaleString("en-US", { month: "long" });
+    const month = monthOf(start, true);
     const name = start.year === year ? month : `${month} ${start.year}`;
     const last = groups.at(-1);
     if (last?.name === name) last.sessions.push(session);
@@ -117,12 +106,9 @@ export function matching(
     const channel = channels.find((item) => item.id === session.channelId);
     return [
       session.description,
-      start.toLocaleString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      }),
-      start.toLocaleString("en-US", { weekday: "long", month: "long" }),
+      dayOfDate(start),
+      weekdayOf(start, true),
+      monthOf(start, true),
       clock(session.startsAt, zone),
       start.year,
       channel ? `#${channel.name}` : "",

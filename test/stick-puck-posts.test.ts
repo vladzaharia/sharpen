@@ -337,7 +337,7 @@ describe("weekly posts", () => {
     await pass();
     const half = sent("POST").filter((c) => text(c).includes("Listed through"));
     expect(half.map(named)).toEqual(["kraken"]);
-    expect(text(half[0])).toContain("Listed through Wed, Dec 16");
+    expect(text(half[0])).toContain("Listed through Wed Dec 16");
     expect(text(half[0])).toContain("Wed 16");
     expect(text(half[0])).not.toMatch(/(Thu 17|Fri 18|Sat 19|Sun 20)/);
     calls.length = 0;

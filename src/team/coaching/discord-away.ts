@@ -1,4 +1,5 @@
 import { counted, TRAINING_TITLES } from "../../copy";
+import { dayAndTime } from "../../core/game-clock";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
@@ -293,11 +294,7 @@ function history(c: Training, complete?: string) {
         part.map((item) => ({
           label: loggedSheet(item)?.name ?? "Workout",
           value: keyOf(item.id),
-          description: new Intl.DateTimeFormat("en-US", {
-            timeZone: "America/Los_Angeles",
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(item.at * 1000),
+          description: dayAndTime(item.at, undefined, undefined, "context"),
         })),
         i,
       ),

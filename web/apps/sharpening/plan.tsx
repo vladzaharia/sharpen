@@ -33,7 +33,17 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
 import { counted } from "../../../src/copy";
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import {
+  clock,
+  clockOfDay,
+  dateLabel,
+  dayLabel,
+  dayOfDate,
+  gameDateTime,
+  monthAndYear,
+  monthDay,
+  monthOf,
+} from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import { publicUrl } from "../../../src/hosts";
 import { sessionStatus } from "../../../src/session-state";
@@ -106,17 +116,8 @@ const UNITS = {
   yearly: "year",
 };
 
-function day(at: number, zone: string, now: number, name = true) {
-  const date = gameDateTime(at, zone);
-  const word = date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: date.year === gameDateTime(now, zone).year ? undefined : "numeric",
-  });
-  return name
-    ? `${date.toLocaleString("en-US", { weekday: "short" })} ${word}`
-    : word;
-}
+const day = (at: number, zone: string, now: number, name = true) =>
+  (name ? dayLabel : monthDay)(at, zone, now);
 
 const Sheets = () => (
   <>
@@ -380,13 +381,7 @@ function PlanForm({
           timed?.period ?? "",
         ]
       : ["When?", ""];
-  const fact =
-    dated &&
-    new Date(`${input.date}T12:00:00Z`).toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    });
+  const fact = dated && dateLabel(input.date);
   const summary = importing
     ? ""
     : total?.last && start
@@ -704,8 +699,10 @@ function PlanForm({
 /** "18:00" as "6:00 PM". */
 const clockOf = (time: string) => {
   const [hour = 0, minute = 0] = time.split(":").map(Number);
-  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+  return clockOfDay(hour * 60 + minute);
 };
+/** The days of a week, Sunday first, by the numbers a repeat knows them by. */
+const WEEK = [7, 1, 2, 3, 4, 5, 6];
 /** How wide the big words are in the display face, in ems. */
 const breadth = (text: string, small: string) =>
   [...text].reduce(
@@ -807,8 +804,8 @@ function Rhythm({
             <fieldset disabled={busy}>
               <legend>On</legend>
               <div className="grind-plan__days">
-                {dayNames.map((name, index) => {
-                  const own = index + 1;
+                {WEEK.map((own) => {
+                  const name = dayNames[own - 1] as string;
                   const on = form.weekdays.includes(own);
                   return (
                     <button
@@ -974,13 +971,6 @@ function Calendar({
     const date = localDay(session.startsAt, zone);
     held.set(date, (held.get(date) ?? 0) + 1);
   }
-  const month = (date: string, long = false) =>
-    new Date(`${date}T12:00:00Z`).toLocaleString("en-US", {
-      month: long ? "long" : "short",
-      timeZone: "UTC",
-    });
-  const year = (date: string) =>
-    date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${date.slice(0, 4)}`;
   const inside = (date: string) => date >= first && date <= last;
   const stop =
     at && inside(at)
@@ -1015,8 +1005,8 @@ function Calendar({
       <div className="grind-plan__month">
         <b aria-live="polite">
           {first.slice(0, 7) === last.slice(0, 7)
-            ? `${month(first, true)}${year(first)}`
-            : `${month(first)} to ${month(last)}${year(last)}`}
+            ? monthAndYear(first)
+            : `${monthOf(first)} to ${monthOf(last)} ${last.slice(0, 4)}`}
         </b>
         <IconButton
           label="Earlier"
@@ -1036,20 +1026,15 @@ function Calendar({
         aria-label="Days"
         ref={grid}
       >
-        {dayNames.map((name) => (
-          <span key={name} aria-hidden="true">
-            {name.slice(0, 3)}
+        {WEEK.map((day) => (
+          <span key={day} aria-hidden="true">
+            {dayNames[day - 1]?.slice(0, 3)}
           </span>
         ))}
         {days.map((date, index) => {
           const count = held.get(date) ?? 0;
           const here = on.has(date);
-          const label = new Date(`${date}T12:00:00Z`).toLocaleString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            timeZone: "UTC",
-          });
+          const label = dayOfDate(date);
           return (
             <button
               key={date}
@@ -1075,7 +1060,7 @@ function Calendar({
             >
               {Number(date.slice(8))}
               {(index === 0 || date.endsWith("-01")) && (
-                <small>{month(date)}</small>
+                <small>{monthOf(date)}</small>
               )}
               {count > 0 && (
                 <span aria-hidden="true">
@@ -1107,7 +1092,7 @@ function Dated({
     <li>
       <time dateTime={new Date(at * 1000).toISOString()}>
         <b>{date.day}</b>
-        {date.toLocaleString("en-US", { month: "short" })}
+        {monthOf(date)}
       </time>
       <div>{children}</div>
     </li>

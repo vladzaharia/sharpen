@@ -1,3 +1,4 @@
+import { dayLabel } from "../../../src/core/game-clock";
 export const REPLIES = { in: "In", maybe: "Maybe", out: "Out" };
 
 /** A player's next game and this season's lines, from their row. A row read
@@ -17,12 +18,7 @@ export function playerFacts(
   const { next, stats } = row;
   const facts: [string, string][] = [];
   if (next) {
-    const day = new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      timeZone,
-    }).format(next.startsAt * 1000);
+    const day = dayLabel(next.startsAt, timeZone);
     const reply = !next.asked
       ? "Not asked"
       : next.answer

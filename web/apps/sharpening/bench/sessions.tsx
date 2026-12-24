@@ -13,6 +13,7 @@ import {
   DayBlock,
   Empty,
 } from "../../../../packages/ui/src";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { grindPaths } from "../../../routes";
 import { sessionStamp } from "../../../session-clock";
@@ -22,7 +23,6 @@ import type { OtherSession } from "../jobs";
 import { clockParts } from "./context";
 
 export function sessionLook(session: OtherSession, zone = DEFAULT_TIMEZONE) {
-  const stamp = sessionStamp(session.startsAt, zone);
   const face = clockParts(session.startsAt, zone);
   const line = {
     sign: <CalendarClock aria-hidden />,
@@ -34,7 +34,9 @@ export function sessionLook(session: OtherSession, zone = DEFAULT_TIMEZONE) {
       fact: (
         <>
           {`${face.time} ${face.suffix ?? ""}`.trim()}
-          <small data-tour="grind-upcoming">{`${stamp.month} ${stamp.date}`}</small>
+          <small data-tour="grind-upcoming">
+            {dayLabel(session.startsAt, zone)}
+          </small>
         </>
       ),
     },
@@ -58,7 +60,7 @@ export function SessionBody({
   return (
     <div className="grind-bench__session">
       <p>
-        <DayBlock weekday={stamp.month} date={stamp.date} />
+        <DayBlock weekday={stamp.weekday} date={stamp.date} />
         <strong>{stamp.time}</strong>
       </p>
       <Button
@@ -123,7 +125,7 @@ export function SessionTask({
                   aria-current={item.id === current || undefined}
                   onClick={() => onChoose(item.id)}
                 >
-                  <DayBlock weekday={stamp.month} date={stamp.date} />
+                  <DayBlock weekday={stamp.weekday} date={stamp.date} />
                   <span>
                     <strong>{item.description}</strong>
                     {stamp.time}

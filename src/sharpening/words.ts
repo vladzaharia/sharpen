@@ -1,5 +1,12 @@
 /** How a session, its slots and its hollows are said to players, and the drawings that go with them. */
-import { clock, dayLabel, gameDateTime } from "../core/game-clock";
+import {
+  clock,
+  dayLabel,
+  daysAway,
+  gameDateTime,
+  gameDay,
+  weekdayOf,
+} from "../core/game-clock";
 import { escapeMarkdown, escapeText } from "../discord-layout";
 import { hollowSize, textEmoji } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
@@ -21,14 +28,12 @@ export const slotAt = (
   slot: number,
 ) => config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
 
-/** "tonight", "today", "Thu", or "Thu, Dec 24" once the weekday alone could be another week's. */
+/** "tonight", "today", "tomorrow", "Thu", or "Thu Dec 24" once the weekday alone could be another week's. */
 export function sessionDay(at: number, now: number, zone: string) {
-  const day = gameDateTime(at, zone);
-  const today = gameDateTime(now, zone).toPlainDate();
-  const away = today.until(day.toPlainDate()).days;
-  if (away === 0) return day.hour >= 17 ? "tonight" : "today";
-  const [week, ...date] = dayLabel(at, zone).split(" ");
-  return away > 0 && away < 7 ? `${week}` : `${week}, ${date.join(" ")}`;
+  const day = gameDay(at, now, zone);
+  if (/^To/.test(day)) return day.toLowerCase();
+  const away = daysAway(at, now, zone);
+  return away > 0 && away < 7 ? weekdayOf(gameDateTime(at, zone)) : day;
 }
 export const capital = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1);
@@ -36,18 +41,13 @@ export const capital = (words: string) =>
 export const dayAndTime = (at: number, now: number, zone: string) =>
   `${sessionDay(at, now, zone)} at ${clock(at, zone)}`;
 
-/** "Tonight", "Today", or "Sun, Dec 20" in full, for a list. */
-export const listDay = (at: number, now: number, zone: string) => {
-  const day = sessionDay(at, now, zone);
-  if (day === "tonight" || day === "today") return capital(day);
-  const [week, ...date] = dayLabel(at, zone).split(" ");
-  return `${week}, ${date.join(" ")}`;
-};
+/** "Tonight", "Today", "Tomorrow", or "Sun Dec 20" in full, for a list. */
+export const listDay = gameDay;
 
 /** The instants at which `sessionDay` starts to say something else. */
 export function dayEdges(at: number, zone: string) {
   const day = gameDateTime(at, zone).toPlainDate();
-  return [day, day.subtract({ days: 6 })].map(
+  return [day, day.subtract({ days: 1 }), day.subtract({ days: 6 })].map(
     (date) => date.toZonedDateTime(zone).epochMilliseconds / 1000,
   );
 }

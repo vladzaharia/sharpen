@@ -1,5 +1,7 @@
 // An arena's week as a player reads it: its times, who from the club goes, and the words both share.
+
 import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
+import { clockParts } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { list } from "../discord/parts";
 import { teamClub } from "../pictures/club";
@@ -53,13 +55,7 @@ export type IceTime = {
 };
 
 function clockOf(epoch: number, zone: string) {
-  const [at = "", half = ""] = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    hour: "numeric",
-    minute: "2-digit",
-  })
-    .format(new Date(epoch * 1000))
-    .split(/\s/);
+  const { time: at, suffix: half } = clockParts(epoch, zone);
   return { at, half };
 }
 

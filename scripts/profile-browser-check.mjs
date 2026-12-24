@@ -3363,11 +3363,11 @@ try {
         skipped: 2,
         summary: "1 game added, 2 games not added",
         warnings: [
-          "Sun, Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
-          "Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
+          "Sun Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
+          "Sun Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
         ],
         moves: [
-          "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
+          "Wed Jan 9, 7:00 PM vs Night Ferns moves to Wed Jan 9, 8:00 PM vs Night Ferns",
         ],
         pending: [{ gameId: "g1", from: 1, to: 2 }],
       };
@@ -3383,7 +3383,7 @@ try {
         3,
       );
       await uploadDialog
-        .getByText("Sun, Nov 3, 1:30 AM vs Pine Hawks", { exact: true })
+        .getByText("Sun Nov 3, 1:30 AM vs Pine Hawks", { exact: true })
         .waitFor();
       await screenshot("league-upload-rows");
       assert.equal(uploads.at(-1).check, true);

@@ -1,4 +1,5 @@
 import { validOrigin } from "../auth";
+import { dayLabel } from "../core/game-clock";
 import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
@@ -7,10 +8,7 @@ import { escapeHtml, shell } from "../web-routes";
 import { DEFAULT_TIMEZONE } from "../zones";
 
 export const date = (ms: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    dateStyle: "long",
-    timeZone: DEFAULT_TIMEZONE,
-  }).format(ms);
+  dayLabel(ms / 1000, DEFAULT_TIMEZONE, Date.now() / 1000);
 export const link = (url: string, label: string, variant = "quiet") =>
   `<a class="button button--${variant}" href="${escapeHtml(url)}">${label}</a>`;
 

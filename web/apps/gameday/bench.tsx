@@ -19,6 +19,7 @@ import {
 } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { paintProps } from "../../../packages/ui/src/paint";
+import { shortDay } from "../../../src/core/game-clock";
 import { DetailsPlace, Place } from "../../shell/place";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -57,14 +58,7 @@ export const paintOf = (props: Of): Paint =>
 
 /** "Thu 17": the day it was played. */
 export const playedOn = ({ startsAt, timeZone }: Of["game"]) =>
-  (["weekday", "day"] as const)
-    .map((part) =>
-      new Intl.DateTimeFormat("en-US", {
-        [part]: part === "day" ? "numeric" : "short",
-        timeZone,
-      }).format(startsAt * 1000),
-    )
-    .join(" ");
+  shortDay(startsAt, timeZone);
 
 /** The other parts of this game, each one press away. */
 export function useTabLink({ game, guild }: ScreenProps) {

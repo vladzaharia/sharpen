@@ -8,8 +8,8 @@ describe("what an app has waiting", () => {
       clock: { time: "9:30", suffix: "PM" },
       about: "Ice Owls vs Northshore",
     });
-    expect(factOf("Ice Owls vs Northshore · Sat, Jan 3 11:05 AM")).toEqual({
-      words: "Sat, Jan 3",
+    expect(factOf("Ice Owls vs Northshore · Sat Jan 3 11:05 AM")).toEqual({
+      words: "Sat Jan 3",
       clock: { time: "11:05", suffix: "AM" },
       about: "Ice Owls vs Northshore",
     });

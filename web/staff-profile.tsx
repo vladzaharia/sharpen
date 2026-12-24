@@ -8,6 +8,7 @@ import {
   passes,
   passesPerBlade,
 } from "../src/copy";
+import { monthDay } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
 import { playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
@@ -162,12 +163,11 @@ function IdentityFacts({ data }: { data: ProfileContext }) {
       : null;
   const registered =
     profile.registered_at &&
-    new Intl.DateTimeFormat("en-US", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: data.timeZone ?? DEFAULT_TIMEZONE,
-    }).format(profile.registered_at);
+    monthDay(
+      profile.registered_at / 1000,
+      data.timeZone ?? DEFAULT_TIMEZONE,
+      Date.now() / 1000,
+    );
   if (!alias && !registered) return null;
   return (
     <dl className="staff-records staff-facts">

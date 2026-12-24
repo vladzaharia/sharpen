@@ -6,6 +6,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
+import { dateLabel, dateRange, dayLabel } from "../../core/game-clock";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { InputError } from "../../errors";
@@ -79,13 +80,8 @@ const listed = (context: TeamContext, mine: Seat) => [
     (a, b) => a.starts_at - b.starts_at,
   ),
 ];
-/** "Thu, Dec 17" */
-const date = (game: CardGame) =>
-  local(game.starts_at, game.time_zone).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+/** "Thu Dec 17" */
+const date = (game: CardGame) => dayLabel(game.starts_at, game.time_zone);
 const mark = (mine: Seat, game: CardGame) =>
   MARK[statusOf(mine, game) as Answer]?.[0] ?? "answer_none";
 
@@ -196,9 +192,9 @@ function head(mine: Seat, games: CardGame[]) {
   if (mine.games.length === SKIP_GAMES)
     return `Next ${nightsOf(SKIP_GAMES)}${open ? `, ${open} to answer` : ""}`;
   const last = games.at(-1) as CardGame;
-  const after = local(last.starts_at, last.time_zone)
-    .add({ days: 1 })
-    .toLocaleString("en-US", { month: "short", day: "numeric" });
+  const after = dateLabel(
+    local(last.starts_at, last.time_zone).add({ days: 1 }),
+  );
   return `${nightsOf(games.length)} before ${after}${open ? `, ${open} to answer` : ""}`;
 }
 
@@ -212,15 +208,7 @@ function span(
   last: Temporal.PlainDate,
   today: Temporal.PlainDate,
 ) {
-  const words = (date: Temporal.PlainDate) =>
-    date.toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      ...(date.year === today.year ? {} : { year: "numeric" }),
-    });
-  return first.equals(last)
-    ? words(first)
-    : `${words(first)} to ${words(last)}`;
+  return dateRange(first, last, today);
 }
 
 /** Trips on one page of Calendar. */
