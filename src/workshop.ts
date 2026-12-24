@@ -9374,52 +9374,64 @@ export class Workshop extends DurableObject<Env> {
     [List in keyof GuildLists]?: { at: number; found: GuildLists[List] };
   } = {};
   private readonly listReads: {
-    [List in keyof GuildLists]?: Promise<GuildLists[List]>;
+    [List in keyof GuildLists]?: Promise<GuildLists[List] | null>;
   } = {};
-  /** When Discord may be asked for a list again, after it named a wait. */
+  /** When Discord may be asked for a list again. A long wait it names is tried again after a minute. */
   private readonly listWaits: { [List in keyof GuildLists]?: number } = {};
-  /** A list is null when Discord will not give it just now and nothing recent is known. A choice is checked again when it is saved. */
-  async guildLists(guildId: string): Promise<KnownLists> {
+  /**
+   * A list is null when Discord will not give it just now and nothing recent is known. `fresh` is
+   * for a person who asks for the lists again: an earlier answer is not passed off as a new one.
+   * A choice is checked again when it is saved.
+   */
+  async guildLists(guildId: string, fresh = false): Promise<KnownLists> {
     const [channels, roles] = await Promise.all([
-      this.guildList(guildId, "channels"),
-      this.guildList(guildId, "roles"),
+      this.guildList(guildId, "channels", fresh),
+      this.guildList(guildId, "roles", fresh),
     ]);
     return { channels, roles };
   }
   private async guildList<List extends keyof GuildLists>(
     guildId: string,
     list: List,
+    fresh: boolean,
   ): Promise<GuildLists[List] | null> {
     const { lists, listReads, listWaits } = this;
-    const known = lists[list];
-    const age = known ? Date.now() - known.at : Number.POSITIVE_INFINITY;
-    if (known && age < LISTS_SHARED_MS) return known.found;
-    const recent = known && age < LISTS_KEPT_MS ? known.found : null;
-    if (Date.now() < (listWaits[list] ?? 0)) return recent;
-    listReads[list] ??= readGuildList(this.env, guildId, list)
-      .then((found) => {
-        lists[list] = { at: Date.now(), found } as (typeof lists)[List];
-        return found;
-      })
-      .finally(() => {
+    const known = (within: number) => {
+      const kept = lists[list];
+      return kept && Date.now() - kept.at < within ? kept.found : undefined;
+    };
+    const shared = known(LISTS_SHARED_MS);
+    if (shared) return shared;
+    if (Date.now() >= (listWaits[list] ?? 0)) {
+      listReads[list] ??= this.readList(guildId, list).finally(() => {
         delete listReads[list];
       }) as (typeof listReads)[List];
+      const found = await listReads[list];
+      if (found) return found;
+    }
+    return (fresh ? undefined : known(LISTS_KEPT_MS)) ?? null;
+  }
+  /** Asks Discord, keeps what it says, and never throws: null is a refusal. */
+  private async readList<List extends keyof GuildLists>(
+    guildId: string,
+    list: List,
+  ): Promise<GuildLists[List] | null> {
+    const { lists, listWaits } = this;
     try {
-      return (await listReads[list]) ?? null;
+      const found = await readGuildList(this.env, guildId, list);
+      lists[list] = { at: Date.now(), found } as (typeof lists)[List];
+      return found;
     } catch (error) {
       const status = error instanceof DiscordError ? error.status : 0;
       console.warn(
         JSON.stringify({ event: "guild_list_refused", list, status }),
       );
-      // The bot was removed, or may not look: what it saw before is not an answer.
-      if (status >= 400 && status < 500 && status !== 429) {
-        delete lists[list];
-        return null;
-      }
       if (error instanceof DiscordError && status === 429)
         listWaits[list] =
           Date.now() + Math.min(error.retryAfterMs, LISTS_KEPT_MS);
-      return recent;
+      // The bot was removed, or may not look: what it saw before is not an answer.
+      else if (status >= 400 && status < 500) delete lists[list];
+      return null;
     }
   }
   // Reject a misrouted approval before even creating the sign-in table

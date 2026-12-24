@@ -140,6 +140,22 @@ describe("a server's channels and roles", () => {
     expectLogs("guild_list_refused");
   });
 
+  it("does not pass an earlier answer off as a new one to somebody who asks again", async () => {
+    const again = () => page("/api/setup?lists=fresh");
+    expect(await named(await again())).toEqual(["team"]);
+    pass(4_000);
+    refusals = [() => slowDown(8)];
+    expect((await again()).status).toBe(503);
+    // Discord's wait holds for them too, and the page itself still opens.
+    expect((await again()).status).toBe(503);
+    expect(await named(await page("/api/setup?lists=1"))).toEqual(["team"]);
+    expect(reads("channels")).toBe(2);
+    pass(9_000);
+    channels = [{ id: channelId, name: "renamed", type: 0 }];
+    expect(await named(await again())).toEqual(["renamed"]);
+    expectLogs("guild_list_refused");
+  });
+
   it("does not ask again before the wait Discord named is over", async () => {
     refusals = [() => slowDown(30)];
     for (let asked = 0; asked < 5; asked++) {

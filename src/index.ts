@@ -1090,11 +1090,13 @@ async function route(
     if (request.method === "GET" && setupRoute) {
       const view = await workshop.setupRead(auth.actor);
       // Ordinary onboarding polls do not need Discord's pick lists.
-      if (url.searchParams.get("lists") !== "1")
+      // "1" as the page opens; "fresh" when the person asks for the lists again.
+      const lists = url.searchParams.get("lists");
+      if (lists !== "1" && lists !== "fresh")
         return Response.json({ ...view, csrf: auth.csrf });
       await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const choices = guildChoices(
-        await workshop.guildLists(guildId),
+        await workshop.guildLists(guildId, lists === "fresh"),
         guildId,
         auth.actor,
         true,
