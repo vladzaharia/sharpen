@@ -130,8 +130,63 @@ async function groups(browser, origin, width) {
     }
 }
 
+/** A later read of the saved number leaves what is being typed, and Back still asks. */
+async function late(browser, origin, width) {
+  const me = "/apps/player/me";
+  const said = `${width} My profile, Phone, a late read`;
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    reducedMotion: "reduce",
+  });
+  try {
+    await fixtureMedia(page);
+    const state = await mockPlayer(page, origin, {
+      player: true,
+      meFields: {},
+    });
+    await page.goto(playerUrl(origin, "/schedule"));
+    await page.locator("main h1, main h2").first().waitFor();
+    await row(page, `${me}?`).dispatchEvent("click");
+    await openGroup(page, "Phone");
+    const input = page.getByLabel("Phone number", { exact: true }).last();
+    await input.fill("206555");
+    const typed = await input.inputValue();
+    state.meFields = { phone: "+12065550199" };
+    // Past the age at which coming back to the page reads again.
+    await page.clock.fastForward(60_000);
+    const read = page.waitForResponse((response) =>
+      response.url().startsWith(`${origin}/api/player/me?`),
+    );
+    await page.evaluate(() =>
+      document.dispatchEvent(
+        new Event("visibilitychange", { bubbles: true }),
+      ),
+    );
+    await (await read).finished();
+    // Two frames on, the read is on the page.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    await page.clock.runFor(1000);
+    assert.equal(await input.inputValue(), typed, `${said}: words`);
+    await page.evaluate(() => history.back());
+    await page
+      .getByRole("dialog", { name: "Discard changes?" })
+      .waitFor({ timeout: 8000 })
+      .catch(() => {
+        throw new Error(`${said}: no question at ${page.url()}`);
+      });
+  } finally {
+    await page.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
   for (const width of [390, 1440]) await groups(browser, origin, width);
+  for (const width of [390, 1440]) await late(browser, origin, width);
   for (const width of [390, 1440]) {
     // Beside the page, a place's row changes the page alone.
     const beside = width >= 1100;
