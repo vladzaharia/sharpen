@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, Share2, SquarePen } from "lucide-react";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { Button, Failure, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintColors, paintProps } from "../../../packages/ui/src/paint";
@@ -27,6 +27,11 @@ import { ALL_TEAMS } from "./preferred-team";
 import { SeasonBack } from "./season-back";
 import { Beside } from "./season-beside";
 import { SeasonFrame } from "./season-frame";
+import {
+  SeasonGoalsLink,
+  SeasonGoalsPage,
+  useSeasonGoals,
+} from "./season-goals";
 import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
 import { PickTask, RecordTask } from "./season-tasks";
@@ -107,6 +112,12 @@ function Ready({
   const { teams } = person;
   const team = teams.find(({ id }) => id === season.team) ?? teams[0];
   const inTeam = place.view === "team" && !!team;
+  const inGoals = place.view === "goals" && !!team;
+  // The card of all teams together has no goals of one of them.
+  const goalsOf =
+    inTeam || teams.length === 1 ? team?.id : (season.team ?? undefined);
+  const older = inTeam ? undefined : season.season;
+  const goals = useSeasonGoals(inGoals ? undefined : goalsOf, older);
   const mates = useMates(inTeam ? team.id : undefined);
   const look = lookOf(team, true);
   const { line, games } = season;
@@ -127,13 +138,45 @@ function Ready({
   // Once drawn it stays drawn: another season fills only the place of the card.
   const [drawn, setDrawn] = useState(false);
   const quiet =
-    !drawn && !inTeam && !!person.personId && !line && season.waiting;
+    !drawn &&
+    !inTeam &&
+    !inGoals &&
+    !!person.personId &&
+    ((!line && season.waiting) || goals.waiting);
   if (!drawn && !quiet) setDrawn(true);
   if (quiet)
     return (
       <SeasonFrame of="me" title={MY_SEASON} view="me" waits>
         <Waits retry={retry} />
       </SeasonFrame>
+    );
+  const teamPicker = (
+    choices: { id: string; name: string }[],
+    view?: string,
+  ) =>
+    teams.length > 1
+      ? {
+          current: teams.find(({ id }) => id === season.team) ?? ALL_TEAMS,
+          choices,
+          select: (next: string) =>
+            place.go(
+              {
+                ...(next !== ALL_TEAMS.id && { team: next }),
+                ...(view && { view }),
+              },
+              true,
+            ),
+        }
+      : undefined;
+  if (inGoals)
+    return (
+      <SeasonGoalsPage
+        key={team.id}
+        team={team}
+        paint={look.hero}
+        person={person.personId ?? "me"}
+        teamPicker={teamPicker(teams, "goals")}
+      />
     );
   const beside = (
     <Beside
@@ -153,23 +196,10 @@ function Ready({
         dress={bare}
         picked={season.team ?? (inTeam ? team.id : undefined)}
         team={team}
-        teamPicker={
-          teams.length > 1
-            ? {
-                current:
-                  teams.find(({ id }) => id === season.team) ?? ALL_TEAMS,
-                choices: inTeam ? teams : [ALL_TEAMS, ...teams],
-                select: (next) =>
-                  place.go(
-                    {
-                      ...(next !== ALL_TEAMS.id && { team: next }),
-                      ...(inTeam && { view: "team" }),
-                    },
-                    true,
-                  ),
-              }
-            : undefined
-        }
+        teamPicker={teamPicker(
+          inTeam ? teams : [ALL_TEAMS, ...teams],
+          inTeam ? "team" : undefined,
+        )}
         beside={inTeam || none ? undefined : beside}
         under={none && !inTeam ? beside : undefined}
         line={
@@ -216,8 +246,11 @@ function Ready({
                 Calendar
               </Link>
             </SeasonNone>
-          ) : (
-            <TeamRail team={team} mates={mates} />
+          ) : goals.waiting ? null : (
+            <>
+              <SeasonGoalsLink goals={goals.goals} team={team.id} over="team" />
+              <TeamRail team={team} mates={mates} />
+            </>
           )
         ) : (
           <>
@@ -252,6 +285,16 @@ function Ready({
                 line={line}
                 numeral={numeral}
                 onShare={() => setTask("share")}
+                strip={
+                  goalsOf && (
+                    <SeasonGoalsLink
+                      goals={goals.goals}
+                      team={goalsOf}
+                      season={older}
+                      over="me"
+                    />
+                  )
+                }
               />
             ) : unread ? (
               <div className="stride-season__stand" data-alone="">
@@ -306,6 +349,7 @@ function MyCard({
   season: { games, goalie, waiting },
   line,
   numeral,
+  strip,
   onShare,
 }: {
   person: PlayerMe;
@@ -313,6 +357,8 @@ function MyCard({
   season: MySeason;
   line: NonNullable<MySeason["line"]>;
   numeral: string;
+  /** Between the sweater and the sums. */
+  strip?: ReactNode;
   onShare: () => void;
 }) {
   const card = useRef<HTMLDivElement>(null);
@@ -336,6 +382,7 @@ function MyCard({
           person={{ name: person.name ?? "", numeral }}
           colors={look.dark}
         />
+        {strip}
         <Foot look={look}>
           <Sums line={line} goalie={goalie} />
           {games.length ? (

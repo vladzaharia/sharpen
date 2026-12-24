@@ -582,6 +582,7 @@ const CALLS: Record<string, Owner> = {
     "gamedayPeopleAction",
     "gamedayLeagueAction",
     "gamedayEventAction",
+    "gamedayGoalAction",
     "player",
     "playerPhone",
     "personPhone",

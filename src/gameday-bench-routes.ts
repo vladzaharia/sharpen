@@ -38,6 +38,7 @@ const WRITES = new Set([
   "/api/gameday/bench/events",
   "/api/gameday/bench/people",
   "/api/gameday/bench/league",
+  "/api/gameday/bench/goals",
 ]);
 
 export async function gamedayBenchRoute(
@@ -87,7 +88,9 @@ export async function gamedayBenchRoute(
             ? await workshop.gamedayPeopleAction(actor, payload)
             : url.pathname === "/api/gameday/bench/league"
               ? await workshop.gamedayLeagueAction(actor, payload)
-              : await workshop.gamedayEventAction(actor, payload);
+              : url.pathname === "/api/gameday/bench/goals"
+                ? await workshop.gamedayGoalAction(actor, payload)
+                : await workshop.gamedayEventAction(actor, payload);
     if ("error" in outcome)
       return refusal(outcome.error, outcome.code, outcome.field);
     return Response.json(outcome.result);

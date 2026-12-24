@@ -22,7 +22,14 @@ import { read, readPart } from "../../offline/read";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
 import { ANSWER_WAITS, AnswersContext, waits } from "./answers";
-import { keepGame, keepHeader, keepHome, keepIce, keepSchedule } from "./keep";
+import {
+  keepGame,
+  keepGoals,
+  keepHeader,
+  keepHome,
+  keepIce,
+  keepSchedule,
+} from "./keep";
 
 export type * from "../../../src/player/views";
 
@@ -65,6 +72,34 @@ export const gamesQuery = (guild: string, params: GamesParams) =>
         guild,
         signal: query.signal,
         values: { ...params },
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
+  });
+
+type AnsweredGoals = NonNullable<PlayerGames["goals"]>;
+/** The season goals of one team. Who set one is not told in the apps. */
+export type TeamGoals = Pick<
+  PlayerGames,
+  "gameDay" | "now" | "timeZone" | "seasons"
+> & {
+  goals?: Omit<AnsweredGoals, "goals"> & {
+    goals: Omit<AnsweredGoals["goals"][number], "setBy" | "setAt">[];
+  };
+};
+export const goalsQuery = (
+  guild: string,
+  { team, season }: { team: string; season?: string },
+) =>
+  read({
+    queryKey: [...root(guild), "goals", team, season ?? ""],
+    keep: keepGoals,
+    queryFn: (query) =>
+      get<Read<TeamGoals>>("/api/player/games", {
+        guild,
+        signal: query.signal,
+        values: { segment: "goals", team, season },
       })
         .then(remember)
         .then(clockForRead(query)),

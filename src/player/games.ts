@@ -25,6 +25,7 @@ import {
   gameDuties,
 } from "../team/duties";
 import { playerGameExtras } from "../team/game-extras";
+import { gamedayAccess } from "../team/gameday";
 import { teamMembership } from "../team/league/matching";
 import { isSkaterSlot } from "../team/lineup-slots";
 import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
@@ -53,6 +54,7 @@ import {
   slotOrder,
   slotPosition,
 } from "../team/roster";
+import { goalSeason, goalsView } from "../team/season-goals-store";
 import { seasonName } from "../team/season-label";
 import { usesPositions } from "../team/smartmatch/method";
 import { standing } from "../team/standing";
@@ -74,7 +76,6 @@ import { openOffers } from "./sharpening";
 import type {
   GameDayFlag,
   GameState,
-  GamesSegment,
   Hero,
   HeroStage,
   LineupSlot,
@@ -99,6 +100,8 @@ export type PlayerCtx = {
   sql: Sql;
   personId: string | undefined;
   rank: (teamId: string) => Rank | null;
+  /** A manager or administrator, who may open any team's goals as Rally lets them change them. */
+  manager?: boolean;
   /** Which roles make a Captain or Alternate, for the letters on Leaders; unset shows none. */
   ranks?: RankRoles;
   now: number;
@@ -951,7 +954,12 @@ export function skipChoices(
   }));
 }
 
-const SEGMENTS: readonly GamesSegment[] = ["upcoming", "results", "leaders"];
+const SEGMENTS: readonly PlayerGames["segment"][] = [
+  "upcoming",
+  "results",
+  "leaders",
+  "goals",
+];
 
 /** Local midnight today in the team zone, plus the divider's days. */
 function dividerAt(ctx: PlayerCtx): number {
@@ -968,13 +976,16 @@ export function gamesView(
   ctx: PlayerCtx,
   params: { team?: string; segment?: string; season?: string },
 ): PlayerGames {
-  const segment = (params.segment ?? "upcoming") as GamesSegment;
+  const segment = (params.segment ?? "upcoming") as PlayerGames["segment"];
   if (!SEGMENTS.includes(segment)) throw new InputError("Choose a list.");
   const teams = playerTeams(ctx);
   const team = params.team
     ? teams.find((t) => t.id === params.team)
     : undefined;
-  if (params.team && !team) throw new InputError("Team not found.");
+  const writes = (id: string) => !!gamedayAccess(ctx.sql, ctx, id);
+  // Who may write a team's goals may read them, on the team or not.
+  const others = segment === "goals" && !!params.team && writes(params.team);
+  if (params.team && !team && !others) throw new InputError("Team not found.");
   const base = {
     ...gameDayFlag(
       ctx,
@@ -1005,6 +1016,19 @@ export function gamesView(
       seasons,
       season,
       leaders: { teamId, ...leadersWithPeople(ctx, teamId, found) },
+    };
+  }
+  if (segment === "goals") {
+    const teamId = params.team ?? teams[0]?.id;
+    if (!teamId) return base;
+    const seasons = seasonsFor(ctx, [teamId]);
+    const current = goalSeason(ctx.sql, teamId);
+    const season = seasons.find((s) => s.id === params.season)?.id ?? current;
+    return {
+      ...base,
+      seasons,
+      season,
+      goals: goalsView(ctx.sql, teamId, season, writes(teamId)),
     };
   }
   if (segment === "upcoming") {

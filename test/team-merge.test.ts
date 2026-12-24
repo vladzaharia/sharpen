@@ -505,6 +505,19 @@ describe("merging an account into a player", () => {
 });
 
 describe("Unlink", () => {
+  it("names the person who stays as a season goal's setter, and puts it back", () =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec(
+        "INSERT INTO season_goals (team_id, season, kind, number, set_by, set_at, version) VALUES ('blue', 's', 'wins', 10, 'pa', 1, 1)",
+      );
+      const setter = () => rows(sql, "SELECT set_by FROM season_goals");
+      act(sql, manager, merge());
+      expect(setter()).toEqual([{ set_by: "px" }]);
+      act(sql, manager, unlink);
+      expect(setter()).toEqual([{ set_by: "pa" }]);
+    }));
+
   it("restores exactly the state before the merge", () =>
     inServer((sql) => {
       seed(sql);
