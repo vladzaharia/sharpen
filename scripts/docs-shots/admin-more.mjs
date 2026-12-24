@@ -367,11 +367,11 @@ const screens = [
     role: "manager",
     act: async (p, kind) => {
       await button(p, "Add game").click();
-      const form = p.getByRole("button", { name: "Scrimmage", exact: true });
-      await form.waitFor();
-      if (kind === "phone") await button(p, "Practice").click();
+      const type = (name) => p.getByRole("radio", { name, exact: true });
+      await type("Scrimmage").waitFor({ state: "attached" });
+      if (kind === "phone") await type("Practice").check({ force: true });
       else {
-        await form.click();
+        await type("Scrimmage").check({ force: true });
         await p.getByLabel("Team name").fill("Wolves");
       }
       await p

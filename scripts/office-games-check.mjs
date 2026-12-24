@@ -122,7 +122,7 @@ const parts = {
     const adding = pane(page, "Add game");
     await adding.waitFor();
     const kind = (name) =>
-      adding.getByLabel("Game type").getByText(name, { exact: true }).click();
+      adding.getByRole("radio", { name, exact: true }).check({ force: true });
     const submit = () => exact(adding, "button", "Add game").click();
     await kind("Game");
     await adding.getByLabel("Team name").fill("Wolves");

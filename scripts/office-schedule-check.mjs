@@ -438,7 +438,9 @@ export async function checkGameRights({
 
     // A pressed choice is typed work too.
     await line("Edit").click();
-    await edit.getByRole("button", { name: "Practice", exact: true }).click();
+    await edit
+      .getByRole("radio", { name: "Practice", exact: true })
+      .check({ force: true });
     await edit.getByRole("button", { name: "Close", exact: true }).click();
     const discard = page.getByRole("dialog", { name: "Discard changes?" });
     await discard.getByRole("button", { name: "Discard", exact: true }).click();
@@ -446,7 +448,9 @@ export async function checkGameRights({
     await page.goto(`${origin}/games?guild=${guildId}`);
     await button("Add game").click();
     const add = pane("Add game");
-    await add.getByRole("button", { name: "Practice", exact: true }).click();
+    await add
+      .getByRole("radio", { name: "Practice", exact: true })
+      .check({ force: true });
     await add.getByRole("button", { name: "Close", exact: true }).click();
     await discard.getByRole("button", { name: "Discard", exact: true }).click();
     await add.waitFor({ state: "hidden" });
