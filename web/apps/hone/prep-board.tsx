@@ -28,6 +28,7 @@ import { opportunityFor } from "./learning";
 import { usePlayback } from "./lesson/playback";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
+import { Lines } from "./prep-lines";
 import { BareIce, HabitMap, HabitSign } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
 import {
@@ -548,6 +549,7 @@ function Links({
           Game focus
         </Action>
       )}
+      <Lines surface={surface} read={read} />
       {children}
     </Actions>
   );

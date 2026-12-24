@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import { play, drawn as staged } from "./prep-play";
-import { out, picks, place, plates, type Read } from "./prep-words";
+import { linesOf, out, picks, place, plates, type Read } from "./prep-words";
 import { answerWords } from "./replay/answer-words";
 
 const roster = [
@@ -52,6 +52,51 @@ describe("who is out", () => {
     expect(line.name).toBe("Kim · Jo · Alex Wu");
     expect(at(line)).toEqual({ a: "C", b: "LW", c: "RW" });
     expect(at(out(drawn(), ["a", "b"]))).toEqual({ a: "LD", b: "RD" });
+  });
+});
+
+describe("all lines for one habit", () => {
+  const found = (key: Metric, hits: number, seen: number, id = "one") => ({
+    key,
+    hits,
+    seen,
+    unclear: 0,
+    games: [{ id, title: "Seals", at: 10, hits, seen, unclear: 0, clips: [] }],
+  });
+  const key = "entry" as Metric;
+  const data = {
+    ...drawn(),
+    evidence: {
+      matchups: [
+        {
+          id: "s",
+          findings: [],
+          units: [
+            { players: ["a", "b"], findings: [found(key, 2, 3)] },
+            { players: ["d", "e"], findings: [] },
+            { players: ["a", "gone"], findings: [found(key, 1, 1)] },
+          ],
+        },
+      ],
+    },
+  } as unknown as HoneData;
+  const open = (subject: Read["subject"], game?: string) =>
+    linesOf(data, {
+      subject,
+      game,
+      finding: found(key, 4, 7),
+    } as unknown as Read).map((l) => [l.name, l.found?.hits, l.subject]);
+
+  it("counts every line that has a name, also one without the habit", () => {
+    const line = (...unit: string[]) => ({ kind: "matchup", id: "s", unit });
+    expect(open({ kind: "matchup", id: "s" }, "one")).toEqual([
+      ["Kim · Jo", 2, line("a", "b")],
+      ["Alex Day · Moe", undefined, line("d", "e")],
+    ]);
+    expect(open({ kind: "matchup", id: "s" }, "two")[0]?.[1]).toBeUndefined();
+  });
+  it("says nothing of our lines for a habit of theirs", () => {
+    expect(open({ kind: "scout", id: "s" })).toEqual([]);
   });
 });
 

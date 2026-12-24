@@ -1,6 +1,7 @@
 import { decisionExample } from "../../../src/team/coaching/practice-reads";
 import {
   benchCall,
+  forGame,
   goalieCounters,
   groupFindings,
   scoutReads,
@@ -20,7 +21,7 @@ import { slotKind, slotLine, slotTitle } from "../../../src/team/lineup-slots";
 import { hubNames } from "../../../src/team/smartmatch/reasons";
 import { motion } from "../../../src/training/motion";
 import type { Moment } from "./replay/moments";
-import type { Subject, Surface } from "./review/model";
+import { matchup, type Subject, type Surface, unitName } from "./review/model";
 
 export type Read = { finding: Finding; subject: Subject; game?: string };
 
@@ -231,6 +232,26 @@ export function out(data: HoneData, ids: readonly string[]): Out {
     full: players.map((p) => p.name).join(", "),
     at,
   };
+}
+
+/** Our lines with a name, each with what it did in the habit that is open. */
+export function linesOf(data: HoneData, { finding, subject, game }: Read) {
+  if (subject.kind !== "matchup" || subject.unit) return [];
+  return (matchup(data, subject.id)?.units ?? []).flatMap((unit) => {
+    const { players } = unit;
+    if (!unitName(data, players)) return [];
+    const found = forGame(unit.findings, game).find(
+      (f) => f.key === finding.key && f.seen,
+    );
+    return [
+      {
+        ...out(data, players),
+        players,
+        found,
+        subject: { ...subject, unit: players },
+      },
+    ];
+  });
 }
 
 /** What the final score says, ours first. */
