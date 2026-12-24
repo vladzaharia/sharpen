@@ -1,8 +1,8 @@
 import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
-import { MY_SEASON, UPCOMING } from "../../../../src/copy";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { MY_SEASON, UPCOMING } from "../../../src/copy";
 import { SeasonSwitch } from "../../parts/season/season-switch";
 import { SEASON_VIEWS } from "../../parts/season/top";
 import { playerPaths } from "../../routes";

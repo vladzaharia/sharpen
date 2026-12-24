@@ -184,7 +184,7 @@ export function stridePlaces(
     now.number ? `plate:${now.number}` : "icon:user-round",
     MY_PROFILE,
     "?side=profile",
-    "number positions phone record jersey sweater",
+    "number positions phone record jersey sweater coaching",
     now.position,
   );
   if (now.rostered)
@@ -296,14 +296,6 @@ export function stridePlaces(
     settings(),
     "preferences theme tours updates phone trips",
   );
-  if (now.registered)
-    add(
-      "settings",
-      "icon:user-round",
-      "Player",
-      settings("positions"),
-      "positions phone number coaching",
-    );
   if (now.messages) {
     add(
       "settings",

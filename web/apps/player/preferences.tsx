@@ -1,7 +1,6 @@
 import { ChevronRight, Hand } from "lucide-react";
 import {
   type ReactNode,
-  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -32,8 +31,6 @@ import { useSide } from "../../shell/area";
 import { Button, Switch } from "../../ui";
 import { rememberRun, runKey, storedRun } from "../run";
 import type { PlayerMe, Read } from "./api";
-import { Positions } from "./positions";
-import { PhoneNumber } from "./settings-phone";
 import { useProfileWrite } from "./shared";
 import { useKept } from "./use-kept";
 
@@ -234,7 +231,7 @@ function Reminders({ data }: { data: Mine }) {
 }
 
 /** The parts an address can lead to: the first one needs no scrolling. */
-const SCROLLED = ["reminders", "duties", "positions", "phone", "more"];
+const SCROLLED = ["reminders", "duties", "more"];
 
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
@@ -320,28 +317,8 @@ function Duties({ data }: { data: Mine }) {
 }
 
 /** What captains, Discord and the bench know about me. Each choice is saved when it is pressed. */
-export function Preferences({
-  data,
-  more,
-  onUnsaved,
-}: {
-  data: Mine;
-  more: ReactNode;
-  onUnsaved: (unsaved: boolean) => void;
-}) {
+export function Preferences({ data, more }: { data: Mine; more: ReactNode }) {
   const [asked] = useSide().rest.split("/");
-  // Two parts can each hold something unsaved; neither may clear the other's.
-  // Told in the same commit as the part's own change: a later one moves the focus.
-  const held = useRef({ typing: false, choosing: false });
-  const hold = useCallback(
-    (part: "typing" | "choosing", unsaved: boolean) => {
-      held.current[part] = unsaved;
-      onUnsaved(held.current.typing || held.current.choosing);
-    },
-    [onUnsaved],
-  );
-  const setTyping = useCallback((v: boolean) => hold("typing", v), [hold]);
-  const setChoosing = useCallback((v: boolean) => hold("choosing", v), [hold]);
   const box = useRef<HTMLDivElement>(null);
   const parts: [string, string, ReactNode][] = [];
   if (data.prefs)
@@ -351,21 +328,7 @@ export function Preferences({
     );
   if (data.teams.length)
     parts.push(["duties", "Duties", <Duties key="duties" data={data} />]);
-  parts.push(
-    [
-      "positions",
-      "Positions",
-      <Positions key="positions" data={data} onUnsaved={setChoosing} />,
-    ],
-    [
-      "phone",
-      "Phone",
-      <PhoneNumber key="phone" data={data} onUnsaved={setTyping} />,
-    ],
-    ["more", "More", more],
-  );
-  const part = (id: string) =>
-    box.current?.querySelector<HTMLElement>(`[data-part="${id}"]`);
+  parts.push(["more", "More", more]);
   useLayoutEffect(() => {
     // Only a part of the list: the address is anybody's words.
     const id = SCROLLED.find((name) => name === asked);
@@ -384,24 +347,6 @@ export function Preferences({
   }, [asked]);
   return (
     <div ref={box}>
-      <nav className="stride-settings__index" aria-label="Settings">
-        {parts.map(([id, name]) => (
-          <Button
-            key={id}
-            onClick={() => {
-              const calm = matchMedia("(prefers-reduced-motion: reduce)");
-              const to = part(id);
-              to?.focus({ preventScroll: true });
-              to?.scrollIntoView({
-                block: "start",
-                behavior: calm.matches ? "auto" : "smooth",
-              });
-            }}
-          >
-            {name}
-          </Button>
-        ))}
-      </nav>
       {parts.map(([id, name, content]) => (
         <section
           key={id}
