@@ -163,7 +163,7 @@ export function WhoIsIn({ game }: Pick<ScreenProps, "game">) {
   if (!inside.length)
     return game.lineupEnabled === false ? <p>Nobody is in yet.</p> : null;
   return (
-    <ul className="rally-game__in">
+    <ul className="rally-game__in" data-plain="">
       {inside.map(({ id, name, number }) => (
         <li key={id} data-wear={wearOf(id)}>
           <Plate number={number} />

@@ -117,7 +117,7 @@ function Asked({ data }: { data: Dashboard }) {
         </Empty>
       )}
       {rest.length > 0 && (
-        <ul className="grind-requests-page__lanes">
+        <ul className="grind-requests-page__lanes" data-plain="">
           {rest.map((wish) => (
             <li key={wish.ring.id} data-wear={wearOf(wish.ring.id)}>
               <Drawn id={wish.ring.id} />

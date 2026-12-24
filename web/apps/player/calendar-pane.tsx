@@ -168,7 +168,7 @@ function Who({
           </span>
         )}
         {players.length > 0 && (
-          <ul className="calendar-day__plates">
+          <ul className="calendar-day__plates" data-plain="">
             {players.map((player) => (
               <li key={player.personId} data-wear={wearOf(player.personId)}>
                 <Plate

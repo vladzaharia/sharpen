@@ -509,6 +509,7 @@ export function Everything({
     <nav
       ref={root}
       className="shell-everything"
+      data-plain=""
       data-view={view}
       data-app={app}
       data-calm={volume === "calm" || undefined}

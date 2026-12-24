@@ -83,6 +83,7 @@ export function TeamRail({
         <ul
           key={rack[0]?.personId}
           className="stride-season__rail-rack"
+          data-plain=""
           style={{ "--n": many } as CSSProperties}
         >
           {rack.map((mate, column) => (

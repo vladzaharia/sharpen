@@ -14,7 +14,7 @@ export const dayOf = (at: number, timeZone: string) =>
   monthDay(at / 1000, Date.now() / 1000, timeZone);
 /** The last three hollows that were put on. */
 export const Trio = ({ last, zone }: { last: Work[]; zone: string }) => (
-  <ol className="grind-pair__trio">
+  <ol className="grind-pair__trio" data-plain="">
     {last.slice(0, 3).map((item) => (
       <li key={item.id} data-wear={wearOf(item.id)}>
         <small>{dayOf(item.created_at, zone)}</small>

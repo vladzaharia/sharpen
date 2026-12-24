@@ -132,6 +132,7 @@ export function Rail({
           <ul
             key={rack[0]?.personId}
             className="stride-season__rail-rack"
+            data-plain=""
             style={{ "--n": many } as CSSProperties}
           >
             {rack.map((player, column) => (
