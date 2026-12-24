@@ -72,7 +72,21 @@ export function RulesPage() {
   if (!manager)
     return (
       <Frame>
-        <Empty>Rules unavailable</Empty>
+        <Empty
+          action={
+            <a
+              className={buttonClass({ variant: "primary" })}
+              href={publicUrl(
+                `${playerPaths.rules}?${new URLSearchParams({ guild })}`,
+                location.origin,
+              )}
+            >
+              Read the rulebook
+            </a>
+          }
+        >
+          Rules are for managers
+        </Empty>
       </Frame>
     );
   return <Directory key={`${guild}:${administrator}`} />;

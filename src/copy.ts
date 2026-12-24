@@ -1714,6 +1714,8 @@ export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
 export const DISC_DECIDED = "Already decided";
+/** The refusal of an answer to a league change somebody else answered first. */
+export const CHANGE_DECIDED = `${DISC_DECIDED}.`;
 export const DISC_ALREADY_DISMISSED = "Already dismissed";
 export const DISC_ALREADY_SUSPENSION = "Already a suspension";
 export const DISC_NOT_DISMISSED = "Not dismissed";
@@ -1823,7 +1825,13 @@ export const scheduleAuto = (source: ScheduleSource, text: string) =>
 export const SCHEDULE_EXPIRED =
   "Closed: that time passed before anyone answered";
 export const SCHEDULE_CLOSED = "Closed: nothing is left to decide";
-export const SCHEDULE_SOMEONE = "A manager";
+/** Who answered, when their name is not known: by the role kept with the answer. */
+export const answeredBy = (role: unknown) =>
+  role === "manager"
+    ? "A manager"
+    : role === "captain"
+      ? "A Captain"
+      : "Someone on the team";
 
 export const SIGN_IN_METHODS_HEADING = "Sign-in methods";
 export const SIGN_OUT_EVERYWHERE = "Sign out everywhere";
@@ -1975,3 +1983,12 @@ export const FIND_CHANNEL = "Find a channel";
 export const KNOWN_DISCORD = "In Discord";
 export const KNOWN_LEAGUE = "In the league";
 export const NOT_LINKED = "Not linked";
+
+export const cancelReservationTitle = (name: string) =>
+  `Cancel ${name}’s reservation?`;
+export const cancelReservationLines = (name: string, day: string) => [
+  `The slot on ${day}. Anybody can take it.`,
+  `${name} gets a message.`,
+];
+export const reservationCancelled = (name: string, day: string) =>
+  `${day} cancelled. Told ${name}`;
