@@ -1,4 +1,9 @@
-import { MANAGE_FILM, REVIEWS } from "../../../src/copy";
+import {
+  MANAGE_FILM,
+  REVIEWS,
+  TRAINING_LOG,
+  WORKOUT_LOG,
+} from "../../../src/copy";
 import {
   clipSources,
   profiles,
@@ -143,7 +148,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
           sign: "shared",
           go: ["shared"],
         },
-        !staff && { name: "Training log", sign: "past", go: ["log"] },
+        !staff && { name: TRAINING_LOG, sign: "past", go: ["log"] },
         { name: "OnIce Training", sign: "openIce", go: ["onice"] },
       ],
     ],
@@ -161,7 +166,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
             { name: "Workouts", sign: "workouts", go: ["away"] },
             { name: "Exercises", sign: "exercises", go: ["away", "exercises"] },
             { name: "Workout plan", sign: "plan", go: ["away", "plan"] },
-            { name: "Workout log", sign: "past", go: ["away", "log"] },
+            { name: WORKOUT_LOG, sign: "past", go: ["away", "log"] },
           ]
         : [],
     ],

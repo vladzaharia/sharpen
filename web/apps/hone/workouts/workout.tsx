@@ -9,6 +9,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
+import { LOG } from "../../../../src/copy";
 import { planKey, safety } from "../../../../src/training/away/session";
 import { setCount } from "../../../../src/training/away/workout";
 import { positionName } from "../../../../src/training/platform";
@@ -102,12 +103,12 @@ export function WorkoutPage({ work, ...room }: Room & { work: Work }) {
         </Group>
         <p className="hone-workouts__safe">{safety}</p>
         {before.length > 0 && (
-          <Group name="Logged">
-            <RowList label="Logged" cells={ROW}>
+          <Group name={LOG}>
+            <ul className="hone-log__rows">
               {before.slice(0, 3).map((l) => (
                 <LogRow key={l.item.id} {...l} state={state} open={open} />
               ))}
-            </RowList>
+            </ul>
           </Group>
         )}
       </Beside>

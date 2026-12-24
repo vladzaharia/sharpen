@@ -22,6 +22,7 @@ import {
   gameDuties,
   isDuty,
   saveDutyOptIns,
+  takeDuty,
 } from "../team/duties";
 import { answerEvent, eventAnswerCounts } from "../team/event-answers";
 import { skipGames } from "../team/my-games";
@@ -65,6 +66,7 @@ export const PLAYER_ACTIONS = [
   "on-time",
   "skip-games",
   "cant-do-it",
+  "take-duty",
   "sub-reply",
   "settings-save",
   "duty-opt-in",
@@ -135,6 +137,7 @@ export type PlayerAction =
       to?: string;
     }
   | { action: "cant-do-it"; gameId: string; duty: string }
+  | { action: "take-duty"; gameId: string; duty: string; version: number }
   | { action: "sub-reply"; askId: string; reply: "accept" | "decline" }
   | {
       action: "settings-save";
@@ -376,6 +379,15 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         action: name,
         gameId: text(body.gameId, "gameId"),
         duty: text(body.duty, "duty"),
+      };
+    case "take-duty":
+      if (!Number.isSafeInteger(body.version))
+        throw new InputError(REQUEST_OUT_OF_DATE, "version");
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        duty: text(body.duty, "duty"),
+        version: body.version as number,
       };
     case "sub-reply":
       if (body.reply !== "accept" && body.reply !== "decline")
@@ -801,6 +813,18 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       if (!held) throw notFound();
       cantDoIt(sql, env.personId, game.id, action.duty as never, env.now);
       return { passed: true };
+    }
+    case "take-duty": {
+      const game = gameOf(env, action.gameId);
+      takeDuty(
+        sql,
+        answerer(env),
+        game.id,
+        action.duty as Duty,
+        action.version,
+        env.now,
+      );
+      return { taken: true };
     }
     case "sub-reply": {
       if (!env.quiet) throw new InputError(env.teamOff ?? REQUEST_OUT_OF_DATE);

@@ -426,11 +426,13 @@ export function ScanHost({
       view={cam}
       video={camera.video}
       ready={armed && camera.ready}
+      lit={camera.lit}
       signal={signal}
       roster={target.kind === "event" ? roster : undefined}
       onStand={stand}
       acts={{
         again,
+        light: camera.toggleLight,
         cancel: () => {
           attempt.current?.abort();
           if (armed) setCam({ kind: "idle" });

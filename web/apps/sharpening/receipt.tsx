@@ -84,6 +84,7 @@ export function ReceiptTask({
   name,
   note,
   tour,
+  walked = false,
   onClose,
   onCorrect,
   onAgain,
@@ -93,6 +94,8 @@ export function ReceiptTask({
   name: string;
   note?: string | null;
   tour: { player: string; event?: string; slot?: number };
+  /** A Walk-in of this session. */
+  walked?: boolean;
   onClose: () => void;
   onCorrect?: () => void;
   onAgain?: () => void;
@@ -150,7 +153,7 @@ export function ReceiptTask({
         review={
           receipt.booked
             ? "booking"
-            : receipt.outcome === "sharpened"
+            : walked || receipt.outcome === "sharpened"
               ? "walk"
               : "cancelled"
         }
@@ -287,10 +290,13 @@ export function CorrectTask({
                 {`${cycles(receipt.usage)} ${receipt.usage === 1 ? "goes" : "go"} back on the ${inches(receipt.actual)} ring.`}
               </li>
             )}
-            <li>
-              <Send aria-hidden />
-              {`${name} gets a message.`}
-            </li>
+            {/* A Walk-in is sent no message. */}
+            {work.booking && (
+              <li>
+                <Send aria-hidden />
+                {`${name} gets a message.`}
+              </li>
+            )}
           </ul>
         </>
       )}

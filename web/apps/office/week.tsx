@@ -15,12 +15,7 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest } from "../../brand";
-import {
-  get,
-  type ManagerSettings,
-  settingsQuery,
-  workspaceKey,
-} from "../../client";
+import { get, type ManagerSettings, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
@@ -121,6 +116,7 @@ export function OfficeWeek() {
   const {
     home,
     history,
+    settings,
     games,
     work,
     league,
@@ -133,10 +129,6 @@ export function OfficeWeek() {
     answered,
     counting,
   } = useOfficeJobs();
-  const settings = useQuery({
-    ...settingsQuery(guild),
-    enabled: reads && access.server,
-  });
   const zone = home.data?.timeZone;
   const now = useSessionClock([], zone, league.data?.serverClock, true);
   const today = calendarDay(now, zone ?? DEFAULT_TIMEZONE);

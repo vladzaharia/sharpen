@@ -4,6 +4,7 @@ import {
   CalendarSync,
   CircleDot,
   Inbox,
+  LayoutGrid,
   MapPin,
   MessageSquareWarning,
   Shield,
@@ -326,6 +327,13 @@ export function Fixes({
           name: counted(job.count, "low ring"),
           sign: <CircleDot />,
           action: go("Hollows", <Link to="/hollows" search={link} />, first),
+        };
+      case "setup":
+        return {
+          name: `${MODULE_NAMES[job.module]} setup is not finished`,
+          since: counted(job.steps, "step left", "steps left"),
+          sign: <LayoutGrid />,
+          action: go("Continue", <Link to="/setup" search={link} />, first),
         };
       case "no-teams":
         return {

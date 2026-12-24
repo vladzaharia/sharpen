@@ -34,7 +34,7 @@ export function TrainingLink({
   if (!teams.length) return null;
   const goalie = !staff && (session?.as ?? me?.kind) === "goalie";
   const label = staff
-    ? "OnIce practice"
+    ? TRAINING_TITLES.onice
     : ended
       ? "Training log"
       : goalie && !teams.some((t) => t.hone === "plus")

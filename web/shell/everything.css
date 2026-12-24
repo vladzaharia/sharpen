@@ -525,7 +525,8 @@
     }
   }
   /* A special theme: the menu has its own ground, its signs their yarns, the
-     place one is at a patch, and a drawing at the foot of the list. */
+     place one is at a patch sewn into the seam, and a drawing at the foot of
+     the list. */
   .shell-everything:is(:root[data-worn]:not([data-volume="calm"]) *) {
     background: var(--th-menu, var(--ground));
   }
@@ -570,9 +571,10 @@
       content: "";
       position: absolute;
       z-index: -1;
-      inset: 3px -10px;
+      inset: 2px -20px 2px -10px;
       border: var(--th-here-line, 0);
-      border-radius: var(--radius);
+      border-inline-end: 0;
+      border-radius: var(--radius) 0 0 var(--radius);
       background: var(--th-here, none);
       animation: shell-here 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
     }
@@ -580,6 +582,47 @@
       .shell-everything__row[aria-current]::before {
         animation: none;
       }
+    }
+  }
+  /* A special theme where the page is calm: the day's drawing stands still at
+       the foot of the menu. What is left under the last row is a box of its own,
+       in the place of the list's end padding, so it never adds a scrollbar; the
+       drawing shows only with 40px of empty menu above it, and is else cut away
+       whole. */
+  .shell-everything[data-view="pane"]:is(:root[data-worn][data-volume="calm"] *)
+    > .shell-everything__list {
+    --end: 40px;
+    --under: 0px;
+
+    display: flex;
+    flex-direction: column;
+    padding-block-end: 0;
+
+    &:is(html[data-toast] *) {
+      --under: var(--toast-size);
+    }
+    > * {
+      flex: none;
+    }
+    /* Not ::after: a theme gives that one its entrance. */
+    &::before {
+      content: "";
+      order: 1;
+      flex: 1 0 calc(var(--end) + var(--under));
+      margin-inline: -20px;
+      border-block-end: var(--under) solid transparent;
+      background: var(--th-foot, none);
+      background-position-y: 100%;
+      background-clip: padding-box;
+      clip-path: inset(
+        max(
+            0px,
+            (var(--th-foot-h, 0px) + var(--end) + var(--under) - 100%) *
+            1000
+          )
+          0 0
+      );
+      pointer-events: none;
     }
   }
   @keyframes shell-here {

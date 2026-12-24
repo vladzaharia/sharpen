@@ -1824,6 +1824,13 @@ try {
         assert.equal(accepted.action, "team-suggestions-accept");
         assert.equal(accepted.items.length, 1);
         assert.equal(accepted.items[0].teamId, team2.id);
+        // Closing a sheet is a step back, which a reload must not overtake.
+        const leaveSheet = async () => {
+          await page.keyboard.press("Escape");
+          await page.waitForFunction(
+            () => !history.state?.layers && !history.state?.workDialog,
+          );
+        };
         const teamAction = async (name) => {
           await page
             .getByRole("button", { name: "Actions for Ice Owls", exact: true })
@@ -1927,7 +1934,7 @@ try {
           .getByRole("alert")
           .filter({ hasText: "Choose a PNG" })
           .waitFor();
-        await page.keyboard.press("Escape");
+        await leaveSheet();
         logoLeagueState = "fetch";
         await page.reload();
         await teamAction("Edit team");
@@ -1961,7 +1968,7 @@ try {
           ["upload-only", "League has no logo"],
           ["ready", null],
         ]) {
-          await page.keyboard.press("Escape");
+          await leaveSheet();
           logoLeagueState = state;
           await page.reload();
           await teamAction("Edit team");
@@ -4306,9 +4313,13 @@ try {
         await page.goto(origin + entry);
         // The Front Office's own address refuses in place; every other page of it leads home.
         const refused = entry === "/dashboard";
+        // A sticker on a skate leads to My skates, which says why.
+        const sticker = entry.startsWith("/s/");
         await (refused
           ? page.getByText("Staff access required", { exact: true })
-          : page.getByRole("region", { name: "My profile", exact: true })
+          : sticker
+            ? page.getByText("Sharpeners scan this sticker.", { exact: true })
+            : page.getByRole("region", { name: "My profile", exact: true })
         )
           .waitFor()
           .catch(async (error) => {

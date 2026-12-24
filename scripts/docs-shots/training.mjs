@@ -221,7 +221,7 @@ export async function playerTraining(browser) {
     ["ice-shared", "ice-log"],
     async (page, shot, tap) => {
       await tap("Log");
-      await page.locator(".hone-library__ses").first().click();
+      await page.locator("summary.hone-log__row").first().click();
       await button(page, "Remove from log").waitFor();
       await shot("ice-log");
       await tap("Drills");

@@ -2,11 +2,13 @@ import {
   ANNOUNCEMENTS,
   BLOCKED_PEOPLE,
   DUTIES_HEADING,
+  GOALIE_TRAINING,
   RULEBOOK,
   SEASON,
   SUBS,
   SUSPENSIONS,
   TEAM_EVENTS,
+  TRAINING_TITLES,
 } from "../../../src/copy";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
@@ -234,14 +236,28 @@ export function rallyPlaces(
       add(
         "training",
         signFor("drills"),
-        "OnIce practice",
+        TRAINING_TITLES.onice,
         hone("onice"),
         "drills skating",
       );
+      // Every page of ice time marks this place, not the overview.
+      const ice = entries.at(-1);
+      if (ice)
+        ice.also = [
+          "sessions",
+          "library",
+          "basics",
+          "plan",
+          "log",
+          "shared",
+          "development",
+          "skate",
+          "#",
+        ].map(hone);
       add(
         "training",
         "glyph:goalie-mask",
-        "Goalie practice",
+        GOALIE_TRAINING,
         hone("goalies"),
         "goalie drills crease",
       );

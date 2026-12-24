@@ -33,6 +33,12 @@
   .grind-requests-page__want h2 small {
     font-size: 0.34em;
   }
+  /* A brand's name after the size leaves the ring its corner. */
+  .grind-requests-page__want h2:has(small) {
+    font-size: min(31cqi, 200px);
+    /* The ring and who wants it stand clear of the button. */
+    margin-block-end: max(0px, 136px - 0.86em);
+  }
   .grind-requests-page__want figure {
     position: absolute;
     inset: 0 0 auto auto;

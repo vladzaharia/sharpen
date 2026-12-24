@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { ListRow, RowList, Ruler } from "../../../../packages/ui/src";
+import {
+  ListRow,
+  RowList,
+  Ruler,
+  SearchField,
+} from "../../../../packages/ui/src";
+import { DRILLS } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { previewDrill } from "../../../../src/training/practice";
 import { summaries } from "../../../../src/training/summary";
@@ -27,12 +33,11 @@ export function Library({
     then();
   };
   return (
-    <Task title="Drill library" paint="steel" onClose={onClose}>
+    <Task title={DRILLS} paint="steel" onClose={onClose}>
       <div className="hone-home__library">
-        <input
-          className="input"
-          type="search"
-          aria-label="Search drills"
+        <SearchField
+          label="Search drills"
+          hideLabel
           placeholder="Search drills"
           value={words}
           onChange={(event) => setWords(event.target.value)}

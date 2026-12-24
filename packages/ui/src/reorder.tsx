@@ -1,5 +1,6 @@
 import { ArrowUp, GripVertical } from "lucide-react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   useCallback,
@@ -59,6 +60,7 @@ export function Reorder<T extends SortItem>({
   items,
   disabled,
   up = true,
+  row,
   onChange,
   children,
 }: {
@@ -68,6 +70,8 @@ export function Reorder<T extends SortItem>({
   /** Without the button where the row already offers every move. */
   up?: boolean;
   onChange: (items: T[]) => void;
+  /** The look of a row that is more than a line. */
+  row?: (item: T, index: number) => { className: string; style: CSSProperties };
   /** What a row shows in place of its label. */
   children?: (item: T, index: number) => ReactNode;
 }) {
@@ -222,7 +226,11 @@ export function Reorder<T extends SortItem>({
         ref={list}
       >
         {items.map((item, index) => (
-          <li key={item.id} className="ui-reorder__row">
+          <li
+            key={item.id}
+            className={`ui-reorder__row ${row?.(item, index).className ?? ""}`}
+            style={row?.(item, index).style}
+          >
             <button
               type="button"
               className="ui-reorder__grip"

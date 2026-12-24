@@ -522,109 +522,141 @@ describe("shared and separate equipment", () => {
     });
   });
 
-  it.each([
-    "current receipt",
-    "receipt predating the first move",
-    "receipt predating pool tracking",
-  ])("corrects against the original equipment only (%s)", async (receipt) => {
-    const original = workshop();
-    const session = creation();
-    await original.handle(session);
-    await registeredHandle(action(session.id, "book"));
-    const completion = {
-      action: "profile-complete",
-      profileId: admin.id,
-      sessionId: session.id,
-      slot: 0,
-      hollow: "radius-1_2",
-    };
-    await original.profileMutation(admin, {
-      ...completion,
-      requestId: crypto.randomUUID(),
-    });
-    const originalPool = await original.equipmentDescriptor(admin, guildId);
-    const bookingId = `booking:${session.id}:${admin.id}`;
-    if (receipt === "receipt predating the first move")
-      await runInDurableObject(original, (_instance, state) => {
-        state.storage.sql.exec(
-          "UPDATE usage_log SET pool_id = NULL WHERE id = ?",
-          bookingId,
-        );
+  it.each(
+    ["booking", "event"].flatMap((kind) =>
+      [
+        "current receipt",
+        "receipt predating the first move",
+        "receipt predating pool tracking",
+      ].map((receipt) => [kind, receipt]),
+    ),
+  )(
+    "corrects a %s against the original equipment only (%s)",
+    async (kind, receipt) => {
+      const original = workshop();
+      const session = creation();
+      await original.handle(session);
+      const booked = kind === "booking";
+      if (booked) await registeredHandle(action(session.id, "book"));
+      else await registerPlayer();
+      const completion = booked
+        ? {
+            action: "profile-complete",
+            profileId: admin.id,
+            sessionId: session.id,
+            slot: 0,
+            hollow: "radius-1_2",
+          }
+        : {
+            action: "profile-sharpen",
+            profileId: admin.id,
+            eventId: session.id,
+            hollow: "radius-1_2",
+            cyclesPerBlade: 6,
+          };
+      await original.profileMutation(admin, {
+        ...completion,
+        requestId: crypto.randomUUID(),
       });
-    const otherGuild = nextId();
-    const other = namespace().getByName(otherGuild);
-    await other.mutate(
-      admin,
-      otherGuild,
-      change("usage", { hollow: completion.hollow, uses: 2 }),
-    );
-    const shared = await other.equipmentDescriptor(admin, otherGuild);
-    await original.connectEquipment(admin, guildId, shared);
-
-    // A server that already moved before the migration has only the old delivery key as proof.
-    if (receipt === "receipt predating pool tracking") {
-      const { created_at } = await runInDurableObject(
-        original,
-        (_instance, state) =>
-          state.storage.sql
-            .exec<{ created_at: number }>(
-              "UPDATE usage_log SET pool_id = NULL WHERE id = ? RETURNING created_at",
-              bookingId,
-            )
-            .one(),
+      const originalPool = await original.equipmentDescriptor(admin, guildId);
+      const bookingId = `${kind}:${session.id}:${admin.id}`;
+      if (receipt === "receipt predating the first move")
+        await runInDurableObject(original, (_instance, state) => {
+          state.storage.sql.exec(
+            "UPDATE usage_log SET pool_id = NULL WHERE id = ?",
+            bookingId,
+          );
+        });
+      const otherGuild = nextId();
+      const other = namespace().getByName(otherGuild);
+      await other.mutate(
+        admin,
+        otherGuild,
+        change("usage", { hollow: completion.hollow, uses: 2 }),
       );
-      await runInDurableObject(pool(originalPool.id), (_instance, state) => {
-        const prefix = `${guildId}:usage:${bookingId}:`;
-        state.storage.sql.exec(
-          "UPDATE operations SET id = ? WHERE instr(id, ?) = 1",
-          `${prefix}${created_at}`,
-          prefix,
+      const shared = await other.equipmentDescriptor(admin, otherGuild);
+      await original.connectEquipment(admin, guildId, shared);
+
+      // A server that already moved before the migration has only the old delivery key as proof.
+      if (receipt === "receipt predating pool tracking") {
+        const { created_at } = await runInDurableObject(
+          original,
+          (_instance, state) =>
+            state.storage.sql
+              .exec<{ created_at: number }>(
+                "UPDATE usage_log SET pool_id = NULL WHERE id = ? RETURNING created_at",
+                bookingId,
+              )
+              .one(),
         );
-      });
-    }
-    const correction = {
-      ...completion,
-      requestId: crypto.randomUUID(),
-      correct: true,
-      pairs: 0,
-    };
-    const refusal = await rejected(original, (i) =>
-      i.profileMutation(admin, correction),
-    );
-    expect(
-      (await pool(shared.id).snapshot(otherGuild)).rings.find(
-        (ring) => ring.id === completion.hollow,
-      )?.uses,
-    ).toBe(2);
-    expect(refusal).toContain(
-      receipt === "receipt predating pool tracking"
-        ? "could not be verified"
-        : "different equipment",
-    );
-    expect(
-      (await original.dashboard(admin)).sessions[0]?.reservations[0]?.outcome,
-    ).toBe("sharpened");
-    await original.connectEquipment(
-      admin,
-      guildId,
-      undefined,
-      crypto.randomUUID(),
-      shared.id,
-    );
-    await evictDurableObject(original);
-    await Promise.all([
-      original.profileMutation(admin, correction),
-      original.profileMutation(admin, correction),
-    ]);
-    expect(
-      (await pool(originalPool.id).snapshot(guildId)).rings.find(
-        (ring) => ring.id === completion.hollow,
-      )?.uses,
-    ).toBe(0);
-    expect(
-      (await original.dashboard(admin)).sessions[0]?.reservations[0]?.outcome,
-    ).toBe("not-sharpened");
-  });
+        await runInDurableObject(pool(originalPool.id), (_instance, state) => {
+          const prefix = `${guildId}:usage:${bookingId}:`;
+          state.storage.sql.exec(
+            "UPDATE operations SET id = ? WHERE instr(id, ?) = 1",
+            `${prefix}${created_at}`,
+            prefix,
+          );
+        });
+      }
+      const correction = {
+        ...completion,
+        requestId: crypto.randomUUID(),
+        correct: true,
+        pairs: 0,
+        expectedCompletedAt: await runInDurableObject(
+          original,
+          (_instance, state) =>
+            state.storage.sql
+              .exec<{ completed_at: number }>(
+                `SELECT completed_at FROM ${booked ? "reservations" : "walkins"}`,
+              )
+              .one().completed_at,
+        ),
+      };
+      const refusal = await rejected(original, (i) =>
+        i.profileMutation(admin, correction),
+      );
+      expect(
+        (await pool(shared.id).snapshot(otherGuild)).rings.find(
+          (ring) => ring.id === completion.hollow,
+        )?.uses,
+      ).toBe(2);
+      expect(refusal).toContain(
+        receipt === "receipt predating pool tracking"
+          ? "could not be verified"
+          : "different equipment",
+      );
+      const outcome = () =>
+        runInDurableObject(
+          original,
+          (_instance, state) =>
+            state.storage.sql
+              .exec<{ outcome: string }>(
+                `SELECT outcome FROM ${booked ? "reservations" : "walkins"}`,
+              )
+              .one().outcome,
+        );
+      expect(await outcome()).toBe("sharpened");
+      await original.connectEquipment(
+        admin,
+        guildId,
+        undefined,
+        crypto.randomUUID(),
+        shared.id,
+      );
+      await evictDurableObject(original);
+      await Promise.all([
+        original.profileMutation(admin, correction),
+        original.profileMutation(admin, correction),
+      ]);
+      expect(
+        (await pool(originalPool.id).snapshot(guildId)).rings.find(
+          (ring) => ring.id === completion.hollow,
+        )?.uses,
+      ).toBe(0);
+      expect(await outcome()).toBe("not-sharpened");
+    },
+  );
 
   it("recognizes only a member's still-outstanding legacy usage receipt", async () => {
     const id = `test:${crypto.randomUUID()}`;

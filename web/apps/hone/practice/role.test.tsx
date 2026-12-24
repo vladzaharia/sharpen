@@ -94,7 +94,7 @@ describe("Practice library on return from a lesson", () => {
   it("keeps team practice and redirects retired staff log shortcuts", () => {
     for (const entry of ["onice", "log"] as const) {
       const { html } = open(entry, { staff: true, detail: "log" });
-      expect(html).toContain("OnIce practice");
+      expect(html).toContain("OnIce Training");
       expect(html).toContain("34 sessions");
       expect(html).not.toMatch(
         />Log<|Training log|Nothing logged|TrainAway|Watch/,
