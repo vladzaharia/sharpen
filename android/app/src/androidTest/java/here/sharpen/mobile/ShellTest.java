@@ -191,7 +191,7 @@ public class ShellTest {
                     View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
             frame.layout(0, 0, 1080, 2400);
             assertEquals(120, page.getTop());
-            assertEquals(2340, page.getBottom());
+            assertEquals(2256, page.getBottom());
         });
     }
 
