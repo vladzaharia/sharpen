@@ -101,6 +101,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   next: "next",
   calendar: "calendar",
   leavelist: "waitlist",
+  mine: "activity",
   else: "people",
   session: "blade",
   browse: "radius_ring",
