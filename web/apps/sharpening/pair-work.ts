@@ -326,6 +326,7 @@ export function usePairWork({
       setEdited({ ...holes, ...next });
     },
     trouble,
+    saved,
     locked,
     busy: write.isPending,
     record,
