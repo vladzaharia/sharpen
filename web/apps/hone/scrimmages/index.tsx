@@ -359,7 +359,7 @@ function Workspace({
                   ? staff
                     ? "Player review"
                     : "My review"
-                  : "Team review"}
+                  : "Team findings"}
               </Button>
             }
             numbers={

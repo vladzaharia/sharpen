@@ -48,7 +48,6 @@ vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
 vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
 vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
-vi.mock("./scouting.css?url", () => ({ default: "" }));
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
 
 const render = (page: ReactElement) =>

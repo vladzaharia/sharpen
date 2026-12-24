@@ -10,7 +10,10 @@ import {
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import { count, staffReads } from "../../../../src/team/coaching/reads";
-import { scoring } from "../../../../src/team/coaching/scrimmage-review";
+import {
+  scoring,
+  teamExamples,
+} from "../../../../src/team/coaching/scrimmage-review";
 import {
   type Scrimmage,
   scrimmageKey,
@@ -27,6 +30,7 @@ import { Nothing } from "../prep-rink";
 import { Games } from "../prep-scout";
 import { Ticks } from "../prep-ticks";
 import { chosen, type Read, result } from "../prep-words";
+import { replayClock } from "../replay/clock";
 import { TeamLesson } from "../team-lesson";
 import { drillFor } from "../training-choice";
 import { Control } from "./control";
@@ -95,11 +99,9 @@ export function Team({
       data.evidence?.players.some((p) => forGame(p.findings, game).length > 0));
   const games =
     game && !day ? (
-      dates.length > 0 && (
-        <Button size="big" onClick={() => select({ name: "team" })}>
-          All games
-        </Button>
-      )
+      <Button size="big" onClick={() => select({ name: "team" })}>
+        All games
+      </Button>
     ) : (
       <Games
         games={dates}
@@ -191,7 +193,7 @@ export function Team({
       )}
       {game && session && (
         <section {...paintProps("snow")} className="hone-prep__list">
-          <Reviewed session={session} surface={surface} />
+          <Reviewed session={session} surface={surface} plays={!!read} />
         </section>
       )}
       <section {...paintProps("snow")} className="hone-prep__list">
@@ -238,7 +240,6 @@ function ByGame({
           name={`${when(g.at)} · vs ${g.title}`}
           meta={[
             g.seen > 0 ? count(g) : "No observations",
-            g.unclear > 0 && `${g.unclear} unclear`,
             g.id === data.last?.id &&
               data.last.score &&
               result(data.last.score),
@@ -263,13 +264,26 @@ function ByGame({
 function Reviewed({
   session,
   surface,
+  plays,
 }: {
   session: Scrimmage;
   surface: Surface;
+  /** The plays, where no lesson above shows them. */
+  plays: boolean;
 }) {
+  const { data, visit, busy } = surface;
+  const reviewed = plays
+    ? teamExamples(session, data.learning)
+        .items.filter((i) => i.card.scene)
+        .sort((a, b) => a.jump.at - b.jump.at)
+    : [];
   return (
     <>
       <dl className="hone-prep__does">
+        <div>
+          <dt>Score</dt>
+          <dd>{scoring(session).score}</dd>
+        </div>
         <div>
           <dt>Length</dt>
           <dd>{filmClock(session.endsAt - session.startsAt)}</dd>
@@ -284,6 +298,30 @@ function Reviewed({
         </div>
       </dl>
       <TeamObservations session={session} surface={surface} />
+      {reviewed.length > 0 && (
+        <section className="hone-prep__clips">
+          <Climb as="h2">Reviewed plays</Climb>
+          <RowList label="Reviewed plays" cells={{ last: true }}>
+            {reviewed.map(({ card, jump }) => (
+              <ListRow
+                key={card.id}
+                name={`${replayClock(jump.at)} · ${card.title}`}
+                meta={card.scene?.read}
+                open={
+                  visit && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`Watch ${replayClock(jump.at)} · ${card.title}`}
+                      onClick={() => visit(learningVisit(jump, card.id))}
+                    />
+                  )
+                }
+              />
+            ))}
+          </RowList>
+        </section>
+      )}
     </>
   );
 }

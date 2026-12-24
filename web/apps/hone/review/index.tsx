@@ -378,7 +378,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
             <Button
               className="hr-team-link"
               variant="quiet"
-              aria-label="Team review"
+              aria-label="Team findings"
               onClick={() => open({ name: "team", game: teamDate })}
             >
               Team <ArrowRight size={16} aria-hidden />

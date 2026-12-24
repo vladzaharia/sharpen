@@ -230,7 +230,7 @@ export function HoneFooter({
   const section = next ? "prep" : (review?.section ?? "review");
   const label = {
     prep: staff ? "Opponent brief" : "Game prep",
-    team: "Team review",
+    team: "Team findings",
     players: "Player coaching",
     scouting: "Game review",
     review: "Your game",

@@ -529,7 +529,7 @@ describe("Findings and coaching from team film", () => {
         },
       ];
       const screen = html(p);
-      expect(screen).toContain(staff ? ">Reviews</h1>" : ">Team film</h1>");
+      expect(screen).toContain(">Team film</h1>");
       expect(screen).toContain('aria-label="Scrimmages"');
       expect(screen.indexOf("Jan 6")).toBeLessThan(screen.indexOf("Jan 1"));
       expect(screen.match(/7 teaching plays · 6 highlights/g)).toHaveLength(6);

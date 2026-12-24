@@ -14,6 +14,7 @@ import type { Learning } from "../../../src/team/coaching/learning-types";
 import type { ScrimmageResource } from "../../../src/team/coaching/scrimmage-resources";
 import { teamExamples } from "../../../src/team/coaching/scrimmage-review";
 import type { Scrimmage } from "../../../src/team/coaching/scrimmage-types";
+import { useRemembered } from "../../shell/memory";
 import { Styles } from "../../shell/styles";
 import { FilmRuler, FilmStill, Reel, useFilm } from "./film";
 import { posterLines } from "./library-words";
@@ -51,8 +52,13 @@ export function TeamLesson(props: Props) {
   const { story, lead } = teamExamples(session, guide);
   const { items } = teamExamples(session, guide, linked);
   const plays = [...items].sort((a, b) => a.jump.at - b.jump.at);
-  const [id, setId] = useState(lead?.card.id);
-  const item = plays.find((p) => p.card.id === id) ?? plays[0];
+  // Held for the way back from the film or the practice.
+  const [id, setId] = useRemembered<string | undefined>(
+    `hone.lesson.${session.date}`,
+    undefined,
+  );
+  const item =
+    plays.find((p) => p.card.id === (id ?? lead?.card.id)) ?? plays[0];
   const wide = useWide();
   const board = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);

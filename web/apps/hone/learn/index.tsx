@@ -69,7 +69,7 @@ export function Learn({
     return (
       <TeamFilm
         props={props}
-        title={staff ? "Reviews" : "Team film"}
+        title="Team film"
         head={
           (reviewPositions || report.picker) && (
             <>

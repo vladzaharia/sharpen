@@ -20,6 +20,7 @@ import { Styles } from "../../../shell/styles";
 import { dayLabel, plural } from "../../../team/format";
 import { PlusMark } from "../mark";
 import { CompareObservations } from "../observations";
+import { useHonePages } from "../pages";
 import prep from "../prep.css?url";
 import { BareIce } from "../prep-rink";
 import { Games } from "../prep-scout";
@@ -42,6 +43,7 @@ export function TeamFilm({
   head?: ReactNode;
 }) {
   const { data, staff, busy, filters, change, go, jump, onBack } = props;
+  const pages = useHonePages();
   const ref = useOrigin(props.origin);
   useTop("snow");
   const sessions = [...(data.scrimmages?.sessions ?? [])].sort(
@@ -60,7 +62,7 @@ export function TeamFilm({
         <link rel="stylesheet" href={styles} precedence="hone-recordings" />
       )}
       <fieldset className="hone-prep__field" disabled={busy}>
-        <PageBack onBack={onBack} disabled={busy} />
+        <PageBack onBack={onBack} disabled={busy} listed={pages?.fromHome} />
         <h1 className="sr-only">{title}</h1>
         {session ? (
           <TeamLesson
@@ -100,7 +102,7 @@ export function TeamFilm({
                 disabled={busy}
                 onClick={() => go("team", scrimmageKey(session.date))}
               >
-                Team review
+                Team findings
               </Action>
             }
           />

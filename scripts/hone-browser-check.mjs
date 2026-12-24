@@ -2192,7 +2192,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Low outlet");
   await back.click();
   await watch.waitFor();
-  await button(page, "Team review").click();
+  await button(page, "Team findings").click();
   await heading(page, "Team findings");
   await page.getByText("The defender closes on the wall.").waitFor();
   await teamNotes.getByText("3 examples").waitFor();
