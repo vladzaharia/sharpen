@@ -70,6 +70,7 @@ android {
     }
     sourceSets {
         main.assets.srcDir rootProject.file('../assets/widget-drills')
+        main.assets.srcDir rootProject.file('../assets/native')
         play.java.srcDir 'src/managed/java'
         fdroid.java.srcDir 'src/managed/java'
     }
