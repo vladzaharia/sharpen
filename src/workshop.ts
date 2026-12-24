@@ -95,7 +95,13 @@ import {
   recordKindFailure,
   runModuleStep,
 } from "./core/delivery";
-import { dayAndTime, daysAway } from "./core/game-clock";
+import {
+  dayAndTime,
+  daysAway,
+  gameDateTime,
+  monthDay,
+  monthOf,
+} from "./core/game-clock";
 import { isMutationId, pruneWebReceipts, runMutation } from "./core/ledger";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
@@ -7789,10 +7795,6 @@ export class Workshop extends DurableObject<Env> {
       if (days === undefined && config.channelId === i.channel_id)
         return { type: 5 };
       const zone = this.settings().timeZone;
-      const shown = (at: number, options: Intl.DateTimeFormatOptions) =>
-        new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).format(
-          at * 1000,
-        );
       const where =
         config.channelId === i.channel_id
           ? "here"
@@ -7801,8 +7803,8 @@ export class Workshop extends DurableObject<Env> {
         i,
         only(
           sentence({
-            say: `Sharpening is set for ${shown(config.startsAt, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/ at /, ", ")}`,
-            note: `${counted(config.capacity, "slot")}. Posted ${where}${config.publishAt > Date.now() / 1000 ? ` on ${shown(config.publishAt, { month: "short", day: "numeric" })}` : ""}`,
+            say: `Sharpening is set for ${dayAndTime(config.startsAt, Date.now() / 1000, zone, "context")}`,
+            note: `${counted(config.capacity, "slot")}. Posted ${where}${config.publishAt > Date.now() / 1000 ? ` on ${monthDay(config.publishAt, Date.now() / 1000, zone)}` : ""}`,
             // The list and Cancel answer only where the session is posted.
             buttons:
               config.channelId === i.channel_id
@@ -9209,9 +9211,10 @@ export class Workshop extends DurableObject<Env> {
     return {
       ...counted,
       ...(first && {
-        since: Temporal.Instant.fromEpochMilliseconds(first)
-          .toZonedDateTimeISO(this.settings().timeZone)
-          .toLocaleString("en-US", { month: "long" }),
+        since: monthOf(
+          gameDateTime(first / 1000, this.settings().timeZone),
+          true,
+        ),
       }),
       pairs: used.reduce((sum, ring) => sum + ring.pairs, 0),
       cycles: used.reduce((sum, ring) => sum + ring.cycles, 0),

@@ -4,7 +4,7 @@ import {
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
 } from "../copy";
-import { shortDay } from "../core/game-clock";
+import { clock, shortDay } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { subWindows } from "../core/sub-window";
 import {
@@ -245,7 +245,7 @@ function subView(context: TeamContext, seat: Seat, done?: string) {
             fact(
               "clock",
               "Free",
-              `before ${new Date(until * 1000).toLocaleTimeString("en-US", { timeZone: zone ?? "America/Los_Angeles", hour: "numeric", minute: "2-digit" })}. Those Captains see it`,
+              `before ${clock(until, zone ?? undefined, "context")}. Those Captains see it`,
             ),
         ]
           .filter(Boolean)

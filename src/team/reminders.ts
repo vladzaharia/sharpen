@@ -6,6 +6,7 @@ import {
   type ReminderLevel,
   SPOT_NOTE,
 } from "../copy";
+import { clockOfDay } from "../core/game-clock";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { fact, pick, text, view } from "../discord/parts";
 import { answerTo, idOf, under } from "../discord/views/private";
@@ -171,11 +172,10 @@ const REACHES: Record<ReminderLevel, { say: string; facts: readonly Fact[] }> =
   };
 
 /** "22:00" as "10:00 PM". */
-const wall = (time: string) =>
-  Temporal.PlainTime.from(time).toLocaleString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+const wall = (time: string) => {
+  const { hour, minute } = Temporal.PlainTime.from(time);
+  return clockOfDay(hour * 60 + minute, "context");
+};
 
 /** The button that opens the list from a message; in a DM it names the guild. */
 export const reminderIds = (guildId: string) => ({
