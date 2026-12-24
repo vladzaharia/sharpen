@@ -238,13 +238,18 @@
     background-color: var(--block);
   }
   /* A sweater or a shape already stands there: no second picture. */
-  .ui-stack__block:has(
-    .rally-day__beside > .ui-sweater,
-    .rally-day__call > svg
-  ) {
+  .rally-day
+    .ui-stack__block:has(
+      .rally-day__beside > .ui-sweater,
+      .rally-day__call > svg
+    ) {
     --th-room: 0px;
   }
-  .ui-stack__block:has(.rally-day__beside > .ui-sweater, .rally-day__call > svg)
+  .rally-day
+    .ui-stack__block:has(
+      .rally-day__beside > .ui-sweater,
+      .rally-day__call > svg
+    )
     .ui-poster__text::before {
     display: none;
   }
