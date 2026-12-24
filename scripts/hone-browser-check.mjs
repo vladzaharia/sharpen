@@ -750,14 +750,17 @@ async function player(t, traffic) {
   await openJob(page, "prep");
   await button(page, "Game prep").click();
   await heading(page, "Game prep");
-  await page.getByRole("button", { name: "Examples" }).first().click();
+  await button(page, "Examples").click();
+  await button(page, "Film room").click();
   await heading(page, "Film room");
   await heading(page, "Teaching example");
   await heading(page, "Recent games");
   assert.deepEqual(traffic.clips, []);
   await button(page, "Back").click();
   await heading(page, "Game prep");
-  await button(page, "Back").click();
+  // Beside the list of pages, the list is the way back.
+  if (t.size[0] === "phone") await button(page, "Back").click();
+  else await page.getByRole("link", { name: "Overview", exact: true }).click();
   await hubHeading(page, "Hone+");
   await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
@@ -767,8 +770,9 @@ async function player(t, traffic) {
   assert.doesNotMatch(cue ?? "", /Inside pressure|forechecker/);
   await prep.click();
   await heading(page, "Game prep");
-  await heading(page, "Your unit");
+  await heading(page, "My unit");
   await button(page, "Examples").click();
+  await button(page, "Film room").click();
   await heading(page, "Film room");
   await clips(t, traffic);
   await button(page, "Staggered entry").click();

@@ -459,7 +459,8 @@ export function verdicts(
   const theirs = sharedCounters(opponent);
   return items.map(({ finding, subject }) => {
     const scout = subject.kind === "scout";
-    const before = (scout ? theirs : group)
+    const own = subject.kind === "personal" && data.evidence?.personal;
+    const before = (scout ? theirs : own || group)
       .find((f) => f.key === finding.key)
       ?.games.filter(
         (g) =>

@@ -43,6 +43,7 @@ vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("./prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("./prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("./team-lesson.css?url", () => ({ default: "/team-lesson.css" }));
 vi.mock("./replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("./observations.css?url", () => ({ default: "/observations.css" }));

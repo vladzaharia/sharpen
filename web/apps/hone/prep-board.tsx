@@ -318,7 +318,7 @@ function Habit({
   );
 }
 
-function Rink({ scene }: { scene: Scene }) {
+export function Rink({ scene }: { scene: Scene }) {
   const playback = usePlayback(scene, false);
   return (
     <div className="hone-prep__rink">
@@ -356,7 +356,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
 }
 
 /** A short name stands on one line, as large as the page is wide. */
-const titleOf = (name: string) =>
+export const titleOf = (name: string) =>
   name.length < 18 ? [name] : posterLines(name);
 
 /** What they do and what we do about it, in words. */
@@ -401,7 +401,7 @@ function Keeper({ read }: { read: Read }) {
   );
 }
 
-function OnFilm({
+export function OnFilm({
   shown: { film: id, moment, at, vs },
   zone,
   side,
@@ -410,9 +410,15 @@ function OnFilm({
   head,
   wide,
   seen,
+  self,
+  lead,
   children,
 }: {
   shown: Shown;
+  /** The reader's own number, when the play is about the reader. */
+  self?: string;
+  /** Stands large over the film instead of what the film shows. */
+  lead?: string;
   zone?: string;
   side: "film" | "do";
   onSide(side: Side): void;
@@ -485,6 +491,8 @@ function OnFilm({
           stage={stage}
           strip={strip}
           row={row}
+          self={self}
+          lead={lead}
           under
         />
         {children}
@@ -629,13 +637,16 @@ function Others({ items, read, choose, label }: Rows) {
   );
 }
 
-function Other({
+export function Other({
   read,
   ours,
+  by,
   choose,
 }: {
   read: Read;
-  ours: boolean;
+  ours?: boolean;
+  /** Who does it, where the page shows habits of more than one side. */
+  by?: string;
   choose(key: Metric): void;
 }) {
   const { finding } = read;
@@ -672,8 +683,12 @@ function Other({
       </span>
       <b>{topics[finding.key].name}</b>
       <small>
-        {ours && "Our team · "}
-        {unitOf(finding.key, finding.seen)}
+        {by ?? (
+          <>
+            {ours && "Our team · "}
+            {unitOf(finding.key, finding.seen)}
+          </>
+        )}
       </small>
     </button>
   );
