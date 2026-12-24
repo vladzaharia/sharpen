@@ -43,7 +43,7 @@ import { TrainingLink } from "../calendar/training";
 import { isUnderway, underway } from "../calendar/waits";
 import { dayAnd, linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
-import { ACTION, inAction } from "../player/next/parts";
+import { ACTION, DirectionsAction, inAction } from "../player/next/parts";
 import { dayWord, sameDay, teamPaint } from "../player/next/words";
 import { clock } from "../player/shared";
 import type { CalendarRead } from "./data";
@@ -458,6 +458,7 @@ export function eventItem(
                 {inAction(<Disc3 aria-hidden />, linkedGameWords(event, game))}
               </Link>
             )}
+            {!cancelled && <DirectionsAction rink={event.place || undefined} />}
           </>
         }
       />

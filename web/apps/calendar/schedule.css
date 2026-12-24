@@ -192,6 +192,10 @@
     gap: 8px;
     margin-block-end: calc(100cqi * var(--tan));
   }
+  /* A plan with nothing to press ends where its facts do. */
+  .calendar-schedule__days .cal-foot:not(:has(> :not(:empty))) {
+    display: none;
+  }
   .calendar-schedule__notices:empty {
     display: none;
   }
