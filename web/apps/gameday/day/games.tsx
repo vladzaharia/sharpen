@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarHeart, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
+  AddButton,
   Badge,
   Group,
   IconButton,
@@ -14,11 +15,14 @@ import {
   EVENT_CANCELLED_BADGE,
   EVENT_EDIT,
   EVENT_TO_SEND,
+  NO_REPLY,
   SYNC_CHECKING,
 } from "../../../../src/copy";
+import { noReplyCount } from "../../../../src/core/answers";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
+import { Sign } from "../../../shell/sign";
 import { clock } from "../../../team/format";
-import { Button, InFlight } from "../../../ui";
+import { InFlight } from "../../../ui";
 import type { Home } from "../data";
 import { useTeamEvents } from "../events";
 import {
@@ -134,9 +138,9 @@ export function GamesPane() {
         }
         action={
           <>
-            <Button disabled={!online} onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add game
-            </Button>
+            <AddButton disabled={!online} onClick={() => setAdding(true)}>
+              Add game
+            </AddButton>
             <RowMenu label="More games actions">
               <RowMenuItem disabled={events.denied} onClick={events.add}>
                 <Plus size={16} aria-hidden /> {EVENT_ADD}
@@ -155,7 +159,7 @@ export function GamesPane() {
                 return (
                   <ListRow
                     key={event.id}
-                    lead={<CalendarHeart aria-hidden />}
+                    lead={<Sign of="event" />}
                     name={event.title}
                     meta={[when(event.startsAt), event.place]
                       .filter(Boolean)
@@ -195,7 +199,8 @@ export function GamesPane() {
                       {standing && (
                         <>
                           <br />
-                          {skatersWords(standing)} · {standing.noReply} no reply
+                          {skatersWords(standing)} ·{" "}
+                          {noReplyCount(standing.noReply)}
                           {standing.lineupEnabled !== false &&
                             ` · ${lineupWords(standing.lineup)}`}
                         </>
@@ -245,8 +250,8 @@ export function GamesPane() {
         {events.failure}
       </Group>
       {silent.length > 0 && (
-        <Group name="No reply">
-          <RowList label="No reply" cells={{ action: true }}>
+        <Group name={NO_REPLY}>
+          <RowList label={NO_REPLY} cells={{ action: true }}>
             {silent.map((game) => {
               const { count, people } = game.standing.nudge;
               const names = people.slice(0, 2);

@@ -44,7 +44,7 @@ export default function ModuleAccess() {
       )}
       {step === "failed" && (
         <Failure
-          error={new Error("Couldn’t update Teams.")}
+          error="Couldn’t update Teams."
           retry={() => {
             control.current?.focus();
             setStep("saving");

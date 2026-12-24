@@ -430,7 +430,7 @@ try {
       "Ring life",
       "Hollows on offer",
       "Record usage",
-      "Requests",
+      "Hollow requests",
       "Sharpening settings",
     ];
     const completed = page.waitForRequest(

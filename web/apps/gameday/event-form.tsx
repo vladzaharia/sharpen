@@ -33,7 +33,7 @@ export function fixtureLabel(game: Fixture) {
     game.kind === "practice" ? "Practice" : game.opponent || OPPONENT_FALLBACK;
   return [
     name,
-    dayLabel(game.startsAt, game.timeZone),
+    dayLabel(game.startsAt, Date.now() / 1000, game.timeZone),
     clock(game.startsAt, game.timeZone),
     game.rink,
     game.status === "cancelled"
@@ -200,7 +200,7 @@ export function useEventForm({
 
   async function submit(unlink = false, keep = false) {
     if (disabled) return;
-    const wrong = unlink ? [] : eventFaults(fields, zone);
+    const wrong = unlink ? [] : eventFaults(fields, zone, today);
     setFaults(wrong);
     if (wrong.length) return;
     const link = unlink ? null : fixture;

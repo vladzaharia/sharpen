@@ -37,10 +37,7 @@ function Changed({ draft }: { draft: TeamDraft }) {
   if (draft.removed) return <Notice tone="warning">{TEAM_EDIT_REMOVED}</Notice>;
   if (!latest)
     return (
-      <Failure
-        error={new Error("Team unavailable.")}
-        retry={() => void draft.reload()}
-      />
+      <Failure error="Team unavailable." retry={() => void draft.reload()} />
     );
   const logo = (id?: string | null) =>
     id ? <TeamLogo id={id} size={28} /> : "None";

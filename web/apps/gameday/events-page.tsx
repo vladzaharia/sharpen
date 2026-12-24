@@ -6,7 +6,6 @@ import {
   Clock3,
   MapPin,
   Pencil,
-  Plus,
   TriangleAlert,
 } from "lucide-react";
 import {
@@ -21,6 +20,8 @@ import {
 import {
   Action,
   Actions,
+  AddAction,
+  AddButton,
   Badge,
   Band,
   DayBlock,
@@ -38,8 +39,10 @@ import {
   EVENT_EDIT,
   EVENT_TO_SEND,
   eventChangedKeep,
+  NO_REPLY,
+  TEAM_EVENTS,
 } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { clock, nightWord } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
 import { RinkPlace } from "../../rinks/place";
 import { useFrame } from "../../shell/frame";
@@ -50,12 +53,7 @@ import { dayLabel } from "../../team/format";
 import { Button, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay } from "../calendar/dates";
-import {
-  type EventRow,
-  type ListedEvent,
-  noReply,
-  todayWord,
-} from "./event-model";
+import { type EventRow, type ListedEvent, noReply } from "./event-model";
 import { useTeamEvents } from "./events";
 import styles from "./events-page.css?url";
 import { gameLink } from "./game-links";
@@ -137,7 +135,7 @@ function Table({
                 name,
                 count: counts[answer],
               })),
-              { name: "No reply", count: silent ?? 0 },
+              { name: NO_REPLY, count: silent ?? 0 },
             ]
               .filter(({ name, count }) => name === "In" || count > 0)
               .map(({ name, count }) => {
@@ -309,7 +307,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         (pane ? (
           <Touches
             of={`event:${shown?.event.id ?? "none"}`}
-            title="Team events"
+            title={TEAM_EVENTS}
             paint="black"
           >
             {below}
@@ -336,7 +334,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
                 .join(", ")}
               lead={
                 <DayBlock
-                  weekday={dayLabel(event.startsAt, zone).slice(0, 3)}
+                  weekday={dayLabel(
+                    event.startsAt,
+                    Date.now() / 1000,
+                    zone,
+                  ).slice(0, 3)}
                   date={Number(calendarDay(event.startsAt, zone).slice(8))}
                 />
               }
@@ -360,11 +362,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         </RowList>
       </Group>
     );
-  const add = (
-    <Action sign={<Plus aria-hidden />} onClick={addEvent}>
-      {EVENT_ADD}
-    </Action>
-  );
+  const add = <AddAction onClick={addEvent}>{EVENT_ADD}</AddAction>;
 
   if (events.failure && !rows.length)
     return page(
@@ -404,9 +402,9 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         <Poster as="h2" lines={["No events", "yet"]} cap={0.19} />
         <EmptyTable players={players.data?.count} />
         <div className="rally-events-page__stand">
-          <Button variant="primary" size="big" wide onClick={addEvent}>
-            <Plus aria-hidden /> {EVENT_ADD}
-          </Button>
+          <AddButton variant="primary" size="big" wide onClick={addEvent}>
+            {EVENT_ADD}
+          </AddButton>
         </div>
       </>,
       list("Past", ended, true) || undefined,
@@ -434,12 +432,12 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const lede = off
     ? EVENT_CANCELLED_BADGE
     : day === today.date
-      ? todayWord(event.startsAt, zone)
-      : dayLabel(event.startsAt, zone);
+      ? nightWord(event.startsAt, zone)
+      : dayLabel(event.startsAt, Date.now() / 1000, zone);
   /** A time, with its day where the game has moved to another one. */
   const when = (at: number) =>
     game && calendarDay(game.startsAt, zone) !== day
-      ? `${dayLabel(at, zone)}, ${shortTime(at, zone)}`
+      ? `${dayLabel(at, Date.now() / 1000, zone)}, ${shortTime(at, zone)}`
       : shortTime(at, zone);
   const facts = [
     event.place && {

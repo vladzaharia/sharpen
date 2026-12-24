@@ -94,9 +94,16 @@ export function awayZone(
     : zoneShort(seconds, timeZone);
 }
 
-/** "Until 8:30 PM PT", with the weekday when it ends on another day. */
-export function untilWords(startsAt: number, endsAt: number, timeZone: string) {
-  return `Until ${clockFrom(startsAt, endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+/** "Until 8:30 PM", with the weekday when it ends on another day, and the zone
+ * when it is not the reader's. */
+export function untilWords(
+  startsAt: number,
+  endsAt: number,
+  timeZone: string,
+  reader?: string,
+) {
+  const away = awayZone(endsAt, timeZone, reader);
+  return `Until ${clockFrom(startsAt, endsAt, timeZone)}${away ? ` ${away}` : ""}`;
 }
 
 /** A plan from its start to its end, the start apart so it can stand large:

@@ -82,10 +82,7 @@ export function LeaguePage() {
       {failed ? (
         <Failure error={failed.error} retry={() => void failed.refetch()} />
       ) : query.data ? (
-        <Failure
-          error={new Error("Server changed.")}
-          retry={() => void query.refetch()}
-        />
+        <Failure error="Server changed." retry={() => void query.refetch()} />
       ) : (
         <Pending />
       )}

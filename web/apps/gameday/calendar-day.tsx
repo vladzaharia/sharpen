@@ -8,7 +8,6 @@ import {
   MapPin,
   Map as MapSign,
   Megaphone,
-  Plus,
   ShieldAlert,
   SquarePen,
   Trophy,
@@ -16,17 +15,20 @@ import {
 } from "lucide-react";
 import {
   Action,
-  Actions,
+  AddButton,
   Button,
   Climb,
   Crest,
-  Facts,
-  Foot,
-  Poster,
+  Group,
+  ListRow,
+  RowList,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
+import { noReplyCount } from "../../../src/core/answers";
+import { rinkGuideFor } from "../../../src/core/rink-guides";
 import { findInMaps, sideOfRink } from "../../rinks/browse";
+import { shortRink } from "../../rinks/short";
 import type { Search } from "../../router";
 import { SideLink } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
@@ -36,13 +38,15 @@ import { untilWords } from "../calendar/dates";
 import { eventLook, eventPlace } from "../calendar/event-sheet";
 import { hereFact } from "../calendar/here";
 import type { CalendarItem, DayLook, DayState } from "../calendar/model";
+import { Opened } from "../calendar/opened";
 import { Cone } from "../calendar/signs";
 import { TrainingLink } from "../calendar/training";
 import { isUnderway, underway } from "../calendar/waits";
-import { linkedGameWords } from "../calendar/words";
+import { dayAnd, linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
-import { ACTION, inAction } from "../player/next/parts";
+import { ACTION, DirectionsAction, inAction } from "../player/next/parts";
 import { dayWord, sameDay, teamPaint } from "../player/next/words";
+import { clock } from "../player/shared";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";
@@ -102,11 +106,15 @@ function gameLook(
               ? [
                   {
                     sign: <CircleQuestionMark aria-hidden />,
-                    text: `${standing.noReply} to reply`,
+                    text: noReplyCount(standing.noReply),
                   },
                 ]
               : []),
-            { sign: <Users aria-hidden />, text: skatersWords(standing) },
+            {
+              sign: <Users aria-hidden />,
+              text: skatersWords(standing),
+              short: `${standing.skaters} in`,
+            },
           ]
         : [
             {
@@ -129,8 +137,11 @@ function gameLook(
         : teamPaint(practice ? team.color : game.opponentColor),
     off,
     states,
-    place: game.rink || undefined,
-    word: practice ? "On the ice" : "Puck drop",
+    place: game.rink
+      ? shortRink(rinkGuideFor(game.rink), game.rink)
+      : undefined,
+    // The time is large in the opened game, so its head carries none.
+    end: "",
   };
 }
 
@@ -154,7 +165,7 @@ function GameDay({
   const timeZone = game.timeZone || zone;
   const practice = practiceOf(game);
   const off = offOf(game);
-  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, timeZone)}`;
+  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, Date.now() / 1000, timeZone)}`;
   // Back from any of its pages opens the game again.
   const link = (tab: "game" | "lineup" | "after" | "roll") => {
     const to = gameLink(search, guild, { id, teamId: team.id }, tab, true);
@@ -175,91 +186,99 @@ function GameDay({
   // Only the league's own answer cannot be taken back here.
   const leagueOff = game.status === "cancelled" && game.restorable === false;
   return (
-    <>
-      <Poster
-        lede={active && !standing.hasGoalie ? day : undefined}
-        lines={[off ?? (active && !standing.hasGoalie ? "No goalie" : day)]}
-        cap={off ? 0.17 : undefined}
-        width={off ? 1 : 0.6}
-        aside={
-          off ? undefined : untilWords(game.startsAt, game.endsAt, timeZone)
-        }
-      />
-      {leagueOff && <Climb>The league cancelled this game.</Climb>}
-      {!active && !off && (
-        <Climb>{gameOutcome(game, team, now, timeZone)}</Climb>
-      )}
-      <Facts
-        items={[
-          ...(game.rink
-            ? [
-                {
-                  icon: MapPin,
-                  text: (
-                    <span className="cal-place">
-                      {rallyPlaceLink(game.rink) ?? game.rink}
-                    </span>
-                  ),
-                },
-              ]
-            : []),
-          ...(off ? [] : hereFact(game.startsAt, timeZone)),
-          ...(active
-            ? [
-                {
-                  icon: Users,
-                  text: `${skatersWords(standing)}${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
-                },
-                ...(standing.lineupEnabled === false
-                  ? []
-                  : [
-                      {
-                        icon: LayoutList,
-                        text: lineupWords(standing.lineup),
-                      },
-                    ]),
-              ]
-            : []),
-        ]}
-      />
-      <Foot className="cal-foot">
-        {off && game.restorable && (
-          <RestoreButton
-            context={name}
-            guild={guild}
-            online={online}
-            gameId={id}
-          />
-        )}
-        {off && !game.restorable && (
-          <Button variant="primary" size="big" wide onClick={actions.add}>
-            <Plus aria-hidden /> Add game
-          </Button>
-        )}
-        {active && !!standing.nudgeCount && (
-          <ListNudge
-            context={name}
-            guild={guild}
-            gameId={id}
-            count={standing.nudgeCount}
-            timeZone={timeZone}
-            online={online}
-          />
-        )}
-        {main && (
-          <Link
-            className={buttonClass({
-              variant: "primary",
-              size: "big",
-              wide: true,
-            })}
-            aria-label={`Wrap-up ${name}`}
-            {...link("after")}
-          >
-            Wrap-up
-          </Link>
-        )}
-        <Actions>
+    <Opened
+      lede={off ? undefined : day}
+      lines={[off ?? clock(startsAt, timeZone)]}
+      cap={off ? 0.17 : undefined}
+      width={off ? 1 : 0.6}
+      aside={off ? undefined : untilWords(game.startsAt, game.endsAt, timeZone)}
+      place={
+        game.rink
+          ? [
+              {
+                icon: MapPin,
+                text: rallyPlaceLink(
+                  game.rink,
+                  shortRink(rinkGuideFor(game.rink), game.rink),
+                  "cal-place rink-place-link",
+                ) ?? (
+                  <span className="cal-place">
+                    {shortRink(rinkGuideFor(game.rink), game.rink)}
+                  </span>
+                ),
+              },
+            ]
+          : []
+      }
+      who={
+        active
+          ? [
+              {
+                icon: Users,
+                text: standing.noReply
+                  ? `${standing.skaters} in, ${noReplyCount(standing.noReply)}`
+                  : skatersWords(standing),
+              },
+            ]
+          : []
+      }
+      facts={[
+        ...(off ? [] : hereFact(game.startsAt, timeZone)),
+        ...(active && standing.lineupEnabled !== false
+          ? [{ icon: LayoutList, text: lineupWords(standing.lineup) }]
+          : []),
+      ]}
+      mine={
+        <>
+          {active && !standing.hasGoalie && <Climb>No goalie</Climb>}
+          {leagueOff && <Climb>The league cancelled this game.</Climb>}
+          {!active && !off && (
+            <Climb>{gameOutcome(game, team, now, timeZone)}</Climb>
+          )}
+        </>
+      }
+      answer={
+        <>
+          {off && game.restorable && (
+            <RestoreButton
+              context={name}
+              guild={guild}
+              online={online}
+              gameId={id}
+            />
+          )}
+          {off && !game.restorable && (
+            <AddButton variant="primary" size="big" wide onClick={actions.add}>
+              Add game
+            </AddButton>
+          )}
+          {active && !!standing.nudgeCount && (
+            <ListNudge
+              context={name}
+              guild={guild}
+              gameId={id}
+              count={standing.nudgeCount}
+              timeZone={timeZone}
+              online={online}
+            />
+          )}
+          {main && (
+            <Link
+              className={buttonClass({
+                variant: "primary",
+                size: "big",
+                wide: true,
+              })}
+              aria-label={`Wrap-up ${name}`}
+              {...link("after")}
+            >
+              Wrap-up
+            </Link>
+          )}
+        </>
+      }
+      actions={
+        <>
           {standing && !off && (
             <Action
               sign={<SquarePen aria-hidden />}
@@ -293,9 +312,6 @@ function GameDay({
               {inAction(<Megaphone aria-hidden />, "Roll call")}
             </Link>
           )}
-          <Link className={ACTION} {...link("game")}>
-            {inAction(<Disc3 aria-hidden />, plusWords)}
-          </Link>
           {guide ? (
             <SideLink className={ACTION} side={guide}>
               {inAction(<MapSign aria-hidden />, "Rink guide")}
@@ -313,21 +329,43 @@ function GameDay({
             )
           )}
           <DetailsPlace />
-        </Actions>
-      </Foot>
-      {online && coaching && (data.team.hone === "plus" || practice) && (
-        <Touches
-          of={`game-${id}`}
-          title={practice ? "Practice" : `vs ${opponentOf(game)}`}
-          paint="black"
-        >
-          {data.team.hone === "plus" && (
-            <HoneFooter staff team={team.id} game={id} ended={now >= endsAt} />
-          )}
-          {practice && <TrainingLink teamId={team.id} />}
-        </Touches>
-      )}
-    </>
+        </>
+      }
+    >
+      <Touches
+        of={`game-${id}`}
+        title={practice ? "Practice" : `vs ${opponentOf(game)}`}
+        paint="black"
+      >
+        <Group name={practice ? "Practice" : "The game"}>
+          <RowList label={name} cells={{ lead: true, last: true }}>
+            <ListRow
+              lead={
+                practice ? (
+                  <Cone size={32} />
+                ) : (
+                  <Crest
+                    team={{
+                      name: opponentOf(game),
+                      logoUrl: game.opponentLogo,
+                      colour: game.opponentColor,
+                    }}
+                    size={32}
+                    decorative
+                  />
+                )
+              }
+              name={plusWords}
+              open={<Link {...link("game")}>{null}</Link>}
+            />
+          </RowList>
+        </Group>
+        {online && coaching && data.team.hone === "plus" && (
+          <HoneFooter staff team={team.id} game={id} ended={now >= endsAt} />
+        )}
+        {online && coaching && practice && <TrainingLink teamId={team.id} />}
+      </Touches>
+    </Opened>
   );
 }
 
@@ -377,37 +415,33 @@ export function eventItem(
           : [{ sign: <Users aria-hidden />, text: `${counts.in} in` }],
     },
     body: (
-      <>
-        <Poster
-          lede={
-            cancelled
-              ? undefined
-              : pending
-                ? EVENT_TO_SEND
-                : now >= endsAt
-                  ? "Ended"
-                  : undefined
-          }
-          lines={[cancelled ? "Cancelled" : day]}
-          cap={cancelled ? 0.17 : undefined}
-          width={cancelled ? 1 : 0.6}
-          aside={cancelled ? undefined : untilWords(startsAt, endsAt, zone)}
-        />
-        <Facts
-          items={[
-            ...(event.place ? [eventPlace(event.place)] : []),
-            ...(answers && !cancelled ? [{ icon: Users, text: answers }] : []),
-            ...(cancelled ? [] : hereFact(startsAt, zone)),
-          ]}
-        />
-        {event.note && <p className="cal-note">{event.note}</p>}
-        <Foot className="cal-foot">
-          <Actions>
+      <Opened
+        lede={
+          cancelled
+            ? undefined
+            : pending
+              ? dayAnd(day, EVENT_TO_SEND)
+              : now >= endsAt
+                ? dayAnd(day, "Ended")
+                : day
+        }
+        lines={[cancelled ? "Cancelled" : clock(startsAt, zone)]}
+        cap={cancelled ? 0.17 : undefined}
+        width={cancelled ? 1 : 0.6}
+        aside={cancelled ? undefined : untilWords(startsAt, endsAt, zone)}
+        place={event.place ? [eventPlace(event.place)] : []}
+        who={answers && !cancelled ? [{ icon: Users, text: answers }] : []}
+        facts={cancelled ? [] : hereFact(startsAt, zone)}
+        mine={
+          event.note && <p className="calendar-schedule__note">{event.note}</p>
+        }
+        actions={
+          <>
             {!cancelled && (
               <Action
                 sign={<SquarePen aria-hidden />}
                 disabled={pending}
-                aria-label={`Change ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Change ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.edit}
               >
                 Change
@@ -417,7 +451,7 @@ export function eventItem(
               <Action
                 sign={<CalendarX aria-hidden />}
                 disabled={pending}
-                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.cancel}
               >
                 Cancel
@@ -446,9 +480,10 @@ export function eventItem(
                 {inAction(<Disc3 aria-hidden />, linkedGameWords(event, game))}
               </Link>
             )}
-          </Actions>
-        </Foot>
-      </>
+            {!cancelled && <DirectionsAction rink={event.place || undefined} />}
+          </>
+        }
+      />
     ),
   };
 }

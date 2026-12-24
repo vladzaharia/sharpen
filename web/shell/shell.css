@@ -255,6 +255,19 @@
       /* The bell and the number stand over the end of this column's first line. */
       --corner: 12rem;
     }
+    /* What scrolls under something that stays is cut twice, each to a part of a pixel: along
+       the cut it would show as a hair of light. */
+    .shell-shell[data-wing="beside"]::after {
+      content: "";
+      z-index: 1;
+      grid-area: 1 / 2;
+      justify-self: end;
+      inline-size: calc(var(--lean) + 3px);
+      margin-inline-end: -1.5px;
+      background: var(--ground);
+      clip-path: polygon(calc(100% - 3px) 0, 100% 0, 3px 100%, 0 100%);
+      pointer-events: none;
+    }
     .shell-shell__lit {
       z-index: 1;
       grid-area: 1 / 2;

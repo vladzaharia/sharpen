@@ -1,3 +1,4 @@
+import { SEASON } from "../../../src/copy";
 import { sideOfRink } from "../../rinks/browse";
 import type { Search } from "../../router";
 import { SideLink } from "../../shell/area";
@@ -53,7 +54,7 @@ export function gameBack(
         ...(back && { player: back }),
       }),
       replace: true,
-      label: origin === "season" ? "Season" : "Players",
+      label: origin === "season" ? SEASON : "Players",
     };
   return { to: "/apps/gameday", search: scopedSearch(search, guild, { team }) };
 }
@@ -83,13 +84,14 @@ export function rallyPlaceLink(
   rink: string,
   /** Instead of the rink's name. */
   words = rink,
+  className = "rink-place-link",
 ) {
   const side = sideOfRink(rink);
   if (!side) return;
   return (
     <SideLink
       side={side}
-      className="rink-place-link"
+      className={className}
       aria-label={`Rink guide, ${words}`}
     >
       {words}

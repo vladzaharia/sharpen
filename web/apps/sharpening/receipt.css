@@ -6,7 +6,7 @@
     gap: 18px;
     margin: 0 0 12px;
   }
-  .grind-receipt__stamp .grind-bench__ring {
+  .grind-receipt__stamp .hollows-ring {
     flex: none;
     inline-size: 84px;
     block-size: 84px;
@@ -54,7 +54,7 @@
     gap: 12px;
     min-block-size: 132px;
   }
-  .grind-receipt__flip .grind-bench__ring {
+  .grind-receipt__flip .hollows-ring {
     inline-size: 92px;
     block-size: 92px;
   }
@@ -103,7 +103,7 @@
   }
 
   @media (min-width: 48em) {
-    .grind-receipt__stamp .grind-bench__ring {
+    .grind-receipt__stamp .hollows-ring {
       inline-size: 104px;
       block-size: 104px;
     }

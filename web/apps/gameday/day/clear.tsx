@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Plus, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { useState } from "react";
-import { Actions, Button, Facts, Foot } from "../../../../packages/ui/src";
+import { Actions, AddButton, Facts, Foot } from "../../../../packages/ui/src";
 import { Floor } from "../../../shell/floor";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
@@ -33,16 +33,15 @@ export function Clear() {
         }
       />
       <Foot>
-        <Button
+        <AddButton
           variant="primary"
           size="big"
           wide
           disabled={!online}
           onClick={() => setAdding(true)}
         >
-          <Plus aria-hidden />
           Add game
-        </Button>
+        </AddButton>
         <Actions>
           {last?.wrapUp && (
             <Link className={ACTION} {...open("after")}>

@@ -248,7 +248,7 @@ try {
             {
               id: "2",
               name: "Harbor Ice",
-              task: "Drop in",
+              task: "Drop-in",
               attempts: [{ id: "3", at: 1893571200000, outcome: "Failed" }],
             },
           ],
@@ -357,7 +357,7 @@ try {
     );
     await page.goto(`${origin}/dashboard`);
     await page
-      .getByRole("heading", { name: "To fix", exact: true })
+      .getByRole("heading", { name: "This week", exact: true })
       .waitFor()
       .catch(async (error) => {
         console.error(await page.locator("body").textContent());
@@ -367,7 +367,7 @@ try {
     const failedSync = page
       .getByRole("main")
       .getByRole("listitem")
-      .filter({ hasText: "Harbor Ice drop in failed" });
+      .filter({ hasText: "Harbor Ice drop-in failed" });
     await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
@@ -619,7 +619,9 @@ try {
     await page.waitForURL(
       (url) => url.searchParams.get("guild") === "100000000000000009",
     );
-    await page.getByRole("heading", { name: "To fix", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "This week", exact: true })
+      .waitFor();
     await navigation("Reports");
     await page.waitForURL(
       (url) =>
@@ -1090,10 +1092,15 @@ try {
     await dismissSession();
 
     await page.getByRole("button", { name: "Schedule", exact: true }).click();
-    const form = page.getByRole("dialog", {
-      name: "Schedule session",
-      exact: true,
-    });
+    // A sheet on a narrow window, the side pane on a wide one.
+    const form = page
+      .locator(':is([role="dialog"], .shell-side--task)')
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Schedule session",
+          exact: true,
+        }),
+      });
     const count = writes.length;
     await form.getByRole("button", { name: "Schedule", exact: true }).click();
     assert.equal(writes.length, count);
@@ -1130,7 +1137,7 @@ try {
     assert.deepEqual(scheduled.repeat.end, { kind: "count", count: 3 });
     assert.deepEqual(scheduled.repeat.weekdays, [7]);
 
-    await navigation("Requests");
+    await navigation("Hollow requests");
     await page
       .getByRole("heading", { name: "Hollow requests", exact: true })
       .waitFor();
@@ -1259,7 +1266,7 @@ try {
       "Equipment",
       "Sessions",
       "Hollows",
-      "Requests",
+      "Hollow requests",
       "Labels",
     ];
     const teamLinks = [
@@ -1267,7 +1274,7 @@ try {
       "Players",
       "Teams",
       "League sync",
-      "Rules",
+      "Rulebook",
       "Team defaults",
       "Rulebooks",
     ];

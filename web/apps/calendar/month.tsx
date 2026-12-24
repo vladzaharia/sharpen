@@ -21,12 +21,15 @@ export function CalendarMonth({
   byDay,
   choose,
   small,
+  marked,
 }: {
   range: CalendarRange;
   byDay: Map<string, CalendarItem[]>;
   choose(day: string): void;
   /** Beside the agenda, without signs. */
   small?: boolean;
+  /** The day shown as chosen, where it is not the range's own. */
+  marked?: string;
 }) {
   const selected = Temporal.PlainDate.from(range.day);
   const { from, weeks } = calendarGrid(range.day, true);
@@ -40,7 +43,7 @@ export function CalendarMonth({
   useLayoutEffect(() => {
     if (focus.current)
       grid.current
-        ?.querySelector<HTMLElement>('[data-day][aria-pressed="true"]')
+        ?.querySelector<HTMLElement>('[data-day][tabindex="0"]')
         ?.focus({ preventScroll: true });
     focus.current = false;
   }, [range.day]);
@@ -141,7 +144,7 @@ export function CalendarMonth({
               data-day={key}
               data-plan={lead ? "" : undefined}
               data-outside={date.month !== selected.month || undefined}
-              aria-pressed={picked}
+              aria-pressed={key === (marked ?? range.day)}
               aria-current={key === range.today ? "date" : undefined}
               aria-label={`${dayButtonLabel(date)}${items.length ? `, ${countWords(items.length, "event")}` : ""}`}
               tabIndex={picked ? 0 : -1}

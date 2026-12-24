@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Megaphone, PartyPopper } from "lucide-react";
+import { ChevronRight, Megaphone } from "lucide-react";
 import {
   Action,
   Group,
@@ -8,6 +8,7 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import { EVENT_ADD, EVENT_TO_SEND } from "../../../../src/copy";
+import { Sign } from "../../../shell/sign";
 import { Button } from "../../../ui";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRallyQueues } from "../queues";
@@ -131,7 +132,7 @@ export function SaidActions({ events }: { events: TeamEvents }) {
         Announce
       </Action>
       <Action
-        sign={<PartyPopper aria-hidden />}
+        sign={<Sign of="event" />}
         aria-haspopup="dialog"
         disabled={events.denied}
         onClick={events.add}

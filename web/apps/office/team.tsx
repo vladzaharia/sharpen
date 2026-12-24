@@ -16,11 +16,9 @@ import {
   MessageSquare,
   Pencil,
   RefreshCw,
-  ShieldAlert,
   Swords,
   Trophy,
   Upload,
-  Users,
 } from "lucide-react";
 import {
   type ReactElement,
@@ -32,6 +30,7 @@ import {
 } from "react";
 import { Badge, Sweater } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { SUSPENSIONS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
 import { jerseySettings } from "../../../src/core/jerseys";
@@ -39,6 +38,7 @@ import { appHref, embedded, openOutside, type Teams } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
@@ -238,7 +238,7 @@ function Team({
     ?.teams;
   const feed = leagueState(
     league?.find((one) => one.id === id),
-    (at) => dayLabel(at, data.timeZone),
+    (at) => dayLabel(at, Date.now() / 1000, data.timeZone),
   );
   const plus = editable && typeof data.honePlusEnabled === "boolean";
   const hone = editable && !!data.serverHoneEnabled && data.honeEnabled;
@@ -348,7 +348,7 @@ function Team({
       <>
         <ul className="office-team__rows" aria-label="Team">
           <Line
-            sign={<Users aria-hidden />}
+            sign={<Sign of="people" />}
             name="Players"
             end={active.length}
             onClick={() => go("members")}
@@ -379,7 +379,7 @@ function Team({
           )}
           {game && (
             <Line
-              sign={<Swords aria-hidden />}
+              sign={<Sign of="games" />}
               name={game.opponent || "Practice"}
               under="Next game"
               end={gameTime(game.startsAt, data.timeZone)}
@@ -395,14 +395,14 @@ function Team({
             />
           )}
           <Line
-            sign={<ShieldAlert aria-hidden />}
-            name="Suspensions"
+            sign={<Sign of="suspensions" />}
+            name={SUSPENSIONS}
             end={manager && <DisciplineFact teamId={id} />}
             onClick={() => go("discipline")}
           />
           {messages && (
             <Line
-              sign={<MessageSquare aria-hidden />}
+              sign={<Sign of="messages" />}
               name="Messages"
               end={describe.open_days(messages.settings)}
               onClick={() => go("messages")}

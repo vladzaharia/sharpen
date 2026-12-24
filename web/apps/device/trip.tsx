@@ -96,10 +96,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
         {phone.loading ? (
           <Pending page />
         ) : (
-          <Failure
-            error={new Error("Couldn’t refresh trips.")}
-            retry={phone.refresh}
-          />
+          <Failure error="Couldn’t refresh trips." retry={phone.refresh} />
         )}
       </Shut>
     );

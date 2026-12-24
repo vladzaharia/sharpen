@@ -125,6 +125,7 @@ type ReviewScore = {
   for: number | null;
   against: number | null;
   decidedIn: string | null;
+  result?: string | null;
 };
 
 /** A review's stored score in the words every surface uses (`scoreWords`); null while it has none. */
@@ -134,6 +135,7 @@ const wordsOf = (score: ReviewScore | null) =>
         goals_for: score.for,
         goals_against: score.against,
         decided_in: score.decidedIn,
+        result: score.result ?? null,
         status: "final",
         result_source: "league",
       })?.text ?? null)

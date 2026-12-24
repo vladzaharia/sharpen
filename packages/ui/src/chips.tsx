@@ -16,7 +16,13 @@ export function Chips<V extends string>({
   blocked,
 }: {
   label: string;
-  options: readonly { value: V; label: string; sign?: ReactElement }[];
+  options: readonly {
+    value: V;
+    label: string;
+    sign?: ReactElement;
+    /** How many it would show: dimmed beside the words. */
+    count?: number;
+  }[];
   value: readonly V[];
   onChange: (value: V[]) => void;
   single?: boolean;
@@ -49,7 +55,15 @@ export function Chips<V extends string>({
           aria-disabled={blocked ? true : undefined}
         >
           {option.sign}
-          {option.label}
+          {option.count === undefined ? (
+            option.label
+          ) : (
+            // One line of text: as two boxes the words break to make room.
+            <span>
+              {option.label}{" "}
+              <span className="ui-chips__count">{option.count}</span>
+            </span>
+          )}
         </BaseToggle>
       ))}
       {blocked && (

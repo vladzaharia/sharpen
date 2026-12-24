@@ -1,6 +1,11 @@
 import type { ReactElement, ReactNode } from "react";
 import { WasNow } from "../../../packages/ui/src";
-import { clock } from "../../../src/core/game-clock";
+import {
+  clock,
+  gameDateTime,
+  shortDay,
+  weekdayOf,
+} from "../../../src/core/game-clock";
 import { addCalendarDays } from "../../../src/recurrence";
 import { ListRow, RowList } from "../../list";
 import { calendarDay } from "../calendar/dates";
@@ -25,33 +30,18 @@ export type Lane = {
   items: LaneItem[];
 };
 
-const part = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    ...options,
-    timeZone: "UTC",
-  });
-const weekday = (date: string) => part(date, { weekday: "short" });
-const dayNumber = (date: string) => part(date, { day: "numeric" });
+const weekday = (date: string) => weekdayOf(date);
+const dayNumber = (date: string) => String(Number(date.slice(-2)));
 /** "Sun 20": the day of a time, on the server's clock. */
-export const dayName = (at: number, zone: string) => {
-  const day = calendarDay(at, zone);
-  return `${weekday(day)} ${dayNumber(day)}`;
-};
+export const dayName = shortDay;
 
 export const weekDays = (today: string) =>
   Array.from({ length: 7 }, (_, n) => addCalendarDays(today, n));
 
 /** How far through the day's ice, from six in the morning to midnight. */
 export function throughDay(seconds: number, zone: string) {
-  const [hours = 0, minutes = 0] = new Date(seconds * 1000)
-    .toLocaleTimeString("en-GB", {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-    .split(":")
-    .map(Number);
-  return Math.min(1, Math.max(0, (hours + minutes / 60 - 6) / 18));
+  const { hour, minute } = gameDateTime(seconds, zone);
+  return Math.min(1, Math.max(0, (hour + minute / 60 - 6) / 18));
 }
 
 const Time = ({ item, zone }: { item: LaneItem; zone: string }): ReactNode =>

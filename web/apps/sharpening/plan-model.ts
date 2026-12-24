@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clockIssue } from "../../../packages/ui/src/date-values";
 import { counted } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { gameDateTime, weekStart } from "../../../src/core/game-clock";
 import { parseLocalTime } from "../../../src/local-time";
 import {
   addCalendarDays,
@@ -332,12 +332,11 @@ export function rhythm(form: RepeatForm) {
   return `Every ${every} weeks on ${days}`;
 }
 
-/** The weeks of the calendar from the Monday of the week that holds `from`. */
+/** The weeks of the calendar from the Sunday of the week that holds `from`. */
 export function weeks(from: string, count: number) {
-  const start = Temporal.PlainDate.from(from);
-  const monday = start.subtract({ days: start.dayOfWeek - 1 });
+  const sunday = weekStart(from);
   return Array.from({ length: count * 7 }, (_, index) =>
-    monday.add({ days: index }).toString(),
+    sunday.add({ days: index }).toString(),
   );
 }
 export const localDay = (at: number, zone: string) =>

@@ -19,7 +19,7 @@ import { GameFigures } from "../../../brand/game-figures";
 import { dayLabel, plural } from "../../../team/format";
 
 const sessionLabel = (session: Scrimmage) =>
-  `${dayLabel(session.startsAt)}, ${session.date.slice(0, 4)}`;
+  `${dayLabel(session.startsAt, null)}, ${session.date.slice(0, 4)}`;
 
 export type Selection = {
   session: Scrimmage;

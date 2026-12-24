@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
 import { ROLE_SLOT_COPY, ROLE_UNSET, UNKNOWN_ROLE } from "../../../src/copy";
@@ -12,6 +11,7 @@ import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, ownOf, type PageData } from "../../settings/data";
 import { fieldLabel, rendererOf, storedValue } from "../../settings/fields";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, Empty, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
@@ -80,7 +80,7 @@ export function RolesPage({
       title="Roles"
       paint="snow"
       low
-      sign={<KeyRound />}
+      sign={<Sign of="roles" />}
       fact={`${rows.filter((row) => row.ids.length).length} set`}
       wide
     >

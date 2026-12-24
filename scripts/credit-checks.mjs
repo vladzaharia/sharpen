@@ -134,7 +134,7 @@ export async function checkUsage(
     .waitFor();
   const entries = place.locator(".hone-credits__rows > li");
   await entries
-    .filter({ hasText: player ? "Drop in" : "Goalie video" })
+    .filter({ hasText: player ? "Drop-in" : "Goalie video" })
     .first()
     .waitFor();
   await entries.filter({ hasText: "held" }).first().waitFor();

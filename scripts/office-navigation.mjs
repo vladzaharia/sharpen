@@ -113,7 +113,7 @@ const groups = {
   "Ice Times": "ice",
 };
 const account = ["My profile", "Emojis", "Guides", "Terms", "Privacy"];
-const renamed = { Home: "This week", "Team list": "Teams" };
+const renamed = { Home: "This week" };
 
 /** Use the same places as a viewer: the menu, or the account for what is personal. */
 export async function officeLink(page, name) {

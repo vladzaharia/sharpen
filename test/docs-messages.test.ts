@@ -592,7 +592,7 @@ function sharpening() {
       { [userId]: "Dunlop" },
     ),
     offer: guideMessage(
-      offerMessage({ guildId }, config, 7, "radius-1_2", place.zone),
+      offerMessage({ guildId }, config, 7, "radius-1_2", place.zone, null, at),
       at,
     ),
   };

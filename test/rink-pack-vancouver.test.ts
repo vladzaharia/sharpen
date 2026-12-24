@@ -47,7 +47,7 @@ import { outbound } from "./setup";
 
 const KIND_LABEL: Record<SessionKind, string> = {
   "stick-puck": "Stick and Puck",
-  "drop-in": "Drop in",
+  "drop-in": "Drop-in",
 };
 
 describe("the Vancouver pack", () => {
@@ -395,7 +395,7 @@ describe("sorting names", () => {
       });
   };
   describe("Stick and Puck", () => table("stick-puck", STICK_PUCK));
-  describe("Drop in", () => table("drop-in", DROP_IN));
+  describe("Drop-in", () => table("drop-in", DROP_IN));
 });
 
 const SAMPLES = {

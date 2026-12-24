@@ -708,7 +708,7 @@ function Takes({
           <ul className="hone-credits__takes">
             {takes.map((event) => {
               const { name, credits } = features[kindOf(event)];
-              const day = dayLabel(event.startsAt);
+              const day = dayLabel(event.startsAt, Date.now() / 1000);
               return (
                 <li className="hone-credits__take" key={event.id}>
                   <span className="hone-credits__frame">
@@ -745,7 +745,7 @@ function Takes({
       {paper && (
         <CostSheet
           title={features[kindOf(paper)].name}
-          fact={dayLabel(paper.startsAt)}
+          fact={dayLabel(paper.startsAt, Date.now() / 1000)}
           cost={preview?.credits ?? features[kindOf(paper)].credits}
           payer={payer}
           club={{ id: team, name: costs.team }}

@@ -33,7 +33,7 @@ import {
   dutyFewest,
   dutyTold,
 } from "../../../../src/copy";
-import { monthDay } from "../../../../src/core/game-clock";
+import { gameDay, monthDay, shortDay } from "../../../../src/core/game-clock";
 import { ApiError } from "../../../client";
 import { useSessionClock } from "../../../session-clock";
 import { useFrame } from "../../../shell/frame";
@@ -82,28 +82,9 @@ const columnName = (duty: string) =>
 const PLAIN = { name: DUTIES_HEADING };
 
 /** The day as a button says it: "Tonight", "Wed 23". */
-const shortDay = (at: number, now: number, zone: string) => {
+const buttonDay = (at: number, now: number, zone: string) => {
   const word = dayWord(at, now, zone);
-  if (/^To/.test(word)) return word;
-  const day = new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    timeZone: zone,
-  }).format(at * 1000);
-  return `${word.split(" ")[0]} ${day}`;
-};
-
-/** The day on the line above: "Tonight", "Wed Dec 23". */
-const longDay = (at: number, now: number, zone: string) => {
-  const word = dayWord(at, now, zone);
-  if (/^To/.test(word)) return word;
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: zone,
-  })
-    .format(at * 1000)
-    .replace(",", "");
+  return /^To/.test(word) ? word : shortDay(at, zone);
 };
 
 /** A game's duties with the numbers of the people who may have them: today's come with Home. */
@@ -293,16 +274,16 @@ function Band({
   );
   const zone = home.timeZone;
   const { read, duties, eligible, nameOf } = all;
-  const day = shortDay(game.startsAt, now, zone);
+  const day = buttonDay(game.startsAt, now, zone);
   const line = gameLine(game, home, {
     sign: <TheirCrest game={game} />,
     name: isPractice(game) ? titleOf(game) : `vs ${against(game)}`,
-    fact: longDay(game.startsAt, now, zone),
+    fact: gameDay(game.startsAt, now, zone),
   });
   const other = games.find(({ id }) => id !== game.id);
   const turn = other && {
     tonight: other.startsAt < game.startsAt,
-    word: shortDay(other.startsAt, now, zone),
+    word: buttonDay(other.startsAt, now, zone),
     go: () => show(other.id),
   };
   if (!duties) {
@@ -673,7 +654,11 @@ function SeasonTable({
               />
             ))}
           {listed.map((one, at) => {
-            const day = monthDay(one.startsAt, home.timeZone);
+            const day = monthDay(
+              one.startsAt,
+              Date.now() / 1000,
+              home.timeZone,
+            );
             return (
               <tr
                 key={one.id}
@@ -752,7 +737,7 @@ function GameRow({
   show: (game: string) => void;
 }) {
   const { all, people } = useGameDuties(guild, home, game);
-  const day = shortDay(game.startsAt, now, home.timeZone);
+  const day = buttonDay(game.startsAt, now, home.timeZone);
   return (
     <tr data-now={on || undefined}>
       <th scope="row">

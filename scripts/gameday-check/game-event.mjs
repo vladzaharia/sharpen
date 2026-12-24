@@ -238,7 +238,7 @@ export async function run(h, size) {
   };
   await editRow("Post-game drinks");
   await edit.getByLabel("Place").fill("North café");
-  await button(edit, "Save changes").click();
+  await button(edit, "Save").click();
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).endDate, tomorrow);
   assert.ok(!("gameId" in writes.at(-1)));
@@ -322,7 +322,7 @@ export async function run(h, size) {
   await addTo.waitFor(closure);
   await editRow("Team dinner");
   await edit.getByLabel("Game", { exact: true }).selectOption("g2");
-  await button(edit, "Save changes").click();
+  await button(edit, "Save").click();
   await edit.waitFor(closure);
   await dinner.waitFor(closure);
   assert.equal(writes.at(-1).gameId, "g2");
@@ -362,7 +362,7 @@ export async function run(h, size) {
   assert.ok(!("date" in writes.at(-1)));
   await editRow("Team dinner");
   await edit.getByLabel("Start, PT").fill("19:00");
-  await button(edit, "Save changes").click();
+  await button(edit, "Save").click();
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
   assert.equal(same.startsAt, local(tomorrow, "19:00"));
@@ -375,7 +375,7 @@ export async function run(h, size) {
     `${h.url("/team/games")}&team=t1&day=${tomorrow}&view=agenda`,
   );
   // The day's cancelled gathering keeps its own line, so the live one is named by its replies.
-  const calendar = await openLine(page, /Team dinner \d+ in/);
+  const calendar = await openLine(page, /Team dinner .*\d+ in/);
   await calendar.getByText("Clubhouse").first().waitFor();
   await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
   assert.equal(await page.getByText("Private table").count(), 0);

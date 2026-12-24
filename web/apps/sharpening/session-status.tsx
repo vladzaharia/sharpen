@@ -14,8 +14,10 @@ export type SessionChange = {
   session: Session;
 };
 
+export const bookedOf = (count: number, capacity: number) =>
+  `${count} of ${capacity} booked`;
 export const booked = (session: Pick<Session, "reservations" | "capacity">) =>
-  `${session.reservations.length} of ${session.capacity} booked`;
+  bookedOf(session.reservations.length, session.capacity);
 const isFull = (session: Pick<Session, "reservations" | "capacity">) =>
   session.capacity > 0 && session.reservations.length >= session.capacity;
 

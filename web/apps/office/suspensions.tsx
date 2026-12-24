@@ -1,9 +1,9 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Ban } from "lucide-react";
 import { DataTable, Empty, Failure, Pending } from "../../../packages/ui/src";
-import { gamesLeft } from "../../../src/copy";
+import { gamesLeft, MANAGERS_ONLY, SUSPENSIONS } from "../../../src/copy";
 import { RosterStyles } from "../../office-roster";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import css from "./discipline.css?url";
@@ -33,10 +33,10 @@ export function SuspensionsPage() {
   return (
     <Place
       id="office-suspensions"
-      title="Suspended"
+      title={SUSPENSIONS}
       paint="snow"
       low
-      sign={<Ban />}
+      sign={<Sign of="suspensions" />}
       fact={rows?.length || undefined}
       wide
     >
@@ -44,7 +44,7 @@ export function SuspensionsPage() {
       <RosterStyles />
       <PersonCellStyles />
       {!scope.manager ? (
-        <Empty>Manager access required</Empty>
+        <Empty>{MANAGERS_ONLY}</Empty>
       ) : !rows ? (
         query.isError ? (
           <Failure error={query.error} retry={() => void query.refetch()} />
@@ -55,7 +55,7 @@ export function SuspensionsPage() {
         <Empty>Nobody is suspended</Empty>
       ) : (
         <DataTable
-          label="Suspended"
+          label={SUSPENSIONS}
           columns={[
             { key: "player", label: "Player" },
             { key: "team", label: "Team" },

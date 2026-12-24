@@ -171,29 +171,6 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .office-settings__lost > p {
-    margin: 0 0 6px;
-    color: var(--muted);
-    font-size: var(--t-small);
-  }
-  .office-settings__lost dl {
-    margin: 0;
-    border-block-start: 1px solid var(--rule);
-  }
-  .office-settings__lost dl > div {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 16px;
-    padding-block: 11px;
-    border-block-end: 1px solid var(--rule);
-  }
-  .office-settings__lost dd {
-    margin: 0;
-    font-weight: 650;
-    overflow-wrap: anywhere;
-  }
-
   .office-settings--loading i {
     display: block;
     inline-size: 92px;

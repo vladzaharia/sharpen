@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { BookOpen, Check, ChevronDown, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
@@ -19,6 +19,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
   counted,
+  RULEBOOK,
   RULES_CLEAR,
   RULES_FAILED,
   RULES_FILE_CHANGED,
@@ -29,7 +30,6 @@ import {
   RULES_PUBLISH,
   RULES_PUBLISHED,
   RULES_SEARCH,
-  RULES_TITLE,
   RULES_VERSION_ADDED,
   rulesCopyLabel,
   rulesPublishTitle,
@@ -45,6 +45,7 @@ import { QueryContent, QueryFailure } from "../../dashboard";
 import { playerPaths } from "../../routes";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { AllRules, useRuleLink } from "../../team/rule-link";
 import { useScheduleWrite } from "../../team/schedule";
@@ -89,10 +90,10 @@ function Frame({
   return (
     <Place
       id="office-rules"
-      title={RULES_TITLE}
+      title={RULEBOOK}
       paint="snow"
       low
-      sign={<BookOpen />}
+      sign={<Sign of="rulebook" />}
       fact={fact && <span className="office-rules-page__count">{fact}</span>}
       action={action && <div className="office-rules-page__do">{action}</div>}
       wide
@@ -161,7 +162,7 @@ function Directory() {
     return (
       <Frame>
         <QueryFailure
-          error={new Error("Rules unavailable.")}
+          error="Rules unavailable."
           retry={() => void query.refetch()}
         />
       </Frame>
@@ -529,7 +530,7 @@ function Rules({
       ) : found.length ? (
         <div className="office-rules-page__table" data-beside={beside}>
           <DataTable
-            label={book?.title ?? RULES_TITLE}
+            label={book?.title ?? RULEBOOK}
             columns={[
               { key: "name", label: "Rule" },
               { key: "text", label: "Text", long: true },
@@ -608,7 +609,7 @@ function Rules({
             rule={open}
             book={
               data.groups.find((one) => one.id === open.rule_set_id)?.title ??
-              RULES_TITLE
+              RULEBOOK
             }
             players={
               inUse?.entries.some((rule) => ruleKey(rule) === ruleKey(open))

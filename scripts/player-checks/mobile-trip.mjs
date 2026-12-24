@@ -232,23 +232,31 @@ async function open({ browser, origin, output }, width, platform) {
   return { page, context, agenda, state, url, output, origin, errors };
 }
 
-const finder = (page) => page.locator(".calendar-find-ice");
+/** Find ice is a side of the calendar, not a sheet over it. */
+const finder = (page) => page.getByRole("main");
+const iceLines = (page, name) =>
+  page
+    .getByRole("region", { name: "Days" })
+    .getByRole("heading", { level: 2, name });
+/** Opens the soonest listed skate of a kind, unless it is open already. */
+async function openIce(page, name) {
+  const press = iceLines(page, name).first().getByRole("button");
+  await press.waitFor();
+  if ((await press.getAttribute("aria-expanded")) !== "true")
+    await press.click();
+}
 /** The roles the open skate offers: those that fit the way there and back. */
 const roles = (page) =>
   finder(page)
     .getByRole("group", { name: /^Going to/ })
     .getByRole("button", { disabled: false });
 async function openFinder(page) {
-  if (await sheet(page).count()) {
-    await page.keyboard.press("Escape");
-    await sheet(page).waitFor({ state: "detached" });
-  }
-  await button(page, "Find ice").click();
-  await finder(page).waitFor();
+  await page.getByRole("radio", { name: "Find ice" }).click();
+  await page.getByRole("heading", { level: 1, name: "Find ice" }).waitFor();
 }
 async function openHours(page) {
   await finder(page)
-    .locator(".calendar-find-ice__title button[aria-haspopup=dialog]")
+    .getByRole("button", { name: /^Hours/ })
     .click();
   const hours = page.getByRole("dialog", { name: "When you can skate" });
   await hours.waitFor();
@@ -270,7 +278,7 @@ async function findIce(page) {
     await sheet(page).waitFor({ state: "detached" });
   }
   await toPlace(page, "Find ice");
-  await finder(page).waitFor();
+  await page.getByRole("heading", { level: 1, name: "Find ice" }).waitFor();
   const hours = await openHours(page);
   await hours.getByLabel("Return another day").check();
   await hours.getByLabel("Return date").fill("2026-12-13");
@@ -570,6 +578,7 @@ async function calendars(t) {
   });
   await finder(page).getByRole("button", { name: "Try again" }).click();
   await failed.waitFor({ state: "detached" });
+  await openIce(page, /Drop-in/);
   await roles(page).first().waitFor();
   const check = await command(page, "conflicts");
   assert.equal(check.enabled, false);
@@ -580,7 +589,9 @@ async function calendars(t) {
   assert.deepEqual(Object.keys(goalie).sort(), ["end", "id", "start"]);
   // The phone marks the goalie trip busy, so only the skater one is offered.
   assert.deepEqual(await roles(page).allInnerTexts(), ["Skater"]);
-  await finder(page).getByText("Stick and Puck").first().waitFor();
+  await iceLines(page, /Stick and Puck/)
+    .first()
+    .waitFor();
   await snap(t, "ice");
   await openTrip(page);
 }
@@ -924,7 +935,7 @@ async function privateReplies(t) {
   assert.ok(!saved.plans.some((p) => p.id === base.id));
   await page
     .getByRole("region", { name: "Days" })
-    .getByRole("button", { name: /^Ice Hogs/ })
+    .getByRole("button", { name: /Ice Hogs/ })
     .click();
   await page
     .getByRole("group", { name: /^Your answer/ })
@@ -1031,32 +1042,59 @@ async function calendarSearch(options) {
   const { page, state, url } = t;
   const found = finder(page);
   const dialog = sheet(page);
-  const session = dialog.getByRole("combobox", { name: "Session" });
-  const rink = dialog.getByRole("combobox", { name: "Rink" });
-  const refine = async (field, option) => {
-    await found.getByRole("button", { name: /^Filters/ }).click();
-    await field.click();
-    await page.getByRole("option", { name: option, exact: true }).click();
-    await page.keyboard.press("Escape");
+  const filter = found.getByRole("button", { name: /^Filter/ });
+  const what = (name) =>
+    dialog.getByRole("group", { name: "What" }).getByRole("button", { name });
+  const rink = (name) =>
+    dialog.getByRole("checkbox", { name: new RegExp(`^${name}`) });
+  const refine = async (choose) => {
+    await filter.click();
+    await choose();
+    await button(dialog, /^Show/).click();
     await dialog.waitFor({ state: "detached" });
+  };
+  let original;
+  const leave = async (kept = []) => {
+    await page.getByRole("radio", { name: "All events" }).click();
+    await page.getByRole("heading", { level: 1, name: "Calendar" }).waitFor();
+    const back = new URL(page.url()).searchParams;
+    for (const key of ["day", "view", "mode", ...kept])
+      assert.equal(back.get(key), original.get(key), key);
+    assert.equal(back.get("preference"), null);
+  };
+  const offered = async (names) => {
+    await openIce(page, /Drop-in/);
+    await roles(page).first().waitFor();
+    assert.deepEqual(await roles(page).allTextContents(), names);
   };
   try {
     await page.goto(
       `${url("/schedule")}&view=agenda&mode=all&types=drop-in&rinks=r2&day=2026-12-11`,
     );
     await days(page);
-    const original = page.url();
+    original = new URL(page.url()).searchParams;
     assert.equal(state.tripReads ?? 0, 0);
     await openFinder(page);
+    await openIce(page, /Drop-in/);
     await roles(page).first().waitFor();
-    assert.ok(await found.getByRole("radio", { name: "Tomorrow" }).isChecked());
-    await found.getByRole("button", { name: "Filters, 2" }).click();
-    assert.equal(await session.textContent(), "Drop-In");
-    assert.equal(await rink.textContent(), "Iceplex");
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" });
-    await refine(session, "Drop-In · Goalie");
-    assert.deepEqual(await roles(page).allTextContents(), ["Goalie"]);
+    // The day that was asked for is the one the ice is listed from.
+    await page
+      .getByRole("region", { name: "Days" })
+      .getByText("Tomorrow", { exact: true })
+      .waitFor();
+    // What the calendar was narrowed to comes along.
+    await refine(async () => {
+      assert.equal(await what("Drop-in").getAttribute("aria-pressed"), "true");
+      assert.ok(await rink("Iceplex").isChecked());
+    });
+    assert.match(await filter.getAttribute("aria-label"), /Drop-in, Iceplex$/);
+    // Leaving keeps the calendar as it was asked for, and so does coming back.
+    await leave(["types", "rinks"]);
+    await openFinder(page);
+    await refine(() =>
+      dialog.getByRole("radio", { name: "Goalie" }).check({ force: true }),
+    );
+    await offered(["Goalie"]);
     await snap(t, "narrow");
     let hours = await openHours(page);
     await button(hours, "Travel times").click();
@@ -1064,27 +1102,29 @@ async function calendarSearch(options) {
     await button(dialog, "Save times").click();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
+    await openIce(page, /Drop-in/);
     await found.getByText("Leave 7:50 PM").waitFor();
-    assert.deepEqual(await roles(page).allTextContents(), ["Goalie"]);
-    await refine(rink, "Kraken");
-    await button(found, "Clear filters").click();
-    await roles(page).first().waitFor();
+    await offered(["Goalie"]);
+    await refine(async () => {
+      await rink("Iceplex").uncheck({ force: true });
+      await rink("Kraken").check({ force: true });
+    });
+    await refine(() => button(dialog, "Clear").click());
+    await iceLines(page, /Drop-in/)
+      .first()
+      .waitFor();
     state.iceSessions = calendarIcePayload({
       openSkaters: true,
       from: "2026-12-10",
       to: "2026-12-16",
     }).sessions.sort((a, b) => b.startsAt - a.startsAt);
-    await found.getByRole("radio", { name: "7 days" }).click();
-    const listed = found.getByRole("region", { name: "Ice", exact: true });
-    await listed.getByRole("heading", { level: 2 }).nth(1).waitFor();
+    await page.reload();
+    await iceLines(page).nth(2).waitFor();
     // A reversed read still lists the soonest first.
-    const order = await listed
-      .getByRole("heading", { level: 2 })
-      .allTextContents();
+    const order = await iceLines(page).allTextContents();
     assert.equal(order.length, 3);
     assert.match(order[1], /Stick and Puck.*7:00/);
-    assert.match(order[2], /Drop-In.*12:00/);
-    await found.getByRole("radio", { name: "Tomorrow" }).click();
+    assert.match(order[2], /Drop-in.*12:00/);
     hours = await openHours(page);
     await hours.getByLabel("Leave after").fill("20:00");
     await hours.getByLabel("Home by").fill("19:59");
@@ -1093,11 +1133,9 @@ async function calendarSearch(options) {
     await hours.getByLabel("Home by").fill("23:30");
     await button(hours, "Show ice").click();
     await hours.waitFor({ state: "detached" });
-    assert.deepEqual(await roles(page).allTextContents(), ["Skater"]);
+    await offered(["Skater"]);
     await snap(t, "hours");
-    await button(found, "Close").click();
-    await found.waitFor({ state: "detached" });
-    assert.equal(page.url(), original);
+    await leave();
     assert.deepEqual(state.actions, []);
   } finally {
     await t.context.close();
@@ -1364,6 +1402,7 @@ export default async function run(options) {
         await time(t.page, "Leave", "5:58 PM");
         await throughSettings(t.page);
         await findIce(t.page);
+        await openIce(t.page, /Drop-in/);
         await roles(t.page).filter({ hasText: "Skater" }).first().waitFor();
         continue;
       }

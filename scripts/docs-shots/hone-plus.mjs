@@ -139,7 +139,7 @@ export async function run(browser) {
     { starter: true, goalie: true, scenario: "quiet-ice" },
     async (page) => {
       await visitHone(page, "Open ice");
-      await page.getByRole("button", { name: /^Drop in .*Rink 2/ }).click();
+      await page.getByRole("button", { name: /^Drop-in .*Rink 2/ }).click();
       await button(page, "Upload goalie clip").click();
       await heading(page, "Behind the net");
     },

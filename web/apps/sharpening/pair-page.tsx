@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useSearch } from "@tanstack/react-router";
 import {
   CalendarClock,
@@ -15,7 +16,6 @@ import { useState } from "react";
 import {
   Action,
   Actions,
-  Button,
   ConfirmDialog,
   Crest,
   Facts,
@@ -23,12 +23,12 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { passes as passesWord, WALK_IN } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { awayZone, clock } from "../../../src/core/game-clock";
 import { clubCrest } from "../../brand";
 import type { EventRoster, ProfileContext } from "../../client";
+import { Ring as Drawn } from "../../hollows/ring";
 import { HollowConfirmation } from "../../sharpening";
 import { Task } from "../../shell/side";
-import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { inches } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
@@ -139,9 +139,9 @@ export function PairPage({
   const { number } = profile.person;
   const time = (seconds: number) =>
     clock(seconds, zone) +
-    (zone === Intl.DateTimeFormat().resolvedOptions().timeZone
-      ? ""
-      : ` ${zoneName(seconds, zone)}`);
+    (awayZone(seconds, zone, Temporal.Now.timeZoneId())
+      ? ` ${awayZone(seconds, zone, Temporal.Now.timeZoneId())}`
+      : "");
   const asked = !work.edited && known && !trouble;
   const finish = () =>
     work.changed ? setLayer("changed") : work.record(false);
@@ -273,7 +273,7 @@ export function PairPage({
         )}
       </Actions>
       {layer === "history" && (
-        <Sheet title={`${name}’s hollows`} onClose={() => setLayer(undefined)}>
+        <Task title={`${name}’s hollows`} onClose={() => setLayer(undefined)}>
           <RowList label={`${name}’s hollows`} cells={{ lead: true }}>
             {recent(profile.history).map((item) => (
               <ListRow
@@ -285,11 +285,15 @@ export function PairPage({
                     ? passesWord(item.passes_per_blade)
                     : undefined
                 }
-                fact={inches(item.hollow_id)}
+                fact={
+                  <>
+                    <Drawn id={item.hollow_id} small /> {inches(item.hollow_id)}
+                  </>
+                }
               />
             ))}
           </RowList>
-        </Sheet>
+        </Task>
       )}
       {layer === "skip" && (
         <ConfirmDialog
@@ -341,8 +345,3 @@ export function PairPage({
     </Task>
   );
 }
-
-const zoneName = (seconds: number, timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-    .formatToParts(seconds * 1000)
-    .find(({ type }) => type === "timeZoneName")?.value;

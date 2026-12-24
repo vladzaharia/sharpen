@@ -1,7 +1,8 @@
 import { useSearch } from "@tanstack/react-router";
-import { ChevronDown, ChevronUp, Phone, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Phone } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AddButton,
   Facts,
   Foot,
   Group,
@@ -229,7 +230,7 @@ export default function Subs({ team, guild }: ViewProps) {
       ))}
     </>,
     <Foot className="rally-subs__do">
-      <Button
+      <AddButton
         variant="primary"
         size="big"
         wide
@@ -238,8 +239,8 @@ export default function Subs({ team, guild }: ViewProps) {
         }
         aria-haspopup="dialog"
       >
-        <Plus aria-hidden /> {SUB_ADD}
-      </Button>
+        {SUB_ADD}
+      </AddButton>
     </Foot>,
     form.value === "add" ? (
       <AddSub

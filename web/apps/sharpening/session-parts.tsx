@@ -1,9 +1,9 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { Check, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { Plate } from "../../../packages/ui/src";
+import { DayBlock, Plate } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import { clock, gameDateTime, weekdayOf } from "../../../src/core/game-clock";
 import { bookingOutcome } from "../../../src/sharpening/work";
 import { grindPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -144,20 +144,12 @@ function Standing({
   if (past)
     return (
       <span>
-        {sharpened(session)} of {session.reservations.length}
-        <span className="sr-only"> sharpened</span>
+        {sharpened(session)} of {session.reservations.length} sharpened
       </span>
     );
   if (session.capacity > 0 && session.reservations.length >= session.capacity)
     return <span>Full</span>;
-  return (
-    <span>
-      <span aria-hidden="true">
-        {session.reservations.length} of {session.capacity}
-      </span>
-      <span className="sr-only">{booked(session)}</span>
-    </span>
-  );
+  return <span>{booked(session)}</span>;
 }
 
 export function SessionRow({
@@ -190,8 +182,7 @@ export function SessionRow({
       data-off={session.cancelled || undefined}
     >
       <time dateTime={start.toPlainDate().toString()}>
-        <b>{start.day}</b>
-        {start.toLocaleString("en-US", { weekday: "short" })}
+        <DayBlock weekday={weekdayOf(start)} date={start.day} />
       </time>
       <button
         type="button"
@@ -203,8 +194,7 @@ export function SessionRow({
         <strong>{session.description}</strong>
         <small>
           {clock(session.startsAt, zone)}
-          {waiting &&
-            `, posts ${waiting.toLocaleString("en-US", { weekday: "short" })} ${waiting.day}`}
+          {waiting && `, posts ${weekdayOf(waiting)} ${waiting.day}`}
         </small>
         {!past && !session.cancelled && (
           <span className="grind-sessions__ticks" aria-hidden="true">

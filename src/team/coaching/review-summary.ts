@@ -45,10 +45,18 @@ export function reviewRange(dates: DateRow[]) {
   if (!first || !last) return;
   const year = (at: number) => gameDateTime(at, DEFAULT_TIMEZONE).year;
   const same = year(first.at) === year(last.at);
-  if (same && monthDay(first.at) === monthDay(last.at))
-    return monthDay(first.at);
+  if (
+    same &&
+    monthDay(first.at, Date.now() / 1000) ===
+      monthDay(last.at, Date.now() / 1000)
+  )
+    return monthDay(first.at, Date.now() / 1000);
   return [first, last]
-    .map(({ at }) => (same ? monthDay(at) : `${monthDay(at)}, ${year(at)}`))
+    .map(({ at }) =>
+      same
+        ? monthDay(at, Date.now() / 1000)
+        : `${monthDay(at, null)}, ${year(at)}`,
+    )
     .join(" – ");
 }
 

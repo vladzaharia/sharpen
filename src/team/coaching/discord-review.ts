@@ -159,7 +159,7 @@ function games(
     dates.slice(start, start + 25).map((d) => ({
       label: d.title || "Game",
       value: keyOf(d.id),
-      description: dayLabel(d.at),
+      description: dayLabel(d.at, Date.now() / 1000),
       default: d.id === current,
     })),
     c.staff ? "" : c.practice.position,
@@ -185,7 +185,7 @@ function reviewLinks(c: Training) {
               {
                 value: r.sessionId,
                 label: r.opponent,
-                description: `${dayLabel(r.startsAt)} · ${printLabel(printKey(r.myNumber, r.myColor))}`,
+                description: `${dayLabel(r.startsAt, Date.now() / 1000)} · ${printLabel(printKey(r.myNumber, r.myColor))}`,
               },
             ]
           : [],
@@ -361,7 +361,7 @@ function review(c: Training, action: string) {
     );
     const subject =
       chart?.myNumber !== undefined
-        ? `${dayLabel(chart.startsAt)}, ${chart.date.slice(0, 4)} · ${printLabel(printKey(chart.myNumber, chart.myColor))}`
+        ? `${dayLabel(chart.startsAt, null)}, ${chart.date.slice(0, 4)} · ${printLabel(printKey(chart.myNumber, chart.myColor))}`
         : label;
     if (action === "dispute") {
       c.dispute(date.id);

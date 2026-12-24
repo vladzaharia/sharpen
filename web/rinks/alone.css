@@ -79,12 +79,18 @@
     .rinks-alone:has(.rinks-all) {
       --wing: clamp(446px, calc(100vw - 68dvh), 1240px);
     }
-    .rinks-alone:has(.rinks-all) .rinks-all__list > ul {
-      grid-template-columns: 1fr 1fr;
-      column-gap: 32px;
+    .rinks-alone .rinks-all__list {
+      container-type: inline-size;
     }
-    .rinks-alone .rinks-all__list li:nth-child(2) {
-      border-block-start: 0;
+    /* Two columns only where each still holds a rink's name in words. */
+    @container (inline-size >= 46rem) {
+      .rinks-alone:has(.rinks-all) .rinks-all__list > ul {
+        grid-template-columns: 1fr 1fr;
+        column-gap: 32px;
+      }
+      .rinks-alone .rinks-all__list li:nth-child(2) {
+        border-block-start: 0;
+      }
     }
     .rinks-alone:has(.rinks-all) .rinks-all__row {
       grid-template-columns: 144px minmax(0, 1fr) auto;

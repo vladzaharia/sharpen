@@ -1,10 +1,11 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { CircleMinus, Ellipsis, Inbox, Send } from "lucide-react";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Chips,
   ConfirmDialog,
+  Empty,
   IconButton,
   Menu,
   MenuItem,
@@ -19,7 +20,7 @@ import { ApiError, type Dashboard } from "../../client";
 import { hollowSize, isFire } from "../../hollows/blade";
 import { Ring as Drawn } from "../../hollows/ring";
 import { grindPaths } from "../../routes";
-import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -35,16 +36,9 @@ import {
   type Wish,
   wishes,
 } from "./stock";
-import {
-  Cut,
-  cutWords,
-  Refusal,
-  Stale,
-  StockPlace,
-  wornWords,
-} from "./stock-parts";
+import { Cut, cutWords, Refusal, StockPlace, wornWords } from "./stock-parts";
 
-const SIGN = <Inbox aria-hidden />;
+const SIGN = <Sign of="requests" />;
 const TITLE = "Hollow requests";
 /** The server sends no more than this many. */
 const KEPT = 200;
@@ -55,7 +49,7 @@ type Decision = { request: HollowRequest; outcome: "resolved" | "dismissed" };
 export function Requests() {
   const { guild } = useWorkspace();
   return (
-    <StockGate title={TITLE} sign={SIGN} unread="Couldn’t load requests.">
+    <StockGate title={TITLE} sign={SIGN} unread="Couldn’t load requests">
       {(data) => <Asked key={guild} data={data} />}
     </StockGate>
   );
@@ -67,7 +61,6 @@ const same = (a: HollowRequest, b: HollowRequest) =>
   a.user_id === b.user_id && a.hollow_id === b.hollow_id;
 
 function Asked({ data }: { data: Dashboard }) {
-  const stale = useContext(Stale);
   const grind = useGrind();
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -106,17 +99,21 @@ function Asked({ data }: { data: Dashboard }) {
       <Styles href={css} />
       <Styles href={asks} />
       {!wants.length && (
-        <div className="grind-rings-page__none">
-          <h2>No requests</h2>
-          <Link
-            className={buttonClass({ variant: "secondary" })}
-            to={grind ? grindPaths.hollows : "/hollows"}
-            search={scopedSearch(search, guild)}
-            data-tour="grind-request-stock"
-          >
-            Rings
-          </Link>
-        </div>
+        <Empty
+          poster
+          action={
+            <Link
+              className={buttonClass({ variant: "secondary" })}
+              to={grind ? grindPaths.hollows : "/hollows"}
+              search={scopedSearch(search, guild)}
+              data-tour="grind-request-stock"
+            >
+              Hollows
+            </Link>
+          }
+        >
+          No requests
+        </Empty>
       )}
       {rest.length > 0 && (
         <ul className="grind-requests-page__lanes">
@@ -168,42 +165,45 @@ function Asked({ data }: { data: Dashboard }) {
     );
   const label = hollowLabel(first.ring.id);
   return (
-    <Place id={TITLE} title={TITLE} paint="accent" bare>
-      <section
-        className="grind-requests-page__want"
-        data-beside={beside || undefined}
-      >
-        <div data-paint="accent">
-          <p className="grind-requests-page__want-name" aria-hidden="true">
-            {SIGN} <span>{TITLE}</span>
-          </p>
-          <h2>
-            <span>{hollowSize(label)}</span>
-            {isFire(label) && <small> FIRE</small>}
-          </h2>
-          <figure>
-            <Drawn id={first.ring.id} figures />
-            <figcaption>{want(first.requests.length)}</figcaption>
-          </figure>
-          <Button
-            variant="ink"
-            size="big"
-            wide
-            aria-haspopup="dialog"
-            onClick={opening(first).run}
-          >
-            {opening(first).label}
-          </Button>
-        </div>
-      </section>
+    <StockPlace
+      id={TITLE}
+      title={TITLE}
+      sign={SIGN}
+      fact={data.requests.length}
+      poster={
+        <section
+          className="grind-requests-page__want"
+          data-beside={beside || undefined}
+        >
+          <div data-paint="accent">
+            <h2>
+              <span>{hollowSize(label)}</span>
+              {isFire(label) && <small> FIRE</small>}
+            </h2>
+            <figure>
+              <Drawn id={first.ring.id} figures />
+              <figcaption>{want(first.requests.length)}</figcaption>
+            </figure>
+            <Button
+              variant="ink"
+              size="big"
+              wide
+              aria-haspopup="dialog"
+              onClick={opening(first).run}
+            >
+              {opening(first).label}
+            </Button>
+          </div>
+        </section>
+      }
+    >
       <div
         className="grind-rings-page__stock grind-requests-page__under"
         data-beside={beside || undefined}
       >
-        {stale}
         {body}
       </div>
-    </Place>
+    </StockPlace>
   );
 }
 
@@ -255,10 +255,13 @@ function List({
           value={[hollow]}
           onChange={([value = ""]) => setPicked(value)}
           options={[
-            { value: "", label: `All ${found.length}` },
+            { value: "", label: "All", count: found.length },
             ...wants.map(({ ring }) => ({
               value: ring.id,
-              label: `${cutWords(ring.id)} ${found.filter((request) => request.hollow_id === ring.id).length}`,
+              sign: <Drawn id={ring.id} small />,
+              label: cutWords(ring.id),
+              count: found.filter((request) => request.hollow_id === ring.id)
+                .length,
             })),
           ]}
         />
@@ -282,7 +285,10 @@ function List({
                 </strong>
                 {request.note && <small>{request.note}</small>}
               </span>,
-              <Cut key="hollow" id={request.hollow_id} />,
+              <span key="hollow" className="grind-requests-page__ringed">
+                <Drawn id={request.hollow_id} small />
+                <Cut id={request.hollow_id} />
+              </span>,
               request.note,
               day(request.created_at, zone),
               <Menu
@@ -313,10 +319,9 @@ function List({
           }))}
         />
       ) : (
-        <div className="grind-rings-page__none">
-          <h2>No matching requests</h2>
-          <Button onClick={clear}>Clear filter</Button>
-        </div>
+        <Empty action={<Button onClick={clear}>Clear filter</Button>}>
+          No matching requests
+        </Empty>
       )}
       {shown.length > count && (
         <Button wide onClick={() => setCount(count + PAGE)}>
@@ -409,7 +414,7 @@ function Decide({
         </li>
       </ul>
       <div className="grind-requests-page__record">
-        <Drawn id={request.hollow_id} />
+        <Drawn id={request.hollow_id} small />
         <p>
           <strong>
             <Worn request={request} />

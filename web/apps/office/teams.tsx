@@ -5,9 +5,8 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus, Shield } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Badge, DataTable } from "../../../packages/ui/src";
+import { AddButton, Badge, DataTable } from "../../../packages/ui/src";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
@@ -24,6 +23,7 @@ import { QueryFailure } from "../../dashboard";
 import { RosterStyles, TeamCrest, useRosterDenial } from "../../office-roster";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { diverted, plural } from "../../team-badges";
 import {
@@ -67,7 +67,7 @@ function Frame({
       title="Teams"
       paint="snow"
       low
-      sign={<Shield />}
+      sign={<Sign of="teams" />}
       fact={fact}
       action={action && <div className="office-teams__do">{action}</div>}
       wide
@@ -255,7 +255,7 @@ function TeamList({
   const feed = (teamId: string) => {
     const state = leagueState(
       league?.find((one) => one.id === teamId),
-      (at) => dayLabel(at, zone),
+      (at) => dayLabel(at, Date.now() / 1000, zone),
     );
     if (!state) return orNone();
     return state.tone ? (
@@ -510,14 +510,13 @@ function TeamList({
         // Teams off refuses a new team, so only its switch stands.
         data.manager &&
         moduleOn(scope, "team") && (
-          <Button
+          <AddButton
             variant={pane ? "secondary" : "primary"}
             data-tour="teams-add"
             onClick={() => setDialog({ kind: "edit" })}
           >
-            <Plus aria-hidden />
             Add team
-          </Button>
+          </AddButton>
         )
       }
     >
@@ -525,7 +524,7 @@ function TeamList({
       {data.manager && <ModuleOffSwitch id="team" />}
       {data.teams.length === 0 && <Empty>No teams</Empty>}
       {!data.channels && data.teams.length > 0 && (
-        <Failure error={new Error("Unable to load channels.")} retry={retry} />
+        <Failure error="Unable to load channels." retry={retry} />
       )}
       {(manager || suggestions > 0) && (
         <div className="office-teams__links">

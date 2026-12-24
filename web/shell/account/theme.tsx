@@ -13,6 +13,7 @@ import {
 } from "../../../src/core/app-icons";
 import { APP_DEFAULT_ACCENTS } from "../../../src/core/app-names";
 import { EDITIONS, isEdition, rainbow } from "../../../src/core/editions";
+import { dateLabel } from "../../../src/core/game-clock";
 import {
   productPalette,
   standardThemes,
@@ -31,7 +32,7 @@ type Changes = Parameters<ProductTheme["save"]>[0];
 function untilWords({ first, last }: NonNullable<ProductTheme["holiday"]>) {
   const today = Temporal.Now.plainDateISO();
   if (today.equals(last) && !first.equals(last)) return "Last day";
-  return `Until ${last.toLocaleString("en-US", { month: "short", day: "numeric" })}`;
+  return `Until ${dateLabel(last, today)}`;
 }
 
 /** The cloth of a theme and the stripes sewn on it. */

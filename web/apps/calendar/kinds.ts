@@ -35,6 +35,11 @@ export function filterCount(filters: CalendarFilters) {
   );
 }
 
+/** What the reader's switch shows chosen. Over unanswered plans only it shows nothing, so that
+ * "My plans" can be pressed; the filter button says what holds. */
+export const ownView = (mode: CalendarFilters["mode"]) =>
+  mode === "asks" ? null : mode;
+
 /** Whether a pick lights a kind of ice that was not lit before. */
 export const addsIce = (lit: What[], next: What[]) =>
   next.some(

@@ -165,7 +165,7 @@ describe("app grants", () => {
       games: [["blue", "2030-03-19", "19:00", "Wolves"]],
     });
     expect(gameDay(later)?.grant).toMatchObject({
-      context: "Blue Team vs Wolves · Tue, Mar 19 7:00 PM",
+      context: "Blue Team vs Wolves · Tue Mar 19 7:00 PM",
       today: false,
     });
     const two = await grants(member(["b", "p", "cap"]), {
@@ -181,8 +181,8 @@ describe("app grants", () => {
   });
 
   it.each([
-    ["2030-03-17", "17:30", "Today", "5:30"],
-    ["2030-03-17", "18:00", "Tonight", "6:00"],
+    ["2030-03-17", "17:30", "Tonight", "5:30"],
+    ["2030-03-17", "16:59", "Today", "4:59"],
     ["2030-03-18", "17:30", "Tomorrow", "5:30"],
   ])(
     "agrees with the app clock on %s at %s in the server zone",
@@ -342,7 +342,7 @@ describe("app grants", () => {
     expect(result.apps[0]).toMatchObject({
       id: "player",
       grant: {
-        context: "Blue Team vs Wolves · Tue, Mar 19 7:00 PM",
+        context: "Blue Team vs Wolves · Tue Mar 19 7:00 PM",
         today: false,
       },
     });

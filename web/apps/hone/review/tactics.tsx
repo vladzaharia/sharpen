@@ -148,7 +148,7 @@ function Response({
       </div>
       {example && !game && (
         <p className="hr-meta">
-          {dayLabel(example.row.at)} · vs {example.row.title}
+          {dayLabel(example.row.at, Date.now() / 1000)} · vs {example.row.title}
         </p>
       )}
       <div className="hs-practice hr-rule">

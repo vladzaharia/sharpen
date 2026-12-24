@@ -1,5 +1,5 @@
 import { ButtonBuilder } from "@discordjs/builders";
-import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
+import { counted, NO_REPLY, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
 import {
   escapeMarkdown,
@@ -311,7 +311,7 @@ export function lineupLines(
 const tally = (out: number, silent: number) => {
   const parts = [
     out ? `**${textEmoji("answer_out")} Out ${out}**` : "",
-    silent ? `**${textEmoji("answer_none")} No reply ${silent}**` : "",
+    silent ? `**${textEmoji("answer_none")} ${NO_REPLY} ${silent}**` : "",
   ].filter(Boolean);
   return parts.length ? [parts.join(" · ")] : [];
 };

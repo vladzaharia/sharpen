@@ -1,9 +1,6 @@
-import type { Temporal } from "@js-temporal/polyfill";
-import { gameDateTime } from "../../../src/core/game-clock";
 import type { Attempt, SyncSource } from "../../../src/sync-history";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { syncOverview } from "../../office-home";
-import { clock, dayLabel, plural } from "../../team/format";
+import { plural } from "../../team/format";
 import type { LeagueTeam } from "./league-changes";
 
 /** What a team gets from its league, in the order of the table. */
@@ -51,24 +48,9 @@ export const taskWord = (source: Pick<SyncSource, "id" | "task">) =>
   FEEDS.find((feed) => feed.kind === sourceParts(source.id).kind)?.word ??
   source.task;
 
-/** "4:48 PM", "Sun 11:52 PM" within the week, "Dec 7, 4:48 PM" before it. */
-export function moment(
-  seconds: number,
-  now: number,
-  zone = DEFAULT_TIMEZONE,
-  today = "",
-) {
-  const time = clock(seconds, zone);
-  const [day, current] = [seconds, now].map((at) =>
-    gameDateTime(at, zone).toPlainDate(),
-  ) as [Temporal.PlainDate, Temporal.PlainDate];
-  const ago = day.until(current).total({ unit: "day" });
-  if (ago === 0) return today ? `${today} ${time}` : time;
-  const [weekday = "", ...date] = dayLabel(seconds, zone).split(" ");
-  return ago > 0 && ago < 7
-    ? `${weekday.replace(",", "")} ${time}`
-    : `${date.join(" ")}, ${time}`;
-}
+/** A day inside a sentence: "Updated today 3:45 PM". */
+const inside = (words: string) =>
+  words.replace(/^(Today|Tomorrow)/, (day) => day.toLowerCase());
 
 export type FeedState = {
   /** An exception in a word. A plain update has none. */
@@ -99,7 +81,7 @@ export function feedState(
         ? own.at
         : latest?.retryAt && latest.retryAt / 1000;
     return {
-      word: next ? `Retrying ${time(next)}` : "Retrying",
+      word: next ? `Retrying ${inside(time(next))}` : "Retrying",
       tone: "warning",
       reason,
     };
@@ -120,7 +102,7 @@ export function leagueState(
   if (!team) return null;
   const { word, tone, at } = feedState(team, "schedule-check", undefined, time);
   if (word) return { words: word, tone };
-  return at ? { words: `Updated ${time(at)}` } : null;
+  return at ? { words: `Updated ${inside(time(at))}` } : null;
 }
 
 /** The line of a team where its feeds have no columns: the worst of them. */

@@ -79,13 +79,15 @@ it("puts a plan under the day where it is, with its zone there", () => {
   expect(html).toContain("12:30");
 });
 
-it("says when a plan ends, and in which zone", () => {
+it("says when a plan ends, and the zone only to a reader in another", () => {
   const starts = at("2026-12-24T03:15Z");
-  expect(untilWords(starts, at("2026-12-24T04:30Z"), zone)).toBe(
+  const soon = at("2026-12-24T04:30Z");
+  expect(untilWords(starts, soon, zone, zone)).toBe("Until 8:30\u00a0PM");
+  expect(untilWords(starts, soon, zone, "America/Denver")).toBe(
     "Until 8:30\u00a0PM PT",
   );
-  expect(untilWords(starts, at("2026-12-24T08:20Z"), zone)).toBe(
-    "Until Thu 12:20\u00a0AM PT",
+  expect(untilWords(starts, at("2026-12-24T08:20Z"), zone, zone)).toBe(
+    "Until Thu 12:20\u00a0AM",
   );
 });
 

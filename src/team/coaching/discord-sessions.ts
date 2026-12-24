@@ -49,9 +49,6 @@ export function label(p: PracticePerson) {
 }
 const minutes = (seconds: number) =>
   counted(Math.max(1, Math.round(seconds / 60)), "minute");
-const weekday = (c: Training, at: number) => c.when(at, { weekday: "long" });
-const shortDay = (c: Training, at: number) =>
-  c.when(at, { weekday: "short", month: "short", day: "numeric" });
 function sessionTime(plan: IcePlan | PracticeLog) {
   const elapsed = "started" in plan ? elapsedSeconds(plan, plan.at) : undefined;
   return minutes(elapsed ?? plan.minutes * 60);
@@ -294,14 +291,14 @@ function history(
         : count(c, entries),
     lines: items
       .slice(0, 5)
-      .map((item) => `${shortDay(c, item.at)}: ${escapeMarkdown(item.about)}`),
+      .map((item) => `${c.day(item.at)}: ${escapeMarkdown(item.about)}`),
     body: [
       items.length > 0 &&
         pick(
           c.id(shared ? "skate" : "entry", tail),
           "Open one",
           items.map((item) => ({
-            label: `${shortDay(c, item.at)}, ${clock(item.at, c.zone())}`,
+            label: `${c.day(item.at)}, ${clock(item.at, c.zone())}`,
             note: item.about,
             value: keyOf(item.id),
           })),
@@ -366,7 +363,7 @@ function entry(c: Training, action: string) {
     );
   }
   const lines = [
-    c.when(item.at, { weekday: "long", month: "short", day: "numeric" }),
+    c.day(item.at),
     "owner" in item ? `Shared by ${escapeMarkdown(sessionLabel(item))}` : "",
     "note" in item && item.note ? `**Note:** ${escapeMarkdown(item.note)}` : "",
     ...setupLines(item),
@@ -573,7 +570,7 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
   }
   if (action === "complete") {
     c.change({ op: "complete", people, goalie, drills });
-    return history(c, false, 0, `${weekday(c, c.data.now)} is logged`, "p");
+    return history(c, false, 0, `${c.weekday(c.data.now)} is logged`, "p");
   }
   return panel(c, {
     title: "Log drill?",
@@ -591,7 +588,7 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
 function logForm(c: Training, drills: number[], ran = drills.length) {
   const plan = c.practice.plan as IcePlan;
   const modal = new ModalBuilder()
-    .setTitle(`Log ${weekday(c, c.data.now)}`)
+    .setTitle(`Log ${c.weekday(c.data.now)}`)
     .setCustomId(c.id("logged", c.stamp()));
   // A checkbox group holds ten.
   for (let at = 0; at < drills.length; at += 10)
@@ -625,7 +622,7 @@ function logged(c: Training) {
   check(drills.length, "Choose what you did.");
   const { people, goalie } = plan;
   c.change({ op: "complete", people, goalie, drills });
-  return history(c, false, 0, `${weekday(c, c.data.now)} is logged`, "p");
+  return history(c, false, 0, `${c.weekday(c.data.now)} is logged`, "p");
 }
 
 export function sessionAction(c: Training, action: string) {

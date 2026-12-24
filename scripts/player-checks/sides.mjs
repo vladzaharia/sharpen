@@ -110,10 +110,10 @@ async function trips(browser, origin, width) {
       route.fulfill({ json: sample(PINNED_NOW) }),
     );
     await page.goto(`${playerUrl(origin, "/schedule")}&preference=ice`);
-    await page.locator(".calendar-find-ice").waitFor();
+    await page.locator(".calendar-schedule").waitFor();
     await page.waitForLoadState("networkidle");
     await page.evaluate(() => {
-      window.__page = document.querySelector(".calendar-find-ice");
+      window.__page = document.querySelector(".calendar-schedule");
     });
     const stands = async (side) => {
       const said = `${width} Find ice, ${side}`;

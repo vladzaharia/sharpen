@@ -17,6 +17,7 @@ import {
   MAJORS,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
+import { today } from "../../../src/core/game-clock";
 import { keptOf } from "../../parts/season/log";
 import { Task } from "../../shell/side";
 import { dateLabel } from "../../team/format";
@@ -64,7 +65,7 @@ export function RecordFacts({
                 meta={[
                   row.teamName,
                   row.appealSentOn
-                    ? appealSent(dateLabel(row.appealSentOn))
+                    ? appealSent(dateLabel(row.appealSentOn, today()))
                     : row.appealable &&
                       row.appealDeadline &&
                       appealDeadlineStatus(row.appealDeadline, suspension.today)

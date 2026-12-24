@@ -1,4 +1,5 @@
 import { validOrigin } from "../auth";
+import { dayLabel } from "../core/game-clock";
 import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
@@ -6,11 +7,8 @@ import { bodyText } from "../request-body";
 import { escapeHtml, shell } from "../web-routes";
 import { DEFAULT_TIMEZONE } from "../zones";
 
-export const date = (ms: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    dateStyle: "long",
-    timeZone: DEFAULT_TIMEZONE,
-  }).format(ms);
+/** A day on a page about deleting an account, always with its year: read against 1970. */
+export const date = (ms: number) => dayLabel(ms / 1000, 0, DEFAULT_TIMEZONE);
 export const link = (url: string, label: string, variant = "quiet") =>
   `<a class="button button--${variant}" href="${escapeHtml(url)}">${label}</a>`;
 

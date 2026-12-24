@@ -12,6 +12,10 @@ export const examples = [
         "Holds up to four quiet actions beside the main one. Native div props apply.",
       Action:
         "Pass a decorative sign and the word as children, with native button props. Set href for a link, or blocked to the reason it cannot be used.",
+      AddButton:
+        "Pass the word Add and the thing as text, with the props of Button. The plus is always there.",
+      AddAction:
+        "Pass the word Add and the thing as text, with native button props, or blocked.",
       Foot: "Holds the one thing to press and then Actions. They share one line in a wide block and stand one below the other elsewhere. Native div props apply.",
       LatePick:
         "Pass value and onChange. The value is 0 for on time, 5, 10, 15, 20 or 30 minutes, where 30 stands for half an hour or more. Use null before an answer. Optional props are label, pending and blocked.",

@@ -1,5 +1,7 @@
 import { Check, Clock3, Hand, Hourglass, ListOrdered, X } from "lucide-react";
-import { waitlistLine } from "../../../src/copy";
+import { FORFEIT_MARK, waitlistLine } from "../../../src/copy";
+import { rinkGuideFor } from "../../../src/core/rink-guides";
+import { shortRink } from "../../rinks/short";
 import type { DayLook, DayState } from "../calendar/model";
 import { Cone } from "../calendar/signs";
 import { asking, isUnderway, underway } from "../calendar/waits";
@@ -82,7 +84,7 @@ export function endedWords(game: PlayerGameRow) {
           ? "Lost"
           : "Tied";
   if (result?.forfeit)
-    return { text: word === "Final" ? "Forfeit" : `${word} by forfeit` };
+    return { text: word === "Final" ? "Forfeit" : `${word}, ${FORFEIT_MARK}` };
   const score = scoreOf(game);
   return score
     ? { text: word, digits: `${score.home}–${score.away}` }
@@ -151,6 +153,12 @@ export function gameLook(game: PlayerGameRow, now: number): DayLook {
     ? inviteOver(game.guest, now)
     : game.mine?.status === "out";
   const today = sameDay(game.startsAt, now, game.timeZone);
+  // The opened game says its time at poster size, so its head does not.
+  const told =
+    !over &&
+    !calledOff(game) &&
+    now < game.startsAt &&
+    (!game.guest || game.guest.state === "accepted");
   const rink =
     game.rink ??
     (game.room?.source === "team" && over ? undefined : game.place);
@@ -183,7 +191,15 @@ export function gameLook(game: PlayerGameRow, now: number): DayLook {
     score: ended?.digits
       ? { digits: ended.digits, word: ended.text }
       : undefined,
-    place: rink || undefined,
+    place: rink ? shortRink(rinkGuideFor(rink), rink) : undefined,
+    end: told
+      ? game.guest
+        ? `vs ${opponentOf(game)}`
+        : // A moved game's poster says what it was; its new day stands here.
+          game.reconfirm
+          ? dayWord(game.startsAt, now, game.timeZone)
+          : ""
+      : undefined,
     word: practice
       ? "On the ice"
       : game.guest

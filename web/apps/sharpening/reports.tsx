@@ -1,12 +1,15 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChartColumn, Download } from "lucide-react";
+import { Download } from "lucide-react";
+import { Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
+import { CYCLES_LEFT } from "../../../src/copy";
 import { hollowLabel } from "../../../src/hollows";
 import type { Dashboard } from "../../client";
 import { download } from "../../dashboard";
 import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, toast } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -16,7 +19,6 @@ import rings from "./rings-page.css?url";
 import { cutWords, StockPlace } from "./stock-parts";
 
 const TITLE = "Reports";
-const CYCLES_LEFT = "Cycles left";
 
 /** A cell that a spreadsheet must not take for a formula. */
 const cell = (value: string | number) => {
@@ -42,8 +44,8 @@ export function Reports() {
       <Styles href={css} />
       <StockGate
         title={TITLE}
-        sign={<ChartColumn aria-hidden />}
-        unread="Couldn’t load reports."
+        sign={<Sign of="numbers" />}
+        unread="Couldn’t load reports"
       >
         {(data, failed) => <Report data={data} failed={failed} />}
       </StockGate>
@@ -98,7 +100,7 @@ function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
     <StockPlace
       id={TITLE}
       title={TITLE}
-      sign={<ChartColumn aria-hidden />}
+      sign={<Sign of="numbers" />}
       action={
         <div className="grind-reports__export">
           <Button onClick={exportCsv} disabled={empty || failed}>
@@ -127,16 +129,20 @@ function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
           />
         </div>
         {!done && !persons.length ? (
-          <div className="grind-rings-page__none">
-            <h2>No sharpenings yet</h2>
-            <Link
-              className={buttonClass({ variant: "primary" })}
-              to="/apps/sharpening"
-              search={scopedSearch(search, guild)}
-            >
-              Open the bench
-            </Link>
-          </div>
+          <Empty
+            poster
+            action={
+              <Link
+                className={buttonClass({ variant: "primary" })}
+                to="/apps/sharpening"
+                search={scopedSearch(search, guild)}
+              >
+                Open the bench
+              </Link>
+            }
+          >
+            No sharpenings yet
+          </Empty>
         ) : (
           <>
             <p className="grind-reports__sum">
@@ -189,13 +195,10 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
               <th scope="col">Hollow</th>
               <th scope="col">Reserved</th>
               <th scope="col">Sharpened</th>
-              <th scope="col">{CYCLES_LEFT}</th>
             </tr>
           </thead>
           <tbody>
             {hollows.map((item) => {
-              const left = cyclesLeft(item);
-              const full = item.cycle_capacity ?? 0;
               return (
                 <tr key={item.id}>
                   <th scope="row">
@@ -209,18 +212,6 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
                   </td>
                   <td data-none={!item.completed || undefined}>
                     {item.completed}
-                  </td>
-                  <td>
-                    <span>
-                      <i
-                        aria-hidden="true"
-                        style={{
-                          ["--part" as string]: full ? left / full : 0,
-                        }}
-                      />
-                      {left}
-                      <small> of {full}</small>
-                    </span>
                   </td>
                 </tr>
               );

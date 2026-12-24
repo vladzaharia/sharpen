@@ -475,7 +475,8 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
           single
           options={FILTERS.map(([value, label]) => ({
             value,
-            label: `${label} ${count(value)}`,
+            label,
+            count: count(value),
           }))}
           value={[filter]}
           onChange={([value]) =>

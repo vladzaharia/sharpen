@@ -659,7 +659,7 @@ async function forcedColorsCountdown(browser, origin) {
 
 async function rinkPressable(browser, origin) {
   const { context, main } = await open(browser, origin, 390);
-  const link = main.getByRole("link", { name: "Iceplex Rink 2" });
+  const link = main.getByRole("link", { name: "Iceplex, Rink 2" });
   await link.waitFor();
   const covered = await link.evaluate(async (node) => {
     await document.fonts.ready;

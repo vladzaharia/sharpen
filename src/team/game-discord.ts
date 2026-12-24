@@ -7,6 +7,7 @@ import {
   TEST_DM_SENT,
   yesWords,
 } from "../copy";
+import { dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -577,7 +578,7 @@ function suspendedCard(
 ) {
   const back = backOn(context.core.storage.sql, error, game);
   const until = back
-    ? `. You can play again on ${new Date(back.starts_at * 1000).toLocaleDateString("en-US", { timeZone: back.time_zone, weekday: "short", month: "short", day: "numeric" })}`
+    ? `. You can play again on ${dayLabel(back.starts_at, Date.now() / 1000, back.time_zone)}`
     : "";
   return privateMessage(
     refused(

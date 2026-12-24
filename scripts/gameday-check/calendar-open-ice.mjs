@@ -142,7 +142,7 @@ async function openIce(h, t, staff) {
   // Where it is stays on the open line, linked to the rink's guide.
   await line
     .getByRole("button", {
-      name: /Kraken Community Iceplex Rink 2 · Rink guide/,
+      name: /Kraken Community Iceplex, Rink 2 · Rink guide/,
     })
     .waitFor();
   const sheet = await openBeside(page);

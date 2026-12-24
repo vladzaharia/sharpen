@@ -98,7 +98,7 @@ export function ProgressHistory({
         <Chart
           label={`${x.title} · ${label}`}
           category="Workout"
-          labels={samples.map((h) => stamp(h.item.at))}
+          labels={samples.map((h) => stamp(h.item.at, Date.now() / 1000))}
           series={[{ kind: "bar", label, values }]}
         />
       )}
@@ -106,7 +106,7 @@ export function ProgressHistory({
         {history.map(({ item, line }) => (
           <ListRow
             key={item.id}
-            name={stamp(item.at)}
+            name={stamp(item.at, Date.now() / 1000)}
             meta={line.sets.map((s) => doseText(x, s, unit)).join(" · ")}
             open={
               <button type="button" onClick={() => open(`log-${item.id}`)} />

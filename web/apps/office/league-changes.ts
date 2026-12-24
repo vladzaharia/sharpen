@@ -1,15 +1,17 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
   KEEP_OURS,
+  OUTCOME_WORDS,
   RINK_SCHEDULE,
   USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../../../src/copy";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { gameDateTime, zoneExact } from "../../../src/core/game-clock";
+import { lateMark } from "../../../src/core/results";
 import type { LeagueView } from "../../../src/team/league/page";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, get, workspaceKey } from "../../client";
-import { sessionZone, withServerClock } from "../../session-clock";
+import { withServerClock } from "../../session-clock";
 import { clock, dayLabel, plural, stamp } from "../../team/format";
 
 export type LeagueData = LeagueView & {
@@ -41,12 +43,14 @@ const STATUS_WORDS: Record<string, string> = {
   final: "Final",
   forfeit: "Forfeit",
 };
-const RESULT_WORDS: Record<string, string> = {
-  W: "Won",
-  L: "Lost",
-  T: "Tied",
-  OTL: "Lost in overtime",
-  SOL: "Lost in shootout",
+
+/** A league's letters: W, L, T, OTL, SOL. */
+const RESULTS: Record<string, string> = {
+  W: OUTCOME_WORDS.won,
+  L: OUTCOME_WORDS.lost,
+  O: OUTCOME_WORDS.lost,
+  S: OUTCOME_WORDS.lost,
+  T: OUTCOME_WORDS.tied,
 };
 
 /** "2026-12-12 20:30" in the league's zone, as seconds. */
@@ -76,11 +80,13 @@ function heldTimes(row: Held, timeZone: string) {
       .equals(gameDateTime(two, timeZone).toPlainDate());
   const show = (value: number | null) => {
     if (value === null) return "Not set";
-    const label = (sameDay ? clock : stamp)(value, timeZone);
+    const label = sameDay
+      ? clock(value, timeZone)
+      : stamp(value, Date.now() / 1000, timeZone);
     return one !== null &&
       two !== null &&
-      sessionZone(one, timeZone) !== sessionZone(two, timeZone)
-      ? `${label} ${sessionZone(value, timeZone)}`
+      zoneExact(one, timeZone) !== zoneExact(two, timeZone)
+      ? `${label} ${zoneExact(value, timeZone)}`
       : label;
   };
   return [show(two), show(one)] as [string, string];
@@ -95,8 +101,14 @@ const scoreText = (value: unknown) => {
   const one = value as Score | null;
   if (!one || typeof one.for !== "number" || typeof one.against !== "number")
     return "No score";
-  const word = one.result ? RESULT_WORDS[one.result] : undefined;
-  return `${word ? `${word} ` : ""}${one.for}–${one.against}`;
+  // The league says who won: a forfeit may stand against its digits.
+  const word = one.result ? RESULTS[one.result[0] ?? ""] : undefined;
+  const late = one.result?.endsWith("OTL")
+    ? lateMark("OT")
+    : one.result?.endsWith("SOL")
+      ? lateMark("SO")
+      : "";
+  return [word, `${one.for}–${one.against}`, late].filter(Boolean).join(" ");
 };
 
 const plain = (value: unknown) =>
@@ -130,7 +142,9 @@ export function changeOf(row: Held, zone: string): Change {
   const rink = row.source === "rink";
   const against = row.opponent || "the game";
   const gameTime =
-    row.startsAt === null ? "Not set" : stamp(row.startsAt, zone);
+    row.startsAt === null
+      ? "Not set"
+      : stamp(row.startsAt, Date.now() / 1000, zone);
   const base = {
     name: row.opponent || row.team || "Game",
     source: rink ? RINK_SCHEDULE : "League",
@@ -182,7 +196,7 @@ export function changeOf(row: Held, zone: string): Change {
       rest: others.length
         ? `${league} · ${plural(row.candidates.length, "game")} of ours`
         : first
-          ? `Ours ${stamp(first.startsAt, zone)} · ${league}`
+          ? `Ours ${stamp(first.startsAt, Date.now() / 1000, zone)} · ${league}`
           : league,
       apply: "Merge",
       keep: "Keep both",
@@ -209,7 +223,10 @@ export function changeOf(row: Held, zone: string): Change {
       ...base,
       title: `${rink ? "Rink" : "League"} moved ${against}`,
       ...choice(was, now),
-      rest: row.startsAt === null ? "" : dayLabel(row.startsAt, zone),
+      rest:
+        row.startsAt === null
+          ? ""
+          : dayLabel(row.startsAt, Date.now() / 1000, zone),
     };
   }
   if (row.field === "status") {

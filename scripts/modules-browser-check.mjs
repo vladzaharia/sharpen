@@ -434,7 +434,7 @@ try {
     if (size === "desktop")
       await scenario("cold-routes", "administrator", ALL, async ({ page }) => {
         for (const [path, heading] of [
-          ["dashboard", "To fix"],
+          ["dashboard", "This week"],
           ["hollows", "Hollows"],
           ["sessions", "Sessions"],
         ]) {
@@ -485,9 +485,9 @@ try {
           assert.equal(reads.includes("/api/dashboard"), true);
           await page.goto(`${origin}/events/${session.id}?guild=${guild}`);
           const sessionTime = page.locator(".sport-session");
-          await sessionTime.getByText(/^Tomorrow · 8/).waitFor();
+          await sessionTime.getByText(/^Tomorrow, 8/).waitFor();
           await page.clock.fastForward(2 * 60_000);
-          await sessionTime.getByText(/^Today · 8/).waitFor();
+          await sessionTime.getByText(/^Today, 8/).waitFor();
           assert.equal(
             reads.some((path) => path.startsWith("/api/team/")),
             false,
@@ -578,7 +578,7 @@ try {
             const before = await names();
             held.resolve();
             await page
-              .getByRole("heading", { name: "To fix", exact: true })
+              .getByRole("heading", { name: "This week", exact: true })
               .waitFor();
             await page
               .getByRole("heading", { name: "This week", exact: true })
@@ -616,7 +616,7 @@ try {
                 links.includes(name),
                 `${size} manager is missing ${name}`,
               );
-            for (const name of ["Scan", "Hollows", "Labels", "Requests"])
+            for (const name of ["Scan", "Hollows", "Labels", "Hollow requests"])
               assert.equal(
                 links.includes(name),
                 false,
@@ -652,9 +652,12 @@ try {
           await page
             .getByRole("button", { name: "Import", exact: true })
             .click();
-          const importing = page.getByRole("dialog", {
-            name: "Import schedule",
-          });
+          // A sheet on a narrow window, the side pane on a wide one.
+          const importing = page
+            .locator(':is([role="dialog"], .shell-side--task)')
+            .filter({
+              has: page.getByRole("heading", { name: "Import schedule" }),
+            });
           await importing.waitFor();
           await page.keyboard.press("Escape");
           await importing.waitFor({ state: "hidden" });
@@ -935,7 +938,7 @@ try {
             .waitFor();
           await (await officeLink(page, "This week")).click();
           await page
-            .getByRole("heading", { name: "To fix", exact: true })
+            .getByRole("heading", { name: "This week", exact: true })
             .waitFor();
           assert.ok(!(await officeDestinations(page)).includes("Sessions"));
           assert.equal(reads.includes("/api/dashboard"), false);
@@ -1065,7 +1068,7 @@ try {
       assert.deepEqual(await names(group), [
         "Sessions",
         "Hollows",
-        "Requests",
+        "Hollow requests",
         "Labels",
         "Reports",
       ]);
@@ -1095,7 +1098,7 @@ try {
         await page.goto(`${origin}/profile?guild=${guild}`);
         await openHome("/dashboard");
         await page
-          .getByRole("heading", { name: "To fix", exact: true })
+          .getByRole("heading", { name: "This week", exact: true })
           .waitFor();
       },
     );
@@ -1338,7 +1341,7 @@ try {
             "Scan",
             "Sessions",
             "Hollows",
-            "Requests",
+            "Hollow requests",
             "Labels",
           ])
             assert.equal(
@@ -1458,7 +1461,7 @@ try {
       async ({ page, menuLinks, shot }) => {
         await page.goto(`${origin}/dashboard?guild=${guild}`);
         await page
-          .getByRole("heading", { name: "To fix", exact: true })
+          .getByRole("heading", { name: "This week", exact: true })
           .waitFor();
         const links = await menuLinks();
         for (const name of ["Games", "Players", "League sync"])

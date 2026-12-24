@@ -8,6 +8,8 @@ export type Meeting = {
   goalsFor: number;
   goalsAgainst: number;
   decidedIn: string | null;
+  status: string;
+  result: string | null;
 };
 
 const MOST = 3;
@@ -23,10 +25,11 @@ export function meetingsOf(
   return sql
     .exec<Meeting>(
       `SELECT id, starts_at AS startsAt, time_zone AS timeZone,
-         goals_for AS goalsFor, goals_against AS goalsAgainst, decided_in AS decidedIn
+         goals_for AS goalsFor, goals_against AS goalsAgainst, decided_in AS decidedIn,
+         status, result
        FROM games
        WHERE team_id = ? AND id <> ? AND starts_at < ? AND archived_at IS NULL
-         AND status = 'final' AND goals_for IS NOT NULL AND goals_against IS NOT NULL
+         AND status IN ('final', 'forfeit') AND goals_for IS NOT NULL AND goals_against IS NOT NULL
          AND ${
            league
              ? "provider = ? AND league_ref = ? AND opponent_ref = ?"

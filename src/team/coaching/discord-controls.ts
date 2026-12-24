@@ -1,4 +1,10 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
+import {
+  clock,
+  dayLabel,
+  gameDateTime,
+  weekdayOf,
+} from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import { playerPaths } from "../../core/player-paths";
 import {
@@ -94,12 +100,17 @@ export class Training {
       DEFAULT_TIMEZONE
     );
   }
-  /** A day or time of a training page, in that zone. */
-  when(at: number, parts: Intl.DateTimeFormatOptions) {
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone: this.zone(at),
-      ...parts,
-    }).format(at * 1000);
+  /** "Saturday" of a training page, in that zone; "Sat" when short. */
+  weekday(at: number, long = true) {
+    return weekdayOf(gameDateTime(at, this.zone(at)), long);
+  }
+  /** "Sat Dec 19", with the year when it is another one. */
+  day(at: number) {
+    return dayLabel(at, this.data.now, this.zone(at));
+  }
+  /** "12:30 PM" */
+  time(at: number) {
+    return clock(at, this.zone(at), "context");
   }
 
   get staff() {

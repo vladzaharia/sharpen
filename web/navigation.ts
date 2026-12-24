@@ -1,41 +1,14 @@
 import {
-  Ban,
-  BookOpen,
-  Building2,
-  CalendarDays,
-  CalendarRange,
-  ChartColumn,
-  CircleDot,
-  Clock3,
-  Hand,
-  Hash,
-  History,
-  House,
-  Inbox,
-  Library,
-  ListChecks,
-  type LucideIcon,
-  MapPin,
-  Radius,
-  Send,
-  Settings,
-  Shield,
-  SlidersHorizontal,
-  Snowflake,
-  Tags,
-  Trophy,
-  Upload,
-  UserCog,
-  Users,
-  Wrench,
-} from "lucide-react";
-import {
   FIELD_LABELS,
+  HOLLOW_REQUESTS,
   MODULE_NAMES,
+  RULEBOOK,
   SECTION_NAMES,
   SESSION_POSTS,
   SETTING_GROUP_NAMES,
   SETTINGS_SERVER,
+  SUSPENSIONS,
+  THIS_WEEK,
 } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
 import {
@@ -66,7 +39,6 @@ type Page =
 type Section = Exclude<keyof typeof SECTION_NAMES, "switches">;
 export type NavItem = {
   label: string;
-  icon: LucideIcon;
   to: Page | "/settings/$section";
   section?: Section;
   part?: string;
@@ -74,62 +46,55 @@ export type NavItem = {
 };
 export type NavGroup = {
   label: string;
-  icon: LucideIcon;
   items: NavItem[];
   more?: { heading: string; items: NavItem[] };
 };
 type Navigation = { direct?: NavItem; groups: NavGroup[] };
 
-const home = { to: "/dashboard", label: "This week", icon: House } as const;
+const home = { to: "/dashboard", label: THIS_WEEK } as const;
 const sessions = {
   to: "/sessions",
   label: "Sessions",
-  icon: CalendarDays,
 } as const;
-const people = { to: "/profiles", label: "People", icon: Users } as const;
-const games = { to: "/games", label: "Games", icon: CalendarDays } as const;
-const players = { to: "/players", label: "Players", icon: Users } as const;
-const teams = { to: "/teams", label: "Team list", icon: Shield } as const;
+const people = { to: "/profiles", label: "People" } as const;
+const games = { to: "/games", label: "Games" } as const;
+const players = { to: "/players", label: "Players" } as const;
+const teams = { to: "/teams", label: "Teams" } as const;
 const suspended = {
   to: "/suspensions",
-  label: "Suspended",
-  icon: Ban,
+  label: SUSPENSIONS,
 } as const;
-const league = { to: "/league", label: "League sync", icon: Trophy } as const;
+const league = { to: "/league", label: "League sync" } as const;
 /** The parts of League sync that have their own place in the office menu. */
 const leagueParts = [
-  { ...league, part: "review", label: "League changes", icon: ListChecks },
-  { ...league, part: "seasons", label: "Seasons", icon: CalendarRange },
-  { ...league, part: "upload", label: "Add from a file", icon: Upload },
+  { ...league, part: "review", label: "League changes" },
+  { ...league, part: "seasons", label: "Seasons" },
+  { ...league, part: "upload", label: "Add from a file" },
 ] as const;
-const rules = { to: "/rules", label: "Rules", icon: BookOpen } as const;
+const rules = { to: "/rules", label: RULEBOOK } as const;
 export const hollows = {
   to: "/hollows",
   label: "Hollows",
-  icon: CircleDot,
 } as const;
 export const requests = {
   to: "/requests",
-  label: "Requests",
-  icon: Inbox,
+  label: HOLLOW_REQUESTS,
 } as const;
-const labels = { to: "/labels", label: "Labels", icon: Tags } as const;
+const labels = { to: "/labels", label: "Labels" } as const;
 export const syncHistory = {
   to: "/sync-history",
   label: "Sync history",
-  icon: History,
 } as const;
 const settings = {
   to: "/settings",
   label: "Settings",
-  icon: Settings,
 } as const;
-const section = (
-  section: Section,
-  label: string,
-  icon: LucideIcon,
-  part?: string,
-): NavItem => ({ to: "/settings/$section", section, label, icon, part });
+const section = (section: Section, label: string, part?: string): NavItem => ({
+  to: "/settings/$section",
+  section,
+  label,
+  part,
+});
 
 /** Every link needs the same current grants on desktop and phone. Only the open
  * Teams menu needs the additional capabilities from the team's overview. */
@@ -144,24 +109,22 @@ export function officeNavigation(
   if (access.server)
     groups.push({
       label: SETTINGS_SERVER,
-      icon: Building2,
       items: [settings, ...(access.people ? [people] : []), syncHistory],
       more: {
         heading: "Discord",
         items: [
-          section("roles", SECTION_NAMES.roles, UserCog),
-          section("channels", SECTION_NAMES.channels, Hash),
-          section("time", FIELD_LABELS.timeZone, Clock3),
+          section("roles", SECTION_NAMES.roles),
+          section("channels", SECTION_NAMES.channels),
+          section("time", FIELD_LABELS.timeZone),
         ],
       },
     });
   // Off, the team list stays: its switch stands on it.
   if (access.server && !access.teams)
-    groups.push({ label: MODULE_NAMES.team, icon: Shield, items: [teams] });
+    groups.push({ label: MODULE_NAMES.team, items: [teams] });
   if (access.teams)
     groups.push({
       label: MODULE_NAMES.team,
-      icon: Shield,
       items: [
         teams,
         ...(capabilities?.players === false ? [] : [players]),
@@ -173,10 +136,10 @@ export function officeNavigation(
       more: {
         heading: settings.label,
         items: [
-          section("teams", "League and rinks", MapPin, "league"),
-          section("teams", "Rulebooks", Library, "rulebooks"),
-          section("teams", "Team defaults", SlidersHorizontal, "defaults"),
-          section("teams", "Messages", Send, "messages"),
+          section("teams", "League and rinks", "league"),
+          section("teams", "Rulebooks", "rulebooks"),
+          section("teams", "Team defaults", "defaults"),
+          section("teams", "Messages", "messages"),
         ],
       },
     });
@@ -187,25 +150,23 @@ export function officeNavigation(
         to: "/sessions",
         view: "reports",
         label: "Reports",
-        icon: ChartColumn,
       });
       if (!access.server) items.push(people);
     }
     const controls: NavItem[] = [];
     if (access.server)
       controls.push(
-        section("sharpening", SETTING_GROUP_NAMES.booking, Clock3, "booking"),
+        section("sharpening", SETTING_GROUP_NAMES.booking, "booking"),
       );
     if (access.server || access.sharpening)
-      controls.push(section("sharpening", SESSION_POSTS, Send, "posts"));
+      controls.push(section("sharpening", SESSION_POSTS, "posts"));
     if (access.server) {
-      controls.push(section("sharpening", "Equipment", Wrench, "equipment"));
+      controls.push(section("sharpening", "Equipment", "equipment"));
       if (OFFERS_LIVE && offersEnabled(who))
-        controls.push(section("offers", SECTION_NAMES.offers, Hand));
+        controls.push(section("offers", SECTION_NAMES.offers));
     }
     groups.push({
       label: MODULE_NAMES.sharpening,
-      icon: Radius,
       items: items.length ? items : controls,
       more:
         items.length && controls.length
@@ -216,10 +177,9 @@ export function officeNavigation(
   if (access.ice)
     groups.push({
       label: MODULE_NAMES["stick-puck"],
-      icon: Snowflake,
       items: [
-        section("ice-times", "Area and rinks", MapPin, "rinks"),
-        section("ice-times", "Weekly posts", Send, "posts"),
+        section("ice-times", "Area and rinks", "rinks"),
+        section("ice-times", "Weekly posts", "posts"),
       ],
     });
   return { direct: home, groups };

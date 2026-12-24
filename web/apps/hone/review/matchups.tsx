@@ -47,7 +47,7 @@ export function Matchups({
         <ListRow
           key={m.id}
           name={`${data.name} vs ${m.name}`}
-          meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at)}`}
+          meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at, Date.now() / 1000)}`}
           open={
             <button
               type="button"

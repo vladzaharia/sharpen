@@ -47,6 +47,18 @@
       --band-top: 12px;
       --band-min: calc(68px + 20px * var(--lip));
     }
+    /* A full band's line ends before the header's buttons too. */
+    .shell-place:not([data-low]):is(
+        .shell-shell:is(:not([data-wing]), [data-wing="none"]) *
+      )
+      .ui-band__line {
+      margin-inline-end: calc(
+        max(var(--header-edge, 8px), env(safe-area-inset-right)) +
+        min(2rem, 38px) +
+        16px +
+        var(--bell, 0px)
+      );
+    }
   }
   /* Front Office has its name, count and actions on the header's own line, and they end before the
      header's buttons where those stand over the page. */

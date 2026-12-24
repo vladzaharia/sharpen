@@ -1,6 +1,7 @@
 // An arena's week as a player reads it: its times, who from the club goes, and the words both share.
 
 import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
+import { clockParts } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { list } from "../discord/parts";
 import { accountNames, accountNumbers } from "../people/facts";
@@ -56,13 +57,7 @@ export type IceTime = {
 };
 
 function clockOf(epoch: number, zone: string) {
-  const [at = "", half = ""] = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    hour: "numeric",
-    minute: "2-digit",
-  })
-    .format(new Date(epoch * 1000))
-    .split(/\s/);
+  const { time: at, suffix: half } = clockParts(epoch, zone);
   return { at, half };
 }
 
@@ -171,8 +166,7 @@ export function spotsOf(time: IceTime, kind: SessionKind): string {
     .join(", ");
 }
 
-export const kindName = (kind: SessionKind) =>
-  kind === "drop-in" ? "Drop-in" : KIND_NAMES[kind];
+export const kindName = (kind: SessionKind) => KIND_NAMES[kind];
 
 /** The names a message uses. `write` is `name` for text that reads markup and `cut` for plain text; a member with no name is a mention. */
 export const called = (

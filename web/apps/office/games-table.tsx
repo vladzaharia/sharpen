@@ -17,7 +17,7 @@ import {
   type ListedGame,
   type ListedTeam,
   marksOf,
-  resultWords,
+  resultOf,
 } from "./games-list";
 import { lacksGoalie } from "./short";
 
@@ -32,12 +32,13 @@ function When({
   timeZone: string;
   part: "day" | "time";
 }) {
-  const words = (at: number) => {
+  /** `said` is a year that already stands below. */
+  const words = (at: number, said?: number) => {
     if (part === "time") return <b>{clock(at, timeZone)}</b>;
-    const { day, month } = dayOf(at, now, timeZone);
+    const { words, year } = dayOf(at, now, timeZone);
     return (
       <>
-        <b>{day}</b> <small>{month}</small>
+        <b>{words}</b> {year && year !== said && <small>{year}</small>}
       </>
     );
   };
@@ -50,7 +51,7 @@ function When({
       {moved && (
         <s>
           <span className="sr-only">Moved from </span>
-          {words(was)}
+          {words(was, dayOf(game.starts_at, now, timeZone).year)}
         </s>
       )}
       <span>{words(game.starts_at)}</span>
@@ -107,7 +108,10 @@ function Opponent({
             </>
           )}
           {name}
-          <span className="sr-only"> {dayLabel(game.starts_at, timeZone)}</span>
+          <span className="sr-only">
+            {" "}
+            {dayLabel(game.starts_at, Date.now() / 1000, timeZone)}
+          </span>
         </Link>
         <small>
           {marksOf(game).map((mark) => (
@@ -181,7 +185,7 @@ export function GamesTable({
         rows={games.map((game) => {
           const team = teams.get(game.team_id);
           const off = calledOffKey(game.status);
-          const score = resultWords(game);
+          const score = resultOf(game);
           const rival = game.opponent_team_id
             ? teams.get(game.opponent_team_id)
             : undefined;
@@ -191,7 +195,7 @@ export function GamesTable({
               game.kind === "practice"
                 ? "Practice"
                 : rival?.name || game.opponent || OPPONENT_FALLBACK
-            }, ${dayLabel(game.starts_at, data.timeZone)}`,
+            }, ${dayLabel(game.starts_at, Date.now() / 1000, data.timeZone)}`,
             className: off ? "office-games__off" : undefined,
             current: game.id === current,
             cells: [

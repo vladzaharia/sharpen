@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { moment } from "../src/core/game-clock";
 import type { Attempt, SyncSource } from "../src/sync-history";
 import { changeOf, type Held } from "../web/apps/office/league-changes";
 import {
   feedState,
   leagueState,
-  moment,
   sourceParts,
   taskWord,
   traceWords,
@@ -159,6 +159,15 @@ describe("a sync in words", () => {
       tone: "warning",
       reason: "No answer",
     });
+    // A day named inside the sentence is in small letters.
+    expect(
+      feedState(
+        fine,
+        "results",
+        source(attempt("Retrying", { retryAt: 1 })),
+        () => "Tomorrow 12:11 AM",
+      ).word,
+    ).toBe("Retrying tomorrow 12:11 AM");
     expect(
       feedState(fine, "results", source(attempt("Failed")), time).tone,
     ).toBe("danger");
@@ -185,8 +194,7 @@ describe("a sync in words", () => {
     const said = (...args: Parameters<typeof moment>) =>
       moment(...args).replaceAll(/\s/g, " ");
     const now = at("2026-12-23T22:00:00-08:00");
-    expect(said(game, now, zone)).toBe("9:00 PM");
-    expect(said(game, now, zone, "Today")).toBe("Today 9:00 PM");
+    expect(said(game, now, zone)).toBe("Today 9:00 PM");
     expect(said(game - 2 * 86400, now, zone)).toBe("Mon 9:00 PM");
     expect(said(game - 14 * 86400, now, zone)).toBe("Dec 9, 9:00 PM");
   });

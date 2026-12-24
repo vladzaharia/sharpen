@@ -103,15 +103,13 @@ export function linkedGameWords(
   return `${when} ${what}${now}`;
 }
 
-/** "Iceplex Rink 2" is "Rink 2" while no other venue in sight has a rink of a number. */
-export function shortPlace(places: (string | undefined)[]) {
-  const parts = (place: string) =>
-    /^(\S.*?)\s+((?:Rink|Sheet|Pad)\s+\S+)$/i.exec(place);
-  const venues = new Set(
-    places.flatMap((place) => parts(place ?? "")?.[1] ?? []),
-  );
-  return (place: string) => (venues.size === 1 && parts(place)?.[2]) || place;
-}
+/** The one day listed, once something of `day` is opened: a plan of another day lists the whole week. */
+export const dayKept = (only: string, day?: string) =>
+  only === day ? only : "";
+
+/** "Tomorrow, you’re in": the small line over the time of a plan. */
+export const dayAnd = (day: string, said?: string | null) =>
+  said ? `${day}, ${said.charAt(0).toLowerCase()}${said.slice(1)}` : day;
 
 /** The time of a plan where its reader is, when that is another time than there. */
 export function hereTime(startsAt: number, zone: string, reader: string) {
@@ -158,7 +156,12 @@ export const openDepth = ({ pageDetail, __TSR_index }: Entry) =>
 export function openMark(entry: Entry, field: string, replace: boolean) {
   const depth = replace ? openDepth(entry) : 1;
   return depth
-    ? { field, depth, index: entry.__TSR_index + (replace ? 0 : 1) }
+    ? {
+        field,
+        depth,
+        index: entry.__TSR_index + (replace ? 0 : 1),
+        inList: true,
+      }
     : undefined;
 }
 

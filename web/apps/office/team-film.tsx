@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { HONE_PLUS } from "../../../src/copy";
+import { monthAndYear } from "../../../src/core/game-clock";
 import {
   factorKeys,
   factors,
@@ -258,12 +259,6 @@ function Film(scope: Omit<Scope, "plus">) {
   );
 }
 
-const month = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
 function Used({ usage }: { usage: VideoUsage }) {
   const { enabled, upload, livebarn, used } = usage;
   const sources = [upload && "Uploads", livebarn && "LiveBarn"]
@@ -329,7 +324,7 @@ export function HoneUsage({
                 .map((job) => ({
                   key: job.id,
                   name: levels[job.level],
-                  under: [`${stamp(job.created)} PT`],
+                  under: [`${stamp(job.created, Date.now() / 1000)} PT`],
                   end: outcome(job.state),
                 }))}
             />
@@ -341,11 +336,7 @@ export function HoneUsage({
       <section>
         <header>
           <h3>Video usage</h3>
-          {usage && (
-            <span>
-              {month.format(new Date(`${usage.month}-01T00:00Z`))} · PT
-            </span>
-          )}
+          {usage && <span>{monthAndYear(`${usage.month}-01`)} · PT</span>}
           {usage && (
             <IconButton
               label="Refresh"
@@ -360,10 +351,7 @@ export function HoneUsage({
         {usage ? (
           <Used usage={usage} />
         ) : (
-          <Failure
-            error={new Error("Monthly usage unavailable")}
-            retry={refresh}
-          />
+          <Failure error="Monthly usage unavailable" retry={refresh} />
         )}
       </section>
     </div>

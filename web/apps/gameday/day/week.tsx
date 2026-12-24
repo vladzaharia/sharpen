@@ -5,14 +5,11 @@ import {
   Button,
   Facts,
   Foot,
-  Group,
-  ListRow,
-  Plate,
   Poster,
-  RowList,
   Strip,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { noReplyCount } from "../../../../src/core/answers";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
@@ -112,7 +109,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
             ? [
                 {
                   icon: Bell,
-                  text: `${standing.noReply} no reply`,
+                  text: noReplyCount(standing.noReply),
                 },
               ]
             : []),

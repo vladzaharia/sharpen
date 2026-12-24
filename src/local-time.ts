@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { clockOfDay, dateLabel } from "./core/game-clock";
 import { InputError, SkippedHour, UNREAD } from "./errors";
 import { DEFAULT_TIMEZONE } from "./zones";
 
@@ -7,8 +8,8 @@ export function skippedHour(local: Temporal.PlainDateTime, timezone: string) {
   const real = local.toZonedDateTime(timezone).toPlainDateTime();
   if (real.equals(local)) return undefined;
   return {
-    time: local.toLocaleString("en-US", { hour: "numeric", minute: "2-digit" }),
-    day: local.toLocaleString("en-US", { month: "short", day: "numeric" }),
+    time: clockOfDay(local.hour * 60 + local.minute, "context"),
+    day: dateLabel(local, Temporal.Now.plainDateISO(timezone)),
   };
 }
 

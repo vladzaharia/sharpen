@@ -65,6 +65,8 @@ export function follow<T extends Job>(
   list: readonly T[],
   wish: string | null,
   leaving: Leaving = "done",
+  /** The list keeps the order it was given. */
+  steady?: boolean,
 ): Scene<T> {
   // What stands in for a wish that is gone stays open while it is listed.
   const listed = (id: string | null) => list.some((job) => job.id === id);
@@ -72,7 +74,7 @@ export function follow<T extends Job>(
     before && wish !== null && !listed(wish) && listed(before.open)
       ? before.open
       : openOf(list, wish);
-  const jobs = arrange(list, open);
+  const jobs = steady ? [...list] : arrange(list, open);
   if (!before) return { jobs, open, gone: [], turn: 0 };
   if (same(before, jobs, open)) return { ...before, jobs };
   return {

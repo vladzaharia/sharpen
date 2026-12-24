@@ -1,16 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import {
-  Disc3,
-  Ellipsis,
-  History,
-  Inbox,
-  ListChecks,
-  Plus,
-} from "lucide-react";
+import { Disc3, Ellipsis, History, ListChecks, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Button,
+  Empty,
   Group,
   IconButton,
   Menu,
@@ -18,13 +12,14 @@ import {
   Table,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { Plate } from "../../../packages/ui/src/plate";
+import { HOLLOW_REQUESTS } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { publicUrl } from "../../../src/hosts";
 import { type Dashboard, dashboardQuery } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
 import { accessRefused } from "../../query-client";
 import { grindPaths, isGrindPath } from "../../routes";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { Pending } from "../../ui";
@@ -32,7 +27,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import lifeStyles from "./ring-life.css?url";
 import { Replaced, type StockTask, useStock } from "./ring-panes";
 import css from "./rings-page.css?url";
-import { life, onOffer, type Ring, remaining, wishes } from "./stock";
+import { life, onOffer, type Ring, remaining } from "./stock";
 import {
   Cut,
   cutWords,
@@ -43,10 +38,9 @@ import {
   Stale,
   StockPlace,
   Unread,
-  wornWords,
 } from "./stock-parts";
 
-const SIGN = <Disc3 aria-hidden />;
+const SIGN = <Sign of="hollows" />;
 const TITLE = "Hollows";
 
 export const useGrind = () =>
@@ -98,15 +92,19 @@ export function StockGate({
       <Styles href={css} />
       <Styles href={lifeStyles} />
       {data || refused ? (
-        <div className="grind-rings-page__none">
-          <h2>Sharpening access required</h2>
-          <a
-            className={buttonClass({ variant: "secondary" })}
-            href={publicUrl("/apps", location.origin)}
-          >
-            My apps
-          </a>
-        </div>
+        <Empty
+          poster
+          action={
+            <a
+              className={buttonClass({ variant: "secondary" })}
+              href={publicUrl("/apps", location.origin)}
+            >
+              My apps
+            </a>
+          }
+        >
+          Sharpening access required
+        </Empty>
       ) : (
         <Unread said={unread} retry={() => void query.refetch()} />
       )}
@@ -117,7 +115,7 @@ export function StockGate({
 export function Rings() {
   const { guild } = useWorkspace();
   return (
-    <StockGate title={TITLE} sign={SIGN} unread="Couldn’t load the hollows.">
+    <StockGate title={TITLE} sign={SIGN} unread="Couldn’t load the hollows">
       {(data) => <Stock key={guild} data={data} />}
     </StockGate>
   );
@@ -150,9 +148,8 @@ function Stock({ data }: { data: Dashboard }) {
             ],
           },
   );
-  const offer = (wide: boolean) => (
+  const offer = (
     <Button
-      className={wide ? "grind-rings-page__wide" : "grind-rings-page__narrow"}
       data-tour="hollows-availability"
       aria-haspopup="dialog"
       onClick={() => choose({ kind: "offer" })}
@@ -181,7 +178,6 @@ function Stock({ data }: { data: Dashboard }) {
           className="grind-rings-page__acts"
           data-beside={beside || undefined}
         >
-          {!empty && offer(true)}
           <Button
             variant="primary"
             data-tour="hollows-record"
@@ -189,7 +185,8 @@ function Stock({ data }: { data: Dashboard }) {
             disabled={empty}
             onClick={() => choose({ kind: "usage" })}
           >
-            <Plus size={18} aria-hidden /> Record usage
+            <Plus size={18} aria-hidden />
+            <span className="ui-add__word">Record usage</span>
           </Button>
         </div>
       }
@@ -202,16 +199,22 @@ function Stock({ data }: { data: Dashboard }) {
         data-beside={(grind && beside) || undefined}
       >
         {empty && (
-          <div className="grind-rings-page__none" data-tour="hollows-start">
-            <h2>Nothing on offer</h2>
-            <Button
-              variant="primary"
-              data-tour="hollows-availability"
-              aria-haspopup="dialog"
-              onClick={() => choose({ kind: "offer" })}
+          <div data-tour="hollows-start">
+            <Empty
+              poster
+              action={
+                <Button
+                  variant="primary"
+                  data-tour="hollows-availability"
+                  aria-haspopup="dialog"
+                  onClick={() => choose({ kind: "offer" })}
+                >
+                  Choose hollows
+                </Button>
+              }
             >
-              Choose hollows
-            </Button>
+              Nothing on offer
+            </Empty>
           </div>
         )}
         {faults.length > 0 && (
@@ -239,48 +242,20 @@ function Stock({ data }: { data: Dashboard }) {
           <OfficeTable rings={rings} settings={settings} choose={choose} />
         )}
         <div className="grind-rings-page__doors">
-          {!empty && offer(false)}
+          {!empty && offer}
           {data.ringHistory.length > 0 &&
             history(
               <>
                 <History size={18} aria-hidden /> Ring history
               </>,
+              "grind-rings-page__past",
             )}
-          <RequestsDoor count={data.requests.length} icon />
+          <RequestsDoor count={data.requests.length} />
         </div>
         <div className="grind-rings-page__twins">
           {data.ringHistory.length > 0 && (
             <Group name="Replaced" action={history("All")}>
               <Replaced data={data} count={3} />
-            </Group>
-          )}
-          {data.requests.length > 0 && (
-            <Group name="Asked for" action={<RequestsDoor />}>
-              <ul className="grind-rings-page__asked">
-                {wishes(data.hollows, data.requests)
-                  .slice(0, 3)
-                  .map(({ ring, requests }) => (
-                    <li key={ring.id}>
-                      <Drawn id={ring.id} />
-                      <Cut id={ring.id} />
-                      <span>
-                        {requests.map((request) =>
-                          request.number ? (
-                            <Plate
-                              key={request.user_id}
-                              number={request.number}
-                              letter={request.letter}
-                              size={28}
-                              label={`${request.name}, ${wornWords(request.number, request.letter)}`}
-                            />
-                          ) : (
-                            <span key={request.user_id}>{request.name}</span>
-                          ),
-                        )}
-                      </span>
-                    </li>
-                  ))}
-              </ul>
             </Group>
           )}
         </div>
@@ -290,7 +265,8 @@ function Stock({ data }: { data: Dashboard }) {
   );
 }
 
-function RequestsDoor({ count, icon }: { count?: number; icon?: boolean }) {
+/** The way to the requests; says how many hollows were asked for. */
+function RequestsDoor({ count }: { count: number }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   return (
@@ -299,8 +275,7 @@ function RequestsDoor({ count, icon }: { count?: number; icon?: boolean }) {
       to={useGrind() ? grindPaths.requests : "/requests"}
       search={scopedSearch(search, guild)}
     >
-      {icon && <Inbox size={18} aria-hidden />} Requests
-      {count ? ` ${count}` : ""}
+      <Sign of="requests" /> {count ? `${count} asked for` : HOLLOW_REQUESTS}
     </Link>
   );
 }

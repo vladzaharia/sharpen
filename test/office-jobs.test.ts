@@ -8,8 +8,8 @@ import {
   officeJobs,
   readsOf,
   sourceTeam,
+  weekFact,
   weekGroup,
-  weekTitle,
 } from "../web/apps/office/jobs";
 
 const nothing: Parameters<typeof officeJobs>[0] = {
@@ -67,7 +67,7 @@ describe("What waits in Front Office", () => {
       "warning",
     ]);
     expect(jobs[2]).toMatchObject({ team: "owls" });
-    expect(weekTitle(jobs, "read")).toBe("To fix");
+    expect(weekFact(jobs, "read")).toBe(`${jobCount(jobs)} to fix`);
   });
 
   it("counts rows, and keeps every league change in them", () => {
@@ -96,15 +96,15 @@ describe("What waits in Front Office", () => {
       syncs: [source("a", "Retrying"), source("b", "Updated")],
     });
     expect(jobs).toEqual([]);
-    expect(weekTitle(jobs, "read")).toBe("Clean sheet");
+    expect(weekFact(jobs, "read")).toBe("Nothing to fix");
   });
 
-  it("names a new server's page after what is not set up", () => {
+  it("says how much of a new server is not set up", () => {
     const jobs = officeJobs({ ...nothing, noTeams: true, noRinks: true });
-    expect(weekTitle(jobs, "read")).toBe("To set up");
+    expect(weekFact(jobs, "read")).toBe("2 to set up");
     expect(
-      weekTitle(officeJobs({ ...nothing, noTeams: true, requests: 1 }), "read"),
-    ).toBe("To fix");
+      weekFact(officeJobs({ ...nothing, noTeams: true, requests: 1 }), "read"),
+    ).toBe("2 to fix");
   });
 
   it("leaves cancelling, merging and taking off a team to the League page", () => {
@@ -181,11 +181,11 @@ describe("What Front Office says before it knows", () => {
   const pending = { isPending: true, isError: false };
   const failed = { isPending: false, isError: true };
 
-  it("is a clean sheet only once every read of this person has answered", () => {
-    expect(weekTitle([], readsOf([read, false]))).toBe("Clean sheet");
+  it("has nothing to fix only once every read of this person has answered", () => {
+    expect(weekFact([], readsOf([read, false]))).toBe("Nothing to fix");
     expect(readsOf([read, pending, failed])).toBe("reading");
-    expect(weekTitle([], readsOf([read, pending]))).toBe("Front Office");
-    expect(weekTitle([], readsOf([failed, read]))).toBe("Front Office");
+    expect(weekFact([], readsOf([read, pending]))).toBeUndefined();
+    expect(weekFact([], readsOf([failed, read]))).toBeUndefined();
   });
 
   it("keeps the sessions of a sharpener who has no team", () => {

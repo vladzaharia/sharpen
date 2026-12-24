@@ -209,7 +209,9 @@ export async function run(h, size) {
     await failurePanel.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add", exact: true }).click();
     // One sheet adds every kind of entry; an event is one of its choices.
-    await page.getByRole("radio", { name: "Event" }).check({ force: true });
+    await page
+      .getByRole("radio", { name: "Event", exact: true })
+      .check({ force: true });
     await page.getByRole("button", { name: "Add event" }).waitFor();
     // The kind picked is an unsaved choice, so closing asks first.
     await page.keyboard.press("Escape");
