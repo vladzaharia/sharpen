@@ -1,12 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
 import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { Button, InFlight } from "../../packages/ui/src";
 import { buttonClass } from "../../packages/ui/src/buttons";
 import { counted, SAVE } from "../../src/copy";
-import { ApiError, embedded, workspaceKey } from "../client";
-import { signInUrl, useWorkspace } from "../workspace";
+import { ApiError, embedded } from "../client";
+import { signInUrl } from "../workspace";
 import css from "./save-bar.css?url";
 import { Styles } from "./styles";
 
@@ -47,6 +45,7 @@ export function Changes({ diffs, most }: { diffs: Diff[]; most?: number }) {
   const shown = diffs.slice(0, most);
   return (
     <ul className="shell-save-bar__changes">
+      <Styles href={css} />
       {shown.map(({ id, label, was, now }) => (
         <li key={id}>
           <span>{label}</span> <s>{was}</s> <b>{now}</b>
@@ -64,6 +63,7 @@ export function Lost({ diffs }: { diffs: Diff[] }) {
   if (!diffs.length) return null;
   return (
     <section className="shell-save-bar__lost" aria-label="Not saved">
+      <Styles href={css} />
       <p>Not saved</p>
       <dl>
         {diffs.map(({ id, label, now }) => (
@@ -77,8 +77,12 @@ export function Lost({ diffs }: { diffs: Diff[] }) {
   );
 }
 
-/** For the forms that show these parts. */
-export const SaveStyles = () => <Styles href={css} />;
+/** The closest ancestor that scrolls, whose scroll padding has to clear the bar. */
+function paneOf(node: HTMLElement) {
+  for (let at = node.parentElement; at; at = at.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  return document.documentElement;
+}
 
 /** Stands while something is typed and not saved. It says what, and what came of saving it. */
 export function SaveBar({
@@ -88,6 +92,7 @@ export function SaveBar({
   stale,
   failure,
   reset,
+  refresh,
   onDiscard,
 }: {
   diffs: Diff[];
@@ -96,37 +101,37 @@ export function SaveBar({
   stale: boolean;
   failure?: Error | null;
   reset: () => void;
+  /** Reads again what the form was filled from. */
+  refresh: () => Promise<unknown>;
   onDiscard: () => void;
 }) {
-  const { guild } = useWorkspace();
-  const client = useQueryClient();
-  const { pathname, searchStr } = useLocation();
   const bar = useRef<HTMLDivElement>(null);
   const expired = !!failure && status(failure) === 401;
   // What is focused below the bar scrolls clear of it.
   useLayoutEffect(() => {
     const node = bar.current;
     if (!node) return;
-    const root = document.documentElement;
-    const size = new ResizeObserver(() =>
-      root.style.setProperty("--stuck", `${node.offsetHeight}px`),
-    );
+    let pane: HTMLElement | undefined;
+    // Which ancestor scrolls depends on the width, so it is looked up on each change of size.
+    const size = new ResizeObserver(() => {
+      const next = paneOf(node);
+      if (next !== pane) pane?.style.removeProperty("--stuck");
+      pane = next;
+      pane.style.setProperty("--stuck", `${node.offsetHeight}px`);
+    });
     size.observe(node);
     return () => {
       size.disconnect();
-      root.style.removeProperty("--stuck");
+      pane?.style.removeProperty("--stuck");
     };
   }, []);
   // Signed in again in the other tab: the page reads afresh and the changes stand.
   useEffect(() => {
     if (!expired || embedded) return;
-    const back = () =>
-      void client
-        .invalidateQueries({ queryKey: workspaceKey(guild) })
-        .then(reset);
+    const back = () => void refresh().then(reset);
     window.addEventListener("focus", back, { once: true });
     return () => window.removeEventListener("focus", back);
-  }, [expired, client, guild, reset]);
+  }, [expired, refresh, reset]);
   const save: ReactNode =
     failure && (outOfDate(failure) || (expired && embedded)) ? (
       <Button variant="primary" onClick={() => location.reload()}>
@@ -135,7 +140,7 @@ export function SaveBar({
     ) : expired ? (
       <a
         className={buttonClass({ variant: "primary" })}
-        href={signInUrl(pathname + searchStr)}
+        href={signInUrl(location.pathname + location.search)}
         target="_blank"
         rel="noreferrer"
       >
@@ -166,6 +171,7 @@ export function SaveBar({
       data-refused={failure ? "" : undefined}
       data-night={failure ? "" : undefined}
     >
+      <Styles href={css} />
       {failure && (
         <p className="shell-save-bar__refused" role="alert">
           <CircleAlert aria-hidden />
