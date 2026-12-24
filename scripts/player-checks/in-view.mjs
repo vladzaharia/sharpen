@@ -278,6 +278,40 @@ export default async function inView({ browser, origin, output }) {
     await context.close();
   }
 
+  // A press above the open one, then on the first; and on a screen that the
+  // open card does not fit on, where its head stands at the top.
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+    [390, 420],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await mock(page, origin);
+    await page.goto(
+      `${playerUrl(origin, "/schedule")}${address}&iceTime=late-6`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await stands(page);
+    await still(page);
+    const rows = page.locator(".ui-stack button[aria-expanded]");
+    for (const [at, name] of [
+      [2, "above the open one"],
+      [0, "the first"],
+      [8, "below the open one"],
+    ]) {
+      const id = await rows.nth(at).getAttribute("id");
+      await rows.nth(at).click();
+      await page.locator(`[id="${id}"][aria-expanded="true"]`).waitFor();
+      await still(page);
+      await stands(page);
+      await whole(page, `${name} at ${width}x${height}`);
+    }
+    if (height < 500)
+      assert.equal((await measure(page)).fits, false, "the card is too short");
+    await context.close();
+  }
+
   // A link without a mode shows its session among one's own plans, and a
   // session that a filter leaves out is still listed.
   const context = await browser.newContext({
