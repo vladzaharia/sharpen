@@ -553,6 +553,12 @@ export const member = (id, name, number, rank, extra = {}) => ({
   inactive: false,
   eligible: true,
   reason: null,
+  known: {
+    discord:
+      extra.discordId === null ? null : name.toLowerCase().replace(" ", "."),
+    league: null,
+    missing: null,
+  },
   ...extra,
 });
 export const teamMembers = [

@@ -911,12 +911,55 @@ try {
             ? { ...row, state: null }
             : row,
         );
+        // The members without a team that this manager looks up.
+        if (managerPhone)
+          rows.push(
+            ...[jordan, sam].map((p) => ({
+              ref: p.person.id,
+              personId: p.person.id,
+              name: p.name,
+              number: p.person.number,
+              discord: {
+                id: p.discord_id,
+                name: p.discord_name,
+                avatar: null,
+              },
+              teams: [],
+              team: "",
+              state: null,
+              registeredAt: Date.UTC(2030, 0, 1, 2),
+              known: { discord: p.discord_name, league: null, missing: null },
+              letters: {},
+              positions: "",
+            })),
+          );
         if (u.pathname === "/api/people/person") {
           const ref = u.searchParams.get("ref");
           // An old profile address names the Discord account.
-          const person = rows.find(
-            (row) => row.ref === ref || row.discord?.id === ref,
+          // A team's member is a person, whether or not the players name them.
+          const member = teamMembers.find(
+            (one) => one.personId === ref || one.discordId === ref,
           );
+          const person =
+            rows.find((row) => row.ref === ref || row.discord?.id === ref) ??
+            (member && {
+              ref,
+              personId: ref,
+              name: member.name,
+              number: member.number,
+              discord: member.discordId && {
+                id: member.discordId,
+                name: member.known.discord,
+                avatar: null,
+              },
+              teams: [],
+              team: "",
+              state: null,
+              registeredAt: null,
+              known: member.known,
+              letters: {},
+              positions: "",
+            });
           return person
             ? route.fulfill({ json: { ref: person.ref, person } })
             : route.fulfill({ status: 404, json: { error: "Not found." } });
@@ -2249,17 +2292,12 @@ try {
           await teamPane.getByRole("button", { name: /Change rank/ }).count(),
           0,
         );
+        // A member's name opens them beside the team.
         await members.getByRole("link", { name: "Jordan Reed" }).click();
         await page.waitForURL(
-          (url) =>
-            url.pathname === "/profile" &&
-            url.searchParams.get("id") === jordanId &&
-            url.searchParams.get("guild") === guildId,
+          (url) => url.searchParams.get("side") === "person/p1",
         );
-        await page
-          .getByRole("heading", { name: "Jordan Reed", exact: true })
-          .first()
-          .waitFor();
+        await paneNamed("Jordan Reed").waitFor();
         await page.goBack();
         await members.waitFor();
         teamAccess = { administrator: false, manager: false };
@@ -4373,7 +4411,7 @@ try {
       await onNext();
       await screenshot("captain-gameday");
       captainOnly = false;
-      // A manager with no Sharpener role keeps Games and Players.
+      // A manager with no Sharpener role keeps Games and People.
       managerSettings = true;
       teamsManager = true;
       await page.goto(`${origin}/profile?guild=${guildId}`);
@@ -4392,7 +4430,7 @@ try {
         .waitFor();
       const teamMenu = await openOfficeGroup(page, "Teams");
       await teamMenu
-        .getByRole("link", { name: "Players", exact: true })
+        .getByRole("link", { name: "People", exact: true })
         .waitFor();
       await screenshot("manager-navigation");
       await closeOfficeMenu(teamMenu);
@@ -4414,10 +4452,6 @@ try {
       await page
         .getByRole("region", { name: "My profile", exact: true })
         .waitFor();
-      await (await officeLink(page, "Players")).click();
-      await page
-        .getByRole("heading", { name: "Players", exact: true })
-        .waitFor();
       // A manager who is not an operator lists people and fills in a phone number, and nothing else.
       managerPhone = true;
       managerPhoneSaved = "";
@@ -4425,15 +4459,27 @@ try {
       await page
         .getByRole("heading", { name: "People", exact: true })
         .waitFor({ timeout: 8000 });
-      await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
-      for (const name of ["Sync members"])
+      // The menu leads to the players; letting that chip go shows the members too.
+      await page
+        .getByRole("button", { name: /^Players/, pressed: true })
+        .click();
+      const jordanRow = page
+        .getByRole("table", { name: "People", exact: true })
+        .getByRole("button", { name: "Jordan Reed", exact: true });
+      await jordanRow.waitFor();
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Import positions", exact: true })
+        .waitFor();
+      for (const name of [/^Sync members/])
         assert.equal(
-          await page.getByRole("button", { name }).count(),
+          await page.getByRole("menuitem", { name }).count(),
           0,
           `${device} manager sees ${name}`,
         );
+      await page.keyboard.press("Escape");
       await screenshot("manager-people");
-      await page.getByRole("link", { name: /Jordan Reed/ }).click();
+      await jordanRow.click();
       // A wide screen has the person at the side; a narrow one over the list.
       const pane = device === "desktop" ? "region" : "dialog";
       await page
