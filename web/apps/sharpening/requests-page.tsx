@@ -427,12 +427,20 @@ function Decide({
     <ConfirmDialog
       title={
         many
-          ? `Mark ${asked.length} requests done?`
+          ? `Tell ${asked.length} players?`
           : dismiss
             ? `Dismiss ${request.name}’s request?`
             : `Mark ${request.name}’s request done?`
       }
-      confirm={stale ? "Refresh" : dismiss ? "Dismiss" : "Mark done"}
+      confirm={
+        stale
+          ? "Refresh"
+          : many
+            ? `Tell ${asked.length} players`
+            : dismiss
+              ? "Dismiss"
+              : "Mark done"
+      }
       cancel="Keep it"
       busy={resolve.isPending}
       onClose={close}
@@ -451,19 +459,28 @@ function Decide({
           message that it is {dismiss ? "dismissed" : "done"}.
         </li>
       </ul>
+      {many && (
+        <div className="grind-requests-page__record">
+          <Drawn id={request.hollow_id} small />
+          <p>
+            <strong>{cut}</strong>
+          </p>
+        </div>
+      )}
       {asked.map((one) => (
         <div
           key={`${one.user_id}:${one.created_at}`}
           className="grind-requests-page__record"
         >
-          <Drawn id={one.hollow_id} small />
+          {!many && <Drawn id={one.hollow_id} small />}
           <p>
             <strong>
               <Worn request={one} />
               {one.name}
             </strong>
             <span>
-              {cut}, asked {day(one.created_at, data.settings.timeZone)}
+              {many ? "Asked" : `${cut}, asked`}{" "}
+              {day(one.created_at, data.settings.timeZone)}
             </span>
             {one.note && <span>{one.note}</span>}
           </p>

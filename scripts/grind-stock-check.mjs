@@ -320,14 +320,14 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   dashboard.requests = [...pair];
   await page.reload();
   await by("button", "Tell 2 players").click();
-  const all = by("dialog", "Mark 2 requests done?");
+  const all = by("dialog", "Tell 2 players?");
   await all.getByText("2 players get a message that it is done.").waitFor();
   action((route) => {
     dashboard.requests = [];
     return route.fulfill({ json: { saved: true, applied: 2 } });
   });
   const sentBefore = writes.length;
-  await by("button", "Mark done", all).dblclick();
+  await by("button", "Tell 2 players", all).dblclick();
   await all.waitFor({ state: "hidden" });
   // A second press before the first answer carries the same request.
   assert.equal(
