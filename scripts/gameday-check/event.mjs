@@ -196,14 +196,18 @@ export async function run(h, size) {
   await dialog.getByLabel("End, PT").fill("03:30");
   const submit = dialog.getByRole("button", { name: "Add event" });
   await submit.click();
-  await dialog.getByText("That time doesn’t exist on Mar 14.").waitFor();
+  await dialog
+    .getByText(/^That time doesn’t exist on Mar 14(, \d{4})?\.$/)
+    .waitFor();
   await shot(t, "event-form-errors");
   await dialog.getByLabel("Date", { exact: true }).fill("2027-11-07");
   await dialog.getByLabel("Start").fill("01:30");
   await dialog.getByLabel("End, PT").fill("03:30");
   await submit.click();
   await dialog
-    .getByText("That time happens twice on Nov 7. Choose another.")
+    .getByText(
+      /^That time happens twice on Nov 7(, \d{4})?\. Choose another\.$/,
+    )
     .waitFor();
   await dialog.getByLabel("Date", { exact: true }).fill("2027-03-20");
   await dialog.getByLabel("Start").fill("19:00");
