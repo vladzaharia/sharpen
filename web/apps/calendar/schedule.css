@@ -739,6 +739,10 @@
     display: grid;
     gap: 20px;
   }
+  .calendar-schedule__under:empty,
+  .calendar-schedule__under:not(:empty) ~ .calendar-schedule__asks {
+    display: none;
+  }
   .calendar-schedule__pane-lead {
     display: grid;
     grid-template-columns: 40px 32px;
