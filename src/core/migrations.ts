@@ -463,6 +463,16 @@ export const CORE_MIGRATIONS: Migration[] = [
       addColumns(sql, "skate_labels", [["published_at", "INTEGER"]]),
   },
   {
+    // Every start adds these after the modules' steps, which already need them on a server that slept since early December.
+    name: "core-0022-member-left",
+    run(sql) {
+      addColumns(sql, "members", [["left_at", "INTEGER"]]);
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS member_sync_seen (discord_id TEXT PRIMARY KEY)",
+      );
+    },
+  },
+  {
     // When two whole member passes missed somebody: their role's place ends.
     name: "core-0023-member-gone",
     run: (sql) => addColumns(sql, "members", [["gone_at", "INTEGER"]]),
