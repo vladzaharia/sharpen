@@ -108,6 +108,7 @@ export function CreditActivity<T extends CreditEntry>({
         {entries.map((entry) => (
           <ListRow
             key={entry.id}
+            item={entry.id}
             name={entryName(entry)}
             meta={[when(entry.at), details?.(entry)]
               .filter(Boolean)

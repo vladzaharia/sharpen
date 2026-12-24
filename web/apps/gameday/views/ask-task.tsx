@@ -281,6 +281,7 @@ function Pool({
     return (
       <ListRow
         key={who.personId}
+        item={who.personId}
         tour={tour && !quiet && at === 0 ? "gd-goalie-options" : undefined}
         data-off={quiet || undefined}
         lead={
@@ -369,6 +370,7 @@ function Answers({
       {rows.map(({ who, fact, meta, reply }) => (
         <ListRow
           key={who.personId}
+          item={who.personId}
           data-up={up(who) || undefined}
           lead={<Lead number={who.numeral || numeral.get(who.personId)} />}
           name={who.name}

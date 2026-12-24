@@ -33,6 +33,7 @@ import {
   MenuLink,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { wearOf } from "../../../packages/ui/src/wear";
 import {
   counted,
   OPEN_IN_DISCORD,
@@ -650,7 +651,7 @@ function NextUp({
             {wanted(next)
               .slice(0, 4)
               .map(({ id, pairs }) => (
-                <li key={id}>
+                <li key={id} data-wear={wearOf(id)}>
                   <Ring id={id} figures />
                   {counted(pairs, "pair")}
                 </li>

@@ -177,6 +177,7 @@ function Compare({
           {comparison.matches.map(({ session, item: { jump: at, card } }) => (
             <ListRow
               key={card.id}
+              item={card.id}
               name={`${clubDay(session.startsAt)} · ${replayClock(at.at)}`}
               meta={card.title}
               open={

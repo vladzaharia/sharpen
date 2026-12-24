@@ -32,6 +32,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
+import { wearOf } from "../../../packages/ui/src/wear";
 import {
   APPEAL_RECORD,
   EVENT_TO_SEND,
@@ -370,7 +371,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                   `${shown.personId}:${match.gameId}`,
                 );
                 return (
-                  <li key={match.gameId}>
+                  <li key={match.gameId} data-wear={wearOf(match.gameId)}>
                     <Crest
                       team={clubCrest({
                         name: match.opponent || "TBD",
@@ -422,6 +423,7 @@ export function Suspensions({ team, guild }: ViewProps) {
             {coming.map((game) => (
               <ListRow
                 key={game.id}
+                item={game.id}
                 name={game.opponent || "TBD"}
                 meta={[
                   calendarDay(game.startsAt, read.data.timeZone) === today
@@ -473,6 +475,7 @@ export function Suspensions({ team, guild }: ViewProps) {
               return (
                 <ListRow
                   key={entry.key}
+                  item={entry.key}
                   name={entry.title}
                   meta={firstSentence(entry.body)}
                   lead={sign}

@@ -129,6 +129,7 @@ export function Say({
             {cues.map((read) => (
               <ListRow
                 key={read.finding.key}
+                item={read.finding.key}
                 name={answerTo(read).say}
                 meta={answerTo(read).action}
                 fact={countOf(read.finding)}

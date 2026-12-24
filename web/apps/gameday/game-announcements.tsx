@@ -90,6 +90,7 @@ export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
             {notes.map((note) => (
               <ListRow
                 key={note.id}
+                item={note.id}
                 lead={authorSign(game, note.by)}
                 name={note.text}
                 meta={[note.by, at(note.updatedAt)].filter(Boolean).join(", ")}
@@ -135,6 +136,7 @@ export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
               return (
                 <ListRow
                   key={opId}
+                  item={opId}
                   lead={<Megaphone aria-hidden />}
                   name={"text" in op ? op.text : "Remove announcement"}
                   meta={EVENT_TO_SEND}

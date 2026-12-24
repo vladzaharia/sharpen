@@ -502,6 +502,7 @@ export function BlockedPeople({ guild }: { guild: string }) {
               {players.map((p) => (
                 <ListRow
                   key={p.personId}
+                  item={p.personId}
                   lead={<Jersey number={p.number} mark={p.mark} />}
                   name={<bdi>{p.name}</bdi>}
                   meta={p.position && POSITION_NAMES[p.position]}

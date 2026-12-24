@@ -31,6 +31,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Plate } from "../../../packages/ui/src/plate";
 import { Slab } from "../../../packages/ui/src/slab";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { counted } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { publicUrl } from "../../../src/hosts";
@@ -203,7 +204,7 @@ export function AllBatches({
     <Pane title="All batches" onClose={onClose}>
       <ul className="grind-labels-page__rows">
         {batches.map((batch) => (
-          <li key={batch.batch_id}>
+          <li key={batch.batch_id} data-wear={wearOf(batch.batch_id)}>
             <button
               type="button"
               aria-pressed={batch.batch_id === chosen}
@@ -581,7 +582,7 @@ function Picker({
       ) : list.length ? (
         <ul className="grind-labels-page__rows">
           {(q ? list : list.slice(0, SHOWN)).map((profile) => (
-            <li key={profile.discord_id}>
+            <li key={profile.discord_id} data-wear={wearOf(profile.discord_id)}>
               <button type="button" onClick={() => onPick(profile)}>
                 <Person profile={profile} />
                 <strong>{nameOf(profile)}</strong>

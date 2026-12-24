@@ -119,18 +119,38 @@
     transform-origin: 0 100%;
     pointer-events: none;
   }
-  .ui-stack__block[data-form="shut"]:not([data-first]):is(
-      :root[data-worn]:not([data-volume="calm"]) *
-    )
+  .ui-stack__block:is(
+      [data-form="shut"]:not([data-first]),
+      [data-wear][data-form="stripe"],
+      [data-wear][data-form="open"]:is(
+        :not([data-first]),
+        .calendar-schedule__days *
+      ):not([data-paint="accent"], [data-paint="trouble"])
+    ):is(:root[data-worn]:not([data-volume="calm"]) *)
     > .ui-stack__field::before {
     content: "";
     position: absolute;
     z-index: 1;
-    inset: var(--edge-top) 0 auto;
+    inset: var(--edge-top, 0px) 0 auto;
     block-size: var(--th-tick-h, 4px);
     background: var(--th-tick, none);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
+    pointer-events: none;
+  }
+  /* The last item, open, closes with the thread it opened with. */
+  .ui-stack__block[data-wear][data-form="open"][data-last]:not(
+      [data-paint="accent"],
+      [data-paint="trouble"],
+      [data-dress]
+    ):is(:root[data-worn]:not([data-volume="calm"]) *)
+    > .ui-stack__field::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 0;
+    block-size: 4px;
+    background: var(--th-close, none);
     pointer-events: none;
   }
 

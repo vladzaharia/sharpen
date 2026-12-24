@@ -2,6 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Check, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { DayBlock, Plate } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { counted } from "../../../src/copy";
 import { clock, gameDateTime, weekdayOf } from "../../../src/core/game-clock";
 import { bookingOutcome } from "../../../src/sharpening/work";
@@ -179,6 +180,7 @@ export function SessionRow({
   return (
     <li
       className="grind-sessions__row"
+      data-wear={wearOf(session.id)}
       data-off={session.cancelled || undefined}
     >
       <time dateTime={start.toPlainDate().toString()}>

@@ -174,6 +174,7 @@ export function Video(props: Props & { heading: ReactNode }) {
             {clips.map(({ key, c, game }) => (
               <ListRow
                 key={key + c.id}
+                item={key + c.id}
                 lead={
                   <strong className="hl-timestamp">
                     {observationTime(c.at)}
@@ -217,6 +218,7 @@ export function Video(props: Props & { heading: ReactNode }) {
                 return (
                   <ListRow
                     key={f.key}
+                    item={f.key}
                     lead={<DrillPreview x={x} />}
                     name={x.title}
                     meta={[

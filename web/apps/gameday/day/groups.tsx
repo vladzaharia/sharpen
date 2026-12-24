@@ -137,6 +137,7 @@ export function Who() {
         {rows.map(({ id, name, number, meta, fact, state, suspended }) => (
           <ListRow
             key={id}
+            item={id}
             lead={<Plate number={number} state={state} />}
             name={name}
             meta={meta}
@@ -218,6 +219,7 @@ export function Duties() {
         {duties.map(({ duty, holder, mayEdit, pending, skipped }) => (
           <ListRow
             key={duty}
+            item={duty}
             lead={dutySign(duty)}
             name={dutyName(duty)}
             fact={
@@ -328,6 +330,7 @@ export function Players() {
           return (
             <ListRow
               key={id}
+              item={id}
               lead={
                 <Plate
                   number={row.person.number}

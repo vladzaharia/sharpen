@@ -249,6 +249,7 @@ function ByGame({
       {finding.games.map((g) => (
         <ListRow
           key={g.id}
+          item={g.id}
           name={`${when(g.at)} · vs ${g.title}`}
           meta={[
             g.seen > 0 ? count(g) : "No observations",
@@ -317,6 +318,7 @@ function Reviewed({
             {reviewed.map(({ card, jump }) => (
               <ListRow
                 key={card.id}
+                item={card.id}
                 name={`${replayClock(jump.at)} · ${card.title}`}
                 meta={card.scene?.read}
                 open={
@@ -376,6 +378,7 @@ function Notes({ rows }: { rows: NonNullable<Surface["data"]["notes"]> }) {
           {rows.map((row) => (
             <ListRow
               key={row.game}
+              item={row.game}
               name={`${clubDay(row.at)} · ${row.title}`}
               meta={row.note}
             />
@@ -401,6 +404,7 @@ function Scrimmages({
           {sessions.map((s) => (
             <ListRow
               key={s.date}
+              item={s.date}
               name={`${clubDay(s.startsAt)} · vs ${s.opponent}`}
               lead={<strong>{scoring(s).score}</strong>}
               open={

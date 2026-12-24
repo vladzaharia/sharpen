@@ -78,22 +78,22 @@
 }
 
 /* Each waiting strip takes the next stripe. */
-[data-worn="pride"] .ui-stack__block:nth-child(6n + 2) {
+[data-worn="pride"] .ui-stack__block:is([data-wear="2"], [data-wear="8"]) {
   --th-tick: var(--r1);
 }
-[data-worn="pride"] .ui-stack__block:nth-child(6n + 3) {
+[data-worn="pride"] .ui-stack__block:is([data-wear="3"], [data-wear="9"]) {
   --th-tick: var(--r2);
 }
-[data-worn="pride"] .ui-stack__block:nth-child(6n + 4) {
+[data-worn="pride"] .ui-stack__block:is([data-wear="4"], [data-wear="10"]) {
   --th-tick: var(--r3);
 }
-[data-worn="pride"] .ui-stack__block:nth-child(6n + 5) {
+[data-worn="pride"] .ui-stack__block:is([data-wear="5"], [data-wear="11"]) {
   --th-tick: var(--r4);
 }
-[data-worn="pride"] .ui-stack__block:nth-child(6n) {
+[data-worn="pride"] .ui-stack__block:is([data-wear="0"], [data-wear="6"]) {
   --th-tick: var(--r5);
 }
-[data-worn="pride"] .ui-stack__block:nth-child(6n + 1) {
+[data-worn="pride"] .ui-stack__block:is([data-wear="1"], [data-wear="7"]) {
   --th-tick: var(--r6);
 }
 

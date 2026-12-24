@@ -524,6 +524,72 @@
       text-align: start;
     }
   }
+  /* A special theme: the menu has its own ground, its signs their yarns, the
+     place one is at a patch, and a drawing at the foot of the list. */
+  .shell-everything:is(:root[data-worn]:not([data-volume="calm"]) *) {
+    background: var(--th-menu, var(--ground));
+  }
+  .shell-everything[data-view="pane"]:is(
+    :root[data-worn]:not([data-volume="calm"]) *
+  ) {
+    .shell-everything__list {
+      display: flex;
+      flex-direction: column;
+      scrollbar-color: var(--muted) transparent;
+    }
+    .shell-everything__list > * {
+      flex: none;
+    }
+    .shell-everything__list::after {
+      content: "";
+      flex: none;
+      margin: auto -20px -40px;
+      border-block-start: 24px solid transparent;
+      block-size: calc(var(--th-foot-h, 0px) + 24px);
+      background: var(--th-foot, none);
+      background-clip: padding-box;
+      pointer-events: none;
+    }
+    .shell-everything__group + .shell-everything__group,
+    li[data-game] + li:not([data-game]) {
+      border-block-start: var(--th-menu-rule, 1px solid var(--rule));
+    }
+    .shell-everything__signs {
+      color: var(--muted);
+    }
+    li[data-wear]
+      > .shell-everything__row:not([aria-current])
+      > .shell-everything__sign {
+      color: var(--th-sign, currentColor);
+    }
+    .shell-everything__row[aria-current] {
+      position: relative;
+      isolation: isolate;
+    }
+    .shell-everything__row[aria-current]::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 3px -10px;
+      border: var(--th-here-line, 0);
+      border-radius: var(--radius);
+      background: var(--th-here, none);
+      animation: shell-here 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+    }
+  }
+  @keyframes shell-here {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-everything .shell-everything__row[aria-current]::before {
+      animation: none;
+    }
+  }
   @media (forced-colors: active) {
     .shell-everything
       .shell-everything__row:is([aria-selected="true"], [aria-current]) {

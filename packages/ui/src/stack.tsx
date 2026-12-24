@@ -42,6 +42,7 @@ import {
   stripProps,
 } from "./strip.js";
 import { durations } from "./tokens.js";
+import { wearOf } from "./wear.js";
 
 export type BlockProps = {
   id: string;
@@ -113,6 +114,7 @@ export function Block({
       {...paintProps(paint, quiet)}
       className="ui-stack__block"
       data-job={id}
+      data-wear={wearOf(id)}
       data-form={form}
       data-bar={bar}
       data-dress={dress ? "" : undefined}

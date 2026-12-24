@@ -14,6 +14,7 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { move } from "../../../packages/ui/src/motion";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { NO_REPLY, POSITION_NAMES } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { AheadList, AheadRow } from "../../apps/player/ahead-row";
@@ -66,6 +67,7 @@ export function NextRow({
     <Group name={name}>
       <AheadList label={name}>
         <AheadRow
+          item={game.id}
           now={now}
           startsAt={game.startsAt}
           timeZone={zone}
@@ -161,7 +163,7 @@ export function Crew({
   return (
     <ul ref={row} className="stride-person__crew" aria-label="Teammates">
       {mates.map(({ personId, name, numeral, letter }) => (
-        <li key={personId}>
+        <li key={personId} data-wear={wearOf(personId)}>
           {link(personId, {
             "aria-current": personId === current ? "page" : undefined,
             children: (

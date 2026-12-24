@@ -114,6 +114,7 @@ export function ReadRows({
         return (
           <ListRow
             key={`${subject.kind}-${finding.key}`}
+            item={`${subject.kind}-${finding.key}`}
             name={
               <span className="hr-spread">
                 <strong>{topic.name}</strong>

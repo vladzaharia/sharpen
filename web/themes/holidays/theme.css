@@ -87,27 +87,17 @@
   margin-block-end: -0.2em;
 }
 
-/* A thread along each waiting strip. */
+/* A thread along each strip, and the thing that hangs from it. */
 [data-worn="holidays"] .ui-stack__block {
-  --yarn: var(--y-butter);
-  --th-tick: repeating-linear-gradient(90deg, var(--yarn) 0 12px, #000 0 16px);
+  --thread: repeating-linear-gradient(90deg, var(--yarn) 0 12px, #000 0 16px);
+  --th-tick-h: 29px;
+  --th-tick:
+    var(--th-hang)
+    calc((var(--pad) - min(var(--th-hang-w), var(--pad) - 2px)) / 2) 2px /
+    min(var(--th-hang-w), var(--pad) - 2px) auto no-repeat,
+    var(--thread) 0 0 / 100% 4px no-repeat;
+  --th-close: var(--thread);
 }
-[data-worn="holidays"] .ui-stack__block:nth-child(4n + 2) {
-  --yarn: var(--y-green);
-}
-[data-worn="holidays"] .ui-stack__block:nth-child(4n + 3) {
-  --yarn: var(--y-snow);
-}
-[data-worn="holidays"] .ui-stack__block:nth-child(4n) {
-  --th-tick: repeating-linear-gradient(
-    90deg,
-    var(--y-red) 0 12px,
-    #000 0 16px,
-    var(--y-snow) 0 28px,
-    #000 0 32px
-  );
-}
-
 /* A finished job is a stitch at Next. */
 [data-worn="holidays"] .shell-bar__slats > i {
   inline-size: 9px;
@@ -125,4 +115,99 @@
 }
 [data-worn="holidays"] .shell-bar__slats > i:nth-child(4) {
   --th-slat: var(--y-red);
+}
+
+/* The house round the pages. Hangs a string of lights over the window, knits the
+ * menu and its foot, and stitches every seam. */
+[data-worn="holidays"] {
+  --th-menu:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='%23042620' d='M.4 0 4.8 3.4V10L.4 6.6zM9.6 0 5.2 3.4V10L9.6 6.6z'/%3E%3C/svg%3E")
+    0 0 / 10px 10px #052a23;
+  --th-menu-soft: #b5cdc6;
+  --th-menu-rule: 2px dashed #1d5a4b;
+  --th-here: var(--y-pine);
+  --th-here-line: 2px dashed var(--y-butter);
+  --th-foot:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 38' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3f7f8' d='M23 1h1v1h-1zM25 1h1v1h-1zM24 2h1v1h-1zM51 2h1v1h-1zM53 2h1v1h-1zM23 3h1v1h-1zM25 3h1v1h-1zM52 3h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM51 4h1v1h-1zM53 4h1v1h-1zM2 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM35 6h1v1h-1zM37 6h1v1h-1zM36 7h1v1h-1zM35 8h1v1h-1zM37 8h1v1h-1zM69 8h1v1h-1zM71 8h1v1h-1zM70 9h1v1h-1zM69 10h1v1h-1zM71 10h1v1h-1zM43 13h1v1h-1zM45 13h1v1h-1zM44 14h1v1h-1zM59 14h1v1h-1zM61 14h1v1h-1zM10 15h1v1h-1zM14 15h1v1h-1zM43 15h1v1h-1zM45 15h1v1h-1zM60 15h1v1h-1zM59 16h1v1h-1zM61 16h1v1h-1zM82 17h1v1h-1zM86 17h1v1h-1zM9 18h1v1h-1zM15 18h1v1h-1zM81 20h1v1h-1zM87 20h1v1h-1zM8 21h1v1h-1zM16 21h1v1h-1zM25 23h1v1h-1zM29 23h1v1h-1zM43 23h1v1h-1zM46 23h1v1h-1zM49 23h1v1h-1zM52 23h1v1h-1zM80 23h1v1h-1zM88 23h1v1h-1zM7 24h1v1h-1zM17 24h1v1h-1zM42 24h1v1h-1zM45 24h1v1h-1zM48 24h1v1h-1zM51 24h1v1h-1zM41 25h1v1h-1zM44 25h1v1h-1zM47 25h1v1h-1zM50 25h1v1h-1zM24 26h1v1h-1zM30 26h1v1h-1zM43 26h1v1h-1zM46 26h1v1h-1zM49 26h1v1h-1zM52 26h1v1h-1zM79 26h1v1h-1zM89 26h1v1h-1zM95 26h1v1h-1zM99 26h1v1h-1zM6 27h1v1h-1zM18 27h1v1h-1zM42 27h1v1h-1zM45 27h1v1h-1zM48 27h1v1h-1zM51 27h1v1h-1zM41 28h1v1h-1zM44 28h1v1h-1zM47 28h1v1h-1zM50 28h1v1h-1zM64 28h1v1h-1zM68 28h1v1h-1zM0 29h1v1h-1zM23 29h1v1h-1zM31 29h1v1h-1zM43 29h1v1h-1zM46 29h1v1h-1zM49 29h1v1h-1zM52 29h1v1h-1zM78 29h1v1h-1zM90 29h1v1h-1zM94 29h1v1h-1zM5 30h12v5h-12zM19 30h1v6h-1zM42 30h1v7h-1zM45 30h1v6h-1zM48 30h1v5h-1zM51 30h1v6h-1zM0 31h5v4h-5zM17 31h2v5h-2zM20 31h7v4h-7zM41 31h1v5h-1zM43 31h2v4h-2zM46 31h2v5h-2zM49 31h2v5h-2zM63 31h1v1h-1zM69 31h1v1h-1zM27 32h14v3h-14zM52 32h7v3h-7zM77 32h1v1h-1zM91 32h1v1h-1zM93 32h1v4h-1zM96 32h4v3h-4zM59 33h5v2h-5zM94 33h2v3h-2zM64 34h4v1h-4zM70 34h1v3h-1zM89 34h4v1h-4zM1 35h3v1h-3zM5 35h3v1h-3zM9 35h3v1h-3zM13 35h3v1h-3zM21 35h3v1h-3zM25 35h3v1h-3zM29 35h3v1h-3zM33 35h3v1h-3zM37 35h3v1h-3zM43 35h1v1h-1zM53 35h3v1h-3zM57 35h3v1h-3zM61 35h3v1h-3zM65 35h3v1h-3zM69 35h1v1h-1zM71 35h1v1h-1zM85 35h3v1h-3zM89 35h3v1h-3zM97 35h3v1h-3zM0 36h1v2h-1zM2 36h1v1h-1zM4 36h1v2h-1zM6 36h1v1h-1zM8 36h1v2h-1zM10 36h1v1h-1zM12 36h1v2h-1zM14 36h1v1h-1zM16 36h1v2h-1zM18 36h1v1h-1zM20 36h1v2h-1zM22 36h1v1h-1zM24 36h1v2h-1zM26 36h1v1h-1zM28 36h1v2h-1zM30 36h1v1h-1zM32 36h1v2h-1zM34 36h1v1h-1zM36 36h1v2h-1zM38 36h1v1h-1zM40 36h1v2h-1zM44 36h1v2h-1zM46 36h1v1h-1zM48 36h1v2h-1zM50 36h1v1h-1zM52 36h1v2h-1zM54 36h1v1h-1zM56 36h1v2h-1zM58 36h1v1h-1zM60 36h1v2h-1zM62 36h1v1h-1zM64 36h1v2h-1zM66 36h1v1h-1zM68 36h1v2h-1zM72 36h1v2h-1zM74 36h1v1h-1zM76 36h1v2h-1zM78 36h1v1h-1zM80 36h1v2h-1zM82 36h1v1h-1zM84 36h1v2h-1zM86 36h1v1h-1zM88 36h1v2h-1zM90 36h1v1h-1zM92 36h1v2h-1zM94 36h1v1h-1zM96 36h1v2h-1zM98 36h1v1h-1zM1 37h1v1h-1zM3 37h1v1h-1zM5 37h1v1h-1zM7 37h1v1h-1zM9 37h1v1h-1zM11 37h1v1h-1zM13 37h1v1h-1zM15 37h1v1h-1zM17 37h1v1h-1zM19 37h1v1h-1zM21 37h1v1h-1zM23 37h1v1h-1zM25 37h1v1h-1zM27 37h1v1h-1zM29 37h1v1h-1zM31 37h1v1h-1zM33 37h1v1h-1zM35 37h1v1h-1zM37 37h1v1h-1zM39 37h1v1h-1zM41 37h1v1h-1zM43 37h1v1h-1zM45 37h1v1h-1zM47 37h1v1h-1zM49 37h1v1h-1zM51 37h1v1h-1zM53 37h1v1h-1zM55 37h1v1h-1zM57 37h1v1h-1zM59 37h1v1h-1zM61 37h1v1h-1zM63 37h1v1h-1zM65 37h1v1h-1zM67 37h1v1h-1zM69 37h1v1h-1zM71 37h1v1h-1zM73 37h1v1h-1zM75 37h1v1h-1zM77 37h1v1h-1zM79 37h1v1h-1zM81 37h1v1h-1zM83 37h1v1h-1zM85 37h1v1h-1zM87 37h1v1h-1zM89 37h1v1h-1zM91 37h1v1h-1zM93 37h1v1h-1zM95 37h1v1h-1zM97 37h1v1h-1zM99 37h1v1h-1z'/%3E%3Cpath fill='%23ffe07a' d='M12 11h1v3h-1zM11 12h1v1h-1zM13 12h1v1h-1zM84 13h1v3h-1zM83 14h1v1h-1zM85 14h1v1h-1z'/%3E%3Cpath fill='%2317a673' d='M11 14h3v16h-3zM83 16h3v19h-3zM10 17h1v13h-1zM14 17h1v13h-1zM82 19h1v17h-1zM86 19h1v16h-1zM9 20h1v10h-1zM15 20h1v10h-1zM27 21h1v11h-1zM26 22h1v9h-1zM28 22h1v10h-1zM81 22h1v15h-1zM87 22h1v13h-1zM8 23h1v7h-1zM16 23h1v7h-1zM97 24h1v8h-1zM25 25h1v6h-1zM29 25h1v7h-1zM80 25h1v11h-1zM88 25h1v11h-1zM96 25h1v7h-1zM98 25h1v7h-1zM7 26h1v4h-1zM17 26h1v5h-1zM66 26h1v8h-1zM65 27h1v7h-1zM67 27h1v7h-1zM24 28h1v3h-1zM30 28h1v4h-1zM79 28h1v9h-1zM89 28h1v6h-1zM95 28h1v5h-1zM99 28h1v4h-1zM6 29h1v1h-1zM18 29h1v2h-1zM64 30h1v4h-1zM68 30h1v6h-1zM31 31h1v1h-1zM78 31h1v5h-1zM90 31h1v3h-1zM94 31h1v2h-1zM69 33h1v2h-1zM77 34h1v3h-1zM0 35h1v1h-1zM4 35h1v1h-1zM8 35h1v1h-1zM12 35h1v1h-1zM16 35h1v1h-1zM20 35h1v1h-1zM24 35h1v1h-1zM28 35h1v1h-1zM32 35h1v1h-1zM36 35h1v1h-1zM40 35h1v1h-1zM44 35h1v1h-1zM48 35h1v1h-1zM52 35h1v1h-1zM56 35h1v1h-1zM60 35h1v1h-1zM64 35h1v1h-1zM72 35h1v1h-1zM76 35h1v1h-1zM83 35h2v1h-2zM92 35h1v1h-1zM96 35h1v1h-1zM1 36h1v1h-1zM3 36h1v1h-1zM5 36h1v1h-1zM7 36h1v1h-1zM9 36h1v1h-1zM11 36h1v1h-1zM13 36h1v1h-1zM15 36h1v1h-1zM17 36h1v1h-1zM19 36h1v1h-1zM21 36h1v1h-1zM23 36h1v1h-1zM25 36h1v1h-1zM27 36h1v1h-1zM29 36h1v1h-1zM31 36h1v1h-1zM33 36h1v1h-1zM35 36h1v1h-1zM37 36h1v1h-1zM39 36h1v1h-1zM41 36h1v1h-1zM43 36h1v1h-1zM45 36h1v1h-1zM47 36h1v1h-1zM49 36h1v1h-1zM51 36h1v1h-1zM53 36h1v1h-1zM55 36h1v1h-1zM57 36h1v1h-1zM59 36h1v1h-1zM61 36h1v1h-1zM63 36h1v1h-1zM65 36h1v1h-1zM67 36h1v1h-1zM69 36h1v1h-1zM71 36h1v1h-1zM73 36h1v1h-1zM75 36h1v1h-1zM83 36h1v1h-1zM85 36h1v1h-1zM87 36h1v1h-1zM89 36h1v1h-1zM91 36h1v1h-1zM93 36h1v1h-1zM95 36h1v1h-1zM97 36h1v1h-1zM99 36h1v1h-1zM2 37h1v1h-1zM6 37h1v1h-1zM10 37h1v1h-1zM14 37h1v1h-1zM18 37h1v1h-1zM22 37h1v1h-1zM26 37h1v1h-1zM30 37h1v1h-1zM34 37h1v1h-1zM38 37h1v1h-1zM42 37h1v1h-1zM46 37h1v1h-1zM50 37h1v1h-1zM54 37h1v1h-1zM58 37h1v1h-1zM62 37h1v1h-1zM66 37h1v1h-1zM70 37h1v1h-1zM74 37h1v1h-1zM78 37h1v1h-1zM82 37h1v1h-1zM86 37h1v1h-1zM90 37h1v1h-1zM94 37h1v1h-1zM98 37h1v1h-1z'/%3E%3Cpath fill='%230a4a3c' d='M20 16h1v15h-1zM19 17h1v13h-1zM21 17h1v14h-1zM18 18h1v1h-1zM22 18h1v1h-1zM4 19h1v12h-1zM92 19h1v15h-1zM3 20h1v11h-1zM5 20h1v10h-1zM18 20h1v7h-1zM22 20h1v11h-1zM58 20h1v12h-1zM72 20h1v15h-1zM91 20h1v12h-1zM93 20h1v12h-1zM2 21h1v1h-1zM6 21h1v1h-1zM17 21h1v1h-1zM23 21h1v1h-1zM57 21h1v11h-1zM59 21h1v11h-1zM71 21h1v14h-1zM73 21h1v14h-1zM90 21h1v1h-1zM94 21h1v1h-1zM56 22h1v1h-1zM60 22h1v1h-1zM70 22h1v1h-1zM74 22h1v1h-1zM2 23h1v8h-1zM6 23h1v4h-1zM17 23h1v1h-1zM23 23h1v6h-1zM33 23h1v9h-1zM90 23h1v6h-1zM94 23h1v6h-1zM1 24h1v1h-1zM24 24h1v1h-1zM32 24h1v8h-1zM34 24h1v8h-1zM56 24h1v8h-1zM60 24h1v8h-1zM70 24h1v10h-1zM74 24h1v11h-1zM89 24h1v1h-1zM95 24h1v1h-1zM17 25h1v1h-1zM31 25h1v1h-1zM35 25h1v1h-1zM55 25h1v1h-1zM61 25h1v1h-1zM69 25h1v1h-1zM75 25h1v1h-1zM1 26h1v5h-1zM0 27h1v1h-1zM24 27h1v1h-1zM31 27h1v2h-1zM35 27h1v5h-1zM55 27h1v5h-1zM61 27h1v5h-1zM69 27h1v4h-1zM75 27h1v8h-1zM89 27h1v1h-1zM95 27h1v1h-1zM6 28h1v1h-1zM18 28h1v1h-1zM36 28h1v1h-1zM54 28h1v1h-1zM62 28h1v1h-1zM76 28h1v1h-1zM0 30h1v1h-1zM23 30h1v1h-1zM31 30h1v1h-1zM36 30h1v2h-1zM54 30h1v2h-1zM62 30h1v2h-1zM76 30h1v5h-1zM90 30h1v1h-1zM94 30h1v1h-1zM37 31h1v1h-1zM53 31h1v1h-1zM77 31h1v1h-1zM69 32h1v1h-1zM77 33h1v1h-1zM91 33h1v1h-1z'/%3E%3Cpath fill='%23ef3e4f' d='M40 22h14v1h-14zM40 23h1v8h-1zM53 23h1v8h-1z'/%3E%3C/svg%3E")
+    0 100% / 300px auto repeat-x;
+  --th-foot-h: 114px;
+  --th-seam: repeating-linear-gradient(
+    var(--y-green) 0 18px,
+    var(--y-snow) 0 24px,
+    var(--y-butter) 0 30px,
+    var(--y-snow) 0 36px
+  );
+  --th-seam-w: 6px;
+  --th-cut: repeating-linear-gradient(var(--y-snow) 0 14px, #052a23 0 22px);
+  --th-string:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 15'%3E%3Cpath fill='none' stroke='%2317a673' stroke-width='1.6' d='M0 1Q30 9 60 1' /%3E%3Cpath fill='none' stroke='%2317a673' stroke-width='1.6' d='M60 1Q90 9 120 1'/%3E%3Cpath fill='%23ffe07a' stroke='%2304201b' stroke-width='.8' d='M12.6 4.2h4.8c1.6 4-.4 8.200-2.4 8.200s-4-4.200-2.400-8.200z'/%3E%3Cpath fill='%23ef3e4f' stroke='%2304201b' stroke-width='.8' d='M27.6 5.2h4.8c1.6 4-.4 8.200-2.4 8.200s-4-4.200-2.400-8.200z'/%3E%3Cpath fill='%23f3f7f8' stroke='%2304201b' stroke-width='.8' d='M42.6 4.2h4.8c1.6 4-.4 8.200-2.4 8.200s-4-4.200-2.400-8.200z'/%3E%3Cpath fill='%2317a673' stroke='%2304201b' stroke-width='.8' d='M72.6 4.2h4.8c1.6 4-.4 8.200-2.4 8.200s-4-4.200-2.400-8.200z'/%3E%3Cpath fill='%23ffe07a' stroke='%2304201b' stroke-width='.8' d='M87.6 5.2h4.8c1.6 4-.4 8.200-2.4 8.200s-4-4.200-2.400-8.200z'/%3E%3Cpath fill='%23f3f7f8' stroke='%2304201b' stroke-width='.8' d='M102.6 4.2h4.8c1.6 4-.4 8.200-2.4 8.200s-4-4.200-2.400-8.200z'/%3E%3C/svg%3E")
+    0 0 / 120px 15px repeat-x;
+  --th-string-h: 15px;
+  --th-far: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 43 43' shape-rendering='crispEdges'%3E%3Cpath fill='%2312261f' d='M11 1h1v10h-1zM31 1h1v10h-1zM12 2h1v10h-1zM30 2h1v10h-1zM13 3h1v10h-1zM29 3h1v10h-1zM4 4h2v2h-2zM14 4h1v10h-1zM28 4h1v10h-1zM37 4h2v2h-2zM6 5h1v3h-1zM15 5h1v10h-1zM27 5h1v10h-1zM36 5h1v3h-1zM5 6h1v1h-1zM7 6h1v3h-1zM16 6h1v10h-1zM26 6h1v10h-1zM35 6h1v3h-1zM37 6h1v1h-1zM8 7h1v2h-1zM17 7h1v10h-1zM25 7h1v10h-1zM34 7h1v2h-1zM18 8h1v10h-1zM24 8h1v10h-1zM19 9h1v10h-1zM23 9h1v10h-1zM20 10h1v10h-1zM22 10h1v10h-1zM1 11h10v1h-10zM32 11h10v1h-10zM2 12h10v1h-10zM31 12h10v1h-10zM3 13h10v1h-10zM30 13h10v1h-10zM4 14h10v1h-10zM29 14h10v1h-10zM5 15h10v1h-10zM28 15h10v1h-10zM6 16h10v1h-10zM27 16h10v1h-10zM7 17h10v1h-10zM26 17h10v1h-10zM8 18h10v1h-10zM25 18h10v1h-10zM9 19h10v1h-10zM24 19h10v1h-10zM10 20h10v1h-10zM23 20h10v1h-10zM10 22h10v1h-10zM23 22h10v1h-10zM9 23h10v1h-10zM20 23h1v10h-1zM22 23h1v10h-1zM24 23h10v1h-10zM8 24h10v1h-10zM19 24h1v10h-1zM23 24h1v10h-1zM25 24h10v1h-10zM7 25h10v1h-10zM18 25h1v10h-1zM24 25h1v10h-1zM26 25h10v1h-10zM6 26h10v1h-10zM17 26h1v10h-1zM25 26h1v10h-1zM27 26h10v1h-10zM5 27h10v1h-10zM16 27h1v10h-1zM26 27h1v10h-1zM28 27h10v1h-10zM4 28h10v1h-10zM15 28h1v10h-1zM27 28h1v10h-1zM29 28h10v1h-10zM3 29h10v1h-10zM14 29h1v10h-1zM28 29h1v10h-1zM30 29h10v1h-10zM2 30h10v1h-10zM13 30h1v10h-1zM29 30h1v10h-1zM31 30h10v1h-10zM1 31h10v1h-10zM12 31h1v10h-1zM30 31h1v10h-1zM32 31h10v1h-10zM11 32h1v10h-1zM31 32h1v10h-1zM7 34h2v2h-2zM34 34h2v2h-2zM6 35h1v3h-1zM36 35h1v3h-1zM5 36h1v3h-1zM7 36h1v1h-1zM35 36h1v1h-1zM37 36h1v3h-1zM4 37h1v2h-1zM38 37h1v2h-1z'/%3E%3C/svg%3E");
+  --th-sprig: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath fill='%2317a673' stroke='%2304201b' stroke-width='.9' d='M8 7C6 8 5 6.500 3.500 7.500 3.600 5.800 1.500 5.500.6 4 2.500 3.900 2.300 2 4 2.200 5 3 7 3.500 8 7zM8 7c2 1 3-.5 4.500.5-.1-1.700 2-2 2.900-3.500-1.900-.1-1.700-2-3.400-1.800C11 3 9 3.500 8 7z'/%3E%3Ccircle cx='6.700' cy='8.400' r='1.900' fill='%23ef3e4f'/%3E%3Ccircle cx='9.500' cy='8.600' r='1.900' fill='%23ef3e4f'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"][data-worn-scheme="light"] {
+  --th-menu:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='%23063d33' d='M.4 0 4.8 3.4V10L.4 6.6zM9.6 0 5.2 3.4V10L9.6 6.6z'/%3E%3C/svg%3E")
+    0 0 / 10px 10px #07463a;
+  --th-menu-rule: 2px dashed #2c7a68;
+  --th-menu-soft: #c9ded8;
+  --th-here: #052a23;
+}
+
+/* What each thing wears: a yarn and a small knitted ornament of its own. */
+[data-worn="holidays"] [data-wear] {
+  --yarn: var(--y-butter);
+  --th-hang-w: 20px;
+  --th-row-rule: 2px dashed
+    color-mix(in srgb, var(--yarn) 45%, var(--ground, #000));
+  --th-sign: var(--yarn);
+}
+[data-worn="holidays"]
+  :is([data-wear="2"], [data-wear="3"], [data-wear="6"], [data-wear="10"]) {
+  --yarn: #35c792;
+}
+[data-worn="holidays"]
+  :is([data-wear="4"], [data-wear="7"], [data-wear="9"], [data-wear="1"]) {
+  --yarn: var(--y-snow);
+}
+[data-worn="holidays"] [data-wear="0"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v5h-1zM6 0h1v5h-1zM2 5h1v1h-1zM7 5h1v1h-1zM1 6h1v5h-1zM8 6h1v5h-1zM2 11h1v1h-1zM7 11h1v1h-1zM3 12h4v1h-4z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v4h-2zM3 6h1v2h-1z'/%3E%3Cpath fill='%23ffe07a' d='M4 4h2v1h-2zM2 8h6v1h-6z'/%3E%3Cpath fill='%2317a673' d='M3 5h4v1h-4zM2 6h1v2h-1zM4 6h4v2h-4zM2 9h6v2h-6zM3 11h4v1h-4z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="1"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v3h-1zM5 0h1v3h-1zM6 2h1v1h-1zM2 3h1v1h-1zM7 3h1v1h-1zM1 4h1v2h-1zM4 4h2v1h-2zM8 4h1v8h-1zM3 5h1v1h-1zM6 5h1v7h-1zM2 6h1v1h-1zM7 12h1v1h-1z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h1v3h-1zM3 3h1v2h-1zM5 3h2v1h-2zM6 4h1v1h-1zM2 5h1v1h-1zM7 5h1v1h-1zM7 7h1v1h-1zM7 9h1v1h-1zM7 11h1v1h-1z'/%3E%3Cpath fill='%23ef3e4f' d='M4 3h1v1h-1zM2 4h1v1h-1zM7 4h1v1h-1zM7 6h1v1h-1zM7 8h1v1h-1zM7 10h1v1h-1z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="2"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v6h-1zM6 0h1v6h-1zM1 5h2v1h-2zM7 5h2v1h-2zM0 6h1v1h-1zM9 6h1v1h-1zM1 7h1v1h-1zM8 7h1v1h-1zM2 8h1v1h-1zM7 8h1v1h-1zM1 9h1v3h-1zM8 9h1v3h-1zM4 10h2v1h-2zM3 11h1v1h-1zM6 11h1v1h-1zM2 12h1v1h-1zM7 12h1v1h-1z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v4h-2z'/%3E%3Cpath fill='%23ffe07a' d='M4 4h2v6h-2zM1 6h3v1h-3zM6 6h3v1h-3zM2 7h2v1h-2zM6 7h2v1h-2zM3 8h1v3h-1zM6 8h1v3h-1zM2 9h1v3h-1zM7 9h1v3h-1z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="3"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v6h-1zM6 0h1v6h-1zM2 6h1v2h-1zM7 6h1v2h-1zM1 8h1v2h-1zM8 8h1v2h-1zM0 10h1v1h-1zM9 10h1v1h-1zM1 11h3v1h-3zM6 11h3v1h-3zM4 12h2v1h-2z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v4h-2zM4 11h2v1h-2z'/%3E%3Cpath fill='%23ffe07a' d='M4 4h2v1h-2zM3 9h1v1h-1z'/%3E%3Cpath fill='%2317a673' d='M4 5h2v2h-2zM3 6h1v3h-1zM6 6h1v5h-1zM4 7h1v4h-1zM2 8h1v3h-1zM5 8h1v3h-1zM7 8h1v3h-1zM1 10h1v1h-1zM3 10h1v1h-1zM8 10h1v1h-1z'/%3E%3Cpath fill='%23ef3e4f' d='M5 7h1v1h-1z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="4"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v6h-1zM6 0h1v6h-1zM2 4h1v1h-1zM7 4h1v1h-1zM1 5h1v2h-1zM8 5h1v2h-1zM2 6h1v1h-1zM7 6h1v1h-1zM0 7h1v2h-1zM4 7h2v2h-2zM9 7h1v2h-1zM1 9h2v1h-2zM7 9h2v1h-2zM1 10h1v1h-1zM3 10h1v2h-1zM6 10h1v2h-1zM8 10h1v1h-1zM2 11h1v1h-1zM7 11h1v1h-1zM4 12h2v1h-2z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v7h-2zM2 5h1v1h-1zM7 5h1v1h-1zM3 6h1v4h-1zM6 6h1v4h-1zM1 7h2v2h-2zM7 7h2v2h-2zM4 9h2v3h-2zM2 10h1v1h-1zM7 10h1v1h-1z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="5"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v6h-1zM6 0h1v6h-1zM2 6h1v2h-1zM7 6h1v2h-1zM1 8h1v2h-1zM8 8h1v2h-1zM0 10h1v1h-1zM9 10h1v1h-1zM1 11h3v1h-3zM6 11h3v1h-3zM4 12h2v1h-2z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v5h-2zM1 10h8v1h-8z'/%3E%3Cpath fill='%23ffe07a' d='M4 5h2v5h-2zM3 6h1v4h-1zM6 6h1v4h-1zM2 8h1v2h-1zM7 8h1v2h-1zM4 11h2v1h-2z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="6"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v4h-1zM6 0h1v4h-1zM7 3h1v1h-1zM2 4h1v4h-1zM8 4h1v7h-1zM1 6h1v1h-1zM0 7h1v2h-1zM1 9h1v1h-1zM2 10h1v1h-1zM3 11h1v1h-1zM7 11h1v1h-1zM4 12h3v1h-3z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v6h-2zM3 4h1v2h-1zM6 4h2v2h-2z'/%3E%3Cpath fill='%2317a673' d='M3 6h5v1h-5zM1 7h1v2h-1zM3 7h1v4h-1zM5 7h1v5h-1zM7 7h1v4h-1zM2 8h1v2h-1zM4 8h1v4h-1zM6 8h1v4h-1z'/%3E%3Cpath fill='%23ffe07a' d='M4 7h1v1h-1zM6 7h1v1h-1z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="7"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v4h-1zM6 0h1v4h-1zM2 4h1v7h-1zM7 4h1v5h-1zM8 9h1v1h-1zM9 10h1v2h-1zM3 11h1v1h-1zM4 12h5v1h-5z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v6h-2zM3 4h1v2h-1zM6 4h1v2h-1zM4 11h1v1h-1zM8 11h1v1h-1z'/%3E%3Cpath fill='%2317a673' d='M3 6h4v1h-4zM3 8h4v3h-4zM7 9h1v3h-1zM8 10h1v1h-1zM5 11h2v1h-2z'/%3E%3Cpath fill='%23ffe07a' d='M3 7h4v1h-4z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="8"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v5h-1zM6 0h1v5h-1zM2 4h1v1h-1zM7 4h1v1h-1zM1 5h1v2h-1zM4 5h2v1h-2zM8 5h1v2h-1zM2 6h2v1h-2zM6 6h2v1h-2zM0 7h1v5h-1zM9 7h1v5h-1zM1 12h8v1h-8z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v5h-2z'/%3E%3Cpath fill='%23ffe07a' d='M2 5h2v1h-2zM6 5h2v1h-2zM4 6h2v6h-2zM1 9h3v1h-3zM6 9h3v1h-3z'/%3E%3Cpath fill='%2317a673' d='M1 7h3v2h-3zM6 7h3v2h-3zM1 10h3v2h-3zM6 10h3v2h-3z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="9"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v4h-1zM6 0h1v7h-1zM2 4h1v7h-1zM7 7h2v1h-2zM9 8h1v2h-1zM4 10h2v1h-2zM7 10h2v1h-2zM1 11h1v1h-1zM9 11h1v1h-1zM2 12h7v1h-7z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v5h-2zM3 4h1v6h-1zM5 5h1v5h-1zM4 6h1v1h-1zM6 7h1v3h-1zM4 8h1v2h-1zM7 8h2v2h-2z'/%3E%3Cpath fill='%23ef3e4f' d='M4 5h1v1h-1zM4 7h1v1h-1z'/%3E%3Cpath fill='%23ffe07a' d='M3 10h1v2h-1zM6 10h1v2h-1zM2 11h1v1h-1zM4 11h2v1h-2zM7 11h2v1h-2z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="10"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v5h-1zM6 0h1v5h-1zM2 5h1v2h-1zM7 5h1v2h-1zM1 7h1v3h-1zM8 7h1v3h-1zM2 10h1v1h-1zM7 10h1v1h-1zM3 11h1v1h-1zM6 11h1v1h-1zM4 12h2v1h-2z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v4h-2zM3 7h1v2h-1z'/%3E%3Cpath fill='%2317a673' d='M4 4h2v2h-2zM3 5h1v1h-1zM6 5h1v1h-1z'/%3E%3Cpath fill='%23ffe07a' d='M3 6h4v1h-4zM2 7h1v3h-1zM4 7h4v3h-4zM3 9h1v2h-1zM4 10h3v1h-3zM4 11h2v1h-2z'/%3E%3C/svg%3E");
+}
+[data-worn="holidays"] [data-wear="11"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23052a23' d='M3 0h1v6h-1zM6 0h1v6h-1zM2 5h1v1h-1zM7 5h1v1h-1zM1 6h1v1h-1zM4 6h2v1h-2zM8 6h1v1h-1zM0 7h1v2h-1zM9 7h1v2h-1zM1 9h1v1h-1zM8 9h1v1h-1zM2 10h1v2h-1zM7 10h1v2h-1zM4 11h2v1h-2zM3 12h1v1h-1zM6 12h1v1h-1z'/%3E%3Cpath fill='%23f3f7f8' d='M4 0h2v6h-2z'/%3E%3Cpath fill='%2317a673' d='M2 6h2v4h-2zM6 6h2v4h-2zM1 7h1v2h-1zM4 7h2v2h-2zM8 7h1v2h-1zM3 10h1v2h-1zM6 10h1v2h-1z'/%3E%3Cpath fill='%23ef3e4f' d='M4 9h2v2h-2z'/%3E%3C/svg%3E");
+}
+
+[data-worn="holidays"]:not([data-volume="calm"]) .shell-everything {
+  --muted: var(--th-menu-soft);
 }

@@ -83,6 +83,7 @@ export function Sessions({
           {visible.map(({ event, label, kind, time, rink }) => (
             <ListRow
               key={event.id}
+              item={event.id}
               name={
                 <span className="hi-line">
                   <span>{kind}</span>

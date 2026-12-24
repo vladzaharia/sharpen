@@ -150,6 +150,7 @@ function ByGame({
     ) : (
       <ListRow
         key={date.id}
+        item={date.id}
         name={name}
         meta={meta}
         open={<button type="button" onClick={open} />}
@@ -192,6 +193,7 @@ export function myOpenIce({ data, visit, staff, reports }: Surface) {
           {sessions.map(({ sessionId, name, meta }) => (
             <ListRow
               key={sessionId}
+              item={sessionId}
               name={name}
               meta={meta}
               open={<button type="button" onClick={() => open(sessionId)} />}
