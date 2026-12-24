@@ -1,14 +1,15 @@
 import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { recordVerified } from "../src/core/slots";
-import { exampleInput } from "../src/post-example";
+import { drawingUnits, EXAMPLE_KINDS, exampleInput } from "../src/post-example";
 import type { Actor } from "../src/settings";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { saveGameSettings } from "../src/team/settings";
 import { admin, guildId, namespace, nextId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { arenaWeek } from "./stick-puck-fixtures";
 import { fakeDrawing } from "./support/drawing";
+import { brokenMode } from "./team-stub";
 
 const [managerRole, sharpenerRole, captainRole, teamRoleId] = [
   "100000000000000701",
@@ -106,10 +107,22 @@ const seedWeek = () =>
 /** Everything a send or a save would leave behind. */
 const stored = () =>
   inServer((sql) =>
-    ["posts", "notices", "pictures", "games", "sessions", "teams"].map(
-      (table) => sql.exec(`SELECT * FROM ${table}`).toArray().length,
-    ),
+    [
+      "posts",
+      "notices",
+      "pictures",
+      "sessions",
+      ...(brokenMode ? [] : ["games", "teams"]),
+    ].map((table) => sql.exec(`SELECT * FROM ${table}`).toArray().length),
   );
+
+/** In the fault run Teams and Stick and Puck have no tables: their posts are not there, session posts are. */
+const onlySessions = async () => {
+  await seedSession("s1", NOW + 3 * 86400);
+  for (const example of ["card", "lineup", "reminder", "nudge", "week"])
+    expect((await read({ example })).post, example).toBeNull();
+  expect((await read({ example: "session" })).post).not.toBeNull();
+};
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -168,6 +181,7 @@ describe("the next post as an example", () => {
   });
 
   it("builds the card of the next game, with nothing to press", async () => {
+    if (brokenMode) return onlySessions();
     await seedGame();
     const card = await read({ example: "card", team: "t1" });
     expect(words(card.post)).toContain("Wolves");
@@ -177,6 +191,7 @@ describe("the next post as an example", () => {
   });
 
   it("shows the reminders as they are saved", async () => {
+    if (brokenMode) return onlySessions();
     await seedGame();
     expect(words((await read({ example: "reminder" })).post)).toContain(
       "Wolves",
@@ -207,6 +222,7 @@ describe("the next post as an example", () => {
   });
 
   it("builds the week that goes out next, at the day and hour typed", async () => {
+    if (brokenMode) return onlySessions();
     await seedWeek();
     const answer = await read({ example: "week", postDay: "7", postHour: "8" });
     expect(answer.post?.channelId).toBe(CHANNEL);
@@ -214,6 +230,7 @@ describe("the next post as an example", () => {
   });
 
   it("shows nothing for a module that is off", async () => {
+    if (brokenMode) return onlySessions();
     await seedGame();
     await seedSession("s1", NOW + 3 * 86400);
     await seedWeek();
@@ -226,6 +243,7 @@ describe("the next post as an example", () => {
   });
 
   it("refuses a team of another server", async () => {
+    if (brokenMode) return onlySessions();
     await seedGame();
     const other = namespace().getByName("100000000000000999");
     await runInDurableObject(other, (_, state) => {
@@ -239,13 +257,39 @@ describe("the next post as an example", () => {
   });
 
   it("stores nothing and sends nothing", async () => {
-    await seedGame();
+    if (!brokenMode) await seedGame();
     await seedSession("s1", NOW + 3 * 86400);
-    await seedWeek();
+    if (!brokenMode) await seedWeek();
     const before = await stored();
     for (const example of ["card", "reminder", "nudge", "session", "week"])
       await read({ example });
     expect(await stored()).toEqual(before);
     expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("answers the post without its picture when it cannot be drawn", async () => {
+    expectLogs("picture_failed");
+    await seedSession("s1", NOW + 3 * 86400);
+    const draw = fakeDrawing().mockRejectedValue(new Error("Broken"));
+    const session = await read({ example: "session" });
+    expect(draw).toHaveBeenCalled();
+    expect(words(session.post)).toContain("parts");
+    expect(words(session.post)).not.toContain("data:image");
+  });
+
+  it("costs more for the kinds that draw, and only for them", async () => {
+    if (!brokenMode) await seedGame();
+    await seedSession("s1", NOW + 3 * 86400);
+    if (!brokenMode) await seedWeek();
+    const draw = fakeDrawing();
+    for (const example of EXAMPLE_KINDS) {
+      draw.mockClear();
+      const { post } = await read({ example });
+      if (post)
+        expect(draw.mock.calls.length > 0, example).toBe(
+          drawingUnits(example) > 0,
+        );
+    }
+    expect(EXAMPLE_KINDS.map(drawingUnits)).toEqual([8, 8, 0, 0, 8, 8]);
   });
 });

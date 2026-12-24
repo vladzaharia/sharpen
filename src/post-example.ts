@@ -79,6 +79,10 @@ export type ExampleTyped = {
 
 const bad = () => new InputError("Invalid request.");
 
+/** What a read costs on top: the kinds whose post has a drawn picture. */
+export const drawingUnits = (kind: ExampleKind) =>
+  kind === "reminder" || kind === "nudge" ? 0 : 8;
+
 /** The query of the read, checked. A value that is not given is the saved one. */
 export function exampleInput(
   given: Record<string, string | undefined>,
@@ -462,6 +466,27 @@ const base64 = (bytes: Uint8Array) => {
   return btoa(text);
 };
 
+/** The drawn picture, or none: a post reads without it when it cannot be drawn now. */
+async function examplePicture(sources: ExampleSources, message: Message) {
+  const spec = message.pictures?.[0];
+  if (
+    !spec ||
+    !JSON.stringify(message).includes(`attachment://${PICTURE_FILE}`)
+  )
+    return;
+  try {
+    const bytes = await previewPicture(sources.core, spec, sources.painter());
+    return `data:image/png;base64,${base64(bytes)}`;
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        event: "picture_failed",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+}
+
 /** Reads only: nothing is stored, queued or sent. */
 export async function postExample(
   sources: ExampleSources,
@@ -481,12 +506,7 @@ export async function postExample(
     out,
   };
   if (!built) return answer;
-  const spec = built.message.pictures?.[0];
-  const picture =
-    spec &&
-    JSON.stringify(built.message).includes(`attachment://${PICTURE_FILE}`)
-      ? `data:image/png;base64,${base64(await previewPicture(sources.core, spec, sources.painter()))}`
-      : undefined;
+  const picture = await examplePicture(sources, built.message);
   answer.post = {
     parts: exampleParts(
       built.message,

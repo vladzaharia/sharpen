@@ -35,7 +35,12 @@ import {
   type PictureSpec,
   pictureKey,
 } from "../src/pictures/spec";
-import { KEEP_BYTES, type Painter, picture } from "../src/pictures/store";
+import {
+  KEEP_BYTES,
+  type Painter,
+  picture,
+  previewPicture,
+} from "../src/pictures/store";
 import { teamModule } from "../src/team/module";
 import { planGamePosts } from "../src/team/posts";
 import {
@@ -709,6 +714,25 @@ describe("the card's picture", () => {
       await lost();
       wait(10);
       await lost();
+    });
+  });
+
+  it("holds a look at a picture to the same limit and mark as a send", {
+    timeout: 60_000,
+  }, async () => {
+    const draw = vi.fn(never);
+    await runInDurableObject(workshop(), async (_, state) => {
+      const look = () =>
+        previewPicture({ storage: state.storage } as Core, spec(), { draw });
+      const failure = expect(look()).rejects.toThrow("Took too long");
+      await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(5000);
+      await failure;
+      await expect(look()).rejects.toThrow("did not finish");
+      expect(draw).toHaveBeenCalledOnce();
+      expect(
+        state.storage.sql.exec("SELECT * FROM pictures").toArray(),
+      ).toEqual([]);
     });
   });
 

@@ -30,10 +30,10 @@ function Emoji({ name }: { name: string }) {
   );
 }
 
-/** Bold and emoji, and a sign after a backslash as itself; everything else is the text it is. */
-function rich(line: string): ReactNode {
+/** Bold and emoji, and a sign (or an underscore) after a backslash as itself; everything else is the text it is. */
+export function rich(line: string): ReactNode {
   return keyed(
-    line.split(/(\\[^\w\s]|\*\*(?:\\.|[^*\\])+\*\*|<a?:\w+:\d+>)/),
+    line.split(/(\\[^A-Za-z0-9\s]|\*\*(?:\\.|[^*\\])+\*\*|<a?:\w+:\d+>)/),
   ).map(({ item, key }) => {
     const emoji = item.match(/^<a?:(\w+):\d+>$/);
     if (emoji) return <Emoji key={key} name={emoji[1] ?? ""} />;
@@ -41,7 +41,7 @@ function rich(line: string): ReactNode {
       return <strong key={key}>{rich(item.slice(2, -2))}</strong>;
     return (
       <Fragment key={key}>
-        {/^\\[^\w\s]$/.test(item) ? item.slice(1) : item}
+        {/^\\[^A-Za-z0-9\s]$/.test(item) ? item.slice(1) : item}
       </Fragment>
     );
   });
