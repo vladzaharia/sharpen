@@ -24,7 +24,6 @@ import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
 import {
   enterResult,
-  finalCard,
   finishedRow,
   gameResult,
   mayEnterResult,
@@ -36,6 +35,7 @@ import {
   scoreLine,
   setMvp,
 } from "../src/team/result";
+import { finalTicket } from "../src/team/ticket/final";
 import { channelId, nextId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -377,7 +377,7 @@ describe("result post", () => {
       );
     });
     const card = await inServer((core, sql) =>
-      finalCard(
+      finalTicket(
         core,
         sql
           .exec(
@@ -387,9 +387,49 @@ describe("result post", () => {
       ),
     );
     const out = text(card);
-    expect(out).toContain("Penalties 6 min");
+    expect(out).toMatch(/Penalties[^"]*6 minutes/);
     expect(out).toContain("MVP");
     expect(out).not.toContain("<@");
+  });
+
+  const finalOf = (id = "g1") =>
+    inServer((core, sql) =>
+      text(
+        finalTicket(
+          core,
+          sql
+            .exec(
+              "SELECT games.*, 'Blue Team' AS team_name, NULL AS logo_emoji_id, NULL AS logo_emoji_name FROM games WHERE id = ?",
+              id,
+            )
+            .one() as never,
+        ),
+      ),
+    );
+
+  it("the final redraws for a corrected score and stays put when the score comes twice", async () => {
+    const first = await finalOf();
+    expect(await finalOf()).toBe(first);
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET goals_for = 9, goals_against = 1 WHERE id = 'g1'",
+      );
+    });
+    const fixed = await finalOf();
+    expect(fixed).not.toBe(first);
+    expect(fixed).toContain("Won 9\u20131");
+  });
+
+  it("a final without a score says so and draws no score", async () => {
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET goals_for = NULL, goals_against = NULL WHERE id = 'g1'",
+      );
+    });
+    const out = await finalOf();
+    expect(out).toContain("Final:");
+    expect(out).not.toContain("Won ");
+    expect(out).not.toContain("Lost ");
   });
 
   it("scheduled games have no result post and the scheduled card is untouched", async () => {

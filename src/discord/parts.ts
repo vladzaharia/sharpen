@@ -132,6 +132,7 @@ export const ACTIONS = {
   reopen: ["Open it again", "main"],
   leavelist: ["Leave the waitlist", "plain"],
   stats: ["Game stats", "plain"],
+  mine: ["My stats", "plain"],
   next: ["Next", "plain"],
   board: ["Leaders", "plain"],
   season: ["My season", "plain"],

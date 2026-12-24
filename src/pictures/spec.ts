@@ -47,6 +47,10 @@ export type GamePicture = {
   big?: string;
   /** When the players are to be dressed, beside the room. */
   dressed?: string;
+  /** The score of a game that is over, and how it ended where not in the three periods. */
+  ours?: number;
+  theirs?: number;
+  how?: "overtime" | "shootout";
 };
 export type WeekPicture = {
   us: PictureClub;
@@ -84,7 +88,8 @@ export type GameSpec = {
     | "hole"
     | "filled"
     | "room"
-    | "started";
+    | "started"
+    | "final";
   alt: string;
   data: GamePicture;
 };

@@ -14,7 +14,7 @@ import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { nameOf, namesOf, numberOf, spellingsOf } from "../people/facts";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
-import { type CardGame, GAME_SQL, gameExtrasRows, gameName } from "./card";
+import { type CardGame, GAME_SQL, gameName } from "./card";
 import {
   applyGamedayOp,
   type GamedayCaller,
@@ -279,7 +279,7 @@ export function resultLineOf(sql: Sql, gameId: string): string | null {
   return game && isFinal(game) ? scoreLine(game) : null;
 }
 
-const mvpOf = (sql: Sql, gameId: string) =>
+export const mvpOf = (sql: Sql, gameId: string) =>
   sql
     .exec<{ person_id: string | null }>(
       "SELECT person_id FROM game_awards WHERE game_id = ? AND award = 'mvp'",
@@ -440,40 +440,6 @@ const mention = (
   if (who.id) used.add(who.id);
   return who.text;
 };
-
-/** The finished game's card (D25): the score, the MVP and the team's penalty minutes from the sheet. */
-export function finalCard(core: Core, game: CardGame): Message | null {
-  const sql = core.storage.sql;
-  const full = resultGame(sql, game.id);
-  if (!full || !isFinal(full)) return null;
-  const sheet = sheetOf(sql, full);
-  const mvp = mvpOf(sql, full.id);
-  const head = [
-    scoreLine(full),
-    ...(mvp
-      ? [
-          `${textEmoji("mvp")} MVP ${person(sql, mvp, full.team_id, false).text}`,
-        ]
-      : []),
-  ].join(" · ");
-  const mine = sheet ? [...sheet.players.values()].filter((p) => p.ours) : [];
-  const penalties = mine.reduce((sum, p) => sum + (p.pim ?? 0), 0);
-  const tail = [
-    mine.some((p) => p.pim !== null)
-      ? `${textEmoji("stat_penalty")} Penalties ${penalties} min`
-      : "",
-    mine.length ? `${textEmoji("roll_here")} Played ${mine.length}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return richMessage(
-    gameName(full),
-    [head, ...(tail ? [tail] : [])],
-    [...finishedRow(withSheet(sql, full.id)), ...gameExtrasRows(core, full.id)],
-    [],
-    GREEN,
-  );
-}
 
 /** The MVP, by id and name, for each of these games that has one. */
 export function mvpNames(sql: Sql, gameIds: readonly string[]) {

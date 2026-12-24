@@ -10,10 +10,10 @@ import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { teamProfileSection } from "../src/team/profile";
-import { finalCard } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { gameSettings, saveGameSettings } from "../src/team/settings";
 import { currentSeason, leaders } from "../src/team/stats";
+import { finalTicket } from "../src/team/ticket/final";
 import { benchCount } from "../src/team/waitlist";
 import { whoIsIn } from "../src/team/whos-in";
 import { whosInLines } from "../src/team/whos-in-discord";
@@ -727,18 +727,18 @@ describe("game stats", () => {
     const g = await game(true);
     const withoutSheet = await inServer((sql, core) =>
       text(
-        finalCard(
+        finalTicket(
           core,
           sql.exec(`${GAME_SQL} WHERE games.id = ?`, g).one() as never,
         ),
       ),
     );
     expect(withoutSheet).not.toContain("game-stats");
-    expect(withoutSheet).toContain("my-games");
+    expect(withoutSheet).toContain("tm:me:-:stats");
     await sheet(g);
     const withSheet = await inServer((sql, core) =>
       text(
-        finalCard(
+        finalTicket(
           core,
           sql.exec(`${GAME_SQL} WHERE games.id = ?`, g).one() as never,
         ),
@@ -774,7 +774,7 @@ describe("game stats", () => {
         ),
       ),
       text(
-        finalCard(
+        finalTicket(
           core,
           sql.exec(`${GAME_SQL} WHERE games.id = ?`, g).one() as never,
         ),

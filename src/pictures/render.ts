@@ -7,6 +7,7 @@ import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import type { Club, Logo } from "./draw";
 import { announced } from "./faces/announced";
 import { clash } from "./faces/clash";
+import { final } from "./faces/final";
 import { moved } from "./faces/moved";
 import { filled, hole, room, started, time } from "./faces/night";
 import { season } from "./faces/season";
@@ -160,6 +161,11 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       return room(game, spec.alt);
     case "started":
       return started(game, spec.alt);
+    case "final":
+      return final(
+        { ...game, ours: when.ours ?? 0, theirs: when.theirs ?? 0 },
+        spec.alt,
+      );
   }
 }
 
