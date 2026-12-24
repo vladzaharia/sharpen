@@ -332,7 +332,7 @@ export function checkLearning(capture) {
       await link.click();
       await heading(full);
       await button(
-        staff ? "Run practice" : `Start ${kind.toLowerCase()}`,
+        staff ? "Start session" : `Start ${kind.toLowerCase()}`,
       ).waitFor();
       await capture(t, `${name}-${kind.toLowerCase()}`);
       await button("Back").click();

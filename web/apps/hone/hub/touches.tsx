@@ -1,6 +1,7 @@
 import { Check, SquarePen, Tv, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ListRow, PlanBar, RowList } from "../../../../packages/ui/src";
+import { BUILD_PLAN } from "../../../../src/copy";
 import { topics } from "../../../../src/team/coaching/topics";
 import { Touches } from "../../../shell/side";
 import { plural } from "../../../team/format";
@@ -170,8 +171,7 @@ export function HoneTouches({
           </>
         )}
         <Button wide onClick={() => go("plan")}>
-          <SquarePen aria-hidden />{" "}
-          {parts.length ? "Open plan" : "Build a plan"}
+          <SquarePen aria-hidden /> {parts.length ? "Open plan" : BUILD_PLAN}
         </Button>
         {more}
         {!staff && log.length > 0 && (

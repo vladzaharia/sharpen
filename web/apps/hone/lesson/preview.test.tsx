@@ -25,8 +25,10 @@ describe("drill previews", () => {
             const html = draw(x);
             const s = x.pair.show;
             const { box, actors } = layout(s);
+            // The drill's box, and room for a sweater standing on its edge.
+            const edge = box.unit * 24 * (s.markerScale ?? 1);
             expect(html, x.idKey).toContain(
-              `viewBox="${box.x} ${box.y} ${box.width} ${box.height}"`,
+              `viewBox="${box.x - edge} ${box.y - edge} ${box.width + 2 * edge} ${box.height + 2 * edge}"`,
             );
             for (const { id, frames } of actors) {
               const [a, b] = at(frames, s.decision);

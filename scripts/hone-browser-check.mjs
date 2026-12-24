@@ -54,7 +54,11 @@ import {
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkScouting } from "./hone-scout-check.mjs";
 import { scrimmagePage } from "./hone-scrimmage-page.mjs";
-import { checkSessions } from "./hone-session-check.mjs";
+import {
+  checkKeyboard,
+  checkSessions,
+  checkSharing,
+} from "./hone-session-check.mjs";
 import {
   checkAway,
   checkCoaching,
@@ -579,17 +583,18 @@ async function practice(t, traffic) {
       .textContent(),
     "19",
   );
-  await button(page, "Start timer").click();
   await t.context.clock.fastForward("01:00");
-  await button(page, "Pause timer").click();
-  await button(page, "Complete drill").click();
-  await heading(page, "OnIce Training");
-  await radio(page, "Log").click();
+  await button(page, "Done").click();
+  await page.getByText("In the log", { exact: true }).waitFor();
+  await button(page, "Log").click();
   await page.locator(".hone-library__ses").first().click();
+  // The log's own row: the side lists drills of the same name beside it.
   await page
-    .locator("button.hone-library__row")
+    .locator(".hone-library__log-in button.hone-library__row")
     .filter({ hasText: "Staggered entry" })
     .waitFor();
+  assert.equal(await page.locator(".hone-library__ses").count(), 1);
+  assert.equal(traffic.writes.length, 3, "The session is logged once");
   const completion = traffic.writes[2];
   assert.ok(completion?.action === "practice");
   assert.ok(
@@ -622,23 +627,26 @@ async function practice(t, traffic) {
 async function savedSession(t, traffic) {
   const { page } = t;
   await button(page, "Group plan").click();
-  await heading(page, "Group ice");
-  await button(page, "Build session").click();
-  await button(page, "Run practice").waitFor();
-  const first = await page
+  await heading(page, /^No drills ?yet$/);
+  await button(page, "Build a plan").click();
+  await button(page, "Build a plan").click();
+  await button(page, "Start session").waitFor();
+  const named = await page
     .getByRole("list", { name: "Session plan", exact: true })
     .getByRole("button")
     .first()
-    .textContent();
+    .getAttribute("aria-label");
+  const first = named?.replace(/, \d+ min$/, "");
   assert.ok(first);
   await button(page, "Back").click();
   await hubHeading(page, "Training");
-  await button(page, "Run practice").click();
-  await heading(page, first);
-  await button(page, "Back").click();
+  await button(page, "Start session").click();
+  await page.getByRole("heading", { name: /^Drill 1 of/ }).waitFor();
+  await page.getByText(first, { exact: true }).first().waitFor();
+  await button(page, "End session").click();
   await page
-    .getByRole("dialog", { name: "End practice?" })
-    .getByRole("button", { name: "End practice", exact: true })
+    .getByRole("dialog", { name: "End session?" })
+    .getByRole("button", { name: "End session", exact: true })
     .click();
   await hubHeading(page, "Training");
   assert.deepEqual(
@@ -1386,11 +1394,23 @@ async function practiceDraft(t, traffic) {
     name: "Minutes",
     exact: true,
   });
+  // The setup is a sheet over a phone's plan, and the plan keeps its draft.
+  const setup = async () => {
+    await button(page, "Build a plan").click();
+    return minutes.inputValue();
+  };
+  const close = async () => {
+    await button(page, "Close").click();
+    await minutes.waitFor({ state: "detached" });
+  };
+  await setup();
   await minutes.fill("42");
+  await close();
   await page.goBack();
   await mine.waitFor();
   await page.goForward();
-  assert.equal(await minutes.inputValue(), "42");
+  assert.equal(await setup(), "42");
+  await close();
   await page.goBack();
   await mine.waitFor();
   await sessions();
@@ -1407,7 +1427,8 @@ async function practiceDraft(t, traffic) {
   // draft is reached through its button.
   await drills();
   await mine.click();
-  assert.equal(await minutes.inputValue(), "42");
+  assert.equal(await setup(), "42");
+  await close();
   await button(page, "Back").click();
   await mine.waitFor();
   await sessions();
@@ -1622,10 +1643,9 @@ async function checkHealth(platform, staff) {
     assert.equal(await button(page, "Send to Apple Watch").count(), 0);
     if (staff) {
       await button(page, "Time drill").click();
-      await button(page, "Start timer").click();
       await context.clock.fastForward("03:00");
       await capture(t, `practice-${platform}-rally`);
-      await button(page, "End practice").click();
+      await button(page, "Done").click();
       await button(page, "Time drill").waitFor();
       assert.equal(await save.count(), 0);
       assert.deepEqual(await workouts(), []);
@@ -1634,9 +1654,11 @@ async function checkHealth(platform, staff) {
       return;
     }
     await button(page, "Start drill").click();
-    await button(page, "Start timer").waitFor();
+    await button(page, "Pause").waitFor();
     await context.clock.fastForward("03:00");
-    await button(page, "Complete drill").click();
+    await button(page, "Done").click();
+    await save.waitFor();
+    await button(page, "Log").click();
     await page.locator(".hone-library__log summary").first().click();
     await save.waitFor();
     await capture(t, `health-${platform}-ice`);
@@ -1691,7 +1713,7 @@ async function checkHealth(platform, staff) {
     await button(page, "Pause").click();
     await button(page, "Resume").waitFor();
     await context.clock.fastForward("00:45");
-    await button(page, "Resume").click();
+    await button(page, "Go on").click();
     await button(page, "Pause").waitFor();
     await context.clock.fastForward("01:25");
     await button(page, "Finish workout").click();
@@ -1959,24 +1981,27 @@ async function checkWatch(staff) {
 /** A running session asks before the menu or the browser's Back takes it away,
  * and staying keeps it with its time. @param {Harness} t */
 async function asksBeforeLeaving({ page, context }) {
-  const time = page.getByRole("timer", { name: "Time left" });
-  const full = await time.textContent();
-  await button(page, "Start timer").click();
+  const time = page.locator(".hone-runner__time .ui-segment");
+  await button(page, "Pause").click();
+  const full = await time.getAttribute("aria-label");
+  await button(page, "Go on").click();
   await context.clock.fastForward("00:05");
-  await button(page, "Pause timer").click();
-  const left = await time.textContent();
+  await button(page, "Pause").click();
+  const left = await time.getAttribute("aria-label");
   assert.notEqual(left, full);
   const address = page.url();
-  const asked = page.getByRole("dialog", { name: "End practice?" });
+  const asked = page.getByRole("dialog", { name: "End session?" });
   for (const leave of [
-    () => places(page).getByRole("link").first().click(),
+    () => button(page, "End session").click(),
     () => page.evaluate(() => history.back()),
   ]) {
     await leave();
-    await asked.getByRole("button", { name: "Continue", exact: true }).click();
+    await asked
+      .getByRole("button", { name: "Keep going", exact: true })
+      .click();
     await asked.waitFor({ state: "hidden" });
     assert.equal(page.url(), address);
-    assert.equal(await time.textContent(), left);
+    assert.equal(await time.getAttribute("aria-label"), left);
   }
 }
 
@@ -1989,21 +2014,27 @@ async function teamPractice(t, traffic) {
     current.searchParams.set("detail", "log");
     await page.goto(current.href);
     await heading(page, section === "onice" ? "OnIce practice" : "Hone+");
-    assert.equal(await page.locator(".hone-away, .hp-log").count(), 0);
+    assert.equal(
+      await page.locator(".hone-away, .hone-library__log").count(),
+      0,
+    );
     assert.equal(await radio(page, "Log").count(), 0);
   }
   await libraryRow(page, "Sessions", "Give and go").click();
-  await button(page, "Run practice").click();
+  await button(page, "Start session").click();
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");
   await asksBeforeLeaving(t);
-  await button(page, "Next drill").click();
-  await button(page, "Back").click();
-  await page.getByRole("dialog", { name: "End practice?" }).waitFor();
-  assert.equal(await button(page, "Log completed drills").count(), 0);
-  await button(page, "Continue").click();
-  await button(page, "Next drill").click();
-  await button(page, "End practice").click();
+  await button(page, "Next").click();
+  await button(page, "End session").click();
+  await page.getByRole("dialog", { name: "End session?" }).waitFor();
+  assert.equal(await button(page, "Log what you did").count(), 0);
+  await button(page, "Keep going").click();
+  // Next and Done share a place, and a press just after a change is ignored.
+  await t.context.clock.fastForward("00:01");
+  await button(page, "Next").click();
+  await t.context.clock.fastForward("00:01");
+  await button(page, "Done").click();
   await heading(page, "Give and go");
   await button(page, "Back").click();
   await radio(page, "Drills").click();
@@ -2625,6 +2656,10 @@ async function checkTraining() {
   await check(sizes[0], { staff: true }, savedSession);
   await check(sizes[0], {}, checkSessions);
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
+  await check(sizes[0], { tier: "plus" }, checkSharing(capture));
+  await check(sizes[2], { staff: true }, checkSharing(capture));
+  await check(sizes[0], { tier: "plus" }, checkKeyboard(capture));
+  await check(sizes[0], { staff: true }, checkKeyboard(capture));
   for (const size of sizes)
     await check(
       size,

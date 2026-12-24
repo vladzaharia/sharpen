@@ -30,6 +30,7 @@ import {
   RowList,
   ToScale,
 } from "../../../../packages/ui/src";
+import { START_SESSION } from "../../../../src/copy";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import {
   scrimmageKey,
@@ -156,7 +157,7 @@ export function planBlock({
             disabled={busy || !ready}
             onClick={() => go("skate")}
           >
-            <Play aria-hidden /> {staff ? "Run practice" : "Start session"}
+            <Play aria-hidden /> {START_SESSION}
           </Button>
         </div>
         <Foot>

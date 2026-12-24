@@ -1,6 +1,6 @@
 import { Layers, Route, TrendingUp } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, ConfirmDialog, toast } from "../../../../packages/ui/src";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ConfirmDialog, toast } from "../../../../packages/ui/src";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
 import type { Learning } from "../../../../src/team/coaching/learning-types";
 import { guidedSession } from "../../../../src/team/coaching/lesson-links";
@@ -14,14 +14,17 @@ import { DrillJerseys } from "../lesson/jersey";
 import { TrainingLibrary } from "../library";
 import { GonePage, SessionPage } from "../library-session";
 import { Beside, PlanSide } from "../library-side";
+import type { SessionFilters } from "../library-words";
 import { type Nested, useHonePages } from "../pages";
+import { PlanPage } from "../plan-page";
+import { SharedPage } from "../plan-shared";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
+import { Runner } from "../runner";
+import { RunnerDone } from "../runner-done";
+import { keptSession } from "../runner-keep";
 import { setupCode } from "../training-choice";
 import type { Selection, TrainingPage } from "./catalog";
-import { Heading } from "./drill";
-import { Shared } from "./history";
 import { allDrills } from "./library";
-import { Planner } from "./planner";
 import styles from "./practice.css?url";
 import {
   canSave,
@@ -35,8 +38,6 @@ import {
   samePlan,
   toggleDrill,
 } from "./session";
-import type { SessionFilters } from "./sessions";
-import { TimedSkate } from "./skate";
 
 type Page =
   | TrainingPage
@@ -45,7 +46,8 @@ type Page =
   | "shared"
   | "missing"
   | DrillChoice
-  | Skate;
+  /** A session, or once it is logged its minutes and how many drills. */
+  | (Skate & { finished?: number; done?: number });
 
 export type PracticeView = { page: Page; top?: number; focus?: string };
 
@@ -179,7 +181,12 @@ function Workspace(props: Props) {
     top: 0,
     ...props.origin,
   }));
-  const view = pages?.current?.practice ?? initial;
+  const [kept, forget] = useState(() => keptSession(state.self?.id));
+  const resumed = useMemo<PracticeView | undefined>(
+    () => kept && { page: kept.skate, top: 0 },
+    [kept],
+  );
+  const view = pages?.current?.practice ?? resumed ?? initial;
   const { page } = view;
   const [filters, changeFilters] = useState(() =>
     props.start === "basics" ? { ...allDrills, category: "Basics" } : allDrills,
@@ -252,12 +259,12 @@ function Workspace(props: Props) {
   function change(next: Draft) {
     stage(samePlan(saved, next) ? undefined : { base: saved, next });
   }
-  async function send(action: PracticeChange) {
+  async function send(action: PracticeChange, id?: string) {
     if (locked.current || props.busy) return false;
     locked.current = true;
     save(true);
     try {
-      const ok = await props.send(action);
+      const ok = await props.send(action, id);
       if (
         ok &&
         (action.op === "edit" || action.op === "build" || action.op === "copy")
@@ -288,7 +295,6 @@ function Workspace(props: Props) {
     update(toggleDrill(plan, choice, !dirty && !state.plan));
   }
   const actions = { plan, open: go, toggle, busy };
-  const title = staff ? "Group ice" : "My ice time";
   const planName = staff ? "Group plan" : "My plan";
   const side = (
     <PlanSide
@@ -373,12 +379,43 @@ function Workspace(props: Props) {
             start={go}
           />
         );
+      if (page.finished !== undefined) {
+        const { finished, done, ...skate } = page;
+        return (
+          <RunnerDone
+            skate={skate}
+            finished={finished}
+            done={done}
+            entry={state.log[0]}
+            side={beside}
+            back={back}
+            again={() => go(skate, "replace")}
+            log={() => go("log", "replace")}
+          />
+        );
+      }
       return (
-        <TimedSkate
+        <Runner
           skate={page}
+          kept={page === kept?.skate ? kept : undefined}
           editor={editor}
           back={back}
-          logged={() => go("log", "replace")}
+          ended={() => forget(undefined)}
+          logged={(finished, done) => {
+            forget(undefined);
+            go({ ...page, finished, done }, "replace");
+          }}
+          gone={
+            <GonePage
+              title="Session unavailable"
+              sign={tabs.sessions.sign}
+              action="My plan"
+              go={() => go("plan")}
+              back={back}
+              also={[tabs.sessions, tabs.drills]}
+              side={beside}
+            />
+          }
         />
       );
     }
@@ -441,65 +478,50 @@ function Workspace(props: Props) {
           offIce={props.offIce}
         />
       );
-    const titles = { plan: title, shared: "Shared practice" };
+    if (page === "shared")
+      return (
+        <SharedPage
+          editor={editor}
+          side={beside}
+          open={go}
+          viewPlan={viewPlan}
+          library={() => go("library")}
+          log={() => go("log")}
+          start={go}
+          replace={dirty || !!state.plan}
+          copy={async (id) => {
+            if (await send({ op: "copy", id })) viewPlan();
+          }}
+          back={back}
+        />
+      );
     return (
-      <>
-        <Heading title={titles[page]} back={back} busy={busy}>
-          {page === "shared" && state.shared.length > 0 && (
-            <Button variant="quiet" onClick={viewPlan}>
-              {planName}
-            </Button>
-          )}
-        </Heading>
-        {page === "plan" && (
-          <Planner
-            editor={editor}
-            actions={actions}
-            dirty={dirty}
-            change={change}
-            update={update}
-            save={() => send(plan)}
-            reset={() => stage(undefined)}
-            build={() =>
-              send({
-                op: "build",
-                setup: plan.setup,
-                participants: plan.participants,
-              })
-            }
-            start={go}
-            library={() => go("library")}
-            shared={() => go("shared")}
-            log={() => go("log")}
-          />
-        )}
-        {page === "shared" && (
-          <Shared
-            editor={editor}
-            open={go}
-            viewPlan={viewPlan}
-            start={go}
-            replace={dirty || !!state.plan}
-            copy={async (id) => {
-              if (await send({ op: "copy", id })) viewPlan();
-            }}
-          />
-        )}
-      </>
+      <PlanPage
+        name={planName}
+        editor={editor}
+        actions={actions}
+        dirty={dirty}
+        change={change}
+        update={update}
+        save={() => void send(plan)}
+        reset={() => stage(undefined)}
+        build={() =>
+          send({
+            op: "build",
+            setup: plan.setup,
+            participants: plan.participants,
+          })
+        }
+        start={go}
+        library={() => go("library")}
+        shared={() => go("shared")}
+        log={() => go("log")}
+        back={back}
+      />
     );
   }
   return (
-    <div
-      className={
-        page === "plan" ||
-        page === "shared" ||
-        (typeof page === "object" && "drills" in page)
-          ? "app-content hone-practice"
-          : "hone-practice--page"
-      }
-      ref={root}
-      tabIndex={-1}
-    >
+    <div className="hone-practice--page" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-practice" />
       <DrillJerseys.Provider
         value={{ self: staff ? undefined : props.state.self?.number }}

@@ -1359,6 +1359,14 @@ export const HONE_PLUS = "Hone+";
 export const MANAGE_FILM = "Manage film";
 export const UPLOAD_GOALIE_CLIP = "Upload goalie clip";
 export const GOALIE_TRAINING = "Goalie training";
+/** Ice training is a "plan" before the ice and a "session" on it. */
+export const BUILD_PLAN = "Build a plan";
+export const REBUILD_PLAN = "Rebuild plan";
+export const SHARE_PLAN = "Share plan";
+export const SHARED_PLANS = "Shared plans";
+export const NO_SHARED_PLANS = "No shared plans";
+export const START_SESSION = "Start session";
+export const END_SESSION = "End session";
 export const TRAINING_TITLES = {
   onice: "OnIce Training",
   away: "TrainAway Training",
