@@ -57,6 +57,26 @@
   --th-num-rim: #a6e0ea;
   --th-cloth-ink: #000;
 }
+/* The answer: foam, with the water growing deeper under it. */
+[data-worn="kraken"] {
+  --th-answer: #00131b;
+  --th-answer-ink: #f1fdfb;
+  --th-answer-rim: #9fd8e2;
+  --th-answer-yes: #e2fafa;
+  --th-answer-yes-ink: #000d13;
+  --th-answer-maybe: #74c2d3;
+  --th-answer-maybe-ink: #000d13;
+  --th-answer-no: #8298a0;
+  --th-answer-no-ink: #000d13;
+  --th-answer-touch:
+    linear-gradient(#0b566e 0 0) 0 100% / 100% 5px no-repeat,
+    linear-gradient(#5fb0c2 0 0) 0 calc(100% - 5px) / 100% 4px no-repeat;
+}
+[data-worn="kraken"][data-worn-scheme="light"] {
+  --th-answer: #022b3a;
+  --th-answer-rim: #022b3a;
+  --th-answer-seam: #9fd8e2;
+}
 
 /* A line of water along every waiting strip, foam on every second one, and
  * something of the sea hangs from it. */

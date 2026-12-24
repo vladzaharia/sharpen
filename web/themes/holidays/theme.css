@@ -68,6 +68,26 @@
     drop-shadow(0 var(--hd-rim) #ffe07a)
     drop-shadow(0 calc(var(--hd-rim) * -1) #ffe07a);
 }
+/* The answer: one row of stitches along what is said. */
+[data-worn="holidays"] {
+  --th-answer: #052a23;
+  --th-answer-ink: #f3f7f8;
+  --th-answer-rim: #f3f7f8;
+  --th-answer-yes: #ffe07a;
+  --th-answer-yes-ink: #021611;
+  --th-answer-maybe: #6fc9a5;
+  --th-answer-maybe-ink: #021611;
+  --th-answer-no: #8fa39c;
+  --th-answer-no-ink: #021611;
+  --th-answer-touch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 7'%3E%3Cpath fill='none' stroke='%2307463a' stroke-width='2.6' d='M8.5 0l3.5 5.5L15.5 0M16.5 0L20 5.5 23.5 0M24.5 0L28 5.5 31.5 0'/%3E%3Cpath fill='none' stroke='%23d2222f' stroke-width='2.6' d='M.5 0L4 5.5 7.5 0'/%3E%3C/svg%3E")
+    0 100% / 32px 7px repeat-x;
+}
+[data-worn="holidays"][data-worn-scheme="light"] {
+  --th-answer: #07463a;
+  --th-answer-rim: #07463a;
+  --th-answer-seam: #ffe07a;
+}
 /* The sweater on Auth is pine in both schemes, so its word is always snow. */
 [data-worn="holidays"] .auth-plane {
   --th-poster: var(--y-word);

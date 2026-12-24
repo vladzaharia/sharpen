@@ -74,6 +74,24 @@
   --th-cloth-ink: #000;
   --th-head-ink: #fff;
 }
+/* The answer: snow, standing on the six stripes. */
+[data-worn="pride"] {
+  --th-answer: #060a1c;
+  --th-answer-ink: #fffaff;
+  --th-answer-rim: #fffaff;
+  --th-answer-yes: #fffaff;
+  --th-answer-yes-ink: #060a1c;
+  --th-answer-maybe: #ff9dbd;
+  --th-answer-maybe-ink: #060a1c;
+  --th-answer-no: #9195ac;
+  --th-answer-no-ink: #060a1c;
+  --th-answer-touch: var(--six) 0 100% / 100% 12px no-repeat;
+}
+[data-worn="pride"][data-worn-scheme="light"] {
+  --th-answer: #0e142c;
+  --th-answer-rim: #0e142c;
+  --th-answer-seam: #fffaff;
+}
 
 /* Each waiting strip begins with a piece of all six and goes on in the next stripe. */
 [data-worn="pride"] :is([data-wear="2"], [data-wear="8"]) {
