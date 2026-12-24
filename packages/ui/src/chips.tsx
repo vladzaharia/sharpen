@@ -55,9 +55,14 @@ export function Chips<V extends string>({
           aria-disabled={blocked ? true : undefined}
         >
           {option.sign}
-          {option.label}
-          {option.count !== undefined && (
-            <span className="ui-chips__count">{option.count}</span>
+          {option.count === undefined ? (
+            option.label
+          ) : (
+            // One line of text: as two boxes the words break to make room.
+            <span>
+              {option.label}{" "}
+              <span className="ui-chips__count">{option.count}</span>
+            </span>
           )}
         </BaseToggle>
       ))}
