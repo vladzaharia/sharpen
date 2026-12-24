@@ -792,7 +792,9 @@ describe("what a final asks of the Captain", () => {
           NOW + days * 86400,
           NOW + days * 86400 + HOUR,
         );
-      expect(Math.min(...askWakes(core, NOW))).toBeGreaterThanOrEqual(
+      const wakes = askWakes(core, NOW);
+      expect(wakes.length).toBeGreaterThan(0);
+      expect(Math.min(...wakes)).toBeGreaterThanOrEqual(
         (NOW + 3 * 86400 + HOUR) * 1000,
       );
     });
