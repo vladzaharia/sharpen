@@ -156,6 +156,12 @@
     var(--hw-moon) 50% 45% / auto min(64%, 340px) no-repeat;
   pointer-events: none;
 }
+/* On sign-in the moon stands beside the lock, under the web. */
+[data-worn="halloween"] .auth-cloth::before {
+  background:
+    var(--hw-corner) 100% 8% / min(46%, 280px) auto no-repeat,
+    var(--hw-moon) 100% 20% / min(34%, 280px) auto no-repeat;
+}
 
 /* A waiting strip hangs from an orange bar with one thread under it. On the
    bench one line. */
