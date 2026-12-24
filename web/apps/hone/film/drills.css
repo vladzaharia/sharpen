@@ -51,6 +51,8 @@
     inset: 0;
     inline-size: 100%;
     block-size: 100%;
+    /* The ground runs past the drawing's own box into the strip's corners. */
+    overflow: visible;
     transform: skewY(calc(var(--cut) * -1));
   }
   .hone-drills__still--cut {

@@ -82,7 +82,6 @@ export const DrillPreview = memo(
         width="100%"
         viewBox={`${box.x - edge} ${box.y - edge} ${width + 2 * edge} ${height + 2 * edge}`}
         preserveAspectRatio={`xMidYMid ${numbered ? "slice" : "meet"}`}
-        overflow={numbered ? undefined : "visible"}
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"

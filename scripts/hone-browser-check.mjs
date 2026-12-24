@@ -1989,7 +1989,10 @@ async function teamPractice(t, traffic) {
   await page.getByRole("dialog", { name: "End session?" }).waitFor();
   assert.equal(await button(page, "Log what you did").count(), 0);
   await button(page, "Keep going").click();
+  // Next and Done share a place, and a press just after a change is ignored.
+  await t.context.clock.fastForward("00:01");
   await button(page, "Next").click();
+  await t.context.clock.fastForward("00:01");
   await button(page, "Done").click();
   await heading(page, "Give and go");
   await button(page, "Back").click();
