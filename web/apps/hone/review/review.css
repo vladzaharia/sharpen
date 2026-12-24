@@ -164,8 +164,7 @@
     font-stretch: var(--display-width);
     letter-spacing: var(--display-tracking);
   }
-  .hone-review .list-rows:has(.list-row + .list-row),
-  .hone-review .hr-dates:has(> div + div) {
+  .hone-review .list-rows:has(.list-row + .list-row) {
     background: var(--surface);
     border-radius: var(--radius-panel);
   }
@@ -202,10 +201,10 @@
     inline-size: 100%;
     min-block-size: var(--control-height);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(6.5em, max-content) auto minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: var(--space);
-    padding: var(--review-gap) var(--review-inset);
+    gap: var(--space-sm);
+    padding: var(--review-gap) 0;
     border: 0;
     background: none;
     text-align: start;
@@ -214,16 +213,13 @@
     letter-spacing: var(--body-tracking);
     cursor: pointer;
   }
-  .hone-review .hr-dates > div:first-child h3 > button {
-    border-start-start-radius: var(--radius-panel);
-    border-start-end-radius: var(--radius-panel);
+  .hone-review .hr-dates h3 strong {
+    overflow-wrap: anywhere;
   }
-  .hone-review .hr-dates > div:last-child h3 > button[aria-expanded="false"] {
-    border-end-start-radius: var(--radius-panel);
-    border-end-end-radius: var(--radius-panel);
-  }
-  .hone-review .hr-dates h3 > button[aria-expanded="true"] {
-    background: var(--selected);
+  .hone-review .hr-game__date,
+  .hone-review .hr-game__count {
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
   }
   .hone-review .hr-dates [aria-expanded="true"] > svg {
     transform: rotate(180deg);
@@ -231,29 +227,8 @@
   }
   .hone-review .hr-dates > div > section:not([hidden]) {
     gap: var(--space-sm);
-    padding: var(--review-gap) var(--review-inset);
-    --clip-gutter: var(--review-inset);
-  }
-  .hone-review meter:not(.sr-only) {
-    display: block;
-    inline-size: 100%;
-    block-size: 6px;
-    margin-block-start: var(--space-sm);
-    appearance: none;
-    border: 0;
-    background: var(--steel);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .hone-review meter:not(.sr-only)::-webkit-meter-bar {
-    background: var(--steel);
-    border: none;
-  }
-  .hone-review meter:not(.sr-only)::-webkit-meter-optimum-value {
-    background: var(--accent);
-  }
-  .hone-review meter:not(.sr-only)::-moz-meter-bar {
-    background: var(--accent);
+    padding-block: var(--review-gap);
+    --clip-gutter: 0px;
   }
   .hone-review .hr-clips {
     gap: var(--space-sm);
@@ -303,11 +278,6 @@
       background: var(--selected-hover);
     }
   }
-  @media (forced-colors: active) {
-    .hone-review meter:not(.sr-only) {
-      appearance: auto;
-    }
-  }
   @container hone-review (inline-size >= 43rem) {
     .hone-review .hr-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -319,7 +289,11 @@
   }
   @container hone-review (inline-size < 19rem) {
     .hone-review .hr-dates h3 > button {
+      grid-template-columns: auto minmax(0, 1fr) auto;
       gap: var(--space-xs);
+    }
+    .hone-review .hr-game__date {
+      grid-column: 1 / -1;
     }
     .hone-review .game-figures:has(> :nth-child(4)) div {
       flex-basis: 50%;
