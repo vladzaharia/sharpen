@@ -3,6 +3,7 @@ import { publicUrl } from "../../src/hosts.ts";
 import { openAccount, pickTeam } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
+import { todayHead } from "../gameday-fixture.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
 
 const endpoint = "/api/gameday/bench/events";
@@ -150,7 +151,7 @@ export async function run(h, size) {
   const { page } = captain;
   const notice = gameNotice(page);
   // Home's list is beside the page, or behind Details below the desktop width.
-  const sheet = page.getByRole("dialog", { name: /^Tonight/ });
+  const sheet = page.getByRole("dialog", { name: todayHead });
   const pane = async () => {
     if (size[0] !== "desktop" && !(await sheet.isVisible()))
       await button(page, "Details").click();
