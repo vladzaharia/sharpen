@@ -1,17 +1,16 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
-import { BLOCKED_PEOPLE } from "../../../src/copy";
 import { embedded, framed } from "../../client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { type Sides, sidePart } from "../../shell/area";
 import { isPlace, tripsSide } from "../device/preference";
+import { PANELS, type PanelName } from "./settings-names";
 
 const rink = sidePart(async () => (await import("./rinks")).RinkBeside);
 const settings = sidePart(
   async () => (await import("./settings")).SettingsSide,
 );
-const blocked = sidePart(async () => (await import("./blocked")).BlockedSide);
 const messages = sidePart(
   async () => (await import("./notices-sheet")).NoticesSide,
 );
@@ -36,22 +35,28 @@ export function useSidePage(to: (search: Search) => Search) {
   return null;
 }
 
+/** Settings and the panels it lists are one part: a step between them keeps the side open. */
+const panels = (...names: PanelName[]): Sides =>
+  Object.fromEntries(
+    names.map((name) => [
+      name,
+      { title: PANELS[name].title, paint: "steel", Side: settings },
+    ]),
+  );
+
 /** What opens beside a page of Stride. */
 export function strideSides(team: boolean): Sides {
   return {
     ...(team && {
-      settings: {
-        title: "Settings",
-        paint: "steel",
-        Side: settings,
-        apart: ["trips"],
-      },
-      credits: { title: "Credits", paint: "steel", Side: settings },
-      blocked: {
-        title: BLOCKED_PEOPLE,
-        paint: "steel",
-        Side: blocked,
-      },
+      ...panels(
+        "settings",
+        "sub-requests",
+        "reminders",
+        "duties",
+        "trips",
+        "credits",
+        "blocked",
+      ),
       messages: {
         title: "Notices",
         paint: "snow",
@@ -61,25 +66,23 @@ export function strideSides(team: boolean): Sides {
     rink: { title: "Rink guide", paint: "accent", Side: rink },
     // A page framed outside Discord opens no account. Discord's window keeps
     // this side, which holds no sign-in there.
-    ...((embedded || !framed) && {
-      account: {
-        title: "Sign-in and account",
-        paint: "steel",
-        Side: settings,
-      },
-    }),
+    ...((embedded || !framed) && panels("account")),
   };
 }
 
-/** Parts of the settings, by what older addresses called them. */
-const PARTS: Record<string, string> = {
-  player: "positions",
+/** The panels, by what older addresses called them. */
+const TABS: Record<string, string> = {
+  player: "profile",
   "discord-reminders": "reminders",
-  subs: "subs",
+  subs: "sub-requests",
   duties: "duties",
+  "extra-usage": "credits",
+  account: "account",
 };
+/** Those of one team, which goes along. */
+const OF_TEAM = ["duties", "credits"];
 
-/** Where the old settings address leads: the side, over the first page, or the trip it names. */
+/** Where the old settings address leads: the panel, over the first page, or the trip it names. */
 export function fromSettings({
   tab,
   preference,
@@ -88,19 +91,9 @@ export function fromSettings({
   ...search
 }: Search): Search {
   if (isPlace(preference)) return { ...search, preference, trip };
-  const part = tab ? PARTS[tab] : undefined;
   if (preference || tab === "trips")
     return { ...search, side: tripsSide(preference, trip) };
-  const side =
-    tab === "extra-usage"
-      ? ["credits", team]
-      : tab === "account"
-        ? ["account"]
-        : [
-            "settings",
-            // A named team is who the duties are for, so it travels with the first part.
-            part ?? (team ? "subs" : undefined),
-            !part || part === "duties" ? team : undefined,
-          ];
-  return { ...search, side: side.filter(Boolean).join("/") };
+  const name = (tab && TABS[tab]) || "settings";
+  const side = team && OF_TEAM.includes(name) ? `${name}/${team}` : name;
+  return { ...search, side };
 }

@@ -153,6 +153,8 @@ export type LayerProps = {
    * short fact after it. */
   paint?: Paint;
   sign?: ReactNode;
+  /** A control before the title, in the place of the sign: the way back. */
+  lead?: ReactNode;
   fact?: ReactNode;
   /** A picture, a map or a drawing above the rest. It runs up to the head and
    * is cut by its slope, so nothing important stands in its upper left corner. */
@@ -419,6 +421,7 @@ function Panel({
   onStand,
   paint = "accent",
   sign,
+  lead,
   fact,
   className = "",
 }: LayerProps & { kind: Kind; opener: Opener }) {
@@ -530,7 +533,8 @@ function Panel({
                 data-edge=""
                 {...paintProps(paint)}
               >
-                {sign && (
+                {lead}
+                {sign && !lead && (
                   <span className="layer-sign" aria-hidden>
                     {sign}
                   </span>

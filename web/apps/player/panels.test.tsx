@@ -86,6 +86,7 @@ import { StageContext } from "../../shell/stage";
 import { HonePage } from "./hone";
 import { MyProfile } from "./profile-sheet";
 import { SettingsSide } from "./settings";
+import { strideSides } from "./sides";
 
 const paused = {
   data: undefined,
@@ -148,15 +149,17 @@ describe("the sides of Settings", () => {
       ...paused,
       isPaused: false,
       isPending: false,
-      data: { personId: null, teams: [] },
+      data: { personId: null, teams: [], blocked: [] },
     };
     const html = side("credits");
     expect(html).toContain("No profile yet");
     expect(html).toContain(">Open my profile</a>");
   });
-  it("has no way to Settings in a club without the team module", () => {
-    expect(side("account")).toContain("stride-settings__back");
+  it("has no way to Settings when it was opened directly", () => {
+    for (const name of ["account", "reminders", "duties", "blocked"])
+      expect(side(name)).not.toContain("Back to Settings");
     state.teamOn = false;
-    expect(side("account")).not.toContain("stride-settings__back");
+    expect(side("account")).not.toContain("Back to Settings");
+    expect(strideSides(false)).not.toHaveProperty("settings");
   });
 });

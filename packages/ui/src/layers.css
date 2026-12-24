@@ -122,6 +122,10 @@
     /* A sign on its own stays upright. */
     transform: skewY(calc(var(--cut, 0deg) * -1));
   }
+  /* The way back stands where the sign does: a title keeps its place with either. */
+  .layer-heading > .icon-button:first-child {
+    margin-inline: -10px;
+  }
   .layer-heading > .icon-button:disabled {
     opacity: 0.45;
   }

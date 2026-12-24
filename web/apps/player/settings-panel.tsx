@@ -1,0 +1,154 @@
+import { ChevronRight } from "lucide-react";
+import {
+  type ComponentProps,
+  cloneElement,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { ListRow, RowList } from "../../../packages/ui/src";
+import { SideLink, useSide } from "../../shell/area";
+import { Task } from "../../shell/side";
+import { Sign } from "../../shell/sign";
+import styles from "./settings.css?url";
+import { PANELS, type PanelName } from "./settings-names";
+import { useReturnFocus } from "./side-return";
+
+/** The row a person left Settings by, until the list stands again. */
+let left: PanelName | undefined;
+
+/** The way back to Settings, for a panel that one of its rows opened. */
+export function useBackToSettings(name: PanelName) {
+  const side = useSide();
+  const [step, setStep] = useState({ name, inside: false });
+  if (step.name !== name) setStep({ name, inside: step.name === "settings" });
+  const inside = step.name === name ? step.inside : step.name === "settings";
+  if (!inside || name === "settings") return undefined;
+  return () => {
+    left = name;
+    side.replace("settings");
+  };
+}
+
+/** One panel: Settings itself, or one of the things it lists. */
+export function SettingsPanel({
+  name,
+  onBack,
+  tall = false,
+  children,
+  ...task
+}: {
+  name: PanelName;
+  onBack?: () => void;
+  /** Its content fills a phone: the sheet has its full height before it is read. */
+  tall?: boolean;
+  children: ReactNode;
+} & Pick<ComponentProps<typeof Task>, "onClose" | "fact" | "sheet">) {
+  const { title, sign } = PANELS[name];
+  useReturnFocus();
+  return (
+    <Task
+      {...task}
+      title={title}
+      paint="steel"
+      sign={<Sign of={sign} />}
+      back={
+        onBack && {
+          to: PANELS.settings.title,
+          onClick: () => {
+            left = name;
+            onBack();
+          },
+        }
+      }
+      className={`stride-settings__sheet ${tall ? "" : "stride-settings__sheet--short"}`}
+    >
+      <link rel="stylesheet" href={styles} precedence="player" />
+      {children}
+    </Task>
+  );
+}
+
+/** What a panel holds, calm over a page that is loud. */
+export const PanelBody = (props: ComponentProps<"div">) => (
+  <div {...props} className="stride-settings" data-volume="calm" />
+);
+
+/** The list, in short groups. Back from a panel, its row has the focus. */
+export function SettingsList({ children }: { children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const from = left;
+    left = undefined;
+    if (!from) return;
+    const row = list.current?.querySelector<HTMLElement>(
+      `[data-panel="${from}"] .list-row__open`,
+    );
+    row?.focus({ preventScroll: true });
+    // The sheet takes the focus a frame after the pressed button went, so the row takes it back.
+    const again = () => {
+      const now = document.activeElement;
+      if (now === document.body || now?.matches(".sheet"))
+        row?.focus({ preventScroll: true });
+    };
+    let frame = requestAnimationFrame(() => {
+      again();
+      frame = requestAnimationFrame(again);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <div ref={list} className="stride-settings__groups">
+      {children}
+    </div>
+  );
+}
+
+export const SettingsGroup = ({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) => (
+  <RowList label={label} cells={{ lead: true, last: true }}>
+    {children}
+  </RowList>
+);
+
+/** A row of Settings: the sign, the name, and what it is set to now. */
+export function SettingsRow({
+  panel,
+  sign = panel && PANELS[panel].sign,
+  name = panel && PANELS[panel].title,
+  value,
+  open = panel && <SideLink side={panel} replace />,
+}: {
+  panel?: PanelName;
+  sign?: ComponentProps<typeof Sign>["of"];
+  name?: string;
+  value?: string | false;
+  open?: ReactElement<{ "aria-describedby"?: string }>;
+}) {
+  const id = useId();
+  return (
+    <ListRow
+      name={name}
+      data-panel={panel}
+      lead={sign && <Sign of={sign} />}
+      open={
+        open &&
+        cloneElement(open, { "aria-describedby": value ? id : undefined })
+      }
+      menu={
+        <span className="stride-settings__value">
+          {value && <span id={id}>{value}</span>}
+          <ChevronRight size={18} aria-hidden />
+        </span>
+      }
+    />
+  );
+}

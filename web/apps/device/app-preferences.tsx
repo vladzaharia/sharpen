@@ -22,10 +22,10 @@ import { canEstimate, firstTrip, upcoming } from "./plans";
 import { Beside, isPlace, usePreference } from "./preference";
 import { nextTime } from "./timeline";
 
-/** Stride's open beside a page, Rally's stand on one. */
+/** They open beside the page the person is on. */
 export function PlanPreferences(props: { phone: Phone; player: boolean }) {
   return (
-    <Beside value={props.player}>
+    <Beside value>
       <Parts {...props} />
     </Beside>
   );

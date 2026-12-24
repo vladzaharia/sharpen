@@ -1,12 +1,5 @@
-import { ChevronRight, Hand } from "lucide-react";
-import {
-  type ReactNode,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { ChevronRight } from "lucide-react";
+import { useContext, useEffect, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { Reveal } from "../../../packages/ui/src/reveal";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -38,7 +31,8 @@ type Mine = Read<PlayerMe>;
 
 const SUB_AT = ["C", "W", "D", "G"] as const;
 
-function SubRequests({ data }: { data: Mine }) {
+/** Who may ask me to sub, where, and until when. Each choice is saved when it is pressed. */
+export function SubRequests({ data }: { data: Mine }) {
   const { write } = useProfileWrite();
   const [said, say] = useState("");
   const [asks, setAsks] = useKept(
@@ -77,7 +71,6 @@ function SubRequests({ data }: { data: Mine }) {
   const on: readonly string[] = at.length ? at : SUB_AT;
   return (
     <>
-      <h2>Sub requests</h2>
       <span className="sr-only" role="status">
         {said}
       </span>
@@ -134,10 +127,13 @@ function Available({ data }: { data: Mine }) {
     ? cutoffs([{ until: active, label: "" }], now, zone)
     : [];
   return (
-    <RowList label="Available to sub" cells={{ lead: true, last: true }}>
+    <RowList
+      label="Available to sub"
+      cells={{ last: true }}
+      className="stride-settings__plain"
+    >
       <ListRow
         name="Available to sub"
-        lead={<Hand size={21} aria-hidden />}
         open={
           <button
             type="button"
@@ -156,7 +152,11 @@ function Available({ data }: { data: Mine }) {
   );
 }
 
-function Reminders({ data }: { data: Mine }) {
+export const levelName = (level: string) =>
+  REMINDER_LEVELS.find((row) => row.value === level)?.label;
+
+/** What Discord sends me. */
+export function Reminders({ data }: { data: Mine }) {
   const { isBusy, write } = useProfileWrite();
   const [said, say] = useState("");
   const available = data.testDmAvailableAt ?? 0;
@@ -176,32 +176,11 @@ function Reminders({ data }: { data: Mine }) {
         { reminders },
         { waitForRead: true },
       );
-      if (outcome.ok)
-        say(
-          `Reminders: ${REMINDER_LEVELS.find((row) => row.value === reminders)?.label.toLowerCase()}.`,
-        );
+      if (outcome.ok) say(`Reminders: ${levelName(reminders)?.toLowerCase()}.`);
     },
   );
   return (
     <>
-      <div className="stride-settings__head">
-        <h2>Discord reminders</h2>
-        <Button
-          data-tour="player-messages"
-          disabled={isBusy("test-dm") || wait > 0}
-          onClick={async () => {
-            const outcome = await write(
-              "test-dm",
-              "test-dm",
-              {},
-              { waitForRead: true, recheck: true },
-            );
-            if (outcome.ok) outcome.notify(TEST_DM_SENT);
-          }}
-        >
-          {TEST_DM_SEND}
-        </Button>
-      </div>
       <span className="sr-only" role="status">
         {said}
       </span>
@@ -225,19 +204,32 @@ function Reminders({ data }: { data: Mine }) {
       <p className="stride-settings__says">
         {REMINDER_LEVELS.find((row) => row.value === level)?.description}
       </p>
+      <Button
+        className="stride-settings__wide stride-settings__test"
+        data-tour="player-messages"
+        disabled={isBusy("test-dm") || wait > 0}
+        onClick={async () => {
+          const outcome = await write(
+            "test-dm",
+            "test-dm",
+            {},
+            { waitForRead: true, recheck: true },
+          );
+          if (outcome.ok) outcome.notify(TEST_DM_SENT);
+        }}
+      >
+        {TEST_DM_SEND}
+      </Button>
       {wait > 0 && <p className="stride-settings__says">{testDmWait(wait)}</p>}
     </>
   );
 }
 
-/** The parts an address can lead to: the first one needs no scrolling. */
-const SCROLLED = ["reminders", "duties", "more"];
-
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
-function Duties({ data }: { data: Mine }) {
+/** What captains can pick me for, at the team in the address or the one looked at last. */
+export function Duties({ data, asked }: { data: Mine; asked: string }) {
   const side = useSide();
-  const [part, asked] = side.rest.split("/");
   const { isBusy, write } = useProfileWrite();
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [said, say] = useState("");
@@ -274,7 +266,6 @@ function Duties({ data }: { data: Mine }) {
   };
   return (
     <>
-      <h2>Duties</h2>
       <span className="sr-only" role="status">
         {said}
       </span>
@@ -288,8 +279,7 @@ function Duties({ data }: { data: Mine }) {
           value={team.id}
           onChange={(id) => {
             setPicked(id);
-            // Only here: elsewhere in the settings a new part would scroll to this one.
-            if (part === "duties") side.replace(`settings/duties/${id}`);
+            side.replace(`duties/${id}`);
           }}
         />
       )}
@@ -313,52 +303,5 @@ function Duties({ data }: { data: Mine }) {
       </ul>
       <p className="stride-settings__says">{DUTY_ON_WORDS}</p>
     </>
-  );
-}
-
-/** What captains, Discord and the bench know about me. Each choice is saved when it is pressed. */
-export function Preferences({ data, more }: { data: Mine; more: ReactNode }) {
-  const [asked] = useSide().rest.split("/");
-  const box = useRef<HTMLDivElement>(null);
-  const parts: [string, string, ReactNode][] = [];
-  if (data.prefs)
-    parts.push(
-      ["subs", "Sub requests", <SubRequests key="subs" data={data} />],
-      ["reminders", "Reminders", <Reminders key="reminders" data={data} />],
-    );
-  if (data.teams.length)
-    parts.push(["duties", "Duties", <Duties key="duties" data={data} />]);
-  parts.push(["more", "More", more]);
-  useLayoutEffect(() => {
-    // Only a part of the list: the address is anybody's words.
-    const id = SCROLLED.find((name) => name === asked);
-    const node = box.current;
-    if (!id || !node) return;
-    // A side draws its content before it puts it on the page: nothing scrolls until it has a size.
-    const drawn = new ResizeObserver(([entry]) => {
-      if (!entry?.contentRect.height) return;
-      drawn.disconnect();
-      node
-        .querySelector(`[data-part="${id}"]`)
-        ?.scrollIntoView({ block: "start" });
-    });
-    drawn.observe(node);
-    return () => drawn.disconnect();
-  }, [asked]);
-  return (
-    <div ref={box}>
-      {parts.map(([id, name, content]) => (
-        <section
-          key={id}
-          className="stride-settings__part"
-          data-part={id}
-          data-landing={(id === asked && SCROLLED.includes(id)) || undefined}
-          aria-label={name}
-          tabIndex={-1}
-        >
-          {content}
-        </section>
-      ))}
-    </div>
   );
 }
