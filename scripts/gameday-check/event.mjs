@@ -541,7 +541,8 @@ export async function run(h, size) {
     await form.getByLabel("End, PT").fill("21:00");
     await form.getByRole("button", { name: "Add event" }).click();
     await form.waitFor({ state: "hidden" });
-    await p.waitForURL(/detail|event/);
+    // The add opens what it added; only a choice made after that is the reader's last.
+    await p.waitForURL(/[?&]event=/);
     await p.getByText("Skate night").last().click();
     const band = p.locator(".rally-events-page__band h2");
     await band.filter({ hasText: /skate\s*night/i }).waitFor({ timeout: 5000 });

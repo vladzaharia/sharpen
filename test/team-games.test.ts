@@ -185,10 +185,10 @@ describe("manual games", () => {
           addGame(sql, manager, ZONE, NOW, { teamId: blue, date, time, pick }),
         );
       expect(add("2027-03-14", "02:30")).toBe(
-        "That time doesn't exist on Mar 14.",
+        "That time doesn't exist on Mar 14, 2027.",
       );
       expect(add("2027-11-07", "01:30")).toBe(
-        "That time happens twice on Nov 7. Pick PDT or PST.",
+        "That time happens twice on Nov 7, 2027. Pick PDT or PST.",
       );
       expect(add("2027-11-07", "01:30", "PDT")).toBe("");
       expect(add("2027-11-07", "01:30", "PST")).toBe("");
