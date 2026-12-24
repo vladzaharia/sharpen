@@ -501,10 +501,6 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
         .click();
       await unfold(page, "Numbers");
       await overall.waitFor();
-      await overall
-        .getByText(/#85 · Light blue/)
-        .first()
-        .waitFor();
       if (size[0] === "phone")
         await overall
           .getByRole("heading", { name: "By game" })
@@ -521,6 +517,10 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
         name: "Stick and Puck · Paper Lake Arena",
       });
       await unfold(page, "My open ice");
+      await own
+        .getByText(/#85 · Light blue/)
+        .first()
+        .waitFor();
       await session.click();
       await page.waitForURL(
         (url) => url.searchParams.get("detail") === going.id,

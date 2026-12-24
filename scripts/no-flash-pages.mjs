@@ -344,6 +344,9 @@ const rallyPages = [
   rally("team findings", "/team/hone?team=t1&section=team", {
     film: { tier: "plus", drawn: true },
   }),
+  rally("reviews", "/team/hone?team=t1&section=findings", {
+    film: { tier: "plus", drawn: true, learning: true },
+  }),
   rally("team film", "/team/hone?team=t1&section=findings&subject=recordings", {
     film: { tier: "plus", archive: true, learning: true, drawn: true },
   }),
