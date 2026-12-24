@@ -407,6 +407,8 @@ function PeopleList({
     <>
       <DataTable
         label="People"
+        // Every row that was read stands: Load more is the one way to more.
+        size={data.profiles.length}
         columns={[
           { key: "name", label: "Name" },
           ...(withTeam ? [{ key: "team", label: "Team" }] : []),
