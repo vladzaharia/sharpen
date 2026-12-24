@@ -1173,10 +1173,11 @@ try {
         await page.getByRole("heading", { level: 1 }).textContent(),
         "Accounts",
       );
-      // A narrow table gives the row to the name. The ID is in the account.
+      // A phone lays the ID under the name, and a narrow table leaves it to the
+      // account.
       assert.equal(
         await people.getByText(skater.discordId).isVisible(),
-        name === "desktop",
+        name === "desktop" || width < 768,
         `${name}: the Discord ID column`,
       );
       if (name !== "desktop")
