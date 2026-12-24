@@ -896,42 +896,6 @@ function Rhythm({
       />
       {form.frequency !== "once" && (
         <div className="grind-plan__rule">
-          {form.frequency === "weekly" && (
-            <fieldset disabled={busy}>
-              <legend>On</legend>
-              <div className="grind-plan__days">
-                {WEEK.map((own) => {
-                  const name = dayNames[own - 1] as string;
-                  const on = form.weekdays.includes(own);
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-label={name}
-                      aria-pressed={on}
-                      aria-invalid={!!problem("weekdays") || undefined}
-                      onClick={() => {
-                        feel("tick");
-                        onChange({
-                          weekdays: on
-                            ? form.weekdays.filter((item) => item !== own)
-                            : [...form.weekdays, own],
-                        });
-                      }}
-                    >
-                      {name.slice(0, 3)}
-                    </button>
-                  );
-                })}
-              </div>
-              {problem("weekdays") && (
-                <p className="field-error">
-                  <CircleAlert size={15} aria-hidden />
-                  {problem("weekdays")}
-                </p>
-              )}
-            </fieldset>
-          )}
           <div className="grind-plan__two">
             <Field
               label="Every"
@@ -971,60 +935,95 @@ function Rhythm({
                 disabled={busy}
               />
             </Field>
-            {form.frequency === "monthly" && (
-              <Field label="On">
-                <Options
-                  name="monthly"
-                  value={form.monthly}
-                  onChange={(event) =>
-                    onChange({
-                      monthly: event.currentTarget
-                        .value as RepeatForm["monthly"],
-                    })
-                  }
-                  options={[
-                    { id: "date", name: "Same day of the month" },
-                    { id: "weekday", name: "Same weekday of the month" },
-                  ]}
-                  disabled={busy}
-                />
-              </Field>
-            )}
-            {form.end === "date" && (
-              <DateField
-                label="Last day"
-                name="until"
-                value={form.until}
-                min={date || undefined}
-                onValueChange={(until) => onChange({ until })}
-                error={problem("until")}
+          </div>
+          {form.frequency === "weekly" && (
+            <fieldset disabled={busy}>
+              <legend>On</legend>
+              <div className="grind-plan__days">
+                {WEEK.map((own) => {
+                  const name = dayNames[own - 1] as string;
+                  const on = form.weekdays.includes(own);
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-label={name}
+                      aria-pressed={on}
+                      aria-invalid={!!problem("weekdays") || undefined}
+                      onClick={() => {
+                        feel("tick");
+                        onChange({
+                          weekdays: on
+                            ? form.weekdays.filter((item) => item !== own)
+                            : [...form.weekdays, own],
+                        });
+                      }}
+                    >
+                      {name.slice(0, 3)}
+                    </button>
+                  );
+                })}
+              </div>
+              {problem("weekdays") && (
+                <p className="field-error">
+                  <CircleAlert size={15} aria-hidden />
+                  {problem("weekdays")}
+                </p>
+              )}
+            </fieldset>
+          )}
+          {form.frequency === "monthly" && (
+            <Field label="On">
+              <Options
+                name="monthly"
+                value={form.monthly}
+                onChange={(event) =>
+                  onChange({
+                    monthly: event.currentTarget.value as RepeatForm["monthly"],
+                  })
+                }
+                options={[
+                  { id: "date", name: "Same day of the month" },
+                  { id: "weekday", name: "Same weekday of the month" },
+                ]}
                 disabled={busy}
               />
-            )}
-            {form.end === "count" && (
-              <Field
-                label="How many"
-                className="grind-plan__before"
-                suffix={form.count === "1" ? "session" : "sessions"}
-                error={problem("count")}
-              >
-                <input
-                  name="count"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={form.count}
-                  onChange={(event) =>
-                    onChange({
-                      count: event.currentTarget.value
-                        .replace(/\D/g, "")
-                        .slice(0, 4),
-                    })
-                  }
-                  disabled={busy}
-                />
-              </Field>
-            )}
-          </div>
+            </Field>
+          )}
+          {form.end === "date" && (
+            <DateField
+              label="Last day"
+              name="until"
+              value={form.until}
+              min={date || undefined}
+              onValueChange={(until) => onChange({ until })}
+              error={problem("until")}
+              disabled={busy}
+            />
+          )}
+          {form.end === "count" && (
+            <Field
+              label="How many"
+              className="grind-plan__before"
+              suffix={form.count === "1" ? "session" : "sessions"}
+              error={problem("count")}
+            >
+              <input
+                name="count"
+                inputMode="numeric"
+                autoComplete="off"
+                value={form.count}
+                onChange={(event) =>
+                  onChange({
+                    count: event.currentTarget.value
+                      .replace(/\D/g, "")
+                      .slice(0, 4),
+                  })
+                }
+                disabled={busy}
+              />
+            </Field>
+          )}
         </div>
       )}
     </div>
