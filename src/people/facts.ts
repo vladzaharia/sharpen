@@ -396,6 +396,28 @@ export type Place = {
   hand: boolean;
 };
 
+/** Which of its two sources has a person on a team, and which one is missing where the team has it. */
+export function knownFrom(
+  place: Pick<Place, "discord" | "league">,
+  team: { role: boolean; roster: boolean },
+): {
+  discord: boolean;
+  league: boolean;
+  missing: "discord" | "league" | null;
+} {
+  const { discord, league } = place;
+  return {
+    discord,
+    league,
+    missing:
+      team.roster && !league
+        ? "league"
+        : team.role && !discord
+          ? "discord"
+          : null,
+  };
+}
+
 /**
  * Every place of the people or the team asked about, never a merged person's or on an archived team.
  * A role counts while the account is in the server; `actorRoles`, given with a request, stand instead

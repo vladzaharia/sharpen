@@ -145,6 +145,25 @@ const positionsText = (sql: Sql, personId: string, teamId: string | null) =>
     .map((r) => r.position)
     .join(" › ");
 
+/** The one status of a person's row, the first that applies. The People index asks here too. */
+export function statusOf(facts: {
+  ignored: boolean;
+  readsRoster: boolean;
+  conflict: boolean;
+  /** Suggestions the viewer sees. */
+  seen: number;
+  discord: boolean;
+  byHand: boolean;
+  notOnLeague: boolean;
+}): Status | null {
+  if (facts.ignored) return "ignored";
+  if (!facts.readsRoster) return null;
+  if (facts.conflict) return "conflict";
+  if (facts.seen) return "review";
+  if (!facts.discord && !facts.byHand) return "league-only";
+  return facts.notOnLeague ? "not-on-league" : null;
+}
+
 type PersonRow = {
   id: string;
   number: string;
@@ -486,19 +505,15 @@ export function playersView(
       !rosterTeams ||
       !rosterIds.length ||
       rosterIds.some((id) => rosterTeams.has(id));
-    const status: Status | null = ignored
-      ? "ignored"
-      : !readsRoster
-        ? null
-        : conflict
-          ? "conflict"
-          : seen.length
-            ? "review"
-            : !p.discord_id && !byHand.has(p.id)
-              ? "league-only"
-              : notOnLeague
-                ? "not-on-league"
-                : null;
+    const status = statusOf({
+      ignored,
+      readsRoster,
+      conflict,
+      seen: seen.length,
+      discord: !!p.discord_id,
+      byHand: byHand.has(p.id),
+      notOnLeague,
+    });
     shownPeople.add(p.id);
     rows.push({
       key: p.id,

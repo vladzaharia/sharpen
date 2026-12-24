@@ -1,4 +1,4 @@
-import { keyOf } from "../../../src/team/coaching/report-key";
+import { leagueRowRef } from "../../../src/people/ref";
 import type { PlayerRow, playersView } from "../../../src/team/players";
 
 export type PlayersView = NonNullable<ReturnType<typeof playersView>> & {
@@ -30,7 +30,7 @@ export const STATUSES = [
 
 /** League-only keys can contain a name, so an address carries a digest of them. */
 export const playerRef = (row: PlayerRow) =>
-  row.personId ?? `league-${keyOf(row.key)}`;
+  row.personId ?? leagueRowRef(row.key);
 export const playerName = (row: PlayerRow) =>
   row.name || row.discord?.name || "Player";
 export const leagueKey = (target: string) =>
