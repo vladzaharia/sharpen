@@ -24,6 +24,11 @@ export function peopleList(
   const entries = peopleEntries(context);
   const found = searchPeople(entries, query);
   const rows = found.page.map(peopleRow);
+  const teams = sql
+    .exec<{ id: string; name: string }>(
+      "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name, id",
+    )
+    .toArray();
   return {
     people: viewer.manager ? withPositions(sql, rows) : rows,
     total: found.total,
@@ -35,11 +40,9 @@ export function peopleList(
       : ({ registered: found.counts.registered } as Partial<
           Record<PeopleShow, number>
         >),
-    teams: sql
-      .exec<{ id: string; name: string }>(
-        "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name, id",
-      )
-      .toArray(),
+    everybody: found.everybody,
+    teams: teams.map((team) => ({ ...team, count: found.teamCount(team.id) })),
+    noTeam: found.teamCount("none"),
     /** Strong suggestions nothing contests, across the server whatever is filtered. */
     matches: entries.filter((entry) => entry.strong).length,
     halves: { discord: true, league: viewer.manager },

@@ -6,9 +6,11 @@ export type PeopleList = {
   people: PeopleRow[];
   total: number;
   all: number;
+  everybody: number;
+  noTeam: number;
   offset: number;
   counts: Partial<Record<PeopleShow, number>>;
-  teams: { id: string; name: string }[];
+  teams: { id: string; name: string; count: number }[];
   /** Strong suggestions nothing contests. */
   matches: number;
   halves: { discord: boolean; league: boolean };

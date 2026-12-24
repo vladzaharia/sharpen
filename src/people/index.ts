@@ -548,16 +548,20 @@ function matches(entry: Entry, q: string) {
 
 /** The rows of a question, the whole total, and how many each filter would leave. */
 export function searchPeople(entries: Entry[], query: PeopleQuery) {
-  const within = entries.filter((entry) => {
-    if (query.q ? !matches(entry, query.q) : entry.gone) return false;
-    if (query.team === "none") {
-      if (entry.teams.length) return false;
-    } else if (query.team && !entry.teams.includes(query.team)) return false;
+  const asked = entries.filter((entry) =>
+    query.q ? matches(entry, query.q) : !entry.gone,
+  );
+  const onTeam = (entry: Entry, team: string) =>
+    team === "none" ? !entry.teams.length : entry.teams.includes(team);
+  const narrowed = asked.filter((entry) => {
     if (query.known === "discord") return !!entry.discord;
     if (query.known === "league") return entry.onLeague;
     if (query.known === "league-only") return entry.onLeague && !entry.discord;
     return true;
   });
+  const within = narrowed.filter(
+    (entry) => !query.team || onTeam(entry, query.team),
+  );
   const visible = within.filter((entry) => !entry.shows.has("hidden"));
   const counts = Object.fromEntries(
     PEOPLE_SHOWS.map((show) => [
@@ -570,10 +574,22 @@ export function searchPeople(entries: Entry[], query: PeopleQuery) {
     (entry) => !query.show || entry.shows.has(query.show),
   );
   found.sort(order(query));
+  // What choosing a team chip would leave: everything else stays as it is.
+  const choosable = narrowed.filter((entry) =>
+    query.show === "hidden"
+      ? entry.shows.has("hidden")
+      : !entry.shows.has("hidden") &&
+        (!query.show || entry.shows.has(query.show)),
+  );
+  const teamCount = (team: string) =>
+    choosable.filter((entry) => onTeam(entry, team)).length;
   return {
     page: found.slice(query.offset, query.offset + PAGE_SIZE),
     total: found.length,
     all: visible.length,
+    /** For the chip that clears every filter. */
+    everybody: asked.filter((entry) => !entry.shows.has("hidden")).length,
+    teamCount,
     counts,
   };
 }

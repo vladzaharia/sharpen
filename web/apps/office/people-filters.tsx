@@ -100,8 +100,12 @@ export function PeopleFilters({
       counts[value],
     );
   const teams: Choice[] = [
-    ...(data?.teams ?? []).map((one) => ({ value: one.id, label: one.name })),
-    { value: "none", label: "No team" },
+    ...(data?.teams ?? []).map((one) => ({
+      value: one.id,
+      label: one.name,
+      count: one.count,
+    })),
+    { value: "none", label: "No team", count: data?.noTeam },
   ];
   // "Not linked" and the other places someone is known from share one value.
   const where = known ? `known:${known}` : show ? `show:${show}` : "";
@@ -134,7 +138,7 @@ export function PeopleFilters({
         onChange={(event) => onText(event.target.value.slice(0, 100))}
       />
       <fieldset aria-label="Show">
-        {chip("all", "All", !show && !known && !team, {})}
+        {chip("all", "All", !show && !known && !team, {}, data?.everybody)}
         {!manager ? (
           showChip("registered", "Registered")
         ) : (
@@ -154,11 +158,17 @@ export function PeopleFilters({
             ) : (
               (data?.teams.length ?? 0) > 0 &&
               teams.map((one) =>
-                chip(one.value, one.label, team === one.value, {
-                  show,
-                  known,
-                  team: team === one.value ? undefined : one.value,
-                }),
+                chip(
+                  one.value,
+                  one.label,
+                  team === one.value,
+                  {
+                    show,
+                    known,
+                    team: team === one.value ? undefined : one.value,
+                  },
+                  one.count,
+                ),
               )
             )}
             {!!(counts.suspended || show === "suspended") &&
