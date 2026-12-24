@@ -190,23 +190,38 @@ function Payers({ payer, club }: Pick<Shown, "payer" | "club">) {
   );
 }
 
-function Choose({
+/** Whose credits pay, each with what the price would leave of them. */
+export function Choose({
   payers,
   cost,
-}: Required<Pick<CostSheetProps, "payers" | "cost">>) {
+  spent,
+  disabled,
+}: Required<Pick<CostSheetProps, "payers" | "cost">> & {
+  /** Says what is there now as well, where nothing beside it does. */
+  spent?: boolean;
+  disabled?: boolean;
+}) {
   const option = (value: Payer, name: string, account?: Account) => {
+    const short = !!account && account.left < cost;
     const after =
       account &&
-      (account.left < cost
-        ? `${cost - account.left} short`
-        : `${account.left - cost} left`);
+      (short ? `${cost - account.left} short` : `${account.left - cost} left`);
+    const now = spent && account && !short ? account.left : undefined;
     return {
       value,
-      label: after ? `${name}, ${after}` : name,
+      label: after
+        ? `${name}, ${now === undefined ? "" : `${now} to `}${after}`
+        : name,
       content: (
         <span className="hone-cost-sheet__payer">
           {name}
-          <small data-short={account && account.left < cost ? "" : undefined}>
+          <small data-short={short ? "" : undefined}>
+            {now !== undefined && (
+              <>
+                {now}
+                <ArrowRight aria-hidden="true" />
+              </>
+            )}
             {after ?? "\u00a0"}
           </small>
         </span>
@@ -218,6 +233,7 @@ function Choose({
       className="hone-cost-sheet__payers"
       label="Credits from"
       hideLabel
+      disabled={disabled}
       value={payers.value}
       options={[
         option("team", "Team credits", payers.team),

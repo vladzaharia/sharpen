@@ -2,9 +2,11 @@
 import { readFileSync } from "node:fs";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia } from "./browser-media.mjs";
+import { creditFixture } from "./credit-checks.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData, mockHone } from "./hone-browser-fixture.mjs";
+import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
 import { sessions } from "./hone-replay-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
@@ -197,6 +199,13 @@ const stridePages = [
   }),
   stride("training", "/hone"),
   stride("Hone+", "/hone", { mock: rostered("plus"), edit: { hone: "plus" } }),
+  stride("open ice", "/hone?section=ice", {
+    mock: rostered("plus"),
+    edit: {
+      hone: "plus",
+      "/api/player/hone/ice": () => iceCatalog().catalog,
+    },
+  }),
   stride("sharpening", "/sharpening"),
   stride("my season", "/profile", { mock: { meFields: {} } }),
   stride("my season, without numbers", "/profile", {
@@ -302,6 +311,15 @@ function rally(name, path, { setup, hone = "plus", plan, run, film } = {}) {
           }),
         );
       if (run) await running(page, server.now);
+      await page.route(`${origin}/api/gameday/hone/ice?*`, (route) =>
+        route.fulfill({ json: iceCatalog().catalog }),
+      );
+      // A Captain's own credits stand beside the team's.
+      await page.route(`${origin}/api/player/credits?*`, (route) =>
+        route.fulfill({
+          json: creditFixture(new URL(route.request().url()), true),
+        }),
+      );
       return page;
     },
   };
@@ -322,6 +340,7 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  rally("open ice", "/team/hone?section=ice"),
   rally("team findings", "/team/hone?team=t1&section=team", {
     film: { tier: "plus", drawn: true },
   }),

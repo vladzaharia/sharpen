@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, RotateCw } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Compass } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  Button,
   Empty,
-  IconButton,
+  Group,
   InFlight,
   Notice,
   Pending,
 } from "../../../../packages/ui/src";
-import { ICE_JERSEY } from "../../../../src/copy";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import {
   type IcePrint,
   iceHighlights,
@@ -17,13 +18,22 @@ import {
 } from "../../../../src/team/coaching/ice-api";
 import { ApiError, workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
+import { playerPaths } from "../../../routes";
 import { useSide } from "../../../shell/area";
 import { PageBack } from "../../../shell/back";
+import { usePane } from "../../../shell/frame";
+import { Place } from "../../../shell/place";
+import { Touches } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
+import { clubSearch } from "../../player/shared";
 import { useAccount, useClub } from "../cost-sheet";
+import costStyles from "../cost-sheet.css?url";
 import type { Payer } from "../credit-view";
 import { CREDITS_TAB } from "../credits";
+import { plusPaint } from "../film";
+import { FilmStyles } from "../film/styles";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
 import {
@@ -33,9 +43,11 @@ import {
   publication,
   type Review,
   sameRecording,
+  standing,
 } from "./model";
 import { keepPayer, lastPayer } from "./payer";
-import { Confirm, Session, Sessions } from "./session";
+import { Confirm, NoSessions, Session } from "./session";
+import { Sessions } from "./sessions";
 
 type Props = Scope & {
   session?: string;
@@ -66,6 +78,33 @@ function failure(error: unknown, message: string) {
     : new Error(message);
 }
 
+/** The calendar of the app that is open, with Find ice turned on. */
+function FindIce({ guild, team, staff }: Scope) {
+  const at = {
+    className: buttonClass({ variant: "primary" }),
+    children: (
+      <>
+        <Compass aria-hidden />
+        Find ice
+      </>
+    ),
+  };
+  return staff ? (
+    <Link
+      to="/apps/gameday/team/$view"
+      params={{ view: "calendar" }}
+      search={clubSearch(guild, { team, preference: "ice" })}
+      {...at}
+    />
+  ) : (
+    <Link
+      to={playerPaths.schedule}
+      search={clubSearch(guild, { preference: "ice" })}
+      {...at}
+    />
+  );
+}
+
 function Workspace(props: Props) {
   const { session, select, refresh, watch, onBack } = props;
   const currentPage = useCurrentPage();
@@ -81,17 +120,33 @@ function Workspace(props: Props) {
   const query = useQuery(options);
   const request = useMutation(iceAction(props));
   const [review, show] = useState<Review>();
+  // A Captain or Alternate says who pays, and has said it before on this device.
   const [asked, ask] = useState<Payer>(() => lastPayer(props));
   const team = useAccount(props, "team");
   const own = useAccount(props, "player");
   const priced = review && "preview" in review && review.preview.payer;
-  const account = priced === "player" ? own : team;
+  const payer = priced || (props.staff ? asked : "player");
+  const account = payer === "player" ? own : team;
+  const payers = props.staff
+    ? {
+        value: payer,
+        team,
+        own,
+        choose: (payer: Payer) => {
+          ask(payer);
+          keepPayer(props, payer);
+        },
+      }
+    : undefined;
+  // Someone ordered it before: the poster says so, there is nothing to confirm.
+  const already = !!review && "preview" in review && review.preview.duplicate;
   const club = useClub(props);
   const [error, fail] = useState<Error>();
   const events =
     !query.error && query.isFetchedAfterMount ? query.data?.events : undefined;
   const event =
     session !== undefined ? events?.find((e) => e.id === session) : events?.[0];
+  const { pane } = usePane();
   const details = useRef<HTMLElement>(null);
   const focus = useRef<string>(undefined);
   const published = useRef<string>(undefined);
@@ -109,6 +164,11 @@ function Workspace(props: Props) {
       });
     }
   }, [review, busy]);
+
+  // The button that asked is gone from the poster that answers.
+  useLayoutEffect(() => {
+    if (already) details.current?.focus({ preventScroll: true });
+  }, [already]);
 
   // Pin the first session so a new listing never silently replaces it on refresh.
   useEffect(() => {
@@ -149,7 +209,7 @@ function Workspace(props: Props) {
   }, [events, refresh, currentPage]);
 
   function pick(id: string) {
-    if (locked.current || review || !currentPage()) return;
+    if (locked.current || (review && !already) || !currentPage()) return;
     if (session === id) {
       details.current?.focus();
       return;
@@ -275,29 +335,69 @@ function Workspace(props: Props) {
     }
   }
 
+  const again = () => void query.refetch();
+  const list = events && events.length > 0 && (
+    <Sessions
+      events={events}
+      selected={event?.id}
+      busy={busy}
+      fetching={query.isFetching}
+      select={pick}
+      refresh={again}
+    />
+  );
+
+  const news = error ? (
+    <Notice tone="error">{error.message}</Notice>
+  ) : (
+    stage === "watch" && <InFlight>Opening replay</InFlight>
+  );
+
   function content() {
     if (query.error)
       return (
-        <Failure
-          error={failure(query.error, "Couldn’t load open ice.")}
-          retry={() => void query.refetch()}
-        />
+        <div className="hone-ice__alone">
+          <Failure
+            error={failure(query.error, "Couldn’t load open ice.")}
+            retry={again}
+          />
+        </div>
       );
-    if (!events) return <Pending />;
-    if (!events.length) return <Empty>No recent sessions.</Empty>;
+    if (!events)
+      return (
+        <div className="hone-ice__alone">
+          <Pending />
+        </div>
+      );
+    if (!events.length)
+      return (
+        <NoSessions>
+          <FindIce {...props} />
+          <Button disabled={query.isFetching} onClick={again}>
+            Refresh
+          </Button>
+        </NoSessions>
+      );
     return (
-      <div className="hi-workspace">
+      <>
         <section
-          className="hi-details"
+          className="hone-ice__details"
           ref={details}
           tabIndex={-1}
           aria-label="Session details"
         >
           {event ? (
             <Session
+              key={JSON.stringify([event.id, event.replay, event.version])}
               event={event}
               busy={busy}
               checking={stage === "preview"}
+              staff={props.staff}
+              club={club?.name}
+              left={account?.left}
+              payers={payers}
+              news={news}
+              already={already ? () => show(undefined) : undefined}
               analyze={() => void act("preview")}
               camera={() => props.camera(event.id)}
               play={(print, start) => void act("watch", print, start)}
@@ -310,18 +410,14 @@ function Workspace(props: Props) {
               }}
             />
           ) : (
-            <Empty>Session unavailable.</Empty>
+            <div className="hone-ice__alone">
+              {news}
+              <Empty>Session unavailable</Empty>
+            </div>
           )}
-          {stage === "watch" && <InFlight>Opening replay</InFlight>}
-          {error && <Notice tone="error">{error.message}</Notice>}
         </section>
-        <Sessions
-          events={events}
-          selected={event?.id}
-          busy={busy}
-          select={pick}
-        />
-        {review && (
+        {!pane && <Group name="Sessions">{list}</Group>}
+        {review && !already && (
           <Confirm
             review={review}
             current={event}
@@ -350,15 +446,13 @@ function Workspace(props: Props) {
             }}
             account={account}
             payers={
-              props.staff && priced
+              payers && priced
                 ? {
+                    ...payers,
                     value: busy ? asked : priced,
-                    team,
-                    own,
                     choose: (payer) => {
                       if (locked.current || payer === priced) return;
-                      ask(payer);
-                      keepPayer(props, payer);
+                      payers.choose(payer);
                       void act("preview", undefined, undefined, payer);
                     },
                   }
@@ -367,35 +461,30 @@ function Workspace(props: Props) {
             club={club}
           />
         )}
-      </div>
+      </>
     );
   }
+  const state = event && !already && standing(event, props.staff).state;
+  const plain = state === "failed" || state === "held";
   return (
-    <div className="app-content hone-ice">
-      {styles && <link rel="stylesheet" href={styles} precedence="hone-ice" />}
-      <header className="hi-heading">
-        <PageBack onBack={onBack} disabled={busy}>
-          <IconButton
-            label="Back"
-            variant="quiet"
-            disabled={busy}
-            onClick={onBack}
-          >
-            <ChevronLeft size={22} aria-hidden />
-          </IconButton>
-        </PageBack>
-        <h1>Open ice</h1>
-        <IconButton
-          label="Refresh"
-          variant="quiet"
-          disabled={busy || query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RotateCw size={18} aria-hidden />
-        </IconButton>
-      </header>
-      <p className="hi-info">{ICE_JERSEY}</p>
-      {content()}
-    </div>
+    <>
+      <FilmStyles href={styles} />
+      <Styles href={costStyles} />
+      <PageBack onBack={onBack} disabled={busy} />
+      <Place
+        bare
+        id="hone-ice"
+        title="Open ice"
+        paint={plusPaint}
+        low={!events || (events.length > 0 && (!event || plain))}
+      >
+        <div className="hone-ice">{content()}</div>
+      </Place>
+      {pane && !query.error && events?.length !== 0 && (
+        <Touches of="hone.ice" title="Open ice" paint={plusPaint} beside>
+          {list || <Pending />}
+        </Touches>
+      )}
+    </>
   );
 }
