@@ -368,13 +368,13 @@ const confirmedScrimmages = (
           AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
           AND ${eligible}`;
 
+const registered = () => LEAGUE_SOURCE_IDS.map((id) => `'${id}'`).join(",");
+
 /**
  * Team migrations for players and links. They hold only tables no sharpening
  * code reads, so the team module registers them and a failure only makes that
  * module unhealthy.
  */
-const registered = () => LEAGUE_SOURCE_IDS.map((id) => `'${id}'`).join(",");
-
 export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   {
     name: "team-0001-players",
@@ -2160,8 +2160,9 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   { name: "team-0077-clip-stills", run: initClipStills },
   {
-    // The league sources are part of the name, so a new source runs this again on every server.
-    name: `team-0078-link-source:${LEAGUE_SOURCE_IDS.join("+")}`,
+    // The league sources are part of the name, so a new source runs this again on every server. A list that was here
+    // before, or other words below, needs the next number after `v`.
+    name: `team-0078-link-source-v1:${LEAGUE_SOURCE_IDS.join("+")}`,
     run(sql) {
       sql.exec(`
         DROP TRIGGER IF EXISTS team_league_links_source;

@@ -28,6 +28,7 @@ const plain = (text: string) =>
 function parts(create: string) {
   const body = create.slice(create.indexOf("(") + 1, create.lastIndexOf(")"));
   const found = [""];
+  const rest = create.slice(create.lastIndexOf(")") + 1);
   let depth = 0;
   for (const c of body) {
     if (c === "(") depth++;
@@ -35,7 +36,7 @@ function parts(create: string) {
     if (c === "," && !depth) found.push("");
     else found[found.length - 1] += c;
   }
-  return found;
+  return rest ? [...found, rest] : found;
 }
 
 /** Every column, rule, index, trigger and view, one line each. */
@@ -66,11 +67,9 @@ function effects(storage: DurableObjectStorage) {
         ...[...before].filter((line) => !after.has(line)).map((l) => `-${l}`),
         ...[...after].filter((line) => !before.has(line)).map((l) => `+${l}`),
       ].sort();
-      // A step with its content in its name runs again when that changes.
-      if (!step.name.includes(":"))
-        found[step.name] = sha256Hex(
-          new TextEncoder().encode(changed.join("\n")),
-        ).slice(0, 12);
+      found[step.name] = sha256Hex(
+        new TextEncoder().encode(changed.join("\n")),
+      ).slice(0, 12);
       before = after;
     }
   return found;
@@ -93,7 +92,10 @@ describe("the steps that build a server's tables", () => {
       "Servers have run these steps and never run them again. Put them back and add a new step with the change.",
     ).toEqual([]);
     expect(
-      Object.keys(known).filter((name) => !(name in found)),
+      // A name with a list in it gives way to the name with the next list.
+      Object.keys(known).filter(
+        (name) => !(name in found) && !name.includes(":"),
+      ),
       "Servers have run these steps. Keep them.",
     ).toEqual([]);
     expect(
