@@ -37,7 +37,7 @@ function Sign({ id }: { id: string }) {
 
 export function SyncHistory() {
   const scope = useWorkspace();
-  const { offered } = useLeague();
+  const { overview, offered } = useLeague();
   const query = useSyncHistory();
   if (!officeAccess(scope).server)
     return (
@@ -45,6 +45,8 @@ export function SyncHistory() {
         <Empty>{MANAGERS_ONLY}</Empty>
       </Place>
     );
+  // The overview says whether this is League's tab or a page of its own: no name until it has.
+  if (overview.isPending) return <Pending />;
   if (query.data) return <History history={query.data} />;
   return (
     <LeaguePlace at="history" offered={offered}>
