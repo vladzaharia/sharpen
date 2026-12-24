@@ -495,7 +495,7 @@ try {
             .waitFor();
           assert.equal(reads.includes("/api/dashboard"), true);
           await page.goto(`${origin}/events/${session.id}?guild=${guild}`);
-          const sessionTime = page.locator(".sport-session");
+          const sessionTime = page.locator(".grind-session-page__facts");
           await sessionTime.getByText(/^Tomorrow, 8/).waitFor();
           await page.clock.fastForward(2 * 60_000);
           await sessionTime.getByText(/^Today, 8/).waitFor();
