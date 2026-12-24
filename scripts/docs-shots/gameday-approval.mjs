@@ -5,6 +5,7 @@ import {
   dialog,
   draft,
   people,
+  playerRow,
   scene,
   shared,
   sheet,
@@ -51,11 +52,13 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await go();
-      const panel = page.locator(".gd-needs");
-      await panel.getByText("Suspended player in the lineup").waitFor();
-      await panel.getByText("Likely suspension").waitFor();
-      await panel.evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await shot("needs-you", { selector: ".gd-needs" });
+      await page
+        .getByRole("button", { name: /notification|needs you|^2$/i })
+        .or(page.locator("header button:has(svg.lucide-bell)"))
+        .first()
+        .click();
+      await page.getByText("Suspended player in the lineup").waitFor();
+      await shot("needs-you");
     },
   );
   for (const approved of [false, true]) {
@@ -94,7 +97,7 @@ export async function run(kinds) {
           discordName: "rae",
         });
         await go("/g1", "lineup");
-        await shared.h.row({ page }, "Germaine").click();
+        await playerRow(page, "Germaine").click();
         const form = dialog(page, "Germaine");
         await form.getByRole("link", { name: "Discord" }).waitFor();
         if (approved) {
@@ -129,8 +132,8 @@ export async function run(kinds) {
     async ({ page, go, shot }) => {
       await go("/g1", "lineup");
       await button(page, "Publish lineup").click();
-      await dialog(page, "Publish anyway?").waitFor();
-      await shot("publish-forfeit", sheet);
+      await page.getByText("Publish anyway?").waitFor();
+      await shot("publish-forfeit");
     },
   );
 }

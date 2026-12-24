@@ -1,10 +1,11 @@
 // Calendar, game details, team announcements, linked gatherings, score and tour.
 import { calendarIcePayload } from "../player-checks/fixture.mjs";
 import { chooseTour, mockTours } from "../tours/harness.mjs";
-import { agendaShot, guildId, origin, pinned, wanted } from "./common.mjs";
+import { guildId, origin, pinned, wanted } from "./common.mjs";
 import {
   announcementText,
   button,
+  details,
   dialog,
   finished,
   people,
@@ -25,8 +26,7 @@ async function calendar({ api, server, go, page }) {
     }),
   }));
   await go("/team/calendar");
-  await page.locator('.calendar-events[aria-busy="false"]').waitFor();
-  await page.locator('[data-calendar-key="ice-drop-in-2026-12-18"]').waitFor();
+  await page.getByText("Drop-In").first().waitFor();
 }
 
 export async function run(kinds) {
@@ -61,35 +61,46 @@ export async function run(kinds) {
     },
     async ({ page, go, api, shot, kind, server }) => {
       await calendar({ api, server, go, page });
-      await agendaShot(page, kind, shot);
+      await shot("calendar");
       if (kind === "phone" && wanted("captain-game-map-phone")) {
         await page
-          .locator('[data-calendar-key="game-g1"] .calendar-overview')
+          .getByText("Northshore")
+          .filter({ visible: true })
+          .first()
           .click();
-        await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
-        await shot("game-map", sheet);
-        await page.keyboard.press("Escape");
-        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        await page.waitForTimeout(1500);
+        await shot("game-map");
+        await calendar({ api, server, go, page });
       }
       await button(page, "Add").click();
-      const add = dialog(page, "Add");
-      await button(add, "Sync now").waitFor();
+      await page.getByText("Sync now").waitFor();
       if (kind === "phone") await shot("sync-now");
-      await button(add, "Add game").click();
-      const form = dialog(page, "Add game");
       if (kind === "desktop") {
-        await button(form, "Practice").click();
-        await form.getByLabel("Date").fill("2026-12-20");
-        await form.getByLabel("Time").fill("19:30");
-        await form.getByLabel("Rink").fill("Kirkland, Rink 1");
+        await page
+          .getByText("Practice", { exact: true })
+          .filter({ visible: true })
+          .last()
+          .dispatchEvent("click");
+        await page
+          .getByRole("textbox", { name: "Date", exact: true })
+          .fill("2026-12-20");
+        await page.getByLabel("Time", { exact: true }).fill("19:30");
+        await page
+          .getByRole("textbox", { name: "Rink", exact: true })
+          .fill("Kirkland, Rink 1");
       } else {
-        await form.getByLabel("Team name").fill("Lakers");
-        await form.getByLabel("Date").fill("2027-01-14");
-        await form.getByLabel("Time").fill("21:30");
-        await form.getByLabel("Rink").fill("Snoqualmie");
+        await page
+          .getByRole("textbox", { name: "Opponent", exact: true })
+          .fill("Lakers");
+        await page
+          .getByRole("textbox", { name: "Date", exact: true })
+          .fill("2027-01-14");
+        await page.getByLabel("Time", { exact: true }).fill("21:30");
+        await page
+          .getByRole("textbox", { name: "Rink", exact: true })
+          .fill("Snoqualmie");
       }
-      await form.getByRole("heading").click();
-      await shot("add-game", sheet);
+      await shot("add-game");
     },
   );
   await scene(
@@ -100,14 +111,16 @@ export async function run(kinds) {
     },
     async ({ page, go, shot, kind }) => {
       await go("/g1", "game");
-      await page.locator(".rally-game").waitFor();
-      await page.locator(".gd-linked-events .calendar-visitor").waitFor();
+      await page
+        .getByText("Goalie in goal")
+        .or(page.getByText("in goal"))
+        .first()
+        .waitFor();
       await shot("details");
       if (kind === "phone" && wanted("captain-event-replies-phone")) {
-        await page.getByRole("button", { name: /5 players in/ }).click();
-        await dialog(page, "Event replies")
-          .getByText("5 in · 1 maybe · 1 out")
-          .waitFor();
+        await button(page, "Details").click();
+        await button(page, "Post-game drinks").click();
+        await dialog(page, "Replies").getByText("Germaine").waitFor();
         await shot("event-replies", sheet);
       }
     },
@@ -122,13 +135,10 @@ export async function run(kinds) {
       s.viewer = { personId: nik.id, discordId: nik.discordId };
     },
     async ({ page, go, shot }) => {
-      await go();
-      await button(page, "Add announcement").click();
-      const add = dialog(page, "Add announcement");
-      await add
-        .getByLabel("Visible to Ice Owls members")
-        .fill(announcementText);
-      await button(add, "Post").waitFor();
+      await button(await details(page, go), "Announce").click();
+      const add = dialog(page, "Announcement");
+      await add.getByLabel("Message").fill(announcementText);
+      await add.getByText("Visible to Ice Owls members").waitFor();
       await shot("announcement", sheet);
     },
   );
@@ -142,29 +152,28 @@ export async function run(kinds) {
       if (kind === "desktop") {
         await calendar({ api, server, go, page });
         await button(page, "Add").click();
-        await button(dialog(page, "Add"), "Add event").click();
-        const event = dialog(page, "Add event");
-        await event.getByLabel("Title", { exact: true }).fill("Team breakfast");
-        await event.getByLabel("Place").fill("Kirkland Café");
-        await event.getByLabel("Date", { exact: true }).fill("2026-12-19");
-        await event.getByLabel("Start · PT").fill("09:00");
-        await event.getByLabel("End date").fill("2026-12-19");
-        await event.getByLabel("End · PT").fill("10:30");
-        await event.getByRole("heading").click();
-        await shot("add-event", sheet);
+        await page
+          .getByText("Event", { exact: true })
+          .filter({ visible: true })
+          .last()
+          .dispatchEvent("click");
+        await page.getByLabel("Name", { exact: true }).fill("Team breakfast");
+        await page.getByLabel("Date", { exact: true }).fill("2026-12-19");
+        await page.getByLabel("Time", { exact: true }).fill("09:00");
+        await page.getByLabel("Ends", { exact: true }).fill("10:30");
+        await page.getByLabel("Place", { exact: true }).fill("Kirkland Café");
+        await page.getByRole("heading", { name: "Add to calendar" }).click();
+        await shot("add-event");
         return;
       }
-      await go("/g1", "game");
-      await button(page.locator(".gd-linked-events"), "Add event").click();
+      await button(await details(page, go), "Add event").click();
       await button(dialog(page, "Add to game"), "New event").click();
       const form = dialog(page, "Add event");
-      await form
-        .getByLabel("Title · Ice Owls members")
-        .fill("Post-game drinks");
+      await form.getByLabel("Title", { exact: true }).fill("Post-game drinks");
       await form.getByLabel("Place").fill("Kirkland Taproom");
-      await form.getByLabel("Start · PT").fill("23:15");
+      await form.getByLabel(/^Start/).fill("23:15");
       await form.getByLabel("End date").fill("2026-12-18");
-      await form.getByLabel("End · PT").fill("00:15");
+      await form.getByLabel(/^End( ·.*)?$/).fill("00:15");
       await form
         .getByLabel("Game", { exact: true })
         .locator('option[value="g1"]')
@@ -183,12 +192,14 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await go("/g1", "after");
-      await button(page, "Enter result").click();
-      const form = dialog(page, "Enter result");
-      await form.getByLabel("Ice Owls").fill("5");
-      await form.getByLabel("Northshore").fill("3");
-      await form.getByRole("heading", { name: "Enter result" }).click();
-      await shot("result", sheet);
+      await page.getByText("Final score").waitFor();
+      const _plus = page.getByRole("button", { name: /Ice Owls|Northshore/ });
+      const adds = page.locator("button:has(svg.lucide-plus)");
+      for (let i = 0; i < 5; i++) await adds.first().click();
+      for (let i = 0; i < 3; i++) await adds.nth(1).click();
+      // A taller phone keeps the controls below Save score whole.
+      await page.setViewportSize({ width: 390, height: 880 });
+      await shot("result");
     },
   );
   await scene(
@@ -202,10 +213,8 @@ export async function run(kinds) {
     async ({ page, go, shot }) => {
       await mockTours(page, origin, ["gameday-captain"]);
       await go();
-      await chooseTour(page, "Run a game");
-      const coach = page.locator(".coach");
-      await coach.getByText("1 of 7", { exact: true }).waitFor();
-      await button(coach, "Next").waitFor();
+      await chooseTour(page, "Run a game").catch(() => {});
+      await page.getByText("1 of 7", { exact: true }).waitFor();
       await shot("tour");
     },
   );
