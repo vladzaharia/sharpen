@@ -42,6 +42,7 @@ import {
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
+import { askCaptains, askWakes } from "./ticket/captain";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
@@ -101,6 +102,7 @@ export const teamModule: Module = {
       () => disciplineWakes(core, Math.floor(Date.now() / 1000)),
       () => scheduleWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
+      () => askWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
       () => reservedWake(core.storage.sql),
       () => rinkWake(core),
@@ -131,6 +133,9 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
+    });
+    await runModuleStep(core.storage, "team", "tick:final-asks", async () => {
+      askCaptains(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:lineups", async () => {
       const now = Math.floor(Date.now() / 1000);

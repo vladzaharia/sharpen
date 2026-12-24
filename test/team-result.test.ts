@@ -29,8 +29,9 @@ import {
   setMvp,
 } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { askCaptains } from "../src/team/ticket/captain";
 import { finalTicket } from "../src/team/ticket/final";
-import { channelId, nextId, workshop } from "./helpers";
+import { channelId, guildId, interaction, nextId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -533,5 +534,95 @@ describe("Enter Result and MVP", () => {
         saved: true,
       });
     });
+  });
+});
+
+describe("what a final asks of the Captain", () => {
+  const CA = "100000000000000001";
+  const ask = () =>
+    inServer((core, sql) => {
+      core.storage.kv.put("guild-id", guildId);
+      askCaptains(core, NOW);
+      return sql
+        .exec<{ user_id: string; message: string }>(
+          "SELECT user_id, message FROM notices ORDER BY id",
+        )
+        .toArray();
+    });
+  const press = (who: string, custom_id: string, values?: string[]) =>
+    workshop().handleDm(
+      interaction({
+        id: nextId(),
+        type: 3,
+        guild_id: undefined,
+        member: undefined,
+        user: { id: who, username: "x" },
+        data: { custom_id: `tm:dm:${guildId}:${custom_id}`, values },
+      } as never),
+    );
+  const unplayed = () =>
+    inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', goals_for = NULL, goals_against = NULL, decided_in = NULL, result = NULL, result_source = NULL WHERE id = 'g1'",
+      ),
+    );
+  beforeEach(async () => {
+    // Whoever presses is a member of the server with no roles.
+    outbound.mockImplementation(async () => Response.json({ roles: [] }));
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'ann', 'captain', 'test', 0)",
+      );
+    });
+  });
+
+  it("asks once for a score that has not come in, with the way to enter it", async () => {
+    await unplayed();
+    const first = await ask();
+    expect(first.map((one) => one.user_id)).toEqual([CA]);
+    expect(first[0]?.message).toContain("how did it end against Wolves?");
+    expect(first[0]?.message).toContain("g1:score");
+    expect(await ask()).toEqual(first);
+    expect(text(await press(CA, "g1:score"))).toContain("g1:score-submit");
+  });
+
+  it("takes the MVP pick from a Captain and from nobody else", async () => {
+    const [asked] = await ask();
+    expect(asked?.message).toContain("won 3–2. Who was the MVP?");
+    expect(
+      text(await press("100000000000000007", "g1:mvp-pick", ["bo"])),
+    ).toContain("Captains and Alternates only");
+    expect(text(await press(CA, "g1:mvp-pick", ["bo"]))).toContain("Bo is MVP");
+    expect(text(await press(CA, "g1:mvp-pick", ["cy"]))).toContain("Cy is MVP");
+  });
+
+  it("settles another score from the league once, whichever press lands first", async () => {
+    await unplayed();
+    await inServer((_, sql) => {
+      enterResult(sql, captain, NOW, {
+        gameId: "g1",
+        goalsFor: "4",
+        goalsAgainst: "2",
+      });
+      sql.exec(
+        "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES ('r1', 'g1', 't1', 'result', 'game:g1', '', ?, 0, 0)",
+        JSON.stringify({
+          league: { for: 4, against: 3, decidedIn: "REG", result: "W" },
+          yours: { for: 4, against: 2, decidedIn: "REG", result: "W" },
+        }),
+      );
+    });
+    const notices = text(await ask());
+    expect(notices).toContain("Use 4–3");
+    expect(notices).toContain("Keep 4–2");
+    const replies = (
+      await Promise.all([
+        press(CA, "r1:result-use"),
+        press(CA, "r1:result-keep"),
+      ])
+    ).map(text);
+    expect(
+      replies.filter((one) => one.includes("Already decided")),
+    ).toHaveLength(1);
   });
 });

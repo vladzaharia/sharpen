@@ -1367,28 +1367,31 @@ const scoreField = (id: string, label: string) =>
         .setMaxLength(2),
     );
 
+/** The score form; `id` is where it is sent. */
+export const scoreModal = (id: string, game: CardGame) => ({
+  type: 9,
+  data: new ModalBuilder()
+    .setCustomId(id)
+    .setTitle("Enter result")
+    .addLabelComponents(
+      scoreField("goalsFor", game.team_name.slice(0, 45)),
+      scoreField("goalsAgainst", (game.opponent || "Opponent").slice(0, 45)),
+      select(
+        "decidedIn",
+        "Ended in",
+        DECIDED.map(([value, text]) => [value, text]),
+        "REG",
+      ),
+    )
+    .toJSON(),
+});
+
 /** Enter Result: our score, theirs, and how it ended. */
 const openResult: TeamHandler = (context) => {
   const checked = allowed(context, context.target.subject);
   if ("error" in checked) return checked.error;
   const { game } = checked;
-  return {
-    type: 9,
-    data: new ModalBuilder()
-      .setCustomId(customId(`tm:game:${game.id}:result-submit`))
-      .setTitle("Enter result")
-      .addLabelComponents(
-        scoreField("goalsFor", game.team_name.slice(0, 45)),
-        scoreField("goalsAgainst", (game.opponent || "Opponent").slice(0, 45)),
-        select(
-          "decidedIn",
-          "Ended in",
-          DECIDED.map(([value, text]) => [value, text]),
-          "REG",
-        ),
-      )
-      .toJSON(),
-  };
+  return scoreModal(customId(`tm:game:${game.id}:result-submit`), game);
 };
 
 /** The gameday caller of this seat: the rank is read when applied, never a tier. */
