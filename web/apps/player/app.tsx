@@ -18,11 +18,9 @@ import {
 } from "lucide-react";
 import {
   type ComponentProps,
-  createContext,
   lazy,
   type ReactElement,
   Suspense,
-  useContext,
   useMemo,
 } from "react";
 import { POSITION_NAMES } from "../../../src/copy";
@@ -53,13 +51,7 @@ import type { GameBack } from "../shell";
 import { playerPlan } from "./ahead";
 import { AnswersContext, useAnswers } from "./answers";
 import { HeldAnswers } from "./answers-held";
-import {
-  homeQuery,
-  meQuery,
-  type PlayerMe,
-  type Read,
-  savedHeaderQuery,
-} from "./api";
+import { homeQuery, meQuery, type PlayerMe, savedHeaderQuery } from "./api";
 import { headerOf } from "./header";
 import { PlayerIdentity, usePlayerIdentity } from "./identity";
 import { strideJobs } from "./jobs";
@@ -174,7 +166,9 @@ export function StrideFrame() {
       : me?.personId && me.prefs
         ? {
             subject: me.personId,
-            ...(current.side?.split("/")[0] === "settings" && {
+            ...(["settings", "reminders", "sub-requests"].includes(
+              current.side?.split("/")[0] ?? "",
+            ) && {
               offer: false,
               steps: [
                 "player-messages",

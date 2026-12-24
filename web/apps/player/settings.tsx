@@ -1,36 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  Ban,
-  Car,
-  Coins,
-  Flag,
-  KeyRound,
-  UserRound,
-} from "lucide-react";
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useState,
-} from "react";
-import { Failure, ListRow, RowList } from "../../../packages/ui/src";
-import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
+import { Fragment, useEffect } from "react";
+import { Failure } from "../../../packages/ui/src";
+import { SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded, framed } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
+import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
-import { Task } from "../../shell/side";
-import { Button, Pending } from "../../ui";
+import { Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { PlanPreferences } from "../device/app-preferences";
 import { usePhone } from "../device/context";
-import device from "../device/device.css?url";
 import {
   Credits,
   useCreditsKnown,
@@ -38,92 +20,112 @@ import {
   useCreditTeams,
 } from "../hone/credits";
 import { runKey, storedRun } from "../run";
-import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
-import { Preferences } from "./preferences";
-import styles from "./settings.css?url";
-import { useReturnFocus } from "./side-return";
+import { Duties, levelName, Reminders, SubRequests } from "./preferences";
+import { AccountBody, TripsBody } from "./settings-bodies";
+import { isPanel, type PanelName } from "./settings-names";
+import {
+  PanelBody,
+  SettingsGroup,
+  SettingsList,
+  SettingsPanel,
+  SettingsRow,
+  useBackToSettings,
+} from "./settings-panel";
 import { fromSettings, useSidePage } from "./sides";
 
-const MySignInMethods = lazy(() =>
-  import("../home/sign-in").then((module) => ({
-    default: module.MySignInMethods,
-  })),
-);
+/** Few enough controls for the lower part of a phone. */
+const SHORT: PanelName[] = ["sub-requests", "reminders", "duties"];
 
-const TITLES = {
-  credits: "Credits",
-  trips: "Trips and alarms",
-  account: "Sign-in and account",
-} as const;
-type Inner = keyof typeof TITLES;
-
-/** The rows that lead further. */
-function More({ me }: { me?: Read<PlayerMe> }) {
+/** What Settings lists. Each row says what its panel is set to. */
+function Rows({ me }: { me: Read<PlayerMe> }) {
   const { guild } = useWorkspace();
   const phone = usePhone();
   const [credits] = useCreditTeams(
-    { surface: "player", personId: me?.personId ?? undefined, guild },
-    me?.personId ? me.teams : [],
+    { surface: "player", personId: me.personId ?? undefined, guild },
+    me.personId ? me.teams : [],
   );
+  const blocked = useBlockedCount(guild);
+  const duties = me.dutyOptIns.reduce((sum, row) => sum + row.duties.length, 0);
+  const mine = !!me.personId;
   return (
-    <RowList label="More" cells={{ lead: true, last: true }}>
-      {me?.personId && (
-        <ListRow
-          name={MY_PROFILE}
-          lead={<UserRound size={21} aria-hidden />}
-          open={<SideLink side="profile" replace />}
-        />
-      )}
-      {phone && me && (
-        <ListRow
-          name={TITLES.trips}
-          lead={<Car size={21} aria-hidden />}
-          open={<SideLink side="settings/trips" replace />}
-        />
-      )}
-      {credits && (
-        <ListRow
-          name="Credits"
-          lead={<Coins size={21} aria-hidden />}
-          meta={credits.left !== undefined && `${credits.left} left`}
-          open={<SideLink side={`credits/${credits.team.id}`} replace />}
-        />
-      )}
-      {me && (
-        <ListRow
-          name={BLOCKED_PEOPLE}
-          lead={<Ban size={21} aria-hidden />}
-          open={<SideLink side="blocked" replace />}
-        />
-      )}
-      <ListRow
-        name="Report"
-        lead={<Flag size={21} aria-hidden />}
-        open={<a href={appHref(REPORT_ABUSE)} />}
-      />
-      {!embedded && !framed && (
-        <ListRow
-          name={TITLES.account}
-          lead={<KeyRound size={21} aria-hidden />}
-          open={
-            // An installed app links a sign-in only from this address.
-            appWindow() ? (
-              <SideLink side="account" replace />
-            ) : (
-              // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
-              <a
-                href={accountHref(guild)}
-                onClick={needsSignal("Account needs a signal")}
+    <SettingsList>
+      {mine && (me.prefs || me.teams.length > 0) && (
+        <SettingsGroup label="Team">
+          {me.prefs && (
+            <>
+              <SettingsRow
+                panel="sub-requests"
+                value={SUB_REQUESTS[me.prefs.subRequests]}
               />
-            )
-          }
-        />
+              <SettingsRow
+                panel="reminders"
+                value={levelName(me.prefs.reminders)}
+              />
+            </>
+          )}
+          {me.teams.length > 0 && (
+            <SettingsRow
+              panel="duties"
+              value={duties ? `${duties} on` : "Off"}
+            />
+          )}
+        </SettingsGroup>
       )}
-    </RowList>
+      {(phone || credits) && (
+        <SettingsGroup label="Trips and credits">
+          {phone && <SettingsRow panel="trips" />}
+          {credits && (
+            <SettingsRow
+              panel="credits"
+              value={credits.left !== undefined && `${credits.left} left`}
+              open={<SideLink side={`credits/${credits.team.id}`} replace />}
+            />
+          )}
+        </SettingsGroup>
+      )}
+      <SettingsGroup label="Account">
+        <SettingsRow
+          panel="blocked"
+          value={blocked ? String(blocked) : undefined}
+        />
+        <SettingsRow
+          name="Report"
+          sign="complaints"
+          open={<a href={appHref(REPORT_ABUSE)} />}
+        />
+        {!embedded && !framed && (
+          <SettingsRow
+            panel="account"
+            open={
+              // An installed app links a sign-in only from this address.
+              appWindow() ? undefined : (
+                // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
+                <a
+                  href={accountHref(guild)}
+                  onClick={needsSignal("Account needs a signal")}
+                />
+              )
+            }
+          />
+        )}
+      </SettingsGroup>
+    </SettingsList>
   );
 }
+
+const Nobody = ({ me }: { me: Read<PlayerMe> }) => (
+  <>
+    <h2>{me.personId ? "No team yet" : "No profile yet"}</h2>
+    <SideLink
+      side="profile"
+      className="button button--primary stride-settings__wide"
+    >
+      Open my profile
+    </SideLink>
+  </>
+);
 
 /** Their own credits, at the team in the address or the one they looked at last. */
 function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
@@ -175,137 +177,96 @@ function Elsewhere() {
   return useSidePage(fromSettings);
 }
 
-/** Settings open beside the page the person is on. */
-export function SettingsSide({ name, rest, onClose }: SideProps) {
+/** The things of a player's own that need the read of them. */
+function Mine({
+  name,
+  me,
+  rest,
+}: {
+  name: string;
+  me: Read<PlayerMe>;
+  rest: string;
+}) {
+  const { guild } = useWorkspace();
+  const key = `${guild}:${me.personId}`;
+  if (name === "settings") return <Rows me={me} />;
+  if (!me.personId) return <Nobody me={me} />;
+  if (name === "sub-requests") return <SubRequests key={key} data={me} />;
+  if (name === "reminders") return <Reminders key={key} data={me} />;
+  if (!me.teams.length) return <Nobody me={me} />;
+  return name === "duties" ? (
+    <Duties key={key} data={me} asked={rest} />
+  ) : (
+    <TeamCredits me={me} rest={rest} />
+  );
+}
+
+/** Settings, and each thing it lists in a panel of its own, beside the page the person is on.
+ * One component for all, so a step from one to another stays in the open side. */
+export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   const scope = useWorkspace();
   const { guild } = scope;
-  const side = useSide();
   const phone = usePhone();
-  const teamOn = moduleOn(scope, "team");
   const read = useQuery({
     ...meQuery(guild),
-    enabled: teamOn,
+    enabled: moduleOn(scope, "team"),
     refetchOnWindowFocus: "always",
     refetchOnMount: "always",
   });
   const me = read.data;
+  // What this person or this phone has nothing of leads to the list.
+  const none =
+    (asked === "trips" && !phone) ||
+    (/^(sub-requests|reminders)$/.test(asked) && !!me?.personId && !me.prefs);
+  const name = isPanel(asked) && !none ? asked : "settings";
   // The Credits row stands among the others: all are drawn once its balances answered.
   const known = useCreditsKnown(
     { surface: "player", personId: me?.personId ?? undefined, guild },
     me && (me.personId ? me.teams : []),
   );
-  useReturnFocus();
-  // Positions and the number moved to the profile; their old addresses still arrive.
-  const moved = !name.startsWith("credits") && /^(positions|phone)$/.test(rest);
-  useEffect(() => {
-    if (moved) side.replace("profile");
-  }, [moved, side.replace]);
-  const inner: Inner | undefined =
-    name === "credits"
-      ? "credits"
-      : name === "account"
-        ? "account"
-        : rest.split("/")[0] === "trips"
-          ? "trips"
-          : undefined;
-  let body: ReactNode;
-  if (inner === "trips" && phone)
-    body = (
-      <div className="app-preferences">
-        <link rel="stylesheet" href={device} precedence="trip" />
-        <PlanPreferences phone={phone} player />
-      </div>
-    );
-  else if (inner === "account")
-    body = (
-      <div className="app-preferences">
-        <link rel="stylesheet" href={device} precedence="trip" />
-        <AccountSettings app="player" />
-        {!embedded && (
-          <Suspense fallback={<Pending />}>
-            <MySignInMethods />
-          </Suspense>
-        )}
-      </div>
-    );
-  else if (inner === "credits" && me)
-    body =
-      me.personId && me.teams.length ? (
-        <TeamCredits me={me} rest={rest} />
-      ) : (
-        <>
-          <h2>{me.personId ? "No team yet" : "No profile yet"}</h2>
-          <SideLink
-            side="profile"
-            className="button button--primary stride-settings__wide"
-          >
-            Open my profile
-          </SideLink>
-        </>
-      );
-  // Trips without a phone show the settings themselves.
-  const shown = inner === "trips" && !phone ? undefined : inner;
-  if (!body)
-    body = !teamOn ? (
-      <More />
-    ) : (read.isPending && !read.isPaused) || (me && !known) ? (
-      // Credits are tall: their sheet stands at full height before they arrive.
-      <div
-        className={inner === "credits" ? "stride-settings__hold" : undefined}
-      >
-        <Pending />
-      </div>
-    ) : !me ? (
-      <Failure
-        error={
-          read.error instanceof ApiError &&
-          ![401, 403].includes(read.error.status)
-            ? new ApiError("Settings not loaded.", read.error.status)
-            : (read.error ?? new Error("Settings unavailable offline."))
-        }
-        retry={() => void read.refetch()}
-      />
-    ) : me.personId ? (
-      <Preferences
-        key={`${guild}:${me.personId}`}
-        data={me}
-        more={<More me={me} />}
-      />
-    ) : (
-      <>
-        <h2>No profile yet</h2>
-        <SideLink
-          side="profile"
-          className="button button--primary stride-settings__wide"
-        >
-          Open my profile
-        </SideLink>
-        <div className="stride-settings__part">
-          <More />
-        </div>
-      </>
-    );
+  const blocked = useBlockedCount(guild);
+  const onBack = useBackToSettings(name);
+  const credits = name === "credits";
+  const waits =
+    (read.isPending && !read.isPaused) ||
+    (!!me && !known && (credits || name === "settings"));
+  // Credits have a frame of their own once they are read.
+  const Body = credits && me && !waits ? Fragment : PanelBody;
+  const holds = Body === PanelBody && (waits || !me) ? { holds: name } : {};
   return (
-    <Task
-      title={shown ? TITLES[shown] : "Settings"}
-      paint="steel"
-      className="stride-settings__sheet"
+    <SettingsPanel
+      name={name}
+      onBack={onBack}
       onClose={onClose}
+      tall={!SHORT.includes(name)}
+      fact={name === "blocked" ? blocked : undefined}
     >
-      <link rel="stylesheet" href={styles} precedence="player" />
-      <div className="stride-settings" data-volume="calm">
-        {shown && teamOn && (
-          <Button
-            className="stride-settings__back"
-            onClick={() => side.replace("settings")}
-          >
-            <ArrowLeft aria-hidden />
-            Settings
-          </Button>
+      <Body {...holds}>
+        {name === "trips" && phone ? (
+          <TripsBody phone={phone} player />
+        ) : name === "account" ? (
+          <AccountBody />
+        ) : name === "blocked" ? (
+          <BlockedPeople key={guild} guild={guild} />
+        ) : waits ? (
+          // Credits are tall: their sheet stands at full height before they arrive.
+          <div className={credits ? "stride-settings__hold" : undefined}>
+            <Pending />
+          </div>
+        ) : me ? (
+          <Mine name={name} me={me} rest={rest} />
+        ) : (
+          <Failure
+            error={
+              read.error instanceof ApiError &&
+              ![401, 403].includes(read.error.status)
+                ? new ApiError("Settings not loaded.", read.error.status)
+                : (read.error ?? new Error("Settings unavailable offline."))
+            }
+            retry={() => void read.refetch()}
+          />
         )}
-        {shown !== "credits" && body}
-      </div>
-      {shown === "credits" && body}
-    </Task>
+      </Body>
+    </SettingsPanel>
   );
 }

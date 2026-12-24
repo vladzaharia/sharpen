@@ -1,5 +1,5 @@
 import { useBlocker } from "@tanstack/react-router";
-import { Ellipsis, X } from "lucide-react";
+import { ArrowLeft, Ellipsis, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -381,6 +381,10 @@ export type TaskProps = {
   title: string;
   onClose: () => void;
   paint?: Paint;
+  /** What the title names, before it. */
+  sign?: ReactNode;
+  /** One step in: the arrow in the place of the sign, and the name of what it leads to. */
+  back?: { to: string; onClick: () => void };
   fact?: ReactNode;
   /** The buttons that finish it. A submit button names its form. */
   footer?: ReactNode;
@@ -454,6 +458,8 @@ function TaskFrame({
   title,
   onClose,
   paint = "accent",
+  sign,
+  back,
   fact,
   footer,
   busy = false,
@@ -592,14 +598,24 @@ function TaskFrame({
   // A header's card that led here gives the focus back to its button as it goes: a frame later
   // that has happened.
   const titled = useRef(title);
+  const turn = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (titled.current === title) return;
     titled.current = title;
-    if (!inPane) return;
-    const frame = requestAnimationFrame(() => {
+    if (!inPane && !turn.current) return;
+    const give = () => {
       const now = document.activeElement;
+      // One step in, the way back is the first thing to reach. A sheet's own title takes none.
+      if (turn.current && (now === document.body || now?.matches(".sheet")))
+        return turn.current.focus({ preventScroll: true });
+      if (!inPane) return;
       if (now === document.body || now?.closest(".shell-header__button"))
         heading.current?.focus({ preventScroll: true });
+    };
+    // A sheet that lost the pressed row takes the focus itself, later in the same frame.
+    let frame = requestAnimationFrame(() => {
+      give();
+      frame = requestAnimationFrame(give);
     });
     return () => cancelAnimationFrame(frame);
   }, [title, inPane]);
@@ -618,6 +634,17 @@ function TaskFrame({
     [opener, at.held],
   );
 
+  const lead = back && (
+    <IconButton
+      ref={turn}
+      label={`Back to ${back.to}`}
+      variant="quiet"
+      disabled={busy}
+      onClick={back.onClick}
+    >
+      <ArrowLeft size={24} aria-hidden />
+    </IconButton>
+  );
   return (
     <>
       <Styles href={side} />
@@ -641,6 +668,12 @@ function TaskFrame({
               data-edge=""
               {...paintProps(paint)}
             >
+              {lead ||
+                (sign && (
+                  <span className="layer-sign" aria-hidden>
+                    {sign}
+                  </span>
+                ))}
               <h2 id={id} tabIndex={-1} ref={heading}>
                 {title}
               </h2>
@@ -666,6 +699,8 @@ function TaskFrame({
         <Layer
           title={title}
           paint={paint}
+          sign={sign}
+          lead={lead}
           fact={fact}
           onStand={setSheetStands}
           footer={footer}

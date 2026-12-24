@@ -75,6 +75,7 @@ export const MEANINGS = {
   timeZone: "globe",
   tonight: "calendar-clock",
   training: "route",
+  trips: "car",
   upload: "upload",
   walkIn: "user-plus",
   week: "calendar-check",

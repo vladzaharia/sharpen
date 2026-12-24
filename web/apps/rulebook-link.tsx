@@ -123,12 +123,12 @@ export function useRulebookBack(
       label: "Game details",
       replace: true,
     };
-  const back = { label: "Settings", search: scope, replace: true };
+  const back = {
+    label: "Settings",
+    search: { ...scope, side: "settings" },
+    replace: true,
+  };
   return team
-    ? { ...back, to: "/apps/gameday/team/$view", params: { view: "settings" } }
-    : {
-        ...back,
-        to: playerPaths.home,
-        search: { ...scope, side: "settings" },
-      };
+    ? { ...back, to: "/apps/gameday" }
+    : { ...back, to: playerPaths.home };
 }

@@ -11,6 +11,7 @@ const CASES = [
   { side: "blocked", field: "Name or number", words: "pa", asks: false },
   // Every setting is saved as it is chosen: nothing is typed there.
   { side: "settings", asks: false },
+  { side: "sub-requests", asks: false },
   { side: "profile", asks: false },
 ];
 
@@ -88,7 +89,7 @@ export default async function ({ browser, origin, output }) {
         });
         try {
           await fixtureMedia(page);
-          await mockPlayer(page, origin, { player: true });
+          await mockPlayer(page, origin, { player: true, meFields: {} });
           await page.route(`${origin}/api/people/blocks**`, (route) =>
             route.fulfill({
               json: {
@@ -101,7 +102,15 @@ export default async function ({ browser, origin, output }) {
           await page.locator("main h1, main h2").first().waitFor();
           await page.waitForLoadState("networkidle");
           const path = "/apps/player/schedule";
-          await row(page, `side=${side}`).dispatchEvent("click");
+          // Settings lists its panels; the menu has only Settings.
+          const listed = side === "sub-requests";
+          await row(page, `side=${listed ? "settings" : side}`).dispatchEvent(
+            "click",
+          );
+          if (listed)
+            await page
+              .locator('.stride-settings a[href*="side=sub-requests"]')
+              .dispatchEvent("click");
           await close(page).waitFor();
           await page.waitForLoadState("networkidle");
           const [, opened] = await at(page);

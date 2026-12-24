@@ -327,9 +327,11 @@ export async function assertTouchLink(link) {
   const size = await targetSize(link.page());
   const target = await link.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
+    // A box at a broken offset measures 43.99997 for a height of 44.
+    const round = (value) => Math.round(value * 100) / 100;
     return {
-      width,
-      height,
+      width: round(width),
+      height: round(height),
       cursor: getComputedStyle(element).cursor,
       text: element.textContent,
     };
