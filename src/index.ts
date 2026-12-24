@@ -39,6 +39,7 @@ import {
   renewedCookies,
   type SignedIn,
 } from "./accounts/session";
+import { appGate } from "./app-gate";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps } from "./apps";
 import {
@@ -74,7 +75,6 @@ import {
 } from "./channel-permissions";
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
-import { appGate } from "./app-gate";
 import { PINNED_ACCOUNT } from "./core/app-head";
 import {
   CONTENT_POLICY,
