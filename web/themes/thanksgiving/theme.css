@@ -105,13 +105,31 @@
   background: var(--tg-hem) 50% 100% / auto 100% repeat-x;
   pointer-events: none;
 }
-[data-worn="thanksgiving"] .auth-cloth::before {
+/* The pie is sized by the lock (--lock, its side in the emblem) and stands at
+   its height: past the lock, cropped by the edge of the cloth. */
+[data-worn="thanksgiving"] .auth-poster {
+  overflow-x: clip;
+}
+[data-worn="thanksgiving"] .auth-emblem:has(.auth-back)::before {
+  --lock: min(100cqi, 100cqb - 42px);
+  --pie: calc(var(--lock) * 1.25);
+
   content: "";
   position: absolute;
-  inset: calc(120px + var(--yoke-h, 90px) * 0.7) 0 var(--th-edge-h) 0;
-  background:
-    var(--tg-pie) calc(100% + 70px) 40% / auto min(42%, 240px) no-repeat;
+  inset-block-start: calc(50% - var(--pie) / 2);
+  inset-inline-start: max(
+    50% + var(--lock) / 2 + 12px,
+    100% + var(--side) - var(--pie) * 0.61
+  );
+  inline-size: var(--pie);
+  block-size: var(--pie);
+  background: var(--tg-pie) 50% / contain no-repeat;
   pointer-events: none;
+}
+@container emblem (block-size <= 138px) {
+  [data-worn="thanksgiving"] .auth-emblem::before {
+    display: none;
+  }
 }
 
 /* A waiting strip lies on a strip of dough: its light side, its baked side,
