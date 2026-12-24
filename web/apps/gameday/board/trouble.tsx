@@ -171,7 +171,7 @@ export function TroubleStrip({
             disabled={way.off}
             onClick={way.go}
           >
-            {way.label}
+            <span>{way.label}</span>
           </button>
         ))}
         {!many && (

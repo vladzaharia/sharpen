@@ -70,6 +70,8 @@
   }
   .ui-board__name {
     max-inline-size: 100%;
+    /* The clip below keeps the tails of g, p and y. */
+    padding-block-end: 0.15em;
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -122,7 +124,7 @@
   }
   /* A mark adds its word to the name: the second line is there before it. */
   .ui-board[data-size="big"] .ui-board__name {
-    min-block-size: 2.2em;
+    min-block-size: 2.35em;
   }
   @media (min-width: 48em) {
     .ui-board[data-size="big"] {

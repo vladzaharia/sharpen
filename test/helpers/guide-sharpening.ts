@@ -44,7 +44,7 @@ export async function sharpeningNotices() {
             )
             .one();
           return guideMessage(JSON.parse(message), Date.now() / 1000, {
-            [admin.id]: "Kim",
+            [admin.id]: "Hollander",
           });
         };
         sql.exec(
@@ -96,12 +96,12 @@ export async function sharpeningNotices() {
           );
           return userId;
         };
-        const jo = await reserve(0, "Jo");
-        const sam = await reserve(1, "Sam");
+        const braden = await reserve(0, "Braden");
+        const dunlop = await reserve(1, "Dunlop");
         vi.setSystemTime((session.startsAt + 600) * 1000);
         for (const [slot, profileId, pairs] of [
-          [0, jo, 1],
-          [1, sam, 0],
+          [0, braden, 1],
+          [1, dunlop, 0],
         ])
           await change({
             action: "complete",
@@ -113,8 +113,8 @@ export async function sharpeningNotices() {
           });
         return {
           hollowAvailable,
-          sharpened: notice(jo),
-          notSharpened: notice(sam),
+          sharpened: notice(braden),
+          notSharpened: notice(dunlop),
           requestDone,
           requestDismissed,
         };

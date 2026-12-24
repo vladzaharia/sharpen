@@ -30,6 +30,9 @@ const skaterFacts = (item) => {
     item.answers?.find(({ sub }) => sub?.kind === "goalie")?.personId ??
     "p6";
   const came = item.answers?.filter(({ status }) => status === "in") ?? [];
+  const silent =
+    item.roster?.slots?.some(({ personId }) => personId === net) &&
+    !item.answers?.some(({ personId }) => personId === net);
   const skaters = came.filter(({ personId }) => personId !== net).length;
   return {
     skaters,
@@ -38,9 +41,11 @@ const skaterFacts = (item) => {
       item.people.filter(({ id, suspended }) => id !== net && !suspended)
         .length,
     ),
-    goalie: came.some(({ personId }) => personId === net)
-      ? (item.people.find(({ id }) => id === net)?.name ?? null)
-      : null,
+    goalie:
+      came.some(({ personId }) => personId === net) || silent
+        ? (item.people.find(({ id }) => id === net)?.name ?? null)
+        : null,
+    ...(silent ? { goalieSilent: true } : {}),
   };
 };
 const timeZone = "America/Los_Angeles";

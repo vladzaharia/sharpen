@@ -46,6 +46,31 @@ const WORDS = Object.fromEntries(
       query: "?raw",
       import: "default",
     }),
+    ...import.meta.glob<string>("./scenes/**/*.ts", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    ...import.meta.glob<string>("./helpers/guide-*.ts", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    ...import.meta.glob<string>("../web/docs/discord-examples.json", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    ...import.meta.glob<string>("../assets/activity/*.svg", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    ...import.meta.glob<string>("../scripts/activity-reel/*.{js,mjs}", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
     // Tests that only need any name keep theirs.
   }).filter(([file]) => !/\.test\.tsx?$/.test(file)),
 );
@@ -63,13 +88,18 @@ const found = (file: string, source: string) => {
 };
 
 describe("example people", () => {
-  it("are read from the guides, the examples and the samples", () => {
+  it("are read from the guides, the scenes, the examples and the pictures", () => {
     const files = Object.keys(WORDS);
     for (const folder of [
       "docs/pages/",
       "docs/development/",
       "web/parts/",
       "scripts/parts/",
+      "scenes/",
+      "helpers/guide-",
+      "docs/discord-examples.json",
+      "activity/gallery-",
+      "scripts/activity-reel/",
     ])
       expect(files.some((file) => file.includes(folder))).toBe(true);
   });

@@ -46,26 +46,27 @@ import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
-import { AnywayDialog, anywayOf } from "./anyway";
+import { teamPaint } from "../player/next/words";
+import { AnywayDialog } from "./anyway";
 import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, useGameRead, useToday } from "./data";
+import { GateName } from "./day/gate";
 import { isDiscipline } from "./discipline-ops";
 import type { ScreenProps } from "./frame";
 import { GameGate } from "./game/gate";
 import { GameDetails } from "./game/page";
 import { gameBack, gameLink } from "./game-links";
 import { Home, ListFailure, Lost, ToHome } from "./home";
+import { useSendInOrder } from "./lineup-send";
 import {
   type Conflict,
   type Game,
-  type GamePayload,
   gameScreen,
   isMarkConflict,
   latestFor,
   type Payload,
   privateGameUnavailable,
-  type RosterPayload,
   resolveConflict,
   shownConflict,
   stampMark,
@@ -166,9 +167,14 @@ function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
 
 /** These stand over Next: a sheet on a phone, a pane beside it on a desktop. */
 const OVER = {
-  subs: { title: SUB_LIST, View: lazy(() => import("./views/subs")) },
+  subs: {
+    title: SUB_LIST,
+    paint: (team: ViewProps["team"]) => teamPaint(team.color),
+    View: lazy(() => import("./views/subs")),
+  },
   "find-sub": {
     title: VIEW_NAMES["find-sub"] ?? "",
+    paint: () => "trouble" as const,
     View: lazy(() => import("./views/find-sub")),
   },
 };
@@ -192,7 +198,9 @@ export function GameDay() {
       ) : view === "settings" ? (
         <Settings />
       ) : view === "subs" || view === "find-sub" ? (
-        <Home over={OVER[view]} />
+        <GateName.Provider value={OVER[view].title}>
+          <Home over={OVER[view]} />
+        </GateName.Provider>
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -452,6 +460,7 @@ export function OpenGame({
     [offline.ops, id],
   );
   const heldHere = ops.some((op) => op.opId === offline.held);
+  const sendInOrder = useSendInOrder(guild);
   const send = useCallback(
     async (payload: Payload, options?: { settle?: boolean }) => {
       let opId: string;
@@ -585,28 +594,6 @@ export function OpenGame({
     [shownConflicts, offline.held, offline.sending],
   );
 
-  /** Rebuild, Publish and Update go out in turn behind every change queued before them. */
-  const sendInOrder = useCallback(
-    async (payload: RosterPayload | GamePayload) => {
-      settle.flush();
-      try {
-        return await queue.send(
-          stampMark(
-            payload,
-            client.getQueryData<Game>(gameKey(guild, payload.gameId)),
-            queue.ops(),
-          ),
-        );
-      } catch (error) {
-        const ask = anywayOf(payload as Payload, error);
-        if (!ask) throw error;
-        setAnyway(ask);
-        return undefined;
-      }
-    },
-    [client, guild, queue, settle, setAnyway],
-  );
-
   const signIn = signInUrl(pathname + searchStr);
   const count = ops.length;
   const props: ScreenProps = {
@@ -643,7 +630,11 @@ export function OpenGame({
       {anyway && (
         <AnywayDialog
           ask={anyway}
-          forfeit={game.forfeit}
+          // A put-in from the finder can ask about a later game than the one under it.
+          forfeit={
+            client.getQueryData<Game>(gameKey(guild, anyway.payload.gameId))
+              ?.forfeit ?? null
+          }
           onClose={() => setAnyway(null)}
           onConfirm={(payload) => {
             setAnyway(null);

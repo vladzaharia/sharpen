@@ -49,6 +49,20 @@
     gap: 6px;
     font-variant-numeric: tabular-nums;
   }
+  /* The answers take the row's whole width, so they stay side by side. */
+  .gd-ask .list-row__end:has(.gd-ask-reply) {
+    grid-column: var(--list-text-col) / -1;
+  }
+  .gd-ask .list-row__action:has(.gd-ask-reply) {
+    max-inline-size: 100%;
+  }
+
+  .gd-ask-reply {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
   .gd-ask-two {
     display: grid;
     grid-auto-flow: column;

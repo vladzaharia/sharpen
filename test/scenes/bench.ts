@@ -6,6 +6,7 @@ import { stickPuckModule } from "../../src/stick-puck/module";
 import { stickPuckTick } from "../../src/stick-puck/tick";
 import { zonedEpoch } from "../../src/stick-puck/time";
 import { due, interaction, nextId, workshop } from "../helpers";
+import { formViolations } from "../message-rules";
 import { checkInteraction, outbound } from "../setup";
 import { swapModule } from "../team-stub";
 import { CHANNELS, type Channel, CLUB, PEOPLE, type Person } from "./club";
@@ -123,7 +124,7 @@ export class Bench {
   command(
     name: string,
     options: Options = [],
-    who: Person = "Bo",
+    who: Person = "Moreau",
     channel: Channel = "ice-owls",
     permissions = "0",
   ) {
@@ -135,7 +136,7 @@ export class Bench {
   }
 
   /** Presses the button, or chooses in the select, that has this label, custom id or beginning of one ("sharpen:reserve"), on the newest message that has it. */
-  press(name: string, who: Person = "Bo", values?: string[]) {
+  press(name: string, who: Person = "Moreau", values?: string[]) {
     for (const on of [...this.out].reverse()) {
       const part = every(on.message?.components as Pressed[]).find(
         (x) =>
@@ -158,7 +159,7 @@ export class Bench {
   /** Sends the open form as it stands, with these fields changed, by their custom ids. */
   submit(
     fields: Record<string, string | string[]> = {},
-    who: Person = "Bo",
+    who: Person = "Moreau",
     permissions = "0",
   ) {
     const open = this.out.at(-1);
@@ -249,7 +250,9 @@ export class Bench {
         }),
       )) as Answer,
     );
-    if (answer.type === 9)
+    if (answer.type === 9) {
+      const broken = formViolations(answer.data);
+      if (broken.length) throw new Error(broken.join("; "));
       this.out.push({
         id: token,
         channel,
@@ -260,7 +263,7 @@ export class Bench {
         time: on?.time ?? seconds(),
         files: on?.files ?? {},
       });
-    else if (answer.type === 5 || answer.type === 6) {
+    } else if (answer.type === 5 || answer.type === 6) {
       // The answer itself comes later, through the token: over the message pressed, or as one of its own.
       this.waiting.set(token, {
         channel,
@@ -421,7 +424,7 @@ export class Bench {
       return { ...shown, message: JSON.parse(message) ?? undefined, files };
     });
     return {
-      me: String(PEOPLE[last.reader ?? "Bo"].number),
+      me: PEOPLE[last.reader ?? "Moreau"].number,
       now: seconds(),
       place: direct
         ? { kind: "dm", name: "Sharpen" }

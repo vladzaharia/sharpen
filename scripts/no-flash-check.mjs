@@ -314,6 +314,9 @@ async function one(entry, order) {
     // A page that never drew anything would pass for the wrong reason.
     if (!seen.some(drawn))
       return { faults: ["nothing was ever drawn"], decided, refused, errors };
+    // A list that names an address the app does not have would pass on the page saying so.
+    if (seen.some(({ text }) => text === "Page not found"))
+      return { faults: ["Page not found"], decided, refused, errors };
     if (entry.side && !seen.some(({ kind }) => kind === "side title"))
       return { faults: ["the side never opened"], decided, refused, errors };
     return { faults: [], refused, errors, reads: released.length, seen };
