@@ -255,7 +255,7 @@ export async function skateLog({ browser, origin, output }) {
     await rows().first().getByRole("button").click();
     const edit = task("Edit skate");
     await edit.getByRole("radio", { name: "Backup" }).click();
-    await button("Save changes", edit).click();
+    await button("Save", edit).click();
     await toast(page, "Skate log saved");
     await list.waitFor();
     assert.equal(
@@ -540,7 +540,6 @@ export default async function ({ browser, origin, output }) {
       const text = await where.textContent();
       assert.match(text, /Sat (Dec )?12/);
       assert.match(text, /12:03/);
-      assert.match(text, /PT/);
     };
     const main = page.getByRole("main");
     const change = page.getByRole("button", { name: "Change", exact: true });

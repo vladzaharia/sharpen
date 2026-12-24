@@ -70,7 +70,7 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
       />
       <Facts
         items={[
-          { icon: Clock3, text: rest },
+          { icon: Clock3, text: `${start} ${rest}` },
           ...(event.place ? [{ icon: MapPin, text: event.place }] : []),
         ]}
       />

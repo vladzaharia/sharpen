@@ -76,6 +76,10 @@
   .stride-next__ice {
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
+  /* At the side the rink reaches the edge of the pane and no further. */
+  .shell-side__rest .stride-next__ice {
+    margin-inline-end: calc(var(--layer-end) * -1);
+  }
   .stride-next__board {
     --tall: 250px;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);

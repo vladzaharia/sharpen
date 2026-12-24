@@ -128,23 +128,6 @@
     font-stretch: 86%;
   }
 
-  .stride-skates-rest__edge-sign {
-    width: 36px;
-    height: 30px;
-    flex: none;
-  }
-  .stride-skates-rest__edge-sign .stride-skates__edge-steel {
-    fill: var(--frost);
-  }
-  .stride-skates-rest__edge-sign .stride-skates__edge-gap {
-    fill: none;
-  }
-  .stride-skates-rest__edge-sign .stride-skates__edge-line {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 2.6;
-    vector-effect: non-scaling-stroke;
-  }
   .stride-skates-rest__ticks {
     display: flex;
     gap: 3px;
@@ -189,16 +172,6 @@
   .stride-skates-rest__cutline em {
     font-style: normal;
   }
-  .stride-skates-rest__cutline .stride-skates-rest__edge-sign {
-    width: 34px;
-    height: 26px;
-  }
-  .stride-skates-rest__cutline .stride-skates__edge-steel {
-    fill: var(--ink);
-  }
-  .stride-skates-rest__cutline .stride-skates__edge-line {
-    stroke: var(--ink);
-  }
 
   /* At the head of the pane: the pair itself, on the ice. */
   .stride-skates-rest__stall {
@@ -237,5 +210,10 @@
     margin: 12px 0 0;
     color: var(--muted);
     font-size: 14px;
+  }
+  .stride-skates-rest__rows .hollows-ring,
+  .stride-skates-rest__cutline .hollows-ring {
+    inline-size: 32px;
+    flex: none;
   }
 }
