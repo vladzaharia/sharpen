@@ -921,7 +921,15 @@ export function leave(href: string, how: "assign" | "replace" = "assign") {
   location[how](href);
 }
 
+let ofPage: ShellHistory | undefined;
+
+/** One for a page, whoever asks. A second one would read the first one's writes as moves and
+ * write its own old address over them. */
 export function browserHistory(): ShellHistory {
+  return (ofPage ??= make());
+}
+
+function make(): ShellHistory {
   let drawn = false;
   // Before the router's own listener, which reports the move.
   window.addEventListener("popstate", (event) => {
