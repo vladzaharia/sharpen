@@ -25,6 +25,21 @@ function tripFrom(plan?: Plan | null): Trip | undefined {
   };
 }
 
+/** How long I said I am late, in minutes; nothing once I am no longer in. */
+export const lateBy = ({ mine }: Pick<PlayerGameRow, "mine">) =>
+  mine?.status === "in" ? (mine.runningLate?.minutes ?? 0) : 0;
+
+/** Leaving late moves what follows it. The game ends when it did, so home stays. */
+export function delayed(trip: Trip, minutes: number): Trip {
+  const by = minutes * 60;
+  return {
+    ...trip,
+    leave: trip.leave + by,
+    arrive: trip.arrive + by,
+    dress: trip.dress && trip.dress + by,
+  };
+}
+
 /** The same for public ice. */
 export function useIceTrip(session: IceSession): Trip | undefined {
   const phone = usePhone();
@@ -45,7 +60,9 @@ export function useTripOf() {
           startsAt: game.startsAt,
           endsAt: game.endsAt,
         });
-      return plan && plan.id === gameKey(game.id) ? tripFrom(plan) : undefined;
+      if (!plan || plan.id !== gameKey(game.id)) return;
+      const trip = tripFrom(plan);
+      return trip && delayed(trip, lateBy(game));
     },
     [phone, guild],
   );

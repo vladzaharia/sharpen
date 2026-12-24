@@ -6,7 +6,7 @@ import { priorWork } from "../../player";
 import { type Leaving, Task } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { SignIn, useWorkspace } from "../../workspace";
-import type { Attempt, PairSet } from "./jobs";
+import { type Attempt, type PairSet, walkedOf } from "./jobs";
 import { PairPage, saidOf, type Ways } from "./pair-page";
 import { Said } from "./pair-parts";
 import type { Trouble } from "./pair-work";
@@ -95,15 +95,32 @@ export function PairWork({
   const { profile } = context;
   const { name, number } = profile.person;
   const zone = event?.timeZone ?? context.timeZone ?? DEFAULT_TIMEZONE;
+  const walked =
+    event && !work.booking && event.status !== "cancelled"
+      ? walkedOf(event, player)
+      : undefined;
   const receipt =
     page === "again" || gone
       ? undefined
-      : priorWork(
+      : (priorWork(
           profile,
           event ? { kind: "event", id: event.id } : { kind: "adhoc" },
           zone,
           context.serverClock,
-        );
+        ) ??
+        // Once the session is over, one not sharpened is only corrected.
+        (walked && !walked.sharpened && !event?.workOpen
+          ? {
+              description: "",
+              completedAt: walked.completedAt,
+              booked: undefined,
+              outcome: "not-sharpened" as const,
+              actual: undefined,
+              passes: undefined,
+              pairs: undefined,
+              usage: 0,
+            }
+          : undefined));
   const mine = event && [...event.reservations, ...event.walkIns];
   const listedPair = mine?.find(({ user_id }) => user_id === player);
   const note = listedPair?.note ?? "";
@@ -143,7 +160,7 @@ export function PairWork({
     zone,
     session: !!event,
   };
-  if (page === "correct" && work.booking && event)
+  if (page === "correct" && (work.booking || walked) && event)
     return (
       <CorrectTask
         {...shown}
@@ -169,9 +186,12 @@ export function PairWork({
       {...shown}
       note={note}
       tour={{ player, event: event?.id, slot: work.booking?.slot }}
+      walked={!!walked}
       onClose={onClose}
       onNext={ways.onNext}
-      onCorrect={work.booking && event ? () => setPage("correct") : undefined}
+      onCorrect={
+        (work.booking || walked) && event ? () => setPage("correct") : undefined
+      }
       onAgain={event ? undefined : () => setPage("again")}
     />
   );

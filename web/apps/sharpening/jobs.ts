@@ -26,6 +26,18 @@ export function waitingOf(event: EventRoster, player: string) {
   return walkIn && ({ ...walkIn, booked: false } as Waiting);
 }
 
+/** A Walk-in of the session with an outcome, which only a correction turns round. */
+export function walkedOf(event: EventRoster, player: string) {
+  const mine = ({ user_id }: { user_id: string }) => user_id === player;
+  const cut = event.walkups.find(mine);
+  if (cut?.completed_at)
+    return { completedAt: cut.completed_at, sharpened: true };
+  const left = event.walkIns.find(mine);
+  return left?.completed_at
+    ? { completedAt: left.completed_at, sharpened: false }
+    : undefined;
+}
+
 /** Who is next on the bench, in the server's order. */
 export function nextWaiting(event: EventRoster, except?: string) {
   const player = event.order.find((id) => id !== except);
@@ -301,6 +313,7 @@ export function recordInput({
   player,
   booking,
   eventId,
+  walkedAt,
   skipped,
   correct,
   hollow,
@@ -319,6 +332,8 @@ export function recordInput({
     completed_at?: number | null;
   };
   eventId?: string;
+  /** When the Walk-in being corrected was recorded. */
+  walkedAt?: number;
   skipped: boolean;
   correct: boolean;
   hollow: string;
@@ -342,7 +357,7 @@ export function recordInput({
     sessionId: booking?.session_id,
     slot: booking?.slot,
     expectedBookedHollow: booking?.hollow_id,
-    expectedCompletedAt: booking ? (booking.completed_at ?? null) : undefined,
+    expectedCompletedAt: booking ? (booking.completed_at ?? null) : walkedAt,
     eventId: booking ? undefined : eventId,
     hollow: skipped ? booking?.hollow_id : hollow,
     pairs: skipped ? 0 : undefined,

@@ -22,6 +22,7 @@ import {
   recordInput,
   requestOf,
   waitingOf,
+  walkedOf,
 } from "./jobs";
 import type { useWorkProfile } from "./player-query";
 
@@ -94,6 +95,8 @@ export function usePairWork({
   const known = Boolean(holes.current && holes.preferred);
   const pair = event && waitingOf(event, player);
   const booking = work.booking;
+  const walked =
+    correcting && !booking && event ? walkedOf(event, player) : undefined;
   const asked = booking?.hollow_id || pair?.hollow_id || holes.preferred;
   const hollow = draft.hollow ?? asked;
   const { changed, least, start } = passRule({
@@ -114,7 +117,8 @@ export function usePairWork({
 
   const fresh = snapshotOf(context);
   const reversing =
-    correcting && !!booking && bookingOutcome(booking) === "sharpened";
+    correcting &&
+    (booking ? bookingOutcome(booking) === "sharpened" : !!walked?.sharpened);
   const ringChanged =
     !reversing &&
     (seen.epoch !== fresh.epoch ||
@@ -259,6 +263,7 @@ export function usePairWork({
         player,
         booking,
         eventId: event?.id,
+        walkedAt: walked?.completedAt,
         skipped,
         correct: correcting,
         hollow,

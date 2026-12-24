@@ -13,6 +13,7 @@ import {
   requestOf,
   slotWord,
   takeBack,
+  walkedOf,
   walkInJobs,
   wearing,
 } from "./jobs";
@@ -288,4 +289,40 @@ it("drops what was tried on a pair that left the order, and no other", () => {
   expect([...kept.attempts.keys()]).toEqual(["sam", "unlisted"]);
   dropAttempts(kept, roster({ order: [] }));
   expect([...kept.attempts.keys()]).toEqual(["unlisted"]);
+});
+
+it("corrects a Walk-in against the time it was recorded", () => {
+  const event = roster({
+    walkups: [{ user_id: "sam", completed_at: 20 }],
+    walkIns: [
+      { user_id: "jordan", completed_at: 30 },
+      { user_id: "alex", completed_at: null },
+    ],
+  });
+  expect(walkedOf(event, "sam")).toEqual({ completedAt: 20, sharpened: true });
+  expect(walkedOf(event, "jordan")).toEqual({
+    completedAt: 30,
+    sharpened: false,
+  });
+  expect(walkedOf(event, "alex")).toBeUndefined();
+  expect(
+    recordInput({
+      player: "sam",
+      eventId: "s1",
+      walkedAt: 20,
+      skipped: true,
+      correct: true,
+      hollow: "radius-1_2",
+      passes: 0,
+      changed: false,
+      holes: { current: "", preferred: "" },
+      profile: { current_hollow: null, preferred_hollow: null },
+    }),
+  ).toMatchObject({
+    action: "profile-sharpen",
+    eventId: "s1",
+    expectedCompletedAt: 20,
+    correct: true,
+    pairs: 0,
+  });
 });

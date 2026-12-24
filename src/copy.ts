@@ -367,6 +367,10 @@ export const RULEBOOK_NAMES: Record<BookId, string> = {
   "bc-hockey": "BC Hockey",
   khl: "Kraken Hockey League",
 };
+/** What a skate sticker says to somebody who is not there to sharpen. */
+export const SKATE_LABEL = "Skate label";
+export const SCAN_STICKER = "Sharpeners scan this sticker.";
+export const SCAN_STICKER_OTHER = "Not yours. Sharpeners scan it.";
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
 export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} are off`;
@@ -716,6 +720,7 @@ export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 /** The place, or the pair on it, is no longer what the open form shows. */
 export const RESERVATION_CHANGED = "This reservation changed. Reopen it.";
+export const WALK_IN_CHANGED = `This ${WALK_IN} changed. Reopen it.`;
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
@@ -1172,6 +1177,9 @@ export const runningLateWords = (minutes: number | null | undefined) =>
     : minutes >= 30
       ? "30+ minutes late"
       : lateMinutesWords(minutes);
+/** Beside the hour to leave: "10 min late", "30+ min late". */
+export const shortLateWords = (minutes: number) =>
+  `${minutes >= 30 ? "30+" : minutes} min late`;
 /** The planned arrival and leaving on an answer, as the web words them: [stored value, label]. */
 export const TIMING_CHOICES: readonly (readonly [Timing, string])[] = [
   ["on_time", "On time"],
@@ -1707,6 +1715,8 @@ export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
 export const DISC_DECIDED = "Already decided";
+/** The refusal of an answer to a league change somebody else answered first. */
+export const CHANGE_DECIDED = `${DISC_DECIDED}.`;
 export const DISC_ALREADY_DISMISSED = "Already dismissed";
 export const DISC_ALREADY_SUSPENSION = "Already a suspension";
 export const DISC_NOT_DISMISSED = "Not dismissed";
@@ -1816,7 +1826,13 @@ export const scheduleAuto = (source: ScheduleSource, text: string) =>
 export const SCHEDULE_EXPIRED =
   "Closed: that time passed before anyone answered";
 export const SCHEDULE_CLOSED = "Closed: nothing is left to decide";
-export const SCHEDULE_SOMEONE = "A manager";
+/** Who answered, when their name is not known: by the role kept with the answer. */
+export const answeredBy = (role: unknown) =>
+  role === "manager"
+    ? "A manager"
+    : role === "captain"
+      ? "A Captain"
+      : "Someone on the team";
 
 export const SIGN_IN_METHODS_HEADING = "Sign-in methods";
 export const SIGN_OUT_EVERYWHERE = "Sign out everywhere";
@@ -1968,3 +1984,12 @@ export const FIND_CHANNEL = "Find a channel";
 export const KNOWN_DISCORD = "In Discord";
 export const KNOWN_LEAGUE = "In the league";
 export const NOT_LINKED = "Not linked";
+
+export const cancelReservationTitle = (name: string) =>
+  `Cancel ${name}’s reservation?`;
+export const cancelReservationLines = (name: string, day: string) => [
+  `The slot on ${day}. Anybody can take it.`,
+  `${name} gets a message.`,
+];
+export const reservationCancelled = (name: string, day: string) =>
+  `${day} cancelled. Told ${name}`;

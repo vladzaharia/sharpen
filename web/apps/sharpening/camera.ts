@@ -68,6 +68,9 @@ export function useCamera(
   const [visible, setVisible] = useState(!document.hidden);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<CameraFault | undefined>();
+  const track = useRef<MediaStreamTrack>(undefined);
+  /** Whether the light is on; undefined where this camera has none. */
+  const [lit, setLit] = useState<boolean>();
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
   useEffect(() => {
@@ -110,6 +113,10 @@ export function useCamera(
       }
       stream = granted;
       target.srcObject = granted;
+      const [first] = granted.getVideoTracks();
+      const can = first?.getCapabilities?.() as { torch?: boolean } | undefined;
+      track.current = first;
+      setLit(can?.torch ? false : undefined);
       const ready = () => {
         if (!disposed) setReady(true);
       };
@@ -131,6 +138,9 @@ export function useCamera(
         element.cancelVideoFrameCallback(firstFrame);
       for (const track of stream?.getTracks() ?? []) track.stop();
       element.srcObject = null;
+      // Stopping the track puts its light out.
+      track.current = undefined;
+      setLit(undefined);
     };
   }, [enabled, visible]);
   useEffect(() => {
@@ -171,6 +181,17 @@ export function useCamera(
     video,
     ready: ready && visible,
     error,
+    lit: ready && visible ? lit : undefined,
+    toggleLight: () => {
+      const on = !lit;
+      // `torch` is not in the DOM types yet. A refusal leaves the button as it was.
+      void track.current
+        ?.applyConstraints({ advanced: [{ torch: on } as object] })
+        .then(
+          () => setLit(on),
+          () => {},
+        );
+    },
     clearError: () => setError(undefined),
   };
 }

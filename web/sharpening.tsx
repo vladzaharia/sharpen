@@ -224,7 +224,7 @@ export function WorkFacts({
       {booked && (
         <div>
           <dt>Booked</dt>
-          <dd>{hollowLabel(booked)}</dd>
+          <dd>{hollowLabel(booked).replace('"', "″")}</dd>
         </div>
       )}
       {actual && (
@@ -232,7 +232,7 @@ export function WorkFacts({
           <dt>Actual hollow</dt>
           <dd className="work-facts__actual">
             {ring && <RingImage ring={ring} size={24} />}
-            {hollowLabel(actual)}
+            {hollowLabel(actual).replace('"', "″")}
           </dd>
         </div>
       )}

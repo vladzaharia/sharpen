@@ -275,3 +275,59 @@ export function changeOf(row: Held, zone: string): Change {
     };
   return { ...base, title: `League changed ${against}`, was, now };
 }
+
+export type Decided = LeagueData["decided"][number];
+
+/** One decision already taken: the game or player, and what was done. */
+export function decidedOf(row: Decided, zone: string) {
+  const against = row.opponent || "Game";
+  const applied = row.decision === "apply";
+  const player = row.player || "Player";
+  if (row.kind === "roster_removed")
+    return {
+      title: `${player} left the league roster`,
+      outcome: applied ? "Removed" : "Kept on the team",
+    };
+  if (row.kind === "missing")
+    return {
+      title: `League dropped ${against}`,
+      outcome: applied ? "Cancelled" : "Kept",
+    };
+  if (row.kind === "adopt")
+    return {
+      title: `${against} was there twice`,
+      outcome: applied ? "Merged" : "Both kept",
+    };
+  const theirs = row.rink ? RINK_SCHEDULE : "League";
+  const thing =
+    row.kind === "result"
+      ? "score"
+      : (
+          { time: "time", rink: "rink", locker_room: "room" } as Record<
+            string,
+            string
+          >
+        )[row.field];
+  const outcome = !applied
+    ? "Ours kept"
+    : row.rink
+      ? `${theirs} used`
+      : thing
+        ? `League's ${thing} used`
+        : "League's used";
+  if (row.kind === "result")
+    return { title: [against, row.value].filter(Boolean).join(", "), outcome };
+  if (row.field === "time")
+    return {
+      title:
+        row.startsAt === null
+          ? against
+          : `${against} at ${clock(row.startsAt, zone)}`,
+      outcome,
+    };
+  const value =
+    row.field === "status"
+      ? (STATUS_WORDS[row.value ?? ""] ?? null)
+      : row.value;
+  return { title: [against, value].filter(Boolean).join(", "), outcome };
+}

@@ -584,6 +584,47 @@
       }
     }
   }
+  /* A special theme where the page is calm: the day's drawing stands still at
+       the foot of the menu. What is left under the last row is a box of its own,
+       in the place of the list's end padding, so it never adds a scrollbar; the
+       drawing shows only with 40px of empty menu above it, and is else cut away
+       whole. */
+  .shell-everything[data-view="pane"]:is(:root[data-worn][data-volume="calm"] *)
+    > .shell-everything__list {
+    --end: 40px;
+    --under: 0px;
+
+    display: flex;
+    flex-direction: column;
+    padding-block-end: 0;
+
+    &:is(html[data-toast] *) {
+      --under: var(--toast-size);
+    }
+    > * {
+      flex: none;
+    }
+    /* Not ::after: a theme gives that one its entrance. */
+    &::before {
+      content: "";
+      order: 1;
+      flex: 1 0 calc(var(--end) + var(--under));
+      margin-inline: -20px;
+      border-block-end: var(--under) solid transparent;
+      background: var(--th-foot, none);
+      background-position-y: 100%;
+      background-clip: padding-box;
+      clip-path: inset(
+        max(
+            0px,
+            (var(--th-foot-h, 0px) + var(--end) + var(--under) - 100%) *
+            1000
+          )
+          0 0
+      );
+      pointer-events: none;
+    }
+  }
   @keyframes shell-here {
     from {
       clip-path: inset(0 100% 0 0);

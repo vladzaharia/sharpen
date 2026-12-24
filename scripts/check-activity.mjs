@@ -481,9 +481,7 @@ window.addEventListener('message', (event) => {
     await frame.getByRole("button", { name: /^5\/8/ }).first().click();
     await frame.getByRole("button", { name: "Complete", exact: true }).click();
     const sharpened = await written(() =>
-      frame
-        .getByRole("button", { name: "Confirm 10 passes", exact: true })
-        .click(),
+      frame.getByRole("button", { name: "Confirm 5/8″", exact: true }).click(),
     );
     await frame
       .getByRole("status")

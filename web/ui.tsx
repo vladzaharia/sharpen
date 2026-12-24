@@ -25,6 +25,7 @@ import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TRAINING } from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { awayZone, dayAndTime } from "../src/core/game-clock";
 import { entryApp } from "../src/core/sweater";
+import { hollowLabel } from "../src/hollows";
 import { hostRole, internalPath } from "../src/hosts";
 import { type Level, trainingName } from "../src/shell/level";
 import { placeBeside, placeName } from "../src/shell/place-names";
@@ -327,11 +328,12 @@ export function HollowValue({
   empty?: string;
 }) {
   const hollow = catalog.find((entry) => entry.id === id);
-  if (!hollow) return <span>{id || empty}</span>;
+  if (!hollow)
+    return <span>{id ? hollowLabel(id).replace('"', "″") : empty}</span>;
   return (
     <span className="hollow-value">
       <RingImage ring={hollow} />
-      <span>{hollow.label}</span>
+      <span>{hollow.label.replace('"', "″")}</span>
     </span>
   );
 }

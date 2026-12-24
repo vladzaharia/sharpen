@@ -185,6 +185,36 @@ export const lineupChoices = { lineupEnabled: true, matchPositions: true };
 export const nowSeconds = Math.floor(Date.now() / 1000);
 export const leagueBase = {
   now: nowSeconds,
+  decided: [
+    {
+      id: "decided-score",
+      kind: "conflict",
+      field: "score",
+      team: "Rink Rats",
+      opponent: "Reef",
+      player: null,
+      rink: false,
+      decision: "keep",
+      value: "4–2",
+      startsAt: nowSeconds - 86400 * 3,
+      by: "Jordan Lee",
+      at: nowSeconds - 3600,
+    },
+    {
+      id: "decided-player",
+      kind: "roster_removed",
+      field: "player",
+      team: "Rink Rats",
+      opponent: null,
+      player: "Sam Reyes",
+      rink: false,
+      decision: "apply",
+      value: null,
+      startsAt: null,
+      by: "Sharpen",
+      at: nowSeconds - 86400,
+    },
+  ],
   seasons: [
     {
       id: "78",
