@@ -283,4 +283,11 @@
     padding-inline: 12px;
     flex: 1 0 auto;
   }
+  /* A way's name is never broken, however little the row beside the answer gets. */
+  .rally-ways .ui-actions-row {
+    flex-wrap: nowrap;
+  }
+  .rally-ways .ui-actions-row__item > span {
+    white-space: nowrap;
+  }
 }
