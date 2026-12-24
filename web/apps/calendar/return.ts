@@ -51,6 +51,18 @@ function previous(scope: string, sheet?: string): Position | undefined {
   }
 }
 
+/** The day that takes a focus whose row is gone: the pressed one, else the first that shows. */
+function dayToFocus(root: HTMLElement | null) {
+  const days = [
+    ...(root?.querySelectorAll<HTMLElement>("[data-day]") ?? []),
+  ].filter((day) => day.getClientRects().length);
+  return (
+    days.find((day) => day.getAttribute("aria-pressed") === "true") ??
+    days[0] ??
+    null
+  );
+}
+
 /** The plan that the reader left from, while the way back is still to be taken. */
 export function leftFrom() {
   try {
@@ -131,12 +143,7 @@ export function useCalendarReturn(
     if (!focused.current || focused.current.isConnected) return;
     focused.current = null;
     if (document.activeElement === document.body)
-      return focusAfterDialog(
-        () =>
-          root.current?.querySelector<HTMLElement>(
-            "[data-day][aria-pressed=true]",
-          ) ?? null,
-      );
+      return focusAfterDialog(() => dayToFocus(root.current));
   });
   const scope = JSON.stringify([location.pathname, guild, teamId, selection]);
   function save(event: MouseEvent) {
@@ -216,9 +223,7 @@ export function useCalendarReturn(
           ? row?.querySelector<HTMLElement>(".rink-place-link")
           : null) ??
         line ??
-        (position.row || position.day
-          ? calendar.querySelector<HTMLElement>("[data-day][aria-pressed=true]")
-          : null);
+        (position.row || position.day ? dayToFocus(calendar) : null);
       restored.current = true;
       remember();
       // A reader may already have tabbed to a control while another feed loaded.
