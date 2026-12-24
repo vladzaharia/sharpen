@@ -361,14 +361,17 @@ export function Reservations({
   data,
   memberApp,
   onCancel,
+  titled = true,
 }: Pick<View, "data" | "memberApp"> & {
+  /** Off where the panel around the list already names it. */
+  titled?: boolean;
   /** Offered on a reservation that has not happened yet. */
   onCancel?: (row: View["data"]["profile"]["reservations"][number]) => void;
 }) {
   const { profile, hollows, timeZone } = data;
   return (
     <section className="staff-section">
-      <h2>Reservations</h2>
+      {titled && <h2>Reservations</h2>}
       {!profile.reservations.length ? (
         <p className="muted">No reservations.</p>
       ) : (

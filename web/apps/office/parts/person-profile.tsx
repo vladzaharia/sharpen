@@ -299,7 +299,12 @@ function CancellableReservations({
   };
   return (
     <>
-      <Reservations data={data} memberApp={false} onCancel={setAsked} />
+      <Reservations
+        data={data}
+        memberApp={false}
+        titled={false}
+        onCancel={setAsked}
+      />
       {asked && (
         <ConfirmDialog
           title={cancelReservationTitle(name)}
