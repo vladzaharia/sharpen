@@ -46,7 +46,8 @@ import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
-import { AnywayDialog, anywayOf } from "./anyway";
+import { teamPaint } from "../player/next/words";
+import { AnywayDialog } from "./anyway";
 import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, useGameRead, useToday } from "./data";
@@ -61,13 +62,11 @@ import { useSendInOrder } from "./lineup-send";
 import {
   type Conflict,
   type Game,
-  type GamePayload,
   gameScreen,
   isMarkConflict,
   latestFor,
   type Payload,
   privateGameUnavailable,
-  type RosterPayload,
   resolveConflict,
   shownConflict,
   stampMark,
@@ -168,9 +167,14 @@ function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
 
 /** These stand over Next: a sheet on a phone, a pane beside it on a desktop. */
 const OVER = {
-  subs: { title: SUB_LIST, View: lazy(() => import("./views/subs")) },
+  subs: {
+    title: SUB_LIST,
+    paint: (team: ViewProps["team"]) => teamPaint(team.color),
+    View: lazy(() => import("./views/subs")),
+  },
   "find-sub": {
     title: VIEW_NAMES["find-sub"] ?? "",
+    paint: () => "trouble" as const,
     View: lazy(() => import("./views/find-sub")),
   },
 };
