@@ -15,6 +15,33 @@ const view = ({ mode, types, include }: CalendarFilters): View =>
 export const staffCount = (filters: CalendarFilters) =>
   filterCount(filters) - (view(filters) === "all" ? 0 : 1);
 
+/** The filters of a view: the chosen types that it can show are kept. */
+export function viewFilters(
+  filters: CalendarFilters,
+  next: View,
+): CalendarFilters {
+  // What the events view set itself goes when it is left.
+  const left = view(filters) === "events";
+  const types = left ? [] : filters.types;
+  const include = left ? undefined : filters.include;
+  if (next === "events") {
+    const kinds = filters.include?.filter((kind) => kind !== "game") ?? [];
+    return {
+      ...filters,
+      mode: "mine",
+      types: ["team"],
+      include: kinds.length ? kinds : ["practice", "event"],
+    };
+  }
+  return {
+    ...filters,
+    mode: next === "asks" ? "asks" : "mine",
+    // Nothing but a team's plans waits for a reply.
+    types: next === "asks" ? types.filter((type) => type === "team") : types,
+    include,
+  };
+}
+
 /** A team's staff choose among all of it, what waits for players, and events. */
 export function StaffSwitch({
   filters,
@@ -33,14 +60,7 @@ export function StaffSwitch({
         { value: "events", label: "Events" },
       ]}
       value={view(filters)}
-      onChange={(next) =>
-        apply({
-          ...filters,
-          mode: next === "asks" ? "asks" : "mine",
-          types: next === "events" ? ["team"] : [],
-          include: next === "events" ? ["practice", "event"] : undefined,
-        })
-      }
+      onChange={(next) => apply(viewFilters(filters, next as View))}
     />
   );
 }
