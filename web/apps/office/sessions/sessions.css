@@ -97,7 +97,10 @@
   }
   .office-sessions__name {
     font-weight: 600;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  .office-sessions__time {
+    white-space: nowrap;
   }
   .office-sessions__name a {
     color: inherit;
@@ -135,7 +138,7 @@
   }
   .office-sessions__ticks {
     display: flex;
-    flex: 0 1 5.5rem;
+    flex: 0 1 3rem;
     gap: 2px;
     block-size: 14px;
   }
@@ -168,13 +171,10 @@
   @container office-sessions (590px <= inline-size < 740px) {
     .office-sessions__table tr {
       grid-template-columns:
-        minmax(0, 5.5rem) minmax(0, 4.6rem) minmax(0, 1fr)
-        minmax(0, 6.25rem) minmax(0, 6.5rem);
+        minmax(0, 5.75rem) minmax(0, 5rem) minmax(0, 1fr)
+        minmax(0, 7.5rem) minmax(0, 6.5rem);
       column-gap: 8px;
       padding-inline: 8px;
-    }
-    .office-sessions__table .office-sessions__ticks {
-      flex-basis: 3rem;
     }
   }
   @container office-sessions (inline-size < 590px) {
