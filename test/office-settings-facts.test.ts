@@ -168,7 +168,7 @@ describe("the last failed sync", () => {
     const words = (now: number) =>
       failedWords({ name: "Blue Team", at }, zone, now)?.replace(/\s/g, " ");
     expect(words(at + 60_000)).toBe("Blue Team failed at 4:48 PM");
-    expect(words(at + 2 * 86_400_000)).toBe("Blue Team failed Dec 22");
+    expect(words(at + 2 * 86_400_000)).toBe("Blue Team failed Tue Dec 22");
     expect(failedWords(null, zone, at)).toBeUndefined();
   });
 });

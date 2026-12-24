@@ -1,3 +1,4 @@
+import { clockOfDay } from "../../../../src/core/game-clock";
 /** What the pictures beside a settings form say, worked out from the form's own values. */
 
 export const minutesOf = (time: string) => {
@@ -5,11 +6,7 @@ export const minutesOf = (time: string) => {
   return hour * 60 + minute;
 };
 
-export const clockWords = (minutes: number) => {
-  const hour = Math.floor(minutes / 60) % 24;
-  const minute = String(minutes % 60).padStart(2, "0");
-  return `${hour % 12 || 12}:${minute} ${hour < 12 ? "AM" : "PM"}`;
-};
+export const clockWords = (minutes: number) => clockOfDay(minutes % 1440);
 
 export const spanWords = (minutes: number) => {
   const days = Math.floor(minutes / 1440);

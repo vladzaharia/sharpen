@@ -1,3 +1,4 @@
+import { clock, dayLabel, daysAway } from "../../../src/core/game-clock";
 /** What a row of the settings index says, worked out from what the settings read holds. */
 
 import { counted, UNKNOWN_CHANNEL, UNKNOWN_ROLE } from "../../../src/copy";
@@ -49,16 +50,11 @@ export function failedWords(
   now: number,
 ) {
   if (!failed) return;
-  const day = (at: number) =>
-    new Date(at).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone,
-    });
+  const at = failed.at / 1000;
   const when =
-    day(failed.at) === day(now)
-      ? `at ${new Date(failed.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone })}`
-      : day(failed.at);
+    daysAway(at, now / 1000, timeZone) === 0
+      ? `at ${clock(at, timeZone)}`
+      : dayLabel(at, now / 1000, timeZone);
   return `${failed.name} failed ${when}`;
 }
 

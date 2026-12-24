@@ -16,7 +16,7 @@ import {
 } from "../../src/core/sections";
 import { PACKS } from "../../src/stick-puck/packs/index";
 import type { GameSettings } from "../../src/team/settings";
-import { DEFAULT_TIMEZONE, zoneLabel } from "../../src/zones";
+import { DEFAULT_TIMEZONE, zoneChoiceName, zoneLabel } from "../../src/zones";
 import { clockWords, minutesOf } from "../apps/office/settings-sections/reads";
 import type { Choice } from "../client";
 import {
@@ -211,21 +211,10 @@ function BooleanControl({
   );
 }
 
-const zoneName = (id: string) => {
-  const city = id.split("/").pop()?.replaceAll("_", " ") ?? id;
-  if (id === "UTC") return "UTC";
-  const part = new Intl.DateTimeFormat("en-US", {
-    timeZone: id,
-    timeZoneName: "longGeneric",
-  })
-    .formatToParts(0)
-    .find((item) => item.type === "timeZoneName")?.value;
-  return part ? `${city} · ${part}` : city;
-};
 export const ZONES = [
   ...new Set([DEFAULT_TIMEZONE, "UTC", ...Intl.supportedValuesOf("timeZone")]),
 ]
-  .map((id) => ({ id, name: zoneName(id) }))
+  .map((id) => ({ id, name: zoneChoiceName(id) }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
 function ZoneControl({

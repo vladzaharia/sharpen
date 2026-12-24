@@ -68,6 +68,7 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
       (kind === "all" || (kind === "accounts") === Boolean(entry.accountId)) &&
       [
         entry.name,
+        entry.operatorName,
         entry.guildId,
         entry.accountId,
         entry.operatorId,
@@ -124,7 +125,9 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
           <h2>{name}</h2>
           <ul className="platform-log">
             {entries.map((entry) => {
-              const on = entry.name ?? entry.accountId ?? entry.guildId ?? "";
+              const on =
+                entry.name ??
+                (entry.accountId ? "Unknown account" : "Unknown server");
               const to = entry.accountId
                 ? `/platform/accounts/${entry.accountId}`
                 : `/platform/servers/${entry.guildId ?? ""}`;
@@ -155,7 +158,9 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
                       <Avatar name={on} size={24} />
                       <span>{on}</span>
                     </span>
-                    <span className="platform-by">{entry.operatorId}</span>
+                    <span className="platform-by">
+                      {entry.operatorName ?? "Unknown operator"}
+                    </span>
                   </a>
                 </li>
               );

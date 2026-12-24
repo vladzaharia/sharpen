@@ -29,6 +29,7 @@ import {
   UNKNOWN_ROLE,
   WEEKDAY_NAMES,
 } from "../../../../src/copy";
+import { clock } from "../../../../src/core/game-clock";
 import type { RoleSlotId, SlotId } from "../../../../src/core/module-registry";
 import { ROLE_REGISTRY } from "../../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
@@ -77,13 +78,6 @@ export function iconOf(id: string) {
 
 const asList = (draft: unknown): string[] =>
   Array.isArray(draft) ? draft : draft ? [String(draft)] : [];
-
-const clock = (zone: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: zone,
-  }).format(Date.now());
 
 /** A field of a step as a question. */
 export function askOf(props: ControlProps, renderer: Renderer): Ask {
@@ -187,7 +181,7 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
               value: zone.id,
               label: title || city,
               under: title ? city : undefined,
-              end: clock(zone.id),
+              end: clock(Date.now() / 1000, zone.id),
             };
           }),
           String(held || DEFAULT_TIMEZONE),
