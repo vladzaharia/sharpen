@@ -291,6 +291,13 @@
       display: grid;
     }
   }
+  /* What is opened under a week that stays takes its rows while it does not fit. */
+  .calendar-schedule[data-folded] .calendar-week-board__full {
+    display: none;
+  }
+  .calendar-schedule[data-folded] .calendar-week-board__fold {
+    display: grid;
+  }
   @container (min-width: 640px) {
     .calendar-week-board {
       --label: 66px;

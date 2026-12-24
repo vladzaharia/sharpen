@@ -227,27 +227,13 @@
     margin-block-start: calc(100cqi * var(--tan) * -1);
     touch-action: pan-y pinch-zoom;
   }
-  /* Two of the days before it stay in sight. */
   .calendar-schedule__days [data-form="open"] {
     flex-grow: 0;
-    scroll-margin-block-start: calc(var(--safe-top) + 9rem);
   }
   /* Under the week that stays, as high as the week is. */
-  @media (min-height: 1100px), (min-height: 860px) and (min-width: 68.75em) {
-    .calendar-schedule[data-board] [data-form="open"] {
-      --under: 1;
-      scroll-margin-block-start: calc(var(--head) + var(--safe-top) + 25rem);
-    }
-  }
-  @media (min-height: 860px) and (min-width: 68.75em) {
-    .calendar-schedule[data-board] [data-form="open"] {
-      scroll-margin-block-start: 27.5rem;
-    }
-  }
-  @media (min-height: 1200px) and (min-width: 68.75em) {
-    .calendar-schedule[data-board] [data-form="open"] {
-      scroll-margin-block-start: 32rem;
-    }
+  .calendar-schedule[data-under] [data-form="open"] .ui-strip {
+    --under: 1;
+    scroll-margin-block-start: var(--board-end);
   }
   .calendar-schedule__days > .ui-stack {
     flex: 1;

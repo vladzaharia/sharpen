@@ -28,6 +28,7 @@ import { useTourPlan } from "../../tour/context";
 import { useCurrentPage } from "../../use-current-page";
 import { menu } from "../device/phone";
 import { useNamed } from "../named";
+import { useBoardFold } from "./board-fold";
 import { type DrawnLines, dayBlocks } from "./day";
 import opened from "./day.css?url";
 import { CalendarFilter, filterCount, filterWords } from "./filters";
@@ -258,6 +259,7 @@ export function Calendar({
   useTurn(list, view === "agenda" ? day : "", !pending);
   useRise(list, view === "month" ? day : only);
   const [open, setOpen, openPlan] = useOpenDay(visible);
+  useBoardFold(position.ref, open, `${week} ${only} ${pending}`);
   // Narrower than this, the month would squeeze the days: its button opens it.
   const monthBeside = useMedia("(min-width: 80em)");
   // A team event and a sharpening time have no side: the month stays beside them.
