@@ -45,6 +45,12 @@
   .grind-sessions__rack b small {
     font-size: 0.75em;
   }
+  /* A size with FIRE behind it takes two lines before it reaches its neighbour. */
+  @container (inline-size < 64px) {
+    .grind-sessions__rack b small {
+      display: block;
+    }
+  }
   .grind-sessions__plate,
   .grind-sessions__rack i {
     position: relative;
