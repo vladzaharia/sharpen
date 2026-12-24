@@ -38,15 +38,13 @@
   }
   /* A special day's band closes the open job of Next in every paint, a team's
      too. Trouble and the quiet keep their own lit edge. */
-  :root[data-worn]:not([data-volume="calm"])
-    .shell-next__jobs
+  .shell-next__jobs:where(:root[data-worn]:not([data-volume="calm"]) *)
     .ui-stack__block[data-form="open"]:not(
       [data-paint="accent"],
       [data-paint="trouble"],
       [data-dress],
       [data-quiet],
-      /* The stack's last job has no strip under it, unless strips follow. */
-      .shell-next__jobs:not(:has(> .shell-next__under)) [data-last]
+      [data-last]
     )
     > .ui-stack__field {
     &::after {
