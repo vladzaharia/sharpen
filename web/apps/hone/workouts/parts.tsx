@@ -18,6 +18,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { LOG } from "../../../../src/copy";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { estimatedSeconds } from "../../../../src/training/away/generate";
 import type { AwaySkill } from "../../../../src/training/away/skills";
@@ -59,7 +60,7 @@ const tabs = [
   { value: "sessions", label: "Workouts" },
   { value: "skills", label: "Skills" },
   { value: "library", label: "Exercises" },
-  { value: "log", label: "Log" },
+  { value: "log", label: LOG },
 ] as const;
 
 /** What was read stays; this says that the newer read did not come. */
@@ -79,6 +80,7 @@ export function Place({
   className = "",
   field,
   waiting,
+  bare,
   children,
 }: Pick<Room, "back" | "busy" | "browse"> & {
   title: string;
@@ -91,6 +93,8 @@ export function Place({
   field: ReactNode;
   /** Nothing is read yet: the lists cannot be chosen. */
   waiting?: boolean;
+  /** No name over the field: the chosen tab says it. */
+  bare?: boolean;
   children?: ReactNode;
 }) {
   useTop("plus");
@@ -132,11 +136,12 @@ export function Place({
       <Band
         paint="plus"
         className="hone-workouts__place"
-        sign={<HoneMark plus />}
-        name={title}
+        sign={bare ? undefined : <HoneMark plus />}
+        name={bare ? undefined : title}
         heading={named ? "p" : "h1"}
         fact={fact}
       >
+        {bare && <h1 className="sr-only">{title}</h1>}
         {stale}
         {tab && tab !== "sessions" && running && (
           <div className="hone-workouts__running">{running}</div>

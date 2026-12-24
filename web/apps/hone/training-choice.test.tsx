@@ -218,7 +218,7 @@ describe("Training home", () => {
     for (const staff of [true, false]) {
       expect(choices(data, staff).coach).toBeUndefined();
       const html = render(data, staff);
-      expect(html).toContain("Library");
+      expect(html).toContain("Drills");
       expect(html).not.toMatch(
         /On-time entries|Near-post looks|Personal coaching|hone-plus|Examples|Manage film|Game film/,
       );

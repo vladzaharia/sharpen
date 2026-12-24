@@ -19,7 +19,7 @@ function training(app) {
   if (app === "Rally")
     return `Run a team practice
 
-In OnIce practice, pick a session for two skaters. Tap Start session, try Switch roles, then Next drill. End session. Check that your group plan stayed the same. Try a goalie session and check the shot pace.
+In OnIce Training, pick a session for two skaters. Tap Start session, try Switch roles, then Next drill. End session. Check that your group plan stayed the same. Try a goalie session and check the shot pace.
 
 For your own training, open Stride. If you previously logged sessions in Rally, check Saved in Rally in the corresponding Stride log.`;
   return `Train with Apple Watch
@@ -170,7 +170,7 @@ Swipe down twice and edit Quick Settings. Add Next game in either app. Try Train
 
 ## Personal training and team practice
 
-In Rally, open OnIce practice and tap Start session. Switch roles, advance a drill and end session. Your team plan stays in place. Personal sessions belong in Stride. Look for any older entries under Saved in Rally in the matching Stride log.
+In Rally, open OnIce Training and tap Start session. Switch roles, advance a drill and end session. Your team plan stays in place. Personal sessions belong in Stride. Look for any older entries under Saved in Rally in the matching Stride log.
 
 In Stride, open a completed session in Training. If you see Save to Health Connect, review the workout and cancel. The session should stay in Training. Only confirm a save if you want it in Health Connect.
 
