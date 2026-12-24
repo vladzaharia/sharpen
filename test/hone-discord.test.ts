@@ -408,7 +408,7 @@ describe("Private training in Discord", () => {
       "Red Team",
     );
     expect((await click(menu, me, "library")).text).toContain(
-      "36 drills for skaters",
+      "70 drills",
     );
     expect((await click(`${personal}-review`)).text).toContain(
       "Review unavailable",
@@ -595,7 +595,7 @@ describe("Practice sessions in Discord", () => {
       const { people, goalie, minutes } = setup;
       const group = `${people}${goalie ? "g" : "s"}`;
       expect(options[i]?.description).toBe(
-        `${minutes} min · ${groupLabel(people, goalie)} · ${goalie ? `${goalieSessionPace(drills)} · ` : ""}${ratingText(rating)}`,
+        `${minutes} minutes, ${groupLabel(people, goalie)}, ${goalie ? `${goalieSessionPace(drills)}, ` : ""}${ratingText(rating)}`,
       );
       const detail = await choose(
         await sessionsFrom(page),
@@ -605,7 +605,7 @@ describe("Practice sessions in Discord", () => {
       );
       expect(detail.text).toContain(title);
       expect(detail.text).toContain(ratingText(rating));
-      expect(detail.text).toContain("Warm-up and resets · 4 min");
+      expect(detail.text).toContain("Warm-up and resets, 4 minutes");
       expect(minutes).toBe(work + 4);
       const url = detail.url("Open in app");
       expect(internalPath(url)).toBe("/apps/player/hone");
