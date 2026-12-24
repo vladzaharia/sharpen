@@ -390,7 +390,7 @@ function Team({
           )}
           <Line
             sign={<ShieldAlert aria-hidden />}
-            name="Discipline"
+            name="Suspensions"
             end={manager && <DisciplineFact teamId={id} />}
             onClick={() => go("discipline")}
           />

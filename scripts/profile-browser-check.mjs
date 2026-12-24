@@ -2243,7 +2243,7 @@ try {
         assert.equal(await method.count(), 0);
         // Nothing waits on a ruling for somebody who cannot give one.
         await view("Team");
-        await teamRows.getByRole("button", { name: /^Discipline/ }).waitFor();
+        await teamRows.getByRole("button", { name: /^Suspensions/ }).waitFor();
         assert.equal(
           await teamPane.locator(".office-discipline__fact").count(),
           0,
@@ -2349,7 +2349,7 @@ try {
         // Discipline: its row says what waits, then the record and the change to decide.
         await back();
         await teamRows
-          .getByRole("button", { name: /^Discipline.*league change/ })
+          .getByRole("button", { name: /^Suspensions.*(Appeal|league change)/ })
           .click();
         await page.waitForURL(
           (url) => url.searchParams.get("part") === "discipline",
