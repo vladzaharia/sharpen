@@ -13,7 +13,7 @@ import {
   Sweater,
 } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
-import { assistsOf, goalsOf, pointsOf } from "../../../src/copy";
+import { assistsOf, goalsOf, pointsOf, wonScore } from "../../../src/copy";
 import { playerPaths } from "../../routes";
 import { useRemembered } from "../../shell/memory";
 import { useTop } from "../../shell/stage";
@@ -150,7 +150,8 @@ function Score() {
       <div
         ref={board}
         className="stride-game-after__board"
-        data-club={game.teamName}
+        data-club-name={game.teamName}
+        data-final={wonScore(`${score.home}–${score.away}`)}
         data-playing={playing || undefined}
       >
         <ScoreEntry

@@ -16,6 +16,7 @@ import {
 } from "react";
 import { Button, celly, IconButton } from "../../../../packages/ui/src";
 import { unseen } from "../../../../packages/ui/src/motion";
+import { wonScore } from "../../../../src/copy";
 import { Styles } from "../../../shell/styles";
 import { usePageDetail } from "../../../use-page-search";
 import { Card, picturesOf } from "./card";
@@ -276,7 +277,10 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
           key={turn}
           className="stride-story__page"
           data-now
-          data-club={facts.us.name}
+          data-club-name={facts.us.name}
+          data-final={
+            facts.score && wonScore(`${facts.score.home}–${facts.score.away}`)
+          }
         >
           {page && pictures && (
             <Drawn

@@ -30,7 +30,12 @@ import { feel } from "../../../packages/ui/src/feel";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
-import { ALERT_NOT_SAVED, resultAction, UNOFFICIAL } from "../../../src/copy";
+import {
+  ALERT_NOT_SAVED,
+  resultAction,
+  UNOFFICIAL,
+  wonScore,
+} from "../../../src/copy";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
@@ -153,7 +158,8 @@ function ResultBody({
         data-tour="gd-score-fields"
         // The board fills the screen: a card beside all of it would have no room.
         data-tour-control='[data-side="home"] .ui-score-entry__by'
-        data-club={homeOf(props).team?.name}
+        data-club-name={homeOf(props).team?.name}
+        data-final={score ? wonScore(words(score)) : undefined}
       >
         <ScoreEntry
           ref={board}

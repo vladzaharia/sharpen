@@ -34,6 +34,8 @@ export type Tools = {
   settle: string;
   /** The club whose evening this is, as the page names it. Empty without one. */
   club: string;
+  /** How a game that was won ended, "Won 5–3". Empty without a score. */
+  final: string;
   /** Adds a piece. Its styles are set here: no page allows a style attribute. */
   part(style: Partial<CSSStyleDeclaration>, inside?: Element): HTMLElement;
   /** A drawing, from markup of the theme's own. */
@@ -150,7 +152,13 @@ export function perform(
       working: volumeOf(element) === "working",
       settle: springOf("--spring-settle"),
       club:
-        element.closest("[data-club]")?.getAttribute("data-club")?.trim() ?? "",
+        element
+          .closest("[data-club-name]")
+          ?.getAttribute("data-club-name")
+          ?.trim() ?? "",
+      final:
+        element.closest("[data-final]")?.getAttribute("data-final")?.trim() ??
+        "",
       part(style, inside = root) {
         const piece = document.createElement("i");
         Object.assign(piece.style, { position: "absolute", ...style });

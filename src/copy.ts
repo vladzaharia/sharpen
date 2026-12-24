@@ -1822,3 +1822,6 @@ export const providerRemoved = (label: string) => `${label} removed.`;
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
 export const CLOSE = "Close";
 export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";
+
+/** A won game, as the wins screens and a cup's band say it. */
+export const wonScore = (score: string) => `Won ${score}`;

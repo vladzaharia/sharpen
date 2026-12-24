@@ -634,7 +634,18 @@ function nameOn(plate: HTMLElement, name: string, room: number, high: number) {
   probe.remove();
   const step = size * 0.86;
   const start = (high - step * best.length) / 2 + size * 0.03;
-  return best.map((line, i) => word(plate, line, size, start + i * step));
+  const lines = best.map((line, i) =>
+    word(plate, line, size, start + i * step),
+  );
+  // The size above may be a fallback face's: once the heading face is in, a
+  // line that came out wider than the band is drawn in to it.
+  const narrow = () => {
+    for (const line of lines)
+      line.style.scale = `${Math.min(1, room / (line.offsetWidth || 1))} 1`;
+  };
+  narrow();
+  void document.fonts.ready.then(narrow);
+  return lines;
 }
 
 /** The cup comes up from the foot of the page, the barrel turns to its blank
@@ -689,9 +700,10 @@ function win(k: Tools) {
     height: px(high),
     fontStyle: "normal",
   });
-  if (k.club) engrave(k, nameOn(plate, k.club, 86 * u, high), 640, 480);
+  const cut = k.club || k.final;
+  if (cut) engrave(k, nameOn(plate, cut, 86 * u, high), 640, 480);
   else {
-    // Without a name the band stays blank and light passes over it.
+    // With neither a name nor a score the band stays blank and light passes over it.
     const w = 16 * u;
     plate.style.clipPath = `inset(0 ${px(W / 2 - 49 * u)})`;
     const glint = at(plate, "i", {
