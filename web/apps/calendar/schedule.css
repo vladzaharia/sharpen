@@ -402,6 +402,21 @@
     }
   }
 
+  /* At the largest text the line takes a second one, not the page's width. */
+  @container (inline-size < 15rem) {
+    .calendar-schedule__days .ui-strip .calendar-schedule__day-line {
+      flex-wrap: wrap;
+      white-space: normal;
+    }
+    .calendar-schedule__days
+      .ui-strip
+      .calendar-schedule__day-line
+      > [data-place] {
+      flex: 0 1 auto;
+      margin-inline-start: 0;
+    }
+  }
+
   /* The words keep off the cut above and under them. */
   .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__press {
     padding-block: 6px;
