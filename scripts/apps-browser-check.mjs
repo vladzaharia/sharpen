@@ -731,6 +731,7 @@ async function checkSaved() {
               profile: {
                 discord_id: "100000000000000041",
                 discord_name: "Morgan Lee",
+                name: "Morgan Lee",
                 person: { id: "p1", name: "Morgan Lee", number: "00" },
                 reservations: [],
                 used_hollows: [],
@@ -1187,6 +1188,7 @@ async function checkMembership() {
           profile: {
             discord_id: viewer.id,
             discord_name: viewer.name,
+            name: viewer.name,
             person: {
               name: viewer.name,
               number: viewer.number,

@@ -189,7 +189,8 @@ export const keepProfile = (
   // It names the server's teams, and none of their games or players.
   teams: () => [],
   names: false,
-  version: 1,
+  // 2: with the name to read.
+  version: 2,
   opens: {
     person: ({ profile }) => ({
       discordId: profile.discord_id,
