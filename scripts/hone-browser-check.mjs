@@ -747,10 +747,7 @@ async function player(t, traffic) {
   await openJob(page, "prep");
   await button(page, "Game prep").click();
   await heading(page, "Game prep");
-  await page
-    .getByRole("button", { name: "History and examples" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Examples" }).first().click();
   await heading(page, "Film room");
   await heading(page, "Teaching example");
   await heading(page, "Recent games");
@@ -768,7 +765,7 @@ async function player(t, traffic) {
   await prep.click();
   await heading(page, "Game prep");
   await heading(page, "Your unit");
-  await button(page, "History and examples").click();
+  await button(page, "Examples").click();
   await heading(page, "Film room");
   await clips(t, traffic);
   await button(page, "Staggered entry").click();
@@ -805,11 +802,17 @@ async function staffReview(t, traffic) {
   await page.goto(home);
   await openJob(page, "prep");
   await button(page, "Opponent brief").click();
-  await button(page, "Bench").click();
+  // The bench shows one call at a time, and closing it keeps the call.
+  await button(page, "Bench cues").click();
+  const bench = page.getByRole("region", { name: "Bench cues", exact: true });
+  const cues = bench.getByRole("radiogroup", { name: "Cues", exact: true });
+  await cues.getByRole("radio", { name: /^2, / }).check({ force: true });
+  await bench.getByText("Their inside pressure").waitFor({ state: "hidden" });
+  await cues.getByRole("radio", { name: /^1, / }).check({ force: true });
+  await bench.getByText("Their inside pressure").waitFor();
+  await button(page, "Close").click();
   await page
-    .getByRole("button", {
-      name: /^Wing on the puck side.*Their inside pressure/,
-    })
+    .getByRole("button", { name: "Examples · Inside pressure" })
     .click();
   await heading(page, "How to counter");
   const choice = button(page, "Counter");
@@ -929,7 +932,7 @@ async function finalReview(t, traffic) {
   assert.ok(report?.action === "dispute");
   assert.equal(report.game, "g-final");
   assert.equal(report.version, "a".repeat(24));
-  assert.equal(await button(page, "History and examples").count(), 0);
+  assert.equal(await button(page, "Examples").count(), 0);
 }
 
 /** @param {Page} page */

@@ -1,7 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { hubHeading, openDoor } from "./hone-menu.mjs";
+import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
 import {
   gameId,
   partSeconds,
@@ -795,8 +795,9 @@ async function freeze(page, group, name, at, color) {
 async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await openDoor(page, "Scouting");
+  await button(page, "Ice Hogs Opponents").click();
   await button(page, "Ice Hogs vs Blue Team").click();
-  const watch = button(page, "Watch 2:44 · Inside pressure · Ice Hogs");
+  const watch = button(page, "Game film · 2:44 · Inside pressure");
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
   await watch.click();
@@ -868,7 +869,10 @@ async function scoutReplay(page, traffic, capture) {
       .getByRole("heading", { name: heading, exact: true, level: 1 })
       .waitFor();
   }
-  await button(page, "Back").click();
+  // Beside the open menu the overview is one press away, so no arrow stands here.
+  if ((page.viewportSize()?.width ?? 0) < 768)
+    await button(page, "Back").click();
+  else await visitHone(page, "Overview");
   await hubHeading(page, "Hone+");
 }
 

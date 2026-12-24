@@ -85,7 +85,7 @@ export function Examples({
       onClick={() => open({ name: "film", subject, key: finding.key, game })}
     >
       <Play size={16} aria-hidden />
-      History and examples
+      Examples
     </Button>
   );
 }

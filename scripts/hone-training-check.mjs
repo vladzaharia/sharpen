@@ -400,7 +400,7 @@ export function checkCoaching(capture) {
       await page.getByRole("button", { name: /^Watch / }).count(),
       0,
     );
-    await button("History and examples").click();
+    await button("Examples").click();
     await heading("Film room");
     await back(title);
     assert.match((await period.textContent()) ?? "", /Falcons/);

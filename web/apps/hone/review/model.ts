@@ -70,6 +70,9 @@ export function playerReplay(
 export type ReviewProps = {
   data: HoneData;
   staff: boolean;
+  /** The team's own color. */
+  color?: string;
+  logo?: string | null;
   start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
   opponentRef?: string;
   prep?: { phase?: number; key?: Metric };
@@ -155,7 +158,7 @@ export type ReviewReturn = {
   current: ReviewVisit;
 };
 
-export type Surface = Pick<ReviewProps, "data" | "staff"> & {
+export type Surface = Pick<ReviewProps, "data" | "staff" | "color" | "logo"> & {
   busy?: boolean;
   reports?: ReviewProps["reports"];
   observations?: {

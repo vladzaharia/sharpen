@@ -9,14 +9,30 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import { Prep } from "../prep";
 import { playerReplay, type Surface } from "./model";
 import { PlayerReview, Players, Preparation } from "./personal";
-import { Brief, Team } from "./team";
+import { Team } from "./team";
 
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../../../rinks/browse", () => ({
   useRinkBrowser: () => ({ show: vi.fn() }),
 }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../../../shell/stage", async (actual) => ({
+  ...(await actual<typeof import("../../../shell/stage")>()),
+  useTop: vi.fn(),
+}));
+vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 
 const self = { id: "one", name: "Kim", number: "19" };
 const recent: EvidenceGame = {
@@ -106,7 +122,7 @@ function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
 }
 
 describe("scheduled rinks in preparation and review", () => {
-  it("shows the upcoming venue before and on the bench, and the exact past game in reviews", () => {
+  it("shows the upcoming venue before the game, and the exact past game in reviews", () => {
     const props = surface();
     const { data } = props;
     if (!data.next || !data.evidence) throw new Error("Missing schedule");
@@ -122,14 +138,13 @@ describe("scheduled rinks in preparation and review", () => {
     const staff = { ...props, staff: true };
     for (const html of [
       renderToStaticMarkup(<Preparation surface={props} />),
-      renderToStaticMarkup(<Brief surface={staff} phase={0} />),
-      renderToStaticMarkup(<Brief surface={staff} phase={1} />),
+      renderToStaticMarkup(<Prep surface={staff} phase={0} />),
     ]) {
       expect(html).toContain('class="rink-place-link">KCI, Rink 3');
       expect(html).not.toContain("Sno-King Renton");
     }
     for (const html of [
-      renderToStaticMarkup(<Brief surface={staff} phase={2} />),
+      renderToStaticMarkup(<Prep surface={staff} phase={2} />),
       renderToStaticMarkup(<PlayerReview surface={props} game={recent.id} />),
       renderToStaticMarkup(<Team surface={staff} game={recent.id} />),
     ]) {
@@ -530,7 +545,7 @@ describe("personal coaching", () => {
       <PlayerReview surface={props} game="old" />,
     );
     expect(html).toContain("2 of 3");
-    expect(html).toContain("History and examples");
+    expect(html).toContain("Examples");
     expect(html).not.toMatch(
       /Watch |Jersey 12|Video estimates|Film report|unclear/,
     );
@@ -647,9 +662,7 @@ describe("personal coaching", () => {
     ]) {
       const html = renderToStaticMarkup(page);
       expect(html).toContain("Catch in stride");
-      expect(html).not.toMatch(
-        /History and examples|Watch |No confirmed observations/,
-      );
+      expect(html).not.toMatch(/Examples|Watch |No confirmed observations/);
     }
   });
 });

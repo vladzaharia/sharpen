@@ -58,6 +58,7 @@ export function HonePage() {
           staff={false}
           name={title}
           color={active.color || undefined}
+          logo={active.logo}
         />
       ) : (
         <Standing lines={["No team", "selected"]}>

@@ -1,0 +1,1421 @@
+@layer screens {
+  .hone-prep {
+    container-type: inline-size;
+    min-inline-size: 0;
+    outline: none;
+  }
+  .hone-prep__field {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .hone-prep :is(button, select) {
+    cursor: pointer;
+  }
+  .hone-prep button:disabled {
+    cursor: not-allowed;
+  }
+  .hone-prep__field > :last-child {
+    margin-block-end: calc(var(--nav) + var(--safe-bottom));
+  }
+  .hone-prep__field > :last-child:not(.ui-strip__place) {
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
+  }
+  /* Only the first line of the page lies under the bar. */
+  .hone-prep__board ~ .hone-prep__board .ui-stack__inside {
+    padding-block-start: 0;
+  }
+  .hone-prep__pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+  }
+  .hone-prep__pick:empty {
+    display: none;
+  }
+  .hone-prep__pick > :not(.button) {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+  /* Whose habits these are, and the way to another club. */
+  .hone-prep__who {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-self: start;
+    gap: 8px;
+    min-block-size: var(--control-height);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 800 1.5rem / 1.1 var(--heading);
+    font-stretch: 78%;
+    text-align: start;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    outline-offset: 4px;
+  }
+  .hone-prep__who span {
+    white-space: nowrap;
+    font-size: 1.0625rem;
+    font-weight: 750;
+    font-stretch: 84%;
+  }
+  .hone-prep__who svg {
+    flex: none;
+    align-self: center;
+    inline-size: 20px;
+  }
+
+  /* The play on the ice or on film, cut along the slope of the page. */
+  .hone-prep__habit {
+    --reel: 202px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .hone-prep__picture {
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding-inline: var(--pad) var(--pad-r);
+    color: var(--ink);
+  }
+  .hone-prep__film,
+  .hone-prep__rink {
+    --rise: calc((100cqi + var(--pad) + var(--pad-r)) * var(--tan));
+    position: relative;
+  }
+  .hone-prep__stage {
+    position: absolute;
+    inset: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-prep__stage[data-side="film"] {
+    pointer-events: none;
+  }
+  .hone-prep__film .hone-reel__play {
+    display: none;
+  }
+  .hone-prep__strip:empty {
+    display: none;
+  }
+  .hone-prep__rink .hone-reel--drill > .hone-reel__cut {
+    --w: min(88cqw, (var(--reel) - 100cqw * var(--tan) * 1.1) * 1.667);
+    block-size: var(--reel);
+    padding: 0;
+    background: var(--hone-ice);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-prep__rink .hone-reel--drill .hone-rink {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: var(--w);
+    overflow: visible;
+    translate: -50% -50%;
+  }
+
+  /* The whole rink on a black band, with every habit's line and its name. */
+  .hone-prep__picture--map {
+    --rise: calc((100cqi + var(--pad) + var(--pad-r)) * var(--tan));
+    padding-block: calc(var(--rise) * 0.84) calc(var(--rise) * 0.84 + 2px);
+    padding-inline: 12px;
+    background: var(--film);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-prep__map {
+    /* The ice of the coach's board: white, its lines in day colors. */
+    --film-ice: var(--snow);
+    --film-red: var(--day-red);
+    --film-blue: var(--day-blue);
+    position: relative;
+    container: habit-map / inline-size;
+    aspect-ratio: 200 / 85;
+  }
+  .hone-prep__map > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-prep__habit-line {
+    fill: none;
+    stroke: var(--day-line);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    cursor: pointer;
+  }
+  .hone-prep__habit-line[data-pass] {
+    stroke-dasharray: 3.4 3;
+  }
+  .hone-prep__habit-line > [data-hit] {
+    stroke: transparent;
+    stroke-width: 13;
+    stroke-dasharray: none;
+  }
+  .hone-prep__habit-line[data-on] {
+    stroke: var(--day-way);
+    stroke-width: 2.8;
+    cursor: default;
+  }
+  .hone-prep__habit-line[data-on][data-pass] {
+    stroke-dasharray: 5 5;
+  }
+  .hone-prep__habit-line circle {
+    fill: var(--black);
+    stroke: var(--white);
+    stroke-width: 0.6;
+  }
+  .hone-prep__map > button {
+    position: absolute;
+    inset: var(--y) auto auto var(--x);
+    display: grid;
+    place-items: center;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    translate: -50% -50%;
+    outline: none;
+  }
+  .hone-prep__map > button b {
+    padding: 5px 9px;
+    background: var(--steel);
+    color: var(--white);
+    font: 750 0.8125rem / 1 var(--heading);
+    font-stretch: 84%;
+    white-space: nowrap;
+    clip-path: polygon(
+      calc(4px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 4px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .hone-prep__map > button[aria-pressed="true"] {
+    z-index: 1;
+  }
+  .hone-prep__map > button[aria-pressed="true"] b {
+    background: var(--day-way);
+  }
+  .hone-prep__map > button:focus-visible b {
+    background: var(--white);
+    color: var(--black);
+  }
+  /* On a small rink the lit line alone has room for its name. */
+  @container habit-map (width < 620px) {
+    .hone-prep__map > button b {
+      padding: 4px 6px;
+      font-size: 0.75rem;
+      font-stretch: 76%;
+    }
+  }
+  @container habit-map (width < 480px) {
+    .hone-prep__map > button:not([aria-pressed="true"], :focus-visible) b {
+      opacity: 0;
+    }
+  }
+  @media (hover: hover) {
+    .hone-prep__map > button:not([aria-pressed="true"]):hover b {
+      background: var(--black);
+    }
+  }
+
+  .hone-prep .hone-moments {
+    display: none;
+  }
+
+  .hone-prep__words {
+    outline: none;
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    min-inline-size: 0;
+    padding-block: 10px 6px;
+  }
+  /* The habit's name climbs along the upper edge of the film. */
+  .hone-prep__sample {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    margin: 0 0 calc(8px - 100cqi * var(--tan));
+    font: 800 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-prep__sample strong {
+    font-weight: 800;
+  }
+  .hone-prep__sample b {
+    font-size: 0.85em;
+    font-stretch: 84%;
+  }
+  .hone-prep__sample small {
+    color: var(--dim);
+    font-size: var(--t-meta);
+  }
+  /* What the count beside it counts. */
+  .hone-prep__of {
+    display: block;
+    flex-basis: 100%;
+    color: var(--dim);
+    font-size: 0.875rem;
+    font-weight: 500;
+    font-stretch: 100%;
+    line-height: 1.3;
+  }
+  .hone-prep__of:is(p) {
+    margin: 0 0 4px;
+  }
+  .hone-prep__of:is(p)::first-letter {
+    text-transform: uppercase;
+  }
+  .hone-prep__words > .hone-prep__sample {
+    margin: 0 0 14px;
+    font-size: 1.625rem;
+  }
+  .hone-prep__say {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    text-wrap: pretty;
+  }
+  .hone-prep__does {
+    display: grid;
+    margin: 0;
+  }
+  .hone-prep__does > div {
+    display: grid;
+    gap: 2px;
+    padding-block: 10px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .hone-prep__does dt {
+    color: var(--dim);
+    font-size: var(--t-meta);
+    font-weight: 700;
+  }
+  .hone-prep__does dd {
+    margin: 0;
+    font-weight: 700;
+    text-wrap: pretty;
+  }
+  .hone-prep__does dd span {
+    font-weight: 500;
+  }
+  .hone-prep__duo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .hone-prep__duo:empty {
+    display: none;
+  }
+  .hone-prep__duo > * {
+    flex: 1 1 auto;
+    min-inline-size: max-content;
+  }
+
+  /* The habits under the open one, each with its count. */
+  .hone-prep__list {
+    display: grid;
+    gap: 14px;
+    padding: 18px var(--pad-r) 18px var(--pad);
+    background: var(--block);
+    color: var(--ink);
+  }
+  .hone-prep__clips {
+    display: grid;
+    gap: 12px;
+    padding-block: 10px;
+  }
+  .hone-prep__list > * {
+    min-inline-size: 0;
+  }
+  .hone-prep__list:not(:has(> :not(:empty))) {
+    display: none;
+  }
+  .hone-prep h2:is(.hone-prep__list h2, .hone-prep__clips h2) {
+    margin: 0;
+    font: 900 var(--t-title, 1.75rem) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-prep h2:is(.hone-prep__list h2, .hone-prep__clips h2) small {
+    margin-inline-start: 10px;
+    color: var(--dim);
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+  .hone-prep :is(.hone-prep__habits, .hone-prep__seen) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-prep .hr-meta {
+    display: block;
+    font-size: var(--t-body);
+    font-weight: 600;
+  }
+  .hone-prep .hone-prep__habits {
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .hone-prep__habits button {
+    --faint: color-mix(in srgb, currentColor 24%, transparent);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 32%) 3.4em;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 46px;
+    padding: 6px var(--pad-r) 6px var(--pad);
+    border: 0;
+    border-block-end: 1px solid var(--faint);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    transition: background-color 160ms var(--ease);
+    outline-offset: -4px;
+  }
+  .hone-prep__habits button[aria-pressed="true"] {
+    --dim: color-mix(in srgb, var(--block) 90%, var(--ink));
+    background: var(--ink);
+    color: var(--block);
+  }
+  .hone-prep__habits b {
+    font: 800 1.1875rem / 1 var(--heading);
+    font-stretch: 80%;
+    text-align: end;
+    white-space: nowrap;
+  }
+  .hone-prep__habits li:last-child button {
+    border-block-end: 0;
+  }
+  .hone-prep__name {
+    font: 750 var(--t-body) / 1.15 var(--heading);
+    font-stretch: 88%;
+  }
+  .hone-prep__habits small {
+    display: block;
+    margin-block-start: 2px;
+    color: var(--dim);
+    font: 600 var(--t-meta) / 1 var(--body);
+  }
+  /* Large letters: the name over its marks and its count. */
+  @container (max-width: 15rem) {
+    .hone-prep__habits button {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 4px;
+    }
+    .hone-prep__habits .hone-prep__name {
+      grid-column: 1 / -1;
+    }
+  }
+  .hone-prep__ticks {
+    display: inline-flex;
+    gap: 2px;
+    margin-inline-end: 4px;
+  }
+  .hone-prep__ticks i {
+    flex: 0 1 auto;
+    inline-size: 16px;
+    block-size: 18px;
+    background: currentColor;
+    opacity: 0.22;
+    clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+  }
+  .hone-prep__ticks i[data-on] {
+    opacity: 1;
+  }
+  /* As many as the page has room for, and never one too narrow for a name. */
+  .hone-prep__seen {
+    --four: calc(25% - 10.5px);
+    --two: calc(50% - 7px);
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, max(7.5rem, var(--row, var(--two)))), 1fr)
+      );
+    gap: 6px 14px;
+  }
+  .hone-prep__seen li > :is(b, span) {
+    display: block;
+  }
+  .hone-prep__seen li > b {
+    margin-block-start: 5px;
+    font: 780 1.0625rem / 1.15 var(--heading);
+    font-stretch: 84%;
+  }
+  .hone-prep__seen li > span {
+    font-size: var(--t-meta);
+    font-weight: 600;
+  }
+  .hone-prep__clips .list-rows {
+    --list-inset: 0px;
+  }
+  .hone-prep__clips .list-row__fact {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+  .hone-prep__seen .hone-still {
+    --still: 100%;
+  }
+  .hone-prep__other {
+    display: grid;
+    gap: 6px;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    outline-offset: 4px;
+  }
+  .hone-prep__other b {
+    font: 780 1.0625rem / 1.1 var(--heading);
+    font-stretch: 84%;
+  }
+  .hone-prep__other small {
+    color: var(--dim);
+    font-size: var(--t-meta);
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    .hone-prep__other:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  /* Without a clip the habit is its line on dark ice, cut as a still is. */
+  .hone-prep__drawn {
+    --lift: calc(1.7778 * var(--tan) * 100%);
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1.7778;
+    background: var(--film-empty);
+    color: var(--film-ink);
+    clip-path: polygon(
+      0 var(--lift),
+      100% 0,
+      100% calc(100% - var(--lift)),
+      0 100%
+    );
+  }
+  .hone-prep__drawn .hone-prep__sign {
+    inline-size: 82%;
+  }
+  .hone-prep__drawn > span {
+    position: absolute;
+    inset: auto auto 0 0;
+    display: grid;
+    align-items: center;
+    min-block-size: 23px;
+    padding: 0 13px 1px 7px;
+    background: var(--film);
+    font: 800 0.875rem / 1 var(--heading);
+    font-stretch: 84%;
+    clip-path: polygon(0 0, calc(100% - 7px * var(--lip)) 0, 100% 100%, 0 100%);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-prep__sign {
+    --faint: color-mix(in srgb, currentColor 34%, transparent);
+    display: block;
+    block-size: auto;
+    fill: none;
+    stroke: var(--faint);
+    stroke-width: 2;
+  }
+  .hone-prep__sign .hone-prep__way {
+    stroke: var(--way, var(--hone));
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .hone-prep__sign .hone-prep__way[data-pass] {
+    stroke-dasharray: 13 11;
+  }
+  .hone-prep__sign circle {
+    fill: var(--way, var(--hone));
+    stroke: none;
+  }
+
+  /* Two halves from the upper edge down and out to both sides, the seam
+     between them. The line of the page lies over ours. */
+  .hone-prep__versus .ui-stack__inside {
+    position: relative;
+  }
+  .hone-prep__versus > .ui-stack__block > .ui-stack__field > .ui-stack__inside {
+    padding-block-start: 0;
+  }
+  .hone-prep__versus .ui-stack__inside > .ui-strip {
+    position: absolute;
+    inset: var(--over) auto auto 0;
+    inline-size: min(100%, 24rem);
+    /* It stays on our half, however large the letters. */
+    --size: min(var(--t-lead), 5.4cqi, 21px);
+    z-index: 1;
+  }
+  .hone-prep__versus {
+    --over: calc(var(--head) + var(--safe-top));
+  }
+  .hone-prep__versus .ui-stack__body {
+    gap: 0;
+    padding: 0;
+  }
+  .hone-prep__clash {
+    /* The leaning lines need its height. */
+    container-type: size;
+    block-size: calc(var(--over) + 410px);
+  }
+  .hone-prep__halves {
+    --foot: calc(100cqi * var(--tan));
+    --lean: calc(100cqb * var(--tan) / 2);
+    --mid: calc((100cqb + var(--over) + 34px) / 2);
+    position: relative;
+    block-size: 100%;
+    overflow: clip;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--foot)), 0 100%);
+  }
+  .hone-prep__them {
+    position: absolute;
+    inset: 0;
+    background: var(--seam);
+    color: var(--ink);
+    clip-path: polygon(
+      calc(50% + var(--lean) - 3px) 0,
+      100% 0,
+      100% 100%,
+      calc(50% - var(--lean) - 3px) 100%
+    );
+  }
+  .hone-prep__them::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--block);
+    clip-path: polygon(
+      calc(50% + var(--lean) + 3px) 0,
+      100% 0,
+      100% 100%,
+      calc(50% - var(--lean) + 3px) 100%
+    );
+  }
+  .hone-prep__dot {
+    position: absolute;
+    inset-block-start: var(--mid);
+    inset-inline-start: calc(50% + var(--lean) - var(--mid) * var(--tan));
+    inline-size: 40cqi;
+    aspect-ratio: 1;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    opacity: 0.28;
+    translate: -50% -50%;
+  }
+  .hone-prep__us {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* Each stands off the seam by its own step, whatever the seam leans. */
+  .hone-prep__us > li {
+    --size: min(17cqi, 26cqb);
+    position: absolute;
+    inset-block-start: calc(var(--mid) + var(--y) * (100cqb - var(--mid)));
+    inset-inline-start: calc(
+      50% +
+      var(--lean) -
+      (var(--mid) + var(--y) * (100cqb - var(--mid))) *
+      var(--tan) -
+      var(--size) /
+      2 -
+      var(--off)
+    );
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    inline-size: max-content;
+    max-inline-size: 26cqi;
+    font: 780 min(1rem, 5.4cqi) / 1.05 var(--heading);
+    font-stretch: 84%;
+    text-align: center;
+    translate: -50% calc(var(--size) / -2);
+  }
+  .hone-prep__us > li > .ui-sweater {
+    --sweater: var(--size);
+  }
+  .hone-prep__us > [data-spot="C"] {
+    --size: min(21cqi, 31cqb);
+    --off: 2cqi;
+    --y: 0;
+  }
+  .hone-prep__us > [data-spot="LW"] {
+    --off: 4cqi;
+    --y: -0.6;
+  }
+  .hone-prep__us > [data-spot="RW"] {
+    --off: 6cqi;
+    --y: 0.58;
+  }
+  .hone-prep__us > :is([data-spot="LD"], [data-spot="RD"], [data-spot="back"]) {
+    --size: min(13cqi, 20cqb);
+    --off: 28cqi;
+    --y: -0.24;
+  }
+  .hone-prep__us > [data-spot="RD"] {
+    --off: 26cqi;
+    --y: 0.34;
+  }
+  .hone-prep__us > [data-spot="back"] {
+    --off: 27cqi;
+    --y: 0.8;
+  }
+  /* Fewer skaters stand larger. */
+  .hone-prep__us[data-out="3"] > li {
+    --size: min(19cqi, 27cqb);
+    --off: 9cqi;
+  }
+  .hone-prep__us[data-out="3"] > [data-spot="C"] {
+    --size: min(24cqi, 33cqb);
+    --off: 3cqi;
+  }
+  .hone-prep__us[data-out="2"] > li {
+    --size: min(24cqi, 32cqb);
+    --off: 9cqi;
+    --y: -0.36;
+  }
+  .hone-prep__us[data-out="2"] > li + li {
+    --y: 0.42;
+  }
+  .hone-prep__club-side {
+    position: absolute;
+    inset-block-start: var(--mid);
+    inset-inline-start: calc(25% + var(--lean) / 2);
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    inline-size: 42cqi;
+    text-align: center;
+    translate: -50% -50%;
+  }
+  .hone-prep__them .hone-prep__club-side {
+    inset-inline-start: 75%;
+  }
+  .hone-prep__club-side > :first-child {
+    inline-size: min(34cqi, 38cqb);
+    block-size: min(34cqi, 38cqb);
+  }
+  .hone-prep__club-side strong {
+    max-inline-size: 100%;
+    font: 900 min(2.5rem, 6.4cqi) / 1 var(--heading);
+    font-stretch: 78%;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+  /* What speaks for this line, beside the board or under it. */
+  .hone-prep__odds {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 6px var(--pad-r) 18px var(--pad);
+  }
+  .hone-prep__odds > * {
+    min-inline-size: 0;
+  }
+  .hone-prep__last {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 700;
+  }
+  .hone-prep__last svg {
+    flex: none;
+    inline-size: 20px;
+  }
+  .hone-prep__weigh {
+    container-type: inline-size;
+  }
+  .hone-prep__weigh ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-prep__weigh > p {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    font-size: var(--t-meta);
+    font-weight: 700;
+  }
+  /* Both counts are ours, so our club stands over the second. */
+  .hone-prep__weigh > p > :last-child {
+    text-align: end;
+  }
+  .hone-prep__weigh strong {
+    display: block;
+    font: 850 1.125rem / 1.1 var(--heading);
+    font-stretch: 78%;
+    text-wrap: balance;
+  }
+  .hone-prep__weigh button {
+    display: grid;
+    grid-template-columns: minmax(4.6rem, auto) minmax(0, 1fr) minmax(
+        4.6rem,
+        auto
+      );
+    align-items: center;
+    gap: 0 8px;
+    inline-size: 100%;
+    min-block-size: 56px;
+    padding: 6px 0;
+    border: 0;
+    border-block-end: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-align: center;
+  }
+  .hone-prep__weigh li:last-child button {
+    border-block-end: 0;
+  }
+  .hone-prep__weigh b {
+    justify-self: start;
+    padding-block: 7px 4px;
+    border-block-end: 4px solid transparent;
+    color: var(--dim);
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    white-space: nowrap;
+  }
+  .hone-prep__weigh b:last-of-type {
+    justify-self: end;
+  }
+  /* What is counted stands under both counts, from edge to edge. */
+  .hone-prep__weigh .hone-prep__of {
+    grid-column: 1 / -1;
+    padding-block: 2px 4px;
+    text-wrap: balance;
+  }
+  @container (min-width: 26rem) {
+    .hone-prep__weigh .hone-prep__of {
+      grid-column: 2;
+    }
+    .hone-prep__weigh b {
+      grid-row: 1 / span 2;
+    }
+  }
+  .hone-prep__weigh b[data-lead] {
+    border-color: currentColor;
+    color: inherit;
+  }
+  /* Large letters: the name over its two counts. */
+  @container (max-width: 14rem) {
+    .hone-prep__weigh button {
+      grid-template-columns: auto auto;
+      justify-content: space-between;
+    }
+    .hone-prep__weigh button > span {
+      grid-column: 1 / -1;
+      text-align: start;
+    }
+    .hone-prep__weigh button > span:not(.hone-prep__of) {
+      order: -1;
+    }
+  }
+  @media (hover: hover) {
+    .hone-prep__weigh button:hover span:not(.hone-prep__of) {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  .hone-prep__shifts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-prep__shifts > li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-block-size: 66px;
+    padding-block: 8px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .hone-prep__shifts > li > div {
+    grid-column: 2;
+    line-height: 1.32;
+  }
+  .hone-prep__shifts strong {
+    display: block;
+    font: 800 1.125rem / 1.15 var(--heading);
+    font-stretch: 84%;
+  }
+  .hone-prep__shifts .hone-prep__numbers {
+    flex-wrap: nowrap;
+    gap: 2px;
+    margin-inline-end: 12px;
+  }
+  .hone-prep__shifts .hone-prep__numbers > b {
+    font-size: 1.0625rem;
+    background: var(--ink);
+    color: var(--block);
+  }
+  .hone-prep__shifts span:last-child {
+    font-weight: 550;
+    text-wrap: pretty;
+  }
+
+  @container (max-width: 14rem) {
+    .hone-prep__shifts > li > div {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .hone-prep__counted {
+    display: grid;
+    gap: 2px;
+    margin-block-end: 16px;
+  }
+  /* The name is heard everywhere and seen only where no title says it. */
+  .hone-prep__board:has(.hone-prep__does) .hone-prep__counted h2 {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    block-size: 1px;
+    inline-size: 1px;
+    white-space: nowrap;
+  }
+  .hone-prep__counted h2 {
+    margin: 0;
+    font: 800 1.25rem / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-prep__counted p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin: 0;
+  }
+  .hone-prep__counted b {
+    font: 900 3.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-prep__counted p > span,
+  .hone-prep__verdicts s {
+    color: var(--dim);
+    font-weight: 700;
+  }
+  .hone-prep__verdicts {
+    margin-block-start: 14px;
+  }
+
+  /* Read from the far end of the bench: the whole screen is the call. */
+  .hone-prep__bench {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: 100%;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    container-type: inline-size;
+    border: 0;
+    background: var(--block);
+    color: var(--ink);
+  }
+  .hone-prep__calls {
+    position: relative;
+    display: grid;
+    grid-template:
+      "whom" auto "call" auto "play" minmax(300px, 1fr) "jobs" auto
+      / minmax(0, 1fr);
+    gap: 16px;
+    box-sizing: border-box;
+    min-block-size: 100%;
+    padding: calc(var(--safe-top) + 14px) var(--pad-r)
+      calc(var(--safe-bottom) + 14px) var(--pad);
+    overflow: clip;
+    outline: none;
+  }
+  .hone-prep__calls[data-lines] {
+    grid-template:
+      "whom" auto "call" auto "play" minmax(220px, 1fr) "lines" auto
+      "jobs" auto / minmax(0, 1fr);
+  }
+  .hone-prep__whom {
+    display: flex;
+    grid-area: whom;
+    align-items: start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .hone-prep__whom > :first-child {
+    flex: 1;
+    min-inline-size: 0;
+    padding-block-start: calc(22cqi * var(--tan));
+  }
+  .hone-prep__whom > button {
+    border-color: transparent;
+    background: none;
+    color: inherit;
+  }
+  .hone-prep__whom > button svg {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .hone-prep__club {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 900 1.375rem / 1.05 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-prep__club > svg {
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .hone-prep__club small {
+    display: inline-block;
+    margin-inline-start: 10px;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  .hone-prep__call {
+    display: grid;
+    grid-area: call;
+    gap: 14px;
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .hone-prep__call > p {
+    max-inline-size: 26em;
+    margin: 0;
+    font: 780 1.5rem / 1.15 var(--heading);
+    font-stretch: 84%;
+    text-wrap: pretty;
+  }
+  .hone-prep__keeper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 48px;
+    padding: 8px 0;
+    border: 0;
+    border-block-start: 2px solid currentColor;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+  }
+  .hone-prep__keeper svg {
+    flex: none;
+  }
+  /* The sheet runs on past its place, to the right and down to the page's end. */
+  .hone-prep__play {
+    grid-area: play;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+    overflow: visible;
+    clip-path: inset(0 -100vw -100vh);
+    fill: none;
+    stroke: currentColor;
+    pointer-events: none;
+  }
+  .hone-prep__lines {
+    opacity: 0.36;
+  }
+  .hone-prep__lines [data-out],
+  .hone-prep__lines [data-crease] {
+    fill: currentColor;
+    fill-opacity: 0.55;
+  }
+  .hone-prep__lines [data-out] {
+    stroke: none;
+  }
+  .hone-prep__lines [data-dots],
+  .hone-prep__trail {
+    stroke-linecap: round;
+  }
+  .hone-prep__trail {
+    opacity: 0.5;
+  }
+  .hone-prep__run path,
+  .hone-prep__pass {
+    stroke-linejoin: round;
+  }
+  .hone-prep__run [data-tip],
+  .hone-prep__puck {
+    fill: currentColor;
+  }
+  .hone-prep__puck {
+    stroke: var(--snow);
+  }
+  .hone-prep__plates {
+    position: relative;
+    display: grid;
+    grid-area: lines;
+    grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+    align-content: end;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-prep__plates > li {
+    display: grid;
+    gap: 6px;
+    align-content: center;
+    justify-items: center;
+    padding: 10px 8px;
+    background: var(--ink);
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    color: var(--block);
+    font: 780 1rem / 1 var(--heading);
+  }
+  .hone-prep__numbers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    justify-content: center;
+  }
+  .hone-prep__numbers > b {
+    display: grid;
+    place-items: center;
+    min-inline-size: 1.55em;
+    min-block-size: 1.7em;
+    border-radius: 6px;
+    font-size: 1.0625rem;
+    font-weight: 900;
+  }
+  .hone-prep__numbers > b[data-on] {
+    background: var(--block);
+    color: var(--ink);
+  }
+  .hone-prep__jobs {
+    position: sticky;
+    inset-block-end: calc(var(--safe-bottom) + 14px);
+    grid-area: jobs;
+    min-inline-size: 0;
+  }
+  .hone-prep__jobs .ui-slab__option {
+    padding-inline: 2px;
+    font: 780 min(1rem, 3.5cqi) / 1.1 var(--heading);
+    font-stretch: 68%;
+  }
+  /* Letters too large for one row lie at the end and hide nothing. */
+  .hone-prep__jobs:has(.ui-slab[data-tall]) {
+    position: static;
+  }
+
+  @media (max-height: 790px) and (max-width: 47.99em) {
+    .hone-prep__habit {
+      --reel: 176px;
+    }
+  }
+  @media (min-width: 48em) {
+    .hone-prep__habit {
+      --reel: 380px;
+    }
+    .hone-prep__habit > .hone-prep__sample {
+      font-size: 2.25rem;
+    }
+    .hone-prep__habits button {
+      min-block-size: 52px;
+    }
+    .hone-prep__club {
+      font-size: 1.75rem;
+    }
+    .hone-prep__call > p {
+      font-size: 2.125rem;
+    }
+    .hone-prep__jobs .ui-slab__option {
+      font-stretch: 78%;
+      font-size: 1.25rem;
+    }
+    .hone-prep__calls[data-lines] {
+      grid-template:
+        "whom whom" auto "call call" auto "play lines" minmax(300px, 1fr)
+        "jobs jobs" auto / minmax(0, 1.9fr) minmax(0, 1fr);
+    }
+    .hone-prep__plates {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-prep__plates > li {
+      gap: 10px;
+      padding: 16px 28px;
+      font-size: 1.25rem;
+    }
+    .hone-prep__numbers {
+      gap: 8px;
+    }
+    .hone-prep__numbers > b {
+      font-size: 1.75rem;
+    }
+    .hone-prep__habits .hone-prep__name {
+      font-size: 1.125rem;
+    }
+    .hone-prep__ticks i {
+      inline-size: 22px;
+      block-size: 21px;
+    }
+    .hone-prep .hone-moments {
+      display: block;
+      margin-block: 2px 14px;
+    }
+    .hone-prep .hone-moments small {
+      display: none;
+    }
+    .hone-prep__seen {
+      --row: var(--four);
+    }
+    .hone-prep__clash {
+      block-size: calc(var(--over) + 560px);
+    }
+    .hone-prep__us > li {
+      font-size: min(1.25rem, 5cqi);
+    }
+    .hone-prep__club-side strong {
+      font-size: min(3.25rem, 6.4cqi);
+    }
+  }
+  /* Beside the words the first wide screens have room for two. */
+  @media (min-width: 68.75em) and (max-width: 79.99em) {
+    .hone-prep__seen {
+      --row: var(--two);
+    }
+  }
+  @media (min-width: 68.75em) {
+    /* The film stands on one black column down to the page's end. Its right
+       edge leans the way everything else is cut. */
+    .hone-prep__habit {
+      --reel: clamp(400px, 54dvh, 640px);
+      --lean: polygon(
+        0 0,
+        100% 0,
+        calc(100% - 6000px * var(--tan)) 6000px,
+        0 6000px
+      );
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) clamp(380px, 38cqi, 470px);
+      isolation: isolate;
+      margin-block-start: -44px;
+    }
+    .hone-prep__habit::before {
+      content: "";
+      z-index: -1;
+      grid-area: 1 / 1 / span 2;
+      margin-block: calc(var(--reel) / 2) calc(-60px - var(--rise));
+      margin-inline: calc(var(--pad) * -1) calc(var(--reel) / 2 * var(--tan));
+      background: var(--film);
+      clip-path: var(--lean);
+    }
+    .hone-prep__picture {
+      --pad-r: 0px;
+      grid-area: 1 / 1;
+      align-self: start;
+      clip-path: var(--lean);
+    }
+    /* The rink lies level on the black, under its slanted upper edge. */
+    .hone-prep__habit:has(> * > .hone-prep__map) {
+      --col: calc(100cqi - clamp(380px, 38cqi, 470px) + var(--pad));
+      --top: calc(var(--col) * var(--tan));
+    }
+    .hone-prep__habit:has(> * > .hone-prep__map)::before {
+      margin-block-start: 0;
+      margin-inline-end: 0;
+      clip-path: polygon(
+        0 var(--top),
+        100% 0,
+        calc(100% - 6000px * var(--tan)) 6000px,
+        0 6000px
+      );
+    }
+    .hone-prep__picture--map {
+      margin: 0 0 8px;
+      padding: calc(var(--top) + 6px) 44px 0 0;
+      background: none;
+      clip-path: none;
+    }
+    .hone-prep .hone-moments {
+      margin-inline-end: calc((var(--reel) + 150px) * var(--tan) + 14px);
+    }
+    .hone-prep .hone-moments small {
+      display: block;
+    }
+    .hone-prep__below {
+      grid-area: 2 / 1;
+      margin-inline-end: calc((var(--reel) + 350px) * var(--tan) + 14px);
+      color: var(--ink);
+    }
+    .hone-prep__habits {
+      --pad: 14px;
+    }
+    /* The slope alone holds the first line far enough from the edge. */
+    .hone-prep__board:first-child:not(.hone-prep__versus)
+      .ui-stack__inside
+      > .ui-strip {
+      margin-block-start: -48px;
+    }
+    .hone-prep__words {
+      grid-area: 1 / 2 / span 2;
+      padding-block-start: 44px;
+      padding-inline-start: 30px;
+    }
+    /* The black field holds nothing else, so it needs no name. */
+    .hone-prep__others > .ui-climb {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+      clip-path: inset(50%);
+    }
+    /* The board stands on the left down to the page's end, its right edge
+       leaning like the seam. */
+    .hone-prep__versus {
+      --over: 0px;
+    }
+    .hone-prep__versus .ui-stack__inside > .ui-strip {
+      inset-block-start: calc(var(--rise) * -0.6 + 8px);
+    }
+    .hone-prep__versus
+      > .ui-stack__block
+      > .ui-stack__field
+      > .ui-stack__inside {
+      padding-block-end: 0;
+    }
+    .hone-prep__versus .ui-stack__body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(320px, 37cqi, 480px);
+    }
+    .hone-prep__clash {
+      block-size: auto;
+      min-block-size: min(var(--screen, 100dvh) - 110px, 780px);
+    }
+    .hone-prep__halves {
+      --mid: calc(50cqb + 24px);
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        calc(100% - 100cqb * var(--tan)) 100%,
+        0 100%
+      );
+    }
+    .hone-prep__them .hone-prep__club-side {
+      inset-inline-start: calc(75% - var(--lean) / 2);
+    }
+    .hone-prep__odds {
+      padding-block-start: calc(var(--head) + 16px);
+      padding-inline-start: 8px;
+    }
+    .hone-prep__weigh button {
+      min-block-size: 72px;
+    }
+    .hone-prep__weigh b {
+      font-size: 2rem;
+    }
+    .hone-prep__calls {
+      grid-template:
+        "whom whom" auto "call play" auto ". play" 1fr "jobs jobs" auto
+        / minmax(0, 1.25fr) minmax(0, 1fr);
+      column-gap: 40px;
+    }
+    .hone-prep__calls[data-lines] {
+      grid-template:
+        "whom whom" auto "call play" 1fr "lines play" auto "jobs jobs" auto
+        / minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+    .hone-prep__call > p {
+      font-size: 2.5rem;
+    }
+    .hone-prep__plates {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      justify-content: start;
+    }
+    .hone-prep__play {
+      clip-path: inset(0 -100vw -100vh 0);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* The lit line comes up on the ice. */
+    .hone-prep__habit-line[data-on]:not([data-pass]) > path:not([data-hit]) {
+      animation: hone-prep-way 760ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+    }
+    .hone-prep__ticks i[data-on] {
+      animation: hone-prep-tick 220ms var(--ease) backwards;
+      animation-delay: calc(var(--at, 0) * 40ms);
+    }
+    .hone-prep__call {
+      animation: hone-prep-call 260ms var(--ease);
+    }
+  }
+  @keyframes hone-prep-way {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes hone-prep-tick {
+    from {
+      opacity: 0.22;
+      transform: translateX(-6px);
+    }
+  }
+  @keyframes hone-prep-call {
+    from {
+      opacity: 0;
+      transform: translateX(28px);
+    }
+  }
+}

@@ -87,6 +87,7 @@ type Props = {
   name?: string;
   /** The team's own color. */
   color?: string;
+  logo?: string | null;
 };
 
 export function Hone(props: Props) {
@@ -99,7 +100,7 @@ export function Hone(props: Props) {
   );
 }
 
-function Workspace({ guild, team, staff, name, color }: Props) {
+function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
@@ -270,6 +271,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
   const shared = {
     data,
     color,
+    logo,
     jump,
     staff,
     go,
@@ -321,6 +323,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
     <Review
       {...target}
       staff={staff}
+      color={color}
       start={start}
       move={visit.move}
       choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}

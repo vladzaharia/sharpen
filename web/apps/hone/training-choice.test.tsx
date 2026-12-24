@@ -223,7 +223,7 @@ describe("Training home", () => {
       const html = render(data, staff);
       expect(html).toContain("Library");
       expect(html).not.toMatch(
-        /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Manage film|Game film/,
+        /On-time entries|Near-post looks|Personal coaching|hone-plus|Examples|Manage film|Game film/,
       );
     }
     data.hone = false;
@@ -257,7 +257,7 @@ describe("Training home", () => {
       kind: "scout",
       id: game.opponent,
     });
-    expect(render(data)).toContain("History and examples");
+    expect(render(data)).toContain("Examples");
     expect(render(data, true)).not.toContain("On-time entries");
     const team = { ...data, evidence: { ...data.evidence, personal: [] } };
     expect(choices(team, false)).toMatchObject({
@@ -348,7 +348,7 @@ describe("Training home", () => {
     const html = render(data);
     expect(html).toContain("Start session");
     expect(html).toContain("Game prep");
-    expect(html).not.toContain("History and examples");
+    expect(html).not.toContain("Examples");
     expect(exercise(data, "", "skate")).toContain("Drill 1 of 2 · 1 skater");
     data.practice.plan.people = 2;
     expect(choices(data, false).paired).toBe(true);

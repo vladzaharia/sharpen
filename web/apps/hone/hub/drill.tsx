@@ -203,7 +203,7 @@ function Body({
           </Action>
           {example && (
             <Action sign={<History />} onClick={() => examples(example)}>
-              History and examples
+              Examples
             </Action>
           )}
         </Actions>

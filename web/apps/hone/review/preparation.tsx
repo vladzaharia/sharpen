@@ -47,7 +47,7 @@ export function opponentCues({ surface, name, subject, brief }: Props) {
 
   function history({ key }: Finding) {
     return {
-      "aria-label": `History and examples · ${topics[key].name}`,
+      "aria-label": `Examples · ${topics[key].name}`,
       onClick: () => open({ name: "film", subject, key }),
     };
   }
@@ -120,7 +120,7 @@ export function opponentCues({ surface, name, subject, brief }: Props) {
         </div>
         <Button variant="quiet" className="hr-link" {...history(lead)}>
           <Play size={16} aria-hidden />
-          History and examples
+          Examples
         </Button>
       </Panel>
     </section>
