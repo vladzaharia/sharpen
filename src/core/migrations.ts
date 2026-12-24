@@ -456,6 +456,11 @@ export const CORE_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // When two whole member passes missed somebody: their role's place ends.
+    name: "core-0021-member-gone",
+    run: (sql) => addColumns(sql, "members", [["gone_at", "INTEGER"]]),
+  },
 ];
 
 /**

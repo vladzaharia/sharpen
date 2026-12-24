@@ -221,7 +221,7 @@ export async function platformRoute(
         : notFound();
     }
     const read = target(url.pathname);
-    if (!read || !["", "film", "credits"].includes(read.action))
+    if (!read || !["", "film", "credits", "people"].includes(read.action))
       return notFound();
     const server = await directory.platformServer(read.guildId);
     if (!server) return notFound();
@@ -237,6 +237,14 @@ export async function platformRoute(
       });
       if (!data || ((teamId || page.month) && !data.report)) return notFound();
       return creditJson({ csrf: session.csrf, ...data });
+    }
+    if (read.action === "people") {
+      if (server.removedAt !== null || isReviewGuild(server.id))
+        return notFound();
+      return json({
+        csrf: session.csrf,
+        ...(await env.WORKSHOPS.getByName(server.id).platformPeople()),
+      });
     }
     if (read.action === "film") {
       if (server.removedAt !== null || isReviewGuild(server.id))

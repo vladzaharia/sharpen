@@ -317,6 +317,7 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
+import { compareMembership } from "./people/compare";
 import {
   accountNames,
   accountNumbers,
@@ -1504,6 +1505,12 @@ export class Workshop extends DurableObject<Env> {
       suspended: this.suspended(),
       honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
     };
+  }
+  /** Who is on each team, old readers against new, by person id. It reads only. */
+  platformPeople() {
+    return this.ctx.storage.transactionSync(() =>
+      compareMembership(this.ctx.storage.sql),
+    );
   }
   platformCredits(page: ReportPage) {
     const { storage } = this.ctx;
@@ -6857,6 +6864,7 @@ export class Workshop extends DurableObject<Env> {
           )
         : { type: 8, data: { choices: [] } };
     }
+    this.ctx.storage.transactionSync(() => this.profiles.seen(actor));
     const lastSeen = this.ctx.storage.kv.get<number>("last-interaction") ?? 0;
     if (Date.now() - lastSeen >= 5 * 60 * 1000)
       this.ctx.storage.kv.put("last-interaction", Date.now());
@@ -7035,6 +7043,7 @@ export class Workshop extends DurableObject<Env> {
       // Direct-message actions never need administrator bits.
       permissions: "0",
     };
+    this.ctx.storage.transactionSync(() => this.profiles.seen(actor));
     const form = heldForm(interaction);
     if (form)
       return (

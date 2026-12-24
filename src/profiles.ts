@@ -101,6 +101,7 @@ type ProfileRow = Omit<Person, "id"> &
     person_id: string;
     roles: string;
   };
+const GONE_AFTER_MS = 3600_000;
 const profileTables = `FROM profiles JOIN people ON people.id=profiles.person_id
   JOIN members ON members.id=profiles.discord_id`;
 // One profile per Discord account. Directory search and Home use the same
@@ -303,6 +304,25 @@ export class Profiles {
       );
   }
 
+  /**
+   * A member object came with this request: they are in the server. Only somebody marked as missing
+   * changes, and takes this request's roles; `ensure` cannot tell, so it clears nothing.
+   */
+  seen(actor: Actor) {
+    const back = this.sql
+      .exec(
+        "UPDATE members SET left_at = NULL, gone_at = NULL WHERE id = ? AND (left_at IS NOT NULL OR gone_at IS NOT NULL) RETURNING id",
+        actor.id,
+      )
+      .toArray().length;
+    if (back)
+      this.sql.exec(
+        "UPDATE profiles SET roles = ? WHERE discord_id = ?",
+        JSON.stringify(actor.roles),
+        actor.id,
+      );
+  }
+
   importMembers(members: GuildMember[]) {
     let count = 0;
     for (const member of members) {
@@ -320,7 +340,7 @@ export class Profiles {
       });
       // Listed by the server: present again.
       this.sql.exec(
-        "UPDATE members SET left_at = NULL WHERE id = ?",
+        "UPDATE members SET left_at = NULL, gone_at = NULL WHERE id = ?",
         member.user.id,
       );
       this.sql.exec(
@@ -355,6 +375,13 @@ export class Profiles {
             .toArray()
             .map((row) => row.person_id)
         : [];
+    // Gone needs a second whole pass, an hour or more after the first that missed them.
+    if (listed && full)
+      this.sql.exec(
+        "UPDATE members SET gone_at = ?1 WHERE gone_at IS NULL AND left_at <= ?2 AND id IN (SELECT discord_id FROM profiles) AND id NOT IN (SELECT discord_id FROM member_sync_seen)",
+        Date.now(),
+        Date.now() - GONE_AFTER_MS,
+      );
     if (listed && full)
       this.sql.exec(
         "UPDATE members SET left_at = COALESCE(left_at, ?) WHERE id IN (SELECT discord_id FROM profiles) AND id NOT IN (SELECT discord_id FROM member_sync_seen)",
