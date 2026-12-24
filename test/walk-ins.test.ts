@@ -635,6 +635,9 @@ describe("a recorded Walk-in that is corrected", () => {
 
   it("charges the ring of that evening, not one put on since", async () => {
     const { id, guest } = await recorded();
+    // As one recorded before the time was kept: only when it was settled.
+    const before = await row(id, guest);
+    expect(before).toMatchObject({ first_completed_at: null });
     later(1);
     await workshop().mutate(admin, guildId, {
       action: "replace-ring",
@@ -648,6 +651,43 @@ describe("a recorded Walk-in that is corrected", () => {
     expect(
       await stored<{ generation: number }>("SELECT generation FROM usage_log"),
     ).toEqual([{ generation: 1 }]);
+    expect(await row(id, guest)).toMatchObject({
+      first_completed_at: before?.completed_at,
+    });
+  });
+
+  it("forgets that evening once it is undone, so work recorded anew charges the ring of now", async () => {
+    const { id, guest } = await recorded();
+    await save(await fix(id, guest, skip));
+    await save(await fix(id, guest));
+    expect((await row(id, guest))?.first_completed_at).toBeTruthy();
+    expect(
+      await save({
+        action: "profile-undo",
+        sessionId: id,
+        profileId: guest,
+        completedAt: (await row(id, guest))?.completed_at,
+      }),
+    ).toHaveProperty("result");
+    expect(await row(id, guest)).toMatchObject({
+      first_completed_at: null,
+      completed_at: null,
+      prior_note: "Left heel is soft",
+      confirmation_note: "Left heel is soft",
+    });
+    await workshop().mutate(admin, guildId, {
+      action: "replace-ring",
+      requestId: request(),
+      hollow: booked,
+      generation: 1,
+    });
+    later(1);
+    await save(settle(id, guest));
+    expect(
+      await stored<{ generation: number; created_at: number }>(
+        "SELECT generation, created_at FROM usage_log",
+      ),
+    ).toEqual([{ generation: 2, created_at: evening + 86_400_000 }]);
   });
 
   it("charges the ring of the evening for one not sharpened only where it was never sharpened", async () => {
