@@ -29,7 +29,7 @@
   },
   "actor": {
     "id": "100000000000000010",
-    "name": "Vlad",
+    "name": "Bombay",
     "admin": true,
     "manager": true,
     "canSwitchModules": true,
@@ -540,21 +540,21 @@
         {
           "slot": 0,
           "user_id": "100000000000000010",
-          "name": "Vlad",
+          "name": "Bombay",
           "hollow_id": "fire-3_8",
           "completed_at": null
         },
         {
           "slot": 1,
           "user_id": "100000000000000011",
-          "name": "Yuki",
+          "name": "Carlson",
           "hollow_id": "radius-1_2",
           "completed_at": null
         },
         {
           "slot": 2,
           "user_id": "100000000000000012",
-          "name": "Sam",
+          "name": "Dolo",
           "hollow_id": "fire-1_2",
           "completed_at": null
         }
@@ -581,21 +581,21 @@
   "requests": [
     {
       "user_id": "100000000000000011",
-      "name": "Yuki",
+      "name": "Carlson",
       "hollow_id": "radius-3_8",
       "note": "Next skills class",
       "created_at": 1796713330843
     },
     {
       "user_id": "100000000000000012",
-      "name": "Sam",
+      "name": "Dolo",
       "hollow_id": "radius-3_8",
       "note": "",
       "created_at": 1796713330843
     },
     {
       "user_id": "100000000000000013",
-      "name": "Alex",
+      "name": "Wu",
       "hollow_id": "fire-5_8",
       "note": "For a future team game",
       "created_at": 1796713330843
@@ -604,28 +604,28 @@
   "people": [
     {
       "id": "100000000000000010",
-      "name": "Vlad",
+      "name": "Bombay",
       "reservations": 8,
       "cancellations": 0,
       "completed": 6
     },
     {
       "id": "100000000000000011",
-      "name": "Yuki",
+      "name": "Carlson",
       "reservations": 7,
       "cancellations": 1,
       "completed": 5
     },
     {
       "id": "100000000000000012",
-      "name": "Sam",
+      "name": "Dolo",
       "reservations": 6,
       "cancellations": 0,
       "completed": 4
     },
     {
       "id": "100000000000000013",
-      "name": "Alex",
+      "name": "Wu",
       "reservations": 5,
       "cancellations": 1,
       "completed": 3

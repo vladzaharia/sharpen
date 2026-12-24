@@ -179,12 +179,12 @@ export async function checkUsage(
 export async function checkGrants(page, origin, guild, path) {
   const url = `${origin}/api/platform/servers/${guild}/credits`;
   const player = {
-    name: "Kim Lee",
-    number: "19",
+    name: "Hollander",
+    number: "24",
     userId: account,
     balance: balance(true),
   };
-  const team = { id: "t1", name: "Blue Team", archived: 0 };
+  const team = { id: "t1", name: "Ice Owls", archived: 0 };
   const grants = [];
   let unavailable = false;
   let refused = false;
@@ -307,8 +307,8 @@ export async function checkGrants(page, origin, guild, path) {
   if (page.viewportSize().width >= 1100) {
     await button("Grant team credits").click();
     await input.fill("7");
-    await button("Grant credits to Kim Lee #19").click();
-    await page.locator(".layer-heading").getByText("Kim Lee #19").waitFor();
+    await button("Grant credits to Hollander #24").click();
+    await page.locator(".layer-heading").getByText("Hollander #24").waitFor();
     assert.equal(await input.inputValue(), "");
     await button("Cancel").click();
     await input.waitFor({ state: "hidden" });
@@ -320,7 +320,7 @@ export async function checkGrants(page, origin, guild, path) {
   assert.equal(grants.length, 0);
   await input.fill("42");
   await button("Review grant").click();
-  await dialog.getByText("Grant 42 credits to Blue Team?").waitFor();
+  await dialog.getByText("Grant 42 credits to Ice Owls?").waitFor();
   await confirm.click();
   await dialog.getByText("Try again.", { exact: false }).waitFor();
   await confirm.click();
@@ -329,15 +329,15 @@ export async function checkGrants(page, origin, guild, path) {
   assert.equal(grants[0].userId, null);
   assert.equal(grants[0].amount, 42);
   assert.equal(grants[0].teamId, "t1");
-  await button("Grant credits to Kim Lee #19").click();
+  await button("Grant credits to Hollander #24").click();
   await input.fill("20");
   await page.screenshot({ path: `${path}-grant.png` });
   await button("Review grant").click();
-  await dialog.getByText("Grant 20 credits to Kim Lee #19?").waitFor();
+  await dialog.getByText("Grant 20 credits to Hollander #24?").waitFor();
   await confirm.click();
   await page
     .getByRole("table", { name: "Player credits" })
-    .getByRole("row", { name: /Kim Lee #19 (Left )?29 / })
+    .getByRole("row", { name: /Hollander #24 (Left )?29 / })
     .waitFor();
   assert.equal(grants.length, 3);
   assert.equal(grants[2].userId, account);

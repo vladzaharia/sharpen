@@ -115,7 +115,7 @@ try {
             ? [{ ...server, ...staff, member: true }]
             : [];
       if (label.endsWith("-schedule")) listing.push({ ...second, ...staff });
-      const actor = { id: "100000000000000010", name: "Vlad" };
+      const actor = { id: "100000000000000010", name: "Bombay" };
       page.on("response", (response) => {
         if (new URL(response.url()).pathname === "/api/profile")
           changing = false;

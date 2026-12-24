@@ -32,11 +32,11 @@ const game = {
   rink:"Iceplex · Rink 2", lockerRoom:"4", jersey:"dark",
 };
 const shifts = [
-  {position:"LW",number:"7",name:"Sam Ortiz"},
-  {position:"C",number:"19",name:"Kim Lee"},
-  {position:"RW",number:"12",name:"Jo Park",lateMinutes:15},
-  {position:"LD",number:"88",name:"Alex Wu"},
-  {position:"RD",number:"31",name:"Riley Fox"},
+  {position:"LW",number:"3",name:"Dolo"},
+  {position:"C",number:"24",name:"Hollander"},
+  {position:"RW",number:"7",name:"Dunlop",lateMinutes:15},
+  {position:"LD",number:"16",name:"Wu"},
+  {position:"RD",number:"96",name:"Conway"},
 ];
 function Section() {
   const [chosen,choose] = useState("in");
@@ -46,7 +46,7 @@ function Section() {
   const [minutes,tick] = useState(38);
   const [puckDrop,reschedule] = useState(startsAt);
   const [players,answer] = useState(9);
-  const slots = [...shifts, {position:"G",name:filled?"Cole Reed":null,number:filled?"00":null,onSelect:()=>fill(!filled)}];
+  const slots = [...shifts, {position:"G",name:filled?"Belchior Reed":null,number:filled?"00":null,onSelect:()=>fill(!filled)}];
   return (
     <section data-section="sport">
       <div data-match><GameHero {...game} startsAt={puckDrop} now={puckDrop - minutes*60} score={score} /></div>
@@ -54,7 +54,7 @@ function Section() {
         <div className="kit-grid">
           <div className="kit-tools">
             <div className="kit-row">
-              <JerseyDisc number="19" size={44}/><b>Kim Lee</b><LineDiagram position="C" />
+              <JerseyDisc number="24" size={44}/><b>Hollander</b><LineDiagram position="C" />
             </div>
             <AnswerControl label="Availability" options={opts3} value={chosen} onChange={choose}/>
             <HeadcountBar counts={{in:players,maybe:0,out:2,noReply:10-players}} roll />
@@ -63,7 +63,7 @@ function Section() {
           <TacticalRink slots={slots} />
         </div>
       </div>
-      <div data-session><SessionHero title="Saturday skate" when="Tonight · 7–9 PM" rink={game.rink} staff="Kim Lee" reviewed={count} total={4} heading="h2" /></div>
+      <div data-session><SessionHero title="Saturday skate" when="Tonight · 7–9 PM" rink={game.rink} staff="Hollander" reviewed={count} total={4} heading="h2" /></div>
       <div className="kit-content kit-row">
         <button type="button" className="button" data-move onClick={()=>reschedule(startsAt+3600)}>Change time</button>
         <button type="button" className="button" data-answer onClick={()=>answer(10)}>Join</button>
@@ -143,11 +143,11 @@ import { PublishedRink, PublishedLineup } from "./web/brand/published-lineup";`,
 function Section() {
   const [updated, refresh] = useState(false);
   const slots = [
-    {slot:"L1W1",name:"Sam Ortiz",number:"00"},
-    {slot:"L1C",name:"Jo Park",number:"7"},
-    {slot:"L1W2",name:"Frankie Lee",number:"14",lateMinutes:updated ? 15 : null},
-    {slot:"L3W2",name:"Kim Lee",number:"0",mine:true},
-    {slot:"P1L",name:"Alex Wu",number:"88"},
+    {slot:"L1W1",name:"Dolo",number:"00"},
+    {slot:"L1C",name:"Dunlop",number:"7"},
+    {slot:"L1W2",name:"Frankie Amselik",number:"5",lateMinutes:updated ? 15 : null},
+    {slot:"L3W2",name:"Hollander",number:"0",mine:true},
+    {slot:"P1L",name:"Wu",number:"16"},
     {slot:"P1R",name:"Avery Johnson-Washington",number:"31"},
     {slot:"G1",name:null}
   ];
@@ -187,10 +187,10 @@ import { AnswerControl, Crest, FactsRow, GameHero, JerseyDisc } from "./web/bran
 import { Badge } from "./web/ui";`,
     source: `
 const teams = [
-  { name: "Blue Team", colour: "#2557b8" },
+  { name: "Ice Owls", colour: "#2557b8" },
   { name: "Wolves" },
-  { name: "Owls", colour: "#c9973a" },
-  { name: "Ice Hogs", logoUrl: "/app-icons/launcher/favicon.svg" },
+  { name: "Wolves", colour: "#c9973a" },
+  { name: "Northshore", logoUrl: "/app-icons/launcher/favicon.svg" },
   { name: "Friday League", logoUrl: "data:image/png;base64,AA==" },
 ];
 const sizes = [24, 32, 40, 44, 48, 92];

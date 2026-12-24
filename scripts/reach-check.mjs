@@ -258,7 +258,7 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
                   icon: null,
                   context: "",
                   today: false,
-                  identity: { name: "Kim", number: "19" },
+                  identity: { name: "Hollander", number: "24" },
                 },
               ],
             },

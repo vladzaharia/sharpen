@@ -486,7 +486,7 @@ const queueChange = (page) =>
             name: "sharpen-queue:gameday:server:person",
             opId: crypto.randomUUID(),
             at: Date.now(),
-            payload: { waits: "Ice Hogs" },
+            payload: { waits: "Northshore" },
           });
           change.oncomplete = () => resolve(db.close());
         };
@@ -514,7 +514,7 @@ async function people(browser) {
   await context.addInitScript(() => {
     window.drawn = false;
     new MutationObserver(() => {
-      window.drawn ||= /Ice Hogs|Blue Team/.test(
+      window.drawn ||= /Northshore|Ice Owls/.test(
         document.body?.textContent ?? "",
       );
     }).observe(document, { childList: true, subtree: true });
@@ -548,9 +548,9 @@ async function people(browser) {
 
   async function reads() {
     const page = await visit(context, home);
-    await shown(page, "Ice Hogs").waitFor();
+    await shown(page, "Northshore").waitFor();
     await page.goto(game);
-    await shown(page, "Ice Hogs").waitFor();
+    await shown(page, "Northshore").waitFor();
     const limit = Date.now() + 30_000;
     for (;;) {
       const saved = await keptReads(page);
@@ -612,7 +612,7 @@ async function people(browser) {
     if (url !== home) {
       net.api = usual;
       await paused.getByRole("button", { name: "Try again" }).click();
-      await shown(paused, "Ice Hogs").waitFor();
+      await shown(paused, "Northshore").waitFor();
       // The list of servers is saved a moment after the game is drawn.
       const until = Date.now() + 30_000;
       while (
@@ -635,11 +635,11 @@ async function people(browser) {
     const page = await context.newPage();
     const response = await page.goto(url);
     assert.equal(response.fromServiceWorker(), true, "the page is saved");
-    await shown(page, "Ice Hogs").waitFor();
+    await shown(page, "Northshore").waitFor();
     // The header names the team in view: a game's own team on its page.
     await page
       .getByRole("banner")
-      .getByText(url === game ? "Blue Team" : "Ice Owls", { exact: true })
+      .getByText(url === game ? "Ice Owls" : "Ice Owls", { exact: true })
       .filter({ visible: true })
       .waitFor();
     assert.equal(await page.evaluate(() => window.drawn), true);
@@ -680,8 +680,8 @@ async function people(browser) {
   net.down = false;
   net.api = await playerApi((text) =>
     text
-      .replaceAll("Ice Hogs", "Otters")
-      .replaceAll("Blue Team", "Red Team")
+      .replaceAll("Northshore", "Otters")
+      .replaceAll("Ice Owls", "Barn Owls")
       .replaceAll("200000000000000001", "200000000000000002"),
   );
   const next = await context.newPage();
@@ -698,7 +698,7 @@ async function people(browser) {
   await shown(next, "Otters").waitFor();
   assert.equal(await next.locator(".app-start").count(), 0);
   assert.equal(await next.evaluate(() => window.drawn), false);
-  assert.doesNotMatch(JSON.stringify(await kept(next)), /Ice Hogs|Blue Team/);
+  assert.doesNotMatch(JSON.stringify(await kept(next)), /Northshore|Ice Owls/);
   assert.deepEqual(told, [{ action: "clear", otherPerson: true, left: 0 }]);
   assert.equal(confirmed, 1, "then it is told once");
   net.api = null;
@@ -817,7 +817,7 @@ async function nextPage(browser) {
   const response = await page.reload();
   assert.equal(response.fromServiceWorker(), true, "the page is saved");
   await main.getByText("Running late", { exact: true }).waitFor();
-  await main.getByText("Ice Hogs").first().waitFor();
+  await main.getByText("Northshore").first().waitFor();
   await page
     .getByText(/^No signal\. Saved at/)
     .first()
@@ -872,7 +872,7 @@ async function covered(browser) {
   await signIn("f");
   net.api = await playerApi();
   const page = await visit(context, at("stride", `/?guild=${guildId}`));
-  await shown(page, "Ice Hogs").waitFor();
+  await shown(page, "Northshore").waitFor();
   // Goes with the page if the page is taken down.
   await page.evaluate(() => {
     const draft = document.createElement("textarea");
@@ -891,7 +891,7 @@ async function covered(browser) {
   await cover.waitFor();
   await cover.getByText("You are offline.").waitFor();
   assert.equal(await draft.isVisible(), false);
-  assert.equal(await shown(page, "Ice Hogs").count(), 0);
+  assert.equal(await shown(page, "Northshore").count(), 0);
   const folder = process.env.SCREENSHOTS;
   if (folder)
     for (const [name, width, height] of [
@@ -911,14 +911,14 @@ async function covered(browser) {
 
   net.api = await playerApi((text) =>
     text
-      .replaceAll("Ice Hogs", "Otters")
+      .replaceAll("Northshore", "Otters")
       .replaceAll("200000000000000001", "200000000000000002"),
   );
   await signIn("h");
   await back();
   await shown(page, "Otters").waitFor();
   assert.equal(await cover.count(), 0);
-  assert.equal(await page.getByText("Ice Hogs").count(), 0);
+  assert.equal(await page.getByText("Northshore").count(), 0);
   net.api = null;
   await context.close();
 }
@@ -1015,7 +1015,7 @@ async function plans(browser) {
     );
     await page.goto(at("stride", `/?guild=${guildId}`));
     await refused;
-    await shown(page, "Ice Hogs").waitFor();
+    await shown(page, "Northshore").waitFor();
     await settled(page);
     await page.close();
   };

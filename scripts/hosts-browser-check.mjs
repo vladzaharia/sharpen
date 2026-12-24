@@ -43,7 +43,7 @@ const server = {
   guildId: guild,
   name: "North Shore",
   icon: null,
-  identity: { name: "Morgan Lee", number: "8" },
+  identity: { name: "Germaine", number: "00" },
 };
 const app = (id, name, route, context) => ({
   id,
@@ -54,7 +54,7 @@ const app = (id, name, route, context) => ({
 });
 const sharpening = app("sharpening", "Grind", "/apps/sharpening", "Walk-in");
 const player = app("player", "Stride", "/apps/player", "Next game");
-const gameday = app("gameday", "Rally", "/apps/gameday", "Blue Team");
+const gameday = app("gameday", "Rally", "/apps/gameday", "Ice Owls");
 const dashboard = app("dashboard", "Front Office", "/dashboard", "Manager");
 
 /** The chooser is mounted in the active product. Its fallback is the selected Home route. */

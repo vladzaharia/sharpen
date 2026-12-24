@@ -214,7 +214,7 @@ try {
       );
       const actor = {
         id: "100000000000000010",
-        name: "Vlad",
+        name: "Bombay",
         admin,
         manager: !sharpener,
         canSwitchModules: admin,
@@ -232,12 +232,12 @@ try {
             hollows: [],
             profile: {
               id: actor.id,
-              name: "Vlad",
+              name: "Bombay",
               discord_id: actor.id,
-              discord_name: "Vlad",
+              discord_name: "Bombay",
               person: {
                 id: "431ea52a-0001-4000-8000-000000000001",
-                name: "Vlad",
+                name: "Bombay",
                 number: "",
                 team_id: null,
                 team_override: "",

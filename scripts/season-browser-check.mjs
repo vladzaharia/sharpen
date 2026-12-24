@@ -38,7 +38,7 @@ export async function checkSeasonChanges({
     firstBlocker: "pending",
     first: entry.first,
     last: entry.last,
-    teams: ["Blue Team", "Red Team"],
+    teams: ["Ice Owls", "Barn Owls"],
     games: 14,
     connected: 2,
     missing: 0,
@@ -203,8 +203,8 @@ export async function checkSeasonChanges({
     for (const text of [
       entry.source,
       "14 games",
-      "Blue Team",
-      "Red Team",
+      "Ice Owls",
+      "Barn Owls",
       "Aug 28",
       "Sep 2",
     ])

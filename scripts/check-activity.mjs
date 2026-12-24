@@ -80,7 +80,7 @@ async function checkActivityAt(
     discord_id: "100000000000000010",
     discord_name: "Operator",
     avatar: avatarHash,
-    person: { name: "Alex Skater", number: "87", team_override: "" },
+    person: { name: "Shoresy", number: "69", team_override: "" },
     team: { id: "club", name: "Ice Owls", logo_emoji_id: "100000000000000007" },
     team_name: "Ice Owls",
     registered_at: 1,
@@ -99,13 +99,13 @@ async function checkActivityAt(
     ],
   };
   const game = fixture.sessions[0];
-  const booking = game.reservations.find((r) => r.name === "Yuki");
+  const booking = game.reservations.find((r) => r.name === "Carlson");
   const rosterPlayer = {
     ...own,
     discord_id: booking.user_id,
     discord_name: booking.name,
     avatar: null,
-    person: { ...own.person, name: booking.name, number: "19" },
+    person: { ...own.person, name: booking.name, number: "24" },
     current_hollow: booking.hollow_id,
     preferred_hollow: booking.hollow_id,
     reservations: [
@@ -171,7 +171,7 @@ async function checkActivityAt(
                     guildId: "100000000000000009",
                     name: "Harbor Hockey",
                     icon: null,
-                    context: "Blue Team",
+                    context: "Ice Owls",
                     today: false,
                   },
                 ],
@@ -426,11 +426,11 @@ window.addEventListener('message', (event) => {
     assert.equal(storage.includes("activity-access"), false);
 
     const beforePicking = writes.length;
-    await frame.getByRole("link", { name: /Yuki/ }).click();
+    await frame.getByRole("link", { name: /Carlson/ }).click();
     const eventEditor = frame.getByRole(
       name === "desktop" ? "region" : "dialog",
       {
-        name: "Jersey 19 · Yuki",
+        name: "Jersey 19 · Carlson",
         exact: true,
       },
     );
@@ -461,7 +461,7 @@ window.addEventListener('message', (event) => {
     await eventEditor.waitFor({ state: "hidden" });
     await frame
       .getByRole("list", { name: "Reservations" })
-      .getByRole("button", { name: /Yuki/ })
+      .getByRole("button", { name: /Carlson/ })
       .waitFor();
     assert.equal(writes.length, beforePicking);
     await frame

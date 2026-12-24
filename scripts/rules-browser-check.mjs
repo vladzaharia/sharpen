@@ -142,7 +142,7 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     const actor = {
       id: "100000000000000010",
-      name: "Vlad",
+      name: "Bombay",
       admin: true,
       manager: true,
       canSwitchModules: true,

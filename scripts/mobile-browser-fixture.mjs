@@ -143,7 +143,7 @@ export async function accountControls(page, shot) {
   const blocks = `${origin}/api/people/blocks**`;
   const api = (route) =>
     route.fulfill({
-      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
+      json: { players: [], blocked: [{ id: "block-1", name: "Dolo", at: 1 }] },
     });
   await page.route(blocks, api);
   try {
@@ -151,10 +151,10 @@ export async function accountControls(page, shot) {
     await page
       .getByRole("heading", { name: "Blocked people", level: 1 })
       .waitFor();
-    await button(page, "Unblock Sam").click();
-    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
+    await button(page, "Unblock Dolo").click();
+    await page.getByRole("dialog", { name: "Unblock Dolo?" }).waitFor();
     await page.keyboard.press("Escape");
-    await button(page, "Unblock Sam").waitFor();
+    await button(page, "Unblock Dolo").waitFor();
     await page.goBack();
     await row("Blocked people").waitFor();
   } finally {
@@ -595,7 +595,7 @@ async function ownMethods(page, origin) {
           csrf,
           canChange: true,
           methods: [
-            { id: "discord", label: "Discord", identity: "Sam", action: null },
+            { id: "discord", label: "Discord", identity: "Dolo", action: null },
             {
               id: "email",
               label: "Email",

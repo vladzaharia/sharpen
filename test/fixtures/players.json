@@ -3,8 +3,8 @@
     {
       "key": "pc",
       "personId": "pc",
-      "name": "Cara Lind",
-      "number": "12",
+      "name": "Marden",
+      "number": "17",
       "discord": {
         "id": "100000000000000403",
         "name": "",
@@ -14,8 +14,8 @@
       "suggestions": [
         {
           "ref": "khl:990001:900006",
-          "name": "Cara Lind",
-          "number": "12",
+          "name": "Marden",
+          "number": "17",
           "teamId": "blue",
           "leagueTeam": "Kraken Blue",
           "url": "https://krakenhockeyleague.com/player/900006/home/?team=920001&season=990100",
@@ -44,14 +44,14 @@
       "passedOver": [],
       "contested": false,
       "candidates": [],
-      "team": "Blue Team",
+      "team": "Ice Owls",
       "merge": null,
       "removable": []
     },
     {
       "key": "pa",
       "personId": "pa",
-      "name": "Jane Doe",
+      "name": "Banks",
       "number": "17",
       "discord": {
         "id": "100000000000000004",
@@ -61,8 +61,8 @@
       "links": [
         {
           "ref": "khl:990001:900001",
-          "name": "Jane Doe",
-          "number": "17",
+          "name": "Banks",
+          "number": "9",
           "teamId": "blue",
           "leagueTeam": "Kraken Blue",
           "url": "https://krakenhockeyleague.com/player/900001/home/?team=920001&season=990100",
@@ -92,22 +92,22 @@
       "passedOver": [
         {
           "at": 1893499200000,
-          "by": "Theo Brandt",
+          "by": "D. Portman",
           "target": "khl:990001:900001",
-          "chosen": "Mika Rowan"
+          "chosen": "Hunter"
         }
       ],
       "contested": false,
       "candidates": [],
-      "team": "Blue Team",
+      "team": "Ice Owls",
       "merge": null,
       "removable": []
     },
     {
       "key": "pd",
       "personId": "pd",
-      "name": "Mika Rowan",
-      "number": "22",
+      "name": "Hunter",
+      "number": "21",
       "discord": {
         "id": "100000000000000406",
         "name": "",
@@ -117,8 +117,8 @@
       "suggestions": [
         {
           "ref": "khl:990001:900011",
-          "name": "Mika Rowan",
-          "number": "22",
+          "name": "Hunter",
+          "number": "21",
           "teamId": "red",
           "leagueTeam": "Kraken Red",
           "url": "https://krakenhockeyleague.com/player/900011/home/?team=920002&season=990100",
@@ -133,7 +133,7 @@
           "others": [
             {
               "personId": "pe",
-              "name": "Mika Rowan"
+              "name": "Hunter"
             }
           ],
           "holder": null
@@ -152,14 +152,14 @@
       "passedOver": [],
       "contested": false,
       "candidates": [],
-      "team": "Red Team",
+      "team": "Barn Owls",
       "merge": null,
       "removable": []
     },
     {
       "key": "pe",
       "personId": "pe",
-      "name": "Mika Rowan",
+      "name": "Hunter",
       "number": "",
       "discord": {
         "id": "100000000000000405",
@@ -170,8 +170,8 @@
       "suggestions": [
         {
           "ref": "khl:990001:900011",
-          "name": "Mika Rowan",
-          "number": "22",
+          "name": "Hunter",
+          "number": "21",
           "teamId": "red",
           "leagueTeam": "Kraken Red",
           "url": "https://krakenhockeyleague.com/player/900011/home/?team=920002&season=990100",
@@ -184,7 +184,7 @@
           "others": [
             {
               "personId": "pd",
-              "name": "Mika Rowan"
+              "name": "Hunter"
             }
           ],
           "holder": null
@@ -208,7 +208,7 @@
     {
       "key": "pm",
       "personId": "pm",
-      "name": "Rae Holm",
+      "name": "Youngblood",
       "number": "",
       "discord": {
         "id": "100000000000000404",
@@ -230,21 +230,21 @@
       "passedOver": [],
       "contested": false,
       "candidates": [],
-      "team": "Red Team",
+      "team": "Barn Owls",
       "merge": null,
       "removable": []
     },
     {
       "key": "league:khl:990001:900003",
       "personId": null,
-      "name": "Sam Ilves",
+      "name": "Averman",
       "number": "9",
       "discord": null,
       "links": [
         {
           "ref": "khl:990001:900003",
-          "name": "Sam Ilves",
-          "number": "9",
+          "name": "Averman",
+          "number": "4",
           "teamId": "blue",
           "leagueTeam": "Kraken Blue",
           "url": "https://krakenhockeyleague.com/player/900003/home/?team=920001&season=990100",
@@ -267,7 +267,7 @@
       "candidates": [
         {
           "personId": "pq",
-          "name": "Jane Dow"
+          "name": "Bankes"
         }
       ],
       "team": "Kraken Blue",
@@ -277,7 +277,7 @@
     {
       "key": "pb",
       "personId": "pb",
-      "name": "Theodore Brandt",
+      "name": "Dean Portman",
       "number": "",
       "discord": {
         "id": "100000000000000402",
@@ -288,7 +288,7 @@
       "suggestions": [
         {
           "ref": "khl:990001:900002",
-          "name": "Theo Brandt",
+          "name": "D. Portman",
           "number": "4",
           "teamId": "blue",
           "leagueTeam": "Kraken Blue",
@@ -321,14 +321,14 @@
     {
       "key": "px",
       "personId": "px",
-      "name": "Jamie Holt",
-      "number": "8",
+      "name": "Holt",
+      "number": "1",
       "discord": null,
       "links": [
         {
           "ref": "khl:990001:900004",
-          "name": "Jamie Holt",
-          "number": "8",
+          "name": "Holt",
+          "number": "1",
           "teamId": "blue",
           "leagueTeam": "Kraken Blue",
           "url": "https://krakenhockeyleague.com/player/900004/home/?team=920001&season=990100",
@@ -349,7 +349,7 @@
       "passedOver": [],
       "contested": false,
       "candidates": [],
-      "team": "Blue Team",
+      "team": "Ice Owls",
       "merge": null,
       "removable": []
     }
@@ -357,12 +357,12 @@
   "teams": [
     {
       "id": "blue",
-      "name": "Blue Team",
+      "name": "Ice Owls",
       "logo_emoji_id": null
     },
     {
       "id": "red",
-      "name": "Red Team",
+      "name": "Barn Owls",
       "logo_emoji_id": null
     }
   ],
@@ -372,7 +372,7 @@
     "teams": [
       {
         "id": "blue",
-        "name": "Blue Team",
+        "name": "Ice Owls",
         "count": 1
       }
     ]
@@ -381,39 +381,39 @@
     {
       "discordId": "100000000000000403",
       "personId": "pc",
-      "name": "Cara Lind",
-      "number": "12",
-      "team": "Blue Team",
+      "name": "Marden",
+      "number": "17",
+      "team": "Ice Owls",
       "leagueLinks": {}
     },
     {
       "discordId": "100000000000000407",
       "personId": "pj",
-      "name": "Jamie H",
+      "name": "Holt",
       "number": "",
-      "team": "Red Team",
+      "team": "Barn Owls",
       "leagueLinks": {}
     },
     {
       "discordId": "100000000000000004",
       "personId": "pa",
-      "name": "Jane Doe",
-      "number": "17",
-      "team": "Blue Team",
+      "name": "Banks",
+      "number": "9",
+      "team": "Ice Owls",
       "leagueLinks": {}
     },
     {
       "discordId": "100000000000000406",
       "personId": "pd",
-      "name": "Mika Rowan",
-      "number": "22",
-      "team": "Red Team",
+      "name": "Hunter",
+      "number": "21",
+      "team": "Barn Owls",
       "leagueLinks": {}
     },
     {
       "discordId": "100000000000000405",
       "personId": "pe",
-      "name": "Mika Rowan",
+      "name": "Hunter",
       "number": "",
       "team": "",
       "leagueLinks": {}
@@ -421,17 +421,17 @@
     {
       "discordId": "100000000000000404",
       "personId": "pm",
-      "name": "Rae Holm",
+      "name": "Youngblood",
       "number": "",
-      "team": "Red Team",
+      "team": "Barn Owls",
       "leagueLinks": {
-        "khl:990001": "Rae Holm"
+        "khl:990001": "Youngblood"
       }
     },
     {
       "discordId": "100000000000000402",
       "personId": "pb",
-      "name": "Theodore Brandt",
+      "name": "Dean Portman",
       "number": "",
       "team": "",
       "leagueLinks": {}
