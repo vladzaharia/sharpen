@@ -143,7 +143,7 @@ export function messages(options: MessageOptions): Message[] {
       team
         ? `Anyone from ${team} skating this week?`
         : "Anyone skating this week?",
-      "Check the weekly **Stick and Puck** and **Drop-In** posts in Discord. Tap **I’m going** and pick a session so teammates can join you.",
+      "Check the weekly **Stick and Puck** and **Drop-in** posts in Discord. Tap **I’m going** and pick a session so teammates can join you.",
       "For drop-ins, check who’s playing goal. Remember to book your spot with the rink.",
       url("/docs/discord/ice-times"),
     ),

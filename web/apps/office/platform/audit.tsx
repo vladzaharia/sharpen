@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { History } from "lucide-react";
 import { useState } from "react";
 import {
   Avatar,
@@ -16,6 +15,7 @@ import {
 import type { PlatformAudit } from "../../../../src/core/platform";
 import { appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
+import { Sign } from "../../../shell/sign";
 import { clock, day } from "./days";
 import { Refreshable, Screen, useGo } from "./parts";
 
@@ -49,7 +49,7 @@ export function AuditPage() {
     queryFn: ({ signal }) => get<Read>("/api/platform/audit", { signal }),
   });
   return (
-    <Screen title="Audit" sign={<History size={22} aria-hidden />}>
+    <Screen title="Audit" sign={<Sign of="audit" />}>
       <PrivateRead query={query}>
         {({ audit }) => <Log audit={audit} />}
       </PrivateRead>

@@ -5,7 +5,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus, Shield } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Badge, DataTable } from "../../../packages/ui/src";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../../../src/copy";
@@ -24,6 +24,7 @@ import { QueryFailure } from "../../dashboard";
 import { RosterStyles, TeamCrest, useRosterDenial } from "../../office-roster";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { diverted, plural } from "../../team-badges";
 import {
@@ -66,7 +67,7 @@ function Frame({
       title="Teams"
       paint="snow"
       low
-      sign={<Shield />}
+      sign={<Sign of="teams" />}
       fact={fact}
       action={action && <div className="office-teams__do">{action}</div>}
       wide

@@ -554,7 +554,7 @@ try {
     const pages = [
       "Servers",
       "Accounts",
-      "Reports",
+      "Complaints",
       "Deletion requests",
       "Audit",
       "Promotions",
@@ -1446,7 +1446,7 @@ try {
           ["/platform", "Servers"],
           [`/platform/accounts/${accountsFixture[0].discordId}`, "Accounts"],
           ["/platform/accounts", "Accounts"],
-          ["/platform/reports", "Reports"],
+          ["/platform/reports", "Complaints"],
           ["/platform/deletions", "Deletion requests"],
           ["/platform/audit", "Audit"],
           ["/platform/promotion", "Promotions"],
@@ -1470,7 +1470,7 @@ try {
             [
               "Servers",
               "Accounts",
-              "Reports",
+              "Complaints",
               "Deletion requests",
               "Audit",
               "Promotions",

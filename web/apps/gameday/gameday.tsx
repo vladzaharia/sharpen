@@ -17,7 +17,6 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Ban } from "lucide-react";
 import {
   type ComponentType,
   lazy,
@@ -28,11 +27,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { BLOCKED_PEOPLE, RULEBOOK, SUB_LIST, SUBS } from "../../../src/copy";
+import {
+  BLOCKED_PEOPLE,
+  RULEBOOK,
+  SEASON,
+  SUB_LIST,
+  SUBS,
+} from "../../../src/copy";
 import { ApiError } from "../../client";
 import { useRinkTab } from "../../rinks/browse";
 import { serverNowMs } from "../../session-clock";
 import { useBlockedCount } from "../../shell/account/block";
+import { Sign } from "../../shell/sign";
 import { plural } from "../../team/format";
 import {
   Button,
@@ -105,7 +111,7 @@ const VIEW_NAMES: Record<string, string> = {
   hone: "Hone",
   players: "Players",
   rules: RULEBOOK,
-  season: "Season",
+  season: SEASON,
   settings: "Settings",
   subs: SUBS,
 };
@@ -261,7 +267,7 @@ function TeamView({ view }: { view: string }) {
           : undefined
       }
       {...(view === "blocked" && {
-        sign: <Ban />,
+        sign: <Sign of="blocked" />,
         paint: "steel" as const,
         wide: true,
         fact: blocked,

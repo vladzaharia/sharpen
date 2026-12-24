@@ -24,6 +24,7 @@ import {
 import { QueryContent } from "../../dashboard";
 import { Onward } from "../../onward";
 import type { PageData } from "../../settings/data";
+import { signFor } from "../../shell/meanings";
 import { Missing } from "../../shell/missing";
 import { Place } from "../../shell/place";
 import { PlaceSign } from "../../shell/sign";
@@ -90,7 +91,7 @@ const entryOf = (
 /** One settings page: its name on the band and its body under it. */
 function Sheet({ entry, children }: { entry?: Entry; children: ReactNode }) {
   const title = entry?.label ?? "Settings";
-  const sign = (entry && signOf(entry)) ?? "icon:layout-grid";
+  const sign = (entry && signOf(entry)) ?? signFor("settings");
   return (
     <Place
       id={`office-settings-${entry?.section ?? "all"}-${entry?.part ?? ""}`}

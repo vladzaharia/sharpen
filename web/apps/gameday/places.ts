@@ -3,6 +3,7 @@ import {
   BLOCKED_PEOPLE,
   DUTIES_HEADING,
   RULEBOOK,
+  SEASON,
   SUBS,
   SUSPENSIONS,
   TEAM_EVENTS,
@@ -10,6 +11,7 @@ import {
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
 import type { Bar } from "../../../src/shell/places";
+import { signFor } from "../../shell/meanings";
 
 type Search = Record<string, string | undefined>;
 
@@ -83,7 +85,7 @@ export function rallyPlaces(
       link(`/apps/gameday/${encodeURIComponent(game.id)}`, { tab });
     add(
       "games",
-      game.opponent ? `crest:${game.id}` : "icon:swords",
+      game.opponent ? `crest:${game.id}` : signFor("games"),
       game.name,
       page("game"),
       "game rink time",
@@ -92,7 +94,7 @@ export function rallyPlaces(
     if (game.lineup)
       add(
         "games",
-        "icon:rows-3",
+        signFor("lineup"),
         "Lineup",
         page("lineup"),
         "lines positions replies",
@@ -101,17 +103,17 @@ export function rallyPlaces(
       );
     add(
       "games",
-      "icon:clipboard-check",
+      signFor("rollCall"),
       "Roll call",
       page("roll"),
       "attendance here",
       game.roll && `${game.roll.here} of ${game.roll.total}`,
     );
-    add("games", "icon:trophy", "Wrap-up", page("after"), "score result");
+    add("games", signFor("result"), "Wrap-up", page("after"), "score result");
   }
   add(
     "games",
-    "icon:calendar-days",
+    signFor("calendar"),
     "Calendar",
     link(view("calendar"), now.calendar),
     "schedule agenda games events",
@@ -120,8 +122,8 @@ export function rallyPlaces(
   if (!now.team) return entries;
   add(
     "games",
-    "icon:chart-column",
-    "Season",
+    signFor("numbers"),
+    SEASON,
     link(view("season")),
     "results leaders record standings",
     now.record ?? undefined,
@@ -129,7 +131,7 @@ export function rallyPlaces(
   if (game)
     add(
       "games",
-      "icon:megaphone",
+      signFor("announcement"),
       ANNOUNCEMENTS,
       link(`/apps/gameday/${encodeURIComponent(game.id)}`, { tab: "game" }),
       "post message",
@@ -137,7 +139,7 @@ export function rallyPlaces(
     );
   add(
     "games",
-    "icon:utensils",
+    signFor("event"),
     TEAM_EVENTS,
     link(view("events")),
     "party dinner replies",
@@ -145,14 +147,14 @@ export function rallyPlaces(
   );
   add(
     "games",
-    "icon:book-open",
+    signFor("rulebook"),
     RULEBOOK,
     link(view("rules")),
     "rules penalties",
   );
   add(
     "team",
-    "icon:users",
+    signFor("people"),
     "Players",
     link(view("players")),
     "roster numbers discipline suspensions",
@@ -160,7 +162,7 @@ export function rallyPlaces(
   );
   add(
     "team",
-    "icon:user-plus",
+    signFor("subs"),
     SUBS,
     link(view("subs")),
     "substitutes find goalie",
@@ -169,7 +171,7 @@ export function rallyPlaces(
   const { duties } = now;
   add(
     "team",
-    "icon:glass-water",
+    signFor("duties"),
     DUTIES_HEADING,
     link(view("duties")),
     "beer pucks water snacks laundry scorekeeper",
@@ -178,7 +180,7 @@ export function rallyPlaces(
   );
   add(
     "team",
-    "icon:shield",
+    signFor("suspensions"),
     SUSPENSIONS,
     link(view("discipline")),
     "discipline appeal served",
@@ -187,7 +189,7 @@ export function rallyPlaces(
   );
   add(
     "team",
-    "icon:ban",
+    signFor("blocked"),
     BLOCKED_PEOPLE,
     link(view("blocked")),
     "report block unblock",
@@ -196,20 +198,38 @@ export function rallyPlaces(
 
   if (now.coaching && level) {
     const hone = (section?: string) => link(view("hone"), { section });
-    add("training", "icon:route", "Overview", hone(), "practice drills plan");
+    add(
+      "training",
+      signFor("training"),
+      "Overview",
+      hone(),
+      "practice drills plan",
+    );
     if (level === "plus") {
-      add("training", "icon:film", "Reviews", hone("findings"), "film clips");
       add(
         "training",
-        "icon:clipboard-list",
+        signFor("review"),
+        "Reviews",
+        hone("findings"),
+        "film clips",
+      );
+      add(
+        "training",
+        signFor("coaching"),
         "Coaching",
         hone("coaching"),
         "coach notes",
       );
-      add("training", "icon:ticket", "Open ice", hone("ice"), "skate sessions");
       add(
         "training",
-        "icon:layers",
+        signFor("openIce"),
+        "Open ice",
+        hone("ice"),
+        "skate sessions",
+      );
+      add(
+        "training",
+        signFor("drills"),
         "OnIce practice",
         hone("onice"),
         "drills skating",
@@ -223,7 +243,7 @@ export function rallyPlaces(
       );
       add(
         "training",
-        "icon:coins",
+        signFor("credits"),
         "Team credits",
         link(view("settings"), { tab: "extra-usage" }),
         "credits rates activity",
@@ -233,7 +253,7 @@ export function rallyPlaces(
 
   add(
     "settings",
-    "icon:sliders-horizontal",
+    signFor("settings"),
     "Settings",
     link(view("settings")),
     "preferences lineup posts",

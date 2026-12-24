@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarHeart, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   Badge,
@@ -19,6 +19,7 @@ import {
 } from "../../../../src/copy";
 import { noReplyCount } from "../../../../src/core/answers";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
+import { Sign } from "../../../shell/sign";
 import { clock } from "../../../team/format";
 import { Button, InFlight } from "../../../ui";
 import type { Home } from "../data";
@@ -155,7 +156,7 @@ export function GamesPane() {
                 return (
                   <ListRow
                     key={event.id}
-                    lead={<CalendarHeart aria-hidden />}
+                    lead={<Sign of="event" />}
                     name={event.title}
                     meta={[when(event.startsAt), event.place]
                       .filter(Boolean)

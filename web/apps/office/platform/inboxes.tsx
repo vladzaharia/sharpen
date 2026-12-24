@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { Flag, UserX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
@@ -8,6 +7,7 @@ import {
   SelectField,
   toast,
 } from "../../../../packages/ui/src";
+import { COMPLAINTS } from "../../../../src/copy";
 import { DELETION_REQUESTS, USER_REPORTS } from "../../../../src/core/app-head";
 import type {
   PlatformDeletion,
@@ -15,6 +15,7 @@ import type {
 } from "../../../../src/core/platform";
 import { ApiError, get, request } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
+import { Sign } from "../../../shell/sign";
 import { day } from "./days";
 import { CopyRow, Refreshable, Screen } from "./parts";
 
@@ -235,7 +236,7 @@ function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
 
 export function ReportsPage() {
   return (
-    <Screen title="Reports" sign={<Flag size={22} aria-hidden />}>
+    <Screen title={COMPLAINTS} sign={<Sign of="complaints" />}>
       <Cases<"reports", PlatformReport>
         name="reports"
         path={USER_REPORTS}
@@ -250,7 +251,7 @@ export function ReportsPage() {
 
 export function DeletionsPage() {
   return (
-    <Screen title="Deletion requests" sign={<UserX size={22} aria-hidden />}>
+    <Screen title="Deletion requests" sign={<Sign of="deletions" />}>
       <Cases<"requests", PlatformDeletion>
         name="requests"
         path={DELETION_REQUESTS}

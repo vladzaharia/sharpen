@@ -1,5 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { KeyRound, LogOut, Smartphone, Tablet, UserRound } from "lucide-react";
+import { LogOut, Smartphone, Tablet } from "lucide-react";
 import type { ReactElement } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { appHref, embedded } from "../../client";
@@ -8,6 +8,7 @@ import { ownProfileDoor, useOwnProfilePath } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useSignOut } from "../../workspace";
 import { SideLink, sideAt } from "../area";
+import { Sign } from "../sign";
 import { useRoom } from "./context";
 import { needsSignal, usePhoneRows } from "./phone";
 import { deviceName } from "./words";
@@ -32,7 +33,7 @@ export function ProfileDoor({ app }: { app?: "player" }) {
   const { guild } = useRoom();
   const own = useOwnProfilePath(guild);
   const search = useSearch({ strict: false });
-  const face = <DoorFace sign={<UserRound />} name={MY_PROFILE} />;
+  const face = <DoorFace sign={<Sign of="profile" />} name={MY_PROFILE} />;
   if (app || embedded)
     return (
       <Link
@@ -70,7 +71,7 @@ export function AccountPageDoor({
 }) {
   const { guild } = useRoom();
   const search = useSearch({ strict: false });
-  const face = <DoorFace sign={<KeyRound />} name="Account" />;
+  const face = <DoorFace sign={<Sign of="account" />} name="Account" />;
   if (embedded) return null;
   if (stride && appWindow())
     return (

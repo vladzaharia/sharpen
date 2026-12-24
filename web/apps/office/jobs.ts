@@ -215,15 +215,16 @@ export function readsOf(
       : "read";
 }
 
-/** The page is named after what stands first on it. Nothing to fix is only said once all is read. */
-export const weekTitle = (jobs: readonly Job[], reads: Reads) =>
-  !jobs.length
-    ? reads === "read"
-      ? "Clean sheet"
-      : "Front Office"
-    : jobs.every((job) => SETUP.includes(job.kind))
-      ? "To set up"
-      : "To fix";
+/** Whether all that waits is the setting up of a new server. */
+const settingUp = (jobs: readonly Job[]) =>
+  jobs.every((job) => SETUP.includes(job.kind));
+/** "7 to fix" beside the page's name, as its menu says it. Nothing to fix is only said once all is read. */
+export const weekFact = (jobs: readonly Job[], reads: Reads) =>
+  jobs.length
+    ? `${jobCount(jobs)} to ${settingUp(jobs) ? "set up" : "fix"}`
+    : reads === "read"
+      ? "Nothing to fix"
+      : undefined;
 
 /** How many things wait: a row that stands for several counts for all of them. */
 export const jobCount = (jobs: readonly Job[]) =>

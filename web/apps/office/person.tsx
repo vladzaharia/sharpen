@@ -31,6 +31,7 @@ import {
   PLAYER_REMOVE,
   REMOVE_PLAYER_NOTE,
   removePlayerTitle,
+  SUSPENSIONS,
   UNDO_MERGE,
   UNLINK_LEAGUE,
   undoMergeBody,
@@ -715,7 +716,7 @@ export function PersonPane({
         )}
         {personId && row.teams[0] && (row.suspended || row.likely) && (
           <PaneRows
-            label="Discipline"
+            label={SUSPENSIONS}
             rows={[
               {
                 key: "discipline",

@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronRight, RefreshCw, Server as ServerIcon } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -40,6 +40,7 @@ import { appHref, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
 import { Task } from "../../../shell/side";
+import { Sign } from "../../../shell/sign";
 import { STATUS } from "../../../ui";
 import { lately } from "./days";
 import { FilmReview } from "./film";
@@ -810,7 +811,7 @@ export function ServersPage({ open }: { open?: string }) {
   return (
     <Screen
       title="Servers"
-      sign={<ServerIcon size={22} aria-hidden />}
+      sign={<Sign of="servers" />}
       fact={unread > 0 ? `${unread} to fix` : undefined}
       action={
         <span className="office-platform__do">

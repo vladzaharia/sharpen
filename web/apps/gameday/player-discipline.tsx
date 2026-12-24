@@ -7,7 +7,7 @@ import {
   GAME_SERVED,
   gamesLeft,
   issueTag,
-  SUSPENSIONS_TITLE,
+  SUSPENSIONS,
 } from "../../../src/copy";
 import { dateLabel } from "../../team/format";
 import { Badge } from "../../ui";
@@ -38,8 +38,8 @@ export function PlayerDiscipline({
   );
   if (!rows.length) return null;
   return (
-    <section className="gd-player-discipline" aria-label="Discipline">
-      <h3 className="player-group">Discipline</h3>
+    <section className="gd-player-discipline" aria-label={SUSPENSIONS}>
+      <h3 className="player-group">{SUSPENSIONS}</h3>
       <ul className="gd-player-discipline-rows">
         {rows.map((row) => {
           const next = row.matches.find((match) => !match.state);
@@ -79,7 +79,7 @@ export function PlayerDiscipline({
         params={{ view: "discipline" }}
         search={scopedSearch(scope, guild, { team })}
       >
-        {SUSPENSIONS_TITLE}
+        {SUSPENSIONS}
       </Link>
     </section>
   );
@@ -113,7 +113,7 @@ export function GameSuspensions({
   if (!rows.length) return null;
   return (
     <section className="player-section gd-after-suspensions">
-      <h3 className="player-group">{SUSPENSIONS_TITLE}</h3>
+      <h3 className="player-group">{SUSPENSIONS}</h3>
       <ul className="player-rows">
         {rows.map(({ person, tags }) => (
           <li className="player-row" key={person.id}>
@@ -137,7 +137,7 @@ export function GameSuspensions({
         params={{ view: "discipline" }}
         search={scopedSearch(scope, guild, { team: game.teamId })}
       >
-        {SUSPENSIONS_TITLE}
+        {SUSPENSIONS}
       </Link>
     </section>
   );

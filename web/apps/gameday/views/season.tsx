@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button, Poster, Sweater } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { SEASON } from "../../../../src/copy";
 import { NextPane, SeasonGames } from "../../../parts/season/games";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
@@ -22,7 +23,7 @@ import { RosterFrame } from "../roster";
 import { firstName } from "../roster-words";
 import { ALL_SEASONS, rallySeasonLinks, SeasonTabs } from "../season-tabs";
 
-export const title = "Season";
+export const title = SEASON;
 
 /** The dark sweater, as on a player's page; without one the color the results have. */
 const fieldOf = (team: ViewProps["team"]) =>

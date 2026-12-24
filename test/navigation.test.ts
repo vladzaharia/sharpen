@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-
 import { computeAccess, staffGrants } from "../src/core/access";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { signOf } from "../web/apps/office/places";
 import {
   currentDestination,
   dashboardOpens,
@@ -52,21 +52,21 @@ const server = [
   "Time zone",
 ];
 const teams = [
-  "Team list",
+  "Teams",
   "Players",
   "Games",
-  "Suspended",
+  "Suspensions",
   "League sync",
   "League changes",
   "Seasons",
   "Add from a file",
-  "Rules",
+  "Rulebook",
   "League and rinks",
   "Rulebooks",
   "Team defaults",
   "Messages",
 ];
-const work = ["Sessions", "Hollows", "Requests", "Labels", "Reports"];
+const work = ["Sessions", "Hollows", "Hollow requests", "Labels", "Reports"];
 const controls = ["Bookings", "Session posts", "Equipment", "Offers"];
 
 describe("Front Office destinations", () => {
@@ -148,7 +148,7 @@ describe("Front Office destinations", () => {
   it("removes inactive modules and their dependent links", () => {
     expect(names({ ...admin, enabledModules: ["sharpening"] })).toEqual({
       Server: server,
-      Teams: ["Team list"],
+      Teams: ["Teams"],
       Sharpening: [...work, ...controls.slice(0, -1)],
     });
     expect(names({ ...admin, enabledModules: ["team"] })).toEqual({
@@ -157,11 +157,11 @@ describe("Front Office destinations", () => {
     });
     expect(names({ ...manager, enabledModules: ["stick-puck"] })).toEqual({
       Server: server.filter((name) => name !== "People"),
-      Teams: ["Team list"],
+      Teams: ["Teams"],
     });
     expect(names({ ...manager, enabledModules: ["sharpening"] })).toEqual({
       Server: server.filter((name) => name !== "People"),
-      Teams: ["Team list"],
+      Teams: ["Teams"],
       Sharpening: controls.slice(0, -1),
     });
   });
@@ -185,7 +185,7 @@ describe("Front Office destinations", () => {
     expect(names(who)).toEqual({
       Server: server.filter((name) => name !== "People"),
       // Off, the team list stays: its switch stands on it.
-      Teams: ["Team list"],
+      Teams: ["Teams"],
     });
     for (const path of ["/dashboard", "/settings", "/sync-history"])
       expect(dashboardOpens(path, who)).toBe(true);
@@ -221,7 +221,7 @@ describe("Front Office destinations", () => {
         expect(labels).not.toContain("Scan");
         for (const group of nav.groups) {
           expect(group.items.length).toBeGreaterThan(0);
-          const icons = groupItems(group).map((item) => item.icon);
+          const icons = groupItems(group).map(signOf);
           expect(new Set(icons).size).toBe(icons.length);
         }
         for (const item of items) {
@@ -279,7 +279,7 @@ describe("current destination", () => {
     const current = (pathname: string, search: Record<string, string> = {}) =>
       currentDestination(nav, pathname, search)?.label;
     expect(current("/")).toBe("This week");
-    expect(current("/teams/t1")).toBe("Team list");
+    expect(current("/teams/t1")).toBe("Teams");
     expect(current("/games/g1")).toBe("Games");
     expect(current("/league/seasons/s1")).toBe("Seasons");
     expect(current("/league", { part: "review" })).toBe("League changes");

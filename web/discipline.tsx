@@ -7,6 +7,7 @@ import {
   gamesLeft,
   inTwelveMonths,
   MAJORS,
+  SUSPENSIONS,
   THREE_PENALTY_GAMES,
 } from "../src/copy";
 import type { OwnDiscipline, OwnSuspension } from "../src/team/discipline-own";
@@ -55,7 +56,7 @@ export function DisciplineRecords({
       className="profile-panel profile-rulings"
       data-active={suspensions.length > 0 || undefined}
     >
-      <h2>Discipline</h2>
+      <h2>{SUSPENSIONS}</h2>
       <ul className="profile-list profile-discipline">
         {suspensions.map((row) => (
           <li key={row.id} className="profile-line">

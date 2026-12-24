@@ -1,5 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChartColumn, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import { hollowLabel } from "../../../src/hollows";
@@ -7,6 +7,7 @@ import type { Dashboard } from "../../client";
 import { download } from "../../dashboard";
 import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, toast } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -42,7 +43,7 @@ export function Reports() {
       <Styles href={css} />
       <StockGate
         title={TITLE}
-        sign={<ChartColumn aria-hidden />}
+        sign={<Sign of="numbers" />}
         unread="Couldn’t load reports."
       >
         {(data, failed) => <Report data={data} failed={failed} />}
@@ -98,7 +99,7 @@ function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
     <StockPlace
       id={TITLE}
       title={TITLE}
-      sign={<ChartColumn aria-hidden />}
+      sign={<Sign of="numbers" />}
       action={
         <div className="grind-reports__export">
           <Button onClick={exportCsv} disabled={empty || failed}>

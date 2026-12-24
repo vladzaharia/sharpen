@@ -39,6 +39,7 @@ import {
   EVENT_TO_SEND,
   eventChangedKeep,
   NO_REPLY,
+  TEAM_EVENTS,
 } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
@@ -309,7 +310,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         (pane ? (
           <Touches
             of={`event:${shown?.event.id ?? "none"}`}
-            title="Team events"
+            title={TEAM_EVENTS}
             paint="black"
           >
             {below}

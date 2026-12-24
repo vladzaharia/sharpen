@@ -7,7 +7,7 @@ import {
   Pending,
   Plate,
 } from "../../../packages/ui/src";
-import { counted } from "../../../src/copy";
+import { counted, SUSPENSIONS } from "../../../src/copy";
 import { AppealDeadline } from "../../appeal-deadline";
 import { useRinkDay } from "../../session-clock";
 import { Styles } from "../../shell/styles";
@@ -196,7 +196,7 @@ export function TeamDiscipline({
       <section data-tour="office-discipline-records">
         <h3 className="office-discipline__head">Last 12 months</h3>
         {people.length ? (
-          <ul className="office-discipline__rows" aria-label="Discipline">
+          <ul className="office-discipline__rows" aria-label={SUSPENSIONS}>
             {people.map((row) => {
               const number = members.find(
                 (m) => m.personId === row.personId,

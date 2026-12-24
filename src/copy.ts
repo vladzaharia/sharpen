@@ -80,6 +80,31 @@ export const OFFER_SETTING_LABELS = {
 export const NOT_ON_OFFER = "Not on offer";
 
 /** The one name for sharpening outside a session. */
+/** One name for each place: the menu, the page's title and its tab say the same. */
+export const SEASON = "Season";
+export const UPCOMING = "Upcoming";
+export const THIS_WEEK = "This week";
+export const HOLLOW_REQUESTS = "Hollow requests";
+/** What people report to the operator. "Reports" are the sharpening numbers. */
+export const COMPLAINTS = "Complaints";
+export const ONICE_TRAINING = "OnIce Training";
+export const TRAINAWAY_TRAINING = "TrainAway Training";
+export const DRILLS = "Drills";
+export const WORKOUTS = "Workouts";
+/** Inside the training pages. A menu names the two apart. */
+export const LOG = "Log";
+export const TRAINING_LOG = "Training log";
+export const WORKOUT_LOG = "Workout log";
+/** One piece of a game, and the whole of it. */
+export const WATCH_CLIP = "Watch clip";
+export const WATCH_REPLAY = "Watch replay";
+export const ANOTHER_DRILL = "Another drill";
+export const START_SESSION = "Start session";
+export const TEAM_FILM = "Team film";
+export const TEAM_FINDINGS = "Team findings";
+/** The one word that keeps what was typed, in a pane and in the bar of a page. */
+export const SAVE = "Save";
+export const MANAGERS_ONLY = "Managers only";
 export const WALK_IN = "Walk-in";
 export const ADD_WALK_IN = "Add Walk-in";
 /** What a sharpener writes on a pair, and who reads it. */
@@ -617,7 +642,7 @@ export const TOUR_STEP_COPY = {
     body: "Log finished work to count cycles.",
   },
   requestsList: {
-    title: "Requests",
+    title: HOLLOW_REQUESTS,
     body: "Players ask for hollows you don’t offer yet.",
   },
   settingsSharpening: {
@@ -665,13 +690,14 @@ export const IM_GOING = "I’m going";
 export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
+export const DROP_IN = "Drop-in";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",
-  "drop-in": "Drop in",
+  "drop-in": DROP_IN,
 } as const;
 export const CALENDAR_ICE_NAMES = {
   "stick-puck": KIND_NAMES["stick-puck"],
-  "drop-in": "Drop-In",
+  "drop-in": DROP_IN,
 } as const;
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",
@@ -806,7 +832,7 @@ export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
 export const ICE_DATE_RANGE = "Choose a date range.";
-export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_KIND_CHOICE = `Choose Stick and Puck or ${DROP_IN}.`;
 export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 /** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
@@ -957,9 +983,10 @@ export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
 export const SUSPENSIONS = "Suspensions";
+/** What a person is, not the page. */
+export const SUSPENDED = "Suspended";
 export const ANNOUNCEMENTS = "Announcements";
 export const TEAM_EVENTS = "Team events";
-export const SUSPENDED = "Suspended";
 export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
@@ -1190,7 +1217,6 @@ export const CLAIM_TAKEN = "Linked to someone else";
 /** A sharpening offer's decline, as Discord's offer DM and the Player app word it. */
 export const NO_THANKS = "No thanks";
 /** The rules lookup, as the Player app names it in its menus. */
-export const RULES = "Rules";
 export const RULEBOOK = "Rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
@@ -1313,7 +1339,6 @@ export const forfeitLines = (forfeit: {
       : []),
   ];
 };
-export const DISCIPLINE_HEADING = "Discipline";
 export const disciplineCountsLine = (
   threePenalty: number,
   majors: number,
@@ -1336,7 +1361,6 @@ export const rollSuspendedTitle = (names: string[]) =>
   `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
 export const MARK_HERE_ANYWAY = "Mark here";
 export const startShort = (short: number) => `need ${short} more`;
-export const SUSPENSIONS_TITLE = "Suspensions";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const TEAM_LINEUPS = "Team lineups";
@@ -1526,7 +1550,6 @@ export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;
 
 /** The rules a team plays under, on the dashboard and in Game Day. */
-export const RULES_TITLE = "Rules";
 export const RULES_FILE_CHANGED = "League rules file changed";
 export const RULES_OPEN_FILE = "Open file";
 export const RULES_NONE_FOUND = "No rules found.";
@@ -1573,7 +1596,7 @@ export const rulesCopyLabel = (revision: string) => `${revision} (copy)`;
 export const EVENT_ADD = "Add event";
 export const EVENT_EDIT = "Edit event";
 export const EVENT_EDIT_ROW = "Edit";
-export const EVENT_SAVE = "Save changes";
+export const EVENT_SAVE = SAVE;
 export const EVENT_KIND = "Event";
 export const EVENT_TITLE_LABEL = "Title";
 export const EVENT_PLACE_LABEL = "Place";

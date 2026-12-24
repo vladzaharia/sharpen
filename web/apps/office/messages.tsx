@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Segmented, Switch } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -15,6 +15,7 @@ import type { GameSettings } from "../../../src/team/settings";
 import { ApiError, get, settingsQuery, workspaceKey } from "../../client";
 import type { PageData } from "../../settings/data";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { dayLabel, plural, stamp } from "../../team/format";
 import { patchOf, reversal, toValues, type Values } from "../../team/messages";
@@ -492,7 +493,7 @@ export function MessagesPage({
       title="Messages"
       paint="snow"
       low
-      sign={<MessageSquare />}
+      sign={<Sign of="messages" />}
       wide
     >
       <Styles href={css} />

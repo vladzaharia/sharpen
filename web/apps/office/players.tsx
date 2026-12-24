@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, Plus, Users } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -27,6 +27,7 @@ import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
 import type { Leaving } from "../../shell/side";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
 import { usePageDetail, usePageQuery } from "../../use-page-search";
@@ -113,7 +114,7 @@ function Frame({
       title="Players"
       paint="snow"
       low
-      sign={<Users />}
+      sign={<Sign of="people" />}
       fact={fact}
       action={action && <div className="office-players__do">{action}</div>}
       wide

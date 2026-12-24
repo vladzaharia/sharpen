@@ -307,7 +307,10 @@ const screens = [
         r.fulfill({ json: disciplineExample() }),
       ),
     act: async (p, kind) => {
-      const record = button(p.getByRole("list", { name: "Discipline" }), "Nik");
+      const record = button(
+        p.getByRole("list", { name: "Suspensions" }),
+        "Nik",
+      );
       await record.waitFor();
       if (kind === "phone") {
         await record.click();

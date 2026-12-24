@@ -357,7 +357,7 @@ try {
     );
     await page.goto(`${origin}/dashboard`);
     await page
-      .getByRole("heading", { name: "To fix", exact: true })
+      .getByRole("heading", { name: "This week", exact: true })
       .waitFor()
       .catch(async (error) => {
         console.error(await page.locator("body").textContent());
@@ -619,7 +619,9 @@ try {
     await page.waitForURL(
       (url) => url.searchParams.get("guild") === "100000000000000009",
     );
-    await page.getByRole("heading", { name: "To fix", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "This week", exact: true })
+      .waitFor();
     await navigation("Reports");
     await page.waitForURL(
       (url) =>
@@ -1130,7 +1132,7 @@ try {
     assert.deepEqual(scheduled.repeat.end, { kind: "count", count: 3 });
     assert.deepEqual(scheduled.repeat.weekdays, [7]);
 
-    await navigation("Requests");
+    await navigation("Hollow requests");
     await page
       .getByRole("heading", { name: "Hollow requests", exact: true })
       .waitFor();
@@ -1259,7 +1261,7 @@ try {
       "Equipment",
       "Sessions",
       "Hollows",
-      "Requests",
+      "Hollow requests",
       "Labels",
     ];
     const teamLinks = [
@@ -1267,7 +1269,7 @@ try {
       "Players",
       "Teams",
       "League sync",
-      "Rules",
+      "Rulebook",
       "Team defaults",
       "Rulebooks",
     ];

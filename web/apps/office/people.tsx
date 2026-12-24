@@ -5,7 +5,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { Ellipsis, UserRound } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
@@ -31,6 +31,7 @@ import { type Directory, directoryQuery } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Avatar, HollowValue, Pending, StatusBadge, when } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
@@ -126,7 +127,7 @@ export function PeoplePage({
       title="People"
       paint="snow"
       low
-      sign={<UserRound />}
+      sign={<Sign of="members" />}
       fact={data?.total}
       action={
         sharpening && (

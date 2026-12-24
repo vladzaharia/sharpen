@@ -5,7 +5,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Plus, Swords } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -26,6 +26,7 @@ import {
   withServerClock,
 } from "../../session-clock";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { gamePage, gameSearch } from "../../team/schedule";
 import { useTourPlan } from "../../tour/context";
@@ -54,7 +55,7 @@ function Frame({
       title="Games"
       paint="snow"
       low
-      sign={<Swords />}
+      sign={<Sign of="games" />}
       fact={fact}
       action={action && <div className="office-games__do">{action}</div>}
       wide

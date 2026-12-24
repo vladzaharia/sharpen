@@ -164,8 +164,7 @@ export function spotsOf(time: IceTime, kind: SessionKind): string {
     .join(", ");
 }
 
-export const kindName = (kind: SessionKind) =>
-  kind === "drop-in" ? "Drop-in" : KIND_NAMES[kind];
+export const kindName = (kind: SessionKind) => KIND_NAMES[kind];
 
 /** The names a message uses. `write` is `name` for text that reads markup and `cut` for plain text; a member with no name is a mention. */
 export const called = (

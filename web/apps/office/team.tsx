@@ -12,12 +12,8 @@ import {
   Hash,
   History,
   Key,
-  MessageSquare,
   Pencil,
-  ShieldAlert,
-  Swords,
   Upload,
-  Users,
 } from "lucide-react";
 import {
   type ReactElement,
@@ -29,12 +25,14 @@ import {
 } from "react";
 import { Sweater } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { SUSPENSIONS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { jerseySettings } from "../../../src/core/jerseys";
 import { appHref, embedded, openOutside, type Teams } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { useOwnProfilePath } from "../../own-profile";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
@@ -327,14 +325,14 @@ function Team({
       <>
         <ul className="office-team__rows" aria-label="Team">
           <Line
-            sign={<Users aria-hidden />}
+            sign={<Sign of="people" />}
             name="Players"
             end={active.length}
             onClick={() => go("members")}
           />
           {game && (
             <Line
-              sign={<Swords aria-hidden />}
+              sign={<Sign of="games" />}
               name={game.opponent || "Practice"}
               under="Next game"
               end={gameTime(game.startsAt, data.timeZone)}
@@ -350,14 +348,14 @@ function Team({
             />
           )}
           <Line
-            sign={<ShieldAlert aria-hidden />}
-            name="Discipline"
+            sign={<Sign of="suspensions" />}
+            name={SUSPENSIONS}
             end={manager && <DisciplineFact teamId={id} />}
             onClick={() => go("discipline")}
           />
           {messages && (
             <Line
-              sign={<MessageSquare aria-hidden />}
+              sign={<Sign of="messages" />}
               name="Messages"
               end={describe.open_days(messages.settings)}
               onClick={() => go("messages")}

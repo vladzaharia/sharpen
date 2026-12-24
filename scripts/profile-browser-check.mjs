@@ -1603,10 +1603,10 @@ try {
           await page.setViewportSize({ width, height });
         }
         const own = page.locator(".profile-rulings", {
-          has: page.getByRole("heading", { name: "Discipline", exact: true }),
+          has: page.getByRole("heading", { name: "Suspensions", exact: true }),
         });
         // A stale profile can still contain team data after Teams is disabled.
-        for (const name of ["Positions", "Discipline"])
+        for (const name of ["Positions", "Suspensions"])
           assert.equal(
             await page.getByRole("heading", { name, exact: true }).count(),
             0,
@@ -2349,7 +2349,9 @@ try {
           (url) => url.searchParams.get("part") === "discipline",
         );
         const disciplinePane = paneNamed("Ice Owls discipline");
-        const record = disciplinePane.getByRole("list", { name: "Discipline" });
+        const record = disciplinePane.getByRole("list", {
+          name: "Suspensions",
+        });
         await record.waitFor();
         assert.equal(await record.getByRole("listitem").count(), 2);
         assert.equal(
@@ -3479,7 +3481,7 @@ try {
       await page.keyboard.press("Escape");
       await task("Rename season").waitFor({ state: "hidden" });
       const seasonRules = page.getByRole("combobox", {
-        name: "Rules",
+        name: "Rulebook",
         exact: true,
       });
       await seasonRules.click();
@@ -3833,16 +3835,16 @@ try {
               "Seasons",
               "Add from a file",
               "Sync history",
-              "Rules",
+              "Rulebook",
             ],
           ],
-          ["Team", ["Players", "People", "Teams", "Roles", "Suspended"]],
+          ["Team", ["Players", "People", "Teams", "Roles", "Suspensions"]],
           [
             "Sharpening",
             [
               "Sessions",
               "Hollows",
-              "Requests",
+              "Hollow requests",
               "Labels",
               "Reports",
               "Bookings",
@@ -3879,7 +3881,7 @@ try {
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
             "Roles",
-            "Suspended",
+            "Suspensions",
           ],
         ]);
         // The settings links also stand inside their own page, under its headings.
@@ -4806,7 +4808,7 @@ try {
         if (self) await (await officeLink(page, "My profile")).click();
         const list = self
           ? page.locator(".profile-discipline")
-          : page.getByRole("list", { name: "Discipline" });
+          : page.getByRole("list", { name: "Suspensions" });
         await list.getByText("Appeal by Dec 14").waitFor();
         await list.scrollIntoViewIfNeeded();
         const view = self

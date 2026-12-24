@@ -748,7 +748,7 @@ try {
       // This week is the first page: its title says what waits. The server's
       // settings stand in the menu.
       const week = async () => {
-        await heading("To fix");
+        await heading("This week");
         const settings = await openOfficeGroup(page, "Server");
         for (const name of ["Settings", "Channels", "Time zone", "Messages"])
           await settings.getByRole("link", { name, exact: true }).waitFor();

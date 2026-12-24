@@ -81,7 +81,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   const cases = page.locator(".platform-case");
 
   await page.goto(`${origin}/platform/reports`);
-  await page.getByRole("heading", { name: "Reports", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Complaints", level: 1 }).waitFor();
   await cases.first().waitFor();
   assert.equal(await cases.count(), 2);
   const resolve = cases.nth(1).getByRole("button", { name: "Resolve report" });

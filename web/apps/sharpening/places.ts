@@ -1,8 +1,9 @@
-import { WALK_IN } from "../../../src/copy";
+import { HOLLOW_REQUESTS, SESSION_POSTS, WALK_IN } from "../../../src/copy";
 import type { Entry } from "../../../src/shell/directory";
 import type { Bar } from "../../../src/shell/places";
 import type { Search } from "../../router";
 import { grindPaths, routePaths } from "../../routes";
+import { signFor } from "../../shell/meanings";
 
 /** Every place of Grind that exists today. `event` is the open session, which the bench and a
  * walk-in keep. */
@@ -26,7 +27,7 @@ export function grindPlaces(
   });
   const bench = link(routePaths.scan, { event });
   const walkIn = entry(
-    "icon:user-plus",
+    signFor("walkIn"),
     WALK_IN,
     link(grindPaths.walkIn, { event }),
   );
@@ -35,19 +36,19 @@ export function grindPlaces(
     bar: {
       next: bench,
       main: entry(
-        "icon:scan-line",
+        signFor("scan"),
         "Scan",
         link(routePaths.scan, { event, scan: "1" }),
       ),
     },
     entries: [
       {
-        ...entry("icon:calendar-clock", "Tonight’s session", bench),
+        ...entry(signFor("tonight"), "Tonight’s session", bench),
         words: "bench scan pairs queue",
       },
       {
         ...entry(
-          "icon:search",
+          signFor("search"),
           "Find player",
           link(routePaths.scan, { event, scan: "find" }),
         ),
@@ -55,36 +56,40 @@ export function grindPlaces(
       },
       { ...walkIn, words: "add pair" },
       {
-        ...entry("icon:inbox", "Hollow requests", link(grindPaths.requests)),
+        ...entry(
+          signFor("requests"),
+          HOLLOW_REQUESTS,
+          link(grindPaths.requests),
+        ),
         words: "requests approve decline",
       },
       {
-        ...entry("icon:circle-dot", "Hollows", link(grindPaths.hollows)),
+        ...entry(signFor("hollows"), "Hollows", link(grindPaths.hollows)),
         words: "rings stock replace life",
       },
       {
-        ...entry("icon:qr-code", "Labels", link(grindPaths.labels)),
+        ...entry(signFor("labels"), "Labels", link(grindPaths.labels)),
         words: "print batch revoke editor download",
       },
       {
-        ...entry("icon:calendar-days", "Sessions", link(grindPaths.sessions)),
+        ...entry(signFor("sessions"), "Sessions", link(grindPaths.sessions)),
         words: "schedule repeat import upcoming",
         also: [grindPaths.schedule, grindPaths.import],
       },
       {
-        ...entry("icon:history", "Past sessions", link(grindPaths.history)),
+        ...entry(signFor("past"), "Past sessions", link(grindPaths.history)),
         words: "complete correct",
       },
       {
-        ...entry("icon:chart-column", "Reports", link(grindPaths.reports)),
+        ...entry(signFor("numbers"), "Reports", link(grindPaths.reports)),
         words: "export csv",
       },
       ...(who.posts
         ? [
             {
               ...foot(
-                "icon:message-square",
-                "Session posts",
+                signFor("posts"),
+                SESSION_POSTS,
                 link("/settings/sharpening", { part: "posts" }),
               ),
               words: "settings",
@@ -94,13 +99,13 @@ export function grindPlaces(
       ...(who.account
         ? [
             {
-              ...foot("icon:key-round", "Account", link(who.account)),
+              ...foot(signFor("account"), "Account", link(who.account)),
               words: "settings sign in",
             },
           ]
         : []),
       {
-        ...foot("icon:circle-help", "Help", "/docs/player/sharpeners"),
+        ...foot(signFor("help"), "Help", "/docs/player/sharpeners"),
         words: "guide",
       },
     ],

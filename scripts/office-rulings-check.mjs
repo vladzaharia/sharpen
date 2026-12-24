@@ -144,7 +144,7 @@ export async function checkRulings({
     assert.equal(created.note, "Review at the next hearing.");
     assert.equal(created.personId, "p4");
     assert.equal(created.teamId, team.id);
-    const list = page.getByRole("list", { name: "Discipline" });
+    const list = page.getByRole("list", { name: "Suspensions" });
     const person = (name) =>
       list.getByRole("button", { name: new RegExp(name) });
     const record = (name) =>

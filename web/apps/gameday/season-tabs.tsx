@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { Slab } from "../../../packages/ui/src/slab";
+import { SEASON } from "../../../src/copy";
 import type { SeasonLinks } from "../../parts/season/links";
 import { SEASON_VIEWS } from "../../parts/season/top";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -27,7 +28,7 @@ export function SeasonTabs({
     <Slab
       className={className}
       views
-      label="Season"
+      label={SEASON}
       options={SEASON_VIEWS}
       value={value}
       onChange={(next) =>
