@@ -8,10 +8,10 @@ import {
   type StrengthState,
   sheetKey,
 } from "./session.ts";
-import { DEFAULT_LOAD_UNIT } from "./workout";
 import {
   type ActiveWorkout,
   completed,
+  DEFAULT_LOAD_UNIT,
   type Dose,
   kinds,
   limits,
