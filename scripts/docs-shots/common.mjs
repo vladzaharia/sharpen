@@ -19,7 +19,7 @@ export const westEntrance = (gameId) => ({
   id: "west",
   gameId,
   text: "Use the west entrance. The lobby doors are locked.",
-  by: "Nik",
+  by: "Dolo",
   canBlock: true,
   audience: "team",
   createdAt: pinned - 600,

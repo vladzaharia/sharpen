@@ -11,13 +11,13 @@ import {
 } from "./gameday.mjs";
 
 const subs = [
-  ["s1", "G", "Remy", "30"],
-  ["s2", "G", "Cole", "35"],
-  ["s3", "C", "Dana", "10"],
-  ["s4", "C", "Ravi", "15"],
-  ["s5", "W", "Mika", "18"],
-  ["s6", "W", "Pia", "11"],
-  ["s7", "D", "Otto", "6"],
+  ["s1", "G", "Gaffney", "6"],
+  ["s2", "G", "Belchior", "35"],
+  ["s3", "C", "Crosby", "87"],
+  ["s4", "C", "Gretzky", "99"],
+  ["s5", "W", "Reilly", "68"],
+  ["s6", "W", "Hall", "9"],
+  ["s7", "D", "Portman", "21"],
 ].map(([personId, position, name, numeral], i, list) => ({
   personId,
   position,
@@ -80,7 +80,7 @@ export async function run(kinds) {
         await sub.getByRole("button", { name: /^Add Nils as/ }).waitFor();
         await shot("subs", sheet);
       } else {
-        await page.locator(".gd-sub-name", { hasText: "Cole" }).click();
+        await page.locator(".gd-sub-name", { hasText: "Belchior" }).click();
         await shot("subs", {
           selector: ".gd-subs .gd-section:has(.gd-sub-moves)",
           pad: 0,
@@ -104,7 +104,7 @@ export async function run(kinds) {
       await find.click();
       const ask = dialog(page, "Find goalie");
       await button(ask, "Start asking").waitFor();
-      await ask.getByText(/^Remy/).waitFor();
+      await ask.getByText(/^Gaffney/).waitFor();
       if (kind === "desktop") await button(ask, "Ask in order").click();
       await shot("find-sub", sheet);
     },
@@ -115,7 +115,7 @@ export async function run(kinds) {
     (s, g) => {
       goalieOut(s, g);
       g.alerts = [];
-      // Dee is out and Remy is waiting for a place. Both differ from the published lineup.
+      // Goldberg is out and Gaffney is waiting for a place. Both differ from the published lineup.
       g.roster.staged = 2;
       g.roster.slots.push({
         slot: "UN1",
@@ -132,8 +132,8 @@ export async function run(kinds) {
         ...people,
         {
           id: "s1",
-          name: "Remy",
-          number: "30",
+          name: "Gaffney",
+          number: "6",
           discordId: "200000000000000030",
           issues: [],
         },
@@ -141,7 +141,7 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await go();
-      const place = button(page, "Place in goal, Remy");
+      const place = button(page, "Place in goal, Gaffney");
       await place.waitFor();
       await shot("accepted");
       await place.click();
@@ -149,7 +149,7 @@ export async function run(kinds) {
       await page.getByRole("link", { name: "Review lineup" }).click();
       const update = button(page, "Update lineup");
       await update.and(page.locator(":enabled")).waitFor();
-      await shared.h.row({ page }, "Remy").waitFor();
+      await shared.h.row({ page }, "Gaffney").waitFor();
       await shot("pending");
     },
   );
@@ -181,7 +181,7 @@ export async function run(kinds) {
     (s, g, kind) => {
       s.shown.set(g.id, structuredClone(g));
       if (kind === "desktop") {
-        // Nik swapped the wings after Kim opened the lineup.
+        // Dolo swapped the wings after Hollander opened the lineup.
         const [sam, moe] = ["L1W1", "L1W2"].map((slot) =>
           g.roster.slots.find((row) => row.slot === slot),
         );
@@ -193,7 +193,7 @@ export async function run(kinds) {
           s.shown.delete(g.id);
           await route.fulfill({
             json: {
-              conflict: { current: g.roster, by: "Nik", at: pinned },
+              conflict: { current: g.roster, by: "Dolo", at: pinned },
               revision: s.revision,
             },
           });
@@ -201,21 +201,21 @@ export async function run(kinds) {
         return;
       }
       const answer = g.answers.find((p) => p.personId === "p5");
-      answer.by = "Nik";
+      answer.by = "Dolo";
       answer.version++;
     },
     async ({ page, go, shot, kind }) => {
       await go("/g1", "lineup");
-      await shared.h.row({ page }, "Rae").click();
+      await shared.h.row({ page }, "Germaine").click();
       if (kind === "desktop")
-        await dialog(page, "Rae").getByLabel("Slot").selectOption("L1C");
-      else await button(dialog(page, "Rae"), "Maybe").click();
+        await dialog(page, "Germaine").getByLabel("Slot").selectOption("L1C");
+      else await button(dialog(page, "Germaine"), "Maybe").click();
       await page.locator(".conflict-line").waitFor();
       await page.keyboard.press("Escape");
       await button(page, "Review").click();
       await dialog(page, "Changed by others")
         .getByText(
-          kind === "desktop" ? /Nik changed the lineup/ : /Nik answered in/i,
+          kind === "desktop" ? /Dolo changed the lineup/ : /Dolo answered in/i,
         )
         .waitFor();
       await shot("changed-by-others", sheet);

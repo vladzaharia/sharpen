@@ -176,7 +176,7 @@
   }
   .stride-leaders__skaters tbody a > :last-child {
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .stride-leaders__skaters tr[data-mine] > th::before {
     background: var(--accent);
@@ -203,7 +203,9 @@
     }
   }
 
-  @media (min-width: 68.75em) {
+  /* The names keep their words: the numbers take more room only where there is some, and the
+     games played give way first. */
+  @container (min-width: 36rem) {
     .stride-leaders__skaters tr {
       grid-template-columns: minmax(0, 1fr) repeat(4, 3.5rem);
     }

@@ -23,58 +23,6 @@
   .stride-season__over > * {
     pointer-events: auto;
   }
-  .stride-season__tabs {
-    --off: var(--black);
-    --off-ink: var(--white);
-    --on: var(--accent);
-    --block: var(--on-accent);
-  }
-  /* While the page waits, the chosen tab already has the colours it keeps. */
-  .stride-season__over[data-quiet] .stride-season__tabs {
-    --on: var(--white);
-    --block: var(--black);
-  }
-  .stride-season__row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    min-block-size: 44px;
-    margin-inline: -8px;
-  }
-  .stride-season__row :is(button, a, p) {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-block-size: 44px;
-    margin: 0;
-    padding: 0 8px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: inherit;
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 80%;
-    text-decoration: none;
-  }
-  .stride-season__row :is(button, a) {
-    cursor: pointer;
-  }
-  .stride-season__row svg {
-    inline-size: 18px;
-    block-size: 18px;
-    stroke-width: 2.6;
-  }
-  .stride-season__row [data-chevron] {
-    inline-size: 16px;
-    block-size: 16px;
-  }
-  @media (hover: hover) {
-    .stride-season__row :is(button, a):hover {
-      text-decoration: underline;
-      text-underline-offset: 4px;
-    }
-  }
   .stride-season__hero {
     --bar: calc(var(--head) + var(--safe-top) + 96px);
     position: relative;
@@ -108,6 +56,22 @@
     inline-size: 20px;
     block-size: 20px;
     color: var(--ice-red);
+  }
+  .stride-season__trouble button {
+    min-block-size: 44px;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .stride-season__trouble button:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   /* Beside the card on a wide screen, under it anywhere else. */
   .stride-season__rest {
@@ -863,8 +827,9 @@
   }
   /* ---------- larger ---------- */
   @media (min-width: 768px) {
-    .stride-season__over {
-      inset-block-start: calc(var(--head) + 4px);
+    .stride-season__trouble button {
+      margin-inline-start: 0;
+      padding-inline: 12px;
     }
     .stride-season__hero {
       --bar: calc(var(--head) + 108px);
@@ -893,7 +858,8 @@
       font-size: 1.25rem;
     }
   }
-  @media (min-width: 1100px) {
+  /* The switch stands where the calendar's does, so the two break at one width. */
+  @media (min-width: 68.75em) {
     .stride-season {
       /* The room above every page. */
       margin-block-start: -16px;
@@ -901,6 +867,8 @@
     .stride-season__over {
       inset-block-start: 20px;
     }
+  }
+  @media (min-width: 1100px) {
     /* With nothing beside it the page keeps the same tabs. */
     .stride-season[data-full] .stride-season__over {
       inset-inline-end: var(--wing);
@@ -1042,9 +1010,6 @@
     }
     .stride-season__card-log a small {
       flex-basis: 100%;
-    }
-    .stride-season__row :is(button, a, p) {
-      font-size: var(--t-body);
     }
   }
 

@@ -210,6 +210,13 @@ describe("what comes up in Next", () => {
     // An Out that still waits for a signal shows on the row.
     expect(kinds(read("out"))).toEqual(["game"]);
     expect(kinds(read("in"))).toEqual(["clash", "game"]);
+    // A yes on a full game is a place on the waitlist, so nothing clashes.
+    const waiting = read("in");
+    waiting.hero.game = {
+      ...waiting.hero.game,
+      waitlist: { place: 2, seat: "skater" },
+    } as PlayerGameRow;
+    expect(kinds(waiting)).not.toContain("clash");
   });
 });
 

@@ -113,7 +113,7 @@ function Note({ close }: { close: () => void }) {
             { value: "late", label: "Running late" },
           ]}
         />
-        <Field label="Note" hint="Kim and Nik see it">
+        <Field label="Note" hint="Hollander and Dolo see it">
           <textarea name="note" rows={3} placeholder="Bringing the good tape" />
         </Field>
         <Button onClick={() => setAsking(true)}>Clear note</Button>
@@ -195,7 +195,7 @@ function Screen() {
           {["Who drives", "Beer", "Arrive", "Leave", "Puck drop", "Home"].map(
             (name) => (
               <Group key={name} name={name}>
-                <p>Kim, 8:30 PM</p>
+                <p>Hollander, 8:30 PM</p>
                 <Button onClick={() => setAsked(true)}>
                   {asked ? "Asked" : "Ask"} {name.toLowerCase()}
                 </Button>

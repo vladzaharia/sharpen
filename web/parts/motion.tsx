@@ -207,7 +207,13 @@ function Strips() {
 }
 
 function Order() {
-  const [names, setNames] = useState(["Rae", "Pat", "Nik", "Sam", "Lou"]);
+  const [names, setNames] = useState([
+    "Germaine",
+    "Mendoza",
+    "Dolo",
+    "Dunlop",
+    "Reed",
+  ]);
   const list = useRef<HTMLOListElement>(null);
   return (
     <>

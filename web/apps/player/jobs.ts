@@ -188,8 +188,9 @@ export function strideJobs(
   return jobs;
 }
 
-const isIn = ({ guest, mine }: PlayerGameRow) =>
-  guest ? guest.state === "accepted" : mine?.status === "in";
+/** In and playing: a yes that waits for a seat is not. */
+const isIn = ({ guest, mine, waitlist }: PlayerGameRow) =>
+  guest ? guest.state === "accepted" : mine?.status === "in" && !waitlist;
 
 /** Two games too close to play both, both answered In as they are shown. Each names the other,
  * and that is one job. */

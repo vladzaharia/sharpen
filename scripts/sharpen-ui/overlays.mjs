@@ -86,25 +86,25 @@ async function checkMenu(page) {
   const trigger = button(page, "Lineup");
   const menu = page.getByRole("menu", { name: "Lineup" });
   const item = (name) => menu.getByRole("menuitem", { name, exact: true });
-  const choose = item("Captain Max");
+  const choose = item("Captain Shoresy");
   const clear = item("Clear captain");
   await trigger.press("Enter");
-  await focused(page, item("Kim"));
+  await focused(page, item("Hollander"));
   await checkPopup(menu);
   await checkGuards(page, "Return to Lineup");
-  assert(await item("Captain Kim").isDisabled());
+  assert(await item("Captain Hollander").isDisabled());
   await page.keyboard.press("Escape");
   await focused(page, trigger);
 
   await trigger.click();
   await choose.click();
-  await page.getByText("Max (captain)", { exact: true }).waitFor();
+  await page.getByText("Shoresy (captain)", { exact: true }).waitFor();
 
   // Focus moves from the disappearing item to a sibling dialog and back
   // to the live menu button on both cancellation and confirmation.
   for (const confirm of [false, true]) {
     await trigger.press("ArrowDown");
-    await focused(page, item("Kim"));
+    await focused(page, item("Hollander"));
     await page.keyboard.press("End");
     await focused(page, clear);
     await page.keyboard.press("Enter");
@@ -119,12 +119,12 @@ async function checkMenu(page) {
   await page.mouse.click(2, 2);
   await menu.waitFor({ state: "hidden" });
 
-  for (const name of ["Kim", "Max"]) {
+  for (const name of ["Hollander", "Shoresy"]) {
     await trigger.press("Enter");
     const link = item(name);
     const href = await link.getAttribute("href");
     assert(href?.endsWith(`-${name}`));
-    if (name === "Kim") await link.press("Enter");
+    if (name === "Hollander") await link.press("Enter");
     else await link.click();
     await menu.waitFor({ state: "hidden" });
     assert.equal(new URL(page.url()).hash, href);

@@ -36,7 +36,7 @@ import { calendarTime } from "../../calendar/dates";
 import type { PlayerGameRow, PlayerInvitation, PlayerMe } from "../api";
 import { rinkOf } from "../game/state";
 import type { Night } from "../jobs";
-import { opponentTeam, ownTeam } from "../shared";
+import { clock, opponentTeam, ownTeam } from "../shared";
 import {
   isPractice,
   opponentOf,
@@ -123,6 +123,15 @@ export const gameLine = (game: PlayerGameRow, fact?: ReactNode) => ({
   ),
 });
 
+/** Six facts fit. My own spot and my duties always have their place. */
+export const sixFacts = <T,>(way: T[], spot: T[], duties: T[], who: T[]): T[] =>
+  [
+    ...way.slice(0, 6 - duties.length - spot.length),
+    ...spot,
+    ...duties,
+    ...who,
+  ].slice(0, 6);
+
 /** The way to the rink and what to bring. A place we have a guide for opens it. */
 export function placeFacts(
   { game, hero }: Night,
@@ -162,7 +171,7 @@ export function placeFacts(
       ? [
           {
             icon: Clock3,
-            text: `Arrive ${timeParts(arrive, game.timeZone).time}`,
+            text: `Arrive ${clock(arrive, game.timeZone)}`,
           },
         ]
       : []),

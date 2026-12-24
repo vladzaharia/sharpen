@@ -25,7 +25,7 @@ const one = (line: string) => () => (
 );
 
 function Changing() {
-  const words = ["Leave", "In 2 h 45 min", "W", "8:30", "Waiting for Dee"];
+  const words = ["Leave", "In 2 h 45 min", "W", "8:30", "Waiting for Goldberg"];
   const [index, setIndex] = useState(0);
   return (
     <Measure>
@@ -66,7 +66,7 @@ export const states: States = {
       <Poster
         lede={
           <>
-            <span>Vic asks</span>
+            <span>Hollander asks</span>
             <small>Answer by Fri 8:00 PM</small>
           </>
         }

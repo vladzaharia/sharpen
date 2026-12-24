@@ -104,12 +104,12 @@ export const lineup = () =>
   `<path d="M1180 962V900A190 160 0 0 1 1560 900V962Z" fill="${ICE.crease}" stroke="${ICE.red}" stroke-width="6"/>` +
   rect(700, 959, 1300, 6, ICE.red) +
   "</g>" +
-  player("lw", "7", "Sam", 1090, 50) +
-  player("c", "19", "Kim", 1370, 50) +
-  player("rw", "12", "Moe", 1650, 50) +
-  player("ld", "8", "Bo", 1090, 452) +
-  player("rd", "4", "Nik", 1650, 452) +
-  player("g", "30", "Remy", 1370, 700) +
+  player("lw", "7", "Dunlop", 1090, 50) +
+  player("c", "24", "Hollander", 1370, 50) +
+  player("rw", "69", "Shoresy", 1650, 50) +
+  player("ld", "18", "Moreau", 1090, 452) +
+  player("rd", "3", "Dolo", 1650, 452) +
+  player("g", "6", "Gaffney", 1370, 700) +
   sentence(
     [
       ["Set", 118],

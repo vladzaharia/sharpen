@@ -22,7 +22,7 @@ export default function GamePicture({
         cover={
           <FaceOff
             home={team("Owls", "#7fd6f7", "#12355f")}
-            away={team("Rockets", "#0f6a4a")}
+            away={team("Northshore", "#0f6a4a")}
           >
             <Clock time="8:45" suffix="PM" />
           </FaceOff>

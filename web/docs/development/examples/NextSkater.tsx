@@ -2,9 +2,9 @@ import { Block, Button, LineChange, Poster } from "@sharpen/ui";
 import { useState } from "react";
 
 const skaters = [
-  { name: "Kim", stall: "4" },
-  { name: "Nik", stall: "11" },
-  { name: "Sam", stall: "27" },
+  { name: "Hollander", stall: "4" },
+  { name: "Dolo", stall: "11" },
+  { name: "Dunlop", stall: "27" },
 ] as const;
 
 export default function NextSkater() {
