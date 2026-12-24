@@ -95,7 +95,7 @@ export function iceLook(
         : []),
     ],
     place: icePlace(session),
-    end: over ? undefined : (spots ?? ""),
+    end: over ? undefined : (left ?? ""),
     word: iceClock(session, timeZone).visitor || undefined,
   };
 }
