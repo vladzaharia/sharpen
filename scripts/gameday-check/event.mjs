@@ -380,11 +380,24 @@ export async function run(h, size) {
           "2026-12-20T18:00:00-08:00",
           "2026-12-20T20:00:00-08:00",
         ),
-      ].map((event) => ({
-        ...event,
-        answers: [],
-        counts: { in: 0, maybe: 0, out: 0 },
-      })),
+      ]
+        .map((event) => ({
+          ...event,
+          answers: [],
+          counts: { in: 0, maybe: 0, out: 0 },
+        }))
+        .concat({
+          ...seed(
+            "e2",
+            "Skate swap",
+            "2026-12-30T18:00:00-08:00",
+            "2026-12-30T20:00:00-08:00",
+          ),
+          answers: [
+            { personId: "p1", name: "Alex", numeral: "88", answer: "in" },
+          ],
+          counts: { in: 1, maybe: 0, out: 0 },
+        }),
     });
     await p.route(`${h.origin}/api/gameday/players**`, (route) =>
       route.fulfill({
@@ -424,6 +437,28 @@ export async function run(h, size) {
     );
     await noOverflow(page, "added event");
     await shot(page, "event-added");
+    // What was just saved is said over the Replies sheet, not under it: its clock is held.
+    const receipt = p.locator(".toast");
+    await receipt.waitFor();
+    await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 200);
+    // A press would send the toast away, so these two are not the reader's own.
+    await p.getByRole("button", { name: /Skate swap/ }).dispatchEvent("click");
+    await p.getByRole("button", { name: "1 in" }).dispatchEvent("click");
+    await task(page, "Replies").waitFor();
+    await p.clock.runFor(1000);
+    await shot(page, "event-replies-toast");
+    assert.ok(
+      await receipt.getByText("Event added.").evaluate((words) => {
+        const box = words.getBoundingClientRect();
+        return words.contains(
+          document.elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+          ),
+        );
+      }),
+      "the toast is under the Replies sheet",
+    );
     await page.context.close();
   }
 
