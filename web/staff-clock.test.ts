@@ -53,17 +53,16 @@ describe("Staff working across club midnight", () => {
         },
       ],
     };
-    const day = new Intl.DateTimeFormat("en-US", { timeZone: zone });
     const receipt = () =>
       priorWork(profile, { kind: "adhoc" }, zone, serverClock);
-    expect(activeReservations(profile, day)).toEqual([next]);
-    expect(activeReservations(profile, day, serverClock)).toEqual([
+    expect(activeReservations(profile, zone)).toEqual([next]);
+    expect(activeReservations(profile, zone, serverClock)).toEqual([
       current,
       next,
     ]);
     expect(receipt()?.completedAt).toBe(before - minute);
     vi.advanceTimersByTime(2 * minute);
-    expect(activeReservations(profile, day, serverClock)).toEqual([next]);
+    expect(activeReservations(profile, zone, serverClock)).toEqual([next]);
     expect(receipt()).toBeUndefined();
   });
 

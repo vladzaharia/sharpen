@@ -269,7 +269,7 @@ function Player({
       : undefined;
   const window = paired ? item.net : item.replay;
   const title = teaching(finding.key, item.matched);
-  const label = `${topics[finding.key].name} · ${title} · ${dayLabel(game.at)} · ${game.title} · ${markerLabel(item)}`;
+  const label = `${topics[finding.key].name} · ${title} · ${dayLabel(game.at, Date.now() / 1000)} · ${game.title} · ${markerLabel(item)}`;
   const pick = (at: number) => select(list[at]?.id);
   const last = current === list.length - 1;
   const original = (
@@ -415,7 +415,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
                   <span>
                     <span className="hr-spread">
                       <strong>
-                        {dayLabel(row.at)} · {row.title}
+                        {dayLabel(row.at, Date.now() / 1000)} · {row.title}
                       </strong>
                       <span>{row.seen ? count(row) : "No clear view"}</span>
                     </span>

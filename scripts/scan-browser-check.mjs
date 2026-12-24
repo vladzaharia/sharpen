@@ -298,7 +298,7 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   await page.getByText("Nothing tonight", { exact: true }).waitFor();
-  await page.getByText("Feb 4", { exact: true }).first().waitFor();
+  await page.getByText("Mon Feb 4", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: /Saturday skate/ }).click();
   await by("button", "Open session").waitFor();
   // The session's action comes clear of the pinned navigation on a short phone.
@@ -423,7 +423,6 @@ try {
   for (const [label, path, title] of [
     ["Hollows", "hollows", "Hollows"],
     [/^Sessions( \d+ ahead)?$/, "sessions", "Sessions"],
-    ["Past sessions", "history", "Past sessions"],
     ["Reports", "reports", "Reports"],
     ["Hollow requests", "requests", "Hollow requests"],
   ]) {
@@ -464,7 +463,7 @@ try {
     await page.goto(
       publicUrl(`/apps/sharpening/${path}?guild=${guild}`, preview.origin),
     );
-    await by("heading", "Scheduling access required").waitFor();
+    await page.getByText("Scheduling access required").waitFor();
     assert.equal(await by("button", "Schedule").count(), 0);
   }
   page.off("request", observe);
@@ -589,6 +588,7 @@ try {
         profile: {
           discord_id: id,
           discord_name: person.name,
+          name: person.name,
           person: { name: person.name, number: person.number },
           preferred_hollow: person.hollow_id,
           current_hollow: person.hollow_id,
@@ -886,6 +886,7 @@ try {
         profiles: [
           {
             discord_id: ada.user_id,
+            name: ada.name,
             person: { name: ada.name, number: ada.number },
             preferred_hollow: ada.hollow_id,
             current_hollow: ada.hollow_id,

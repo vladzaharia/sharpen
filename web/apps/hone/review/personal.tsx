@@ -100,7 +100,7 @@ export function GamePicker({
   if (games.length === 1 && games[0] && !all && !overall) {
     return (
       <p className="hr-meta">
-        {games[0].title} · {stamp(games[0].at)}
+        {games[0].title} · {stamp(games[0].at, Date.now() / 1000)}
       </p>
     );
   }
@@ -287,7 +287,8 @@ function Coaching({
           <p className="hr-meta">
             {teaching(key, clip.matched)} ·{" "}
             {clip.angle === "goalie" ? "Goalie view" : "Rink view"}
-            {!game && ` · ${dayLabel(row.at)} · ${row.title}`}
+            {!game &&
+              ` · ${dayLabel(row.at, Date.now() / 1000)} · ${row.title}`}
           </p>
         )}
         <p>
@@ -331,7 +332,7 @@ function Report({
         <h2>Film report</h2>
         {prep && (
           <p className="hr-meta">
-            {dayLabel(review.startsAt)} · {review.title}
+            {dayLabel(review.startsAt, Date.now() / 1000)} · {review.title}
           </p>
         )}
         {!prep && review.focus && <p>{review.focus}</p>}
@@ -413,7 +414,7 @@ export function Preparation({ surface }: { surface: Surface }) {
             name={mine?.name ?? me?.name ?? data.name}
             number={mine?.number ?? me?.number}
             spot={game.kind === "scrimmage" ? null : game.spot}
-            detail={`${game.title} · ${stamp(game.startsAt)}`}
+            detail={`${game.title} · ${stamp(game.startsAt, Date.now() / 1000)}`}
           />
           <GameRink data={data} game={game.id} />
         </div>
@@ -500,7 +501,11 @@ export function Players({
               {p.jersey && (
                 <span className="sr-only">#{p.jersey.number} · </span>
               )}
-              {[p.jersey?.color, plural(p.games, "game"), dayLabel(p.latest.at)]
+              {[
+                p.jersey?.color,
+                plural(p.games, "game"),
+                dayLabel(p.latest.at, Date.now() / 1000),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </>

@@ -135,8 +135,8 @@ const start = Date.parse("2026-12-15T07:45:00Z") / 1000;
 const session: IceSession = {
   kind: "drop-in",
   key: "a",
-  kindName: "Drop in",
-  title: "Drop in · Arena",
+  kindName: "Drop-in",
+  title: "Drop-in · Arena",
   rinkId: "a",
   rinkName: "Arena",
   monday,

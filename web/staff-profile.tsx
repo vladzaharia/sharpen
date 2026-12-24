@@ -8,6 +8,7 @@ import {
   passes,
   passesPerBlade,
 } from "../src/copy";
+import { monthDay } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
 import { playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
@@ -113,7 +114,7 @@ function OwnProfile({ memberApp }: { memberApp: boolean }) {
 
 function PersonLine({ data }: Pick<View, "data">) {
   const { profile } = data;
-  const name = profile.person.name || profile.discord_name;
+  const name = profile.name;
   const number = profile.person.number;
   const team =
     profile.person.team_override || profile.team?.name || profile.team_name;
@@ -157,17 +158,16 @@ function PersonLine({ data }: Pick<View, "data">) {
 function IdentityFacts({ data }: { data: ProfileContext }) {
   const { profile } = data;
   const alias =
-    profile.discord_name && profile.discord_name !== profile.person.name
+    profile.discord_name && profile.discord_name !== profile.name
       ? profile.discord_name
       : null;
   const registered =
     profile.registered_at &&
-    new Intl.DateTimeFormat("en-US", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: data.timeZone ?? DEFAULT_TIMEZONE,
-    }).format(profile.registered_at);
+    monthDay(
+      profile.registered_at / 1000,
+      Date.now() / 1000,
+      data.timeZone ?? DEFAULT_TIMEZONE,
+    );
   if (!alias && !registered) return null;
   return (
     <dl className="staff-records staff-facts">
@@ -297,7 +297,7 @@ function ProfileView(props: View) {
             <Layer title="Sharpen" onClose={close} busy={busy} footer={actions}>
               <div className="stack">
                 <WorkPlayer
-                  name={profile.person.name || profile.discord_name}
+                  name={profile.name}
                   number={profile.person.number}
                 />
                 {form}

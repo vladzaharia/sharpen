@@ -8,7 +8,12 @@ import {
   Plate,
   RowList,
 } from "../../../../packages/ui/src";
-import { ISSUES_LABEL, issueTag, noteWords } from "../../../../src/copy";
+import {
+  ISSUES_LABEL,
+  issueTag,
+  NO_REPLY,
+  noteWords,
+} from "../../../../src/copy";
 import { onIce, sameSpot } from "../../../../src/team/lineup-slots";
 import { Badge, Empty } from "../../../ui";
 import { usePageChange } from "../../../use-page-search";
@@ -132,7 +137,7 @@ export function LineupPeople({
         }
         meta={
           [
-            status || at ? null : "No reply",
+            status || at ? null : NO_REPLY,
             at && !board.numbered ? null : at?.position,
             !enabled && game.fallbackGoalies?.includes(person.id)
               ? "Goalie"
@@ -284,7 +289,7 @@ export function LineupPeople({
             [
               ["in", "In"],
               enabled ? ["short", "Open"] : ["maybe", "Maybe"],
-              ["none", "No reply"],
+              ["none", NO_REPLY],
               ["out", "Out"],
               ["waitlist", "Waitlist"],
               ["issues", ISSUES_LABEL],
@@ -293,9 +298,8 @@ export function LineupPeople({
             .filter(([value]) => value !== "issues" || count(value))
             .map(([value, label]) => ({
               value,
-              label: [label, count(value)]
-                .filter((s) => s !== undefined && s !== null)
-                .join(" "),
+              label,
+              count: count(value) ?? undefined,
             }))}
           value={chip ? [chip] : []}
           onChange={([value]) => update({ show: value })}

@@ -8,7 +8,6 @@ import {
   MapPin,
   Map as MapSign,
   Megaphone,
-  Plus,
   ShieldAlert,
   SquarePen,
   Trophy,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   Action,
+  AddButton,
   Button,
   Climb,
   Crest,
@@ -25,6 +25,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
+import { noReplyCount } from "../../../src/core/answers";
 import { rinkGuideFor } from "../../../src/core/rink-guides";
 import { findInMaps, sideOfRink } from "../../rinks/browse";
 import { shortRink } from "../../rinks/short";
@@ -105,7 +106,7 @@ function gameLook(
               ? [
                   {
                     sign: <CircleQuestionMark aria-hidden />,
-                    text: `${standing.noReply} no reply`,
+                    text: noReplyCount(standing.noReply),
                   },
                 ]
               : []),
@@ -164,7 +165,7 @@ function GameDay({
   const timeZone = game.timeZone || zone;
   const practice = practiceOf(game);
   const off = offOf(game);
-  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, timeZone)}`;
+  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, Date.now() / 1000, timeZone)}`;
   // Back from any of its pages opens the game again.
   const link = (tab: "game" | "lineup" | "after" | "roll") => {
     const to = gameLink(search, guild, { id, teamId: team.id }, tab, true);
@@ -214,7 +215,7 @@ function GameDay({
               {
                 icon: Users,
                 text: standing.noReply
-                  ? `${standing.skaters} in, ${standing.noReply} no reply`
+                  ? `${standing.skaters} in, ${noReplyCount(standing.noReply)}`
                   : skatersWords(standing),
               },
             ]
@@ -246,9 +247,9 @@ function GameDay({
             />
           )}
           {off && !game.restorable && (
-            <Button variant="primary" size="big" wide onClick={actions.add}>
-              <Plus aria-hidden /> Add game
-            </Button>
+            <AddButton variant="primary" size="big" wide onClick={actions.add}>
+              Add game
+            </AddButton>
           )}
           {active && !!standing.nudgeCount && (
             <ListNudge
@@ -439,7 +440,7 @@ export function eventItem(
               <Action
                 sign={<SquarePen aria-hidden />}
                 disabled={pending}
-                aria-label={`Change ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Change ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.edit}
               >
                 Change
@@ -449,7 +450,7 @@ export function eventItem(
               <Action
                 sign={<CalendarX aria-hidden />}
                 disabled={pending}
-                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.cancel}
               >
                 Cancel

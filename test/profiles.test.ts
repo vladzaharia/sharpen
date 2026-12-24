@@ -901,6 +901,7 @@ describe("profile card team line", () => {
   const profile = (name: string, number: string): Profile => ({
     discord_id: "100000000000000004",
     discord_name: "jamie",
+    name,
     person: {
       id: "p1",
       name: "Jamie Park",

@@ -131,7 +131,7 @@ export function Video(props: Props & { heading: ReactNode }) {
           ) : (
             dates.length === 1 && (
               <h2>
-                {dayLabel(current.at)} · {current.title}
+                {dayLabel(current.at, Date.now() / 1000)} · {current.title}
               </h2>
             )
           )}

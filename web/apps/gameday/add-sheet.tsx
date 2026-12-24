@@ -124,13 +124,13 @@ export function AddSheet({
   const teams: Team[] = list.data?.teams ?? [];
   const others = teams.filter((item) => item.id !== team);
   const own = kind !== "event";
-  const twice = own ? twiceOf(fields.date, fields.start, zone) : null;
+  const twice = own ? twiceOf(fields.date, fields.start, zone, today) : null;
   const refused = own
     ? (write.error as (Error & { field?: string }) | null)
     : null;
   const near = refused?.field === "force";
   const atTime = refused?.field === "time" || refused?.field === "pick";
-  const at = near ? startOf(fields.date, fields.start, zone) : null;
+  const at = near ? startOf(fields.date, fields.start, zone, today) : null;
   const close =
     at?.kind === "at" && team === teamId
       ? gameNear(event.picker.known, at.at)

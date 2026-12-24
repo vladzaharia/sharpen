@@ -7,10 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
-  CalendarClock,
-  CalendarDays,
   Ellipsis,
-  History,
   List,
   Megaphone,
   Plus,
@@ -27,23 +24,22 @@ import {
   useState,
 } from "react";
 import {
-  Band,
+  Chips,
+  ConfirmDialog,
+  Empty,
   Fault,
   Menu,
   MenuItem,
   MenuLink,
-  Page,
-  Poster,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { Slab } from "../../../packages/ui/src/slab";
 import {
   counted,
   OPEN_IN_DISCORD,
   postFailedIn,
   WALK_IN,
 } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { clock, gameDay } from "../../../src/core/game-clock";
 import {
   cancellable,
   sessionEditBase,
@@ -56,14 +52,12 @@ import { type Dashboard, dashboardQuery } from "../../client";
 import { Ring } from "../../hollows/ring";
 import { grindPaths, routePaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
-import { useArrival } from "../../shell/place";
-import { useTop } from "../../shell/stage";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import {
   Button,
   focusAfterDialog,
   IconButton,
-  Modal,
   Notice,
   SearchField,
   toast,
@@ -76,8 +70,6 @@ import { StockGate } from "./rings-page";
 import {
   byMonth,
   changedSession,
-  dayWord,
-  laterHeading,
   matching,
   nextSession,
   split,
@@ -110,14 +102,12 @@ declare module "@tanstack/react-router" {
 
 export function Sessions() {
   const { guild } = useWorkspace();
-  const { pathname } = useLocation();
-  const history = pathname === grindPaths.history;
   useQuery({ ...dashboardQuery(guild), refetchOnWindowFocus: "always" });
   return (
     <StockGate
-      title={history ? "Past sessions" : "Sessions"}
-      sign={history ? <History /> : <CalendarDays />}
-      unread="Couldn’t load sessions."
+      title="Sessions"
+      sign={<Sign of="sessions" />}
+      unread="Couldn’t load sessions"
     >
       {(data) => <Directory key={guild} data={data} />}
     </StockGate>
@@ -240,12 +230,13 @@ function Directory({ data }: { data: Dashboard }) {
   const refusal = (session: Session) =>
     repost?.session === session ? refused?.message : undefined;
 
-  const history = pathname === grindPaths.history;
-  const range = history
-    ? "past"
-    : search.range === "past" || search.range === "upcoming"
-      ? search.range
-      : "all";
+  // The old address of the past sessions opens the same page on Past.
+  const range =
+    pathname === grindPaths.history
+      ? "past"
+      : search.range === "past" || search.range === "all"
+        ? search.range
+        : "upcoming";
   const behind = range === "past";
   const { ahead } = split(data.sessions, now);
   const next = behind ? undefined : nextSession(ahead);
@@ -346,41 +337,53 @@ function Directory({ data }: { data: Dashboard }) {
       }
     />
   );
-  const tools = (plan: boolean) => (
-    <div className="grind-sessions__tools" data-corner={!plan || undefined}>
-      {scheduler && (
-        <Menu
-          label="Session tools"
-          align="end"
-          trigger={
-            <IconButton label="Session tools">
-              <Ellipsis size={20} aria-hidden />
-            </IconButton>
-          }
-        >
-          <MenuLink render={<Link to={grindPaths.import} search={kept} />}>
-            Import schedule
-          </MenuLink>
-          <MenuLink render={<Link to={grindPaths.reports} search={kept} />}>
-            Reports
-          </MenuLink>
-        </Menu>
-      )}
-      {plan && scheduler && (
-        <Link
-          className={buttonClass({ variant: "primary" })}
-          to={grindPaths.schedule}
-          search={kept}
-          data-tour="sessions-schedule"
-        >
-          <Plus size={18} aria-hidden /> Schedule
-        </Link>
-      )}
-    </div>
+  const whole = data.sessions.length === 0;
+  const to = (path: string, words: string) => (
+    <Link
+      className={buttonClass({ variant: "primary" })}
+      to={path}
+      search={kept}
+      data-tour={path === grindPaths.schedule ? "sessions-schedule" : undefined}
+    >
+      {path === grindPaths.schedule && <Plus size={18} aria-hidden />}
+      {words}
+    </Link>
   );
+  const schedule = scheduler ? to(grindPaths.schedule, "Schedule") : undefined;
+  const tools = (
+    <Menu
+      label="Session tools"
+      align="end"
+      trigger={
+        <IconButton label="Session tools">
+          <Ellipsis size={20} aria-hidden />
+        </IconButton>
+      }
+    >
+      <MenuLink render={<Link to={grindPaths.walkIn} search={kept} />}>
+        {WALK_IN}
+      </MenuLink>
+      {scheduler && (
+        <MenuLink render={<Link to={grindPaths.import} search={kept} />}>
+          Import schedule
+        </MenuLink>
+      )}
+      <MenuLink render={<Link to={grindPaths.reports} search={kept} />}>
+        Reports
+      </MenuLink>
+    </Menu>
+  );
+  const ready = ahead.filter((session) => !session.cancelled).length;
   const troubled = ahead.filter(
     (session) => pendingPost(session, now) === "failed",
   );
+  const months = (sessions: Session[], isPast: boolean) =>
+    byMonth(sessions, now, zone).map((group) => (
+      <section key={group.name}>
+        <h2>{group.name}</h2>
+        <ul>{group.sessions.map((session) => row(session, isPast))}</ul>
+      </section>
+    ));
   const body = (
     <div className="grind-sessions__list" ref={root}>
       {refused && !data.sessions.some((item) => item.id === refused.id) && (
@@ -396,7 +399,7 @@ function Directory({ data }: { data: Dashboard }) {
               key={session.id}
               tone="error"
               sign={<Megaphone size={20} />}
-              name={`${dayWord(session.startsAt, now, zone)} isn’t posted`}
+              name={`${gameDay(session.startsAt, now, zone)} isn’t posted`}
               since={refusal(session) || trouble(session)}
               action={
                 <>
@@ -429,103 +432,96 @@ function Directory({ data }: { data: Dashboard }) {
           value={term}
           onChange={(event) => setTerm(event.currentTarget.value)}
         />
-        <Slab
+        <Chips
           label="Session dates"
-          value={range}
-          onChange={(value) =>
+          single
+          value={[range]}
+          onChange={([value]) =>
+            value &&
             void navigate({
               to: grindPaths.sessions,
               search: scopedSearch(search, guild, {
-                range: value === "all" ? undefined : value,
+                range: value === "upcoming" ? undefined : value,
                 q: term || undefined,
               }),
               resetScroll: false,
             })
           }
           options={[
-            { value: "all", label: "All" },
-            { value: "upcoming", label: "Upcoming" },
-            { value: "past", label: "Past" },
+            {
+              value: "upcoming",
+              label: "Upcoming",
+              count: listed.ahead.length,
+            },
+            { value: "past", label: "Past", count: listed.past.length },
+            { value: "all", label: "All", count: found.length },
           ]}
         />
+        {tools}
       </div>
       {coming.length + gone.length === 0 &&
         (term.trim() || !next || range !== "all") && (
-          <div className="grind-sessions__none">
-            <h2>
-              {term.trim()
-                ? "No session like that"
-                : behind
-                  ? "No past sessions"
-                  : next
-                    ? "Nothing after that"
-                    : "No upcoming sessions"}
-            </h2>
-            {term.trim() && (
-              <Button onClick={() => setTerm("")}>Clear search</Button>
-            )}
-          </div>
+          <Empty
+            action={
+              term.trim() ? (
+                <Button onClick={() => setTerm("")}>Clear search</Button>
+              ) : undefined
+            }
+          >
+            {term.trim()
+              ? "No session like that"
+              : behind
+                ? "No past sessions"
+                : next
+                  ? "Nothing after that"
+                  : "No upcoming sessions"}
+          </Empty>
         )}
       <div
         className="grind-sessions__columns"
         data-behind={behind || undefined}
       >
-        {coming.length > 0 && (
-          <section>
-            <h2>{laterHeading(term.trim() ? undefined : next, coming)}</h2>
-            <ul>{coming.map((session) => row(session, false))}</ul>
-          </section>
-        )}
-        {gone.length > 0 && (
-          <div>
-            {byMonth(gone, now, zone).map((group, index) => (
-              <section key={group.name}>
-                <h2>
-                  {!behind && index === 0 ? `Past, ${group.name}` : group.name}
-                  <small>Sharpened</small>
-                </h2>
-                <ul>{group.sessions.map((session) => row(session, true))}</ul>
-              </section>
-            ))}
-          </div>
-        )}
+        {coming.length > 0 && <div>{months(coming, false)}</div>}
+        {gone.length > 0 && <div>{months(gone, true)}</div>}
       </div>
     </div>
   );
   return (
     <>
       <Styles href={css} />
-      {behind ? (
-        <StockPlace
-          id="Past sessions"
-          title="Past sessions"
-          sign={<History />}
-          action={tools(false)}
-          fact={
-            gone.length > 0 && (
-              <span className="grind-sessions__count">{gone.length}</span>
-            )
-          }
+      <StockPlace
+        id="Sessions"
+        title="Sessions"
+        sign={<Sign of="sessions" />}
+        fact={range === "upcoming" && ready > 0 && `${ready} ahead`}
+        action={whole ? tools : schedule}
+        poster={
+          next && (
+            <NextUp
+              next={next}
+              now={now}
+              zone={zone}
+              beside={Boolean(selected || change)}
+              link={messageLink(next)}
+              menu={items(next)}
+              onDetails={() => open(next)}
+            />
+          )
+        }
+      >
+        <div
+          data-beside={selected || change ? "" : undefined}
+          className="grind-sessions__under"
         >
-          {body}
-        </StockPlace>
-      ) : (
-        <Ahead
-          next={next}
-          count={ahead.filter((session) => !session.cancelled).length}
-          now={now}
-          zone={zone}
-          tools={tools(true)}
-          scheduler={scheduler}
-          beside={Boolean(selected || change)}
-          empty={data.sessions.length === 0}
-          link={next && messageLink(next)}
-          menu={next && items(next)}
-          onDetails={() => next && open(next)}
-        >
-          {data.sessions.length > 0 && body}
-        </Ahead>
-      )}
+          {whole ? (
+            <Empty poster action={schedule ?? to(grindPaths.walkIn, WALK_IN)}>
+              No sessions
+            </Empty>
+          ) : (
+            body
+          )}
+        </div>
+      </StockPlace>
       {selected && !requested && (
         <DetailsPane
           key={selected.id}
@@ -541,17 +537,13 @@ function Directory({ data }: { data: Dashboard }) {
         />
       )}
       {changed && !write.isPending && (
-        <Modal
-          title="Session changed"
-          onClose={close}
-          footer={<Button onClick={close}>Back</Button>}
-        >
+        <ConfirmDialog title="Session changed" cancel="Close" onClose={close}>
           <Notice tone="warning">
             {latest?.messageId && requested?.kind === "channel"
               ? "This announcement is already posted."
               : "Review the latest details."}
           </Notice>
-        </Modal>
+        </ConfirmDialog>
       )}
       {change?.kind === "edit" && latest && (
         <EditPane
@@ -594,219 +586,116 @@ function Directory({ data }: { data: Dashboard }) {
   );
 }
 
-function Ahead({
+function NextUp({
   next,
-  count,
   now,
   zone,
-  tools,
-  scheduler,
   beside,
-  empty,
   link,
   menu,
   onDetails,
-  children,
 }: {
-  next?: Session;
-  count: number;
+  next: Session;
   now: number;
   zone: string;
-  tools: React.ReactNode;
-  scheduler: boolean;
   beside: boolean;
-  empty: boolean;
   link?: string;
-  menu?: React.ReactNode;
+  menu: React.ReactNode;
   onDetails: () => void;
-  children: React.ReactNode;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const kept = scopedSearch(search, guild);
-  const heading = useArrival("Sessions", "Sessions");
-  const stale = useContext(Stale);
-  useTop("accent");
-  const time = next && split12(clock(next.startsAt, zone));
-  const left = next ? toGo(next) : 0;
-  const title = (
-    <h1 id="shell-heading" tabIndex={-1} ref={heading}>
-      Sessions
-    </h1>
-  );
+  const time = split12(clock(next.startsAt, zone));
+  const left = toGo(next);
   return (
-    <>
-      <div className="shell-place">
-        <Band
-          className="grind-sessions__band"
-          paint="accent"
-          sign={next ? <CalendarClock /> : <CalendarDays />}
-          name={next?.description ?? "Sessions"}
-          fact={next && dayWord(next.startsAt, now, zone)}
-          heading={next ? "p" : "h1"}
-          headingId={next ? undefined : "shell-heading"}
-        >
-          {next && time ? (
-            <div
-              className="grind-sessions__next"
-              data-beside={beside || undefined}
-            >
-              <p
-                className="grind-sessions__time"
-                style={
-                  {
-                    "--em": time.hour12.length > 4 ? 1.95 : 1.52,
-                  } as CSSProperties
-                }
-              >
-                <time>
-                  {time.hour12}
-                  <small>{time.period}</small>
-                </time>
-                <span>
-                  {left > 0 && left < next.reservations.length ? (
-                    <>
-                      <b>{left} to go</b>
-                      {next.reservations.length} of {next.capacity} booked
-                    </>
-                  ) : (
-                    <>
-                      <b>
-                        {next.reservations.length} of {next.capacity}
-                      </b>
-                      booked
-                    </>
-                  )}
-                </span>
-              </p>
-              <div className="grind-sessions__work">
-                {wanted(next).length > 0 && (
-                  <ul
-                    className="grind-sessions__wants"
-                    aria-label="Rings to have ready"
-                  >
-                    {wanted(next)
-                      .slice(0, 4)
-                      .map(({ id, pairs }) => (
-                        <li key={id}>
-                          <Ring id={id} figures />
-                          {counted(pairs, "pair")}
-                        </li>
-                      ))}
-                  </ul>
-                )}
-                <Rack session={next} zone={zone} />
-              </div>
-              <div className="grind-sessions__do">
-                <OpenSession session={next} now={now}>
-                  {beside ? `Open ${time.hour12}` : "Open session"}
-                </OpenSession>
-                <div className="grind-sessions__acts">
-                  <button
-                    type="button"
-                    data-session={next.id}
-                    data-tour="session-first"
-                    onClick={onDetails}
-                  >
-                    <List aria-hidden /> Details
-                  </button>
-                  <Link
-                    to={routePaths.scan}
-                    search={scopedSearch(search, guild, { event: next.id })}
-                  >
-                    <ScanLine aria-hidden /> Scan
-                  </Link>
-                  {link && (
-                    <ExternalLink href={link} aria-label={OPEN_IN_DISCORD}>
-                      <SquareArrowOutUpRight aria-hidden /> Discord
-                    </ExternalLink>
-                  )}
-                  <Menu
-                    label={next.description}
-                    align="end"
-                    trigger={
-                      <button type="button">
-                        <Ellipsis aria-hidden /> More
-                      </button>
-                    }
-                  >
-                    {menu}
-                  </Menu>
-                </div>
-              </div>
-            </div>
+    <div className="grind-sessions__next" data-beside={beside || undefined}>
+      <p className="grind-sessions__what">
+        <b>{next.description}</b>
+        <span>{gameDay(next.startsAt, now, zone)}</span>
+      </p>
+      <p
+        className="grind-sessions__time"
+        style={
+          {
+            "--em": time.hour12.length > 4 ? 1.95 : 1.52,
+          } as CSSProperties
+        }
+      >
+        <time>
+          {time.hour12}
+          <small>{time.period}</small>
+        </time>
+        <span>
+          {left > 0 && left < next.reservations.length ? (
+            <>
+              <b>{left} to go</b>
+              {next.reservations.length} of {next.capacity} booked
+            </>
           ) : (
-            <div className="grind-sessions__next" data-empty>
-              <Poster
-                lines={[empty ? "None yet" : "None ahead"]}
-                width={0.98}
-              />
-              <ol
-                className="grind-sessions__rack"
-                style={{ "--places": 8 } as React.CSSProperties}
-                aria-hidden="true"
-              >
-                {Array.from({ length: 8 }, (_, slot) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: eight empty hooks
-                  <li key={slot} data-open>
-                    <i />
-                  </li>
-                ))}
-              </ol>
-              <div className="grind-sessions__do">
-                {scheduler ? (
-                  <Link
-                    className={buttonClass({ variant: "primary" })}
-                    to={grindPaths.schedule}
-                    search={kept}
-                  >
-                    Schedule
-                  </Link>
-                ) : (
-                  <Link
-                    className={buttonClass({ variant: "primary" })}
-                    to={grindPaths.walkIn}
-                    search={kept}
-                  >
-                    {WALK_IN}
-                  </Link>
-                )}
-                <div className="grind-sessions__acts">
-                  {scheduler && (
-                    <Link to={grindPaths.import} search={kept}>
-                      <Upload aria-hidden /> Import
-                    </Link>
-                  )}
-                  {scheduler && (
-                    <Link to={grindPaths.walkIn} search={kept}>
-                      <UserPlus aria-hidden /> {WALK_IN}
-                    </Link>
-                  )}
-                  <Link to={grindPaths.reports} search={kept}>
-                    <Ellipsis aria-hidden /> Reports
-                  </Link>
-                </div>
-              </div>
-            </div>
+            <>
+              <b>
+                {next.reservations.length} of {next.capacity}
+              </b>
+              booked
+            </>
           )}
-        </Band>
+        </span>
+      </p>
+      <div className="grind-sessions__work">
+        {wanted(next).length > 0 && (
+          <ul
+            className="grind-sessions__wants"
+            aria-label="Rings to have ready"
+          >
+            {wanted(next)
+              .slice(0, 4)
+              .map(({ id, pairs }) => (
+                <li key={id}>
+                  <Ring id={id} figures />
+                  {counted(pairs, "pair")}
+                </li>
+              ))}
+          </ul>
+        )}
+        <Rack session={next} zone={zone} />
       </div>
-      <Page wide>
-        {stale}
-        <div
-          data-beside={beside || undefined}
-          className="grind-sessions__under"
-        >
-          {next && (
-            <div className="grind-sessions__head">
-              {title}
-              <span>{count > 1 && `${count} ahead`}</span>
-              {tools}
-            </div>
+      <div className="grind-sessions__do">
+        <OpenSession session={next} now={now}>
+          {beside ? `Open ${time.hour12}` : "Open session"}
+        </OpenSession>
+        <div className="grind-sessions__acts">
+          <button
+            type="button"
+            data-session={next.id}
+            data-tour="session-first"
+            onClick={onDetails}
+          >
+            <List aria-hidden /> Details
+          </button>
+          <Link
+            to={routePaths.scan}
+            search={scopedSearch(search, guild, { event: next.id })}
+          >
+            <ScanLine aria-hidden /> Scan
+          </Link>
+          {link && (
+            <ExternalLink href={link} aria-label={OPEN_IN_DISCORD}>
+              <SquareArrowOutUpRight aria-hidden /> Discord
+            </ExternalLink>
           )}
-          {children}
+          <Menu
+            label={next.description}
+            align="end"
+            trigger={
+              <button type="button">
+                <Ellipsis aria-hidden /> More
+              </button>
+            }
+          >
+            {menu}
+          </Menu>
         </div>
-      </Page>
-    </>
+      </div>
+    </div>
   );
 }

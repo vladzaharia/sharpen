@@ -28,6 +28,12 @@
     animation: none;
   }
 
+  /* In the apps the screen's edges are the page's: grounds run to them, and
+     words and controls keep clear of the camera and the round corners. */
+  .shell-shell__page {
+    --edge-start: env(safe-area-inset-left, 0px);
+    --edge-end: env(safe-area-inset-right, 0px);
+  }
   .shell-shell {
     position: relative;
     min-block-size: 100dvh;
@@ -98,6 +104,26 @@
       --nav: 0px;
       --rail: 84px;
     }
+    /* The rail leaves nothing at the foot, so what lies over the page reaches the
+       bottom edge and keeps its own room above the home indicator. */
+    .shell-shell__page .shell-everything[data-view="page"] {
+      inset-block-end: 0;
+    }
+    .shell-shell__page
+      .shell-everything[data-view="page"]
+      .shell-everything__list {
+      padding-block-end: calc(
+        var(--covered) +
+        32px +
+        env(safe-area-inset-bottom)
+      );
+    }
+    .shell-shell__page .toast-viewport {
+      inset-block-end: var(--app-nav-clearance, 0px);
+    }
+    .shell-shell__page .toast {
+      padding-block-end: env(safe-area-inset-bottom);
+    }
     .shell-shell > .shell-header,
     .shell-shell > .shell-signal {
       inset-inline-start: var(--rail);
@@ -109,12 +135,11 @@
 
   @media (min-width: 48em) {
     .shell-shell__page {
-      --aisle: max(288px, min(18rem, 40vw));
+      --aisle: calc(max(288px, min(18rem, 40vw)) + var(--edge-start));
     }
     .shell-shell {
       display: grid;
       grid-template-columns: var(--aisle) minmax(0, 1fr);
-      padding-inline-start: env(safe-area-inset-left);
     }
     .shell-shell__places {
       position: sticky;
@@ -126,15 +151,27 @@
     .shell-shell__main {
       grid-area: 1 / 2;
     }
+    .shell-shell__places .shell-everything {
+      padding-inline-start: var(--edge-start);
+    }
+    .shell-shell__places [data-view="wide"] {
+      padding-inline-end: var(--edge-end);
+    }
     /* Over the page while the search has the whole screen, under the header. */
     .shell-shell__places:has([data-view="wide"]) {
       z-index: 4;
     }
   }
 
+  @media (min-width: 48em) and (max-width: 68.74em) {
+    .shell-shell__main {
+      --pad-r: max(var(--pad), var(--edge-end));
+    }
+  }
+
   @media (min-width: 68.75em) {
     .shell-shell__page {
-      --aisle: max(300px, min(18.75rem, 34vw));
+      --aisle: calc(max(300px, min(18.75rem, 34vw)) + var(--edge-start));
       --wing: clamp(400px, 31vw, 560px);
       --lean: calc(max(100dvh, 640px) * var(--tan));
     }

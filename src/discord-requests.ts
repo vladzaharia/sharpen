@@ -50,7 +50,11 @@ export function myRequests(
         const [first = "", ...more] = one.note.split("\n");
         const session = /^For (.+)$/.exec(first)?.[1];
         const note = session ? more.join("\n") : one.note;
-        const [, ...date] = dayLabel(one.created_at / 1000, zone).split(" ");
+        const [, ...date] = dayLabel(
+          one.created_at / 1000,
+          Date.now() / 1000,
+          zone,
+        ).split(" ");
         return {
           say: `${hollowFact(one.hollow_id)}${session ? ` for ${escapeText(session)}` : ""}`,
           note: [note && escapeText(note), `Requested ${date.join(" ")}`]

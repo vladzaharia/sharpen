@@ -133,7 +133,10 @@ function CancelEvent({
     >
       <div className="gd-cancel-game">
         <DayBlock
-          weekday={dayLabel(event.startsAt, zone).slice(0, 3)}
+          weekday={dayLabel(event.startsAt, Date.now() / 1000, zone).slice(
+            0,
+            3,
+          )}
           date={zoned(event.startsAt, zone).day}
         />
         <span>

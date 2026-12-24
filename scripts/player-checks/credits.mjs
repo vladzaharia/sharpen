@@ -137,10 +137,14 @@ async function keyboardReturns(page, origin) {
     .filter({ has: page.locator(".hone-cost-sheet") })
     .last();
   await dialog.waitFor();
-  assert.ok(
-    await dialog.evaluate((node) => node.contains(document.activeElement)),
-    "The keyboard goes into the confirmation",
-  );
+  // The confirmation stands a moment before it takes the keyboard.
+  await page
+    .waitForFunction(() =>
+      document.activeElement
+        ?.closest('[role="dialog"]')
+        ?.querySelector(".hone-cost-sheet"),
+    )
+    .catch(() => assert.fail("The keyboard goes into the confirmation"));
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   await page

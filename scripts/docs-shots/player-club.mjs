@@ -322,8 +322,8 @@ export const dropIn = {
   rinkName: "Kraken Community Iceplex",
   key: "drop-in-19",
   kind: "drop-in",
-  kindName: "Drop-In",
-  title: "Drop-In",
+  kindName: "Drop-in",
+  title: "Drop-in",
   surface: "Rink 2",
   group: null,
   name: null,
@@ -797,7 +797,16 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
               subGame(state.actions.some((a) => a.reply === "accept")),
             );
           return send(
-            finished ? after : { ...details, game: tonight, hero: currentGame },
+            finished
+              ? after
+              : {
+                  ...details,
+                  game: tonight,
+                  hero: currentGame,
+                  ...(scenario.room && {
+                    room: schedule.items[0].game.room,
+                  }),
+                },
           );
         case "/api/player/ice":
           return send({ ...ice, ...range });

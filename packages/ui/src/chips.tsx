@@ -16,7 +16,13 @@ export function Chips<V extends string>({
   blocked,
 }: {
   label: string;
-  options: readonly { value: V; label: string; sign?: ReactElement }[];
+  options: readonly {
+    value: V;
+    label: string;
+    sign?: ReactElement;
+    /** How many it would show: dimmed beside the words. */
+    count?: number;
+  }[];
   value: readonly V[];
   onChange: (value: V[]) => void;
   single?: boolean;
@@ -50,6 +56,9 @@ export function Chips<V extends string>({
         >
           {option.sign}
           {option.label}
+          {option.count !== undefined && (
+            <span className="ui-chips__count">{option.count}</span>
+          )}
         </BaseToggle>
       ))}
       {blocked && (

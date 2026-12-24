@@ -31,6 +31,7 @@ import {
   PLAYER_REMOVE,
   REMOVE_PLAYER_NOTE,
   removePlayerTitle,
+  SUSPENSIONS,
   UNDO_MERGE,
   UNLINK_LEAGUE,
   undoMergeBody,
@@ -715,7 +716,7 @@ export function PersonPane({
         )}
         {personId && row.teams[0] && (row.suspended || row.likely) && (
           <PaneRows
-            label="Discipline"
+            label={SUSPENSIONS}
             rows={[
               {
                 key: "discipline",
@@ -948,7 +949,7 @@ export function ProfilePane({
   const [task, setTask] = useState<ProfileTaskKind>();
   const { data, read } = person;
   const profile = data?.profile;
-  const name = profile?.person.name || profile?.discord_name || "Profile";
+  const name = profile?.name || "Profile";
   if (task)
     return (
       <ProfileTask

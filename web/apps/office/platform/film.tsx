@@ -16,7 +16,6 @@ import type {
   FilmReservation,
   FilmResult,
 } from "../../../../src/platform-film";
-import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { ApiError, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
@@ -25,11 +24,6 @@ import { when } from "../../../ui";
 
 type Read = { csrf: string; reservations: FilmReservation[] };
 type Selection = { reservation: FilmReservation; csrf: string };
-const submitted = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "long",
-  timeZone: DEFAULT_TIMEZONE,
-});
 /** Load the operator’s reservations only while its server action is open. */
 export function FilmReview({
   guild,
@@ -116,7 +110,7 @@ export function FilmReview({
         onClose={() => setSelected(null)}
       >
         <p>
-          <strong>{submitted.format(reservation.created * 1000)}</strong>
+          <strong>{when(reservation.created)}</strong>
           <br />
           <InlineCode>{reservation.jobId}</InlineCode>
         </p>

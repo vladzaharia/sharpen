@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { clock, shortDay, weekdayOf } from "../../../src/core/game-clock";
 import { deviceKey } from "../../../src/mobile/model";
 import { FIRST, hourOf } from "./ice-board";
 import type { CalendarItem } from "./model";
@@ -32,25 +33,12 @@ export function tripBoard(
     : start;
 }
 
-/** A board asks for the same few words of every plan: one formatter for each. */
-const formats = new Map<string, Intl.DateTimeFormat>();
-function word(date: Date, options: Intl.DateTimeFormatOptions) {
-  const key = JSON.stringify(options);
-  let format = formats.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", options);
-    formats.set(key, format);
-  }
-  return format.format(date);
-}
-
 /** "Kraken at Mighty Ducks, Fri 11, 8:30 PM" */
 export function markLabel(name: string, startsAt: number, timeZone: string) {
-  const at = new Date(startsAt * 1000);
   return [
     name,
-    `${word(at, { weekday: "short", timeZone })} ${word(at, { day: "numeric", timeZone })}`,
-    word(at, { hour: "numeric", minute: "2-digit", timeZone }),
+    shortDay(startsAt, timeZone),
+    clock(startsAt, timeZone, "context"),
   ].join(", ");
 }
 
@@ -60,10 +48,7 @@ export const boardDay = (
   marks: Mark[],
 ): BoardDay => ({
   day,
-  weekday: word(new Date(`${day}T12:00Z`), {
-    weekday: "short",
-    timeZone: "UTC",
-  }),
+  weekday: weekdayOf(day),
   date: Number(day.slice(8)),
   today: day === today,
   marks,

@@ -7,6 +7,7 @@ import {
   SweaterNumber,
 } from "../../../../packages/ui/src";
 import { dayLabel } from "../../../../src/core/game-clock";
+import { resultWords } from "../../../../src/core/results";
 import type { Game } from "../ops";
 import { Figures } from "./after";
 
@@ -91,8 +92,6 @@ export function Leaders({
   );
 }
 
-const ENDED: Record<string, string> = { OT: "overtime", SO: "shootout" };
-
 /** How the last games against them ended, ours first. */
 export function LastTime({
   rows,
@@ -106,16 +105,12 @@ export function LastTime({
     <Group name="Last time" className="rally-game__last">
       <RowList label="Last time" cells={{ lead: true, fact: true }}>
         {rows.map((row) => {
-          const won = row.goalsFor - row.goalsAgainst;
           return (
             <ListRow
               key={row.id}
               lead={crest}
-              name={`${won > 0 ? "Won" : won < 0 ? "Lost" : "Tied"} ${row.goalsFor}–${row.goalsAgainst}`}
-              meta={
-                ENDED[row.decidedIn ?? ""] && `In ${ENDED[row.decidedIn ?? ""]}`
-              }
-              fact={dayLabel(row.startsAt, row.timeZone)}
+              name={resultWords(row.goalsFor, row.goalsAgainst, row)}
+              fact={dayLabel(row.startsAt, Date.now() / 1000, row.timeZone)}
             />
           );
         })}

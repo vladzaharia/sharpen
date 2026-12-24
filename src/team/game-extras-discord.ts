@@ -14,7 +14,7 @@ import {
   GAME_DAY,
   REQUEST_OUT_OF_DATE,
 } from "../copy";
-import { clock, dayLabel, gameDateTime } from "../core/game-clock";
+import { clock, dayLabel, gameDateTime, zoneExact } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { eventRinkGuide, gameSheet, publicRinkPath } from "../core/rink-guides";
 import { refused } from "../discord/refusals";
@@ -127,14 +127,8 @@ function read(context: TeamContext, id = context.target.subject) {
 type View = NonNullable<ReturnType<typeof read>>;
 
 const stamp = (at: number, zone: string, withDay = true) => {
-  const label = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    timeZoneName: "short",
-  })
-    .formatToParts(at * 1000)
-    .find((part) => part.type === "timeZoneName")?.value;
-  const time = `${clock(at, zone, "context")} ${label ?? zone}`;
-  return withDay ? `${dayLabel(at, zone)} · ${time}` : time;
+  const time = `${clock(at, zone, "context")} ${zoneExact(at, zone)}`;
+  return withDay ? `${dayLabel(at, Date.now() / 1000, zone)} · ${time}` : time;
 };
 const gameLine = (game: CardGame) => {
   const status =

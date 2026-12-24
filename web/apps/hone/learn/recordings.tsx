@@ -95,7 +95,7 @@ function Dates({
       cells={{ lead: true, last: true }}
     >
       {sessions.map((s) => {
-        const name = `${dayLabel(s.startsAt)} · vs ${s.opponent}`;
+        const name = `${dayLabel(s.startsAt, Date.now() / 1000)} · vs ${s.opponent}`;
         const score = scoring(s).score;
         const example =
           watch &&
@@ -365,8 +365,8 @@ export function Recordings({
           {summary && latest && (
             <section className="hp-stack hp-sessions">
               <h2>
-                {dayLabel(latest.startsAt)} · {summary.story.score} vs{" "}
-                {latest.opponent}
+                {dayLabel(latest.startsAt, Date.now() / 1000)} ·{" "}
+                {summary.story.score} vs {latest.opponent}
               </h2>
               <p>{summary.story.text}</p>
               {summary.lead && (
@@ -406,7 +406,7 @@ export function Recordings({
                     ({ session, item: { jump, card } }) => (
                       <ListRow
                         key={card.id}
-                        name={`${dayLabel(session.startsAt)} · ${replayClock(jump.at)}`}
+                        name={`${dayLabel(session.startsAt, Date.now() / 1000)} · ${replayClock(jump.at)}`}
                         meta={card.title}
                         open={
                           <button

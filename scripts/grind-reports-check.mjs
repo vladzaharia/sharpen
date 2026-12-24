@@ -120,7 +120,7 @@ export async function checkGrindReports({
   dashboard.hollows = previous;
   await page.reload();
   await hollow.waitFor();
-  await checkUnreadRefresh(page, "Couldn’t load reports.", hollow);
+  await checkUnreadRefresh(page, "Couldn’t load reports", hollow);
   assert.ok(await exportButton.isEnabled());
   await page.goto(office("unknown"));
   await hollow.waitFor();

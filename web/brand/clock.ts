@@ -1,10 +1,11 @@
-import { BY_FORFEIT, DECIDED_IN_WORDS, OUTCOME_WORDS } from "../../src/copy";
+import { DECIDED_IN_WORDS, FORFEIT_MARK, OUTCOME_WORDS } from "../../src/copy";
 import {
   clock,
   dayLabel,
   gameDateTime,
   gameDay,
 } from "../../src/core/game-clock";
+import { lateMark, outcomeWord } from "../../src/core/results";
 import { zoneLabel } from "../team/format";
 
 export { gameDay };
@@ -39,6 +40,8 @@ export type GameScore = {
   left: number | null;
   right: number | null;
   decidedIn?: string | null;
+  /** The stored result, W, L, T, OTL or SOL, where there is one. */
+  result?: string | null;
   unofficial?: boolean;
 };
 
@@ -80,24 +83,22 @@ export function gameStage({
   return "scheduled";
 }
 
+/** "Won OT" as it is seen, "Won in overtime" as it is read out. */
 function outcome(
   ours: number,
   theirs: number,
-  decision: string | null | undefined,
+  score: GameScore | null | undefined,
   forfeit: boolean,
 ) {
-  const word =
-    ours === theirs
-      ? OUTCOME_WORDS.tied
-      : ours > theirs
-        ? OUTCOME_WORDS.won
-        : OUTCOME_WORDS.lost;
-  const qualifier = forfeit
-    ? BY_FORFEIT
-    : decision && Object.hasOwn(DECIDED_IN_WORDS, decision)
-      ? DECIDED_IN_WORDS[decision]
-      : null;
-  return qualifier ? `${word} ${qualifier}` : word;
+  const word = outcomeWord(ours, theirs, score?.result);
+  if (forfeit) return { seen: `${word}, ${FORFEIT_MARK}`, spoken: null };
+  const mark = lateMark(score?.decidedIn);
+  return Object.hasOwn(DECIDED_IN_WORDS, mark)
+    ? {
+        seen: `${word} ${mark}`,
+        spoken: `${word} ${DECIDED_IN_WORDS[mark]}`,
+      }
+    : { seen: word, spoken: null };
 }
 
 function stageLabel(
@@ -135,14 +136,22 @@ export function gameTime(game: GameTime) {
     final && game.score?.left != null && game.score.right != null
       ? { left: game.score.left, right: game.score.right }
       : null;
+  const [ours, theirs] =
+    side === "away" ? [score?.right, score?.left] : [score?.left, score?.right];
+  const ended =
+    ours === undefined || theirs === undefined
+      ? null
+      : outcome(ours, theirs, game.score, stage === "forfeit");
   const won =
     score &&
-    (side === "away" ? score.right > score.left : score.left > score.right);
+    ours !== undefined &&
+    theirs !== undefined &&
+    outcomeWord(ours, theirs, game.score?.result) === OUTCOME_WORDS.won;
   const label = stageLabel(stage, game);
   const date =
     startsAt == null ? null : gameDateTime(startsAt, timeZone).toPlainDate();
   const zone = date && zoneLabel(timeZone, date.toString());
-  const day = startsAt == null ? null : dayLabel(startsAt, timeZone);
+  const day = startsAt == null ? null : dayLabel(startsAt, now, timeZone);
   const dated = day && `${day} · ${zone}`;
   const start = startsAt == null ? null : clock(startsAt, timeZone);
   const time = final ? null : start;
@@ -154,14 +163,7 @@ export function gameTime(game: GameTime) {
   let detail: string | null = dated;
   if (final) {
     top = score ? ["Final", day].filter(Boolean).join(" · ") : (day ?? "");
-    detail = score
-      ? outcome(
-          side === "away" ? score.right : score.left,
-          side === "away" ? score.left : score.right,
-          game.score?.decidedIn,
-          stage === "forfeit",
-        )
-      : "No score reported";
+    detail = ended?.seen ?? "No score reported";
   } else if (stage === "scheduled" && date && startsAt != null) {
     top = dated ?? label;
     detail =
@@ -176,7 +178,7 @@ export function gameTime(game: GameTime) {
       if (zone === endZone && day) top = day;
       const nextDay = date.equals(endDate)
         ? ""
-        : `${dayLabel(endsAt, timeZone)} `;
+        : `${dayLabel(endsAt, now, timeZone)} `;
       detail = `Ends ${nextDay}${clock(endsAt, timeZone)} ${endZone}`;
     }
   }
@@ -189,6 +191,7 @@ export function gameTime(game: GameTime) {
     won,
     struck,
     detail,
+    spoken: ended?.spoken ?? null,
     resultTime: final && start ? `${start} ${zone}` : null,
     unofficial: final && game.score?.unofficial === true,
   };

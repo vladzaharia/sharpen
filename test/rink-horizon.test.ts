@@ -224,7 +224,7 @@ describe("the arena message of a listing horizon", () => {
     const week = withHorizon(arenaWeek("kraken", 0), "2026-12-16");
     const message = whole(week);
     rules(message);
-    expect(text(message)).toContain("Listed through Wed, Dec 16");
+    expect(text(message)).toContain("Listed through Wed Dec 16");
     expect(new Set(timesOf(week).map(({ date }) => date))).toEqual(
       new Set(["2026-12-14", "2026-12-15", "2026-12-16"]),
     );
@@ -249,7 +249,7 @@ describe("the arena message of a listing horizon", () => {
       };
       // The rest of the week may still come, so it never says there are none.
       expect(text(whole(week))).not.toContain(none);
-      expect(text(whole(week))).toContain("is listed through Wed, Dec 16");
+      expect(text(whole(week))).toContain("is listed through Wed Dec 16");
     }
   });
 
@@ -290,7 +290,7 @@ describe("the arena message of a listing horizon", () => {
       "2026-12-15",
       "2026-12-16",
     ]);
-    expect(text(whole(moved))).toContain("Listed through Wed, Dec 16");
+    expect(text(whole(moved))).toContain("Listed through Wed Dec 16");
     const fewer = withHorizon(base, "2026-12-16");
     expect(arenaHash(moved)).toBe(arenaHash(fewer));
   });
@@ -319,6 +319,6 @@ describe("the arena message of a listing horizon", () => {
     rules(message);
     expect(messageSize(message).text).toBeLessThanOrEqual(4000);
     expect(messageSize(message).components).toBeLessThanOrEqual(40);
-    expect(text(message)).toContain("Listed through Sat, Dec 19");
+    expect(text(message)).toContain("Listed through Sat Dec 19");
   });
 });

@@ -871,7 +871,8 @@
   @media (min-width: 1100px) {
     /* With nothing beside it the page keeps the same tabs. */
     .stride-season[data-full] .stride-season__over {
-      inset-inline-end: var(--wing);
+      /* A task beside the page has taken its room already: the tabs keep theirs. */
+      inset-inline-end: min(var(--wing), max(0px, 100% - 30rem));
       padding-inline-end: calc(100dvh * var(--tan) + 20px);
     }
     .stride-season__hero {

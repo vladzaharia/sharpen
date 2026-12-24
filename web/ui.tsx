@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import { RotateCw } from "lucide-react";
 import {
@@ -22,6 +23,7 @@ import {
 import { waitSays } from "../packages/ui/src/wait";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TRAINING } from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
+import { awayZone, dayAndTime } from "../src/core/game-clock";
 import { entryApp } from "../src/core/sweater";
 import { hostRole, internalPath } from "../src/hosts";
 import { type Level, trainingName } from "../src/shell/level";
@@ -116,7 +118,7 @@ export function Crashed() {
   return (
     <div className="app-page app-page--crashed">
       <Failure
-        error={new Error("Something went wrong.")}
+        error="Something went wrong."
         action={
           <Button onClick={() => location.reload()}>
             <RotateCw size={16} aria-hidden /> Try again
@@ -417,22 +419,12 @@ export function formData(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 
-const formats = new Map<string, Intl.DateTimeFormat>();
+/** "Sat Dec 26, 7:15 PM", with the zone when it is not the reader's. */
 export function when(
   seconds: number | null | undefined,
   timeZone = DEFAULT_TIMEZONE,
 ) {
-  let format = formats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZoneName: "short",
-    });
-    formats.set(timeZone, format);
-  }
-  return seconds ? format.format(seconds * 1000) : "—";
+  if (!seconds) return "—";
+  const zone = awayZone(seconds, timeZone, Temporal.Now.timeZoneId());
+  return `${dayAndTime(seconds, Date.now() / 1000, timeZone)}${zone ? ` ${zone}` : ""}`;
 }

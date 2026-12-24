@@ -17,6 +17,7 @@ import {
   Pending,
 } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
 import { profileQuery } from "../../client";
@@ -31,7 +32,7 @@ import { LeaguePlace, useLeague, useUpload } from "./league-place";
 import { useLeagueSync } from "./league-sync";
 import { TeamMark } from "./parts/team-mark";
 import { Trace, TraceKey } from "./parts/trace";
-import { feedState, moment, sourceParts, taskWord } from "./sync-words";
+import { feedState, sourceParts, taskWord } from "./sync-words";
 import css from "./syncs.css?url";
 
 /** What a source without a team is about. */
@@ -184,7 +185,7 @@ function History({ history }: { history: SyncSource[] }) {
                     />
                   </span>
                   <span className="office-syncs__at">
-                    {latest && moment(latest.at / 1000, now, zone, "Today")}
+                    {latest && moment(latest.at / 1000, now, zone)}
                   </span>
                   <span className="office-syncs__out">
                     {state.word ? (

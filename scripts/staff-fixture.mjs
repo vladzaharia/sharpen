@@ -24,6 +24,7 @@ export function staffProfile(route, enabledModules, grants = administrator) {
         // The account asked for; the server always answers a person with it.
         discord_id: query.get("id") || "100000000000000010",
         discord_name: "Vlad",
+        name: "Vlad",
         person: {
           id: null,
           name: "",

@@ -96,7 +96,8 @@ export function Failure({
   action,
   since,
 }: {
-  error: Error;
+  /** What was thrown, or a fixed sentence. */
+  error: Error | string;
   retry?: () => void;
   action?: ReactNode;
   /** When what is on the screen was last read, such as "5:20 PM". */
@@ -107,8 +108,9 @@ export function Failure({
     () => navigator.onLine,
     () => true,
   );
-  const message = online ? error.message : "No signal";
-  useInlineFailure(error.message);
+  const said = typeof error === "string" ? error : error.message;
+  const message = online ? said : "No signal";
+  useInlineFailure(said);
   const Sign = online ? TriangleAlert : WifiOff;
   return (
     <div className="failure" role="alert" data-offline={!online || undefined}>

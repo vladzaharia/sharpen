@@ -1,11 +1,12 @@
 import type { AppId } from "../../src/core/app-names";
+import { gameDateTime } from "../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { type ServerClock, serverNowMs } from "../server-clock";
 
 function runDay(timeZone = DEFAULT_TIMEZONE, sample?: ServerClock) {
-  return new Intl.DateTimeFormat("en-US", { timeZone }).format(
-    serverNowMs(sample),
-  );
+  return gameDateTime(serverNowMs(sample) / 1000, timeZone)
+    .toPlainDate()
+    .toString();
 }
 
 /** One run per app, person and server, valid for the local day it was chosen. */

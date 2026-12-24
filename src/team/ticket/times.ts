@@ -1,4 +1,10 @@
 import { Temporal } from "@js-temporal/polyfill";
+import {
+  clock as clockOf,
+  dayAndTime,
+  shortDay,
+  weekdayOf,
+} from "../../core/game-clock";
 import { HERO_FROM_HOUR } from "../../player/timing";
 
 /** The numbers that are a guess, together so that a season can correct them. Seconds, unless the name says otherwise. */
@@ -17,9 +23,6 @@ const LATE_NIGHT = 5;
 const AFTERNOON = 15;
 /** A game from this hour on is played at night. */
 const EVENING = 17;
-
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 
 const zoned = (at: number, timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(
@@ -51,33 +54,26 @@ export const lateFrom = (startsAt: number, timeZone: string) =>
   onDay(evening(startsAt, timeZone), HERO_FROM_HOUR, timeZone);
 
 /** "Tonight", "Today" for a game in daylight, "Tomorrow" the evening before an early one. */
-export function dayWord(startsAt: number, timeZone: string, now: number) {
+export function eveningWord(startsAt: number, timeZone: string, now: number) {
   if (now < gameDayFrom(startsAt, timeZone)) return "Tomorrow";
   const { hour } = zoned(startsAt, timeZone);
   return hour >= LATE_NIGHT && hour < EVENING ? "Today" : "Tonight";
 }
 
 /** "9:30 PM" */
-export const clock = (at: number, timeZone: string) => {
-  const { hour, minute } = zoned(at, timeZone);
-  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
-};
+export const clock = (at: number, timeZone: string) =>
+  clockOf(at, timeZone, "context");
 /** "Wed 23" */
-export const dayDate = (at: number, zone: string) => {
-  const [day, date] = dateClock(at, zone).split(", ");
-  return `${day} ${date?.split(" ")[1]}`;
-};
+export const dayDate = shortDay;
 /** "Thu" */
 export const weekday = (at: number, timeZone: string) =>
-  DAYS[zoned(at, timeZone).dayOfWeek - 1] as string;
+  weekdayOf(zoned(at, timeZone));
 /** "Thu 9:30 PM" */
 export const dayClock = (at: number, timeZone: string) =>
   `${weekday(at, timeZone)} ${clock(at, timeZone)}`;
-/** "Thu, Dec 17, 9:30 PM" */
-export const dateClock = (at: number, timeZone: string) => {
-  const there = zoned(at, timeZone);
-  return `${weekday(at, timeZone)}, ${MONTHS[there.month - 1]} ${there.day}, ${clock(at, timeZone)}`;
-};
+/** "Thu Dec 17, 9:30 PM" */
+export const dateClock = (at: number, timeZone: string) =>
+  dayAndTime(at, Date.now() / 1000, timeZone, "context");
 
 export const sameEvening = (a: number, b: number, timeZone: string) =>
   evening(a, timeZone).equals(evening(b, timeZone));

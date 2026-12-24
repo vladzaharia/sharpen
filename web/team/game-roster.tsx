@@ -1,5 +1,7 @@
 import {
+  ANSWER_WORDS,
   GOALIE_WAITLIST,
+  NO_REPLY,
   POSITION_NAMES,
   RANK_NAMES,
   SCRATCH,
@@ -15,12 +17,12 @@ export type Lineup = NonNullable<Read["lineup"]>;
 type Counts = Read["counts"];
 
 const GROUPS = [
-  ["in", "In"],
+  ["in", ANSWER_WORDS.in],
   ["waiting", WAITLIST],
   ["waiting-goalie", GOALIE_WAITLIST],
-  ["maybe", "Maybe"],
-  ["out", "Out"],
-  ["none", "No reply"],
+  ["maybe", ANSWER_WORDS.maybe],
+  ["out", ANSWER_WORDS.out],
+  ["none", NO_REPLY],
 ] as const;
 
 /** Places are numbered per seat: skaters and goalies each have a first in line. */

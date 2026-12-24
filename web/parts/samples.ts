@@ -105,7 +105,6 @@ export const samples: Partial<
         ["icon:circle-dot", "Rings", "1/2″, 115 cycles", "stock replace life"],
         ["icon:qr-code", "Labels", "", "print batch revoke"],
         ["icon:calendar-days", "Sessions", "3 this week", "schedule repeat"],
-        ["icon:history", "Past sessions", "", "complete correct"],
         ["icon:chart-column", "Reports", "", "export"],
         ["icon:map", "Iceplex", "", "rink guide"],
       ],

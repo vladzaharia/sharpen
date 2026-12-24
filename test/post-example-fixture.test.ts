@@ -25,13 +25,13 @@ const played = club(
   game(),
   crests,
   answers({
-    Kim: "in",
-    Rae: "in",
-    Bo: "in",
-    Nik: "in",
-    Dee: "in",
-    Tay: "maybe",
-    Sam: "out",
+    Hollander: "in",
+    Germaine: "in",
+    Moreau: "in",
+    Shoresy: "in",
+    Goldberg: "in",
+    Jonesy: "maybe",
+    Dunlop: "out",
   }),
 );
 const picked = async (bench: Bench) => {

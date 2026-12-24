@@ -212,9 +212,9 @@ describe("an upload for a team with no league link", () => {
     );
     expect(out).toMatchObject({ added: 1, skipped: 2 });
     expect(out.warnings).toEqual([
-      expect.stringContaining("Sun, Mar 10, 2:30 AM vs Wolves"),
+      expect.stringContaining("Sun Mar 10, 2:30 AM vs Wolves"),
       expect.stringContaining(
-        "Sun, Nov 3, 1:30 AM vs Wolverines of the Northern Valley",
+        "Sun Nov 3, 1:30 AM vs Wolverines of the Northern Valley",
       ),
     ]);
   });
@@ -523,7 +523,7 @@ describe("matching rows to games", () => {
     );
     expect(out).toMatchObject({ added: 1, updated: 0 });
     expect(out.warnings).toEqual([
-      "Wed, Jan 9, 7:00 PM vs Wolverines of the Northern Valley: Not in the file.",
+      "Wed Jan 9, 7:00 PM vs Wolverines of the Northern Valley: Not in the file.",
     ]);
     expect(await rows("SELECT opponent FROM games ORDER BY starts_at")).toEqual(
       [
@@ -547,7 +547,7 @@ describe("matching rows to games", () => {
     );
     expect(out.updated).toBe(0);
     expect(out.warnings).toEqual([
-      "Wed, Jan 9, 7:00 PM vs Wolves: The file has another time. This game keeps its time.",
+      "Wed Jan 9, 7:00 PM vs Wolves: The file has another time. This game keeps its time.",
     ]);
     expect(await rows("SELECT local_time FROM games")).toEqual([
       { local_time: "19:00" },
@@ -567,7 +567,7 @@ describe("matching rows to games", () => {
     );
     expect(out.added).toBe(1);
     expect(out.warnings).toEqual([
-      "Wed, Jan 9, 7:00 PM vs Wolves: Not in the file.",
+      "Wed Jan 9, 7:00 PM vs Wolves: Not in the file.",
     ]);
     expect(await rows("SELECT id FROM games")).toHaveLength(2);
   });
@@ -584,7 +584,7 @@ describe("matching rows to games", () => {
       ),
     );
     expect(out.warnings).toEqual([
-      "Sat, Feb 9, 7:00 PM vs Wolverines of the Northern Valley: Not in the file.",
+      "Sat Feb 9, 7:00 PM vs Wolverines of the Northern Valley: Not in the file.",
     ]);
     expect(await rows("SELECT id FROM games")).toHaveLength(2);
   });
@@ -625,7 +625,7 @@ describe("matching rows to games", () => {
       ),
     );
     expect(out.warnings).toEqual([
-      "Wed, Jan 16, 7:00 PM vs Wolverines of the Northern Valley: Not in the file.",
+      "Wed Jan 16, 7:00 PM vs Wolverines of the Northern Valley: Not in the file.",
     ]);
     expect(await rows("SELECT id FROM games")).toHaveLength(3);
   });
@@ -664,8 +664,8 @@ describe("a game people have answered", () => {
     await answered();
     const out = result(await upload("schedule", moved));
     expect(out.moves).toEqual([
-      "Wed, Jan 9, 7:00 PM vs Wolves moves to Wed, Jan 9, 8:00 PM vs Wolves",
-      "Wed, Jan 16, 7:00 PM vs Wolverines of the Northern Valley moves to Wed, Jan 16, 8:00 PM vs Wolverines of the Northern Valley",
+      "Wed Jan 9, 7:00 PM vs Wolves moves to Wed Jan 9, 8:00 PM vs Wolves",
+      "Wed Jan 16, 7:00 PM vs Wolverines of the Northern Valley moves to Wed Jan 16, 8:00 PM vs Wolverines of the Northern Valley",
     ]);
     expect(out.updated).toBe(0);
     // One person answered both games: one player hears of the moves.
@@ -926,7 +926,7 @@ describe("a game people have answered", () => {
     );
     const out = await confirm(moved);
     expect(out.warnings).toEqual([
-      "Wed, Jan 9, 7:00 PM vs Wolves: The file has another time. This game keeps its time.",
+      "Wed Jan 9, 7:00 PM vs Wolves: The file has another time. This game keeps its time.",
     ]);
     expect(
       await rows("SELECT local_time FROM games ORDER BY starts_at"),
@@ -997,6 +997,42 @@ describe("zone, links and people", () => {
     expect(await rows("SELECT number FROM people WHERE id = 'ada'")).toEqual([
       { number: "9" },
     ]);
+  });
+
+  it("writes the file's number for a player who wears another on a second team", async () => {
+    await upload("roster", `${ROSTER}8,Bo Fern,Skater,\n`);
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const { id } = sql
+        .exec<{ id: string }>("SELECT id FROM people WHERE name = 'Bo Fern'")
+        .one();
+      sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name) VALUES ('t2', 'Owls B')",
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t2', 'khl', 'M', 'S', 'B', 'test', 0)",
+      );
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('khl', 'M', 'S', 'B', 'bo', '88', 0, 0)",
+      );
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', 'M', 'bo', 'test', 0)",
+        id,
+      );
+      // The second team plays next, so its number is the one worn off team pages.
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('next', 't2', ?, ?, 'America/Los_Angeles', '2030-01-02', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+        NOW / 1000 + 86400,
+        NOW / 1000 + 90000,
+      );
+    });
+    expect(
+      result(await upload("roster", `${ROSTER}9,Bo Fern,Skater,\n`)).updated,
+    ).toBe(1);
+    expect(
+      await rows("SELECT number FROM people WHERE name = 'Bo Fern'"),
+    ).toEqual([{ number: "9" }]);
   });
 
   it("keeps a number someone changed", async () => {

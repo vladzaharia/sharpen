@@ -1,7 +1,7 @@
 import { useSearch } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import { clock, gameDateTime, monthLabel } from "../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { DayBlock } from "../../brand";
 import type { Dashboard } from "../../client";
@@ -117,14 +117,14 @@ export function SessionList({
         const channel = data.channels.find(
           (item) => item.id === session.channelId,
         )?.name;
-        const weekday = start.toLocaleString("en-US", { weekday: "short" });
+
         return (
           <ListRow
             key={session.id}
             className="session-row list-row--wrap"
             name={session.description}
             tour={session.id === upcoming[0]?.id ? "session-first" : undefined}
-            lead={<DayBlock weekday={weekday} date={stamp.date} />}
+            lead={<DayBlock weekday={stamp.weekday} date={stamp.date} />}
             open={
               <button
                 type="button"
@@ -142,10 +142,7 @@ export function SessionList({
                 }}
               />
             }
-            meta={[
-              clock(session.startsAt, zone).replace(":00", ""),
-              channel && `#${channel}`,
-            ]
+            meta={[clock(session.startsAt, zone), channel && `#${channel}`]
               .filter(Boolean)
               .join(" · ")}
             badge={<SessionState session={session} now={now} showBooked />}
@@ -157,10 +154,7 @@ export function SessionList({
   function months(rows: Session[], past: boolean) {
     const groups = new Map<string, Session[]>();
     for (const session of rows) {
-      const month = gameDateTime(session.startsAt, zone).toLocaleString(
-        "en-US",
-        { month: "long", year: "numeric" },
-      );
+      const month = monthLabel(session.startsAt, zone);
       const key = past && upcoming.length ? `Past · ${month}` : month;
       const entries = groups.get(key) ?? [];
       entries.push(session);

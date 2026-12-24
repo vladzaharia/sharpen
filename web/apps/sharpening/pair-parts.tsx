@@ -1,4 +1,4 @@
-import { ChevronDown, CircleAlert, Minus, Plus } from "lucide-react";
+import { CircleAlert, Minus, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Button, IconButton, TextField } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";

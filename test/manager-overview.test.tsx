@@ -53,13 +53,16 @@ vi.mock("../web/apps/office/week.css?url", () => ({ default: "/week.css" }));
 vi.mock("../web/shell/place", () => ({
   Place: ({
     title,
+    fact,
     children,
   }: {
     title: string;
+    fact?: React.ReactNode;
     children: React.ReactNode;
   }) => (
     <main>
       <h1>{title}</h1>
+      {fact}
       {children}
     </main>
   ),
@@ -148,7 +151,12 @@ describe("Front Office home by grant", () => {
       "team-players",
       "settings",
     ]);
-    for (const visible of ["To fix", "This week", "2 league changes"])
+    for (const visible of [
+      "to fix",
+      "This week",
+      "Coming up",
+      "2 league changes",
+    ])
       expect(html, visible).toContain(visible);
     // The home ends after the week: numbers, settings and syncs have their own pages.
     for (const absent of [
@@ -170,9 +178,9 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(view.reads).toEqual(["office-home", "sync-history", "settings"]);
-    expect(html).toContain("Clean sheet");
+    expect(html).toContain("Nothing to fix");
     for (const absent of [
-      "This week",
+      "Coming up",
       "Registered profiles",
       "4 rinks",
       "league changes",
@@ -190,7 +198,7 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(html).toMatch(/<a href="\/settings"[^>]*>Choose what’s on<\/a>/);
-    expect(html).not.toMatch(/Clean sheet|This week/);
+    expect(html).not.toMatch(/Nothing to fix|Coming up/);
   });
 
   it("shows only work for a Sharpener, with no server history read", () => {

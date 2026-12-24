@@ -1,5 +1,6 @@
 import { Repeat } from "lucide-react";
 import { Plate } from "../../../../packages/ui/src";
+import { NO_REPLY } from "../../../../src/copy";
 import { firstName, markLetter } from "../day/words";
 import type { Game, Person } from "../ops";
 import { Seat } from "./ice";
@@ -13,7 +14,7 @@ export function offOf(game: Game, it: LineupState): Off[] {
   const said = (test: (status?: string | null) => boolean) =>
     left.filter(({ id }) => test(it.answers.get(id)?.status));
   return [
-    { word: "No reply", show: "none", people: said((status) => !status) },
+    { word: NO_REPLY, show: "none", people: said((status) => !status) },
     { word: "Maybe", show: "maybe", people: said((s) => s === "maybe") },
     {
       word: "Out",
@@ -142,7 +143,9 @@ export function RestBench({
           const shown = people.length > SHOWN ? 1 : SHOWN;
           return (
             <span className="rally-board__who" key={word}>
-              <b>{word}</b>
+              <b>
+                {word} {people.length}
+              </b>
               {people.slice(0, shown).map((person) => (
                 <button
                   type="button"
@@ -156,6 +159,9 @@ export function RestBench({
                     letter={markLetter(person.mark)}
                     state={word === "Out" ? "out" : undefined}
                   />
+                  {people.length === 1 && (
+                    <small>{firstName(person.name)}</small>
+                  )}
                 </button>
               ))}
               {people.length > shown && (

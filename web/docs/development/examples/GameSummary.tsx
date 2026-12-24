@@ -18,7 +18,7 @@ export default function GameSummary() {
         right={opponent}
         phase={past ? "final" : "scheduled"}
         top={past ? "Final · Wed, Feb 10" : "Wed, Feb 17 · PT"}
-        detail={past ? "Won in overtime" : "Ends Thu, Feb 18 at 12:15 AM PT"}
+        detail={past ? "Won OT" : "Ends Thu, Feb 18 at 12:15 AM PT"}
         won={past}
         facts={[
           { icon: MapPin, text: "Rink 2" },

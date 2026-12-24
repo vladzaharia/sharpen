@@ -26,6 +26,7 @@ import {
 
 export * from "./evaluate";
 
+import { accountNames } from "../people/facts";
 import { openWarningRows, penaltiesOf, teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
 import { sheetKeyOf, sheetRowOf } from "./league/sheet-key";
@@ -2090,6 +2091,7 @@ function heldOptions(
   sql: Sql,
   row: ReviewRow,
   detail: ReviewDetail,
+  today: Temporal.PlainDate,
 ): { value: string; label: string }[] | null {
   const names = (table: string, ids: string[]) =>
     ids.flatMap((id) => {
@@ -2111,6 +2113,7 @@ function heldOptions(
                 label: suspensionFrom(
                   entry.open_ended ? null : entry.games,
                   entry.on_date,
+                  today,
                 ),
               },
             ]
@@ -2357,7 +2360,9 @@ export function disciplineView(
         yours: detail.yours as HeldValue,
         teams: detail.teams ?? null,
         version: row.updated_at,
-        options: who.access.manager ? heldOptions(sql, row, detail) : null,
+        options: who.access.manager
+          ? heldOptions(sql, row, detail, todayIn(clock.now, clock.zone))
+          : null,
       };
     });
   const record = teamRecord(
@@ -2464,12 +2469,14 @@ export function disciplineView(
           .map((row) => ({
             ...row,
             by:
+              accountNames(sql, row.by ? [row.by] : []).get(row.by ?? "") ??
               sql
                 .exec<{ name: string }>(
                   "SELECT name FROM members WHERE id = ?",
                   row.by,
                 )
-                .toArray()[0]?.name ?? null,
+                .toArray()[0]?.name ??
+              null,
           }))
       : [],
     games,

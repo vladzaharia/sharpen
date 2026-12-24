@@ -41,6 +41,7 @@ import {
   gamesLeft,
   NO_GAMES_TO_MARK,
 } from "../../../src/copy";
+import { today as clubToday } from "../../../src/core/game-clock";
 import { ruleKey } from "../../../src/mobile/model";
 import type { rulesView } from "../../../src/team/rules/api";
 import { Crest, clubCrest } from "../../brand";
@@ -67,6 +68,7 @@ import {
 import { ACTION, inAction, ourDeepPaint } from "./day/parts";
 import { firstName } from "./day/words";
 import { type DisciplinePayload, isDiscipline } from "./discipline-ops";
+import { todayWord } from "./event-model";
 import { TopPaint } from "./events-page";
 import { gameLink } from "./game-links";
 import { useOnline, type ViewProps } from "./gameday";
@@ -382,7 +384,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                     <span className="rally-suspensions__against">
                       <strong>{match.opponent || "TBD"}</strong>
                       <small>
-                        {dateLabel(match.date)}
+                        {dateLabel(match.date, clubToday())}
                         {held
                           ? ` · ${EVENT_TO_SEND}`
                           : match.state === "league-decides"
@@ -391,7 +393,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                       </small>
                     </span>
                     <Slab
-                      label={`${dateLabel(match.date)} against ${match.opponent || "TBD"}`}
+                      label={`${dateLabel(match.date, clubToday())} against ${match.opponent || "TBD"}`}
                       options={MARKS}
                       value={
                         match.state === "served" || match.state === "not-served"
@@ -424,8 +426,12 @@ export function Suspensions({ team, guild }: ViewProps) {
                 name={game.opponent || "TBD"}
                 meta={[
                   calendarDay(game.startsAt, read.data.timeZone) === today
-                    ? "Tonight"
-                    : dayLabel(game.startsAt, read.data.timeZone),
+                    ? todayWord(game.startsAt, read.data.timeZone)
+                    : dayLabel(
+                        game.startsAt,
+                        Date.now() / 1000,
+                        read.data.timeZone,
+                      ),
                   game.rink,
                 ]
                   .filter(Boolean)

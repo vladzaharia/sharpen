@@ -1,6 +1,7 @@
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
 import { escapeMarkdown } from "../markdown";
+import { numbersOf } from "../people/facts";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
@@ -336,19 +337,27 @@ export function gameIssues(sql: Sql, gameId: string): Issue[] {
         minimum,
       });
   }
-  const byNumber = new Map<string, string[]>();
-  for (const { slot, person_id } of dressed(sql, gameId)) {
-    if (slot.startsWith("G")) continue;
-    const row = sql
-      .exec<{ number: string }>(
-        "SELECT number FROM people WHERE id = ?",
-        person_id,
-      )
-      .toArray()[0];
-    if (!row?.number) continue;
-    byNumber.set(row.number, [...(byNumber.get(row.number) ?? []), person_id]);
+  const skaters = dressed(sql, gameId).filter(
+    ({ slot }) => !slot.startsWith("G"),
+  );
+  const team = sql
+    .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", gameId)
+    .toArray()[0];
+  const numbers = numbersOf(
+    sql,
+    skaters.map((spot) => spot.person_id),
+    team?.team_id,
+  );
+  // "07" and "7" are one number.
+  const byNumber = new Map<string, [string, string[]]>();
+  for (const { person_id } of skaters) {
+    const number = numbers.get(person_id);
+    if (!number) continue;
+    const key = String(Number(number));
+    const [shown, ids] = byNumber.get(key) ?? [number, []];
+    byNumber.set(key, [shown, [...ids, person_id]]);
   }
-  for (const [number, personIds] of byNumber)
+  for (const [number, personIds] of byNumber.values())
     if (personIds.length > 1)
       issues.push({
         kind: "duplicate-number",

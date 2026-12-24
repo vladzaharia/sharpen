@@ -10,6 +10,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
   const person = {
     discord_id: "100000000000000093",
     discord_name: "Sam",
+    name: "Sam Chen",
     person: { name: "Sam Chen", number: "00" },
     team_name: "Blue Ice",
     team: null,
@@ -131,7 +132,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
   await page.route(labels, serve);
   try {
     await page.goto(url("labels"));
-    await page.getByRole("heading", { name: "No labels yet" }).waitFor();
+    await page.getByText("No labels yet", { exact: true }).waitFor();
     await page.evaluate(() => {
       window.printed = [];
       window.print = () => {
@@ -144,9 +145,9 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
         window.dispatchEvent(new Event("afterprint"));
       };
     });
-    const create = by("button", "New batch");
+    const create = by("button", "Add batch");
     await create.click();
-    const batch = by("dialog", "New batch");
+    const batch = by("dialog", "Add batch");
     await batch.waitFor();
     await page.goBack();
     await batch.waitFor({ state: "hidden" });
@@ -376,7 +377,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     const sought = page.waitForRequest((request) =>
       request.url().includes("state=unassigned"),
     );
-    await by("button", "New label").click();
+    await by("button", "Add label").click();
     await sought;
     await by("link", "Show everyone").click();
     await spare.waitFor();

@@ -1,30 +1,28 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { clock, dayLabel, monthLabel } from "../../src/core/game-clock";
-import { DEFAULT_TIMEZONE } from "../../src/zones";
+import {
+  clock,
+  dateLabel,
+  dayAndTime,
+  dayLabel,
+  monthLabel,
+  zoneShort,
+} from "../../src/core/game-clock";
 
-export { clock, dayLabel, monthLabel };
+export { clock, dateLabel, dayLabel, monthLabel };
 
 /** "Mon Dec 7, 7:15 PM" */
-export function stamp(seconds: number, timeZone = DEFAULT_TIMEZONE) {
-  return `${dayLabel(seconds, timeZone)}, ${clock(seconds, timeZone)}`;
-}
+export const stamp = dayAndTime;
 
 /** "PT": the zone's name for a game date, without the daylight or standard variant. */
-export function zoneLabel(timeZone: string, date?: string) {
-  const day = date
-    ? Temporal.PlainDate.from(date)
-    : Temporal.Now.plainDateISO(timeZone);
-  return (
-    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortGeneric" })
-      .formatToParts(
-        new Date(
-          day.toZonedDateTime({ timeZone, plainTime: "12:00" })
-            .epochMilliseconds,
-        ),
-      )
-      .find((part) => part.type === "timeZoneName")?.value ?? timeZone
+export const zoneLabel = (timeZone: string, date?: string) =>
+  zoneShort(
+    (date
+      ? Temporal.PlainDate.from(date)
+      : Temporal.Now.plainDateISO(timeZone)
+    ).toZonedDateTime({ timeZone, plainTime: "12:00" }).epochMilliseconds /
+      1000,
+    timeZone,
   );
-}
 
 /** "1 game", "2 games". */
 export const plural = (count: number, one: string, many = `${one}s`) =>
@@ -51,5 +49,3 @@ export const calledOffKey = (status: string) =>
     : status === "cancelled"
       ? ("cancelled" as const)
       : null;
-
-export { dateLabel } from "../../src/copy";

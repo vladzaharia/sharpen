@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { lockerRoomName, NO_SHOW } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { numberOf } from "../people/facts";
 import {
   type AnswerRow,
   isLate,
@@ -61,7 +62,7 @@ import { fixtureHome, teamMarks } from "../team/team-marks";
 import { lateFrom } from "../team/ticket/times";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
-import { NAMED_PEOPLE, people, whoIsIn } from "../team/whos-in";
+import { people, playerName, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
 import type {
@@ -124,6 +125,7 @@ type GameRecord = CardGame & {
   goals_for: number | null;
   goals_against: number | null;
   decided_in: string | null;
+  result: string | null;
   result_source: string | null;
   time_zone: string;
   opponent_team_id?: string | null;
@@ -431,10 +433,8 @@ const invited = `FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id
 
 /** What someone asked to sub calls whoever asks; nothing when they have no name. */
 function firstName(sql: Sql, personId: string) {
-  const name = sql
-    .exec<{ name: string }>(`${NAMED_PEOPLE} WHERE people.id = ?`, personId)
-    .toArray()[0]?.name;
-  return name && name !== "Player" ? name.split(" ")[0] : undefined;
+  const name = playerName(sql, personId);
+  return name !== "Player" ? name.split(" ")[0] : undefined;
 }
 
 /** Read only this player's seats for the games in this response. An accepted seat
@@ -733,7 +733,7 @@ function lineupFor(
   if (!mine) return null;
   const kind = slotKind(mine.slot);
   if (kind !== "line" && kind !== "pair" && kind !== "goal") return null;
-  const names = people(ctx.sql);
+  const names = people(ctx.sql, row.team_id);
   const n = slotLine(mine.slot);
   const mates =
     kind === "goal"
@@ -775,7 +775,7 @@ function leadersWithPeople(
   teamId: string,
   found: ReturnType<typeof leaders>,
 ) {
-  const names = people(ctx.sql);
+  const names = people(ctx.sql, teamId);
   // Only somebody still on the team wears its letter.
   const letter = (personId: string): { letter?: "C" | "A" } => {
     const { ranks, sql } = ctx;
@@ -1054,7 +1054,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
             result: {
               ...gameRowView.result,
               mvpPersonId: mvpId,
-              mvpNumeral: names.get(mvpId)?.number || null,
+              mvpNumeral: numberOf(ctx.sql, mvpId, row.team_id) || null,
             },
           }
         : gameRowView,
@@ -1090,13 +1090,14 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
             published
               ? !published.some((slot) => isSkaterSlot(slot.slot))
               : usesPositions(ctx.sql, row.team_id),
+            row.team_id,
           ),
           goals: summary?.goals ?? [],
           goalRows: summary?.goalRows ?? [],
           against: summary?.against ?? [],
         }
       : null,
-    lineup: published ? publishedLines(ctx, published) : null,
+    lineup: published ? publishedLines(ctx, published, row.team_id) : null,
     rink: row.rink.trim(),
     opponent:
       who.viewerIsSub || ctx.rank(row.team_id) === null
@@ -1119,8 +1120,9 @@ const mvpPerson = (sql: Sql, gameId: string) =>
 function publishedLines(
   ctx: PlayerCtx,
   slots: PublishedSlot[],
+  teamId: string,
 ): PlayerGame["lineup"] {
-  const names = people(ctx.sql);
+  const names = people(ctx.sql, teamId);
   const placed = (slot: string, personId: string): LineupSlot => ({
     slot,
     personId,
@@ -1150,8 +1152,9 @@ function playedExtras(
   ctx: PlayerCtx,
   played: GameStats,
   matchPositions: boolean,
+  teamId: string,
 ) {
-  const names = people(ctx.sql);
+  const names = people(ctx.sql, teamId);
   const ranked = matchPositions ? skaterRanksByPerson(ctx.sql) : null;
   const numeral = (id: string | null) => (id && names.get(id)?.number) || null;
   return {

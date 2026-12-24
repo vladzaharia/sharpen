@@ -280,25 +280,28 @@ export async function checkGrindTools(browser, origin, fixture) {
       ]);
     await page.goto(url("sessions"));
     // The next session stands on the page's face; the rest are listed under it.
-    const band = page.locator(".grind-sessions__band");
+    const band = page.locator(".grind-sessions__next");
     await band.getByText("Friday practice", { exact: true }).waitFor();
-    await checkUnreadRefresh(page, "Couldn’t load sessions.", band);
-    const upcoming = page.locator("section", {
-      has: by("heading", "After that"),
-    });
-    await upcoming.waitFor();
+    await checkUnreadRefresh(page, "Couldn’t load sessions", band);
+    const upcoming = page.locator(".grind-sessions__columns section");
+    await upcoming.first().waitFor();
     assert.deepEqual(await upcoming.locator("li strong").allTextContents(), [
       "Called off",
       "Holiday skate",
     ]);
-    await by("radio", "Past").click();
-    await by("heading", "Past sessions").waitFor();
+    await page.getByRole("button", { name: /^Past/ }).click();
+    await by("heading", "Sessions").waitFor();
     await page.getByText("Sunday night", { exact: true }).waitFor();
-    await upcoming.waitFor({ state: "hidden" });
-    await by("radio", "All").click();
+    await page.getByText("Called off", { exact: true }).waitFor({
+      state: "hidden",
+    });
+    await page.getByRole("button", { name: /^All/ }).click();
     await by("searchbox", "Search sessions").fill("Missing");
     await by("button", "Clear search").click();
-    await upcoming.getByRole("button", { name: /^Called off/ }).click();
+    await upcoming
+      .getByRole("button", { name: /Called off/ })
+      .first()
+      .click();
     const cancelledDetails = by("dialog", "Called off");
     await cancelledDetails.waitFor();
     // Booked pegs may lead to the past; nothing may lead to working it.
@@ -504,10 +507,10 @@ export async function checkGrindTools(browser, origin, fixture) {
       (target) => target.searchParams.get("guild") === other,
     );
     await by("heading", "Sessions").waitFor();
-    await page.getByText("None yet", { exact: true }).waitFor();
+    await page.getByText("No sessions", { exact: true }).waitFor();
     assert.equal(await page.getByText("Winter skate").count(), 0);
     assert.equal(await page.evaluate(() => window.doubled), 0);
-    await by("link", "Schedule", band).click();
+    await by("link", "Schedule").click();
     await form.waitFor();
     assert.equal(await field("description", form).inputValue(), "");
 
@@ -638,6 +641,7 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
         profile: {
           discord_id: id,
           discord_name: row.name,
+          name: row.name,
           person: { name: row.name, number: row.number },
           preferred_hollow: HALF,
           current_hollow: HALF,

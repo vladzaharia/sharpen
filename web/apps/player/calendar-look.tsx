@@ -1,7 +1,7 @@
 import { Check, Clock3, Hand, Hourglass, ListOrdered, X } from "lucide-react";
+import { FORFEIT_MARK, waitlistLine } from "../../../src/copy";
 import { rinkGuideFor } from "../../../src/core/rink-guides";
 import { shortRink } from "../../rinks/short";
-import { waitlistLine } from "../../../src/copy";
 import type { DayLook, DayState } from "../calendar/model";
 import { Cone } from "../calendar/signs";
 import { asking, isUnderway, underway } from "../calendar/waits";
@@ -84,7 +84,7 @@ export function endedWords(game: PlayerGameRow) {
           ? "Lost"
           : "Tied";
   if (result?.forfeit)
-    return { text: word === "Final" ? "Forfeit" : `${word} by forfeit` };
+    return { text: word === "Final" ? "Forfeit" : `${word}, ${FORFEIT_MARK}` };
   const score = scoreOf(game);
   return score
     ? { text: word, digits: `${score.home}–${score.away}` }

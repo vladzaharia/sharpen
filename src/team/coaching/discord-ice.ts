@@ -37,7 +37,7 @@ function picker(c: Training, events: IceSession[]) {
   check(index >= 0, changed);
   const page = Math.floor(index / pageSize) * pageSize;
   const options = events.slice(page, page + pageSize).map((s) => ({
-    label: `${KIND_NAMES[s.kind]} · ${dayLabel(s.startsAt)} · ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
+    label: `${KIND_NAMES[s.kind]} · ${dayLabel(s.startsAt, Date.now() / 1000)} · ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
     description: [
       s.going && GOING,
       s.status && outcome(s.status),

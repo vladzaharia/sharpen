@@ -4,7 +4,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "## {{e:warning}} Goalie out · vs Northshore",
-      "{{e:goalie_start}} {{e:number_31}} Dee dropped out · 6:30 PM"
+      "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
       [
@@ -69,7 +69,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "## {{e:warning}} Late out · vs Northshore",
-      "{{e:answer_out}} {{e:number_07}} Sam",
+      "{{e:answer_out}} {{e:number_07}} Dunlop",
       "Dropped out · 6:30 PM"
     ],
     "rows": [
@@ -86,7 +86,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "## {{e:answer_in}} Late in · vs Northshore",
-      "{{e:number_14}} Pat",
+      "{{e:number_22}} Mendoza",
       "{{e:lineup_published}} Lineup out 5:30 PM",
       "{{e:answer_in}} Answered 6:30 PM"
     ],
@@ -141,7 +141,7 @@
     "accent": 14388796,
     "sent": "Dec 17, 11:30 PM",
     "lines": [
-      "## {{e:warning}} Game sheet differs · Pat Lee",
+      "## {{e:warning}} Game sheet differs · Mendoza",
       "{{e:roll_noshow}} Marked no-show · {{e:roll_here}} sheet says played"
     ],
     "rows": [
@@ -167,14 +167,14 @@
     "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Tay requests the Discord team role",
-      "{{e:team}} On the Ice Owls roster · {{e:number_17}} Tay",
+      "## Jonesy requests the Discord team role",
+      "{{e:team}} On the Ice Owls roster · {{e:number_74}} Jonesy",
       "{{e:pos_w}} Wing"
     ],
     "rows": [
       [
         {
-          "label": "{{e:servers}} Open in Discord",
+          "label": "{{e:game_day}} Rally",
           "style": 5
         }
       ]
@@ -184,8 +184,8 @@
     "accent": 14388796,
     "sent": "Dec 17, 11:30 PM",
     "lines": [
-      "## {{e:warning}} Played while suspended · Pat Lee",
-      "{{e:susp_active}} Pat Lee played · vs Northshore · Dec 17, 9:30 PM"
+      "## {{e:warning}} Played while suspended · Mendoza",
+      "{{e:susp_active}} Mendoza played · vs Northshore · Dec 17, 9:30 PM"
     ],
     "rows": [
       [
@@ -255,7 +255,7 @@
     "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "@Nik @Kim",
+      "@Dolo @Hollander",
       "## Game rink differs · vs Northshore",
       "{{e:game}} Game has Iceplex, Rink 2",
       "{{e:league}} League says Iceplex, Rink 1"
@@ -300,7 +300,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "## {{e:warning}} Goalie out · vs Northshore",
-      "{{e:goalie_start}} {{e:number_31}} Dee dropped out · 6:30 PM"
+      "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
       [
@@ -322,8 +322,8 @@
     "sent": "Dec 17, 6:31 PM",
     "lines": [
       "## {{e:warning}} Goalie out · vs Northshore",
-      "{{e:goalie_start}} {{e:number_31}} Dee dropped out · 6:30 PM",
-      "Kim ({{e:rank_c}} Captain) is on it · 6:31 PM"
+      "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM",
+      "A Captain is on it · 6:31 PM"
     ],
     "rows": [
       [
@@ -349,11 +349,11 @@
       "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
       "**{{e:answer_in}} Skaters 8** · 1 goalie · {{e:warning}} Need 10 to play",
-      "{{e:pos_g}} Goalies · {{e:number_31}} Dee",
-      "{{e:pos_c}} Centers · {{e:number_19}} Kim {{e:rank_c}} · {{e:number_09}} Rae",
-      "{{e:pos_w}} Wings · {{e:number_22}} Jo · {{e:number_27}} Lu · {{e:number_12}} Moe · {{e:number_07}} Sam",
-      "{{e:pos_d}} Defense · {{e:number_04}} Nik {{e:rank_a}} · {{e:number_02}} Ola",
-      "**{{e:answer_maybe}} Maybe 1** · {{e:number_14}} Pat",
+      "{{e:pos_g}} Goalies · {{e:number_33}} Goldberg",
+      "{{e:pos_c}} Centers · {{e:number_00}} Germaine · {{e:number_24}} Hollander {{e:rank_c}}",
+      "{{e:pos_w}} Wings · {{e:number_10}} Braden · {{e:number_96}} Conway · {{e:number_07}} Dunlop · {{e:number_69}} Shoresy",
+      "{{e:pos_d}} Defense · {{e:number_03}} Dolo {{e:rank_a}} · {{e:number_14}} Hitch",
+      "**{{e:answer_maybe}} Maybe 1** · {{e:number_22}} Mendoza",
       "**{{e:answer_out}} Out 1**"
     ],
     "rows": [
@@ -407,18 +407,18 @@
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
       "**{{e:lineup_published}} Lineup**",
       "{{e:line_1}} Line 1",
-      "{{e:pos_w}} {{e:number_07}} Sam",
-      "{{e:pos_c}} {{e:number_19}} Kim {{e:rank_c}}",
-      "{{e:pos_w}} {{e:number_12}} Moe",
+      "{{e:pos_w}} {{e:number_07}} Dunlop",
+      "{{e:pos_c}} {{e:number_24}} Hollander {{e:rank_c}}",
+      "{{e:pos_w}} {{e:number_69}} Shoresy",
       "{{e:line_2}} Line 2",
-      "{{e:pos_w}} {{e:number_27}} Lu",
-      "{{e:pos_c}} {{e:number_09}} Rae",
-      "{{e:pos_w}} {{e:number_22}} Jo",
+      "{{e:pos_w}} {{e:number_96}} Conway",
+      "{{e:pos_c}} {{e:number_00}} Germaine",
+      "{{e:pos_w}} {{e:number_10}} Braden",
       "{{e:pair_1}} D pair 1",
-      "{{e:pos_d}} {{e:number_04}} Nik {{e:rank_a}}",
-      "{{e:pos_d}} {{e:number_02}} Ola",
+      "{{e:pos_d}} {{e:number_03}} Dolo {{e:rank_a}}",
+      "{{e:pos_d}} {{e:number_14}} Hitch",
       "{{e:goalie_start}} Goalie",
-      "{{e:pos_g}} {{e:number_31}} Dee",
+      "{{e:pos_g}} {{e:number_33}} Goldberg",
       "**{{e:answer_out}} Out 1**"
     ],
     "rows": [
@@ -516,10 +516,7 @@
   "result": {
     "accent": 2662524,
     "sent": "Dec 17, 10:45 PM",
-    "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:result_otw}} Won **3–2** in overtime"
-    ],
+    "lines": ["## Ice Owls vs Northshore", "{{e:result_otw}} Won **3–2** OT"],
     "rows": [
       [
         {
@@ -708,7 +705,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "## Ice Owls vs Northshore",
-      "{{e:answer_in}} Kim ({{e:rank_c}} Captain) marked you In",
+      "{{e:answer_in}} Hollander ({{e:rank_c}} Captain) marked you In",
       "{{e:game}} Game Dec 17, 9:30 PM"
     ],
     "rows": [
@@ -898,7 +895,7 @@
     "sent": "Dec 9, 3:00 PM",
     "lines": [
       "## {{e:link_suggested}} Is this you?",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam",
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop",
       "{{e:league}} Lakeside Hockey League"
     ],
     "rows": [
@@ -925,7 +922,7 @@
     "sent": "Dec 9, 4:00 PM",
     "lines": [
       "## {{e:link_linked}} Linked",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam"
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
     ],
     "rows": [
       [
@@ -941,7 +938,7 @@
     "sent": "Dec 9, 4:00 PM",
     "lines": [
       "## {{e:link_unlinked}} Not linked",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam"
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
     ],
     "rows": [
       [
@@ -957,7 +954,7 @@
     "sent": "Dec 9, 4:00 PM",
     "lines": [
       "## {{e:link_conflict}} Linked to someone else",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Sam"
+      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
     ],
     "rows": [
       [
@@ -1047,7 +1044,7 @@
     "accent": 14388796,
     "sent": "Dec 11, 2:00 PM",
     "lines": [
-      "## {{e:susp_active}} Pat Lee · suspended 3 games",
+      "## {{e:susp_active}} Mendoza · suspended 3 games",
       "{{e:league}} League posted Dec 11",
       "{{e:calendar}} Sits out vs Northshore Dec 17"
     ],
@@ -1070,7 +1067,7 @@
     "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## {{e:susp_likely}} Suspension likely · Pat Lee",
+      "## {{e:susp_likely}} Suspension likely · Mendoza",
       "{{e:game}} vs Wolves · Dec 10",
       "{{e:league_decides}} League decides · likely 1 game"
     ],
@@ -1095,7 +1092,7 @@
     "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## {{e:pen_unknown}} Penalty to check · Pat Lee",
+      "## {{e:pen_unknown}} Penalty to check · Mendoza",
       "Checking · 10:35 · 2nd period"
     ],
     "rows": [
@@ -1111,7 +1108,7 @@
     "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## {{e:link_suggested}} Unlinked penalty · S. Lee",
+      "## {{e:link_suggested}} Unlinked penalty · R. Hall",
       "{{e:pen_minor}} Hooking · 06:12 · 3rd period"
     ],
     "rows": [
@@ -1127,7 +1124,7 @@
     "accent": 14388796,
     "sent": "Dec 16, 12:00 PM",
     "lines": [
-      "## {{e:appeal}} Appeal due · Pat Lee",
+      "## {{e:appeal}} Appeal due · Mendoza",
       "Appeal by Dec 18 · in 2 days"
     ],
     "rows": [
@@ -1145,7 +1142,7 @@
   },
   "hollowAvailable": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["### 3/8″ is here. Next sharpening Thu at 8:00 PM"],
+    "lines": ["### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"],
     "rows": [
       [
         {
@@ -1180,7 +1177,7 @@
   },
   "notSharpened": {
     "sent": "Dec 17, 8:10 PM",
-    "lines": ["### Your skates were not sharpened. Ask @Kim why"],
+    "lines": ["### Your skates were not sharpened. Ask @Hollander why"],
     "rows": [
       [
         {
@@ -1229,10 +1226,10 @@
   "priority": {
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "### Sharpening Thu at 8:00 PM. @Ice Owls book first",
+      "### Sharpening tomorrow at 8:00 PM. @Ice Owls book first",
       "Ice Owls sharpening",
-      "{{e:hollow_1_2}} **8:00 PM** @Jo, 1/2″",
-      "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″",
+      "{{e:hollow_1_2}} **8:00 PM** @Braden, 1/2″",
+      "{{e:hollow_1_2}} **8:05 PM** @Dunlop, 1/2″",
       "**Free:** 8:10 PM, 8:15 PM, 8:20 PM, 8:25 PM, 8:30 PM, 8:35 PM",
       "{{e:privacy}} @Ice Owls now, everyone else from tonight at 10:30 PM"
     ],
@@ -1256,10 +1253,10 @@
   "underway": {
     "sent": "Dec 17, 8:10 PM",
     "lines": [
-      "### @Jo is done. 1 pair to go",
+      "### @Braden is done. 1 pair to go",
       "Ice Owls sharpening",
-      "{{e:complete}} **8:00 PM** @Jo, 1/2″, sharpened",
-      "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″"
+      "{{e:complete}} **8:00 PM** @Braden, 1/2″, sharpened",
+      "{{e:hollow_1_2}} **8:05 PM** @Dunlop, 1/2″"
     ],
     "rows": [
       [
@@ -1273,10 +1270,10 @@
   "finished": {
     "sent": "Dec 18, 8:10 PM",
     "lines": [
-      "### 1 pair sharpened on Thu, Dec 17, 1 not",
+      "### 1 pair sharpened on Thu Dec 17, 1 not",
       "Ice Owls sharpening",
-      "{{e:complete}} **8:00 PM** @Jo, 1/2″, sharpened",
-      "{{e:skipped}} **8:05 PM** @Sam, 1/2″, not sharpened"
+      "{{e:complete}} **8:00 PM** @Braden, 1/2″, sharpened",
+      "{{e:skipped}} **8:05 PM** @Dunlop, 1/2″, not sharpened"
     ],
     "rows": [
       [
@@ -1289,7 +1286,10 @@
   },
   "cancelledSession": {
     "sent": "Dec 16, 9:30 PM",
-    "lines": ["### Thu's sharpening is cancelled", "@Jo and @Sam had slots"],
+    "lines": [
+      "### Tomorrow's sharpening is cancelled",
+      "@Braden and @Dunlop had slots"
+    ],
     "rows": [
       [
         {
@@ -1330,9 +1330,9 @@
   "session": {
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "### Sharpening Thu at 8:00 PM. 7 slots free",
+      "### Sharpening tomorrow at 8:00 PM. 7 slots free",
       "Ice Owls sharpening",
-      "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″",
+      "{{e:hollow_1_2}} **8:05 PM** @Dunlop, 1/2″",
       "**Free:** 8:00 PM, 8:10 PM, 8:15 PM, 8:20 PM, 8:25 PM, 8:30 PM, 8:35 PM"
     ],
     "rows": [
@@ -1356,7 +1356,7 @@
     "sent": "Dec 16, 9:30 PM",
     "lines": [
       "**Sharpen before the game?**",
-      "{{e:hollow_1_2}} 1/2″ on Thu, Dec 17 at 8:00 PM, 7 slots left"
+      "{{e:hollow_1_2}} 1/2″ tomorrow at 8:00 PM, 7 slots left"
     ],
     "rows": [
       [
@@ -1374,10 +1374,10 @@
   "stick": {
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Kim and Rae skate today at 7:00 AM",
+      "### Hollander and Germaine skate today at 7:00 AM",
       "**Today** 5:00 AM",
       "**Today** 7:00 AM",
-      "{{e:answer_in}} **2 going:** Kim and Rae",
+      "{{e:answer_in}} **2 going:** Hollander and Germaine",
       "**Today** 9:00 AM",
       "{{e:rink}} Stick and Puck, Kirkland Ice",
       "1 hour 45 minutes each"
@@ -1402,10 +1402,10 @@
   "drop": {
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Kim skates today at 7:00 AM. Goalie?",
+      "### Hollander skates today at 7:00 AM. Goalie?",
       "**Today** 5:00 AM, Novice, 12 skater and 1 goalie spot",
       "**Today** 7:00 AM, Lunch hockey, 12 skater and 1 goalie spot",
-      "{{e:answer_in}} **1 skater:** Kim",
+      "{{e:answer_in}} **1 skater:** Hollander",
       "**Today** 9:00 AM, Novice, 12 skater and 1 goalie spot",
       "{{e:rink}} Drop-in, Kirkland Ice",
       "1 hour 45 minutes each",

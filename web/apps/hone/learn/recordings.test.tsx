@@ -175,7 +175,7 @@ describe("Findings and coaching from team film", () => {
       kind: "scrimmage" as const,
       startsAt: 1800000000,
       seconds: 3600,
-      opponent: "Drop in",
+      opponent: "Drop-in",
       game: "day",
     };
     p.data.replays = [{ ...drop, myNumber: 0, myColor: 9 }];

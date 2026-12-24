@@ -7,6 +7,7 @@ import {
   Segmented,
 } from "../../../packages/ui/src";
 import { DISC_REASONS } from "../../../src/copy";
+import { today as clubToday } from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
 import { dateLabel as day } from "../../team/format";
 import {
@@ -117,7 +118,7 @@ export function Asked({
         onConfirm={() => send({})}
       >
         <p>
-          {length}, {day(row.onDate)}
+          {length}, {day(row.onDate, clubToday())}
         </p>
         {row.appealDeadline && (
           <p>
@@ -145,7 +146,7 @@ export function Asked({
         {next && (
           <p>
             {name} can answer for {next.opponent || "the game"},{" "}
-            {day(next.localDate)}.
+            {day(next.localDate, clubToday())}.
           </p>
         )}
         <Segmented

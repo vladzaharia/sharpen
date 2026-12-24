@@ -145,7 +145,7 @@ export function examples(cards: Opportunity[], filters: Filters) {
           c.lesson.check,
           ...samples.flatMap((s) => [
             s.title,
-            stamp(s.startsAt),
+            stamp(s.startsAt, Date.now() / 1000),
             s.session,
             s.jump && s.jump.kind !== "report"
               ? replayClock(s.jump.at)

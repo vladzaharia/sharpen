@@ -14,6 +14,7 @@ import {
   DUTY_OPEN,
   DUTY_SAVING,
   DUTY_SKIPPED,
+  NO_REPLY,
   SUB_LIST,
   SUSPENDED,
   WATCH_HEADING,
@@ -99,7 +100,7 @@ export function Who() {
       if (answer?.status === "in")
         return late ? [{ ...person, fact: late, state: "late", rank: 2 }] : [];
       return silent.has(person.id)
-        ? [{ ...person, meta: "No reply", rank: 1 }]
+        ? [{ ...person, meta: NO_REPLY, rank: 1 }]
         : [];
     })
     .sort((a, b) => a.rank - b.rank);
@@ -172,7 +173,7 @@ export function Who() {
       </RowList>
       {mayNudge &&
         !one &&
-        button(`Nudge all ${plural(standing.nudge.count, "player")}`)}
+        button(`Nudge ${plural(standing.nudge.count, "player")}`)}
     </Group>
   );
 }

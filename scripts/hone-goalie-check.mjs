@@ -140,8 +140,8 @@ export function checkGoalie(capture) {
       await visitHone(page, "Open ice");
       await heading("Stick and Puck");
       assert.equal(await add.count(), 0);
-      await page.getByRole("button", { name: /^Drop in .*Rink 2/ }).click();
-      await heading("Drop in");
+      await page.getByRole("button", { name: /^Drop-in .*Rink 2/ }).click();
+      await heading("Drop-in");
       await add.waitFor();
       await capture(t, "drop-in");
     }
@@ -151,13 +151,13 @@ export function checkGoalie(capture) {
     else {
       assert.equal(cameraUrl.searchParams.get("detail"), "b".repeat(32));
       assert.equal(cameraUrl.searchParams.has("game"), false);
-      await heading("Drop in");
+      await heading("Drop-in");
       await page
         .getByText(/Kraken Community Iceplex · Rink 2/)
         .first()
         .waitFor();
       await button("Back").click();
-      await heading("Drop in");
+      await heading("Drop-in");
       await add.click();
     }
     assert.equal(

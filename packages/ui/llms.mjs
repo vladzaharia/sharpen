@@ -56,6 +56,8 @@ export const parts = {
   ActionLink: "a link that looks like a button",
   CopyButton: "copy a value and say that it was copied",
   Action: "one quiet action, its sign over its word",
+  AddButton: "the button that adds a thing to its list, with its plus",
+  AddAction: "the same among the quiet actions",
   Actions: "up to four quiet actions beside the main one",
   Foot: "the main choice and its actions, on one line where there is room",
   Toolbar: "search, filters and the main action over a list or table",

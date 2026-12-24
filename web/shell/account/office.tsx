@@ -1,5 +1,4 @@
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { IdCard, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { officeAccess } from "../../../src/core/office";
@@ -7,6 +6,7 @@ import type { Server } from "../../client";
 import { ownProfileDoor } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { Sign } from "../sign";
 import { type TeamPicker, TeamStripes } from "./choices";
 import {
   AccountPageDoor,
@@ -54,7 +54,10 @@ export function OfficeAccount({
           <Doors>
             {officeAccess(scope).server && (
               <Link className={door} to="/settings" replace search={kept}>
-                <DoorFace sign={<Settings />} name="Server settings" />
+                <DoorFace
+                  sign={<Sign of="settings" />}
+                  name="Server settings"
+                />
               </Link>
             )}
             {profile && (
@@ -69,7 +72,7 @@ export function OfficeAccount({
                 replace
                 preload={false}
               >
-                <DoorFace sign={<IdCard />} name={MY_PROFILE} />
+                <DoorFace sign={<Sign of="profile" />} name={MY_PROFILE} />
               </Link>
             )}
             {children}

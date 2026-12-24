@@ -17,9 +17,7 @@ export const states: States = {
       None yet.
     </Empty>
   ),
-  Failure: () => (
-    <Failure error={new Error("The lineup did not save.")} retry={nothing} />
-  ),
+  Failure: () => <Failure error="The lineup did not save." retry={nothing} />,
   "Empty page": () => (
     <Empty poster action={<Button>Add a game</Button>}>
       No games yet
@@ -28,7 +26,7 @@ export const states: States = {
   "Failure above content": () => (
     <>
       <Failure
-        error={new Error("Couldn't load your season.")}
+        error="Couldn't load your season."
         retry={nothing}
         since="5:20 PM"
       />

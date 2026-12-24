@@ -11,6 +11,7 @@ import {
   SCHEDULE_NOT_AVAILABLE,
   SKATERS_FULL,
 } from "../copy";
+import { clock as clockOf } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
@@ -46,16 +47,10 @@ export type SessionOption = {
 /** Discord's longest option label or description. */
 const LONGEST = 100;
 
-const clock = (epoch: number, zone: string) => {
-  const at = Temporal.Instant.fromEpochMilliseconds(
-    epoch * 1000,
-  ).toZonedDateTimeISO(zone);
-  const minute = String(at.minute).padStart(2, "0");
-  return `${at.hour % 12 || 12}:${minute} ${at.hour < 12 ? "AM" : "PM"}`;
-};
+const clock = (epoch: number, zone: string) => clockOf(epoch, zone, "context");
 
 /** The arena's unstarted sessions this week, in time order; [] when the arena is stale or not loaded.
- *  "Mon, Dec 14 · 6:00 AM to 7:15 AM", with the sheet when it distinguishes a time or entrance.
+ *  "Mon Dec 14 · 6:00 AM to 7:15 AM", with the sheet when it distinguishes a time or entrance.
  *  A drop-in adds " · Novice" and carries its spots in the description. */
 export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   if (!loaded(week)) return [];

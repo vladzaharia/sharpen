@@ -32,7 +32,8 @@ import {
 
 const SUPPRESS_EMBEDS = 1 << 2;
 const unavailable = "Scrimmage unavailable.";
-const day = (s: Scrimmage) => `${dayLabel(s.startsAt)}, ${s.date.slice(0, 4)}`;
+const day = (s: Scrimmage) =>
+  `${dayLabel(s.startsAt, null)}, ${s.date.slice(0, 4)}`;
 const menus = {
   date: ["Choose a scrimmage", "Newer dates", "Older dates"],
   compare: ["Compare dates", "Newer dates", "Older dates"],
@@ -159,12 +160,7 @@ function resources(
   const arg = `${scope}.${option.value}`;
   if (pick.practice)
     return {
-      panel: lesson(
-        c,
-        ice.i,
-        drill,
-        c.button("scrim-study", "Back to example", arg),
-      ),
+      panel: lesson(c, ice.i, drill, c.id("scrim-study", arg)),
     };
   const replay = watch(c, s, jump.at);
   const id = exerciseIds[away];

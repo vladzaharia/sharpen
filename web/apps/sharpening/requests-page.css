@@ -1,42 +1,24 @@
 @layer screens {
-  .grind-requests-page__want .grind-bench__ring,
-  .grind-requests-page__record .grind-bench__ring {
+  .grind-requests-page__want .hollows-ring,
+  .grind-requests-page__record .hollows-ring {
     display: block;
     flex: none;
     inline-size: 40px;
     block-size: auto;
   }
-  .grind-requests-page__want .grind-bench__ring text,
-  .grind-requests-page__record .grind-bench__ring text {
+  .grind-requests-page__want .hollows-ring text,
+  .grind-requests-page__record .hollows-ring text {
     font: 900 17px / 1 var(--heading);
     font-stretch: 80%;
   }
-  /* The hollow most players ask for, on the paint of the app */
+  /* The hollow most players ask for, in the head's poster */
   .grind-requests-page__want {
-    --rise: calc(100cqi * var(--tan));
-    --bowl: 16cqi;
-    --bowl-at: 120cqi 100% at 38% 0;
     container-type: inline-size;
-    color: var(--on-accent);
+    /* The skewed figure rises above its own box. */
+    padding-block-start: 7cqi;
   }
   .grind-requests-page__want > div {
     position: relative;
-    padding: calc(var(--head) + var(--safe-top) + var(--rise)) var(--pad-r)
-      calc(var(--bowl) + 8px) var(--pad);
-    background: var(--accent);
-    clip-path: ellipse(var(--bowl-at));
-  }
-  .grind-requests-page__want-name {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin: 0;
-    font: 800 var(--t-title) / 1.1 var(--heading);
-    font-stretch: 78%;
-  }
-  .grind-requests-page__want-name span {
-    transform: skewY(var(--cut));
-    transform-origin: 0 100%;
   }
   .grind-requests-page__want h2 {
     margin: 0;
@@ -53,14 +35,13 @@
   }
   .grind-requests-page__want figure {
     position: absolute;
-    inset: calc(var(--head) + var(--safe-top) + var(--rise) + 40px) var(--pad-r)
-      auto auto;
+    inset: 0 0 auto auto;
     display: grid;
     justify-items: center;
     gap: 8px;
     margin: 0;
   }
-  .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+  .grind-requests-page__want .hollows-ring.hollows-ring {
     inline-size: 100px;
     animation: grind-roll 620ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
@@ -75,8 +56,10 @@
     background: var(--on);
     color: var(--on-ink);
   }
+  /* The page gives the sides: the list keeps the poster's edge. */
   .grind-requests-page__under {
-    padding: 32px var(--pad-r) 40px var(--pad);
+    padding-block: 32px 40px;
+    padding-inline: 0;
   }
 
   .grind-requests-page__lanes {
@@ -94,7 +77,7 @@
   .grind-requests-page__lanes li:last-child {
     border: 0;
   }
-  .grind-requests-page__lanes li > .grind-bench__ring {
+  .grind-requests-page__lanes li > .hollows-ring {
     inline-size: 42px;
   }
   .grind-requests-page__lanes p {
@@ -133,6 +116,9 @@
   }
   .grind-requests-page__asks .grind-rings-page__cut {
     font-size: var(--t-lead);
+  }
+  .grind-requests-page__asks-player {
+    display: block;
   }
   .grind-requests-page__asks-player strong {
     font: 700 var(--t-body) / 1.25 var(--body, inherit);
@@ -185,18 +171,20 @@
     font-size: var(--t-body);
   }
 
-  @media (max-width: 767.98px) {
+  /* The note goes under the player where the table has no room for it. */
+  @container data-table (max-width: 35.99em) {
     .grind-requests-page__asks :is(td, th):nth-child(3),
     .grind-requests-page__asks[data-one] :is(td, th):nth-child(2) {
       display: none;
     }
   }
-  @media (min-width: 768px) {
-    .grind-requests-page__want {
-      --bowl: 9.6cqi;
-      --bowl-at: 98cqi 100% at 33% 0;
+  @container data-table (min-width: 36em) {
+    .grind-requests-page__asks-player small {
+      display: none;
     }
-    .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+  }
+  @media (min-width: 768px) {
+    .grind-requests-page__want .hollows-ring.hollows-ring {
       inline-size: 150px;
     }
     .grind-requests-page__want figure {
@@ -205,7 +193,7 @@
     .grind-requests-page__want button {
       max-inline-size: min(340px, 58cqi);
     }
-    .grind-requests-page__lanes li > .grind-bench__ring {
+    .grind-requests-page__lanes li > .hollows-ring {
       inline-size: 48px;
     }
     .grind-requests-page__lanes p {
@@ -215,16 +203,10 @@
       display: block;
       flex: 1;
     }
-    .grind-requests-page__asks-player small {
-      display: none;
-    }
   }
   @media (min-width: 1100px) {
     .grind-requests-page__want[data-beside] {
       margin-inline-end: calc(var(--wing, 360px) + var(--lean, 0px) - 8px);
-    }
-    .grind-requests-page__want {
-      --bowl: 11cqi;
     }
     .grind-requests-page__want > div {
       padding-block-start: var(--rise);
@@ -232,15 +214,14 @@
     .grind-requests-page__under {
       padding-block-start: 56px;
     }
-    .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+    .grind-requests-page__want .hollows-ring.hollows-ring {
       inline-size: 200px;
     }
     .grind-requests-page__want figure {
       inset-block-start: calc(var(--rise) + 48px);
       inset-inline-end: 24%;
     }
-    .grind-requests-page__want[data-beside]
-      .grind-bench__ring.grind-bench__ring {
+    .grind-requests-page__want[data-beside] .hollows-ring.hollows-ring {
       inline-size: min(130px, 21cqi);
     }
     .grind-requests-page__want[data-beside] figure {
@@ -248,8 +229,26 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .grind-requests-page__want .grind-bench__ring.grind-bench__ring {
+    .grind-requests-page__want .hollows-ring.hollows-ring {
       animation: none;
+    }
+  }
+  .grind-requests-page__ringed {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+@layer screens {
+  .grind-requests-page__asks-player strong {
+    white-space: nowrap;
+  }
+  @media (max-width: 500px) {
+    .grind-requests-page__ringed.grind-requests-page__ringed {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
     }
   }
 }

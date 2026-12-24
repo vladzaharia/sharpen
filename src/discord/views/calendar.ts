@@ -6,7 +6,13 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
-import { inWord, yesWords } from "../../copy";
+import { inWord, NO_REPLY, yesWords } from "../../copy";
+import {
+  today as clubToday,
+  dateLabel,
+  dateRange,
+  dayLabel,
+} from "../../core/game-clock";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { InputError, UnreadDay } from "../../errors";
@@ -51,7 +57,7 @@ const placeOf = (context: TeamContext, mine: Seat, game: CardGame) =>
   waitlistPlace(context.core.storage.sql, game.id, mine.personId);
 const stateWord = (context: TeamContext, mine: Seat, game: CardGame) => {
   const row = mine.answers.get(game.id);
-  if (!row) return "Not answered";
+  if (!row) return NO_REPLY;
   if (row.status === "in") return inWord(placeOf(context, mine, game));
   return row.status === "out" && row.source === "away"
     ? "Out, away"
@@ -83,17 +89,13 @@ const listed = (context: TeamContext, mine: Seat) => [
     (a, b) => a.starts_at - b.starts_at,
   ),
 ];
-/** "Thu, Dec 17" */
+/** "Thu Dec 17" */
 const date = (game: CardGame) =>
-  local(game.starts_at, game.time_zone).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  dayLabel(game.starts_at, Date.now() / 1000, game.time_zone);
 const mark = (mine: Seat, game: CardGame) =>
   MARK[statusOf(mine, game) as Answer]?.[0] ?? "answer_none";
 
-/** "Started", "In, Line 2", "Not answered". */
+/** "Started", "In, Line 2", "No reply". */
 function standing(context: TeamContext, mine: Seat, game: CardGame) {
   if (game.id === mine.live?.id) return "Started";
   const seated = subSpot(context, mine, game);
@@ -200,9 +202,10 @@ function head(mine: Seat, games: CardGame[]) {
   if (mine.games.length === SKIP_GAMES)
     return `Next ${nightsOf(SKIP_GAMES)}${open ? `, ${open} to answer` : ""}`;
   const last = games.at(-1) as CardGame;
-  const after = local(last.starts_at, last.time_zone)
-    .add({ days: 1 })
-    .toLocaleString("en-US", { month: "short", day: "numeric" });
+  const after = dateLabel(
+    local(last.starts_at, last.time_zone).add({ days: 1 }),
+    clubToday(),
+  );
   return `${nightsOf(games.length)} before ${after}${open ? `, ${open} to answer` : ""}`;
 }
 
@@ -216,18 +219,7 @@ function span(
   last: Temporal.PlainDate,
   today: Temporal.PlainDate,
 ) {
-  const words = (date: Temporal.PlainDate) =>
-    date.toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      // Within a year of today the date names itself.
-      ...(date.year === today.year || Math.abs(today.until(date).days) < 300
-        ? {}
-        : { year: "numeric" }),
-    });
-  return first.equals(last)
-    ? words(first)
-    : `${words(first)} to ${words(last)}`;
+  return dateRange(first, last, today);
 }
 
 /** Trips on one page of Calendar. */

@@ -21,6 +21,14 @@
     align-items: center;
     gap: 8px 14px;
   }
+  /* The head of a page is one line: the fact goes under the name before the
+     action leaves it. */
+  .ui-band__line > .ui-climb,
+  .ui-band--low > .ui-band__field > .ui-climb {
+    flex: 1 1 0;
+    min-inline-size: min-content;
+    max-inline-size: max-content;
+  }
   .ui-band__line {
     min-block-size: 44px;
   }
@@ -35,6 +43,7 @@
   .ui-band__name {
     margin: 0;
     min-inline-size: 0;
+    overflow-wrap: break-word;
     font-family: var(--font-display);
     font-stretch: 78%;
     font-weight: 800;
@@ -42,6 +51,7 @@
     line-height: 1;
   }
   .ui-band__fact {
+    overflow-wrap: break-word;
     font-family: var(--font-display);
     font-stretch: 82%;
     font-weight: 800;
@@ -52,9 +62,7 @@
     flex-wrap: wrap;
     gap: 8px;
     min-inline-size: 0;
-    /* It takes what is left of the line: a button that is a little wider than
-       its stated size then never pushes the next one down. */
-    flex: 1 0 auto;
+    margin-inline-start: auto;
     justify-content: flex-end;
     max-inline-size: 100%;
   }
@@ -63,42 +71,24 @@
     inline-size: 26px;
     block-size: 26px;
   }
-  /* Calm has no tab and smaller type: --lip is 1 where the tab is, 0 there. */
+  /* A low band is the line alone: the sign, the name, the fact, the action. */
   .ui-band--low > .ui-band__field {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
     align-content: center;
     column-gap: calc(10px + var(--lip, 1) * 4px);
-    row-gap: 8px;
     min-block-size: var(
       --band-min,
       calc(var(--band-top, 0px) + 60px + var(--lip, 1) * 4px)
     );
-    padding: var(--band-top, 0px) var(--band-side, var(--pad, 16px))
-      calc((1 - var(--lip, 1)) * 14px);
+    padding: var(--band-top, 0px) var(--band-side, var(--pad, 16px)) 0;
     background: transparent;
     color: var(--snow, inherit);
     clip-path: none;
     --focus: var(--snow, var(--accent));
   }
-  /* The tab stands over the name: both start on the content's left edge. */
-  .ui-band--low > .ui-band__field > .ui-band__sign {
-    display: grid;
-    grid-column: 1 / -1;
-    place-content: center;
-    justify-self: start;
-    box-sizing: border-box;
-    inline-size: calc(44px + var(--lip, 1) * 8px);
-    min-block-size: 44px;
-    background: var(--block);
-    color: var(--ink);
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      calc(100% - 10px * var(--lip, 1)) 100%,
-      0 100%
-    );
-    transform: skewY(var(--slope));
+  .ui-band--low
+    > .ui-band__field
+    > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
+    flex-basis: 100%;
   }
   .ui-band--low .ui-band__sign > svg {
     inline-size: calc(24px + var(--lip, 1) * 2px);
@@ -115,34 +105,15 @@
     font-weight: calc(600 + var(--lip, 1) * 200);
     font-size: calc(1rem + var(--lip, 1) * 0.25rem);
   }
-  .ui-band--low
-    > .ui-band__field
-    > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
-    grid-column: 1 / -1;
-  }
-  /* The calm look's low sign is no tab: it stands beside the name, on one line with the count and
-     the actions. */
-  .ui-band--low:is([data-volume="calm"] *) > .ui-band__field {
-    display: flex;
-  }
-  .ui-band--low:is([data-volume="calm"] *) > .ui-band__field > .ui-band__sign {
-    inline-size: auto;
-    min-block-size: 0;
-  }
-  .ui-band--low:is([data-volume="calm"] *) > .ui-band__field > .ui-climb {
-    flex: 1 1 8rem;
-    min-inline-size: 0;
-  }
-  .ui-band--low:is([data-volume="calm"] *)
-    > .ui-band__field
-    > .ui-band__action {
-    margin-inline-start: auto;
-    justify-content: flex-end;
-  }
-  .ui-band--low:is([data-volume="calm"] *)
-    > .ui-band__field
-    > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
-    flex-basis: 100%;
+  @container (max-width: 21.99rem) {
+    .ui-band__action .ui-add__word {
+      position: absolute;
+      overflow: hidden;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      white-space: nowrap;
+    }
   }
   @media (min-width: 48em) {
     .ui-band__field {
@@ -163,9 +134,6 @@
   @media (forced-colors: active) {
     .ui-band__field {
       border-block-end: 1px solid CanvasText;
-    }
-    .ui-band--low > .ui-band__field > .ui-band__sign {
-      border: 1px solid CanvasText;
     }
   }
   @media print {

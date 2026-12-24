@@ -19,6 +19,7 @@ import {
 } from "../../../packages/ui/src";
 import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
+import { weekdayOf } from "../../../src/core/game-clock";
 import type { Search } from "../../router";
 import { DetailsPlace } from "../../shell/place";
 import { SideInSheet, SideUnder, Touches } from "../../shell/side";
@@ -442,8 +443,8 @@ export function Calendar({
                 </HoldReturn>
               ) : only && visible.length ? (
                 <Nothing
-                  name={dayWords(only)}
-                  lines={["Nothing", `on ${dayWords(only)}`]}
+                  name={weekdayOf(only, true)}
+                  lines={["Nothing", `on ${weekdayOf(only, true)}`]}
                   week={() => setOnly("")}
                 />
               ) : finds ? (
@@ -579,12 +580,6 @@ function useOpenDay(visible: Visible[]) {
   }
   return [open, (key: string | null) => set(key), set] as const;
 }
-
-const dayWords = (day: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${day}T12:00Z`));
 
 function Nothing({
   name: days,

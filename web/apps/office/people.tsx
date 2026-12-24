@@ -5,7 +5,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { Ellipsis, UserRound } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
@@ -23,6 +23,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { counted } from "../../../src/copy";
+import { monthDay } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import { playerHollow } from "../../../src/hollows";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -30,6 +31,7 @@ import { type Directory, directoryQuery } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Avatar, HollowValue, Pending, StatusBadge, when } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
@@ -125,7 +127,7 @@ export function PeoplePage({
       title="People"
       paint="snow"
       low
-      sign={<UserRound />}
+      sign={<Sign of="members" />}
       fact={data?.total}
       action={
         sharpening && (
@@ -156,7 +158,7 @@ export function PeoplePage({
         {sharpening && sync.busy && <InFlight>Syncing members</InFlight>}
         {sharpening && data?.sync?.error && (
           <Failure
-            error={new Error(data.sync.error)}
+            error={data.sync.error}
             retry={sync.ready ? sync.start : undefined}
           />
         )}
@@ -291,7 +293,7 @@ function Who({
   search: ReturnType<typeof scopedSearch>;
 }) {
   const { person, avatar, discord_name, discord_id } = profile;
-  const name = person.name || discord_name;
+  const name = profile.name;
   return (
     <span className="office-people__who">
       {!avatar && person.number ? (
@@ -344,12 +346,6 @@ function PeopleList({
     scopedSearch(search, guild, filters(q, registered, start));
   const more = offset + data.profiles.length < data.total;
   const several = teams && data.teams.length > 1;
-  const date = new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: data.timeZone ?? DEFAULT_TIMEZONE,
-  });
   if (data.profiles.length === 0) {
     const empty = offset
       ? {
@@ -400,7 +396,7 @@ function PeopleList({
         rows={data.profiles.map((profile) => ({
           id: profile.discord_id,
           current: profile.discord_id === open,
-          name: profile.person.name || profile.discord_name,
+          name: profile.name,
           cells: [
             <Who
               key="name"
@@ -420,7 +416,11 @@ function PeopleList({
                 catalog={data.hollows}
               />
             ) : (
-              date.format(profile.registered_at)
+              monthDay(
+                profile.registered_at / 1000,
+                Date.now() / 1000,
+                data.timeZone ?? DEFAULT_TIMEZONE,
+              )
             ),
           ],
         }))}

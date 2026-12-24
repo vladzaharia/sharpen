@@ -229,13 +229,15 @@ export function recordingDates(starts: number[]) {
   const counts = new Map<string, number>();
   for (const at of starts) {
     if (days.has(at)) continue;
-    const day = dayLabel(at);
+    const day = dayLabel(at, Date.now() / 1000);
     days.set(at, day);
     counts.set(day, (counts.get(day) ?? 0) + 1);
   }
   return (at: number) => {
-    const day = days.get(at) ?? dayLabel(at);
-    return (counts.get(day) ?? 0) > 1 ? `${clock(at)} · ${monthDay(at)}` : day;
+    const day = days.get(at) ?? dayLabel(at, Date.now() / 1000);
+    return (counts.get(day) ?? 0) > 1
+      ? `${clock(at)} · ${monthDay(at, Date.now() / 1000)}`
+      : day;
   };
 }
 

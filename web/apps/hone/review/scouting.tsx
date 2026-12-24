@@ -86,7 +86,7 @@ function NextOpponent({
       <h2>Upcoming opponent</h2>
       <div className="hr-spread">
         <h3>{side.name}</h3>
-        <span className="hr-meta">{dayLabel(at)}</span>
+        <span className="hr-meta">{dayLabel(at, Date.now() / 1000)}</span>
       </div>
       <Figures games={side.played} findings={side.findings} />
       <Button variant="primary" onClick={() => open(report)}>
@@ -155,7 +155,7 @@ export function Scouting({ surface }: { surface: Surface }) {
                 <ListRow
                   key={s.id}
                   name={s.name}
-                  meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last)}`}
+                  meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last, Date.now() / 1000)}`}
                   open={
                     <button
                       type="button"
@@ -307,7 +307,9 @@ export function Opponent({
           <div className="hr-tight">
             <h2>{side.name}</h2>
             {!game && (
-              <span className="hr-meta">Through {dayLabel(side.last)}</span>
+              <span className="hr-meta">
+                Through {dayLabel(side.last, Date.now() / 1000)}
+              </span>
             )}
           </div>
           {bench && (
@@ -387,7 +389,7 @@ export function Meeting({
       <ScoutStyles />
       <div className="hr-spread">
         <span className="hr-meta">
-          {stamp(meeting.at)}
+          {stamp(meeting.at, Date.now() / 1000)}
           {!two && ` · vs ${meeting.title}`}
         </span>
         {direct && (

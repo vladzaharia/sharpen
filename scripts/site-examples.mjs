@@ -150,7 +150,7 @@ export async function checkWeek(page) {
   }
 }
 
-/** Every plan of the week, a duty taken and given back, a spot at Drop in. */
+/** Every plan of the week, a duty taken and given back, a spot at Drop-in. */
 export async function checkPlans(page) {
   const seven = page.locator("#seven");
   const detail = page.locator("#plan-detail");
@@ -166,7 +166,7 @@ export async function checkPlans(page) {
   assert.equal(await detail.locator("[data-taken]").textContent(), LATE);
   await undo(page);
   assert.ok(await detail.getByRole("button", { name: "Take it" }).isVisible());
-  await seven.getByRole("button", { name: /Drop in/ }).click();
+  await seven.getByRole("button", { name: /Drop-in/ }).click();
   const goalie = detail.getByRole("button", { name: "Goalie", exact: true });
   await goalie.click();
   await said(page, "Going as a goalie");

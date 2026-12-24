@@ -447,7 +447,7 @@ async function checkLabels(page, origin, by, button) {
   await by("link", `Unassigned, ${inventory[0].code}`).waitFor();
   const search = by("searchbox", "Search labels");
   await search.fill("no such code");
-  await by("heading", "No matching labels").waitFor();
+  await page.getByText("No matching labels", { exact: true }).waitFor();
   await button("Clear filters").tap();
   await page.getByText("1–100 of 101").waitFor();
   assert.equal(await search.inputValue(), "");

@@ -197,10 +197,10 @@ describe("the Ice times section's values", () => {
       return all.filter((c) => c.value.startsWith("drop-in:named:"));
     };
     expect(await read()).toEqual([
-      { value: "drop-in:named:mh's chill", label: "Drop in · MH's Chill" },
+      { value: "drop-in:named:mh's chill", label: "Drop-in · MH's Chill" },
       {
         value: "drop-in:named:skahl beginner",
-        label: "Drop in · SKAHL beginner",
+        label: "Drop-in · SKAHL beginner",
       },
     ]);
     // Offered names save; a name nobody offers is refused; the old single switch is not a choice.
@@ -223,7 +223,7 @@ describe("the Ice times section's values", () => {
     expect(await read()).toEqual([
       {
         value: "drop-in:named:skahl beginner",
-        label: "Drop in · SKAHL beginner",
+        label: "Drop-in · SKAHL beginner",
       },
     ]);
 
@@ -451,8 +451,8 @@ describe("what a save starts", () => {
   it.each([
     ["Stick and Puck", "channelId", null, CHANNEL, OTHER],
     ["Stick and Puck", "channelId", "", CHANNEL, OTHER],
-    ["Drop in", "dropInChannelId", null, OTHER, CHANNEL],
-    ["Drop in", "dropInChannelId", "", OTHER, CHANNEL],
+    ["Drop-in", "dropInChannelId", null, OTHER, CHANNEL],
+    ["Drop-in", "dropInChannelId", "", OTHER, CHANNEL],
   ])(
     "retires %s's messages when the page clears %s with %j",
     async (_kind, field, empty, cleared, kept) => {
@@ -696,8 +696,8 @@ describe("what the settings read says about Ice times", () => {
       area: "seattle",
       channelId: CHANNEL,
       receives: [
-        `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
-        "Drop in · No channel",
+        `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
+        "Drop-in · No channel",
       ],
       postTimeLabel: "Post time (Pacific)",
     });
@@ -713,7 +713,7 @@ describe("what the settings read says about Ice times", () => {
     await save({ area: "seattle" });
     expect(await lines()).toEqual([
       "Stick and Puck · No channel",
-      "Drop in · No channel",
+      "Drop-in · No channel",
     ]);
     // Separate channels, with groups on.
     await save({
@@ -730,22 +730,22 @@ describe("what the settings read says about Ice times", () => {
       ),
     );
     expect(await lines()).toEqual([
-      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
       "Stick and Puck also posts Female only",
-      `Drop in posts Sunday at 6 PM in <#${OTHER}>`,
-      "Drop in also posts 45 and over, MH's Chill",
+      `Drop-in posts Sunday at 6:00 PM in <#${OTHER}>`,
+      "Drop-in also posts 45 and over, MH's Chill",
     ]);
     // One channel for both.
     await save({ dropInChannelId: CHANNEL, groups: [] });
     expect(await lines()).toEqual([
-      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
-      `Drop in posts Sunday at 6 PM in <#${CHANNEL}>`,
+      `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
+      `Drop-in posts Sunday at 6:00 PM in <#${CHANNEL}>`,
     ]);
     // One kind without a channel.
     await save({ dropInChannelId: null });
     expect(await lines()).toEqual([
-      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
-      "Drop in · No channel",
+      `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
+      "Drop-in · No channel",
     ]);
     // No area: nothing posts, whatever the channels.
     await save({ area: null });
@@ -763,8 +763,8 @@ describe("what the settings read says about Ice times", () => {
       ),
     );
     expect(await lines()).toEqual([
-      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
-      `Drop in couldn’t post in <#${OTHER}>`,
+      `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
+      `Drop-in couldn’t post in <#${OTHER}>`,
     ]);
   });
 });

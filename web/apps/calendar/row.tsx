@@ -35,7 +35,8 @@ export function CalendarTime({
     <span className={className}>
       {!visitorOnly && (
         <span className="calendar-time">
-          {showDate && `${dayLabel(clock.startsAt, clock.timeZone)} · `}
+          {showDate &&
+            `${dayLabel(clock.startsAt, Date.now() / 1000, clock.timeZone)} · `}
           {local}
         </span>
       )}

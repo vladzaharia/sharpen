@@ -88,22 +88,23 @@
   }
 
   /* The next session, on the paint of the app */
-  .grind-sessions__band .ui-band__line {
-    flex-wrap: nowrap;
-  }
-  .grind-sessions__band .ui-band__line > .ui-climb {
-    flex: 1;
-    min-inline-size: 0;
-  }
-  .grind-sessions__band .ui-climb__words {
-    flex-wrap: nowrap;
-  }
-  .grind-sessions__band .ui-band__fact {
-    margin-inline-start: auto;
-    white-space: nowrap;
+  .grind-sessions__what {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+    grid-column: 1 / -1;
+    margin: 0 0 10px;
+    font: 800 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
   }
   .grind-sessions__next {
     --rise: calc(100cqi * var(--tan, 0));
+  }
+  /* The same distance under the head as every poster keeps. */
+  .grind-sessions__next:is(.ui-band__line + *) {
+    margin-block-start: calc(var(--rise) + 6px);
   }
   .grind-sessions__time {
     display: flex;
@@ -183,46 +184,20 @@
     inline-size: 24px;
     block-size: 24px;
   }
-  .grind-sessions__next[data-empty] .grind-sessions__rack {
-    margin-block-start: 24px;
-  }
-
-  /* The calm list behind it */
-  .grind-sessions__head,
-  .grind-sessions__tools {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .grind-sessions__head {
-    gap: 14px;
-    margin-block-end: 14px;
-  }
-  .grind-sessions__head h1 {
-    margin: 0;
-    font: 800 var(--t-title) / 1.05 var(--heading);
-    font-stretch: 78%;
-    outline: 0;
-    white-space: nowrap;
-  }
-  .grind-sessions__head > span {
-    flex: 1;
-    color: var(--muted);
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 82%;
-  }
+  /* The list under the head */
   .grind-sessions__list {
     container-type: inline-size;
   }
   .grind-sessions__bar {
-    display: grid;
-    gap: 8px;
-    margin-block-end: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-block-end: 24px;
   }
-  /* On the calm list the chosen part is plain: the paint belongs to the next one. */
-  .grind-sessions__bar .ui-slab {
-    --thumb-fill: var(--snow);
-    --thumb-ink: var(--surface);
+  .grind-sessions__bar > :first-child {
+    flex: 1 1 200px;
+    min-inline-size: 0;
   }
   .grind-sessions__columns section + section {
     margin-block-start: 26px;
@@ -234,12 +209,6 @@
     margin: 0 0 10px;
     font: 850 1.5rem / 1.2 var(--heading);
     font-stretch: 78%;
-  }
-  .grind-sessions__list h2 small {
-    margin-inline-start: auto;
-    padding-inline-end: 52px;
-    color: var(--muted);
-    font: 600 var(--t-small) / 1 var(--heading);
   }
   .grind-sessions__columns ul,
   .grind-sessions__faults {
@@ -259,15 +228,6 @@
   }
   .grind-sessions__row > time {
     flex: none;
-    inline-size: 44px;
-    font: 500 var(--t-small) / 1.2 var(--heading);
-    text-align: center;
-  }
-  .grind-sessions__row > time b {
-    display: block;
-    margin-block-end: 3px;
-    font: 850 var(--t-lead) / 1 var(--heading);
-    font-stretch: 78%;
   }
   .grind-sessions__row > button {
     flex: 1;
@@ -328,15 +288,6 @@
   }
   .grind-sessions__ticks i[data-on] {
     background: var(--muted);
-  }
-  .grind-sessions__none {
-    display: grid;
-    justify-items: start;
-    gap: 14px;
-    padding-block: 26px;
-  }
-  .grind-sessions__bar {
-    margin-block-end: 24px;
   }
   .grind-sessions__faults {
     margin-block-end: 16px;
@@ -429,11 +380,6 @@
     block-size: var(--plate);
   }
 
-  @container (width >= 520px) {
-    .grind-sessions__bar {
-      grid-template-columns: minmax(0, 1fr) 306px;
-    }
-  }
   @container (width >= 760px) {
     .grind-sessions__columns {
       display: grid;
@@ -478,33 +424,9 @@
       font-size: min(calc(60cqi / var(--em)), 18svh);
     }
   }
-  @media (width < 768px) {
-    .grind-sessions__band .ui-band__name {
-      font-size: 1.5rem;
-      font-stretch: 74%;
-    }
-    .grind-sessions__count {
-      display: none;
-    }
-    .grind-sessions__head > span {
-      visibility: hidden;
-      overflow: hidden;
-      block-size: 1px;
-    }
-  }
   @media (width >= 1100px) {
     .grind-sessions__next[data-empty] .ui-poster {
       inline-size: min(100%, 390px);
-    }
-    /* The tools of a page without a band stand before the corner of the shell. */
-    .grind-sessions__tools[data-corner] {
-      padding-inline-end: 64px;
-    }
-    .grind-sessions__band .ui-band__fact {
-      margin-inline-start: 14px;
-      font-size: var(--t-title);
-      font-stretch: 78%;
-      opacity: 0.72;
     }
     /* A task stands over the end of the page: what the page says moves out from under it. */
     .grind-sessions__next[data-beside] {

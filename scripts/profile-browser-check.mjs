@@ -176,6 +176,7 @@ const slotSeconds = 5 * 60;
 const profile = {
   discord_id: "100000000000000004",
   discord_name: "Alex S",
+  name: "Alex Skater",
   avatar: avatarHash,
   person: {
     id: "431ea52a-0001-4000-8000-000000000001",
@@ -388,6 +389,7 @@ try {
       ...profileFixture,
       discord_id: jordanId,
       discord_name: "Jordan",
+      name: "Jordan Reed",
       avatar: null,
       person: {
         ...profileFixture.person,
@@ -404,6 +406,7 @@ try {
       ...jordan,
       discord_id: "100000000000000097",
       discord_name: "Sam",
+      name: "Sam Chen",
       person: {
         ...jordan.person,
         id: "431ea52a-0001-4000-8000-000000000097",
@@ -658,6 +661,7 @@ try {
               {
                 ...jordan,
                 discord_name: "Sam on defence",
+                name: "Sam Chen",
                 person: { ...sam.person, number: "00" },
               },
             ],
@@ -1609,10 +1613,10 @@ try {
           await page.setViewportSize({ width, height });
         }
         const own = page.locator(".profile-rulings", {
-          has: page.getByRole("heading", { name: "Discipline", exact: true }),
+          has: page.getByRole("heading", { name: "Suspensions", exact: true }),
         });
         // A stale profile can still contain team data after Teams is disabled.
-        for (const name of ["Positions", "Discipline"])
+        for (const name of ["Positions", "Suspensions"])
           assert.equal(
             await page.getByRole("heading", { name, exact: true }).count(),
             0,
@@ -2355,7 +2359,9 @@ try {
           (url) => url.searchParams.get("part") === "discipline",
         );
         const disciplinePane = paneNamed("Ice Owls discipline");
-        const record = disciplinePane.getByRole("list", { name: "Discipline" });
+        const record = disciplinePane.getByRole("list", {
+          name: "Suspensions",
+        });
         await record.waitFor();
         assert.equal(await record.getByRole("listitem").count(), 2);
         assert.equal(
@@ -3372,11 +3378,11 @@ try {
         skipped: 2,
         summary: "1 game added, 2 games not added",
         warnings: [
-          "Sun, Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
-          "Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
+          "Sun Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
+          "Sun Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
         ],
         moves: [
-          "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
+          "Wed Jan 9, 7:00 PM vs Night Ferns moves to Wed Jan 9, 8:00 PM vs Night Ferns",
         ],
         pending: [{ gameId: "g1", from: 1, to: 2 }],
       };
@@ -3392,7 +3398,7 @@ try {
         3,
       );
       await uploadDialog
-        .getByText("Sun, Nov 3, 1:30 AM vs Pine Hawks", { exact: true })
+        .getByText("Sun Nov 3, 1:30 AM vs Pine Hawks", { exact: true })
         .waitFor();
       await screenshot("league-upload-rows");
       assert.equal(uploads.at(-1).check, true);
@@ -3488,7 +3494,7 @@ try {
       await page.keyboard.press("Escape");
       await task("Rename season").waitFor({ state: "hidden" });
       const seasonRules = page.getByRole("combobox", {
-        name: "Rules",
+        name: "Rulebook",
         exact: true,
       });
       await seasonRules.click();
@@ -3842,16 +3848,16 @@ try {
               "Seasons",
               "Add from a file",
               "Sync history",
-              "Rules",
+              "Rulebook",
             ],
           ],
-          ["Team", ["Players", "People", "Teams", "Roles", "Suspended"]],
+          ["Team", ["Players", "People", "Teams", "Roles", "Suspensions"]],
           [
             "Sharpening",
             [
               "Sessions",
               "Hollows",
-              "Requests",
+              "Hollow requests",
               "Labels",
               "Reports",
               "Bookings",
@@ -3888,7 +3894,7 @@ try {
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
             "Roles",
-            "Suspended",
+            "Suspensions",
           ],
         ]);
         // The settings links also stand inside their own page, under its headings.
@@ -3957,7 +3963,7 @@ try {
         };
       });
       await page
-        .getByRole("button", { name: "New batch", exact: true })
+        .getByRole("button", { name: "Add batch", exact: true })
         .click();
       // Above 1100 px a task stands in the side pane, below it in a sheet.
       const beside = width >= 1100;
@@ -3980,7 +3986,7 @@ try {
           `${label} scrolls sideways`,
         );
       };
-      const create = task("New batch");
+      const create = task("Add batch");
       await create
         .getByRole("textbox", { name: "Labels", exact: true })
         .fill("3");
@@ -4153,6 +4159,7 @@ try {
       profileFixture = structuredClone(profile);
       profileFixture = {
         ...profileFixture,
+        name: profileFixture.discord_name,
         registered_at: null,
         person: { ...profileFixture.person, name: "", number: "" },
         preferred_hollow: null,
@@ -4816,7 +4823,7 @@ try {
         );
         const list = self
           ? page.locator(".profile-discipline")
-          : page.getByRole("list", { name: "Discipline" });
+          : page.getByRole("list", { name: "Suspensions" });
         await list.getByText("Appeal by Dec 14").waitFor();
         await list.scrollIntoViewIfNeeded();
         const view = self

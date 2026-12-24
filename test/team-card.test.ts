@@ -837,7 +837,7 @@ describe("a card's picture", () => {
     });
     await plan(utc("2030-01-03T20:00:00Z"));
     const card = await rendered();
-    const alt = "Thu, Jan 3, 9:30 PM, Blue Team vs Wolves, Rink 2";
+    const alt = "Thu Jan 3, 9:30 PM, Blue Team vs Wolves, Rink 2";
     expect(card?.pictures).toMatchObject([{ face: "announced", alt }]);
     const parts = card?.components ?? [];
     const at = parts.findIndex((part) => part.type === 12);

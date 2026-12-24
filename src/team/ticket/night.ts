@@ -14,6 +14,7 @@ import {
 } from "../../discord/parts";
 import { webUrl } from "../../discord-layout";
 import { lineEmoji } from "../../emojis";
+import { numberOf } from "../../people/facts";
 import { gamePicture } from "../../pictures/game";
 import { orWords } from "../../pictures/post";
 import type { GameSpec } from "../../pictures/spec";
@@ -28,7 +29,7 @@ import { readRoster } from "../roster";
 import { whoIsIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
 import { isNight, type TicketFacts, type TicketState } from "./state";
-import { clock, dayClock, dayWord } from "./times";
+import { clock, dayClock, eveningWord } from "./times";
 import { gameWords, kitFact } from "./week";
 
 /** The states the second ticket draws itself; a move or a call off reads the same day and night. */
@@ -58,8 +59,8 @@ const personName = (core: Core, personId: string) =>
 
 const goalieIn = (core: Core, gameId: string) =>
   core.storage.sql
-    .exec<{ name: string; number: string | null }>(
-      "SELECT pe.name, pe.number FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id JOIN people pe ON pe.id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
+    .exec<{ id: string; name: string }>(
+      "SELECT pe.id, pe.name FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id JOIN people pe ON pe.id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
       gameId,
     )
     .toArray()[0];
@@ -104,6 +105,7 @@ export function faceOf(
         ? "started"
         : "time";
   const goalie = state === "filled" ? goalieIn(core, game.id) : undefined;
+  const number = goalie && numberOf(core.storage.sql, goalie.id, game.team_id);
   return {
     face,
     alt: `${state === "started" ? "Started" : word}, ${spec.alt}`,
@@ -123,7 +125,7 @@ export function faceOf(
       ...(goalie && {
         seat: "goalie" as const,
         who: goalie.name,
-        ...(goalie.number && { number: goalie.number }),
+        ...(number && { number }),
       }),
       ...(state === "hole" && { seat: "goalie" as const }),
     },
@@ -138,7 +140,7 @@ export function nightTicket(
   now: number,
 ): Message {
   const practice = game.kind === "practice";
-  const word = dayWord(game.starts_at, game.time_zone, now);
+  const word = eveningWord(game.starts_at, game.time_zone, now);
   const rink = name(game.rink.trim());
   const at = clock(game.starts_at, game.time_zone);
   const against = game.opponent ? `vs ${name(game.opponent)}` : versus(game);

@@ -5,14 +5,11 @@ import {
   Button,
   Facts,
   Foot,
-  Group,
-  ListRow,
-  Plate,
   Poster,
-  RowList,
   Strip,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { noReplyCount } from "../../../../src/core/answers";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
@@ -98,12 +95,12 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
       </div>
       <Facts
         items={[
-          ...(standing.goalie || !(standing.hasGoalie || isPractice(game))
+          ...(standing.goalie || !isPractice(game)
             ? [
                 {
                   sign: <PlaceSign sign="glyph:goalie-mask" name="" />,
                   text: standing.goalie
-                    ? `${firstName(standing.goalie)} is in`
+                    ? `${firstName(standing.goalie)}${standing.goalieSilent ? ", no reply" : " is in"}`
                     : "No goalie",
                 },
               ]
@@ -112,7 +109,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
             ? [
                 {
                   icon: Bell,
-                  text: `${standing.noReply} no reply`,
+                  text: noReplyCount(standing.noReply),
                 },
               ]
             : []),
@@ -168,19 +165,6 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
       </Foot>
       <Touches of={job.id} title="Games" paint="steel">
         {plus && <HoneFooter staff team={home.team.id} game={game.id} />}
-        {standing.nudge.people.length > 0 && (
-          <Group name="No reply" fact={standing.noReply}>
-            <RowList label="No reply" cells={{ lead: true }}>
-              {standing.nudge.people.map(({ id, name, number }) => (
-                <ListRow
-                  key={id}
-                  lead={<Plate number={number} />}
-                  name={name}
-                />
-              ))}
-            </RowList>
-          </Group>
-        )}
         <GamesPane />
       </Touches>
     </>

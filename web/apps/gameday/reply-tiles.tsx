@@ -1,5 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { Group, Plate } from "../../../packages/ui/src";
+import { ANSWER_WORDS, NO_REPLY } from "../../../src/copy";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
 import { Styles } from "../../shell/styles";
 import { scopedSearch } from "../../workspace";
@@ -8,9 +9,9 @@ import styles from "./reply-tiles.css?url";
 
 /** The order in which replies are read everywhere. */
 export const REPLY_GROUPS = [
-  { answer: "in", name: "In" },
-  { answer: "maybe", name: "Maybe" },
-  { answer: "out", name: "Out" },
+  { answer: "in", name: ANSWER_WORDS.in },
+  { answer: "maybe", name: ANSWER_WORDS.maybe },
+  { answer: "out", name: ANSWER_WORDS.out },
 ] as const;
 
 type Guest = Omit<EventReply, "answer">;
@@ -39,7 +40,7 @@ export function ReplyGroups({
       guests: answers.filter((guest) => guest.answer === answer),
     })),
     {
-      name: "No reply",
+      name: NO_REPLY,
       guests: noReply(players ?? [], answers).map((player) => ({
         personId: player.personId,
         name: player.name,

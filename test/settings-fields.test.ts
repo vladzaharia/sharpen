@@ -89,9 +89,9 @@ describe("settings field renderers", () => {
     expect(fixed).not.toContain("Unknown");
     expect(
       control({ id: "groups", checkedBy: "store" }, [
-        { value: "drop-in:youth", label: "Drop in · Youth" },
+        { value: "drop-in:youth", label: "Drop-in · Youth" },
       ]),
-    ).toContain("Drop in · Youth");
+    ).toContain("Drop-in · Youth");
   });
 
   it("lists the choices of every choices field, or has its store check them", () => {

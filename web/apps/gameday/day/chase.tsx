@@ -24,7 +24,9 @@ import {
   DUTY_NO_ONE_IN,
   DUTY_OPEN,
   DUTY_TOLD,
+  NO_REPLY,
 } from "../../../../src/copy";
+import { noReplyCount } from "../../../../src/core/answers";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { clock, plural } from "../../../team/format";
@@ -130,7 +132,7 @@ export function replyLook(job: Reply, { home }: Day): Look {
         <Bell aria-hidden />
       ),
       name: one ? `${firstName(one.name)}, in or out?` : "In or out?",
-      fact: one ? "No reply" : `${job.count} no reply`,
+      fact: one ? NO_REPLY : noReplyCount(job.count),
     },
     opened: gameLine(job.game, home),
   };
@@ -159,7 +161,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           </div>
         ) : (
           <div data-tour="gd-reply-counts">
-            <Poster lede="No reply" lines={[plural(count, "player")]} />
+            <Poster lede={NO_REPLY} lines={[plural(count, "player")]} />
           </div>
         )}
       </div>
@@ -182,7 +184,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
       ) : (
         <Board
           size="big"
-          label="No reply"
+          label={NO_REPLY}
           lines={[
             {
               places: people.map(({ id, name, number }) => ({
@@ -220,7 +222,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           <Bell aria-hidden />
           {target
             ? `Nudge ${firstName(target.name)}`
-            : `Nudge all ${plural(count, "player")}`}
+            : `Nudge ${plural(count, "player")}`}
         </Button>
         <Actions>
           {chosen && (

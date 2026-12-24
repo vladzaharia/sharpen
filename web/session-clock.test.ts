@@ -19,25 +19,25 @@ describe("Rink session clock", () => {
     const midnight = seconds("2026-12-12T23:45:00-08:00");
     const slots = { capacity: 6, slotMinutes: 5 };
     expect(sessionWhen({ ...slots, startsAt: noon }, noon)).toBe(
-      "Today · 11:45\u00a0AM–12:15\u00a0PM",
+      "Today, 11:45\u00a0AM–12:15\u00a0PM PT",
     );
     expect(sessionWhen({ ...slots, startsAt: midnight }, midnight)).toBe(
-      "Tonight · 11:45\u00a0PM–12:15\u00a0AM",
+      "Tonight, 11:45\u00a0PM–12:15\u00a0AM PT",
     );
     expect(sessionWhen({ startsAt: midnight }, midnight)).toBe(
-      "Tonight · 11:45\u00a0PM PST",
+      "Tonight, 11:45\u00a0PM PT",
     );
   });
   it("shows the rink day once and uses the same time in the hero and rows", () => {
     const start = seconds("2026-12-19T02:00:00Z");
     const stamp = sessionStamp(start);
     expect(stamp).toEqual({
-      month: "Dec",
+      weekday: "Fri",
       date: 18,
-      time: "Fri · 6\u00a0PM PST",
+      time: "6:00\u00a0PM PT",
     });
     expect(sessionWhen({ startsAt: start }, start - 86400)).toBe(
-      "Tomorrow · 6\u00a0PM PST",
+      "Tomorrow, 6:00\u00a0PM PT",
     );
   });
   it("keeps a server wait anchored through local edits with a device an hour ahead", () => {

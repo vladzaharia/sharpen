@@ -22,7 +22,7 @@ import { ReplyGroups } from "./reply-tiles";
 const against = ({ kind, opponent }: Pick<Fixture, "kind" | "opponent">) =>
   kind === "practice" ? "practice" : opponent || "the game";
 const onDay = (game: Fixture) =>
-  `${against(game)}, ${dayLabel(game.startsAt, game.timeZone)}`;
+  `${against(game)}, ${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone)}`;
 
 type ListProps = { busy: boolean; failure: ReactNode; onClose: () => void };
 
@@ -81,7 +81,7 @@ export function AttachEvent({
     <Task
       title="Add to game"
       paint={teamPaint(game.opponentColor)}
-      fact={`${day === today ? todayWord(game.startsAt, game.timeZone) : dayLabel(game.startsAt, game.timeZone).slice(0, 3)} ${timeParts(game.startsAt, game.timeZone).time}`}
+      fact={`${day === today ? todayWord(game.startsAt, game.timeZone) : dayLabel(game.startsAt, Date.now() / 1000, game.timeZone).slice(0, 3)} ${timeParts(game.startsAt, game.timeZone).time}`}
       className="rally-event-sheets"
       busy={pending}
       onClose={onClose}
@@ -116,6 +116,7 @@ export function AttachEvent({
                         <DayBlock
                           weekday={dayLabel(
                             event.startsAt,
+                            Date.now() / 1000,
                             game.timeZone,
                           ).slice(0, 3)}
                           date={Number(
@@ -138,7 +139,7 @@ export function AttachEvent({
                       action={
                         <Button
                           disabled={pending}
-                          aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, game.timeZone)} · ${event.place}`}
+                          aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, Date.now() / 1000, game.timeZone)} · ${event.place}`}
                           onClick={() =>
                             event.game ? setMoving(event) : void link(event)
                           }

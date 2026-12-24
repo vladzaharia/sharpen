@@ -10,21 +10,22 @@ import {
 } from "./entry-model";
 
 const LA = "America/Los_Angeles";
+const TODAY = "2027-01-05";
 
 describe("a local start", () => {
   it("is one instant on an ordinary day", () => {
-    expect(startOf("2026-12-17", "20:30", LA)).toEqual({
+    expect(startOf("2026-12-17", "20:30", LA, TODAY)).toEqual({
       kind: "at",
       at: Date.UTC(2026, 11, 18, 4, 30) / 1000,
     });
   });
   it("names both readings of a repeated time", () => {
-    expect(startOf("2027-11-07", "01:30", LA)).toEqual({
+    expect(startOf("2027-11-07", "01:30", LA, TODAY)).toEqual({
       kind: "twice",
       day: "Nov 7",
       names: ["PDT", "PST"],
     });
-    expect(twiceOf("2027-11-07", "01:30", LA)).toEqual({
+    expect(twiceOf("2027-11-07", "01:30", LA, TODAY)).toEqual({
       label: "1:30 happens twice on Nov 7",
       choices: [
         { value: "PDT", label: "PDT, first" },
@@ -32,16 +33,27 @@ describe("a local start", () => {
       ],
     });
   });
+  it("carries the year of a day outside this one", () => {
+    const eve = "2026-12-23";
+    expect(startOf("2027-11-07", "01:30", LA, eve)).toMatchObject({
+      day: "Nov 7, 2027",
+    });
+    expect(twiceOf("2027-11-07", "01:30", LA, eve)?.label).toBe(
+      "1:30 happens twice on Nov 7, 2027",
+    );
+  });
   it("knows a time the clocks skip", () => {
-    expect(startOf("2027-03-14", "02:30", LA)).toMatchObject({
+    expect(startOf("2027-03-14", "02:30", LA, TODAY)).toMatchObject({
       kind: "gap",
       day: "Mar 14",
     });
-    expect(twiceOf("2027-03-14", "02:30", LA)).toBeNull();
+    expect(twiceOf("2027-03-14", "02:30", LA, TODAY)).toBeNull();
   });
   it("refuses a date that does not exist and waits for half a start", () => {
-    expect(startOf("2027-02-30", "20:30", LA)).toEqual({ kind: "bad-date" });
-    expect(twiceOf("2027-11-07", "", LA)).toBeNull();
+    expect(startOf("2027-02-30", "20:30", LA, TODAY)).toEqual({
+      kind: "bad-date",
+    });
+    expect(twiceOf("2027-11-07", "", LA, TODAY)).toBeNull();
   });
 });
 

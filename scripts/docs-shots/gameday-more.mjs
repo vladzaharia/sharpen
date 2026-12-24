@@ -5,9 +5,9 @@ import {
   button,
   dialog,
   people,
+  playerRow,
   scene,
   shared,
-  sheet,
 } from "./gameday.mjs";
 
 const subs = [
@@ -39,7 +39,9 @@ const candidates = subs
 const data = (s, find) => ({
   version: 4,
   list: subs,
-  addable: [{ personId: "x1", name: "Nils", numeral: "21", positions: ["D"] }],
+  addable: [
+    { personId: "x1", name: "Germaine", numeral: "00", positions: ["D"] },
+  ],
   candidates: { skater: [], goalie: find ? candidates : [] },
   asks: [],
   now: s.now,
@@ -69,23 +71,21 @@ export async function run(kinds) {
     async ({ page, go, read, server, kind, shot }) => {
       await read("bench/subs", data(server, false));
       await go("/team/subs");
-      await button(page, "Add sub").waitFor();
       if (kind === "desktop") {
-        await button(page, "Add sub").click();
-        const add = dialog(page, "Add sub");
-        await add.getByLabel("Name or number").fill("21");
-        await add.getByText("Nils").click();
-        const sub = dialog(page, "Nils");
-        await button(sub, "Defense").click();
-        await sub.getByRole("button", { name: /^Add Nils as/ }).waitFor();
-        await shot("subs", sheet);
-      } else {
-        await page.locator(".gd-sub-name", { hasText: "Belchior" }).click();
-        await shot("subs", {
-          selector: ".gd-subs .gd-section:has(.gd-sub-moves)",
-          pad: 0,
-        });
-      }
+        await page
+          .getByText("Germaine")
+          .or(page.getByRole("button", { name: "Add sub" }))
+          .first()
+          .click();
+        await page.getByText("Germaine").click();
+        await page
+          .locator("span")
+          .getByText("Defense", { exact: true })
+          .last()
+          .dispatchEvent("click");
+        await page.getByRole("button", { name: /^Add Germaine/ }).waitFor();
+      } else await page.getByText("Belchior").waitFor();
+      await shot("subs");
     },
   );
   await scene(
@@ -95,18 +95,11 @@ export async function run(kinds) {
     async ({ page, go, read, shot, kind, server }) => {
       await read("bench/subs", data(server, true));
       await go();
-      const find = page.getByRole("link", { name: "Find goalie" });
-      await find.waitFor();
-      if (kind === "phone") {
-        await page.getByRole("heading", { name: "Goalie out" }).waitFor();
-        await shot("goalie-out");
-      }
-      await find.click();
-      const ask = dialog(page, "Find goalie");
-      await button(ask, "Start asking").waitFor();
-      await ask.getByText(/^Gaffney/).waitFor();
-      if (kind === "desktop") await button(ask, "Ask in order").click();
-      await shot("find-sub", sheet);
+      await page.getByText("No goalie").waitFor();
+      if (kind === "phone") await shot("goalie-out");
+      await page.getByText("Find goalie", { exact: true }).click();
+      await page.getByText("Start asking").waitFor();
+      await shot("find-sub");
     },
   );
   await scene(
@@ -141,15 +134,10 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await go();
-      const place = button(page, "Place in goal, Gaffney");
-      await place.waitFor();
+      await page.getByText("Gaffney is in").waitFor();
       await shot("accepted");
-      await place.click();
-      await page.getByText("Lineup update needed", { exact: false }).waitFor();
-      await page.getByRole("link", { name: "Review lineup" }).click();
-      const update = button(page, "Update lineup");
-      await update.and(page.locator(":enabled")).waitFor();
-      await shared.h.row({ page }, "Gaffney").waitFor();
+      await go("/g1", "lineup");
+      await button(page, "Update lineup").waitFor();
       await shot("pending");
     },
   );
@@ -168,11 +156,8 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await go("/g1", "lineup");
-      const selector = ".player-section:has(.gd-alert)";
-      await page
-        .locator(selector)
-        .evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await shot("late-out", { selector });
+      await page.getByText("Move Braden up").waitFor();
+      await shot("late-out");
     },
   );
   await scene(
@@ -206,19 +191,24 @@ export async function run(kinds) {
     },
     async ({ page, go, shot, kind }) => {
       await go("/g1", "lineup");
-      await shared.h.row({ page }, "Germaine").click();
+      await playerRow(page, "Germaine").click();
       if (kind === "desktop")
-        await dialog(page, "Germaine").getByLabel("Slot").selectOption("L1C");
-      else await button(dialog(page, "Germaine"), "Maybe").click();
-      await page.locator(".conflict-line").waitFor();
+        await button(page, "Line 1, center, swap with Hollander").click();
+      else
+        await dialog(page, "Germaine")
+          .getByText("Maybe", { exact: true })
+          .click();
+      if (kind === "desktop") {
+        await page.getByText(/Dolo changed the lineup/).waitFor();
+        return shot("changed-by-others");
+      }
+      const line = page.locator(".rally-roll__meanwhile");
+      await line.getByText(/Dolo answered in/i).waitFor();
       await page.keyboard.press("Escape");
-      await button(page, "Review").click();
-      await dialog(page, "Changed by others")
-        .getByText(
-          kind === "desktop" ? /Dolo changed the lineup/ : /Dolo answered in/i,
-        )
-        .waitFor();
-      await shot("changed-by-others", sheet);
+      await dialog(page, "Germaine").waitFor({ state: "hidden" });
+      await line.evaluate((node) => node.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(600);
+      await shot("changed-by-others");
     },
   );
 }

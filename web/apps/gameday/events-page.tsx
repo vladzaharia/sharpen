@@ -6,7 +6,6 @@ import {
   Clock3,
   MapPin,
   Pencil,
-  Plus,
   TriangleAlert,
 } from "lucide-react";
 import {
@@ -21,6 +20,8 @@ import {
 import {
   Action,
   Actions,
+  AddAction,
+  AddButton,
   Badge,
   Band,
   DayBlock,
@@ -38,6 +39,8 @@ import {
   EVENT_EDIT,
   EVENT_TO_SEND,
   eventChangedKeep,
+  NO_REPLY,
+  TEAM_EVENTS,
 } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
@@ -93,6 +96,7 @@ function Table({
   colors,
   ghost,
   silent,
+  unread,
   onReplies,
 }: {
   event: ListedEvent;
@@ -100,6 +104,8 @@ function Table({
   ghost?: boolean;
   /** Who has not answered, once the team is known. */
   silent?: number;
+  /** The read failed: nothing is said about who has replied. */
+  unread?: boolean;
   onReplies?: () => void;
 }) {
   const answers = event.answers ?? [];
@@ -127,32 +133,30 @@ function Table({
     >
       <span aria-hidden>{side(far, "far")}</span>
       <div className="rally-events-page__table-top">
-        {!counts || (!counts.in && !counts.maybe && !counts.out) ? (
-          <span>No replies yet</span>
-        ) : (
-          [
-            ...REPLY_GROUPS.map(({ answer, name }) => ({
-              name,
-              count: counts[answer],
-            })),
-            { name: "No reply", count: silent ?? 0 },
-          ]
-            .filter(({ name, count }) => name === "In" || count > 0)
-            .map(({ name, count }) => {
-              const words = (
-                <>
-                  {count} <small>{name.toLowerCase()}</small>
-                </>
-              );
-              return onReplies ? (
-                <button key={name} type="button" onClick={onReplies}>
-                  {words}
-                </button>
-              ) : (
-                <span key={name}>{words}</span>
-              );
-            })
-        )}
+        {!counts || (!counts.in && !counts.maybe && !counts.out)
+          ? !unread && !ghost && <span>No replies yet</span>
+          : [
+              ...REPLY_GROUPS.map(({ answer, name }) => ({
+                name,
+                count: counts[answer],
+              })),
+              { name: NO_REPLY, count: silent ?? 0 },
+            ]
+              .filter(({ name, count }) => name === "In" || count > 0)
+              .map(({ name, count }) => {
+                const words = (
+                  <>
+                    {count} <small>{name.toLowerCase()}</small>
+                  </>
+                );
+                return onReplies ? (
+                  <button key={name} type="button" onClick={onReplies}>
+                    {words}
+                  </button>
+                ) : (
+                  <span key={name}>{words}</span>
+                );
+              })}
       </div>
       <span aria-hidden>{side(near, "near")}</span>
     </div>
@@ -308,7 +312,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         (pane ? (
           <Touches
             of={`event:${shown?.event.id ?? "none"}`}
-            title="Team events"
+            title={TEAM_EVENTS}
             paint="black"
           >
             {below}
@@ -335,7 +339,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
                 .join(", ")}
               lead={
                 <DayBlock
-                  weekday={dayLabel(event.startsAt, zone).slice(0, 3)}
+                  weekday={dayLabel(
+                    event.startsAt,
+                    Date.now() / 1000,
+                    zone,
+                  ).slice(0, 3)}
                   date={Number(calendarDay(event.startsAt, zone).slice(8))}
                 />
               }
@@ -359,11 +367,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         </RowList>
       </Group>
     );
-  const add = (
-    <Action sign={<Plus aria-hidden />} onClick={addEvent}>
-      {EVENT_ADD}
-    </Action>
-  );
+  const add = <AddAction onClick={addEvent}>{EVENT_ADD}</AddAction>;
 
   if (events.failure && !rows.length)
     return page(
@@ -403,9 +407,9 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         <Poster as="h2" lines={["No events", "yet"]} cap={0.19} />
         <EmptyTable players={players.data?.count} />
         <div className="rally-events-page__stand">
-          <Button variant="primary" size="big" wide onClick={addEvent}>
-            <Plus aria-hidden /> {EVENT_ADD}
-          </Button>
+          <AddButton variant="primary" size="big" wide onClick={addEvent}>
+            {EVENT_ADD}
+          </AddButton>
         </div>
       </>,
       list("Past", ended, true) || undefined,
@@ -414,6 +418,8 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const { event, pending } = shown;
   // It is over: there is nothing left to change.
   const gone = !rows.includes(shown);
+  // The read this event came from says when it has failed.
+  const { failure } = gone ? past : events;
   const edit = () => {
     adding.current = false;
     events.edit(event.id);
@@ -432,11 +438,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     ? EVENT_CANCELLED_BADGE
     : day === today.date
       ? todayWord(event.startsAt, zone)
-      : dayLabel(event.startsAt, zone);
+      : dayLabel(event.startsAt, Date.now() / 1000, zone);
   /** A time, with its day where the game has moved to another one. */
   const when = (at: number) =>
     game && calendarDay(game.startsAt, zone) !== day
-      ? `${dayLabel(at, zone)}, ${shortTime(at, zone)}`
+      ? `${dayLabel(at, Date.now() / 1000, zone)}, ${shortTime(at, zone)}`
       : shortTime(at, zone);
   const facts = [
     event.place && {
@@ -464,7 +470,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       )}
       {list("Coming up", others)}
       {list("Past", ended, true)}
-      {past.failure}
+      {!gone && past.failure}
     </>
   );
   return page(
@@ -535,22 +541,13 @@ export function EventsPage({ team, guild, today }: ViewProps) {
             >
               {game.opponent}
             </Link>
-            {!off && !gone && (
-              <button
-                type="button"
-                className="rally-events-page__swap"
-                disabled={pending}
-                onClick={() => edit()}
-              >
-                Change game
-              </button>
-            )}
           </li>
         )}
       </ul>
       <Table
         event={listed}
         colors={colors}
+        unread={Boolean(failure)}
         silent={
           roster && listed.answers && noReply(roster, listed.answers).length
         }
@@ -559,6 +556,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         }
       />
       <div className="rally-events-page__stand">
+        {failure}
         {!off && !gone && (
           <Button
             variant="primary"

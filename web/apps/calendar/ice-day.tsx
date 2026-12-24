@@ -203,7 +203,7 @@ export function IceDay({
         <>
           {error && (
             <Failure
-              error={new Error(error.message)}
+              error={error.message}
               retry={() => void save(error.choice)}
             />
           )}

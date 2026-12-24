@@ -8,6 +8,7 @@ import {
   MY_STATS,
   PLAYER_STATS,
 } from "../copy";
+import { monthDay } from "../core/game-clock";
 import {
   fact,
   only,
@@ -29,6 +30,7 @@ import {
 import { escapeMarkdown, playerGameLink } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
+import { numberOf } from "../people/facts";
 import { teamClub } from "../pictures/club";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
@@ -130,11 +132,7 @@ const onATeam = (context: TeamContext, personId: string) => {
 const zoneOf = ({ core }: TeamContext) =>
   settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
 const shortDate = (timeZone: string, at: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    month: "short",
-    day: "numeric",
-  }).format(at * 1000);
+  monthDay(at, Date.now() / 1000, timeZone);
 const ORDINALS = ["first", "second", "third", "fourth", "fifth"];
 const place = (at: number) => ORDINALS[at] ?? `number ${at + 1}`;
 const show = (context: TeamContext, message: Message) =>
@@ -236,13 +234,7 @@ export function seasonPicture(
   const us = team && teamClub(context.core, team);
   if (!us) return;
   const who = people(sql).get(viewer);
-  const { number = "" } =
-    sql
-      .exec<{ number: string | null }>(
-        "SELECT number FROM people WHERE id = ?",
-        viewer,
-      )
-      .toArray()[0] ?? {};
+  const number = numberOf(sql, viewer, team);
   // A goalie's marks are the goals against each night, never points; with no figure for them there are none.
   const inGoal = games.filter((g) => g.goalie);
   const marks =

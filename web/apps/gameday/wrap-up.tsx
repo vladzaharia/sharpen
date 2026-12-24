@@ -34,6 +34,7 @@ import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   ALERT_NOT_SAVED,
+  OUTCOME_WORDS,
   resultAction,
   UNOFFICIAL,
   wonScore,
@@ -437,7 +438,7 @@ const wonWords = (props: ScreenProps, score: Score) => {
     ? `${homeOf(props).team?.name} win`
     : side === "away"
       ? `${against(props.game)} win`
-      : "Tied";
+      : OUTCOME_WORDS.tied;
 };
 
 function FinalBody({
@@ -657,8 +658,8 @@ export function WrapUp(props: ScreenProps) {
   );
   if (roll.closed)
     return (
-      <BenchPage props={props} title="Wrap up" paint="steel" full>
-        <ShutBlock props={props} name="Wrap up" opens={props.time.opens} />
+      <BenchPage props={props} title="Wrap-up" paint="steel" full>
+        <ShutBlock props={props} name="Wrap-up" opens={props.time.opens} />
       </BenchPage>
     );
   const team = paintOf(props);
@@ -827,7 +828,7 @@ export function WrapUp(props: ScreenProps) {
       <Styles href={styles} />
       <BenchPage
         props={props}
-        title="Wrap up"
+        title="Wrap-up"
         paint={open ? look[open].paint : "black"}
         full={!players}
         sideTitle={players ? "Players" : undefined}
@@ -855,7 +856,7 @@ export function WrapUp(props: ScreenProps) {
         }
       >
         <Stack
-          label="Wrap up"
+          label="Wrap-up"
           open={open}
           onOpen={(id) => setOpen(id as Job | null)}
         >

@@ -660,7 +660,7 @@ describe("Ice times slots", () => {
     }
   });
 
-  it("Drop in never uses the Stick and Puck channel", async () => {
+  it("Drop-in never uses the Stick and Puck channel", async () => {
     await within({ announcementsChannelId: announce }, (core) => {
       core.storage.sql.exec(
         "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
@@ -683,7 +683,7 @@ describe("Ice times slots", () => {
     });
   });
 
-  it("the Drop in channel is stored, listed and cleared like the Stick and Puck one", async () => {
+  it("the Drop-in channel is stored, listed and cleared like the Stick and Puck one", async () => {
     await within({}, (core) => {
       core.storage.sql.exec(
         "INSERT OR REPLACE INTO sp_settings (id, drop_in_channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",

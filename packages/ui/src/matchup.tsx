@@ -46,7 +46,7 @@ export type MatchupProps = {
   /** Change this when a reading is revised. A score animates itself. */
   readingKey?: string;
   phase?: string;
-  detail?: string | null;
+  detail?: ReactNode;
   won?: boolean;
   facts?: readonly Fact[];
   leading?: ReactNode;
@@ -83,7 +83,7 @@ export function Matchup({
     : `${left.name} practice`;
   const reading = useChangeMotion<HTMLDivElement>(readingKey, "count");
   const context = useChangeMotion<HTMLSpanElement>(
-    readingKey ? (detail ?? undefined) : undefined,
+    readingKey && typeof detail === "string" ? detail : undefined,
     "count",
   );
   return (

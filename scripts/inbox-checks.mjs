@@ -81,7 +81,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   const cases = page.locator(".platform-case");
 
   await page.goto(`${origin}/platform/reports`);
-  await page.getByRole("heading", { name: "Reports", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Complaints", level: 1 }).waitFor();
   // By its class: a sheet over the list hides the table from its role.
   const rows = page.locator(".office-platform .ui-data-table tbody tr");
   const open = (n) => rows.nth(n).getByRole("link").click();

@@ -80,7 +80,7 @@ export function WalkInBody({
       if (!found.some(({ id }) => id === profile.discord_id))
         found.push({
           id: profile.discord_id,
-          name: profile.person.name,
+          name: profile.name,
           team: profile.team_name ?? undefined,
           profile,
         });

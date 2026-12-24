@@ -1,5 +1,5 @@
 // The Discord preview, picture by picture: the ticket arrives, In is pressed,
-// nobody is in goal, number 30 fills the net, and the game is won.
+// nobody is in goal, number 33 fills the net, and the game is won.
 import {
   BLACK,
   climb,
@@ -78,12 +78,12 @@ const hole = own(
     net(153, 131, 266, "#000"),
   ),
 );
-const goalie = (id) => sweater(id, owls, "6", 210, 158, 246);
+const goalie = (id) => sweater(id, owls, { number: "33" }, 210, 158, 246);
 const filled = own(
   "full",
   ticket(
     field(us.field) +
-      words("Gaffney is in", 26, 122, 60, 500, us.ink, { wide: 88 }) +
+      words("Goldberg is in", 26, 122, 60, 500, us.ink, { wide: 88 }) +
       net(153, 131, 266, us.deep) +
       goalie("g") +
       crest,

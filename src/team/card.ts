@@ -1,5 +1,5 @@
 import { ButtonBuilder } from "@discordjs/builders";
-import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
+import { counted, NO_REPLY, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
 import {
   escapeMarkdown,
@@ -165,7 +165,7 @@ export const rowName = (name: string) =>
 /** A person as the lineup and the answers name them: jersey number, name, and C or A beside a Captain or Alternate. */
 export function markPerson(core: Core, teamId: string) {
   const sql = core.storage.sql;
-  const named = people(sql);
+  const named = people(sql, teamId);
   const roles = rankRoles(core);
   return (personId: string) => {
     const person = named.get(personId);
@@ -311,7 +311,7 @@ export function lineupLines(
 const tally = (out: number, silent: number) => {
   const parts = [
     out ? `**${textEmoji("answer_out")} Out ${out}**` : "",
-    silent ? `**${textEmoji("answer_none")} No reply ${silent}**` : "",
+    silent ? `**${textEmoji("answer_none")} ${NO_REPLY} ${silent}**` : "",
   ].filter(Boolean);
   return parts.length ? [parts.join(" · ")] : [];
 };

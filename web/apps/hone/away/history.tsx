@@ -9,6 +9,7 @@ import {
 import type { Exercise } from "../../../../src/training/away/catalog";
 import type { StrengthState } from "../../../../src/training/away/session";
 import {
+  DEFAULT_LOAD_UNIT,
   doseText,
   elapsedSeconds,
   measure,
@@ -36,7 +37,7 @@ export function ProgressHistory({
   x: Exercise;
   open: Tools["open"];
 }) {
-  const unit = state.unit ?? "kg";
+  const unit = state.unit ?? DEFAULT_LOAD_UNIT;
   const history = state.log.flatMap((item) => {
     const line = item.sheet?.lines.find((l) => l.id === x.id);
     if (!line) return [];
@@ -97,7 +98,7 @@ export function ProgressHistory({
         <Chart
           label={`${x.title} · ${label}`}
           category="Workout"
-          labels={samples.map((h) => stamp(h.item.at))}
+          labels={samples.map((h) => stamp(h.item.at, Date.now() / 1000))}
           series={[{ kind: "bar", label, values }]}
         />
       )}
@@ -105,7 +106,7 @@ export function ProgressHistory({
         {history.map(({ item, line }) => (
           <ListRow
             key={item.id}
-            name={stamp(item.at)}
+            name={stamp(item.at, Date.now() / 1000)}
             meta={line.sets.map((s) => doseText(x, s, unit)).join(" · ")}
             open={
               <button type="button" onClick={() => open(`log-${item.id}`)} />

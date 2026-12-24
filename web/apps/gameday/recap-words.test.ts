@@ -46,7 +46,7 @@ describe("the recap", () => {
         decidedIn: "SO",
         steps: [],
       }),
-    ).toBe("Owls 2–3 Rink Rats in a shootout");
+    ).toBe("Owls 2–3 Rink Rats SO");
   });
   it("leaves out goals that do not reach the score", () => {
     expect(goalsOf({ goalRows, against }, { home: 4, away: 1 })).toEqual([]);

@@ -337,7 +337,7 @@ describe("weekly posts", () => {
     await pass();
     const half = sent("POST").filter((c) => text(c).includes("Listed through"));
     expect(half.map(named)).toEqual(["kraken"]);
-    expect(text(half[0])).toContain("Listed through Wed, Dec 16");
+    expect(text(half[0])).toContain("Listed through Wed Dec 16");
     expect(text(half[0])).toContain("Wed 16");
     expect(text(half[0])).not.toMatch(/(Thu 17|Fri 18|Sat 19|Sun 20)/);
     calls.length = 0;
@@ -1059,7 +1059,7 @@ describe("the parsed snapshot", () => {
   });
 });
 
-describe("Stick and Puck and Drop in, each in its own channel", () => {
+describe("Stick and Puck and Drop-in, each in its own channel", () => {
   const DROP_RINKS = SEATTLE.rinks.filter((r) => r.dropIn).map((r) => r.id);
   const dropIns = (skip: string[] = []) =>
     DROP_RINKS.filter((id) => !skip.includes(id)).flatMap(
@@ -1291,7 +1291,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     );
   });
 
-  it("creates each Drop in post once under duplicate ticks and after a restart mid-tick", async () => {
+  it("creates each Drop-in post once under duplicate ticks and after a restart mid-tick", async () => {
     // Two arenas are enough to tell a post made once from one made twice.
     const served = ["kraken", "everett"];
     serve(
@@ -1455,7 +1455,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     expect(await going()).toEqual([skater, winger]);
   });
 
-  it("clearing the Drop in channel retires its messages", async () => {
+  it("clearing the Drop-in channel retires its messages", async () => {
     now("2026-12-10T20:00:00Z");
     await pass();
     const dropInMessages = (await idsOf("di:")).map((p) => p.message_id).sort();

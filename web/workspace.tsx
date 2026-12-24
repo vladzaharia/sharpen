@@ -45,6 +45,7 @@ import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
 import { HomePending } from "./apps/first-frame";
 import { OfficeFrame, OfficeRefused } from "./apps/office/frame";
+import { signOf } from "./apps/office/places";
 import { AppPending } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
@@ -82,7 +83,9 @@ import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
 import { scopedSearch } from "./scoped-search";
+import { signFor } from "./shell/meanings";
 import { Missing } from "./shell/missing";
+import { PlaceSign } from "./shell/sign";
 
 export { scopedSearch };
 
@@ -94,7 +97,7 @@ import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
 import { Place } from "./shell/place";
 import { TourProvider } from "./tour/launch";
-import { Button, Empty, Notice, PageHeading, Pending, toast } from "./ui";
+import { Button, Empty, Notice, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
 import { usePageDefaults } from "./use-page-search";
 
@@ -1176,7 +1179,12 @@ function WorkspaceScope() {
               title={disabledTeam.label}
               paint="snow"
               low
-              sign={<disabledTeam.icon aria-hidden />}
+              sign={
+                <PlaceSign
+                  sign={signOf(disabledTeam) ?? signFor("teams")}
+                  name=""
+                />
+              }
               wide
             >
               <Empty

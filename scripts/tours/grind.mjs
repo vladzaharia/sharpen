@@ -35,6 +35,7 @@ function person(id, name, number) {
   return {
     discord_id: `1000000000000000${id}`,
     discord_name: name,
+    name,
     person: { id: `p${id}`, name, number, team_id: "t1" },
     avatar: null,
     registered_at: now * 1000,
@@ -400,9 +401,9 @@ export async function grind({
     // Opening a label dialog or reading the inventory does not look up a code,
     // print or create a batch. The chooser can lead back to the actual Bench.
     await show("/labels");
-    await button(page, "New batch").click();
-    // Only the desktop runs this: New batch is a pane beside the labels.
-    const modal = page.getByRole("region", { name: "New batch" });
+    await button(page, "Add batch").click();
+    // Only the desktop runs this: Add batch is a pane beside the labels.
+    const modal = page.getByRole("region", { name: "Add batch" });
     await modal.waitFor();
     await noHelp();
     await page.keyboard.press("Escape");

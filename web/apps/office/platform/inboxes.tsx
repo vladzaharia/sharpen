@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { Flag, UserX } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -9,12 +8,12 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { COMPLAINTS } from "../../../../src/copy";
 import { DELETION_REQUESTS, USER_REPORTS } from "../../../../src/core/app-head";
 import type {
   PlatformDeletion,
   PlatformReport,
 } from "../../../../src/core/platform";
-import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { ApiError, get, request } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import {
@@ -26,13 +25,9 @@ import {
 } from "../../../shell/area";
 import { useFrame } from "../../../shell/frame";
 import { Task } from "../../../shell/side";
-import { lately } from "./days";
+import { Sign } from "../../../shell/sign";
+import { day, lately } from "./days";
 import { CopyRow, Refreshable, Screen } from "./parts";
-
-const day = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "long",
-  timeZone: DEFAULT_TIMEZONE,
-});
 
 type Page<Name extends string, Row> = { csrf: string; more: boolean } & Record<
   Name,
@@ -277,7 +272,7 @@ function ReportSide({ rest: id, onClose }: SideProps) {
               <p className="platform-id">
                 <bdi>{report.context}</bdi>
                 <br />
-                {day.format(report.submittedAt)}
+                {day(report.submittedAt)}
               </p>
               <p className="platform-words" dir="auto">
                 {report.details}
@@ -330,7 +325,7 @@ function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
   return (
     <>
       <div className="platform-told">
-        <h2>{day.format(asked.requestedAt)}</h2>
+        <h2>{day(asked.requestedAt)}</h2>
         {!asked.removed && (
           <p className="platform-problem">Account still exists</p>
         )}
@@ -366,8 +361,8 @@ export function ReportsPage() {
   const read = query.data;
   return (
     <Screen
-      title="Reports"
-      sign={<Flag size={22} aria-hidden />}
+      title={COMPLAINTS}
+      sign={<Sign of="complaints" />}
       // Other pages hold more than this one can count.
       fact={
         page === 1 && read && !read.more && read.reports.length
@@ -388,7 +383,7 @@ export function ReportsPage() {
 
 export function DeletionsPage() {
   return (
-    <Screen title="Deletion requests" sign={<UserX size={22} aria-hidden />}>
+    <Screen title="Deletion requests" sign={<Sign of="deletions" />}>
       <Cases<"requests", PlatformDeletion>
         inbox={{ ...REQUESTS, name: "requests" }}
         empty="No pending requests."

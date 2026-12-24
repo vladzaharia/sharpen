@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   FULL,
   GOALIES_FULL,
@@ -7,6 +8,7 @@ import {
   skaterSpotsLeft,
   spotsLeftShort,
 } from "../copy";
+import { dateLabel, dateRange, dayOfDate, today } from "../core/game-clock";
 import {
   gameSheet,
   type RinkGuide,
@@ -52,49 +54,26 @@ import {
 } from "./times";
 import type { Session, SessionKind } from "./types";
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const parts = (date: string) => {
-  const [, y = "", m = "", d = ""] = /^(\d+)-(\d+)-(\d+)$/.exec(date) ?? [];
-  return { y: Number(y), m: Number(m), d: Number(d) };
-};
-/** "Dec 14 to 20", "Dec 28 to Jan 3"; from (default: monday) starts it later, "Dec 20" on the last day; to (default: the week's end) ends it sooner. */
+/** "Dec 14 to 20", "Dec 28 to Jan 3", the year once at the end when it is not
+ * this year; from (default: monday) starts it later, "Dec 20" on the last day;
+ * to (default: the week's end) ends it sooner. */
 export function weekRange(
   monday: string,
+  today: string | Temporal.PlainDate,
   from = monday,
   to = addDays(monday, 6),
 ): string {
   const weekEnd = addDays(monday, 6);
   const end = [to, weekEnd].sort()[0] ?? weekEnd;
   const start = from > monday && from <= end ? from : monday;
-  const first = parts(start);
-  const last = parts(end);
-  const head = `${MONTHS[first.m - 1]} ${first.d}`;
-  if (start === end) return head;
-  return last.m === first.m
-    ? `${head} to ${last.d}`
-    : `${head} to ${MONTHS[last.m - 1]} ${last.d}`;
+  if (start === end || start.slice(0, 7) !== end.slice(0, 7))
+    return dateRange(start, end, today);
+  const year = Temporal.PlainDate.from(today).year;
+  const theirs = Number(end.slice(0, 4));
+  return `${dateLabel(start, null)} to ${Number(end.slice(-2))}${theirs === year ? "" : `, ${theirs}`}`;
 }
-/** "Mon, Dec 14". */
-export function dayLabel(date: string): string {
-  const { y, m, d } = parts(date);
-  const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
-  return `${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
-}
+/** "Mon Dec 14". */
+export const dayLabel = (date: string) => dayOfDate(date, today());
 export const goingButtonId = (
   monday: string,
   rinkId: string,
@@ -214,7 +193,7 @@ function drawn(
   const live = times.filter((time) => !time.started);
   const open = live.filter((time) => !shut(time));
   const out = live.length > 0 && !open.length;
-  const range = weekRange(week.monday);
+  const range = weekRange(week.monday, week.today);
   const days = Array.from({ length: 7 }, (_, at) => {
     const date = addDays(week.monday, at);
     const all = times.filter((time) => time.date === date);
@@ -467,7 +446,7 @@ export function arenaMessage(
 ): Message {
   const kind = kindName(week.kind);
   const { name } = week.rink;
-  const range = weekRange(week.monday);
+  const range = weekRange(week.monday, week.today);
   const site = press("site", siteOf(week));
   const times = timesOf(week);
   const live = times.filter((time) => !time.started);

@@ -1,4 +1,5 @@
 /** Next: the nearest thing, dealt one at a time, with its answer. */
+
 import {
   LabelBuilder,
   ModalBuilder,
@@ -11,11 +12,13 @@ import {
   waitlistLine,
   yesWords,
 } from "../../copy";
+import { dateLabel, today } from "../../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { type EmojiName, textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
+import { numberOf } from "../../people/facts";
 import { teamClub } from "../../pictures/club";
 import {
   clashPicture,
@@ -251,8 +254,8 @@ export function ownPicture(
 ) {
   const sql = context.core.storage.sql;
   const person = sql
-    .exec<{ name: string; number: string | null }>(
-      "SELECT name, number FROM people WHERE id = ?",
+    .exec<{ name: string }>(
+      "SELECT name FROM people WHERE id = ?",
       mine.personId,
     )
     .one();
@@ -261,7 +264,7 @@ export function ownPicture(
   );
   return yoursPicture(context.core, game, {
     who: person.name,
-    number: person.number ?? undefined,
+    number: numberOf(sql, mine.personId, game.team_id) || undefined,
     word: line
       ? `${line.pair ? "Pair" : "Line"} ${line.number}`
       : goalie
@@ -505,9 +508,10 @@ function oneOfThem(
 /** "Jan 3": the day after the last of them. */
 const before = (games: CardGame[]) => {
   const last = games.at(-1) as CardGame;
-  return local(last.starts_at, last.time_zone)
-    .add({ days: 1 })
-    .toLocaleString("en-US", { month: "short", day: "numeric" });
+  return dateLabel(
+    local(last.starts_at, last.time_zone).add({ days: 1 }),
+    today(),
+  );
 };
 const nightsList = (
   games: CardGame[],

@@ -21,7 +21,7 @@ import {
   gamedayWiring,
   isWaitlistPayload,
   type Payload,
-  resultWords,
+  savedWords,
   type WaitlistAsk,
 } from "./ops";
 import { useReviews } from "./queue-reviews";
@@ -216,7 +216,7 @@ export function useGameQueue(session: QueueSession) {
     if (!settled) return;
     const { saved, conflicted: toReview } = counts.current;
     if (stuck.current && saved + toReview > 0) {
-      const words = resultWords({ saved, conflicted: toReview, held: waiting });
+      const words = savedWords({ saved, conflicted: toReview, held: waiting });
       if (toReview || waiting) toast_error(words);
       else toast(words, "success");
     }

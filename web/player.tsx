@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ScanLine, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -7,7 +8,7 @@ import {
   HOLLOW_CHANGE_PASSES,
   WALK_IN,
 } from "../src/copy";
-import { clock } from "../src/core/game-clock";
+import { awayZone, clock, daysAway } from "../src/core/game-clock";
 import { hollowLabel, playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
 import { reservationArrival } from "../src/session-state";
@@ -18,7 +19,6 @@ import { JerseyDisc } from "./brand";
 import { ApiError, type Hollow, type ProfileContext } from "./client";
 import { ScanFooter } from "./scan-result";
 import { type ServerClock, serverNowMs } from "./server-clock";
-import { sessionZone } from "./session-clock";
 import {
   HollowConfirmation,
   WorkChoice,
@@ -45,7 +45,7 @@ import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
 export function Identity({ profile }: { profile: Profile }) {
-  const name = profile.person.name || profile.discord_name;
+  const name = profile.name;
   return (
     <span className="identity">
       {profile.person.number ? (
@@ -109,7 +109,7 @@ export function HollowReadout({
 
 export function activeReservations(
   profile: Pick<Profile, "reservations">,
-  rinkDay: Intl.DateTimeFormat,
+  timeZone: string,
   sample?: ServerClock,
 ) {
   const now = serverNowMs(sample) / 1000;
@@ -119,8 +119,7 @@ export function activeReservations(
         !booking.cancelled &&
         !booking.completed_at &&
         (booking.starts_at >= now ||
-          rinkDay.format(booking.starts_at * 1000) ===
-            rinkDay.format(now * 1000)),
+          daysAway(booking.starts_at, now, timeZone) === 0),
     )
     .sort((a, b) => Math.abs(a.starts_at - now) - Math.abs(b.starts_at - now));
 }
@@ -176,14 +175,13 @@ export function priorWork(
       };
     }
   }
-  const rinkDay = new Intl.DateTimeFormat("en-US", { timeZone: zone });
-  const today = rinkDay.format(serverNowMs(sample));
+  const now = serverNowMs(sample) / 1000;
   const work = profile.history
     .filter((r) =>
       target.kind === "event"
         ? r.session_id === target.id
         : r.session_id.startsWith("manual:") &&
-          rinkDay.format(r.created_at) === today,
+          daysAway(r.created_at / 1000, now, zone) === 0,
     )
     .sort((a, b) => b.created_at - a.created_at)[0];
   if (work)
@@ -236,12 +234,9 @@ export function SharpenForm({
   const [source, setSource] = useState(context.profile);
   const [preferred, setPreferred] = useState(profile.preferred_hollow || "");
   const [current, setCurrent] = useState(profile.current_hollow || "");
-  const rinkDay = new Intl.DateTimeFormat("en-US", {
-    timeZone: context.timeZone ?? DEFAULT_SETTINGS.timeZone,
-  });
   const active = activeReservations(
     profile,
-    rinkDay,
+    context.timeZone ?? DEFAULT_SETTINGS.timeZone,
     useWorkspace().serverClock,
   );
   const events = [
@@ -428,13 +423,9 @@ export function SharpenForm({
     setConfirming(false);
     write.reset();
   }
+  const recordedZone = context.timeZone ?? DEFAULT_SETTINGS.timeZone;
   const recordedAt = latest
-    ? new Intl.DateTimeFormat("en-US", {
-        timeZone: context.timeZone ?? DEFAULT_SETTINGS.timeZone,
-        hour: "numeric",
-        minute: "2-digit",
-        timeZoneName: "short",
-      }).format(latest.completedAt)
+    ? `${clock(latest.completedAt / 1000, recordedZone)} ${awayZone(latest.completedAt / 1000, recordedZone, Temporal.Now.timeZoneId()) ?? ""}`.trimEnd()
     : "";
   const notSharpened = booking && (!correcting || reversing) && (
     <Button
@@ -525,7 +516,7 @@ export function SharpenForm({
     </>
   );
   const player = {
-    name: context.profile.person.name || context.profile.discord_name,
+    name: context.profile.name,
     number: context.profile.person.number,
   };
   const correct = latest?.booked && (
@@ -793,7 +784,7 @@ export function PlayerWorkSheet({
     useWorkspace().serverClock,
   );
   const [mode, setMode] = useState<WorkMode>(receipt ? "receipt" : "edit");
-  const name = profile.person.name || profile.discord_name;
+  const name = profile.name;
   const title = [
     profile.person.number && `Jersey ${profile.person.number}`,
     name,
@@ -817,7 +808,7 @@ export function PlayerWorkSheet({
       ));
   const detail = [
     booking && arrival !== undefined
-      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${sessionZone(arrival, zone)}`
+      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${awayZone(arrival, zone, Temporal.Now.timeZoneId()) ?? ""}`.trimEnd()
       : `${WALK_IN} · ${target.kind === "adhoc" ? "No session" : (eventName ?? receipt?.description ?? "Session")}`,
     !session && booking && booking.description,
     profile.team_name,

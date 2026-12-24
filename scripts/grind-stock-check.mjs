@@ -61,7 +61,7 @@ export async function checkGrindStock({
   const rows = stock.getByRole("listitem");
   await rows.nth(0).getByText("Empty", { exact: true }).waitFor();
   await rows.nth(1).getByText("Low, 0 pairs").waitFor();
-  await checkUnreadRefresh(page, "Couldn’t load the hollows.", stock);
+  await checkUnreadRefresh(page, "Couldn’t load the hollows", stock);
   const open = (ring) =>
     stock.getByRole("button", { name: new RegExp(cutWords(ring)) }).first();
   const details = by("dialog", cutWords(empty));
@@ -186,7 +186,7 @@ export async function checkGrindStock({
   const enabled = hollows.map((ring) => ring.enabled);
   for (const ring of hollows) ring.enabled = 0;
   await page.reload();
-  await page.getByRole("heading", { name: "Nothing on offer" }).waitFor();
+  await page.getByText("Nothing on offer", { exact: true }).waitFor();
   assert.ok(await by("button", "Record usage").isDisabled());
   assert.ok(await by("button", "Choose hollows").isEnabled());
   hollows.forEach((ring, index) => {
@@ -224,7 +224,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
       name: new RegExp(`^Actions for ${request.name},`),
     });
   await actions.first().waitFor();
-  await checkUnreadRefresh(page, "Couldn’t load requests.", actions.first());
+  await checkUnreadRefresh(page, "Couldn’t load requests", actions.first());
   await search.fill("skills class");
   await actionsFor(last).waitFor({ state: "hidden" });
   assert.equal(await actions.count(), 1);
@@ -234,7 +234,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   await by("group", "Hollow")
     .getByRole("button", { name: new RegExp(`^${cutWords(stocked)} `) })
     .click();
-  await page.getByRole("heading", { name: "No matching requests" }).waitFor();
+  await page.getByText("No matching requests", { exact: true }).waitFor();
   await by("button", "Clear filter").click();
   assert.equal(await actions.count(), 3);
   await search.fill(first.name);

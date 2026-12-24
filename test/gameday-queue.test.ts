@@ -16,7 +16,7 @@ import {
   type Payload,
   replacement,
   resolveConflict,
-  resultWords,
+  savedWords,
   sendFresh,
   shownConflict,
   stampMark,
@@ -464,10 +464,10 @@ describe("game day marks on the device", () => {
     expect(applyPoll(absorbed, stands)).toEqual(stands);
   });
   it("says how a batch went in words", () => {
-    expect(resultWords({ saved: 2, conflicted: 0, held: 0 })).toBe(
+    expect(savedWords({ saved: 2, conflicted: 0, held: 0 })).toBe(
       "2 changes saved.",
     );
-    expect(resultWords({ saved: 1, conflicted: 1, held: 2 })).toBe(
+    expect(savedWords({ saved: 1, conflicted: 1, held: 2 })).toBe(
       "1 change saved, 1 to review, 2 not sent.",
     );
   });

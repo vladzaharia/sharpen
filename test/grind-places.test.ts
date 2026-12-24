@@ -15,7 +15,7 @@ describe("the foot of Grind's menu", () => {
   });
   it("adds session posts and the account for a reader who has them", () => {
     expect(foot({ posts: true, account: "/signin" })).toEqual([
-      ["Session posts", "icon:message-square", "/settings/sharpening"],
+      ["Session posts", "icon:send", "/settings/sharpening"],
       ["Account", "icon:key-round", "/signin"],
       ["Help", "icon:circle-help", "/docs/player/sharpeners"],
     ]);

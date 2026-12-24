@@ -177,7 +177,16 @@ export function GameHero(props: GameHeroProps) {
       readingKey={
         timing && !timing.score ? (timing.time ?? timing.label) : undefined
       }
-      detail={timing?.detail}
+      detail={
+        timing?.spoken ? (
+          <>
+            <span aria-hidden>{timing.detail}</span>
+            <span className="sr-only">{timing.spoken}</span>
+          </>
+        ) : (
+          timing?.detail
+        )
+      }
       won={timing?.won || undefined}
       top={
         "top" in props ? (

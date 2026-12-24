@@ -314,7 +314,7 @@ const Office = () => (
   <Place id="week" title="To fix" fact="4" paint="accent" low sign={<Users />}>
     <Group name="This week">
       <RowList label="This week">
-        {["Northshore", "Drop in", "Wolves", "Fog Hawks"].map((name) => (
+        {["Northshore", "Drop-in", "Wolves", "Fog Hawks"].map((name) => (
           <ListRow key={name} name={name} meta="Ice Owls, 11 in" />
         ))}
       </RowList>

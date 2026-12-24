@@ -40,7 +40,11 @@ export async function run({ open, url, shot }, size) {
       expired = false;
       const next = new URL(route.request().url()).searchParams.get("next");
       assert.equal(next, game.pathname + game.search);
-      return route.fulfill({ status: 302, headers: { Location: next } });
+      // A page that moves on at once: WebKit refuses to fulfill a redirect.
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>location.replace(${JSON.stringify(next)})</script>`,
+      });
     });
     const saved = t.answered((payload) => payload.action === "attendance-mark");
     await t.page.getByRole("link", { name: "Continue with Discord" }).click();

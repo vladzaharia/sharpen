@@ -15,6 +15,7 @@ import {
   LIFT_SUSPENSION,
   USE_LEAGUE,
 } from "../../../src/copy";
+import { today } from "../../../src/core/game-clock";
 import { dateLabel as day } from "../../team/format";
 import {
   type Action,
@@ -31,7 +32,7 @@ const isChoice = (field: string): field is (typeof CHOICES)[number] =>
 const show = (field: string, value: unknown) =>
   field === "games"
     ? lengthOf(typeof value === "number" ? value : null)
-    : day(String(value));
+    : day(String(value), today());
 
 /** A held change carries its original version until the reviewer closes it. */
 export function LeagueChanges({
@@ -88,16 +89,16 @@ export function LeagueChanges({
       );
     if (row.field === "listed")
       return own
-        ? `${day(own.onDate)} is no longer on the league’s list`
+        ? `${day(own.onDate, today())} is no longer on the league’s list`
         : "No longer on the league’s list";
     if (row.field === "origin")
       return `The league has ${row.leagueLabel ?? String(row.league)}`;
     if (row.field === "pair") {
       const league = row.league as { games: number; onDate: string };
-      return `League: ${lengthOf(league.games)}, ${day(league.onDate)}`;
+      return `League: ${lengthOf(league.games)}, ${day(league.onDate, today())}`;
     }
     return own
-      ? `${lengthOf(own.openEnded ? null : own.games)}, ${day(own.onDate)}`
+      ? `${lengthOf(own.openEnded ? null : own.games)}, ${day(own.onDate, today())}`
       : null;
   };
   const close = () => {
