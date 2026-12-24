@@ -1404,7 +1404,6 @@ export const REBUILD_PLAN = "Rebuild plan";
 export const SHARE_PLAN = "Share plan";
 export const SHARED_PLANS = "Shared plans";
 export const NO_SHARED_PLANS = "No shared plans";
-export const START_SESSION = "Start session";
 export const END_SESSION = "End session";
 export const TRAINING_TITLES = {
   onice: "OnIce Training",
