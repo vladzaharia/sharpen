@@ -312,7 +312,7 @@ export default async function ({ browser, origin, output }) {
       [
         "refused",
         me({ phone: null, phoneSource: { by: null, refused: true } }),
-        "Nobody can add one for you. Your Captains, Alternates and managers see it.",
+        "Nobody but you can add one again. Your Captains, Alternates and managers see it.",
       ],
     ]) {
       const { page, context } = await open(browser, origin, width, payload);
@@ -384,7 +384,7 @@ export default async function ({ browser, origin, output }) {
     await page.goto(playerUrl(origin, "/settings"), {
       waitUntil: "domcontentloaded",
     });
-    const all = choice(page, "Discord reminders", "All");
+    const all = choice(page, "Discord reminders", "Everything");
     await all.waitFor();
     await setTextScale(page, 150);
     await settled(page);
@@ -400,9 +400,9 @@ export default async function ({ browser, origin, output }) {
     );
     await all.focus();
     await page.keyboard.press("ArrowDown");
-    await page.getByText("Reminders: game day.").waitFor();
+    await page.getByText("Reminders: your night.").waitFor();
     assert.equal(state.actions.at(-1).reminders, "gameday");
-    const gameDay = choice(page, "Discord reminders", "Game day");
+    const gameDay = choice(page, "Discord reminders", "Your night");
     assert.ok(await gameDay.isChecked());
     assert.ok(
       await gameDay.evaluate((node) => node === document.activeElement),
@@ -475,7 +475,7 @@ export default async function ({ browser, origin, output }) {
   );
   assert.equal(state.actions.length, 0);
   assert.equal(
-    await choice(page, "Discord reminders", "All").isChecked(),
+    await choice(page, "Discord reminders", "Everything").isChecked(),
     true,
     "reminders start on the saved level",
   );
@@ -565,8 +565,8 @@ export default async function ({ browser, origin, output }) {
   assert.notEqual(state.actions.at(-1).phone, "");
   await clear.click();
   await button(confirm, "Clear").click();
-  await page.getByText("Number cleared").first().waitFor();
-  await page.getByText(/Nobody can add one for you\./).waitFor();
+  await page.getByText("Your phone number is deleted").first().waitFor();
+  await page.getByText(/Nobody but you can add one again\./).waitFor();
   assert.equal(state.actions.at(-1).phone, "");
   assert.equal(await phone.inputValue(), "");
   await phone.and(page.locator(":focus")).waitFor();
@@ -733,8 +733,8 @@ export default async function ({ browser, origin, output }) {
   assert.equal(state.actions.at(-1).teamId, "t2");
 
   // Reminders and sub requests say what they bring and write one value.
-  await pick(page, "Discord reminders", "Game day");
-  await page.getByText("Reminders: game day.").waitFor({ state: "attached" });
+  await pick(page, "Discord reminders", "Your night");
+  await page.getByText("Reminders: your night.").waitFor({ state: "attached" });
   assert.equal(state.actions.at(-1).reminders, "gameday");
   await pick(page, "Sub requests", "My teams");
   await page

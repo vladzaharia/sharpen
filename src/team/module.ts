@@ -44,7 +44,7 @@ import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
-import { gameCard, nextPlanning, planGamePosts } from "./posts";
+import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
 import { gameResult, resultStep } from "./result";
 import { rinkWake, syncRinks } from "./rink/link";
@@ -83,6 +83,7 @@ export const teamModule: Module = {
   route: routeTeam,
   posts: {
     "game-card": gameCard,
+    "game-week": gameWeek,
     "game-result": gameResult,
     "league-alert": leagueAlert,
     ...ALERT_POSTS,

@@ -410,6 +410,32 @@ describe("undo of a settled pair", () => {
     await registeredHandle(press(operator.roles));
     expect(await row(id)).toMatchObject({ completed_at: null });
   });
+
+  it.each([true, false])(
+    "says the player is told it is not done yet only if they were told it was: %s",
+    async (delivered) => {
+      const id = await session();
+      await save(settle(id));
+      const at = (await row(id)).completed_at;
+      if (delivered) await deliver();
+      const input = interaction({
+        type: 3,
+        member: {
+          user: { id: operator.id, username: "Sharpener" },
+          roles: operator.roles,
+          permissions: "0",
+        },
+        data: { custom_id: `sharpen:undo:${id}:${userId}:${at}` },
+      });
+      const response = await registeredHandle(input);
+      const [reply] = await stored<{ response: string }>(
+        `SELECT response FROM replies WHERE id = '${input.id}'`,
+      );
+      const shown = JSON.stringify(response) + (reply?.response ?? "");
+      expect(shown).toContain("is back on the list");
+      expect(shown.includes("is told it is not done yet")).toBe(delivered);
+    },
+  );
 });
 
 describe("work on a place that changed hands", () => {
@@ -443,7 +469,7 @@ describe("work on a place that changed hands", () => {
   });
   const opened = async (sessionId: string) => {
     const menu = await replied(press(`sharpen:manage:${sessionId}`));
-    expect(menu).toContain(`"value":"${userId}"`);
+    expect(menu).toContain(`sharpen:done:${sessionId}:${userId}`);
     const form = await replied(
       press(`sharpen:complete:${sessionId}`, { values: [userId] }),
     );
@@ -492,7 +518,7 @@ describe("work on a place that changed hands", () => {
     async (choice) => {
       const id = await session();
       const finish = press(await opened(id), filled(other));
-      expect(await replied(finish)).toContain("Hollow changed");
+      expect(await replied(finish)).toContain("That is a hollow change");
       await handOver(id);
       expect(
         await replied(press(`sharpen:finish-${choice}:${finish.id}`)),

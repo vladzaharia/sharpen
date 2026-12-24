@@ -12,6 +12,7 @@ import { teamMembership } from "./league/matching";
 import { playerPrefs, subPositionAllowed } from "./player-prefs";
 import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
+import { levelSends, reminderLevel } from "./reminders";
 import { usesPositions } from "./smartmatch/method";
 import { opponentMembers, subCandidates, teamSubs } from "./subs";
 import { awayAt } from "./time-away";
@@ -282,18 +283,20 @@ function askPerson(
       )
       .toArray()[0]?.name ?? "";
   const id = requestId(sql, ask.id, discordId);
-  enqueueNotice(
-    { sql },
-    {
-      id,
-      userId: discordId,
-      ring: "dm.ask",
-      startsAt: game.starts_at,
-      module: "team",
-      at: at * 1000,
-      message: richMessage(`${SUB} for ${team}`, [`<t:${game.starts_at}:F>`]),
-    },
-  );
+  // Without the message the request still stands where the player and the Captain look.
+  if (levelSends(reminderLevel(sql, personId), "sub"))
+    enqueueNotice(
+      { sql },
+      {
+        id,
+        userId: discordId,
+        ring: "dm.ask",
+        startsAt: game.starts_at,
+        module: "team",
+        at: at * 1000,
+        message: richMessage(`${SUB} for ${team}`, [`<t:${game.starts_at}:F>`]),
+      },
+    );
   sql.exec("DELETE FROM sub_ask_sends WHERE at <= ?", now - 86_400);
   sql.exec(
     "INSERT OR REPLACE INTO sub_ask_sends (notice_id, game_id, person_id, at) VALUES (?, ?, ?, ?)",

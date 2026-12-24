@@ -2,12 +2,7 @@
  * What each line of Everything says about the person: a fact, nothing where there is none, or false
  * where they have nothing in it and the line is left out.
  */
-import {
-  DUTY_NAMES,
-  POSITION_NAMES,
-  REMINDER_LEVELS,
-  SUB_REQUEST_WORDS,
-} from "../../copy";
+import { DUTY_NAMES, POSITION_NAMES, SUB_REQUEST_WORDS } from "../../copy";
 import type { TeamContext } from "../../team/discord-controls";
 import { dutiesOn, dutyOptIns } from "../../team/duties";
 import { playerPrefs } from "../../team/player-prefs";
@@ -16,7 +11,7 @@ import {
   rankedPositions,
   skaterPositions,
 } from "../../team/positions";
-import { reminderLevel } from "../../team/reminders";
+import { levelWords, reminderLevel } from "../../team/reminders";
 import { rulebooks } from "../../team/rules/discord";
 import { currentSeason, leaders, myStats } from "../../team/stats";
 import type { Seat } from "./private";
@@ -112,7 +107,7 @@ export function everythingNotes(
     reminders:
       level === "all"
         ? "Everything about your games"
-        : REMINDER_LEVELS.find((one) => one.value === level)?.description,
+        : levelWords(context.core.storage, context.actor.id, level),
     duties: teams.some((one) => dutiesOn(sql, one.id).length)
       ? listed(duties)
       : false,

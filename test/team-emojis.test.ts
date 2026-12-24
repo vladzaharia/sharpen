@@ -154,7 +154,7 @@ describe("team action emoji", () => {
       "add-walkin",
     ],
     mvp: ["mvp"],
-    roll_here: ["confirm-roll"],
+    roll_here: ["confirm-roll", "here"],
     sync: ["sync"],
     link_linked: ["claim", "link"],
     link_unlinked: ["not-me", "unlink"],

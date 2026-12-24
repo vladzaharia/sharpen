@@ -35,8 +35,7 @@ export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
 
-/** The hollow-change rule, as a label, a badge and a sentence. */
-export const HOLLOW_CHANGE_RULE = `Hollow change · ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade`;
+/** The hollow-change rule, as a badge and a sentence. */
 export const HOLLOW_CHANGE_BADGE = `${HOLLOW_CHANGE_PASSES} ${PASSES}`;
 export const HOLLOW_CHANGE_ORDER = "takes longer · sharpened last";
 export const HOLLOW_CHANGE_NEEDS = `Hollow change needs ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade.`;
@@ -89,7 +88,6 @@ export const NOT_ON_OFFER = "Not on offer";
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
-export const ADD_WALK_IN = "Add Walk-in";
 /** What a sharpener writes on a pair, and who reads it. */
 export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
@@ -515,24 +513,25 @@ export const alreadyAsking = (name: string) => `${name} is already asking.`;
 export const REMINDER_LEVELS = [
   {
     value: "all",
-    label: "All",
-    emoji: "reminder",
-    description: "Who's in, reminders, game day, lineup, offers, changes",
+    label: "Everything",
+    description: "Reminders, your night, lineup, subs, changes",
   },
   {
     value: "gameday",
-    label: "Game day",
-    emoji: "game_day",
-    description: "Game day, lineup, offers, changes",
+    label: "Your night",
+    description: "When to leave, lineup, subs, changes",
   },
   {
     value: "essentials",
-    label: "Essentials",
-    emoji: undefined,
-    description: "Lineup, changes and cancellations",
+    label: "Changes only",
+    description: "Lineup, moves and cancelled games",
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+/** What a sharpener's level adds, where it sends the list. */
+export const BENCH_NOTE = "sharpening list";
+/** What every level adds where the server sharpens. */
+export const SPOT_NOTE = "sharpening spots";
 
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
@@ -1012,7 +1011,7 @@ export const SUB_ASK_ENDED = {
 export const SUB_ASK_GONE = "Ask closed";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
-export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
+export const PHONE_WHO = "Your Captains, Alternates and managers see it";
 export const PHONE_WHO_THEIRS =
   "Their Captains, Alternates and managers see it.";
 /** What a write refuses with when the person asked that nobody keep a number for them. */
@@ -1024,13 +1023,17 @@ export const PHONE_SET_TITLE = {
   manager: "A manager saved your phone number",
 } as const;
 export const PHONE_CLEAR = "Clear";
+export const PHONE_DELETE = "Delete my number";
+export const PHONE_CHANGE_IT = "Change it";
+export const PHONE_ENDS_IN = (digits: string) => `Ends in ${digits}.`;
+export const PHONE_SAVED_YOURS = (who: string) =>
+  `${who} saved your phone number`;
 export const PHONE_CHANGE = "Add my number";
 export const PHONE_MODAL_TITLE = "Phone number";
 export const PHONE_SAVED = "Number saved";
 export const PHONE_RETRY = "Try again";
-export const PHONE_AT = (server: string) => `In ${server}.`;
-export const PHONE_CLEARED = "Number cleared";
-export const PHONE_CLEARED_LINE = "Nobody can add one for you.";
+export const PHONE_CLEARED = "Your phone number is deleted";
+export const PHONE_CLEARED_LINE = "Nobody but you can add one again";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
@@ -1095,7 +1098,6 @@ export const LEADERS_SKATERS = "Skaters";
 export const LEADERS_GOALIES = "Goalies";
 export const LEADERS_EMPTY = "No stats yet";
 export const LEADERS_SHOWN = 5;
-export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
@@ -1177,7 +1179,6 @@ export const REQUEST_HOLLOW_INVALID =
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
-export const PHONE_NONE = "No number saved";
 export const PHONE_SAVED_BY = {
   captain: "A Captain saved it",
   alternate: "An Alternate saved it",

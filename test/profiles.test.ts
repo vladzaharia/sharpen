@@ -6,9 +6,8 @@ import {
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { HOLLOW_CHANGE_NEEDS } from "../src/copy";
-import { COMPONENTS_V2, webUrl } from "../src/discord-layout";
+import { COMPONENTS_V2 } from "../src/discord-layout";
 import { profileMessage } from "../src/discord-profiles";
-import { jerseyEmoji } from "../src/emojis";
 import { newLabelCode, type Profile, validCode } from "../src/profiles";
 import {
   TEAM_EDIT_CHANGED,
@@ -79,16 +78,16 @@ describe("profiles and team registration", () => {
   it.each(["profile"])(
     "opens /%s privately without displaying the Discord username",
     async (name) => {
-      await register();
+      await register({ number: "8" });
       const result = await workshop().handle(interaction({ data: { name } }));
       expect(result).toMatchObject({
         type: 4,
         data: { flags: COMPONENTS_V2 | 64 },
       });
       const json = JSON.stringify(result);
-      expect(json).toContain("Alex Skater");
+      expect(json).toContain("You wear number 8 for the Ice Owls");
       expect(json).not.toContain(`<@${userId}>`);
-      expect(json).toContain('"custom_id":"profile:activity"');
+      expect(json).toContain('"value":"profile:activity"');
       expect(json).not.toContain("Discord Profile");
       expect(json).not.toContain("https://sharpen.here/profile");
     },
@@ -643,24 +642,24 @@ describe("profiles and team registration", () => {
     expect(JSON.stringify(card)).not.toContain("QR");
   });
 });
-describe("Open Sharpen on the private profile", () => {
-  it("links the member's own profile page with the server and nothing else, and not outside a server", async () => {
-    await registerPlayer();
+describe("the player's own page from the private profile", () => {
+  it("opens through Something else, with no address in the message", async () => {
+    await register({ number: "8" });
     const card = JSON.stringify(
       await workshop().handle(interaction({ data: { name: "profile" } })),
     );
-    expect(card).toContain(
-      JSON.stringify(webUrl("/apps/player/profile", guildId)).slice(1, -1),
-    );
-    expect(card).toContain('"label":"Open Sharpen"');
-    expect(card).toContain("profile:history:0");
-    const profile = await workshop().profile(admin);
-    expect(JSON.stringify(profileMessage(profile, "", ""))).not.toContain(
-      "apps/player",
-    );
+    expect(card).toContain('"value":"profile:activity"');
+    expect(card).toContain('"value":"profile:history:0"');
+    expect(card).not.toContain("apps/player");
     expect(
-      JSON.stringify(profileMessage(profile, "request", guildId)),
-    ).not.toContain("apps/player");
+      await workshop().handle(
+        interaction({
+          type: 3,
+          data: { custom_id: "profile:else", values: ["profile:activity"] },
+          message: { flags: 64 } as never,
+        }),
+      ),
+    ).toMatchObject({ type: 12 });
   });
 });
 describe("separate label inventory", () => {
@@ -919,18 +918,64 @@ describe("profile card team line", () => {
     history: [],
     used_hollows: [],
   });
-  const lines = (p: Profile) => {
-    const container = profileMessage(p).components?.[0];
-    if (container?.type !== 17) throw new Error("Expected rich container");
-    return container.components.find((c) => c.type === 10)?.content ?? "";
-  };
-  it("joins team and number without a stray separator or hash", () => {
-    expect(lines(profile("Seals", "17"))).toContain(
-      ` Seals ${jerseyEmoji("17")}\n`,
+  const lines = (p: Profile) => JSON.stringify(profileMessage(p));
+  it("says the number and the team, or whichever there is", () => {
+    expect(lines(profile("Ice Owls", "17"))).toContain(
+      "### You wear number 17 for the Ice Owls",
     );
-    expect(lines(profile("", "17"))).toContain(` ${jerseyEmoji("17")}\n`);
-    expect(lines(profile("", "17"))).not.toContain(`  ${jerseyEmoji("17")}`);
-    expect(lines(profile("", "7"))).toContain(jerseyEmoji("7"));
-    expect(lines(profile("Seals", ""))).not.toMatch(/\n[^\n]*#\d/);
+    expect(lines(profile("", "17"))).toContain('### You wear number 17"');
+    expect(lines(profile("Ice Owls", ""))).toContain(
+      "### You play for the Ice Owls",
+    );
+    expect(lines(profile("", ""))).toContain("### Jamie Park");
   });
+});
+
+it("keeps a teammate's number theirs and saves the rest", async () => {
+  await register({ number: "8" });
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.sql.exec(
+      "INSERT INTO teams (id, name) VALUES ('owls', 'Owls')",
+    );
+    state.storage.sql.exec(
+      "UPDATE people SET team_id = 'owls', team_override = '' WHERE number = '8'",
+    );
+    state.storage.sql.exec(
+      "INSERT INTO people (id, name, number, team_id) VALUES ('tay', 'Tay', '17', 'owls')",
+    );
+  });
+  const submit = async (number: string) =>
+    JSON.stringify(
+      await workshop().handle(
+        interaction({
+          member: { user: { id: admin.id }, roles: [], permissions: "0" },
+          type: 5,
+          data: {
+            custom_id: "profile:register",
+            components: [
+              ["name", "Alex Skater"],
+              ["number", number],
+              ["team", "owls"],
+            ].map(([custom_id, value]) => ({
+              type: 18,
+              component: { type: 4, custom_id, value },
+            })),
+          },
+          message: { flags: 64 } as never,
+        }),
+      ),
+    );
+  await submit("17");
+  const worn = () =>
+    runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec<{ number: string }>(
+          "SELECT number FROM people WHERE name = 'Alex Skater'",
+        )
+        .toArray()
+        .map((row) => row.number),
+    );
+  expect(await worn()).toEqual(["8"]);
+  await submit("18");
+  expect(await worn()).toEqual(["18"]);
 });
