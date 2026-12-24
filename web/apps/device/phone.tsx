@@ -1,4 +1,4 @@
-import { Compass, MapPin, Radio } from "lucide-react";
+import { MapPin, Radio } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   deviceKey,
@@ -60,25 +60,6 @@ export function PreferenceSheet({
         close={close}
       />
     </Suspense>
-  );
-}
-
-export function FindIceButton() {
-  const phone = usePhone();
-  const detail = usePageDetail("preference");
-  if (!phone || phone.unavailable) return null;
-  return (
-    <Button
-      variant="primary"
-      data-find-ice=""
-      onClick={() => {
-        phone.refresh();
-        detail.open("ice");
-      }}
-    >
-      <Compass size={18} aria-hidden />
-      {menu.ice}
-    </Button>
   );
 }
 

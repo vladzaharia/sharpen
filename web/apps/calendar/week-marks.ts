@@ -1,0 +1,61 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { hourOf } from "./ice-board";
+import type { CalendarItem } from "./model";
+import type { BoardDay, Mark } from "./week-board";
+
+/** A thing that does not say when it ends takes an hour. */
+const HOUR = 3600;
+
+/** The seven days that the board shows from its first one. */
+export const boardDays = (first: string) =>
+  Array.from({ length: 7 }, (_, days) =>
+    Temporal.PlainDate.from(first).add({ days }).toString(),
+  );
+
+const word = (date: Date, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", options).format(date);
+
+/** "Kraken at Mighty Ducks, Fri 11, 8:30 PM" */
+export function markLabel(name: string, startsAt: number, timeZone: string) {
+  const at = new Date(startsAt * 1000);
+  return [
+    name,
+    `${word(at, { weekday: "short", timeZone })} ${word(at, { day: "numeric", timeZone })}`,
+    word(at, { hour: "numeric", minute: "2-digit", timeZone }),
+  ].join(", ");
+}
+
+export const boardDay = (
+  day: string,
+  today: string,
+  marks: Mark[],
+): BoardDay => ({
+  day,
+  weekday: word(new Date(`${day}T12:00Z`), {
+    weekday: "short",
+    timeZone: "UTC",
+  }),
+  date: Number(day.slice(8)),
+  today: day === today,
+  marks,
+});
+
+/** A plan as a plate, between the way there and back where the phone knows them. */
+export function planMark(
+  item: CalendarItem,
+  day: string,
+  timeZone: string,
+  trip?: { leave?: number; back?: number },
+): Mark {
+  const hour = (seconds: number) => hourOf(day, seconds * 1000, timeZone);
+  const start = hour(item.startsAt);
+  const end = Math.max(start + 0.25, hour(item.endsAt ?? item.startsAt + HOUR));
+  return {
+    key: item.key,
+    label: markLabel(item.look.name, item.startsAt, timeZone),
+    sign: item.look.sign,
+    from: Math.min(start, trip?.leave ? hour(trip.leave / 1000) : start),
+    to: Math.max(end, trip?.back ? hour(trip.back / 1000) : end),
+    plate: { paint: item.look.paint, start, end },
+  };
+}

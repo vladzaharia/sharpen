@@ -3,7 +3,6 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
 import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
-import { ModeSlab } from "./filters";
 import { JumpToDate } from "./head";
 import type {
   CalendarFilters,
@@ -26,9 +25,7 @@ export function CalendarPane({
   filters,
   now,
   zone,
-  canShowAll,
   choose,
-  apply,
   openItem,
   askAll,
   children,
@@ -39,9 +36,7 @@ export function CalendarPane({
   filters: CalendarFilters;
   now: number;
   zone: string;
-  canShowAll: boolean;
   choose(day: string): void;
-  apply(filters: CalendarFilters): void;
   openItem(item: CalendarItem, day: string): void;
   /** Every plan that waits for an answer, from the day of the first. */
   askAll(day: string): void;
@@ -53,11 +48,6 @@ export function CalendarPane({
     calendarDay(item.startsAt, item.timeZone ?? zone);
   return (
     <div className="calendar-schedule__pane">
-      <ModeSlab
-        value={filters.mode}
-        all={canShowAll}
-        onChange={(mode) => apply({ ...filters, mode })}
-      />
       {range.view === "agenda" && (
         <Group
           name={Temporal.PlainDate.from(range.day).toLocaleString("en-US", {

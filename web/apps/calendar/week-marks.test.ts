@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import type { CalendarItem } from "./model";
+import { boardDays, markLabel, planMark } from "./week-marks";
+
+const zone = "America/Los_Angeles";
+const at = (time: string) => Date.parse(`${time}-08:00`);
+const item = (startsAt: string, endsAt?: string) =>
+  ({
+    key: "game-1",
+    kind: "game",
+    startsAt: at(startsAt) / 1000,
+    endsAt: endsAt && at(endsAt) / 1000,
+    look: { name: "Mighty Ducks", sign: null, paint: "accent" },
+  }) as unknown as CalendarItem;
+
+describe("the week board", () => {
+  it("shows seven days across the end of a month", () => {
+    expect(boardDays("2026-12-28")).toEqual([
+      "2026-12-28",
+      "2026-12-29",
+      "2026-12-30",
+      "2026-12-31",
+      "2027-01-01",
+      "2027-01-02",
+      "2027-01-03",
+    ]);
+  });
+
+  it("names a thing with its day and time", () => {
+    expect(
+      markLabel("Mighty Ducks", at("2026-12-11T20:30:00") / 1000, zone),
+    ).toBe("Mighty Ducks, Fri 11, 8:30 PM");
+  });
+
+  it("holds a plan between the way there and back", () => {
+    const mark = planMark(
+      item("2026-12-11T20:30:00", "2026-12-11T21:45:00"),
+      "2026-12-11",
+      zone,
+      { leave: at("2026-12-11T19:30:00"), back: at("2026-12-11T22:30:00") },
+    );
+    expect(mark).toMatchObject({
+      from: 19.5,
+      to: 22.5,
+      plate: { start: 20.5, end: 21.75 },
+    });
+  });
+
+  it("gives an hour to what has no end, past midnight too", () => {
+    expect(
+      planMark(item("2026-12-11T23:30:00"), "2026-12-11", zone),
+    ).toMatchObject({ from: 23.5, to: 24.5 });
+  });
+});

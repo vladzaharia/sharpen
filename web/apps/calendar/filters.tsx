@@ -1,5 +1,5 @@
 import { Ticket } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -14,7 +14,9 @@ import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
 import { rinkGuideFor, scheduleRinkGuide } from "../../../src/core/rink-guides";
 import { useRinkBrowser } from "../../rinks/browse";
+import { menu } from "../device/phone";
 import { calendarDay, calendarWindow } from "./dates";
+import type { IceFinder, IceRole } from "./ice-finder";
 import { addsIce, kindFilters, pickedKinds, type What } from "./kinds";
 import type { CalendarFilters, CalendarMode, CalendarRange } from "./model";
 import {
@@ -47,6 +49,12 @@ const WHAT: Record<What, { label: string; sign: ReactElement }> = {
   event: { label: "Team events", sign: <Ticket size={20} aria-hidden /> },
 };
 
+const ROLES: SlabOption<IceRole>[] = [
+  { value: "all", label: "Either" },
+  { value: "skater", label: "Skater" },
+  { value: "goalie", label: "Goalie" },
+];
+
 const MODES: Record<CalendarMode, string> = {
   all: "All events",
   mine: "My plans",
@@ -58,9 +66,10 @@ export function filterWords(
   filters: CalendarFilters,
   { ice, teams }: Choices,
   teamId?: string,
+  name = MODES[filters.mode],
 ) {
   return [
-    MODES[filters.mode],
+    name,
     ...pickedKinds(filters).map((what) => WHAT[what].label),
     ...teams
       .filter((team) => (teamId ? false : filters.teams.includes(team.id)))
@@ -82,7 +91,8 @@ type Props = {
   now: number;
   apply(filters: CalendarFilters, teamId?: string): void;
   close(): void;
-  children?: ReactNode;
+  /** Find ice has its own count, and asks as what a person skates. */
+  finder?: Pick<IceFinder, "role" | "setRole" | "count">;
 };
 
 /** What the calendar shows. Nothing changes under it until Show. */
@@ -94,7 +104,7 @@ export function CalendarFilter({
   now,
   apply,
   close,
-  children,
+  finder,
 }: Props) {
   const [filters, update] = useState(held);
   const [teamId, setTeamId] = useState(choices.teamId);
@@ -110,6 +120,8 @@ export function CalendarFilter({
     timeZone,
     now,
   );
+  const [role, setRole] = useState(finder?.role ?? "all");
+  const count = finder ? finder.count(filters, role) : visible.length;
   // None picked is all of them, and then all are lit.
   const picked = pickedKinds(filters);
   function pick(next: What[]) {
@@ -131,7 +143,7 @@ export function CalendarFilter({
   return (
     <Sheet
       title="Filter"
-      fact={filterWords(filters, choices, teamId)}
+      fact={filterWords(filters, choices, teamId, finder && menu.ice)}
       paint="snow"
       onClose={close}
       footer={
@@ -140,6 +152,7 @@ export function CalendarFilter({
             onClick={() => {
               update(cleared(filters.mode));
               setTeamId(choices.teamId);
+              setRole("all");
             }}
           >
             Clear
@@ -148,20 +161,24 @@ export function CalendarFilter({
             variant="primary"
             onClick={() => {
               close();
-              apply(filters, teamId);
+              finder?.setRole(role);
+              // Whose plans the calendar shows is no question of Find ice.
+              apply(finder ? { ...filters, mode: held.mode } : filters, teamId);
             }}
           >
-            {visible.length ? `Show ${visible.length}` : "Nothing to show"}
+            {count ? `Show ${count}` : "Nothing to show"}
           </Button>
         </>
       }
     >
       <div className="calendar-schedule__filter">
-        <ModeSlab
-          value={filters.mode}
-          all={ice.types.length > 0}
-          onChange={(mode) => update({ ...filters, mode })}
-        />
+        {!finder && (
+          <ModeSlab
+            value={filters.mode}
+            all={ice.types.length > 0}
+            onChange={(mode) => update({ ...filters, mode })}
+          />
+        )}
         {possible.length > 0 && (
           <Group name="What">
             <Chips
@@ -178,6 +195,16 @@ export function CalendarFilter({
             />
           </Group>
         )}
+        {finder &&
+          possible.includes("drop-in") &&
+          (!picked.length || picked.includes("drop-in")) && (
+            <Slab
+              label={`${WHAT["drop-in"].label} as`}
+              options={ROLES}
+              value={role}
+              onChange={setRole}
+            />
+          )}
         {teams.length > 1 && (
           <Group name="Teams">
             <fieldset
@@ -224,7 +251,6 @@ export function CalendarFilter({
             }}
           />
         )}
-        {children}
       </div>
     </Sheet>
   );

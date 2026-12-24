@@ -12,6 +12,13 @@ const blocks = (root: Element | null) =>
     (block) => !block.matches("[data-gone],[data-floor]"),
   );
 
+/** The ones that a person sees move. Those far below stand where they are. */
+const near = (root: Element | null) =>
+  blocks(root).filter((block) => {
+    const { top, bottom } = block.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight;
+  });
+
 /** A way along the cut: the further to the right, the higher. */
 function along(element: Element, way: number) {
   const lean = Number.parseFloat(
@@ -33,7 +40,7 @@ export function useTurn(
     if (!ready || !element || before.current === day) return;
     const way = (day > before.current ? 1 : -1) * element.clientWidth;
     before.current = day;
-    for (const [at, block] of blocks(element).entries())
+    for (const [at, block] of near(element).entries())
       move(
         block,
         { translate: "0px 0px" },
@@ -50,7 +57,7 @@ export function useRise(root: RefObject<HTMLElement | null>, day: string) {
     before.current = day;
     // From the agenda the month itself is what moves.
     if (!day || !from || from === day) return;
-    for (const [at, block] of blocks(root.current).entries())
+    for (const [at, block] of near(root.current).entries())
       move(
         block,
         { translate: "0px 0px" },
@@ -98,8 +105,9 @@ export function useSwipe(
   useEffect(() => {
     const element = root.current;
     if (!element) return;
+    let pulled: HTMLElement[] = [];
     const place = (way: number) => {
-      for (const [at, block] of blocks(element).entries())
+      for (const [at, block] of pulled.entries())
         block.style.translate = way
           ? along(block, way * Math.max(0.6, 1 - at * 0.05))
           : "";
@@ -107,19 +115,23 @@ export function useSwipe(
     return drag(element, {
       axis: "x",
       // An open day has controls of its own that are pulled sideways.
-      start: (down) =>
-        down.pointerType !== "mouse" &&
-        !(down.target as Element).closest(
-          '[data-form="open"] .ui-stack__body,input,[role="radiogroup"]',
-        ),
+      start: (down) => {
+        pulled = near(element);
+        return (
+          down.pointerType !== "mouse" &&
+          !(down.target as Element).closest(
+            '[data-form="open"] .ui-stack__body,input,[role="radiogroup"]',
+          )
+        );
+      },
       move: place,
       end: (way) => {
         const far = Math.min(110, element.clientWidth / 4);
-        const from = blocks(element).map((block) => block.style.translate);
+        const from = pulled.map((block) => block.style.translate);
         place(0);
         if (Math.abs(way) >= far) latest.current(way < 0 ? 1 : -1);
         else if (way)
-          for (const [at, block] of blocks(element).entries())
+          for (const [at, block] of pulled.entries())
             move(
               block,
               { translate: "0px 0px" },

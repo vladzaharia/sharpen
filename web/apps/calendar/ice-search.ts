@@ -62,25 +62,27 @@ export function useSkateTrip(session: IceSession) {
   );
 }
 
-/** The skates of the days that leave time for the way there and back, and what the phone's
+/** The skates of the days (none without a phone to plan for) that leave time for the way there and back, and what the phone's
  * calendars say about them. `taken` is a skate picked here: it stays in its place. */
 export function useIceSearch(
-  { phone, agenda, snapshot }: Source,
+  source: Source | undefined,
   window: Interval,
   taken?: string,
 ) {
-  const { zone, guild } = agenda;
+  const { phone, agenda, snapshot } = source ?? {};
+  const { zone, guild } = agenda ?? { zone: "UTC", guild: "" };
   const { start, end } = window;
   const dates = {
     from: localDate(start / 1000, zone),
     to: localDate((end - 1) / 1000, zone),
   };
-  const query = useQuery(iceQuery(guild, dates));
+  const query = useQuery({ ...iceQuery(guild, dates), enabled: !!source });
   const ice =
-    query.isFetchedAfterMount && query.data?.guildId === guild
+    source && query.isFetchedAfterMount && query.data?.guildId === guild
       ? query.data
       : undefined;
-  const { settings, request } = phone;
+  const { settings, request } = phone ?? {};
+  const trip = settings?.trip;
   const now = useSessionClock(
     ice?.sessions ?? [],
     zone,
@@ -88,7 +90,7 @@ export function useIceSearch(
     true,
   );
   const skates = useMemo(() => {
-    if (!ice) return [];
+    if (!ice || !snapshot || !trip) return [];
     const listed = rinkListings(ice);
     // The feed groups by rink. Keep the next time first across all rinks.
     return ice.sessions
@@ -99,7 +101,7 @@ export function useIceSearch(
         const options = iceTrips(
           s,
           plan,
-          settings.trip,
+          trip,
           { start, end },
           own ? { at: snapshot.at, plans: [] } : snapshot,
         );
@@ -107,26 +109,27 @@ export function useIceSearch(
         return [{ plan, options, own, session: listed(s) }];
       })
       .sort((a, b) => a.plan.start - b.plan.start);
-  }, [snapshot, settings.trip, ice, zone, start, end, taken]);
+  }, [snapshot, trip, ice, zone, start, end, taken]);
 
   const [checked, setChecked] = useState<{
     list: typeof skates;
     busy?: Set<string>;
   }>();
-  const check = phone.native && settings.check;
+  const check = !!phone?.native && !!settings?.check;
   const canCheck =
-    phone.checkedAt === snapshot.at && phone.supports("conflicts");
+    !!phone && phone.checkedAt === snapshot?.at && phone.supports("conflicts");
   const unavailable = check && !canCheck && !phone.syncing;
   const checking =
     check && canCheck && skates.length > 0 && checked?.list !== skates;
   useEffect(() => {
-    if (!checking) return;
+    if (!checking || !request) return;
     let current = true;
+    const ask = request;
     async function read() {
       const busy = new Set<string>();
       const ranges = skates.flatMap((f) => f.options.map((o) => o.range));
       for (let i = 0; i < ranges.length; i += 128) {
-        const result = await request("conflicts", {
+        const result = await ask("conflicts", {
           enabled: false,
           ranges: ranges.slice(i, i + 128),
         });
@@ -143,7 +146,8 @@ export function useIceSearch(
   }, [checking, skates, request]);
 
   const failed =
-    query.isError || query.isPaused || ice?.status === "unavailable";
+    !!source &&
+    (query.isError || query.isPaused || ice?.status === "unavailable");
   const unchecked =
     skates.length > 0 &&
     (unavailable || (check && checked?.list === skates && !checked.busy));
@@ -159,12 +163,12 @@ export function useIceSearch(
       (skates.length > 0 &&
         check &&
         !unchecked &&
-        (phone.syncing || checked?.list !== skates)),
+        (!!phone?.syncing || checked?.list !== skates)),
     /** The phone's calendars gave no answer. */
     unchecked,
     checkAgain() {
       setChecked(undefined);
-      if (unavailable) phone.refresh();
+      if (unavailable) phone?.refresh();
     },
     busy:
       check && canCheck && checked?.list === skates ? checked.busy : undefined,

@@ -98,8 +98,7 @@ export function useCalendarReturn(
   }, []);
   const sheet = useSearch({
     strict: false,
-    select: ({ iceTime, replyGame, replyEvent, preference }) => {
-      if (preference === "ice") return;
+    select: ({ iceTime, replyGame, replyEvent }) => {
       if (iceTime) return `ice-${iceTime}`;
       if (replyGame) return `game-${replyGame}`;
       if (replyEvent) return `event-${replyEvent}`;
