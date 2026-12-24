@@ -220,6 +220,7 @@ async function enter(t, options, traffic) {
     if (traffic) traffic.replays.length = 0;
     await review.click();
     await heading(page, "Reviews");
+    await unfold(page, "Skating");
     await heading(page, "Shifts");
     assert.equal(
       new URL(page.url()).searchParams.get("game"),
@@ -2164,6 +2165,7 @@ async function skatingReview(t, traffic) {
   assert.equal(await page.locator(".hone-skate-film").count(), 0);
   await capture(t, "skating-home");
   await openDoor(page, "Reviews");
+  await unfold(page, "Skating");
   await page
     .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
     .waitFor();
@@ -2191,13 +2193,16 @@ async function skatingReview(t, traffic) {
   assert.equal(page.url(), wide);
   await button(page, "Watch 0:05").waitFor();
   await page.getByText(/out toward the boards on 3 shifts across/).waitFor();
-  const gallery = page.getByRole("list", { name: "Recent scrimmages" });
-  await gallery.getByRole("button", { name: /Jan 12/ }).click();
+  const game = page
+    .getByRole("group", { name: "Game", exact: true })
+    .getByRole("button", { name: /Jan 12/ });
+  await game.click();
+  await unfold(page, "Skating");
   await heading(page, "Shifts");
-  await page.getByText("The defender closes on the wall.").waitFor();
   const teamNotes = page.getByRole("region", { name: "Team observations" });
-  await teamNotes.getByText("2 examples").waitFor();
   await positioning.getByText("2 examples").waitFor();
+  // The team's notes are read behind "Team findings", not on a player's own.
+  assert.equal(await teamNotes.count(), 0);
   await chooseExample.click();
   await page.getByRole("option", { name: /0:15 · Inside support/ }).click();
   await positioning.getByText(/lined up diagonally/).waitFor();
@@ -2212,6 +2217,7 @@ async function skatingReview(t, traffic) {
   assert.equal(selected.searchParams.get("move"), "wide");
   assert.match(selected.searchParams.get("spacing") ?? "", /^[a-f0-9]{16}$/);
   await page.reload();
+  await unfold(page, "Skating");
   await heading(page, "Shifts");
   await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
   assert.equal(page.url(), selected.href);
@@ -2251,10 +2257,16 @@ async function skatingReview(t, traffic) {
   await back.click();
   await heading(page, "Team findings");
   await back.click();
+  await unfold(page, "Skating");
   await heading(page, "Shifts");
-  await back.click();
+  // A date is a tab of the one page, not a visit: "Overall" leads back to all.
+  await page
+    .getByRole("group", { name: "Game", exact: true })
+    .getByRole("button", { name: "Overall", exact: true })
+    .click();
+  await unfold(page, "Skating");
   await heading(page, "Compare shifts");
-  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  await positioning.getByText("6 examples").waitFor();
   await back.click();
   await visitHone(page, "Coaching");
   await positioning.getByText("6 examples").waitFor();
@@ -2279,11 +2291,9 @@ async function skatingReview(t, traffic) {
   await teamNotes.getByText("3 examples").waitFor();
   assert.equal(await positioning.count(), 0);
   await visitHone(page, "Reviews");
-  await page
-    .getByRole("list", { name: "Recent scrimmages" })
-    .getByRole("button", { name: /Jan 12/ })
-    .click();
+  await game.click();
   await heading(page, "Reviews");
+  await unfold(page, "Skating");
   await button(page, "Report a wrong jersey").click();
   await button(page, "Hide observations").click();
   await page.locator(".hone-skate-line").waitFor({ state: "detached" });

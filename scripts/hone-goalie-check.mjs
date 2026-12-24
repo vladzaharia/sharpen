@@ -227,9 +227,9 @@ export function checkGoalie(capture) {
     await page.getByText("Reviewed", { exact: true }).waitFor();
     await capture(t, `${id}-reviewed`);
     await button("Open review").click();
-    await heading("Goalie review");
+    await heading("Reviews");
     await capture(t, `${id}-game`);
-    await heading("Set at release");
+    await button("Skill: Set at release").waitFor();
     assert.equal(await page.locator(".hr-overall").count(), 0);
     assert.equal(
       new URL(page.url()).searchParams.get("game"),
@@ -238,7 +238,10 @@ export function checkGoalie(capture) {
         : `ice-goalie-${"b".repeat(32)}`,
     );
     assert.deepEqual(traffic.clips, []);
-    await button("Watch 0:37").first().click();
+    await page
+      .getByRole("button", { name: /^Improve, [^,]+, 0:37$/ })
+      .first()
+      .click();
     const movie = page.getByLabel("Behind the net", { exact: true });
     await movie.waitFor();
     await angleIs(page, "Goalie view");

@@ -477,8 +477,9 @@ export function checkLearning(capture) {
       assert.equal(coachingUrl.searchParams.get("game"), "g-final");
       await capture(t, "player-coaching-link");
       await coaching.click();
+      await unfold(page, "Numbers");
       await page
-        .locator(".hr-personal .hr-bio")
+        .locator(".hr-bio")
         .getByText("Kim Lee", { exact: true })
         .waitFor();
       await heading("Video estimates");
