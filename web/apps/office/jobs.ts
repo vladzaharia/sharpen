@@ -78,12 +78,12 @@ export const jobId = (job: Job) =>
         : job.kind === "setup"
           ? `setup ${job.module}`
           : job.kind === "change"
-          ? `change ${job.change.id}`
-          : job.kind === "requests"
-            ? `requests ${job.hollow ?? "rest"}`
-            : job.kind === "likely"
-              ? `likely ${job.warning.id}`
-              : job.kind;
+            ? `change ${job.change.id}`
+            : job.kind === "requests"
+              ? `requests ${job.hollow ?? "rest"}`
+              : job.kind === "likely"
+                ? `likely ${job.warning.id}`
+                : job.kind;
 
 export const jobTone = (job: Job): "warning" | "error" =>
   BROKEN.includes(job.kind) ? "error" : "warning";

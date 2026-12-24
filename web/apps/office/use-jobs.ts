@@ -38,7 +38,7 @@ export function useOfficeJobs(enabled = true, read?: typeof MENU_READ) {
     ...read,
     enabled: reads && access.server,
   });
-  const setup =  settings.data?.scope === "manager" ? settings.data : undefined;
+  const setup = settings.data?.scope === "manager" ? settings.data : undefined;
   const games = useQuery({
     ...weekGamesQuery(guild),
     ...read,

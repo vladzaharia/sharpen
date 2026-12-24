@@ -15,11 +15,7 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest } from "../../brand";
-import {
-  get,
-  type ManagerSettings,
-  workspaceKey,
-} from "../../client";
+import { get, type ManagerSettings, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
