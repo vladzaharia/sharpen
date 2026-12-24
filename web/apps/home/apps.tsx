@@ -194,10 +194,10 @@ export function MyApps() {
   // A page that could not be read has nothing beside it.
   const sided = state !== "error" && state !== "wait";
   const sides = state === "apps" || state === "loading" ? homeSides : noSides;
-  // What can be changed stands beside My profile, except on a server without the team module.
-  const [alone, setAlone] = useState<string>();
+  // My profile always holds the room beside it: whether this server has a team module is read after
+  // the header is drawn, and releasing the room then would move the header.
   const beside = mine
-    ? state === "loading" || (state === "apps" && alone !== guild)
+    ? state === "loading" || state === "apps"
     : Object.hasOwn(sides, side) && sided;
   const go = (id: string) => {
     rememberServer(id);
@@ -310,7 +310,6 @@ export function MyApps() {
         {mine && state === "apps" ? (
           <HomeProfile
             guild={guild ?? ""}
-            onAlone={setAlone}
             saved={() => void client.invalidateQueries({ queryKey: ["apps"] })}
           />
         ) : mine && state === "loading" ? (

@@ -959,6 +959,25 @@ async function checkHomeSide(size, viewport) {
   await title.waitFor();
   await page.screenshot({ path: `${output}/home-side-no-team-${size}.png` });
 
+  // The header stands where it stood before the server was known to have no team module.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const profile = /\/api\/profile(\?|$)/;
+  await page.route(profile, async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  await page.reload();
+  const head = page.locator(".shell-door__head");
+  await page.locator('.home-me [aria-busy="true"]').waitFor();
+  const before = (await head.boundingBox()).width;
+  release();
+  await page.getByRole("textbox", { name: "Jersey number" }).waitFor();
+  assert.equal((await head.boundingBox()).width, before);
+  await page.unroute(profile);
+
   // Who has not registered yet does so on the same page, and a known number stands there already.
   const known = wearing(first, "Ice Owls");
   known.identity.unregistered = true;
