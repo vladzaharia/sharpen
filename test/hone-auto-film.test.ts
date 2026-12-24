@@ -1251,3 +1251,16 @@ it("orders as nobody: no account is the automatic owner, and no share is used", 
       rows(sql, "SELECT account FROM credit_entries WHERE state='reserved'"),
     ).toEqual([{ account: "" }]);
   }));
+
+it("wakes and orders nothing on a server that stands at an older step", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    sql.exec("DROP TABLE hone_film_auto");
+    sql.exec("ALTER TABLE team_hone DROP COLUMN film_auto");
+    sql.exec("ALTER TABLE team_hone DROP COLUMN film_from");
+    expect(autoFilmWake(sql, now)).toEqual([]);
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    expect(started).toEqual([]);
+    expect(jobs(sql)).toEqual([]);
+  }));

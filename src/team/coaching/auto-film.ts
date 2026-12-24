@@ -10,6 +10,12 @@ type Sql = Pick<SqlStorage, "exec">;
 /** The shortest time between two passes over games that are already due. */
 const PASS = 10 * 60;
 
+/** A server being upgraded has no film columns until the team's steps have run. */
+const ready = (sql: Sql) =>
+  sql
+    .exec("SELECT 1 FROM pragma_table_info('team_hone') WHERE name='film_auto'")
+    .toArray().length > 0;
+
 /** Games that may still be ordered, and the earliest time each one may. */
 const open = (sql: Sql, now: number) =>
   sql
@@ -40,6 +46,7 @@ const open = (sql: Sql, now: number) =>
 
 /** The next pass, in milliseconds. `ran` is when the last one was. */
 export function autoFilmWake(sql: Sql, now: number, ran = 0): number[] {
+  if (!ready(sql)) return [];
   const due = open(sql, now).map((g) => g.due);
   if (!due.length) return [];
   const next = Math.min(...due);
@@ -51,7 +58,7 @@ export async function runAutoFilm(core: Core, now: number) {
   const { env, storage } = core;
   // First, so that a wake never asks again at once.
   storage.kv.put("film-ran", now);
-  if (!guildId || !env) return;
+  if (!guildId || !env || !ready(storage.sql)) return;
   // A grant made outside the team's own switch starts from its first pass.
   storage.sql.exec(
     "UPDATE team_hone SET film_from=? WHERE film_from=0 AND plus_granted=1 AND plus_enabled=1",
