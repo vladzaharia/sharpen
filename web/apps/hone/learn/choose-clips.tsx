@@ -6,10 +6,11 @@ import {
   Plate,
   RadioGroup,
   RowList,
-  Sheet,
 } from "../../../../packages/ui/src";
+import { gameDateTime, monthOf } from "../../../../src/core/game-clock";
 import type { clipSources } from "../../../../src/team/coaching/practice-reads";
 import { clubCrest } from "../../../brand";
+import { Task } from "../../../shell/side";
 import { plural } from "../../../team/format";
 import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
@@ -40,15 +41,6 @@ export function ChooseClips({
 }) {
   const [whose, setWhose] = useState(view ?? choices[0]?.id ?? "");
   const choice = choices.find((p) => p.id === whose) ?? choices[0];
-  const day = (at: number) => {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: data.timeZone,
-    }).formatToParts(at * 1000);
-    const part = (type: string) => parts.find((p) => p.type === type)?.value;
-    return { month: part("month"), day: part("day") };
-  };
   const film = choice?.subject.kind === "scout" ? [] : (data.replays ?? []);
   const games = new Map<string, { at: number; title: string; clips: number }>();
   for (const { games: played } of choice?.findings ?? [])
@@ -77,11 +69,12 @@ export function ChooseClips({
       <Crest team={clubCrest({ name: label })} size={40} decorative />
     );
   return (
-    <Sheet
+    <Task
       title="Choose clips"
       paint={plusPaint}
       sign={<PlusMark label="Hone+" tag />}
       onClose={onClose}
+      unsaved={false}
       className="hone-clips__choose"
     >
       {choices.length > 1 && (
@@ -112,7 +105,7 @@ export function ChooseClips({
         <Climb as="h2">Recording</Climb>
         <RowList label="Recording" cells={{ lead: true, fact: true }}>
           {rows.map(([id, { at, title, clips }]) => {
-            const date = day(at);
+            const date = gameDateTime(at, data.timeZone);
             return (
               <ListRow
                 key={id}
@@ -124,7 +117,7 @@ export function ChooseClips({
                   <span className="hone-clips__lead">
                     <span className="hone-clips__when">
                       {date.day}
-                      <small>{date.month}</small>
+                      <small>{monthOf(date)}</small>
                     </span>
                     <Crest
                       team={clubCrest({ name: title })}
@@ -149,6 +142,6 @@ export function ChooseClips({
           })}
         </RowList>
       </section>
-    </Sheet>
+    </Task>
   );
 }

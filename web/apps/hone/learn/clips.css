@@ -1,6 +1,5 @@
 @layer screens {
   .hone-clips {
-    --bad: #ff857b;
     --reel: clamp(140px, 100dvh - 670px, 400px);
   }
   /* The recording on show; a press opens the choice of clips. */
@@ -159,6 +158,7 @@
     background: var(--film-empty);
   }
   .hone-clips__words {
+    --blank: color-mix(in srgb, var(--ink) 12%, var(--block));
     position: relative;
     display: block;
     block-size: 108px;
@@ -169,7 +169,7 @@
     inset: 0 auto auto 0;
     inline-size: 56%;
     block-size: 44px;
-    background: color-mix(in srgb, var(--ink) 12%, var(--block));
+    background: var(--blank);
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
@@ -199,7 +199,7 @@
     gap: 3px;
     margin: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
     padding: 0 0 5px;
-    background: #000;
+    background: var(--film);
     list-style: none;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
@@ -221,12 +221,12 @@
     overflow: clip;
     border: 0;
     border-radius: 0;
-    background: #14191d;
-    color: #f3f7f8;
+    background: var(--film-empty);
+    color: var(--film-ink);
     cursor: pointer;
   }
   .hone-clips__cuts button:focus-visible {
-    outline: 3px solid #fff;
+    outline: 3px solid var(--film-ink);
     outline-offset: -4px;
   }
   .hone-clips__cuts img {
@@ -245,7 +245,7 @@
     gap: 5px;
     block-size: 27px;
     padding: 0 13px 0 8px;
-    background: #000;
+    background: var(--film);
     font: 800 min(1rem, 4.8cqi) / 1 var(--heading);
     font-stretch: 84%;
     font-variant-numeric: tabular-nums;
@@ -256,7 +256,7 @@
       0 100%
     );
     transition:
-      background 160ms,
+      background-color 160ms,
       color 160ms;
   }
   .hone-clips__cuts svg {
@@ -265,7 +265,7 @@
     stroke-width: 4;
   }
   .hone-clips__cuts [data-bad] {
-    color: var(--bad);
+    color: var(--film-bad);
   }
   .hone-clips__cuts [aria-pressed="true"] b {
     background: var(--hone);
@@ -282,8 +282,8 @@
     position: absolute;
     inset: auto 0 0;
     block-size: 7px;
-    border-block-start: 2px solid #000;
-    background: #000;
+    border-block-start: 2px solid var(--film);
+    background: var(--film);
   }
   .hone-clips__cuts button > i::before {
     content: "";
@@ -416,7 +416,7 @@
     display: grid;
     color: var(--success);
   }
-  .hone-clips__ok:has([data-bad]) {
+  .hone-clips__ok [data-bad] {
     color: var(--danger);
   }
   .hone-clips__ok svg {
@@ -502,17 +502,6 @@
     text-align: center;
     cursor: pointer;
   }
-  .hone-clips__choose .ui-tiles > .ui-choice:has(> input:checked) {
-    background: var(--hone);
-    color: var(--hone-ink);
-    --focus: var(--hone-ink);
-  }
-  .hone-clips__choose
-    .ui-choice:has(> input:checked)
-    .crest:has(path[fill="currentColor"])
-    text {
-    fill: var(--hone);
-  }
   .hone-clips__choose .ui-tiles > .ui-choice > input {
     position: absolute;
     inset: 0;
@@ -528,9 +517,19 @@
     cursor: pointer;
   }
   .hone-clips__choose .ui-tiles > .ui-choice > :not(input) {
+    position: relative;
     display: grid;
     justify-items: center;
     gap: 6px;
+  }
+  .hone-clips__choose .ui-tiles > .ui-choice > input:checked {
+    background: var(--hone);
+    --focus: var(--hone-ink);
+  }
+  /* A lettered crest is cut out of the tile. */
+  .hone-clips__choose .ui-tiles > .ui-choice > input:checked + span {
+    --block: var(--hone);
+    color: var(--hone-ink);
   }
   .hone-clips__recording[data-none] .list-row__fact {
     color: var(--muted);

@@ -493,7 +493,9 @@ export function checkCoaching(capture) {
     // Whose clips and which recording are one choice behind the game's name.
     const whose = async (index) => {
       await page.getByRole("button", { name: /^Choose clips:/ }).click();
-      const sheet = page.getByRole("dialog", { name: "Choose clips" });
+      const sheet = page
+        .getByRole("dialog", { name: "Choose clips", exact: true })
+        .or(page.getByRole("region", { name: "Choose clips", exact: true }));
       await sheet
         .getByRole("radio")
         .nth(index)
