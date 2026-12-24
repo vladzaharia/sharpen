@@ -42,6 +42,7 @@ import {
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
+import { countEvenings, eveningWake } from "./season-goal-evenings";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
@@ -104,6 +105,7 @@ export const teamModule: Module = {
       () => scheduleWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
+      () => eveningWake(core, Math.floor(Date.now() / 1000)),
       () => reservedWake(core.storage.sql),
       () => rinkWake(core),
       () => modelWake(core, Date.now()),
@@ -130,6 +132,9 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:rules", async () => {
       seedRules(core.storage);
+    });
+    await runModuleStep(core.storage, "team", "tick:evenings", async () => {
+      countEvenings(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
