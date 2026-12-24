@@ -481,7 +481,7 @@ describe("Open ice film", () => {
       expect(html).toContain("1 personal observation");
       expect(html).toContain("Watch 0:37");
       expect(html).toContain("Remove match");
-      expect(html.includes("Matched automatically")).toBe(mine === "auto");
+      expect(html).not.toContain("Matched automatically");
       expect(jerseys(event)[0]).toEqual(print);
       expect(approval({ event, print: red }, event)).toBeUndefined();
       const review = { event, print };
