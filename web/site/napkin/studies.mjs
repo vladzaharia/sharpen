@@ -22,6 +22,21 @@ const pen = {
   m: [14, "M1-8 0 0c3-9 7-11 6-4L5 0c4-10 8-11 7-4v4"],
   o: [9, "M6-9C0-10-2-1 3 0c5 2 8-9 3-9"],
   y: [10, "m1-9 2 9 6-9c-2 6-4 16-9 15"],
+  C: [11, "M10-11C7-15 2-11 1-6-1 1 4 2 9-2"],
+  D: [12, "M2-13 1 0m1-13c13 1 11 13-2 13"],
+  G: [12, "M11-11C8-15 2-11 1-6-1 2 7 2 9-5l-5 0"],
+  H: [12, "m2-13-1 13m10-13-1 13M2-7l8 0"],
+  J: [10, "m3-13 9 0m-4 0L6-4C5 2 0 1 0-3"],
+  d: [10, "M7-7C3-11-1-5 1-1c2 3 6-2 6-5m2-8L7-2q0 3 3 1"],
+  h: [10, "m3-14-2 14m0-4c2-7 7-6 6-2L6 0q0 2 3-1"],
+  l: [5, "m3-14-2 11c0 3 1 4 3 2"],
+  n: [10, "m2-9-1 9m0-4c2-7 8-7 7-2L7 0q0 2 2-1"],
+  p: [10, "m2-9-2 14m2-10c3-6 8-4 6 1S2 1 1-2"],
+  r: [8, "m2-9-1 9m0-4c1-4 3-6 6-5"],
+  s: [8, "M7-8C3-11-1-6 3-4s5 5-3 3"],
+  w: [13, "M1-9 1-1q3 3 5-6-1 8 3 6 3-2 3-8"],
+  0: [10, "M6-12C1-12-1-1 3 0s8-12 3-12z"],
+  6: [10, "M8-13C3-10 0-4 2-1c2 3 7-1 6-4s-5-2-6 1"],
   1: [7, "m0-10 5-3-2 13"],
   2: [10, "M1-9c2-6 10-5 7 0C6-5 1-3 0 0l9-1"],
   4: [10, "m7-14-8 10 10-1M7-11 5 1"],
@@ -30,17 +45,16 @@ const pen = {
   9: [10, "M8-11C3-16-2-8 2-6c4 2 8-6 6-6L5 0"],
 };
 const skaters = {
-  Sam: "7",
-  Kim: "19",
-  Moe: "88",
-  Bo: "12",
-  Rae: "9",
-  Tay: "44",
-  Lee: "27",
-  Lu: "27",
+  Dunlop: "7",
+  Hollander: "24",
+  Shoresy: "69",
+  Moreau: "18",
+  Germaine: "00",
+  Jonesy: "74",
+  Conway: "96",
 };
-const top = ["Sam", "Kim", "Moe"];
-const bottom = ["Bo", "Rae", "Tay"];
+const top = ["Dunlop", "Hollander", "Shoresy"];
+const bottom = ["Moreau", "Germaine", "Jonesy"];
 const xs = [25, 121, 214];
 const use = (id, attrs = "") => `<use href="#np-${id}" ${attrs}/>`;
 const label = (str, x, y, cls = "np-print") =>
@@ -57,7 +71,9 @@ function word(name, number) {
     x += pen[c][0] + 0.8;
     return glyph;
   });
-  return `<g id="np-name-${name}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" transform="skewX(-6)">${glyphs.join("")}</g>`;
+  // A long name is written smaller so it keeps to its own column.
+  const fit = Math.min(1, Math.max(0.5, 58 / x)).toFixed(2);
+  return `<g id="np-name-${name}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" transform="skewX(-6) scale(${fit} ${((1 + Number(fit)) / 2).toFixed(2)})">${glyphs.join("")}</g>`;
 }
 
 function note(name, x, y, angle = 0) {
@@ -77,7 +93,7 @@ const coffee =
   '<path d="M39 205c-22 0-35 22-26 43 8 18 35 23 51 10m6-6c11-16 5-36-9-43" stroke="var(--slate)" stroke-width="3" opacity=".29" fill="none" stroke-linecap="round"/><path d="M17 239c2 10 13 22 27 24 10 1 19-1 25-6m-50-32c3-9 11-16 18-18" stroke="var(--slate)" stroke-width="1.3" opacity=".29" fill="none"/>';
 
 // A pressed cocktail napkin, with a scalloped edge and a double row of embossed dots.
-function paperDefs(spare) {
+function paperDefs() {
   let edge = "M5 3";
   for (let i = 0; i < 30; i++) edge += "q5 -2 10 0";
   edge += "q4 0 4 4";
@@ -92,7 +108,6 @@ function paperDefs(spare) {
       .map(([c, v]) => `<path id="np-g-${c}" d="${v[1]}"/>`)
       .join("")}
     ${Object.entries(skaters)
-      .filter(([name, number]) => number !== "27" || name === spare)
       .map(([name, n]) => word(name, n))
       .join("")}
     <g id="np-paper"><path d="${edge}" transform="translate(1.8 2.8)" fill="var(--frost)"/><path d="${edge}" fill="var(--ice)"/>
@@ -125,9 +140,9 @@ const faces =
   '<path d="m0 0 112 15-43 82zM313 0l-79 109 66-24zM14 272l61-114 16 98zM156 137l76-50 64 163z" fill="var(--steel)"/><path d="m5 3 102 15 49 119-85-39zM302 265l-62-60 5-94zM61 252l101-113 5 111z" fill="var(--frost)"/><path d="m80 90 75 47 84-34m-83 34-72 99" fill="none" stroke="var(--slate)" stroke-width="2"/>';
 function crumple() {
   const roster = `<path d="M24 126h432" stroke="var(--glass)"/>${printRoster()}`;
-  const messy = `${use("paper")}${use("stain")}${paperRow("Line 1", ["Sam", "Kim", "Tay"], 61)}${paperRow("Line 2", ["Bo", "Rae", "Moe"], 152)}<g class="np-grease"><path d="M211 96q32-10 78-6m-75 11 71-7m-76 92q38-11 81-9"/><path d="M277 114q24 28-1 46m0-9-2 11 11-3"/></g>`;
+  const messy = `${use("paper")}${use("stain")}${paperRow("Line 1", ["Dunlop", "Hollander", "Jonesy"], 61)}${paperRow("Line 2", ["Moreau", "Germaine", "Shoresy"], 152)}<g class="np-grease"><path d="M211 96q32-10 78-6m-75 11 71-7m-76 92q38-11 81-9"/><path d="M277 114q24 28-1 46m0-9-2 11 11-3"/></g>`;
   return svg(
-    "A handwritten two-line lineup crumples from the corners and flicks away. The clean draft seats Sam, Kim and Moe on Line 1 and Bo, Rae and Tay on Line 2. Kim’s center spot stays locked.",
+    "A handwritten two-line lineup crumples from the corners and flicks away. The clean draft seats Dunlop, Hollander and Shoresy on Line 1 and Moreau, Germaine and Jonesy on Line 2. Hollander’s center spot stays locked.",
     `<g transform="translate(0 34)">${roster}</g><g transform="translate(84 25) rotate(-5 155 136)">${animated("np-toss", animated("np-crush", messy + animated("np-facets", faces)))}</g>`,
   );
 }
@@ -145,7 +160,7 @@ function correction(name, x, y, start, step = 0.24, rough = false) {
       }
       const [width, d] = pen[c];
       const placement = rough
-        ? `translate(${offset} ${[-1, 1, 0, -2, 1][letter]}) rotate(${[-5, 4, -4, 5, -2][letter]})`
+        ? `translate(${offset} ${[-1, 1, 0, -2, 1][letter % 5]}) rotate(${[-5, 4, -4, 5, -2][letter % 5]})`
         : `translate(${offset})`;
       const path = `<path class="np-letter" style="--start:${(start + step * letter).toFixed(2)}s" transform="${placement}" d="${d}" pathLength="1"/>`;
       offset += width + 0.8;
@@ -156,14 +171,14 @@ function correction(name, x, y, start, step = 0.24, rough = false) {
 }
 
 function pencil() {
-  const start = `${use("paper")}${use("stain")}${label("Line 1", 26, 55)}${label("Line 2", 26, 146)}${line(["Sam", "Kim"], 91)}${line(["Bo", "Rae"], 182)}`;
+  const start = `${use("paper")}${use("stain")}${label("Line 1", 26, 55)}${label("Line 2", 26, 146)}${line(["Dunlop", "Hollander"], 91)}${line(["Moreau", "Germaine"], 182)}`;
   const edits = `
-    ${animated("np-old-ink", note("Tay", 214, 91, -2) + note("Moe", 214, 182, 1))}
+    ${animated("np-old-ink", note("Jonesy", 214, 91, -2) + note("Shoresy", 214, 182, 1))}
     <g class="np-grease"><path class="np-anim np-strike-one" d="m214 84 67-3" pathLength="1"/><path class="np-anim np-strike-two" d="m214 176 74-4" pathLength="1"/></g>
-    ${correction("Moe", 215, 119, 2.76)}${correction("Tay", 215, 209, 4.2)}
+    ${correction("Shoresy", 215, 119, 2.76)}${correction("Jonesy", 215, 209, 4.2)}
     ${animated("np-pencil-tip", use("pencil"))}`;
   return svg(
-    "A teal pencil crosses out Tay and Moe on a napkin and writes each wing onto the other line. The earlier handwriting remains visible beneath the edits.",
+    "A teal pencil crosses out Jonesy and Shoresy on a napkin and writes each wing onto the other line. The earlier handwriting remains visible beneath the edits.",
     `<g transform="translate(73 28) rotate(-3 155 136)">${start}${edits}</g>`,
   );
 }
@@ -276,14 +291,14 @@ function captainEdits(spare) {
   const strike = (path, start) =>
     `<path class="np-anim np-h-strike" style="--np-delay:${start}s" d="${path}" pathLength="1"/>`;
   return `${use("paper")}${use("stain", 'opacity=".5"')}
-    ${label("Line 1", 24, 42)}${line(["Sam", "Kim"], 75)}${animated("np-h-prior", note("Tay", 214, 75))}
-    ${label("Line 2", 24, 139)}${line(["Bo", "Rae"], 167)}${animated("np-h-prior np-h-later", note("Moe", 214, 167))}
+    ${label("Line 1", 24, 42)}${line(["Dunlop", "Hollander"], 75)}${animated("np-h-prior", note("Jonesy", 214, 75))}
+    ${label("Line 2", 24, 139)}${line(["Moreau", "Germaine"], 167)}${animated("np-h-prior np-h-later", note("Shoresy", 214, 167))}
     ${label("Spare", 26, 246)}${animated("np-h-prior np-h-call", note(spare, 111, 247))}
     <g class="np-grease">${strike("m212 68 76-3", 0.5)}${strike("m212 160 78-3", 1.94)}</g>
-    ${correction("Moe", 213, 102, 0.9, 0.15)}
-    ${animated("np-h-prior np-h-revised", correction("Tay", 213, 194, 2.35, 0.15))}
+    ${correction("Shoresy", 213, 102, 0.9, 0.15)}
+    ${animated("np-h-prior np-h-revised", correction("Jonesy", 213, 194, 2.35, 0.15))}
     ${scratch(redo, "np-h-strike np-h-redo")}
-    <g class="np-h-red-writing" transform="rotate(-3 213 219)">${correction(spare, 213, 219, 4.04, spare === "Lu" ? 0.17 : 0.14, true)}</g>
+    <g class="np-h-red-writing" transform="rotate(-3 213 219)">${correction(spare, 213, 219, 4.04, 0.14, true)}</g>
     ${scratch(crossout, "np-h-crossout")}
     ${animated("np-h-pencil", use("pencil"))}
     ${animated("np-h-red-pencil", use("pencil"))}`;
@@ -293,8 +308,8 @@ const lineOne = 109;
 const lineTwo = 209;
 
 function draftPlayer(name, x, y, move = "") {
-  const locked = name === "Kim";
-  const callup = skaters[name] === "27";
+  const locked = name === "Hollander";
+  const callup = name === "Conway";
   const token = `<circle class="np-h-disc${callup ? " np-h-spare-disc" : ""}" cx="19" r="17.5"/>
     <text class="np-h-number" x="19" y="1">${skaters[name]}</text><text class="np-h-name" x="43" y="1">${name}</text>
     ${locked ? '<g transform="translate(25 7)"><circle cx="7" cy="7" r="8" fill="var(--clock-light)"/><use href="#i-lock" x="1.5" y="1.5" width="11" height="11" color="var(--rafters)"/></g>' : ""}`;
@@ -310,9 +325,9 @@ function honeDraft(spare) {
   return animated(
     "np-h-board",
     `${title}${labels}
-    ${draftPlayer("Bo", 94, lineOne, "np-h-left-up")}${draftPlayer("Kim", 223, lineOne)}${draftPlayer(spare, 352, lineOne, "np-h-right-up")}
-    ${draftPlayer("Sam", 94, lineTwo, "np-h-left-down")}${draftPlayer("Rae", 223, lineTwo)}${draftPlayer("Moe", 352, lineTwo, "np-h-right-down")}
-    ${draftPlayer("Tay", 94, 284, "np-h-to-spare")}`,
+    ${draftPlayer("Moreau", 94, lineOne, "np-h-left-up")}${draftPlayer("Hollander", 223, lineOne)}${draftPlayer(spare, 352, lineOne, "np-h-right-up")}
+    ${draftPlayer("Dunlop", 94, lineTwo, "np-h-left-down")}${draftPlayer("Germaine", 223, lineTwo)}${draftPlayer("Shoresy", 352, lineTwo, "np-h-right-down")}
+    ${draftPlayer("Jonesy", 94, 284, "np-h-to-spare")}`,
   );
 }
 
@@ -325,17 +340,17 @@ function handoff(spare) {
     ),
   );
   return svg(
-    `The captain pencils in two wing changes, scrubs out the new Tay entry and scrawls ${spare} in red. One long red scribble crosses out the whole napkin before it crumples. ${spare} and Tay exchange places between Spare and Line 2, then Hone swaps both pairs of wings. Line 1 settles on Bo, Kim and ${spare}. Line 2 is Sam, Rae and Moe. Kim stays locked at center.`,
+    `The captain pencils in two wing changes, scrubs out the new Jonesy entry and scrawls ${spare} in red. One long red scribble crosses out the whole napkin before it crumples. ${spare} and Jonesy exchange places between Spare and Line 2, then Hone swaps both pairs of wings. Line 1 settles on Moreau, Hollander and ${spare}. Line 2 is Dunlop, Germaine and Shoresy. Hollander stays locked at center.`,
     `${honeDraft(spare)}<g transform="translate(79 28) rotate(-4 155 136)">${paper}</g>`,
     true,
   );
 }
 
 function fold() {
-  const topHalf = `<g clip-path="url(#np-top-half)">${use("paper")}</g>${label("Last game’s linemates", 25, 46)}${note("Kim", 35, 91, -2)}${note("Moe", 191, 91, 2)}<path d="M124 79q23 4 48-1" class="np-grease"/>`;
+  const topHalf = `<g clip-path="url(#np-top-half)">${use("paper")}</g>${label("Last game’s linemates", 25, 46)}${note("Hollander", 35, 91, -2)}${note("Shoresy", 191, 91, 2)}<path d="M124 79q23 4 48-1" class="np-grease"/>`;
   const lower = `<g clip-path="url(#np-bottom-half)">${use("paper")}</g>${label("Next draft · Line 1", 26, 178)}${line(top, 222)}`;
   return svg(
-    "A half-folded napkin shows Kim and Moe from last game. Its lower panel opens to reveal Sam, Kim and Moe together in the next draft.",
+    "A half-folded napkin shows Hollander and Shoresy from last game. Its lower panel opens to reveal Dunlop, Hollander and Shoresy together in the next draft.",
     `<g transform="translate(83 22) rotate(-4 155 136)">${animated("np-fold-center", `${topHalf + animated("np-leaf", lower + animated("np-fold-shade", '<path d="M2 137h307v129H3z" fill="var(--steel)"/>'))}<path d="M3 137q99-2 155 0t150-1" stroke="var(--steel)" stroke-width="1.5" fill="none"/>`)}</g>`,
   );
 }
@@ -346,8 +361,8 @@ function stackSheet(heading, who, fresh) {
 }
 function stack() {
   return svg(
-    "Two past lineup napkins land on the counter. Kim and Moe appear on both. A fresh two-line draft lands on the stack with Sam beside them.",
-    `<g transform="translate(84 28)"><g class="np-anim np-stack-first">${stackSheet("Two games ago", ["Bo", "Kim", "Moe"], false)}</g><g class="np-anim np-stack-last">${stackSheet("Last game", top, false)}</g><g class="np-anim np-stack-draft">${stackSheet("Next draft", top, true)}</g></g>`,
+    "Two past lineup napkins land on the counter. Hollander and Shoresy appear on both. A fresh two-line draft lands on the stack with Dunlop beside them.",
+    `<g transform="translate(84 28)"><g class="np-anim np-stack-first">${stackSheet("Two games ago", ["Moreau", "Hollander", "Shoresy"], false)}</g><g class="np-anim np-stack-last">${stackSheet("Last game", top, false)}</g><g class="np-anim np-stack-draft">${stackSheet("Next draft", top, true)}</g></g>`,
   );
 }
 
@@ -383,9 +398,9 @@ function reviewArt(original) {
   </div>`;
 }
 
-export function featuredNapkin(spare = "Lee") {
+export function featuredNapkin(spare = "Conway") {
   return {
-    definitions: paperDefs(spare),
+    definitions: paperDefs(),
     drawing: handoff(spare),
     styles: css(
       source("paper.css") + source("handoff.css") + redPencilMotion(),
