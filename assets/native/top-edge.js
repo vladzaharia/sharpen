@@ -33,13 +33,25 @@
       return pixel.getImageData(0, 0, 1, 1).data;
     };
     // The first solid ground at a point, from what is drawn there outwards.
-    const paint = (y) => {
-      let node = document.elementFromPoint(24, y) ?? document.body;
+    const ground = (x, y) => {
+      let node = document.elementFromPoint(x, y) ?? document.body;
       for (; node; node = node.parentElement) {
         const color = getComputedStyle(node).backgroundColor;
-        if (rgba(color)[3] > 127) return color;
+        if (rgba(color)[3] > 127) return { node, color };
       }
-      return "rgb(0, 0, 0)";
+      return { node: document.documentElement, color: "rgb(0, 0, 0)" };
+    };
+    // Columns side by side have their own grounds, so the strip takes each one's colour.
+    const grounds = (y) => {
+      const stops = [];
+      let from = 0;
+      for (let count = 0; from < innerWidth && count < 6; count++) {
+        const { node, color } = ground(Math.min(from + 24, innerWidth - 1), y);
+        const to = Math.max(node.getBoundingClientRect().right, from + 48);
+        stops.push(`${color} ${from}px ${to}px`);
+        from = to;
+      }
+      return `linear-gradient(to right, ${stops.join(", ")})`;
     };
     const full = () =>
       playing || document.fullscreenElement || document.webkitFullscreenElement;
@@ -63,8 +75,8 @@
         else scrolled.delete(node);
       }
       strip.style.display = under ? "block" : "none";
-      const color = paint(under ? inset + 1 : inset / 2);
-      if (under) strip.style.background = color;
+      if (under) strip.style.background = grounds(inset + 1);
+      const { color } = ground(24, under ? inset + 1 : inset / 2);
       const [red, green, blue] = rgba(color);
       const tone =
         0.299 * red + 0.587 * green + 0.114 * blue > 140 ? "light" : "dark";
