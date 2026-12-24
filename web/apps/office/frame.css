@@ -34,12 +34,6 @@
   }
 }
 @layer features {
-  /* A toast stands at the foot of a phone: the last rows scroll clear of it. */
-  @media (width < 768px) {
-    .office-frame .old-page:is(html[data-toast] *) {
-      margin-block-end: var(--toast-size);
-    }
-  }
   /* The number and the bell stand over the page at every width. */
   .office .office-wide {
     padding-block-start: calc(var(--head) + var(--safe-top));

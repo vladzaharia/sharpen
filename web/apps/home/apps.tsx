@@ -219,6 +219,7 @@ export function MyApps() {
   return (
     <div
       className="home-apps"
+      data-no-bar=""
       // Until somebody knows the sweater it is the one the page arrived with (`cloth.css`).
       data-look={known || state !== "loading" ? kit.look : undefined}
       data-state={state}
