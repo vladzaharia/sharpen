@@ -35,7 +35,7 @@ import { calendarTime } from "../../calendar/dates";
 import type { PlayerGameRow, PlayerInvitation, PlayerMe } from "../api";
 import { rinkOf } from "../game/state";
 import type { Night } from "../jobs";
-import { opponentTeam, ownTeam } from "../shared";
+import { clock, opponentTeam, ownTeam } from "../shared";
 import {
   isPractice,
   opponentOf,
@@ -154,7 +154,7 @@ export function placeFacts(
       ? [
           {
             icon: Clock3,
-            text: `Arrive ${timeParts(arrive, game.timeZone).time}`,
+            text: `Arrive ${clock(arrive, game.timeZone)}`,
           },
         ]
       : []),
