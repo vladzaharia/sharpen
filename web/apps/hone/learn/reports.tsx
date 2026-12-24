@@ -606,7 +606,7 @@ export function Reports({
           action={
             stale ? (
               <Button disabled={busy} onClick={() => change({})}>
-                Show reports
+                Show reviews
               </Button>
             ) : (
               <Button

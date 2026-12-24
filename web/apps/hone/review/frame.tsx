@@ -340,11 +340,19 @@ export type Also = {
   fact?: ReactNode;
 } & ({ go: () => void } | { body: ReactNode });
 
-function AlsoRows({ rows, busy }: { rows: Also[]; busy?: boolean }) {
+function AlsoRows({
+  rows,
+  own,
+  busy,
+}: {
+  rows: Also[];
+  own: boolean;
+  busy?: boolean;
+}) {
   if (!rows.length) return null;
   return (
     <section className="hrf-also">
-      <h2>Also from your film</h2>
+      <h2>{own ? "Also from your film" : "Also from film"}</h2>
       {rows.map(({ name, sign: Sign, fact, ...row }) => {
         const line = (
           <>
@@ -423,7 +431,7 @@ export function ReviewFrame({
         <Clips key={focus.key} focus={focus} games={games} watch={play} />
       )}
       {drill && <section className="hrf-drill">{drill}</section>}
-      <AlsoRows rows={also} busy={busy} />
+      <AlsoRows rows={also} own={!picker} busy={busy} />
     </div>
   );
   return (

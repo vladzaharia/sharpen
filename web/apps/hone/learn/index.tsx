@@ -39,7 +39,7 @@ export function Learn({
     reviews &&
     report &&
     profile?.subject.kind !== "team" &&
-    (profile || (!staff && report.key !== "recordings"))
+    (profile || (!staff && props.filters.subject !== "recordings"))
   ) {
     const { subject, game, topic } = props.filters;
     return review({
@@ -73,7 +73,7 @@ export function Learn({
     path: skill?.title ?? "Skills",
     findings:
       !staff &&
-      report?.key === "recordings" &&
+      props.filters.subject === "recordings" &&
       !props.filters.game &&
       !props.filters.topic
         ? "Team film"
