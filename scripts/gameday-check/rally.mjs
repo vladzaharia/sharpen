@@ -31,11 +31,11 @@ export async function run(h, size) {
         await document.fonts.ready;
       });
       const jersey = board.getByRole("button", {
-        name: "Sam, 7, not marked",
+        name: "Ortiz, 7, not marked",
       });
       // The board is one stop for Tab; the arrows go from sweater to sweater.
       await board
-        .getByRole("button", { name: "Dana, 1, not marked" })
+        .getByRole("button", { name: "Cruz, 1, not marked" })
         .press("ArrowRight");
       assert.ok(
         await jersey.evaluate((node) => {
@@ -60,7 +60,7 @@ export async function run(h, size) {
         return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       });
       await p.touchscreen.tap(x, y);
-      await board.getByRole("button", { name: "Sam, 7, here" }).waitFor();
+      await board.getByRole("button", { name: "Ortiz, 7, here" }).waitFor();
     } finally {
       await t.context.close();
     }
@@ -169,7 +169,7 @@ export async function run(h, size) {
     await slots.first().waitFor();
     assert.equal(await slots.count(), 6);
     await tactics
-      .getByRole("button", { name: /right wing, Jo, 12, late/ })
+      .getByRole("button", { name: /right wing, Park, 12, late/ })
       .click();
     // Beside the board on a desktop, over it below that.
     const player = p
@@ -185,7 +185,7 @@ export async function run(h, size) {
     await tactics.getByRole("button", { name: "Line 2" }).click();
     await tactics.getByRole("button", { name: /center, open$/ }).waitFor();
     assert.equal(await slots.getByRole("button").count(), 2);
-    await tactics.getByRole("button", { name: /^Goal, Dana, 1/ }).waitFor();
+    await tactics.getByRole("button", { name: /^Goal, Cruz, 1/ }).waitFor();
     await tactics.getByRole("button", { name: "Line 1" }).click();
     assert.equal(t.writes.length, 0);
     await closePane();
@@ -195,14 +195,14 @@ export async function run(h, size) {
       await board.getByRole("radio", { name: "Here" }).isChecked(),
       "a press marks here",
     );
-    const mark = board.getByRole("button", { name: "Jo, 12, not marked" });
+    const mark = board.getByRole("button", { name: "Park, 12, not marked" });
     await mark.focus();
     const send = t.answered((payload) => payload.action === "attendance-mark");
     await mark.press("Enter");
     await board.getByText("1 of 6 here").waitFor();
     assert.ok(
       await board
-        .getByRole("button", { name: "Jo, 12, here" })
+        .getByRole("button", { name: "Park, 12, here" })
         .evaluate((el) => el === document.activeElement),
     );
     assert.equal((await send).status(), 200);
@@ -343,7 +343,7 @@ export async function run(h, size) {
         assert.deepEqual(await geometry(), before);
         await header.getByText("0 of 6 here").waitFor();
       }
-      await board.getByRole("button", { name: "Kim, 19, not marked" }).tap();
+      await board.getByRole("button", { name: "Lee, 19, not marked" }).tap();
       const line = state === "expired" ? "held" : state;
       // One mark somebody else got to first is answered on the line itself.
       const status =

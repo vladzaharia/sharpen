@@ -1200,6 +1200,9 @@ describe("Player API reads", () => {
         );
       }
     });
+    await inServer((sql) =>
+      sql.exec("UPDATE people SET number = '12' WHERE id = 'mate'"),
+    );
     const view = (await read("person", now, undefined, {
       id: "mate",
     })) as PlayerProfile;
@@ -1207,6 +1210,10 @@ describe("Player API reads", () => {
     expect(view.stats[0]).toMatchObject({ teamId: "t1" });
     expect(view.stats[0]?.line).toMatchObject({ goals: 3, assists: 1 });
     expect(JSON.stringify(view.stats)).not.toMatch(/pim/);
+    // Each team of the page says the number worn there.
+    expect(view.teams).toEqual([
+      { id: "t1", name: expect.any(String), numeral: "12" },
+    ]);
   });
 
   it("a final game links its stats and the Me view reads the stats lines", async () => {
@@ -1658,6 +1665,8 @@ describe("Player app fields", () => {
         scorer: "Skater",
         mine: true,
         assists: ["Remy"],
+        scorerId: "me",
+        assistIds: ["mate"],
       },
       {
         period: null,
@@ -1666,6 +1675,7 @@ describe("Player app fields", () => {
         scorer: "Skater",
         mine: true,
         assists: [],
+        scorerId: "me",
       },
     ]);
     expect(v.played?.goals).toHaveLength(2);
@@ -1674,6 +1684,11 @@ describe("Player app fields", () => {
       mvpPersonId: "me",
       mvpNumeral: "17",
     });
+    // Every row of a final names its MVP by id, so no screen looks for a name.
+    const results = JSON.stringify(
+      await read("games", NOW, undefined, { segment: "results" }),
+    );
+    expect(results).toContain('"mvp":"Skater","mvpPersonId":"me"');
   });
 
   it("omits inferred skater positions from the final stats for numbered lines", async () => {

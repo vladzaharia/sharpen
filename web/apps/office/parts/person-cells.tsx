@@ -18,12 +18,15 @@ export function NameCell({
   name,
   word,
   under,
+  beside,
   onOpen,
 }: {
   name: string;
   word?: { word: string; quiet?: boolean } | null;
   /** Shown under the name where the table is too narrow for its column. */
   under?: ReactNode;
+  /** The line under stays when there is a word, after it. */
+  beside?: boolean;
   onOpen(): void;
 }) {
   return (
@@ -32,7 +35,7 @@ export function NameCell({
         {name}
       </button>
       {word && <em data-quiet={word.quiet || undefined}>{word.word}</em>}
-      {!word && under && <small>{under}</small>}
+      {(!word || beside) && under && <small>{under}</small>}
     </span>
   );
 }

@@ -7,6 +7,8 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 10px;
+    /* The table keeps a status on its line; a name and its word give way. */
+    white-space: normal;
   }
   .office-person__name > button {
     padding: 0;
@@ -42,6 +44,11 @@
     align-items: center;
     gap: 10px;
   }
+  @container data-table (min-width: 48rem) {
+    .office-person__team > span {
+      white-space: nowrap;
+    }
+  }
   @container data-table (max-width: 48rem) {
     .office-person__team > span > span:last-child {
       position: absolute;
@@ -54,8 +61,10 @@
   }
   @container data-table (max-width: 34rem) {
     .office-person__name {
-      display: grid;
-      gap: 1px;
+      gap: 1px 8px;
+    }
+    .office-person__name > button {
+      flex-basis: 100%;
     }
     .office-person__name > :is(em, small) {
       display: block;

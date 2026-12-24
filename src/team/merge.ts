@@ -6,7 +6,7 @@ import {
   JOIN_TWO_ACCOUNTS,
 } from "../copy";
 import { InputError } from "../errors";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
 import {
   checkReviewJerseys,
@@ -20,6 +20,7 @@ import type { Who } from "./games";
 import { refreshHone } from "./hone";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
+import { WAITING } from "./ranks";
 import { onMerged, onUnmerged } from "./smartmatch/store";
 import { bumpSubLists } from "./subs";
 
@@ -66,10 +67,19 @@ type Spec = {
   external?: boolean;
   /** On a collision the row with the later value of this column stays; `to`'s is dropped when `from`'s is newer. */
   newest?: string;
+  /** On a collision `from`'s row replaces `to`'s where this says so; `to`'s is dropped, and Unlink restores it. */
+  replaces?: (from: Row, to: Row) => boolean;
 };
 const ROWS: Spec[] = [
   { table: "team_players", column: "person_id", key: ["team_id"] },
-  { table: "team_rank_overrides", column: "person_id", key: ["team_id"] },
+  {
+    table: "team_rank_overrides",
+    column: "person_id",
+    key: ["team_id"],
+    // "Player" set on an account is a manager's answer; a letter that still waits does not undo it.
+    replaces: (from, to) =>
+      from.rank === "player" && String(to.set_by).startsWith(WAITING),
+  },
   {
     table: "position_ranks",
     column: "person_id",
@@ -543,7 +553,7 @@ function moveRows(
           .toArray().length > 0;
     // Where `to` holds a row too and `from`'s is newer, `to`'s goes (kept in `dropped` for Unlink) and `from`'s moves.
     let fromNewer = false;
-    if (collides && s.newest) {
+    if (collides && (s.newest || s.replaces)) {
       const theirs = sql
         .exec<Row>(
           `SELECT * FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
@@ -551,7 +561,11 @@ function moveRows(
           ...unique.values,
         )
         .toArray()[0];
-      fromNewer = !!theirs && Number(row[s.newest]) > Number(theirs[s.newest]);
+      fromNewer =
+        !!theirs &&
+        (s.newest
+          ? Number(row[s.newest]) > Number(theirs[s.newest])
+          : !!s.replaces?.(row, theirs));
       if (theirs && fromNewer) {
         sql.exec(
           `DELETE FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
@@ -856,6 +870,44 @@ function recountMoved(
   return mergeEvents(sql, from, to, now);
 }
 
+export type NamedLetter = { teamId: string; rank: string };
+
+/** A player's letters as their account arrives: a named one takes effect, any other waits. */
+function settleLetters(
+  sql: Sql,
+  personId: string,
+  named: readonly NamedLetter[],
+  actorId: string,
+) {
+  if (!exists(sql, "team_rank_overrides")) return;
+  for (const row of sql
+    .exec<{ team_id: string; rank: string; set_by: string }>(
+      "SELECT team_id, rank, set_by FROM team_rank_overrides WHERE person_id = ? AND rank <> 'player'",
+      personId,
+    )
+    .toArray()) {
+    const takes = named.some(
+      (letter) => letter.teamId === row.team_id && letter.rank === row.rank,
+    );
+    const by = row.set_by.replace(WAITING, "");
+    sql.exec(
+      "UPDATE team_rank_overrides SET set_by = ? WHERE team_id = ? AND person_id = ?",
+      takes ? actorId : `${WAITING}${by}`,
+      row.team_id,
+      personId,
+    );
+    if (takes)
+      sql.exec(
+        "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, ?, 'rank', NULL, ?, ?, ?)",
+        row.team_id,
+        personId,
+        row.rank,
+        actorId,
+        Date.now(),
+      );
+  }
+}
+
 /**
  * Links an account to a player who is another person (design 6.5): the account's person is merged into
  * `personId` and kept as a tombstone, and the account is repointed, in the caller's transaction.
@@ -868,6 +920,8 @@ export function linkAccount(
   choices: MergeChoices,
   actorId: string,
   now: number,
+  /** The waiting letters the link step named; only these take effect. */
+  letters: readonly NamedLetter[] = [],
 ) {
   const from = sql
     .exec<{ person_id: string }>(
@@ -889,6 +943,7 @@ export function linkAccount(
   if (!to || to.merged_into) throw new InputError("Player not found.");
   if (to.account) throw new InputError("That player has an account.");
   if (exists(sql, "hone_numbers")) checkReviewJerseys(sql, from, personId);
+  settleLetters(sql, personId, letters, actorId);
   return mergePeople(sql, from, personId, discordId, choices, actorId, now);
 }
 
@@ -1251,9 +1306,18 @@ export function applyMergeAction(
       choicesOf(payload.fields),
       who.actorId,
       now,
+      namedLetters(payload.letters),
     );
   return unlinkAccount(sql, discordId, who.actorId, now);
 }
+
+const namedLetters = (value: unknown): NamedLetter[] =>
+  Array.isArray(value)
+    ? value.map((item) => ({
+        teamId: String(item?.teamId ?? ""),
+        rank: String(item?.rank ?? ""),
+      }))
+    : [];
 
 /** Both records of a join, checked: the refusals a manager can read. */
 function checkJoin(sql: Sql, keepId: string, dropId: string) {
@@ -1383,21 +1447,19 @@ export function joinCandidates(sql: Sql, pair?: [string, string]) {
   const found = sql
     .exec<{
       id: string;
-      name: string;
       number: string;
       account: number;
       games: number;
     }>(
-      `SELECT p.id, p.name, p.number,
+      `SELECT p.id, p.number,
          EXISTS (SELECT 1 FROM profiles f WHERE f.person_id = p.id) AS account,
          ${exists(sql, "availability") ? "(SELECT COUNT(*) FROM availability a WHERE a.person_id = p.id)" : "0"} AS games
-       FROM people p WHERE p.merged_into IS NULL ${pair ? "AND p.id IN (?,?)" : ""} ORDER BY p.name, p.id`,
+       FROM people p WHERE p.merged_into IS NULL ${pair ? "AND p.id IN (?,?)" : ""} ORDER BY p.id`,
       ...(pair ?? []),
     )
     .toArray()
     .map((row) => ({
       personId: row.id,
-      name: row.name,
       number: row.number,
       account: !!row.account,
       games: Number(row.games),
@@ -1408,10 +1470,18 @@ export function joinCandidates(sql: Sql, pair?: [string, string]) {
     undefined,
     { teamOn: exists(sql, "teams") },
   );
-  return found.map((row) => ({
-    ...row,
-    number: worn.get(row.personId) ?? row.number,
-  }));
+  const called = namesOf(
+    sql,
+    found.map((row) => row.personId),
+    { teamOn: exists(sql, "teams") },
+  );
+  return found
+    .map((row) => ({
+      ...row,
+      name: called.get(row.personId) ?? "Player",
+      number: worn.get(row.personId) ?? row.number,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Recheck both identities and every consequence shown in an irreversible join.

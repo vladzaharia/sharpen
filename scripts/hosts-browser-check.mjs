@@ -254,7 +254,7 @@ try {
   );
 
   // An unsigned visit returns through auth to the same app, page and server.
-  for (const [role, path, legacy, bookmark] of [
+  for (const [role, path, legacy, bookmark, lands] of [
     ["gameday", "/"],
     ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`],
     [
@@ -283,7 +283,14 @@ try {
       false,
       "/training#unknown/1s",
     ],
-    ["admin", `/profile?guild=${guild}&id=100000000000000041`],
+    // An old address of a person is sent on to People before sign-in.
+    [
+      "admin",
+      `/profile?guild=${guild}&id=100000000000000041`,
+      false,
+      undefined,
+      `/people?guild=${guild}&player=100000000000000041`,
+    ],
     ["admin", `/rules?guild=${guild}`],
     ["admin", `/games/g1?guild=${guild}&part=lineup&line=2`],
     ["sharpening", `/apps/sharpening/sessions?guild=${guild}&session=s1`],
@@ -313,7 +320,9 @@ try {
     );
     // An app writes its own view into the address once it is up, so the link
     // is met as it arrives, with the wait in place before the press.
-    const arrived = visit.waitForURL(destination, { waitUntil: "commit" });
+    const arrived = visit.waitForURL(lands ? at(role, lands) : destination, {
+      waitUntil: "commit",
+    });
     await visit.locator('a[href^="/auth/discord"]').first().click();
     await arrived;
     await visit.close();

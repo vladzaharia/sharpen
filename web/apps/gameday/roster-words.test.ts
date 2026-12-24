@@ -10,6 +10,7 @@ const player = {
   hasContact: true,
   suspended: false,
   removable: false,
+  known: { discord: null, league: null, missing: null },
 };
 
 test("a suspension and a missing contact are both said", () => {

@@ -24,9 +24,8 @@ type Viewer = StaffGrants & EnabledModules;
 type Page =
   | "/dashboard"
   | "/sessions"
-  | "/profiles"
+  | "/people"
   | "/games"
-  | "/players"
   | "/suspensions"
   | "/teams"
   | "/league"
@@ -43,6 +42,8 @@ export type NavItem = {
   section?: Section;
   part?: string;
   view?: "reports";
+  /** The list it opens on. */
+  show?: "players";
   /** Found by its name, and listed under no group: it stands behind another entry. */
   under?: boolean;
 };
@@ -58,9 +59,8 @@ const sessions = {
   to: "/sessions",
   label: "Sessions",
 } as const;
-const people = { to: "/profiles", label: "People" } as const;
+const people = { to: "/people", label: "People" } as const;
 const games = { to: "/games", label: "Games" } as const;
-const players = { to: "/players", label: "Players" } as const;
 const teams = { to: "/teams", label: "Teams" } as const;
 const suspended = {
   to: "/suspensions",
@@ -115,7 +115,7 @@ export function officeNavigation(
       label: SETTINGS_SERVER,
       items: [
         settings,
-        ...(access.people ? [people] : []),
+        ...(access.people && !access.teams ? [people] : []),
         inLeague ? { ...syncHistory, under: true } : syncHistory,
       ],
       more: {
@@ -134,8 +134,8 @@ export function officeNavigation(
     groups.push({
       label: MODULE_NAMES.team,
       items: [
+        { ...people, show: "players" },
         teams,
-        ...(capabilities?.players === false ? [] : [players]),
         games,
         suspended,
         ...(capabilities?.league ? [league, ...leagueParts] : []),
@@ -159,7 +159,7 @@ export function officeNavigation(
         view: "reports",
         label: "Reports",
       });
-      if (!access.server) items.push(people);
+      if (!access.server && !access.teams) items.push(people);
     }
     const controls: NavItem[] = [];
     if (access.server)
@@ -212,7 +212,7 @@ export function currentDestination(
     return navigation.direct;
   const items = navigation.groups.flatMap(groupItems);
   if (pathname === "/profile")
-    return search.id ? items.find((item) => item === people) : undefined;
+    return search.id ? items.find((item) => item.to === people.to) : undefined;
   if (pathname.startsWith("/settings/")) {
     const links = items.filter(
       (item) => item.section && pathname === `/settings/${item.section}`,
@@ -246,7 +246,7 @@ export const hasDashboardShell = (who: {
   scheduler?: boolean;
 }) => who.operator || who.manager || !!who.scheduler;
 
-const teamPages = [games, players, teams, suspended, league, rules];
+const teamPages = [games, teams, suspended, league, rules];
 
 /** Managers may set up teams while the module is off. Other disabled links
  * explain why they are unavailable without fetching the page's data. */
@@ -309,7 +309,7 @@ export function isCurrent(to: string, pathname: string): boolean {
 
 /** A chosen team belongs to the work list, never to server-wide Home or settings. */
 export const teamScoped = (pathname: string) =>
-  pathname === games.to || pathname === players.to;
+  pathname === games.to || pathname === people.to;
 
 export type ScopeTeam = { id: string };
 

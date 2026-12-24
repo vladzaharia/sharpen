@@ -1,7 +1,12 @@
 import { outcomeWord } from "../core/results";
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
-import { nextTeam, numberOf, sameNumber } from "../people/facts";
+import {
+  namesOf as namesById,
+  nextTeam,
+  numberOf,
+  sameNumber,
+} from "../people/facts";
 import { opponentLogoPath } from "../team/card";
 import { coachingView } from "../team/coaching/practice";
 import { cannotContact } from "../team/contact";
@@ -116,10 +121,14 @@ export function personView(
   if (!teams.length) return null;
   // A teammate's page says nothing of a team the two do not share.
   const shared = new Set(teams.map((t) => t.id));
-  const on = [...shared].flatMap((id) => {
-    const person = namesOf(ctx.sql, id).get(personId);
-    return person ? [{ id, ...person }] : [];
-  });
+  const name = namesById(ctx.sql, [personId]).get(personId);
+  const on = name
+    ? [...shared].map((id) => ({
+        id,
+        name,
+        number: numberOf(ctx.sql, personId, id),
+      }))
+    : [];
   const soonest = on.every((one) => sameNumber(one.number, on[0]?.number ?? ""))
     ? undefined
     : nextTeam(
@@ -165,7 +174,11 @@ export function personView(
     numeral: known.number,
     kind: playerKind(ctx.sql, personId, null),
     positions: skaterPositions(ctx.sql, personId, null),
-    teams,
+    // A number belongs to a place, so each team says its own.
+    teams: teams.map((t) => ({
+      ...t,
+      numeral: on.find((one) => one.id === t.id)?.number ?? "",
+    })),
     stats: stats.map((t) => ({
       teamId: t.teamId,
       teamName: t.teamName,

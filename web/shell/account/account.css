@@ -163,15 +163,12 @@
   .shell-account__number .ui-sweater__name {
     fill: var(--top);
   }
-  .shell-account__blank svg {
-    display: block;
-    height: 126px;
-    fill: var(--scrim);
-    fill-opacity: 0.11;
-    stroke: var(--ink);
-    stroke-width: 2.6;
-    stroke-dasharray: 8 6;
-    opacity: 0.62;
+  .shell-account__blank {
+    display: grid;
+    justify-items: center;
+    --plate-face: var(--scrim);
+    --plate-rim: var(--ink);
+    --plate-ink: var(--top);
   }
   .shell-account__blank b {
     display: block;

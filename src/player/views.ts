@@ -52,7 +52,7 @@ export type GameResultView = {
   decidedIn?: string | null;
   forfeit?: boolean;
   mvp: string | null;
-  /** Player app game fields: the MVP's person id and jersey number, on the game screen only; absent for someone only asked to sub. */
+  /** The MVP's person id, by which the app finds them; null or absent for someone only asked to sub. The jersey number comes on the game screen only. */
   mvpPersonId?: string | null;
   mvpNumeral?: string | null;
 };
@@ -465,7 +465,8 @@ export type PlayerProfile = GameDayFlag & {
   numeral: string;
   kind: PlayerKind | null;
   positions: SkaterPosition[];
-  teams: PlayerTeam[];
+  /** Each with the number they wear there, "" when none. */
+  teams: (PlayerTeam & { numeral?: string })[];
   /** One line per team. Never penalty minutes or reliability here. */
   stats: { teamId: string; teamName: string; line: StatsLine }[];
   lastGames: {

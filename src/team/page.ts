@@ -7,7 +7,13 @@ import {
 } from "../copy";
 import type { Access } from "../core/access";
 import { InputError } from "../model";
-import { accountNames, namesOf, numbersOf } from "../people/facts";
+import {
+  accountNames,
+  type KnownSigns,
+  namesOf,
+  numbersOf,
+  teamSigns,
+} from "../people/facts";
 import type { Actor } from "../settings";
 import { teamMembership } from "./league/matching";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
@@ -30,12 +36,15 @@ export type Member = {
   /** The rank the roles alone give. */
   fromRoles: Rank | null;
   override: Rank | null;
+  /** The override is a letter waiting for an account or a manager's confirmation. */
+  waits: boolean;
   /** An override of someone who is no longer on the team: kept, granting nothing. */
   inactive: boolean;
   /** An account on the team: the only members a rank can be given to. */
   eligible: boolean;
   /** Why there is no rank to set. */
   reason: "account" | "role" | null;
+  known: KnownSigns;
 };
 export type HistoryRow = { id: number; at: number; who: string; what: string };
 export type TeamPage = {
@@ -129,6 +138,7 @@ export function teamPage(
   const numbers = numbersOf(sql, [...candidates], teamId);
   const called = namesOf(sql, [...candidates]);
   const members: Member[] = [];
+  const signs = teamSigns(sql, [...candidates], teamId);
   for (const personId of candidates) {
     const person = people.get(personId);
     if (!person) continue;
@@ -142,9 +152,11 @@ export function teamPage(
       rank: detail.effective,
       fromRoles: detail.fromRoles,
       override: detail.override,
+      waits: detail.waits,
       inactive: detail.override !== null && !detail.onTeam,
       eligible: detail.account && detail.onTeam,
       reason: !detail.account ? "account" : detail.onTeam ? null : "role",
+      known: signs.get(personId) as KnownSigns,
     });
   }
   members.sort(
@@ -238,12 +250,13 @@ export function teamPage(
   };
 }
 
-/** Sets or clears one member's rank on a team from the page; administrators only, audited in the caller's transaction. */
+/** Sets or clears one member's rank on a team from the page; managers and administrators, audited in the caller's transaction. */
 export function writeRank(
   sql: Sql,
   access: Access,
   actor: Actor,
   payload: Record<string, unknown>,
+  settings: RankRoles,
 ) {
   const rank =
     payload.action === "team-rank-clear" || payload.action === "rank-clear"
@@ -258,5 +271,7 @@ export function writeRank(
     String(payload.personId ?? ""),
     rank as Rank | null,
     actor.id,
+    undefined,
+    settings,
   );
 }

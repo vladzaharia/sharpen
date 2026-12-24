@@ -4,7 +4,7 @@ import { moduleOn, modulesOf } from "../../core/module-registry";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
-import { sameNumber } from "../../people/facts";
+import { nameOf, sameNumber } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
 import { raiseAlert, resolveAlert } from "../alerts";
 import { recountGame } from "../discipline";
@@ -687,13 +687,7 @@ function applyAttendance(
       now,
     );
     if (!disagreement || !alerts) continue;
-    const name =
-      sql
-        .exec<{ name: string }>(
-          "SELECT name FROM people WHERE id = ?",
-          m.person_id,
-        )
-        .toArray()[0]?.name ?? "Player";
+    const name = nameOf(sql, m.person_id);
     raiseAlert(core, {
       kind: "sheet-differs",
       teamId: game.team_id,

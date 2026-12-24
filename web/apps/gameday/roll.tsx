@@ -17,6 +17,7 @@ import {
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { ALERT_NOT_SAVED, startShort } from "../../../src/copy";
 import { useLayer } from "../../shell/layers";
 import { DetailsPlace } from "../../shell/place";
@@ -167,7 +168,10 @@ export function useMarking(props: ScreenProps, roll: Roll) {
       ? [
           {
             id,
-            name: firstName(person.name),
+            name: sweaterNameAmong(
+              person.name,
+              rows.map((row) => row.person.name),
+            ),
             number: person.number,
             letter: markLetter(person.mark),
             ...onBoard(statusOf(id)),
@@ -234,7 +238,10 @@ export function RollMarks({
   const next = mark.next;
   const who =
     next &&
-    `Next, ${next.number ? `${next.number} ` : ""}${firstName(next.name)}`;
+    `Next, ${next.number ? `${next.number} ` : ""}${sweaterNameAmong(
+      next.name,
+      game.people.map(({ name }) => name),
+    )}`;
   const words = mark.tooEarly
     ? `Mark everyone first. ${who}`
     : locked

@@ -39,6 +39,8 @@ import {
   logo,
   messagesFixture,
   ownDisciplineFixture,
+  peopleList,
+  peopleOf,
   playersFixture,
   playoffPlayer,
   playoffSeason,
@@ -61,7 +63,6 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
-import { checkPlayerDecisions } from "./office-players-check.mjs";
 import { checkRulings } from "./office-rulings-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
@@ -449,6 +450,55 @@ try {
     let playersMerged = false;
     await fixtureMedia(page);
     // A league logo is a different image from a team logo, so a crest that borrows the other's shows.
+    // The player records as they stand, narrowed as a read asks.
+    const playersNow = (query) =>
+      [...playersFixture.players, ...handAdded]
+        .map((p) =>
+          p.name === "Jane Doe"
+            ? {
+                ...p,
+                suspended: true,
+                history: p.history.map((entry) => ({
+                  ...entry,
+                  at: Date.parse("2026-01-02T05:30:00Z"),
+                })),
+                passedOver: p.passedOver.map((entry) => ({
+                  ...entry,
+                  at: Date.parse("2026-01-02T04:30:00Z"),
+                })),
+              }
+            : p.key === "px" && playersMerged
+              ? {
+                  ...p,
+                  status: null,
+                  discord: {
+                    id: "100000000000000407",
+                    name: "Jamie H",
+                    avatar: null,
+                  },
+                  merge: {
+                    discordId: "100000000000000407",
+                    name: "Jamie H",
+                  },
+                  history: [
+                    {
+                      at: Date.now(),
+                      before: null,
+                      after: "{}",
+                      subject: "merge",
+                    },
+                  ],
+                }
+              : p,
+        )
+        .filter(
+          (p) =>
+            !query.get("team") ||
+            [...p.teams, ...p.leagueTeams].includes(query.get("team")),
+        )
+        .filter(
+          (p) => query.get("status") !== "review" || p.status === "review",
+        );
     await page.route(`${origin}/league-logos/**`, (route) =>
       route.fulfill({ contentType: "image/webp", body: leagueImageBytes }),
     );
@@ -849,6 +899,72 @@ try {
         });
       if (u.pathname === "/api/team/suspensions")
         return route.fulfill({ json: { suspended: [], guildId: "guild" } });
+      if (u.pathname === "/api/people" || u.pathname === "/api/people/person") {
+        // The list is drawn from the same records as the roster beside it.
+        const asked = new URLSearchParams({ guild: guildId });
+        const rows = peopleOf(
+          playersEmpty ? [] : playersNow(asked).filter((p) => p.name),
+        ).map((row) =>
+          // Nobody is off a roster that no league source reads.
+          !leagueOffered && row.state === "not-on-league"
+            ? { ...row, state: null }
+            : row,
+        );
+        // The members without a team that this manager looks up.
+        if (managerPhone)
+          rows.push(
+            ...[jordan, sam].map((p) => ({
+              ref: p.person.id,
+              personId: p.person.id,
+              name: p.name,
+              number: p.person.number,
+              discord: {
+                id: p.discord_id,
+                name: p.discord_name,
+                avatar: null,
+              },
+              teams: [],
+              team: "",
+              state: null,
+              registeredAt: Date.UTC(2030, 0, 1, 2),
+              known: { discord: p.discord_name, league: null, missing: null },
+              letters: {},
+              positions: "",
+            })),
+          );
+        if (u.pathname === "/api/people/person") {
+          const ref = u.searchParams.get("ref");
+          // An old profile address names the Discord account.
+          // A team's member is a person, whether or not the players name them.
+          const member = teamMembers.find(
+            (one) => one.personId === ref || one.discordId === ref,
+          );
+          const person =
+            rows.find((row) => row.ref === ref || row.discord?.id === ref) ??
+            (member && {
+              ref,
+              personId: ref,
+              name: member.name,
+              number: member.number,
+              discord: member.discordId && {
+                id: member.discordId,
+                name: member.known.discord,
+                avatar: null,
+              },
+              teams: [],
+              team: "",
+              state: null,
+              registeredAt: null,
+              known: member.known,
+              letters: {},
+              positions: "",
+            });
+          return person
+            ? route.fulfill({ json: { ref: person.ref, person } })
+            : route.fulfill({ status: 404, json: { error: "Not found." } });
+        }
+        return route.fulfill({ json: peopleList(u.searchParams, rows) });
+      }
       if (u.pathname === "/api/team/players")
         return teamsOn
           ? route.fulfill({
@@ -875,57 +991,7 @@ try {
                         count: 2,
                         teams: [{ id: "blue", name: "Blue Team", count: 2 }],
                       },
-                      players: [...playersFixture.players, ...handAdded]
-                        .map((p) =>
-                          p.name === "Jane Doe"
-                            ? {
-                                ...p,
-                                suspended: true,
-                                history: p.history.map((entry) => ({
-                                  ...entry,
-                                  at: Date.parse("2026-01-02T05:30:00Z"),
-                                })),
-                                passedOver: p.passedOver.map((entry) => ({
-                                  ...entry,
-                                  at: Date.parse("2026-01-02T04:30:00Z"),
-                                })),
-                              }
-                            : p.key === "px" && playersMerged
-                              ? {
-                                  ...p,
-                                  status: null,
-                                  discord: {
-                                    id: "100000000000000407",
-                                    name: "Jamie H",
-                                    avatar: null,
-                                  },
-                                  merge: {
-                                    discordId: "100000000000000407",
-                                    name: "Jamie H",
-                                  },
-                                  history: [
-                                    {
-                                      at: Date.now(),
-                                      before: null,
-                                      after: "{}",
-                                      subject: "merge",
-                                    },
-                                  ],
-                                }
-                              : p,
-                        )
-                        .filter(
-                          (p) =>
-                            !u.searchParams.get("team") ||
-                            [...p.teams, ...p.leagueTeams].includes(
-                              u.searchParams.get("team"),
-                            ),
-                        )
-                        .filter(
-                          (p) =>
-                            u.searchParams.get("status") !== "review" ||
-                            p.status === "review",
-                        ),
+                      players: playersNow(u.searchParams),
                     }),
                 league: { roster: leagueOffered },
                 timeZone: "America/Toronto",
@@ -961,7 +1027,7 @@ try {
             ? route.fulfill({
                 json: {
                   teams:
-                    new URL(page.url()).pathname === "/players"
+                    new URL(page.url()).pathname === "/people"
                       ? playersFixture.teams
                       : [],
                   manager: teamsManager,
@@ -2225,17 +2291,12 @@ try {
           await teamPane.getByRole("button", { name: /Change rank/ }).count(),
           0,
         );
+        // A member's name opens them beside the team.
         await members.getByRole("link", { name: "Jordan Reed" }).click();
         await page.waitForURL(
-          (url) =>
-            url.pathname === "/profile" &&
-            url.searchParams.get("id") === jordanId &&
-            url.searchParams.get("guild") === guildId,
+          (url) => url.searchParams.get("side") === "person/p1",
         );
-        await page
-          .getByRole("heading", { name: "Jordan Reed", exact: true })
-          .first()
-          .waitFor();
+        await paneNamed("Jordan Reed").waitFor();
         await page.goBack();
         await members.waitFor();
         teamAccess = { administrator: false, manager: false };
@@ -2514,11 +2575,11 @@ try {
     if (part("players")) {
       // Players: matched, suggested, conflict, unlinked and empty.
       teamsOn = true;
-      await page.goto(`${origin}/players?guild=${guildId}`);
+      await page.goto(`${origin}/people?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "Players", exact: true })
+        .getByRole("heading", { name: "People", exact: true })
         .waitFor();
-      const players = page.getByRole("table", { name: "Players", exact: true });
+      const players = page.getByRole("table", { name: "People", exact: true });
       const playerRows = players.locator("tbody > tr");
       await players.waitFor();
       const teamChips = page.getByRole("group", { name: "Show" });
@@ -2565,7 +2626,7 @@ try {
         (row) => row.status === "review",
       );
       assert.equal(
-        await players.getByText(/^(Suggested link|Claimed)$/).count(),
+        await players.getByText(/^(Suggested link|Waiting)$/).count(),
         reviewRows.length,
       );
       assert.equal(
@@ -2573,15 +2634,18 @@ try {
         0,
       );
       assert.ok(reviewRows.length > 0);
-      const reviewChip = teamChips.getByRole("button", { name: /^Review/ });
+      const toDecide = playersFixture.players.filter((row) =>
+        ["review", "conflict"].includes(row.status),
+      ).length;
+      const reviewChip = teamChips.getByRole("button", { name: /^To decide/ });
       await reviewChip.click();
       await page.waitForFunction(
         (count) =>
-          document.querySelectorAll('table[aria-label="Players"] tbody > tr')
+          document.querySelectorAll('table[aria-label="People"] tbody > tr')
             .length === count,
-        reviewRows.length,
+        toDecide,
       );
-      assert.equal(await playerRows.count(), reviewRows.length);
+      assert.equal(await playerRows.count(), toDecide);
       await reviewChip.click();
       await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(
@@ -2594,18 +2658,18 @@ try {
       });
       await selectPlayers.focus();
       await page.keyboard.press("Space");
-      for (const action of ["Confirm", "Dismiss", "Hide"])
+      for (const action of ["Confirm", "Different people", "Hide"])
         await page.getByRole("button", { name: action, exact: true }).waitFor();
       await page.getByRole("button", { name: "Clear selection" }).click();
       const playerSearch = page.getByRole("searchbox", {
-        name: "Find a player",
+        name: "Search people",
       });
       // Beside the list, the add form is not left without asking about what was typed.
       if (device === "desktop") {
         await page.getByRole("button", { name: "Add player" }).first().click();
         const typed = page.getByRole("textbox", { name: "Name" });
         await typed.fill("Kept Name");
-        await page.getByRole("button", { name: "Accept 2 matches" }).click();
+        await page.getByRole("button", { name: "Review 2 matches" }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
         await asked.getByRole("button", { name: "Cancel" }).click();
@@ -2621,6 +2685,7 @@ try {
         await page.getByRole("button", { name: "Close" }).click();
       }
       await playerSearch.fill("#17");
+      await playerRows.nth(1).waitFor({ state: "detached" });
       assert.equal(await playerRows.count(), 1);
       assert.equal(await selectPlayers.isChecked(), false);
       await players
@@ -2628,8 +2693,9 @@ try {
         .waitFor();
       await playerSearch.fill("No matching player");
       await page.getByRole("button", { name: "Clear filters" }).click();
+      await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(await playerRows.count(), playersFixture.players.length);
-      await page.getByRole("button", { name: "Accept 2 matches" }).click();
+      await page.getByRole("button", { name: "Review 2 matches" }).click();
       // A task is a sheet where the list takes the width, and stands at the side of a desktop.
       const acceptDialog = task("Confirm 2 matches?");
       await acceptDialog.getByText("All teams", { exact: true }).waitFor();
@@ -2664,7 +2730,7 @@ try {
         .getByRole("checkbox", { name: `Select ${first.name}`, exact: true })
         .check();
       await page
-        .getByRole("button", { name: "Join with another record", exact: true })
+        .getByRole("button", { name: "Same person", exact: true })
         .click();
       const joinSheet = task(`Join ${label(first)} with`);
       await joinSheet.waitFor();
@@ -2892,10 +2958,16 @@ try {
         fields: { name: "player", team: "account" },
       });
       await mergeDialog.waitFor({ state: "detached" });
-      await sheet.waitFor({ state: "detached" });
+      // The record joins the account's, and the side follows it.
+      await page.waitForURL(
+        (url) => url.searchParams.get("side") === "person/100000000000000407",
+      );
+      await sheet.waitFor();
       await page.locator(".toast").waitFor();
       await assertToastClear(page, `${device} players toast`);
       await screenshot("players-toast");
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
       await openJamie();
       await accountPart(sheet);
       assert.equal(
@@ -3063,21 +3135,13 @@ try {
       assert.equal(relink.items[0].personId, "pm");
       assert.equal(relink.expectedLink.holderId, null);
       assert.ok(relink.expectedLink.previous.endsWith(":990009"));
+      await linkDialog.waitFor({ state: "detached" });
       await leagueSheet.waitFor({ state: "detached" });
       // Closing the sheet steps back in history; a reload before it lands is aborted.
-      await page.waitForURL((url) => !url.searchParams.has("player"));
-      if (device === "phone")
-        await checkPlayerDecisions({
-          page,
-          origin,
-          guildId,
-          playersFixture,
-          reviewMatches,
-          screenshot,
-        });
+      await page.waitForURL((url) => !url.searchParams.has("side"));
       playersEmpty = true;
       await page.reload();
-      await page.getByText("No players", { exact: true }).waitFor();
+      await page.getByText("No people yet", { exact: true }).waitFor();
       assert.equal(
         await page.getByRole("button", { name: /^Review \d/ }).count(),
         0,
@@ -3106,6 +3170,14 @@ try {
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();
       // The menu entry says what waits, as the title does.
+      // A phone reads the count when its menu is first opened.
+      {
+        const places = await openOffice(page);
+        await places
+          .locator("a[aria-current=page]", { hasText: "2 to decide" })
+          .waitFor();
+        await closeOfficeMenu(places);
+      }
       assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(await page.locator(".badge").count(), 0);
       // Columns with nothing in them are left out; the budget shows only near its limit.
@@ -3734,7 +3806,7 @@ try {
         .waitFor();
       for (const name of ["Games", "League"])
         assert.equal((await officeDestinations(page)).includes(name), false);
-      // Someone who cannot open Players does not see it in navigation.
+      // Players is a list of People and has no place of its own.
       teamsManager = true;
       playersNav = false;
       await page.goto(`${origin}/games?guild=${guildId}`);
@@ -3756,14 +3828,14 @@ try {
       });
       await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
       await screenshot("no-source-teams");
-      await page.goto(`${origin}/players?guild=${guildId}`);
+      await page.goto(`${origin}/people?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "Players", exact: true })
+        .getByRole("heading", { name: "People", exact: true })
         .waitFor();
       // Suspended has a chip of its own once somebody is; the rest are under Status.
       const show = page.getByRole("group", { name: "Show", exact: true });
       await show.getByRole("button", { name: /^Suspended/ }).waitFor();
-      await show.getByRole("button", { name: "Status", exact: true }).click();
+      await show.getByRole("button", { name: "Filters", exact: true }).click();
       await page.getByRole("menuitem", { name: /^Hidden/ }).waitFor();
       assert.equal(
         await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
@@ -3830,12 +3902,12 @@ try {
                 ".shell-bar__place > span:not(.shell-bar__sign, .sr-only)",
               )
               .allTextContents(),
-            ["Next", "Players", "Everything"],
+            ["Next", "People", "Everything"],
           );
         assert.equal(await currentDestination(page), "Games");
         assert.deepEqual(await listed(), [
           ["Games", ["This week", "Games", "League", "Rulebook"]],
-          ["Team", ["Players", "People", "Teams", "Roles", "Suspensions"]],
+          ["Team", ["People", "Teams", "Roles", "Suspensions"]],
           [
             "Sharpening",
             [
@@ -3865,15 +3937,14 @@ try {
           ],
         ]);
         // Each team is a place under Teams, once the office has the team list.
-        await page.goto(`${origin}/players?guild=${guildId}`);
+        await page.goto(`${origin}/people?guild=${guildId}`);
         await page
-          .getByRole("heading", { name: "Players", exact: true })
+          .getByRole("heading", { name: "People", exact: true })
           .waitFor();
-        assert.equal(await currentDestination(page), "Players");
+        assert.equal(await currentDestination(page), "People");
         assert.deepEqual((await listed())[1], [
           "Team",
           [
-            "Players",
             "People",
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
@@ -4329,7 +4400,7 @@ try {
       await onNext();
       await screenshot("captain-gameday");
       captainOnly = false;
-      // A manager with no Sharpener role keeps Games and Players.
+      // A manager with no Sharpener role keeps Games and People.
       managerSettings = true;
       teamsManager = true;
       await page.goto(`${origin}/profile?guild=${guildId}`);
@@ -4348,7 +4419,7 @@ try {
         .waitFor();
       const teamMenu = await openOfficeGroup(page, "Teams");
       await teamMenu
-        .getByRole("link", { name: "Players", exact: true })
+        .getByRole("link", { name: "People", exact: true })
         .waitFor();
       await screenshot("manager-navigation");
       await closeOfficeMenu(teamMenu);
@@ -4370,10 +4441,6 @@ try {
       await page
         .getByRole("region", { name: "My profile", exact: true })
         .waitFor();
-      await (await officeLink(page, "Players")).click();
-      await page
-        .getByRole("heading", { name: "Players", exact: true })
-        .waitFor();
       // A manager who is not an operator lists people and fills in a phone number, and nothing else.
       managerPhone = true;
       managerPhoneSaved = "";
@@ -4381,15 +4448,27 @@ try {
       await page
         .getByRole("heading", { name: "People", exact: true })
         .waitFor({ timeout: 8000 });
-      await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
-      for (const name of ["Sync members"])
+      // The menu leads to the players; letting that chip go shows the members too.
+      await page
+        .getByRole("button", { name: /^Players/, pressed: true })
+        .click();
+      const jordanRow = page
+        .getByRole("table", { name: "People", exact: true })
+        .getByRole("button", { name: "Jordan Reed", exact: true });
+      await jordanRow.waitFor();
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Import positions", exact: true })
+        .waitFor();
+      for (const name of [/^Sync members/])
         assert.equal(
-          await page.getByRole("button", { name }).count(),
+          await page.getByRole("menuitem", { name }).count(),
           0,
           `${device} manager sees ${name}`,
         );
+      await page.keyboard.press("Escape");
       await screenshot("manager-people");
-      await page.getByRole("link", { name: /Jordan Reed/ }).click();
+      await jordanRow.click();
       // A wide screen has the person at the side; a narrow one over the list.
       const pane = device === "desktop" ? "region" : "dialog";
       await page
@@ -4627,7 +4706,7 @@ try {
       for (const [path, heading] of [
         ["/games", "Games"],
         ["/games/g-next", "Fog Hawks"],
-        ["/players", "Players"],
+        ["/people", "People"],
         [`/teams/${team.id}`, team.name],
       ]) {
         await page.goto(`${origin}${path}?guild=${guildId}`);

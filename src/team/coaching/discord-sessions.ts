@@ -11,6 +11,7 @@ import { cut, fact, pick, press, text } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
+import { accountNames } from "../../people/facts";
 import { loggedSheet } from "../../training/away/session";
 import type { WorkoutLog } from "../../training/away/workout";
 import {
@@ -182,7 +183,11 @@ function share(c: Training) {
     const person = personOf(c, id);
     return !c.practice.roster.some((p) => p.id === person);
   });
-  if (stranger) check(false, `${pickedName(c, stranger)} is not on this team.`);
+  if (stranger)
+    check(
+      false,
+      `${pickedName(c.sql, c.context.i.data, stranger)} is not on this team.`,
+    );
   check(
     others.length === count && picked.length === count,
     `Choose ${counted(count, "teammate")}.`,
@@ -203,9 +208,11 @@ function share(c: Training) {
   return history(c, true, 0, "Plan shared", "p");
 }
 
-/** The name Discord sent with the form, else a mention. */
-function pickedName(c: Training, id: string) {
-  const { resolved } = c.context.i.data as {
+/** The person's own name, else the one Discord sent with the form, else a mention. */
+export function pickedName(sql: SqlStorage, data: unknown, id: string) {
+  const known = accountNames(sql, [id]).get(id);
+  if (known) return escapeMarkdown(known);
+  const { resolved } = data as {
     resolved?: {
       users?: Record<string, { username?: string; global_name?: string }>;
       members?: Record<string, { nick?: string }>;

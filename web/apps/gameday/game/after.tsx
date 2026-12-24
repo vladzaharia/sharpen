@@ -9,13 +9,13 @@ import {
   Sweater,
 } from "../../../../packages/ui/src";
 import { Cloth } from "../../../../packages/ui/src/sweater";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../../packages/ui/src/wear";
 import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
 import { assistWords, periodWords } from "../../player/game/goals";
 import { useRollRows } from "../attendance";
 import { useTabLink } from "../bench";
-import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
 import { effectiveMvp, MARK_BADGE, MARK_WORDS, type Mark } from "../ops";
 import { placeWords, type Spot } from "./places";
@@ -68,7 +68,7 @@ export function NightBody({
           <Sweater
             side="back"
             number={mvp.number ?? ""}
-            name={firstName(mvp.name)}
+            name={mvp.name}
             colors={game.team?.jerseyColors?.home}
           />
           <p>
@@ -181,7 +181,12 @@ export function CameBody({ props }: { props: ScreenProps }) {
                       </Badge>
                     </span>
                   )}
-                  <span aria-hidden="true">{firstName(person.name)}</span>
+                  <span aria-hidden="true">
+                    {sweaterNameAmong(
+                      person.name,
+                      props.game.people.map(({ name }) => name),
+                    )}
+                  </span>
                   <span className="sr-only">
                     {[
                       person.name,

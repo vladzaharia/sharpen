@@ -234,7 +234,7 @@ export async function run(h, size) {
     );
     await shot(t, "duties-picker");
     const landed = bench(t);
-    await player(sheet, "Sam").click();
+    await player(sheet, "Ortiz").click();
     await landed;
     const sent = t.sent.at(-1);
     assert.deepEqual(
@@ -259,7 +259,7 @@ export async function run(h, size) {
       null,
       "a never-set duty is sent as null",
     );
-    await pressed(sheet, "Sam");
+    await pressed(sheet, "Ortiz");
     await noOverflow(t, "duties given");
     await shot(t, "duties-given");
     await close(sheet);
@@ -288,7 +288,7 @@ export async function run(h, size) {
     await water.getByText("Open", { exact: true }).waitFor();
     await t.context.setOffline(true);
     await water.getByRole("button", { name: "Water" }).click();
-    await player(task(t, "Water"), "Jo").click();
+    await player(task(t, "Water"), "Park").click();
     await close(task(t, "Water"));
     await water.getByText("Saving").waitFor();
     assert.equal(t.sent.length, 0, "nothing is sent offline");
@@ -325,8 +325,8 @@ export async function run(h, size) {
     await openGame(t);
     const water = rowOf(t, "Water");
     await water.getByRole("button", { name: "Water" }).click();
-    await player(task(t, "Water"), "Kim").click();
-    await pressed(task(t, "Water"), "Alex");
+    await player(task(t, "Water"), "Lee").click();
+    await pressed(task(t, "Water"), "Wu");
     await close(task(t, "Water"));
     await water.getByText("Alex", { exact: true }).waitFor();
     assert.equal(await water.getByText("Kim", { exact: true }).count(), 0);
@@ -476,6 +476,7 @@ export async function run(h, size) {
                   name: "Kim",
                   number: "8",
                   rank: "player",
+                  known: { discord: "Kim", league: null, missing: null },
                   positions: ["C"],
                   hasContact: true,
                   suspended: false,
@@ -530,6 +531,7 @@ export async function run(h, size) {
                   name: "Kim",
                   number: "8",
                   rank: "player",
+                  known: { discord: "Kim", league: null, missing: null },
                   positions: ["C"],
                   hasContact: true,
                   suspended: false,
@@ -566,6 +568,7 @@ export async function run(h, size) {
                   name: "Kim",
                   number: "8",
                   rank: "player",
+                  known: { discord: "Kim", league: null, missing: null },
                   positions: ["C"],
                   hasContact: true,
                   suspended: false,

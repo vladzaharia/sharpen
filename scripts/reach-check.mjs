@@ -16,7 +16,7 @@ import { planRead } from "./hone-plan-read.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
-import { guildId } from "./player-checks/fixture.mjs";
+import { guildId, mePayload } from "./player-checks/fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -360,6 +360,11 @@ async function visit(
   if (!failed && ["stride", "rally"].includes(app))
     await page.route(`${origin}/api/people/blocks**`, (route) =>
       route.fulfill({ json: { players: [], blocked: [] } }),
+    );
+  // Rally's Settings says what the person has chosen.
+  if (!failed && app === "rally")
+    await page.route(`${origin}/api/player/me**`, (route) =>
+      route.fulfill({ json: mePayload() }),
     );
   // A read the server refuses leaves a failure where the page's controls would be.
   const refused = new Set();

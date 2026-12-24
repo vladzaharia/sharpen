@@ -152,19 +152,37 @@ const toProfile = (page, origin) =>
   });
 const toSettings = (page, origin) =>
   page.goto(playerUrl(origin, "/settings"), { waitUntil: "domcontentloaded" });
+/** One of the panels that Settings lists, opened by its own address. */
+const toPanel = (page, origin, side) =>
+  page.goto(`${playerUrl(origin, "")}&side=${side}`, {
+    waitUntil: "domcontentloaded",
+  });
+const panel = (page, name) => page.getByRole("dialog", { name, exact: true });
 
 async function checkSections(page, payload) {
-  // App, player and messaging controls share a single sheet.
-  const titles = ["Sub requests", "Discord reminders", "Duties"];
-  for (const title of titles) await heading(page, title).waitFor();
+  // Settings is only the list; nothing is set in it.
+  const rows = page.locator(".stride-settings");
+  for (const name of [
+    /^Sub requests/,
+    /^Discord reminders/,
+    /^Duties/,
+    /^Credits/,
+    /^Blocked people/,
+    "Report",
+    "Sign-in and account",
+  ])
+    await rows.getByRole("link", { name }).waitFor();
+  await rows.getByText("Any team", { exact: true }).waitFor();
+  const on = payload.dutyOptIns.flatMap((row) => row.duties).length;
+  await rows.getByText(`${on} on`, { exact: true }).waitFor();
   for (const label of ["App", "Player", "Messages"])
     assert.equal(await button(page, label).count(), 0);
-  assert.equal(await dutyTeam(page).count(), payload.teams.length > 1 ? 1 : 0);
-  const more = page.getByRole("list", { name: "More" });
-  await more.getByRole("link", { name: "My profile" }).waitFor();
-  await more.getByRole("link", { name: "Credits" }).waitFor();
-  await more.getByRole("link", { name: "Report" }).waitFor();
-  await more.getByRole("link", { name: "Sign-in and account" }).waitFor();
+  assert.equal(await rows.getByRole("link", { name: "My profile" }).count(), 0);
+  assert.equal(await rows.locator("input").count(), 0);
+  assert.equal(await dutyTeam(page).count(), 0);
+  // A phone shows the whole list at once, when the sheet has come up.
+  await settled(page);
+  assert.ok(await inView(rows.getByRole("link").last()), "the list fits");
 }
 
 async function responsiveSections(browser, origin) {
@@ -185,22 +203,40 @@ async function responsiveSections(browser, origin) {
         ["duties", "Duties"],
       ]) {
         await page.goto(`${playerUrl(origin, "/settings")}&tab=${tab}`);
-        await heading(page, title).waitFor();
+        await panel(page, title).waitFor();
         await page.evaluate(() => document.fonts.ready);
         await settled(page);
         assert.ok(
           await inView(heading(page, title)),
           `${title} is in view at ${width}`,
         );
+        // It is a panel of its own, with nothing of the others and no way to a list it did not
+        // come from.
+        assert.equal(
+          await panel(page, title).getByRole("heading", { level: 2 }).count(),
+          1,
+        );
+        assert.equal(await sheet(page).count(), 0);
+        assert.equal(await button(page, "Back to Settings").count(), 0);
       }
     }
-    // A view inside the sheet leads back to it, and Escape leads to Next.
-    const credits = page.getByRole("link", { name: "Credits" });
-    await credits.press("Enter");
-    const inner = page.getByRole("dialog", { name: "Credits" });
-    await inner.waitFor();
-    await button(inner, "Settings").press("Enter");
-    await sheet(page).waitFor();
+    // Each row opens its panel; the way back leads to the row it was opened by.
+    await toSettings(page, origin);
+    for (const [name, title] of [
+      [/^Sub requests/, "Sub requests"],
+      [/^Discord reminders/, "Discord reminders"],
+      [/^Duties/, "Duties"],
+      [/^Credits/, "Credits"],
+      [/^Blocked people/, "Blocked people"],
+    ]) {
+      const row = sheet(page).getByRole("link", { name });
+      await row.press("Enter");
+      const inner = panel(page, title);
+      await inner.waitFor();
+      await button(inner, "Back to Settings").press("Enter");
+      await sheet(page).waitFor();
+      await row.and(page.locator(":focus")).waitFor();
+    }
     assert.equal(new URL(page.url()).searchParams.get("tab"), null);
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "hidden" });
@@ -358,7 +394,10 @@ export default async function ({ browser, origin, output }) {
       });
       if (kind === "loading") {
         pending.resolve();
-        await heading(page, "Duties").waitFor();
+        await page
+          .locator(".stride-settings")
+          .getByRole("link", { name: /^Duties/ })
+          .waitFor();
       }
       await context.close();
     }
@@ -367,23 +406,20 @@ export default async function ({ browser, origin, output }) {
   // Large text, native radio navigation and thumb-sized switches.
   {
     const { page, context, state } = await open(browser, origin, 320, me());
-    await page.goto(playerUrl(origin, "/settings"), {
-      waitUntil: "domcontentloaded",
-    });
+    await toSettings(page, origin);
+    await sheet(page)
+      .getByRole("link", { name: /^Duties/ })
+      .waitFor();
+    await setTextScale(page, 200);
+    await settled(page);
+    await noOverflow(page, "the list at 200%");
+    await toPanel(page, origin, "reminders");
     const all = choice(page, "Discord reminders", "Everything");
     await all.waitFor();
     await setTextScale(page, 150);
     await settled(page);
     await noOverflow(page, "settings at 150%");
     await page.screenshot({ path: `${output}/settings-large-320.png` });
-    assert.ok(
-      await page.getByRole("switch").evaluateAll((nodes) =>
-        nodes.every((node) => {
-          const box = node.getBoundingClientRect();
-          return box.height >= 44 && box.width >= 44 && box.right <= innerWidth;
-        }),
-      ),
-    );
     await all.focus();
     await page.keyboard.press("ArrowDown");
     await page.getByText("Reminders: your night.").waitFor();
@@ -393,6 +429,27 @@ export default async function ({ browser, origin, output }) {
     assert.ok(
       await gameDay.evaluate((node) => node === document.activeElement),
     );
+    await setTextScale(page, 200);
+    await noOverflow(page, "reminders at 200%");
+    for (const side of ["sub-requests", "duties"]) {
+      await toPanel(page, origin, side);
+      await page.getByRole("switch").first().waitFor();
+      await setTextScale(page, 150);
+      await settled(page);
+      await noOverflow(page, `${side} at 150%`);
+      assert.ok(
+        await page.getByRole("switch").evaluateAll(
+          (nodes) =>
+            nodes.length > 0 &&
+            nodes.every((node) => {
+              const box = node.getBoundingClientRect();
+              return (
+                box.height >= 44 && box.width >= 44 && box.right <= innerWidth
+              );
+            }),
+        ),
+      );
+    }
     // The longest label can use its own line without splitting the word.
     await setTextScale(page, 200);
     await page.evaluate(() => document.fonts.ready);
@@ -421,9 +478,7 @@ export default async function ({ browser, origin, output }) {
       390,
       me({ personId: null, registered: false, teams: [] }),
     );
-    await page.goto(playerUrl(origin, "/settings"), {
-      waitUntil: "domcontentloaded",
-    });
+    await toPanel(page, origin, "sub-requests");
     await heading(page, "No profile yet").waitFor();
     const link = page.getByRole("link", { name: "Open my profile" });
     // It opens beside the page one is on, in place of the settings.
@@ -446,7 +501,7 @@ export default async function ({ browser, origin, output }) {
   );
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await toSettings(page, origin);
+  await toPanel(page, origin, "sub-requests");
   const phone = phoneField(page);
   const save = button(page, "Save");
   const clear = button(page, "Clear");
@@ -454,6 +509,7 @@ export default async function ({ browser, origin, output }) {
   const actionUrl = `${origin}/api/player/action*`;
   const center = page.getByRole("switch", { name: "Center", exact: true });
   const wing = page.getByRole("switch", { name: "Wing", exact: true });
+  await center.waitFor();
   assert.equal(await center.isChecked(), true);
   assert.equal(await wing.isChecked(), false);
 
@@ -575,7 +631,8 @@ export default async function ({ browser, origin, output }) {
 
   await phone.fill("");
 
-  await toSettings(page, origin);
+  await toPanel(page, origin, "reminders");
+  await choice(page, "Discord reminders", "Everything").waitFor();
   assert.equal(
     await choice(page, "Discord reminders", "Everything").isChecked(),
     true,
@@ -666,9 +723,10 @@ export default async function ({ browser, origin, output }) {
     D: 3,
   });
 
-  await toSettings(page, origin);
+  await toPanel(page, origin, "duties");
   // Hold the first change while another switch on the same team saves independently.
   const pucks = page.getByRole("switch", { name: "Pucks" }).first();
+  await pucks.waitFor();
   assert.equal(await pucks.isChecked(), false);
   const received = Promise.withResolvers();
   const release = Promise.withResolvers();
@@ -728,9 +786,11 @@ export default async function ({ browser, origin, output }) {
   assert.equal(state.actions.at(-1).teamId, "t2");
 
   // Reminders and sub requests say what they bring and write one value.
+  await toPanel(page, origin, "reminders");
   await pick(page, "Discord reminders", "Your night");
   await page.getByText("Reminders: your night.").waitFor({ state: "attached" });
   assert.equal(state.actions.at(-1).reminders, "gameday");
+  await toPanel(page, origin, "sub-requests");
   await pick(page, "Sub requests", "My teams");
   await page
     .getByText("Sub requests: my teams.")
@@ -749,7 +809,11 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Sub requests: off.").waitFor({ state: "attached" });
   await heading(page, "Sub positions").waitFor({ state: "hidden" });
   await settled(page);
-  assert.equal(await top(), before, "nothing above the fold moves");
+  // The foot of a sheet may stand on a part of a pixel.
+  assert.ok(
+    Math.abs((await top()) - before) < 1,
+    "nothing above the fold moves",
+  );
   assert.equal(
     await page.getByRole("button", { name: "Available to sub" }).count(),
     0,
@@ -762,15 +826,22 @@ export default async function ({ browser, origin, output }) {
       ? "Alt+Tab"
       : "Tab",
   );
-  assert.equal(
-    await page.evaluate(
-      () => document.activeElement.closest("[data-part]")?.dataset.part,
-    ),
-    "reminders",
+  assert.ok(
+    await page.evaluate(() => {
+      const at = document.activeElement;
+      return (
+        !at.closest("[inert]") &&
+        (at === document.body || at.checkVisibility()) &&
+        !at.matches('[role="switch"]')
+      );
+    }),
   );
 
-  // A failed write restores the control.
-  assert.ok(await choice(page, "Team", "Purple Team").isChecked());
+  // A failed write restores the control. The team chosen last is still chosen.
+  await toPanel(page, origin, "duties");
+  await choice(page, "Team", "Purple Team")
+    .and(page.locator(":checked"))
+    .waitFor({ state: "attached" });
   await page.route(`${origin}/api/player/action*`, (route) =>
     route.fulfill({ status: 400, json: { error: "Couldn’t save that." } }),
   );
@@ -801,10 +872,12 @@ async function emptyPreferences(browser, origin) {
     }),
   );
   try {
-    await page.goto(`${playerUrl(origin, "/settings")}&team=t2`);
+    await page.goto(`${playerUrl(origin, "/settings")}&tab=duties&team=t2`);
     const team = choice(page, "Team", "Purple Team");
     await team.and(page.locator(":checked")).waitFor({ state: "attached" });
+    await toPanel(page, origin, "sub-requests");
     const position = (name) => page.getByRole("switch", { name, exact: true });
+    await position("Center").waitFor();
     for (const name of ["Center", "Wing", "Defense", "Goalie"])
       assert.ok(await position(name).isChecked());
     assert.equal(state.actions.length, 0);
@@ -842,10 +915,13 @@ async function emptyPreferences(browser, origin) {
     await position("Center").waitFor({ state: "hidden" });
     assert.equal(state.actions.length, 4);
     assert.equal(state.actions.at(-1).subRequests, "off");
-    // The chosen team is still chosen after the sheet is closed and opened.
+    // The chosen team is still chosen after the panel is closed and opened.
     await page.keyboard.press("Escape");
-    await sheet(page).waitFor({ state: "hidden" });
+    await panel(page, "Sub requests").waitFor({ state: "hidden" });
     await toPlace(page, "All settings");
+    await sheet(page)
+      .getByRole("link", { name: /^Duties/ })
+      .click();
     await team.and(page.locator(":checked")).waitFor({ state: "attached" });
   } finally {
     await context.close();

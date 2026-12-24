@@ -33,22 +33,10 @@ export function goalsOf(
   return goalSteps({ goalRows, against } as Parameters<typeof goalSteps>[0]);
 }
 
-/** "2 goals" and "1 assist" of one player on the sheet. */
-export function sheetLine(
-  rows: readonly GoalRow[] = [],
-  { name, number }: { name: string; number?: string | null },
-) {
-  // Two players of one name are told apart by their numbers, where both are known.
-  const worn = (numeral?: string) =>
-    !numeral || !number || numeral === number.trim();
-  const goals = rows.filter(
-    (row) => row.scorer === name && worn(row.numeral),
-  ).length;
-  const assists = rows.filter((row) =>
-    row.assists.some(
-      (who, at) => who === name && worn(row.assistNumerals?.[at]),
-    ),
-  ).length;
+/** "2 goals" and "1 assist" of one person on the sheet. */
+export function sheetLine(rows: readonly GoalRow[] = [], id: string) {
+  const goals = rows.filter((row) => row.scorerId === id).length;
+  const assists = rows.filter((row) => row.assistIds?.includes(id)).length;
   return [
     goals > 0 && plural(goals, "goal"),
     assists > 0 && plural(assists, "assist"),

@@ -50,7 +50,7 @@ export async function run(h, size) {
       .locator(".ui-board__slot")
       .and(
         t.page.getByRole("button", {
-          name: new RegExp(`^${name.split(" ")[0]}, `),
+          name: new RegExp(`^${name.split(" ").at(-1)}, `),
         }),
       )
       .first();
@@ -78,7 +78,7 @@ export async function run(h, size) {
     const strip = t.page.locator(".rally-board__trouble");
     await strip.getByText("Sam out late").waitFor();
     assert.equal(await bell(t).count(), 0);
-    const seat = t.page.locator('.ui-iced__spot[aria-label*=", Kim, "]');
+    const seat = t.page.locator('.ui-iced__spot[aria-label*=", Lee, "]');
     const seatBox = await seat.boundingBox();
     const alertBox = await strip.boundingBox();
     poll(t, (g) => {

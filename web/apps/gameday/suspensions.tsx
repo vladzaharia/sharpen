@@ -541,7 +541,7 @@ export function Suspensions({ team, guild }: ViewProps) {
             <span>
               <Sweater
                 number={numbers.get(row.personId)}
-                name={firstName(row.name)}
+                name={row.name}
                 colors={colors}
               />
             </span>
@@ -669,7 +669,7 @@ export function Suspensions({ team, guild }: ViewProps) {
             />
             <Sweater
               number={numbers.get(person.personId)}
-              name={firstName(person.name)}
+              name={person.name}
               colors={colors}
             />
           </div>

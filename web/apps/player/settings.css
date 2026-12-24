@@ -21,15 +21,24 @@
     font-stretch: 78%;
     line-height: 1.1;
   }
+  /* A panel of a few controls stands as high as they are. */
+  @media (max-width: 68.74em) {
+    .stride-settings__sheet--short.sheet {
+      block-size: auto;
+    }
+  }
   .stride-settings {
     min-inline-size: 0;
   }
-  .stride-settings__part {
-    padding-block-start: 26px;
-    scroll-margin-block-start: 8px;
+  .stride-settings__groups {
+    display: grid;
+    gap: 22px;
   }
-  .stride-settings__part:focus {
-    outline: none;
+  .stride-settings .ui-slab + .stride-settings__flips {
+    margin-block-start: 12px;
+  }
+  .stride-settings__test {
+    margin-block-start: 22px;
   }
   .stride-settings h2 {
     margin: 0 0 10px;
@@ -39,19 +48,6 @@
     margin: 18px 0 0;
     font: 700 var(--t-body) / 1.2 var(--body);
     letter-spacing: 0;
-  }
-  .stride-settings__head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-block-end: 10px;
-  }
-  .stride-settings__head > h2 {
-    margin: 0;
-  }
-  .stride-settings__head > button {
-    margin-inline-start: auto;
-    min-block-size: 44px;
   }
   .stride-settings__says {
     margin: 8px 0 0;
@@ -79,9 +75,6 @@
     min-block-size: 52px;
     border-block-end: 1px solid var(--rule);
     font-weight: 600;
-  }
-  .stride-settings__part > .ui-slab + .stride-settings__flips {
-    margin-block-start: 12px;
   }
   .stride-settings__ranks {
     margin: 6px 0 0;
@@ -133,6 +126,12 @@
     flex: none;
     min-block-size: 44px;
   }
+  .stride-settings .stride-settings__plain {
+    --list-inset: 0px;
+  }
+  .stride-settings .list-row__last:has(.stride-settings__value) {
+    justify-content: flex-end;
+  }
   .stride-settings__value {
     display: inline-flex;
     align-items: center;
@@ -145,10 +144,19 @@
   .stride-settings__wide {
     inline-size: 100%;
   }
-  .stride-settings__back {
-    margin-block-end: 14px;
-  }
   .stride-settings__hold:where(.shell-side--sheet *) {
     min-block-size: 100dvh;
+  }
+  /* A short sheet has the height of its controls before they arrive. */
+  .stride-settings:where(.shell-side--sheet *) {
+    &[data-holds="sub-requests"] {
+      min-block-size: 275px;
+    }
+    &[data-holds="reminders"] {
+      min-block-size: 136px;
+    }
+    &[data-holds="duties"] {
+      min-block-size: 238px;
+    }
   }
 }

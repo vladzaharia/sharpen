@@ -41,8 +41,8 @@ async function accountDuringLoad(page, url) {
     assert.equal(await button(page, "History").count(), 0);
     // The rows are drawn once the credits are known.
     credits.resolve();
-    await button(settings, "Settings").click();
-    await settings.getByRole("link", { name: "Credits", exact: true }).click();
+    await page.goto(url);
+    await settings.getByRole("link", { name: /^Credits/ }).click();
     await page.getByRole("heading", { name: "Credits", exact: true }).waitFor();
   } finally {
     credits.resolve();
@@ -50,9 +50,9 @@ async function accountDuringLoad(page, url) {
   // A team without Hone+ buys nothing, so its page has no prices.
   await button(page, "History").waitFor();
   // Shut, the focus is back on the row that opened them.
-  await button(settings, "Settings").click();
+  await button(page, "Back to Settings").click();
   await settings
-    .getByRole("link", { name: "Credits", exact: true })
+    .getByRole("link", { name: /^Credits/ })
     .and(page.locator(":focus"))
     .waitFor();
 }

@@ -63,14 +63,22 @@ export async function accountControls(page, shot) {
   assert.deepEqual(
     await settings.locator(".list-row__name").allTextContents(),
     [
-      "Trips and alarms",
-      "Rulebook",
-      "Credits",
+      "Sub requests",
+      "Discord reminders",
       "Blocked people",
-      "Reminders and sub requests",
+      "Trips and alarms",
+      "Credits",
+      "Rulebook",
       "Report",
       "Sign-in and account",
     ],
+  );
+  assert.equal(
+    await row("Report").evaluate((link) => link.href),
+    new URL(
+      publicUrl("/signin?report=abuse", new URL(page.url()).origin),
+      new URL(page.url()).origin,
+    ).href,
   );
   const insets = await page.evaluate(() =>
     [...document.querySelectorAll(".stride-settings .list-row")].map(
@@ -123,20 +131,20 @@ export async function accountControls(page, shot) {
   });
   assert.equal(await page.getByRole("link", { name: /^Open in / }).count(), 0);
   const origin = new URL(page.url()).origin;
-  for (const [name, path] of [
-    ["Report a user or content", "/signin?report=abuse"],
-    ["Delete account", "/signin?delete=account"],
-  ]) {
+  for (const [name, path] of [["Delete account", "/signin?delete=account"]]) {
     const link = page.getByRole("link", { name, exact: true });
     assert.equal(
       await link.evaluate((n) => n.href),
       new URL(publicUrl(path, origin), origin).href,
     );
   }
+  const back = button(page, "Back to Settings");
+  await back.waitFor();
   await signInControls(page, shot);
   await linkControls(page, shot);
-  const back = button(settings, "Settings");
-  await back.click();
+  // Linking takes the arrow away: Close leads to the list it was opened from.
+  assert.equal(await back.count(), 0);
+  await button(page, "Close").click();
   await row("Trips and alarms").click();
   await phoneFeatures(page, shot);
   await back.click();
@@ -148,14 +156,12 @@ export async function accountControls(page, shot) {
   await page.route(blocks, api);
   try {
     await row("Blocked people").click();
-    await page
-      .getByRole("heading", { name: "Blocked people", level: 1 })
-      .waitFor();
+    await page.getByRole("heading", { name: "Blocked people" }).waitFor();
     await button(page, "Unblock Sam").click();
     await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
     await page.keyboard.press("Escape");
     await button(page, "Unblock Sam").waitFor();
-    await page.goBack();
+    await back.click();
     await row("Blocked people").waitFor();
   } finally {
     await page.unroute(blocks, api);

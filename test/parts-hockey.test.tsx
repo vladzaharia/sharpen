@@ -7,8 +7,12 @@ import {
   Iced,
   Plate,
   Sweater,
+  SweaterNumber,
   Versus,
 } from "../packages/ui/src";
+import { sweaterName } from "../packages/ui/src/sweater-name";
+import { plateName } from "../src/core/sweater";
+import { sweaterBack } from "../src/pictures/faces/sweater";
 
 const colors = { primary: "#12304f", secondary: "#7fd6f7" };
 
@@ -26,6 +30,24 @@ describe("the hockey parts", () => {
       ">BR</text>",
     );
     expect(html(<Sweater number="8" colors={colors} />)).not.toContain("<text");
+  });
+  it("writes the surname on every sweater", () => {
+    expect(sweaterName(" Sam  Ortiz ")).toBe("Ortiz");
+    expect(sweaterName("Moreau")).toBe("Moreau");
+    expect(sweaterName("Ada van der Berg")).toBe("Berg");
+    expect(sweaterName("Sam Ortiz Jr.")).toBe("Jr.");
+    expect(sweaterName("")).toBe("");
+    for (const drawn of [
+      <Sweater key="s" number="8" name="Sam Ortiz" colors={colors} />,
+      <SweaterNumber key="n" number="8" name="Sam Ortiz" colors={colors} />,
+    ])
+      expect(html(drawn)).toContain(">ORTIZ</text>");
+    const us = { name: "Ice Owls", short: "IO", primary: "#12304f" };
+    const back = (who: string) => sweaterBack({ us, who, number: "8" }, "Back");
+    expect(back("Sam Ortiz")).toBe(back("Ortiz"));
+    expect(back("Sam Ortiz")).not.toBe(back("Sam"));
+    expect(plateName("Sam Ortiz")).toBe("ORTIZ");
+    expect(plateName("Maximilian Featherstonehaugh")).toBe("MF");
   });
   it("shows a logo without a frame and letters only without a logo", () => {
     const team = { name: "Ice Owls", logoUrl: "/owl.svg" };

@@ -320,12 +320,15 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
+import { compareMembership } from "./people/compare";
 import {
   accountNames,
   accountNumbers,
   numberKey,
   sameNumber,
 } from "./people/facts";
+import type { PeopleContext } from "./people/index";
+import { peopleList, peoplePerson } from "./people/read";
 import {
   type Drawn,
   NOTICES,
@@ -1126,9 +1129,15 @@ export class Workshop extends DurableObject<Env> {
     this.operator(actor);
     this.sharpeningRefusal();
     const guildId = this.serverIdOrNull() ?? "";
+    // As the People list: only a manager is told what a team or a league knows.
+    const manager = this.managerReads(actor);
     const read = () => {
-      const page = this.profiles.labels(query, state, batch, offset);
-      const worn = this.numbersWorn(page.labels.map((l) => l.profile_id ?? ""));
+      const page = this.profiles.labels(query, state, batch, offset, manager);
+      const worn = accountNumbers(
+        this.ctx.storage.sql,
+        page.labels.map((l) => l.profile_id ?? ""),
+        { teamOn: manager },
+      );
       return {
         ...page,
         labels: page.labels.map((l) => ({
@@ -1518,6 +1527,12 @@ export class Workshop extends DurableObject<Env> {
       honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
     };
   }
+  /** Who is on each team, old readers against new, by person id. It reads only. */
+  platformPeople() {
+    return this.ctx.storage.transactionSync(() =>
+      compareMembership(this.ctx.storage.sql),
+    );
+  }
   platformCredits(page: ReportPage) {
     const { storage } = this.ctx;
     if (this.review || teamBroken({ storage })) return null;
@@ -1843,17 +1858,25 @@ export class Workshop extends DurableObject<Env> {
   ) {
     const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator && !this.managerReads(actor)) this.operator(actor);
-    return this.directoryPage(query, offset, operator, false, number);
+    const manager = this.managerReads(actor);
+    return this.directoryPage(query, offset, operator, manager, false, number);
   }
   async registeredDirectory(actor: Actor, query = "", offset = 0) {
     const { allowed } = this.officeScope(actor);
     if (!allowed.people) return null;
-    return this.directoryPage(query, offset, allowed.sharpening, true);
+    return this.directoryPage(
+      query,
+      offset,
+      allowed.sharpening,
+      this.managerReads(actor),
+      true,
+    );
   }
   private directoryPage(
     query: string,
     offset: number,
     operator: boolean,
+    manager: boolean,
     registered: boolean,
     number?: string,
   ) {
@@ -1864,6 +1887,8 @@ export class Workshop extends DurableObject<Env> {
         operator ? "sharpening" : "identity",
         registered,
         number,
+        // As the People list: only a manager is told what a team or a league knows.
+        manager,
       ),
       sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };
@@ -4196,6 +4221,54 @@ export class Workshop extends DurableObject<Env> {
       }
     );
   }
+  /** What the People reads see; null for anyone the office has no People page for. */
+  private peopleContext(actor: Actor): PeopleContext | null {
+    const { settings, allowed } = this.officeScope(actor);
+    if (!allowed.people) return null;
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      sql: this.ctx.storage.sql,
+      viewer: { manager: allowed.teams, sharpener: allowed.sharpening },
+      settings,
+      now,
+      today: todayIn(now, settings.timeZone).toString(),
+      // Only the league half asks a source, so Teams off reads none.
+      rosterTeams: allowed.teams ? this.rosterTeams() : undefined,
+    };
+  }
+  async peopleList(
+    actor: Actor,
+    asked: Record<string, string | null | undefined>,
+  ) {
+    const context = this.peopleContext(actor);
+    if (!context) return null;
+    return {
+      ...peopleList(context, asked),
+      sync: context.viewer.sharpener
+        ? (this.ctx.storage.kv.get("member-sync") ?? null)
+        : null,
+      timeZone: this.settings().timeZone,
+    };
+  }
+  async peoplePerson(actor: Actor, ref: string) {
+    const context = this.peopleContext(actor);
+    if (!context) return { refused: 403 as const };
+    const found = peoplePerson(context, this.teamGamesWho(actor), ref);
+    return found ?? { refused: 404 as const };
+  }
+  /** The strong matches a manager confirms at once, with the revision the confirm carries. */
+  async peopleMatches(actor: Actor) {
+    const context = this.peopleContext(actor);
+    if (!context?.viewer.manager) return null;
+    const view = playersView(
+      context.sql,
+      this.teamGamesWho(actor),
+      {},
+      context.today,
+      context.rosterTeams,
+    );
+    return view?.matchReview ?? null;
+  }
   /** What joining two player records moves, for a manager's confirm; refuses what the join refuses. */
   async teamJoinPreview(keepId: string, dropId: string) {
     return joinPreview(this.ctx.storage.sql, keepId, dropId);
@@ -4339,7 +4412,7 @@ export class Workshop extends DurableObject<Env> {
       this.profiles.ensure(actor);
       recordVerified(this.ctx.storage, verified);
       if (action === "rank-set" || action === "rank-clear")
-        writeRank(sql, access, actor, payload);
+        writeRank(sql, access, actor, payload, this.settings());
       else if (action === "positions") {
         const person = positionsPerson(sql, {
           off: this.teamOff(),
@@ -4735,6 +4808,7 @@ export class Workshop extends DurableObject<Env> {
           computeAccess(actor, this.settings(), this.sharpeningOn()),
           actor,
           payload,
+          this.settings(),
         );
       } else if (String(payload.action).startsWith("team-link"))
         extra = this.teamLinkWrite(actor, payload);
@@ -5005,9 +5079,9 @@ export class Workshop extends DurableObject<Env> {
         outcome: string | null;
         note: string;
       }>(
-        `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, m.avatar,
+        `SELECT r.user_id, COALESCE(m.name,r.user_id) AS name, m.avatar,
       r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.actual_pairs, r.outcome, r.confirmation_note AS note FROM reservations r
-      LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
+      LEFT JOIN members m ON m.id=r.user_id
       WHERE r.session_id=? ORDER BY r.slot`,
         eventId,
       )
@@ -5092,12 +5166,12 @@ export class Workshop extends DurableObject<Env> {
         completed_at: number | null;
         note: string;
       }>(
-        `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, m.avatar,
+        `SELECT e.user_id, COALESCE(m.name,e.user_id) AS name, m.avatar,
          e.hollow_id, e.created_at, u.cycles, u.cycles / NULLIF(2 * u.uses, 0) AS passes_per_blade,
          w.completed_at, COALESCE(w.confirmation_note,'') AS note
          FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
          LEFT JOIN walkins w ON w.session_id=e.session_id AND w.user_id=e.user_id
-         LEFT JOIN members m ON m.id=e.user_id LEFT JOIN profiles f ON f.discord_id=e.user_id LEFT JOIN people p ON p.id=f.person_id
+         LEFT JOIN members m ON m.id=e.user_id
          WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at, e.id`,
         eventId,
       )
@@ -5109,8 +5183,8 @@ export class Workshop extends DurableObject<Env> {
     const rows = this.ctx.storage.sql
       .exec<WalkIn & { avatar: string | null }>(
         `SELECT w.*, f.current_hollow IS NOT w.hollow_id AS hollow_change, m.name AS user_name, m.avatar,
-         NULLIF(p.name,'') AS player_name FROM walkins w
-         LEFT JOIN members m ON m.id=w.user_id LEFT JOIN profiles f ON f.discord_id=w.user_id LEFT JOIN people p ON p.id=f.person_id
+         NULL AS player_name FROM walkins w
+         LEFT JOIN members m ON m.id=w.user_id LEFT JOIN profiles f ON f.discord_id=w.user_id
          WHERE w.session_id=? ORDER BY w.added_at, w.user_id`,
         sessionId,
       )
@@ -6328,7 +6402,7 @@ export class Workshop extends DurableObject<Env> {
   private bookings(id: string): Reservation[] {
     const rows = this.ctx.storage.sql
       .exec<Reservation>(
-        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name, (SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=reservations.user_id) AS player_name FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
+        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name, NULL AS player_name FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
         id,
       )
       .toArray();
@@ -6902,6 +6976,7 @@ export class Workshop extends DurableObject<Env> {
           )
         : { type: 8, data: { choices: [] } };
     }
+    this.ctx.storage.transactionSync(() => this.profiles.seen(actor));
     const lastSeen = this.ctx.storage.kv.get<number>("last-interaction") ?? 0;
     if (Date.now() - lastSeen >= 5 * 60 * 1000)
       this.ctx.storage.kv.put("last-interaction", Date.now());
@@ -7080,6 +7155,7 @@ export class Workshop extends DurableObject<Env> {
       // Direct-message actions never need administrator bits.
       permissions: "0",
     };
+    this.ctx.storage.transactionSync(() => this.profiles.seen(actor));
     const form = heldForm(interaction);
     if (form)
       return (
@@ -8317,6 +8393,18 @@ export class Workshop extends DurableObject<Env> {
     if (!booking) throw new InputError(RESERVATION_CHANGED);
     return booking;
   }
+  /** The hollow on each player's blades now, in one read. */
+  private currentHollows(userIds: string[]) {
+    return Object.fromEntries(
+      this.ctx.storage.sql
+        .exec<{ discord_id: string; current_hollow: string | null }>(
+          "SELECT discord_id, current_hollow FROM profiles WHERE discord_id IN (SELECT value FROM json_each(?))",
+          JSON.stringify(userIds),
+        )
+        .toArray()
+        .map((row) => [row.discord_id, row.current_hollow]),
+    );
+  }
   /** What the sharpener's list of a session is drawn from. */
   private turnOf(config: SessionConfig): Queue {
     const kv = this.ctx.storage.kv;
@@ -8324,13 +8412,10 @@ export class Workshop extends DurableObject<Env> {
     return {
       config,
       ...pairs,
-      from: Object.fromEntries(
+      from: this.currentHollows(
         [...pairs.bookings, ...pairs.walkIns]
           .filter((pair) => pair.hollow_change)
-          .map((pair) => [
-            pair.user_id,
-            this.profiles.read(pair.user_id).current_hollow,
-          ]),
+          .map((pair) => pair.user_id),
       ),
       zone: this.settings().timeZone,
       passes: this.settings().cyclesPerBlade,
@@ -9345,7 +9430,7 @@ export class Workshop extends DurableObject<Env> {
       members: this.called(
         sql
           .exec<Statistics["members"][number]>(
-            "SELECT m.id, COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=m.id), m.name) AS name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
+            "SELECT m.id, m.name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
           )
           .toArray(),
       ),

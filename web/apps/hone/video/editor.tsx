@@ -17,7 +17,6 @@ import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { useAccount, useClub } from "../cost-sheet";
-import { CREDITS_TAB } from "../credits";
 import { ReviewAnalysis } from "./analysis";
 import type { Desk } from "./api";
 import { placeOfJob } from "./history";
@@ -215,9 +214,8 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
           }
           credits={() =>
             void navigate({
-              to: "/apps/gameday/team/$view",
-              params: { view: "settings" },
-              search: { guild: desk.guild, team, tab: CREDITS_TAB },
+              to: "/apps/gameday",
+              search: { guild: desk.guild, team, side: `credits/${team}` },
             })
           }
         />

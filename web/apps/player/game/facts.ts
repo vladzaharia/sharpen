@@ -56,6 +56,7 @@ export function factsOf(
     ],
     me: {
       first: me?.name?.split(" ")[0],
+      name: me?.name,
       numeral: numeralOf(played, me, game.teamId),
     },
     // Without every goal nobody knows what the score was after mine.

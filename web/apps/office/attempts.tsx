@@ -75,7 +75,7 @@ export function AttemptsPane({
             {people && (
               <Link
                 className={buttonClass({})}
-                to="/profiles"
+                to="/people"
                 search={scopedSearch(search, scope.guild)}
               >
                 People

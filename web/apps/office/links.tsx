@@ -98,6 +98,7 @@ export function MergePane({
   row,
   busy,
   error,
+  becomes,
   onMerge,
   onClose,
 }: {
@@ -105,6 +106,8 @@ export function MergePane({
   row: PlayerRow;
   busy: boolean;
   error: Error | null;
+  /** The letters the link puts into effect, one line each. */
+  becomes: readonly string[];
   onMerge(fields: MergeFields): void;
   onClose(): void;
 }) {
@@ -123,13 +126,20 @@ export function MergePane({
       onClose={onClose}
       refusal={error?.message}
       footer={
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={() => onMerge(fields)}
-        >
-          Merge
-        </Button>
+        <>
+          {becomes.map((line) => (
+            <p key={line} className="office-becomes">
+              {line}
+            </p>
+          ))}
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() => onMerge(fields)}
+          >
+            Merge
+          </Button>
+        </>
       }
     >
       <PaneRows

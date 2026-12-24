@@ -128,7 +128,7 @@ export function EditProfile({
   const initial =
     profile.team?.id || (savedTeam === "Independent" ? "" : OTHER);
   const [name, setName] = useState(savedName);
-  const savedJersey = profile.person.stored_number || profile.person.number;
+  const savedJersey = profile.person.stored_number ?? profile.person.number;
   const [number, setNumber] = useState(savedJersey);
   const [team, setTeam] = useState(initial);
   const [custom, setCustom] = useState(initial === OTHER ? savedTeam : "");

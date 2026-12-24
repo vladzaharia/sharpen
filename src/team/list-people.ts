@@ -1,5 +1,6 @@
+import { placesOf } from "../people/facts";
 import { seasonRecord } from "./gameday-home";
-import type { RankRoles } from "./ranks";
+import { type Rank, type RankRoles, rankInForce, WAITING } from "./ranks";
 import { currentSeason, personLines } from "./stats";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -8,6 +9,8 @@ export type Letter = "C" | "A";
 export type PersonFacts = {
   /** Captain or Alternate, by team. */
   letters: Record<string, Letter>;
+  /** Letters that need an account or a manager's confirmation; they give nothing yet. */
+  waiting?: Record<string, Letter>;
   /** The next game of their teams, and what they said; `asked` is false while nobody has been. */
   next: {
     startsAt: number;
@@ -33,15 +36,20 @@ export function personFacts<T extends Row>(
 ): (T & PersonFacts)[] {
   const teamIds = [...new Set(rows.flatMap((row) => row.teams))];
   const ids = JSON.stringify(teamIds);
-  const set = new Map(
-    sql
-      .exec<{ team_id: string; person_id: string; rank: string }>(
-        "SELECT team_id, person_id, rank FROM team_rank_overrides WHERE team_id IN (SELECT value FROM json_each(?))",
-        ids,
-      )
-      .toArray()
-      .map((row) => [`${row.team_id}:${row.person_id}`, row.rank]),
-  );
+  const stored = sql
+    .exec<{ team_id: string; person_id: string; rank: Rank; set_by: string }>(
+      "SELECT team_id, person_id, rank, set_by FROM team_rank_overrides WHERE team_id IN (SELECT value FROM json_each(?))",
+      ids,
+    )
+    .toArray();
+  const byKey = (waits: boolean) =>
+    new Map(
+      stored
+        .filter((row) => row.set_by.startsWith(WAITING) === waits)
+        .map((row) => [`${row.team_id}:${row.person_id}`, row.rank]),
+    );
+  const set = byKey(false);
+  const asked = byKey(true);
   const teamRoles = new Map<string, string[]>();
   for (const row of sql
     .exec<{ team_id: string; role_id: string }>(
@@ -61,21 +69,29 @@ export function personFacts<T extends Row>(
       .toArray()
       .map((row) => [row.person_id, JSON.parse(row.roles) as string[]]),
   );
+  const byRole = (personId: string, teamId: string) =>
+    !!teamRoles.get(teamId)?.some((id) => held.get(personId)?.includes(id));
+  // A role is a place on the team already; only a letter set by hand without one has to ask.
+  const unsure = rows.flatMap((row) =>
+    row.personId &&
+    row.teams.some(
+      (teamId) =>
+        set.has(`${teamId}:${row.personId}`) &&
+        !byRole(row.personId as string, teamId),
+    )
+      ? [row.personId]
+      : [],
+  );
+  const places = unsure.length ? placesOf(sql, unsure) : undefined;
   const letter = (personId: string, teamId: string): Letter | null => {
-    const roles = held.get(personId);
-    // A rank needs an account to act with (design 4.4).
-    if (!roles) return null;
-    const byRole = teamRoles.get(teamId)?.some((id) => roles.includes(id));
-    const holds = (id: string) => Boolean(id) && roles.includes(id);
-    const rank =
-      set.get(`${teamId}:${personId}`) ??
-      (!byRole
-        ? null
-        : holds(settings.captainRoleId)
-          ? "captain"
-          : holds(settings.alternateRoleId)
-            ? "alternate"
-            : null);
+    const role = byRole(personId, teamId);
+    const rank = rankInForce(
+      settings,
+      set.get(`${teamId}:${personId}`) ?? null,
+      held.get(personId),
+      role,
+      role || !!places?.get(personId)?.some((place) => place.teamId === teamId),
+    ).effective;
     return rank === "captain" ? "C" : rank === "alternate" ? "A" : null;
   };
   const next = sql
@@ -120,9 +136,17 @@ export function personFacts<T extends Row>(
   return rows.map((row) => {
     const person = row.personId;
     const letters: Record<string, Letter> = {};
+    const waiting: Record<string, Letter> = {};
     for (const teamId of row.teams) {
       const found = person && letter(person, teamId);
       if (found) letters[teamId] = found;
+      const key = `${teamId}:${person}`;
+      // Without an account every letter waits, however it was stored.
+      const rank =
+        asked.get(key) ??
+        (person && !held.has(person) ? set.get(key) : undefined);
+      if (rank === "captain") waiting[teamId] = "C";
+      if (rank === "alternate") waiting[teamId] = "A";
     }
     const game = next
       .filter((item) => row.teams.includes(item.team_id))
@@ -143,6 +167,7 @@ export function personFacts<T extends Row>(
     return {
       ...row,
       letters,
+      ...(Object.keys(waiting).length && { waiting }),
       next:
         game && person
           ? {

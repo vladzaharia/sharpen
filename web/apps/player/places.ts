@@ -157,9 +157,6 @@ export function stridePlaces(
     );
   }
 
-  // Settings open beside the page the person is on.
-  const settings = (part?: string) =>
-    part ? `?side=settings/${part}` : "?side=settings";
   // The page of the season's Team tab, so the menu says what the tab says.
   if (now.team && now.rostered)
     add(
@@ -182,7 +179,7 @@ export function stridePlaces(
       "team",
       signFor("duties"),
       "Duties",
-      settings("duties"),
+      "?side=duties",
       "beer water pucks snacks laundry",
       now.facts?.duty,
     );
@@ -297,7 +294,7 @@ export function stridePlaces(
     "settings",
     signFor("settings"),
     "All settings",
-    settings(),
+    "?side=settings",
     "preferences theme tours updates phone trips",
   );
   if (now.messages) {
@@ -305,14 +302,14 @@ export function stridePlaces(
       "settings",
       signFor("notices"),
       "Discord reminders",
-      settings("reminders"),
+      "?side=reminders",
       "messages alerts notifications",
     );
     add(
       "settings",
       signFor("subs"),
       "Sub requests",
-      settings("subs"),
+      "?side=sub-requests",
       "substitute positions available",
     );
   }

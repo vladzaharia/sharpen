@@ -632,6 +632,8 @@ describe("the game", () => {
       numeral: "7",
       assists: ["Alt"],
       assistNumerals: ["8"],
+      scorerId: "cap",
+      assistIds: ["alt"],
     };
     for (const who of [captain, alternate, manager]) {
       const snapshot = (await read(who)).game;

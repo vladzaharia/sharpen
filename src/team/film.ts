@@ -1,6 +1,7 @@
 import { fixtureSide, type JerseyColors } from "../core/jerseys";
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../model";
+import { namesOf } from "../people/facts";
 import type { FilmSkip } from "./coaching/admission";
 import { sheetReview } from "./coaching/film-standing";
 import { supersedeScrimmageLinks } from "./coaching/scrimmage-conflicts";
@@ -279,14 +280,13 @@ export function filmView(
     else rows.push(row);
     groups.set(key, rows);
   }
+  const names = namesOf(
+    sql,
+    [...groups.values()].flatMap((rows) => rows.map((row) => row.personId)),
+  );
   const reviews = Array.from(groups.values(), (rows) => {
     const latest = rows[0] as Review;
-    const name = sql
-      .exec<{ name: string }>(
-        "SELECT name FROM people WHERE id=?",
-        latest.personId,
-      )
-      .one().name;
+    const name = names.get(latest.personId) ?? "Player";
     const line = gameLines(sql, latest.personId, [latest.gameId]).get(
       latest.gameId,
     );

@@ -837,7 +837,7 @@ it("keeps private reads scoped to current membership, including announcement byl
     events: [{ id: body.requestId, myAnswer: "out", myAnswerVersion: 0 }],
     announcements: [{ by: null }, { by: "Kim" }],
   });
-  for (const name of [people.cap.id, "cap", "kim@example.com", ""]) {
+  for (const name of [people.cap.id, "cap", "kim@example.com"]) {
     await inServer((sql) => {
       sql.exec("UPDATE people SET name = ? WHERE id='cap'", name);
     });
@@ -845,6 +845,14 @@ it("keeps private reads scoped to current membership, including announcement byl
       announcements: [{ by: null }, { by: null }],
     });
   }
+  // Nothing typed: the name the rest of the app shows, which is the one on Discord.
+  await inServer((sql) => {
+    sql.exec("UPDATE people SET name = '' WHERE id='cap'");
+    sql.exec("UPDATE members SET name = 'Kimmy' WHERE id=?", people.cap.id);
+  });
+  expect(await privateRead()).toMatchObject({
+    announcements: [{ by: null }, { by: "Kimmy" }],
+  });
   await inServer((sql) => {
     sql.exec("UPDATE people SET name = 'Kim' WHERE id='cap'");
     sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id='cap'");

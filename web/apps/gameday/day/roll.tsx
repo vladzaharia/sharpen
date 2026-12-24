@@ -8,6 +8,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
@@ -99,7 +100,10 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
     return [
       {
         id,
-        name: firstName(person.name),
+        name: sweaterNameAmong(
+          person.name,
+          rows.map((row) => row.person.name),
+        ),
         number: person.number,
         letter: markLetter(person.mark),
         ...onBoard(marks.get(id)?.status),

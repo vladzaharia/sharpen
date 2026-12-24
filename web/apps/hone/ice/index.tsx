@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -31,7 +31,6 @@ import { clubSearch } from "../../player/shared";
 import { useAccount, useClub } from "../cost-sheet";
 import costStyles from "../cost-sheet.css?url";
 import type { Payer } from "../credit-view";
-import { CREDITS_TAB } from "../credits";
 import { plusPaint } from "../film";
 import { FilmStyles } from "../film/styles";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
@@ -110,9 +109,7 @@ function Workspace(props: Props) {
   const currentPage = useCurrentPage();
   const client = useQueryClient();
   const { on } = useSignal();
-  const navigate = useNavigate();
   const side = useSide();
-  const search = useSearch({ strict: false });
   const locked = useRef(false);
   const [stage, setStage] = useState<"preview" | "save" | "watch">();
   const busy = !!stage;
@@ -428,21 +425,8 @@ function Workspace(props: Props) {
             submit={() => void act("save")}
             offline={!on}
             credits={() => {
-              // A player's credits open beside this page; Rally's have their own.
-              if (!props.staff) {
-                show(undefined);
-                return side.open(`credits/${props.team}`);
-              }
-              void navigate({
-                to: "/apps/gameday/team/$view",
-                params: { view: "settings" },
-                search: {
-                  ...search,
-                  guild: props.guild,
-                  team: props.team,
-                  tab: CREDITS_TAB,
-                },
-              });
+              show(undefined);
+              side.open(`credits/${props.team}`);
             }}
             account={account}
             payers={

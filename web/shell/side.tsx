@@ -1,5 +1,5 @@
 import { useBlocker } from "@tanstack/react-router";
-import { Ellipsis, X } from "lucide-react";
+import { ArrowLeft, Ellipsis, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -381,7 +381,13 @@ export type TaskProps = {
   title: string;
   onClose: () => void;
   paint?: Paint;
+  /** What the title names, before it. */
+  sign?: ReactNode;
+  /** One step in: the arrow in the place of the sign, and the name of what it leads to. */
+  back?: { to: string; onClick: () => void };
   fact?: ReactNode;
+  /** The title as a link, to whom or what it names. It holds the words of `title`. */
+  titleLink?: ReactNode;
   /** The buttons that finish it. A submit button names its form. */
   footer?: ReactNode;
   busy?: boolean;
@@ -449,12 +455,19 @@ function LinkQuestion({
   return null;
 }
 
+/** Where the last task that stood gives the focus back to. A task that opens with nothing
+ * pressed, after a part loading or from the title of the one before, goes back there too. */
+let handed: ReturnType<typeof layerOpener> | undefined;
+
 /** Something to do and finish: a sheet below 1100 px, above it the side pane, over `Touches`. */
 function TaskFrame({
   title,
   onClose,
   paint = "accent",
+  sign,
+  back,
   fact,
+  titleLink,
   footer,
   busy = false,
   unsaved,
@@ -479,7 +492,14 @@ function TaskFrame({
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   // As a layer remembers it: from a menu, back to what opened the menu.
-  const [opener] = useState(layerOpener);
+  const [opener] = useState((): ReturnType<typeof layerOpener> => {
+    const own = layerOpener();
+    const before = handed;
+    return (near) => own(near) ?? before?.(near);
+  });
+  useLayoutEffect(() => {
+    handed = opener;
+  }, [opener]);
   const inPane = at.placed === "pane" && wide;
   const typed = useTyped(at.held.own);
   const [asking, setAsking] = useState<{ next: () => void }>();
@@ -592,12 +612,17 @@ function TaskFrame({
   // A header's card that led here gives the focus back to its button as it goes: a frame later
   // that has happened.
   const titled = useRef(title);
+  const turn = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (titled.current === title) return;
     titled.current = title;
-    if (!inPane) return;
+    if (!inPane && !turn.current) return;
     const frame = requestAnimationFrame(() => {
       const now = document.activeElement;
+      // One step in, the way back is the first thing to reach. A sheet's own title takes none.
+      if (turn.current && (now === document.body || now?.matches(".sheet")))
+        return turn.current.focus({ preventScroll: true });
+      if (!inPane) return;
       if (now === document.body || now?.closest(".shell-header__button"))
         heading.current?.focus({ preventScroll: true });
     });
@@ -618,6 +643,17 @@ function TaskFrame({
     [opener, at.held],
   );
 
+  const lead = back && (
+    <IconButton
+      ref={turn}
+      label={`Back to ${back.to}`}
+      variant="quiet"
+      disabled={busy}
+      onClick={back.onClick}
+    >
+      <ArrowLeft size={24} aria-hidden />
+    </IconButton>
+  );
   return (
     <>
       <Styles href={side} />
@@ -641,8 +677,14 @@ function TaskFrame({
               data-edge=""
               {...paintProps(paint)}
             >
+              {lead ||
+                (sign && (
+                  <span className="layer-sign" aria-hidden>
+                    {sign}
+                  </span>
+                ))}
               <h2 id={id} tabIndex={-1} ref={heading}>
-                {title}
+                {titleLink ?? title}
               </h2>
               {fact && <span className="layer-fact">{fact}</span>}
               {tools}
@@ -665,7 +707,12 @@ function TaskFrame({
       {at.in("sheet") && (
         <Layer
           title={title}
+          titleContent={
+            titleLink && <p className="shell-side__title">{titleLink}</p>
+          }
           paint={paint}
+          sign={sign}
+          lead={lead}
           fact={fact}
           onStand={setSheetStands}
           footer={footer}

@@ -125,8 +125,26 @@ beforeEach(async () => {
     sql.exec(
       "INSERT INTO profiles(discord_id,person_id,roles) VALUES('coach','t-c','[]'),('alternate','t-d','[]'),('player','t-a','[]')",
     );
-    setOverride(sql, { administrator: true }, "t", "t-c", "captain", "test");
-    setOverride(sql, { administrator: true }, "t", "t-d", "alternate", "test");
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-c",
+      "captain",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-d",
+      "alternate",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
     recording(sql);
   });
 });
@@ -500,7 +518,16 @@ describe("Confirmation scope and replay", () => {
     expect(await panel(body)).toHaveProperty("result");
     const saved = await stored();
     await db((sql) =>
-      setOverride(sql, { administrator: true }, "t", "t-c", null, "test"),
+      setOverride(
+        sql,
+        { administrator: true },
+        "t",
+        "t-c",
+        null,
+        "test",
+        undefined,
+        { captainRoleId: "", alternateRoleId: "" },
+      ),
     );
     await evictDurableObject(workshop());
     for (const request of [

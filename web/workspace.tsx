@@ -505,7 +505,7 @@ function Problem({
 
 /** Do not take a game, printed label or another person's profile to a different server. */
 export function switchedPage(pathname: string, search: Search) {
-  if (pathname === "/profile" && search.id) return "/profiles";
+  if (pathname === "/profile" && search.id) return "/people";
   if (/^\/s\//i.test(pathname)) return "/apps/sharpening";
   if (pathname.startsWith("/events/")) return "/sessions";
   if (pathname.startsWith("/apps/gameday/")) return "/apps/gameday";
@@ -1157,6 +1157,7 @@ function WorkspaceScope() {
             preferences={
               !embedded &&
               (sideName === "settings" ||
+                sideName === "trips" ||
                 sideName === "account" ||
                 pathname === playerPaths.schedule ||
                 pathname === "/apps/gameday/team/settings")
@@ -1203,7 +1204,7 @@ function WorkspaceScope() {
             </Place>
           ) : self ? (
             <Suspense fallback={<Pending page />}>
-              <MemberProfile selfOnly />
+              <MemberProfile />
             </Suspense>
           ) : (
             <Outlet />

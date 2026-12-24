@@ -2,7 +2,7 @@ import { ordinal } from "../copy";
 import type { Core } from "../core/module";
 import { textEmoji } from "../emojis";
 import { localDate } from "../local-time";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { raiseAlert, resolveAlert } from "./alerts";
 import { plural } from "./league/upload-team";
@@ -143,23 +143,21 @@ export function playoffView(
     const roster = rosterCounts(sql, row, team.league_team_ref);
     const exempt = new Map(
       sql
-        .exec<{ person_id: string; by: string | null }>(
-          `SELECT e.person_id, (SELECT name FROM people WHERE id = e.noted_by) AS by
-             FROM playoff_exemptions e WHERE e.team_id = ? AND e.season_ref = ?`,
+        .exec<{ person_id: string; noted_by: string }>(
+          "SELECT person_id, noted_by FROM playoff_exemptions WHERE team_id = ? AND season_ref = ?",
           team.team_id,
           counted.season_ref,
         )
         .toArray()
-        .map((e) => [e.person_id, e.by]),
+        .map((e) => [e.person_id, e.noted_by]),
     );
     const people = sql
-      .exec<{ id: string; name: string }>(
-        `SELECT DISTINCT p.id, p.name FROM people p
+      .exec<{ id: string }>(
+        `SELECT DISTINCT p.id FROM people p
            WHERE p.id IN (SELECT person_id FROM attendance a JOIN games g ON g.id = a.game_id WHERE g.team_id = ? AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ?)
               OR p.id IN (SELECT pl.person_id FROM player_league_links pl JOIN game_player_stats s ON s.provider = pl.provider AND s.league_ref = pl.league_ref AND s.player_ref = pl.player_ref
                           JOIN games g ON g.provider = s.provider AND g.league_ref = s.league_ref AND g.game_ref = s.game_ref
-                          WHERE g.team_id = ? AND g.season_ref = ? AND pl.conflict IS NULL)
-           ORDER BY p.name COLLATE NOCASE`,
+                          WHERE g.team_id = ? AND g.season_ref = ? AND pl.conflict IS NULL)`,
         team.team_id,
         counted.provider,
         counted.league_ref,
@@ -173,6 +171,12 @@ export function playoffView(
       people.map((person) => person.id),
       team.team_id,
     );
+    const names = namesOf(sql, [
+      ...people.map((person) => person.id),
+      ...exempt.values(),
+    ]);
+    const named = (id: string) => names.get(id) ?? "Player";
+    people.sort((a, b) => named(a.id).localeCompare(named(b.id)));
     return [
       {
         minimumGames: minimum,
@@ -189,12 +193,12 @@ export function playoffView(
           const by = exempt.get(person.id);
           return {
             personId: person.id,
-            name: person.name,
+            name: named(person.id),
             number: numbers.get(person.id) ?? "",
             skaterGames: games.skater,
             goalieGames: games.goalie,
             fromRollCall: games.fromRollCall,
-            exempt: exempt.has(person.id) ? (by ?? "") : null,
+            exempt: exempt.has(person.id) ? (names.get(by ?? "") ?? "") : null,
             short:
               minimum === null || exempt.has(person.id)
                 ? null

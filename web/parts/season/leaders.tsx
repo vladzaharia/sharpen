@@ -31,8 +31,6 @@ const STATS: { value: LeaderStat; label: string; one: string; head: string }[] =
 
 const LETTERS = { C: "Captain", A: "Alternate" } as const;
 
-const firstName = (name: string) => name.split(" ")[0] ?? name;
-
 function Goalies({ goalies }: { goalies: Goalie[] }) {
   const { Person } = useSeasonLinks();
   return (
@@ -155,7 +153,7 @@ export function Leaders({
                       key={line.personId}
                       className="stride-leaders__sweater"
                       number={line.numeral ?? ""}
-                      name={firstName(line.name)}
+                      name={line.name}
                       colors={colors}
                     />
                   ))}

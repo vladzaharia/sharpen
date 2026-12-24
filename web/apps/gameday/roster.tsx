@@ -8,6 +8,7 @@ import type {
   GamedayPlayer,
   GamedayPlayers,
 } from "../../../src/team/gameday-home";
+import { KnownFrom } from "../../parts/known-from";
 import { SeasonNone } from "../../parts/season/season-none";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
@@ -153,7 +154,7 @@ export function Rail({
                 >
                   <Sweater
                     number={player.number}
-                    name={firstName(player.name)}
+                    name={player.name}
                     colors={colors}
                   />
                   <b>
@@ -169,6 +170,7 @@ export function Rail({
                       </>
                     )}
                   </b>
+                  <KnownFrom known={player.known} />
                   <Under player={player} />
                 </Link>
               </li>

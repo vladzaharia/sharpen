@@ -1,5 +1,6 @@
 import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import type { Core } from "../core/module";
+import { accountNames } from "../people/facts";
 import { shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import {
@@ -287,12 +288,13 @@ function result(
     !sameScore(scoreOf(payload.expected), stored) &&
     !sameScore(scoreOf(payload), stored)
   ) {
-    const by = sql
-      .exec<{ name: string }>(
-        "SELECT people.name FROM games JOIN profiles ON profiles.discord_id = games.result_by JOIN people ON people.id = profiles.person_id WHERE games.id = ?",
+    const account = sql
+      .exec<{ result_by: string | null }>(
+        "SELECT result_by FROM games WHERE id = ?",
         game.id,
       )
-      .toArray()[0]?.name;
+      .toArray()[0]?.result_by;
+    const by = account ? accountNames(sql, [account]).get(account) : undefined;
     const at = sql
       .exec<{ updated_at: number }>(
         "SELECT updated_at FROM games WHERE id = ?",

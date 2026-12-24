@@ -100,16 +100,16 @@ describe("the open groups", () => {
 describe("what is open beside the page", () => {
   const groups = allGroups("player", "basic", [
     place("Calendar", "games", { to: "/schedule" }),
-    place("Duties", "team", { to: "?side=settings/duties" }),
+    place("Duties", "team", { to: "?side=duties" }),
     place("Extra Usage", "settings", { to: "?side=credits" }),
     place("All settings", "settings", { to: "?side=settings" }),
   ]);
 
   it.each([
     ["settings", "All settings"],
-    ["settings/trips/trips/times", "All settings"],
-    ["settings/duties", "Duties"],
-    ["settings/duties/t1", "Duties"],
+    ["settings/elsewhere", "All settings"],
+    ["duties", "Duties"],
+    ["duties/t1", "Duties"],
     ["credits/t1", "Extra Usage"],
     ["creditsmore", undefined],
     ["", undefined],
