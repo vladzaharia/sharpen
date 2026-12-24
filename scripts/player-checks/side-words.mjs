@@ -158,9 +158,7 @@ async function late(browser, origin, width) {
       response.url().startsWith(`${origin}/api/player/me?`),
     );
     await page.evaluate(() =>
-      document.dispatchEvent(
-        new Event("visibilitychange", { bubbles: true }),
-      ),
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
     );
     await (await read).finished();
     // Two frames on, the read is on the page.

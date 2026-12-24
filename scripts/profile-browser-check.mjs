@@ -50,7 +50,6 @@ import {
   teamMembers,
 } from "./office-fixture.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { mePayload } from "./player-checks/fixture.mjs";
 import { checkLeagueControls } from "./office-league-check.mjs";
 import {
   assertTapTargets,
@@ -65,6 +64,7 @@ import { checkOfficePeople } from "./office-people-check.mjs";
 import { checkPlayerDecisions } from "./office-players-check.mjs";
 import { checkRulings } from "./office-rulings-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
+import { mePayload } from "./player-checks/fixture.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
 import { checkSeasonChanges } from "./season-browser-check.mjs";
 
@@ -1668,7 +1668,9 @@ try {
         await rulings.scrollIntoViewIfNeeded();
         await screenshot("profile-discipline");
         const beforeAppeal = writes.length;
-        const startAppeal = rulings.getByRole("button", { name: "Record appeal" });
+        const startAppeal = rulings.getByRole("button", {
+          name: "Record appeal",
+        });
         await startAppeal.click();
         const appeal = page.getByRole("dialog", {
           name: "Record your appeal?",
@@ -1692,14 +1694,20 @@ try {
         await page.goto(
           `${origin}/profile?guild=${guildId}&id=${profile.discord_id}`,
         );
-        const pane = page.getByRole(device === "desktop" ? "region" : "dialog", {
-          name: profile.person.name,
-          exact: true,
-        });
+        const pane = page.getByRole(
+          device === "desktop" ? "region" : "dialog",
+          {
+            name: profile.person.name,
+            exact: true,
+          },
+        );
         // The pane's rows stand once the person has been read.
         await pane.getByRole("button", { name: /^Hollow/ }).waitFor();
         {
-          const direct = pane.getByRole("link", { name: "Labels", exact: true });
+          const direct = pane.getByRole("link", {
+            name: "Labels",
+            exact: true,
+          });
           // Labels are printed from a wider screen than a phone.
           assert.equal(await direct.count(), width >= 768 ? 1 : 0);
           if (width >= 768)

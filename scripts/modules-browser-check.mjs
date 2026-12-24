@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import { openClubs } from "./account-controls.mjs";
 import { chromium } from "./browsers.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { mePayload } from "./player-checks/fixture.mjs";
 import {
   closeOfficeMenu,
   officeBar,
@@ -13,6 +12,7 @@ import {
   openStaffActions,
   refreshOffice,
 } from "./office-navigation.mjs";
+import { mePayload } from "./player-checks/fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -1244,10 +1244,9 @@ try {
               `${size} ${state}: ${side} crest`,
             );
           assert.equal(
-            await (
-              score
-                ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
-                : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
+            await (score
+              ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
+              : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
             ).count(),
             1,
             `${size} ${state}: time or score`,
