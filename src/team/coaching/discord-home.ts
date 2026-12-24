@@ -1,6 +1,6 @@
 // Training's first screen for a player: one drill to work on, and everything
 // else behind "More training".
-import { counted } from "../../copy";
+import { counted, REVIEW_ROSTER_MATCH } from "../../copy";
 import {
   type Button,
   type Buttons,
@@ -23,9 +23,11 @@ import {
 } from "../../training/practice";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { cameraMenu } from "./discord-camera";
-import type { Training } from "./discord-controls";
+import { button, type Training } from "./discord-controls";
+import { focusButton, focusOptions } from "./discord-focus";
 import { drawn, drillValue } from "./discord-library";
 import { reviewButton } from "./discord-review";
+import { clipSources } from "./practice-reads";
 
 /** What "More training" may open, by the action that answers it. */
 export const MORE = [
@@ -45,6 +47,12 @@ export const MORE = [
   "usage",
   "presets",
   "timer",
+  "away",
+  "away-resume",
+  "develop",
+  "coaching",
+  "scrimmages",
+  "ice",
 ];
 
 /** The plan's first drill; without a plan, a new one each day, and each time another is asked for. */
@@ -82,6 +90,44 @@ const iceTime = (at: number, weekday: "short" | "long" = "short") =>
     .format(at * 1000)
     .replace(",", weekday === "short" ? "" : ",");
 
+/** What a goalie's Hone+ opens besides what every home lists. */
+function goalieMore(c: Training) {
+  const { plus, practice, scrimmages } = c.data;
+  if (!plus || c.staff) return [];
+  return [
+    { label: "Off the ice", value: "away" },
+    { label: "Skill plan", value: "develop" },
+    { label: "Coaching", value: "coaching" },
+    ...(practice.strength?.active
+      ? [{ label: "Resume workout", value: "away-resume" }]
+      : []),
+    ...(scrimmages?.sessions.length
+      ? [{ label: "Scrimmages", value: "scrimmages" }]
+      : []),
+    ...(c.actor.review ? [] : [{ label: "Open ice", value: "ice" }]),
+  ];
+}
+
+/** The same for what only a button can open. */
+function goalieLinks(c: Training) {
+  const { plus, hone, learning, replays, scrimmages } = c.data;
+  if (!plus || c.staff) return [];
+  const focus =
+    hone &&
+    !c.actor.review &&
+    (focusOptions(c).cards.length || learning?.recap);
+  return [
+    ...(focus ? [focusButton(c)] : []),
+    ...(clipSources(c.data, c.staff).length
+      ? [c.open("Reviewed clips", "watch")]
+      : []),
+    ...(replays?.length ? [c.open("Game replays", "replays")] : []),
+    ...(scrimmages?.reviewRoster
+      ? [button("tm:me:-:link", REVIEW_ROSTER_MATCH)]
+      : []),
+  ] as Button[];
+}
+
 export function home(c: Training, picker: object[], done?: string) {
   const offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0;
   const one = suggested(c, offset);
@@ -116,12 +162,14 @@ export function home(c: Training, picker: object[], done?: string) {
     ...(c.actor.review || !c.data.plus
       ? []
       : [{ label: "Credits", value: "usage" }]),
+    ...(goalie ? goalieMore(c) : []),
   ];
   const extra: Button[] = [
     ...(c.captain
       ? [press("groupplan", c.id("", "", true), { label: "Group ice" })]
       : []),
     ...([reviewButton(c), ...c.switchReviews()].filter(Boolean) as Button[]),
+    ...(goalie ? goalieLinks(c) : []),
   ];
   // With several teams, say whose screen this is.
   const whose = picker.length
@@ -129,7 +177,23 @@ export function home(c: Training, picker: object[], done?: string) {
     : [];
   const rest = [
     pick(c.id("more"), "More training", more),
-    ...(extra.length ? [row(extra.slice(0, 4) as unknown as Buttons)] : []),
+    ...[0, 5]
+      .filter((at) => at < extra.length)
+      .map((at) => row(extra.slice(at, at + 5) as unknown as Buttons)),
+    // A Hone+ player who coaches both ways can still change the view.
+    ...(goalie && c.data.plus && !c.staff
+      ? [
+          c.select(
+            "position",
+            "Coaching view",
+            [
+              { label: "Skaters", value: "skater" },
+              { label: "Goalies", value: "goalie", default: true },
+            ],
+            c.stamp(),
+          ),
+        ]
+      : []),
   ];
   const ways = tabs("training", (to) =>
     to === "training" ? c.id() : idOf(c.context, to),

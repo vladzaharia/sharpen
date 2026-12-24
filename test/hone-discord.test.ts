@@ -2045,9 +2045,10 @@ describe("Player review positions in Discord", () => {
     const before = await state();
     expect(before.usual).toBe("goalie");
     expect(before.position).toBeUndefined();
-    const hub = await sessionsFrom(await click(personal));
+    // A goalie's home is one drill, with the rest under "More training".
+    const hub = await click(personal);
     expect(hub.has("My review")).toBe(false);
-    const empty = await click(hub.id("Coaching"));
+    const empty = await choose(hub, "More training", me, "coaching");
     expect(empty.text).toContain("No goalie footage reviewed");
     expect(empty.text).not.toMatch(/Wall receptions|My cue/);
     const switcher = empty.id("Skater reviews");
@@ -2728,14 +2729,16 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     ]);
     expect(home.text).toContain("Stops and starts");
     const net = await choose(home, "Coaching view", me, "goalie");
-    expect(net.text).toContain("Finding center");
+    expect(net.text).toContain("No ice on your calendar");
     expect(net.has("Practice sessions")).toBe(false);
-    expect(net.control("Goalie sessions").options).toHaveLength(21);
+    const skills = await choose(net, "More training", me, "goalies");
+    expect(skills.control("Goalie sessions").options).toHaveLength(21);
     expect(net.has("Upload goalie clip")).toBe(false);
-    const away = await click(net.id("TrainAway"));
+    const away = await choose(net, "More training", me, "away");
     expect(away.text).toContain("goalies");
     expect(away.control("Open one").options).toHaveLength(21);
-    const plan = await click(net.id("Skill plan"));
+    const plan = await choose(net, "More training", me, "develop");
+    expect(plan.text).toContain("Finding center");
     expect(plan.text).toContain("What to watch for");
     expect(plan.has("Upload goalie clip")).toBe(false);
     const next = await choose(plan, "Skill to build", me, "g-short-side");
@@ -2746,7 +2749,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     );
     await evictDurableObject(workshop());
     const restored = await click(personal);
-    expect(restored.text).toContain("Short-side seal");
+    expect(
+      (await choose(restored, "More training", me, "develop")).text,
+    ).toContain("Short-side seal");
     await choose(restored, "Coaching view", me, "skater");
     expect((await state()).position).toBe("skater");
     expect((await state(peer)).position).toBeUndefined();

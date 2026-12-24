@@ -186,6 +186,12 @@ function hub(c: Training, picker: MessageRows) {
   return c.page(c.staff ? "Group ice" : "Training", lines, rows);
 }
 
+/** The first screen: Hone+'s card for skaters and staff, one drill for everyone else. */
+const first = (c: Training, picker: MessageRows) =>
+  c.staff || (c.data.plus && c.practice.position !== "goalie")
+    ? hub(c, picker)
+    : home(c, picker);
+
 // Discord staff means the current Captain or Alternate, irrespective of
 // dashboard privileges. Check both that seat and the shared app guard anew.
 export function training(
@@ -277,7 +283,7 @@ export function training(
         !staff && c.data.plus && (c.value === "skater" || c.value === "goalie"),
       );
       c.change({ op: "position", position: c.value }, c.stamp());
-      return hub(c, picker);
+      return first(c, picker);
     }
     // A choice in a list answers as the button it names would.
     if (action === "away-also") {
@@ -314,14 +320,18 @@ export function training(
               arg: chosen !== "library" && c.arg ? "0_p" : undefined,
             }),
             ...(one && { arg: `${one}_p` }),
+            // A goalie's own list asks for the goalie's side of these.
+            ...(c.practice.position === "goalie" &&
+              ["away", "develop", "coaching"].includes(chosen) && {
+                arg: chosen === "coaching" ? "g" : "goalie",
+              }),
           },
         } as TeamContext,
         teamId,
         picker,
       );
     }
-    if (!action || action === "another")
-      return c.data.plus || c.staff ? hub(c, picker) : home(c, picker);
+    if (!action || action === "another") return first(c, picker);
     if (ice) return iceAction(c, action);
     if (action === "net-games" || action === "net-game")
       return cameraPage(c, action);
