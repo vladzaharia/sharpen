@@ -66,10 +66,20 @@
   --th-cloth-ink: #000;
 }
 
-/* Four corners: one more hit on each waiting strip. */
+/* The bar over each waiting strip: one more of the four corners hit each time, and
+ * something of the contest hangs from it. */
 [data-worn="all-star"] .ui-stack__block {
   --as-hit: 25%;
-  --th-tick: linear-gradient(90deg, #ff8a2b var(--as-hit), #b7b8ff 0);
+  --thread:
+    linear-gradient(90deg, #ff8a2b var(--as-hit), #b7b8ff 0) 0 0 / 100% 4px
+    no-repeat;
+  --th-tick-h: 31px;
+  --th-tick:
+    var(--th-hang)
+    calc((var(--pad) - min(var(--th-hang-w), var(--pad) - 2px)) / 2) 4px /
+    min(var(--th-hang-w), var(--pad) - 2px) auto no-repeat,
+    var(--thread);
+  --th-close: linear-gradient(#b7b8ff 2px, #2b1fd1 0);
 }
 [data-worn="all-star"]
   .ui-stack__block:is([data-wear="3"], [data-wear="7"], [data-wear="11"]) {
@@ -87,4 +97,114 @@
 /* A finished job at Next is one hit. */
 [data-worn="all-star"] .shell-bar__slats > i {
   --th-slat: radial-gradient(circle, #ff8a2b 2px, #f7f8ff 0 5px, #ff8a2b 0);
+}
+
+/* The house round the pages: the bar with its net along the top of the window, a
+ * menu behind the mesh, and at its foot the net with a target in every corner. It
+ * stays night blue beside the bright field. */
+[data-worn="all-star"] {
+  --th-menu:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath fill='none' stroke='%231a1368' stroke-width='1.500' d='M0 0l28 28M28 0L0 28'/%3E%3C/svg%3E")
+    0 0 / 28px 28px #0f0a4d;
+  --th-menu-soft: #c9caff;
+  --th-menu-rule: 2px solid #3f35e4;
+  --th-here: linear-gradient(transparent calc(100% - 4px), #ff8a2b 0), #2b1fd1;
+  --th-foot:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 176'%3E%3Cpath fill='%231b1385' d='M0 136h300v40H0z'/%3E%3Cpath fill='%233f35e4' d='M0 136h300v3H0z'/%3E%3Cpath fill='%23080430' d='M40 34h220v104H40z'/%3E%3Cpath fill='none' stroke='%234c43c9' stroke-width='1.200' d='M34 34l106 106M34 34l0 0M48 34l106 106M48 34l-14 14M62 34l106 106M62 34l-28 28M76 34l106 106M76 34l-42 42M90 34l106 106M90 34l-56 56M104 34l106 106M104 34l-70 70M118 34l106 106M118 34l-84 84M132 34l106 106M132 34l-98 98M146 34l106 106M146 34l-106 106M160 34l106 106M160 34l-106 106M174 34l92 92M174 34l-106 106M188 34l78 78M188 34l-106 106M202 34l64 64M202 34l-106 106M216 34l50 50M216 34l-106 106M230 34l36 36M230 34l-106 106M244 34l22 22M244 34l-106 106M258 34l8 8M258 34l-106 106M34 48l92 92M266 48l-92 92M34 62l78 78M266 62l-78 78M34 76l64 64M266 76l-64 64M34 90l50 50M266 90l-50 50M34 104l36 36M266 104l-36 36M34 118l22 22M266 118l-22 22M34 132l8 8M266 132l-8 8'/%3E%3Cpath fill='%232b1fd1' d='M34 140h232c-14 22-60 30-116 30S48 162 34 140z'/%3E%3Cpath fill='none' stroke='%23b7b8ff' stroke-width='2' d='M34 141c14 21 60 29 116 29s102-8 116-29'/%3E%3Cpath fill='none' stroke='%23b7b8ff' stroke-width='2.500' d='M34 140h232'/%3E%3Cpath fill='none' stroke='%23080430' stroke-width='9' d='M33 142V30h234v112'/%3E%3Cpath fill='none' stroke='%23ff8a2b' stroke-width='6.500' stroke-linejoin='round' d='M33 142V30h234v112'/%3E%3Cpath fill='none' stroke='%23ffc08a' stroke-width='1.500' d='M31.500 140V28.500h234'/%3E%3Cpath stroke='%23b7b8ff' stroke-width='1.500' d='M56 34v10M76 34v10M224 34l3 10M244 34l1 8'/%3E%3Cg%3E%3Ccircle cx='66' cy='62' r='19' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='66' cy='62' r='14.1' fill='%23f7f8ff'/%3E%3Ccircle cx='66' cy='62' r='8.0' fill='%23ff8a2b'/%3E%3C/g%3E%3Cg transform='rotate(-12 224 34)'%3E%3Ccircle cx='234' cy='60' r='19' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='234' cy='60' r='14.1' fill='%23f7f8ff'/%3E%3Ccircle cx='234' cy='60' r='8.0' fill='%23ff8a2b'/%3E%3C/g%3E%3Cg%3E%3Ccircle cx='66' cy='115' r='19' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='66' cy='115' r='14.1' fill='%23f7f8ff'/%3E%3Ccircle cx='66' cy='115' r='8.0' fill='%23ff8a2b'/%3E%3C/g%3E%3Cg%3E%3Ccircle cx='234' cy='115' r='19' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='234' cy='115' r='14.1' fill='%23f7f8ff'/%3E%3Ccircle cx='234' cy='115' r='8.0' fill='%23ff8a2b'/%3E%3C/g%3E%3Cg transform='translate(230 64) scale(1.5)'%3E%3Cpath fill='%23080430' stroke='%23b7b8ff' d='M-6-2v4c0 3 12 3 12 0v-4'/%3E%3Cellipse cy='-2' rx='6' ry='2.200' fill='%23080430' stroke='%23b7b8ff'/%3E%3C/g%3E%3Cpath fill='none' stroke='%23f7f8ff' stroke-width='2' stroke-linecap='round' d='M212 40l-7-6M204 56h-9M208 73l-7 5'/%3E%3Cg transform='translate(118 156) scale(1.5)'%3E%3Cpath fill='%23080430' stroke='%23b7b8ff' d='M-6-2v4c0 3 12 3 12 0v-4'/%3E%3Cellipse cy='-2' rx='6' ry='2.200' fill='%23080430' stroke='%23b7b8ff'/%3E%3C/g%3E%3Cg transform='translate(142 160) scale(1.5)'%3E%3Cpath fill='%23080430' stroke='%23b7b8ff' d='M-6-2v4c0 3 12 3 12 0v-4'/%3E%3Cellipse cy='-2' rx='6' ry='2.200' fill='%23080430' stroke='%23b7b8ff'/%3E%3C/g%3E%3Cg transform='translate(166 157) scale(1.5)'%3E%3Cpath fill='%23080430' stroke='%23b7b8ff' d='M-6-2v4c0 3 12 3 12 0v-4'/%3E%3Cellipse cy='-2' rx='6' ry='2.200' fill='%23080430' stroke='%23b7b8ff'/%3E%3C/g%3E%3C/svg%3E")
+    0 100% / 300px auto repeat-x;
+  --th-foot-h: 176px;
+  --th-seam: linear-gradient(90deg, #ffc08a 0 1px, #ff8a2b 0 4px, #080430 0);
+  --th-seam-w: 6px;
+  --th-cut: #b7b8ff;
+  --th-string:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 16'%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(0 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(24 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(48 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(72 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(96 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(120 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(144 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(168 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(192 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='none' stroke='%233f35e4' stroke-width='1.400' transform='translate(216 0)' d='M0 5l6 5 6-5 6 5 6-5M0 10l6-5 6 5 6-5 6 5M0 10l6 4.500 6-4.500 6 4.500 6-4.500'/%3E%3Cpath fill='%23080430' d='M0 0h240v6H0z'/%3E%3Cpath fill='%23ff8a2b' d='M0 0h240v5H0z'/%3E%3Cpath fill='%23ffc08a' d='M0 0h240v1.500H0z'/%3E%3Cg%3E%3Ccircle cx='120' cy='8' r='7.2' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='120' cy='8' r='5.3' fill='%23f7f8ff'/%3E%3Ccircle cx='120' cy='8' r='3.0' fill='%23ff8a2b'/%3E%3C/g%3E%3C/svg%3E")
+    0 0 / 240px 16px repeat-x;
+  --th-string-h: 16px;
+  --th-sprig: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 13'%3E%3Cg transform='rotate(-14 9 6)'%3E%3Cg%3E%3Ccircle cx='9' cy='6.5' r='5.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='9' cy='6.5' r='4.0' fill='%23f7f8ff'/%3E%3Ccircle cx='9' cy='6.5' r='2.3' fill='%23ff8a2b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* What each thing wears: a target, one with the puck on it, one shot in two, a corner
+ * of the net, a length of mesh or a target knocked aside, in white or in lavender. */
+[data-worn="all-star"] [data-wear] {
+  --yarn: #b7b8ff;
+  --th-hang-w: 20px;
+  --th-row-rule: 2px solid #332b9e;
+  --th-sign: var(--yarn);
+}
+[data-worn="all-star"]
+  :is([data-wear="0"], [data-wear="3"], [data-wear="6"], [data-wear="9"]) {
+  --yarn: #f7f8ff;
+}
+[data-worn="all-star"] [data-wear="0"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M10 0v7'/%3E%3Cpath stroke='%23f7f8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M10 0v7'/%3E%3Cg%3E%3Ccircle cx='10' cy='15' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='10' cy='15' r='6.2' fill='%23f7f8ff'/%3E%3Ccircle cx='10' cy='15' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="1"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M10 0v7'/%3E%3Cpath stroke='%23f7f8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M10 0v7'/%3E%3Cg%3E%3Ccircle cx='10' cy='15' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='10' cy='15' r='6.2' fill='%23f7f8ff'/%3E%3Ccircle cx='10' cy='15' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3Cg transform='translate(13 17) scale(0.85)'%3E%3Cpath fill='%23080430' stroke='%23b7b8ff' d='M-6-2v4c0 3 12 3 12 0v-4'/%3E%3Cellipse cy='-2' rx='6' ry='2.200' fill='%23080430' stroke='%23b7b8ff'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="2"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M6 0v7M14 0v5'/%3E%3Cpath stroke='%23f7f8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M6 0v7M14 0v5'/%3E%3CclipPath id='l'%3E%3Cpath d='M0 0h11l-3 9 3 4-3 5 2 8H0z'/%3E%3C/clipPath%3E%3CclipPath id='r'%3E%3Cpath d='M20 0h-9l-3 9 3 4-3 5 2 8h10z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23l)'%3E%3Cg%3E%3Ccircle cx='9.5' cy='16' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='9.5' cy='16' r='6.2' fill='%23f7f8ff'/%3E%3Ccircle cx='9.5' cy='16' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3C/g%3E%3Cg transform='translate(2 -2) rotate(8 10 10)' clip-path='url(%23r)'%3E%3Cg%3E%3Ccircle cx='9.5' cy='16' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='9.5' cy='16' r='6.2' fill='%23f7f8ff'/%3E%3Ccircle cx='9.5' cy='16' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="3"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23080430' stroke-width='2.6' d='M4 10l6-6M4 17L17 4M4 24L20 8M10 24L20 14M4 17l7 7M4 10l14 14M6 5l14 14M12 4l8 8'/%3E%3Cpath fill='none' stroke='%23b7b8ff' stroke-width='0.8' d='M4 10l6-6M4 17L17 4M4 24L20 8M10 24L20 14M4 17l7 7M4 10l14 14M6 5l14 14M12 4l8 8'/%3E%3Cpath fill='none' stroke='%23080430' stroke-width='5' d='M2.500 26V2.500H20'/%3E%3Cpath fill='none' stroke='%23ff8a2b' stroke-width='3' d='M2.500 26V2.500H20'/%3E%3Cg%3E%3Ccircle cx='11' cy='12' r='5.2' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='11' cy='12' r='3.8' fill='%23b7b8ff'/%3E%3Ccircle cx='11' cy='12' r='2.2' fill='%23ff8a2b'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="4"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23080430' stroke-width='2.8' d='M1 0l6 6-6 6 5 6 4 5 4-5 5-6-6-6 6-6M7 0L1 6l6 6-1 6M13 0l6 6-6 6 1 6M7 0l6 6-6 6 7 6M13 0L7 6l6 6-7 6'/%3E%3Cpath fill='none' stroke='%23b7b8ff' stroke-width='1' d='M1 0l6 6-6 6 5 6 4 5 4-5 5-6-6-6 6-6M7 0L1 6l6 6-1 6M13 0l6 6-6 6 1 6M7 0l6 6-6 6 7 6M13 0L7 6l6 6-7 6'/%3E%3Ccircle cx='10' cy='23' r='1.500' fill='%23ff8a2b'/%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="5"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cg transform='rotate(16 10 0)'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M12 0v8'/%3E%3Cpath stroke='%23b7b8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M12 0v8'/%3E%3Cg%3E%3Ccircle cx='13' cy='15.5' r='7.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='13' cy='15.5' r='5.5' fill='%23b7b8ff'/%3E%3Ccircle cx='13' cy='15.5' r='3.1' fill='%23ff8a2b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="6"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M10 0v7'/%3E%3Cpath stroke='%23b7b8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M10 0v7'/%3E%3Cg%3E%3Ccircle cx='10' cy='15' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='10' cy='15' r='6.2' fill='%23b7b8ff'/%3E%3Ccircle cx='10' cy='15' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="7"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M10 0v7'/%3E%3Cpath stroke='%23b7b8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M10 0v7'/%3E%3Cg%3E%3Ccircle cx='10' cy='15' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='10' cy='15' r='6.2' fill='%23b7b8ff'/%3E%3Ccircle cx='10' cy='15' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3Cg transform='translate(13 17) scale(0.85)'%3E%3Cpath fill='%23080430' stroke='%23b7b8ff' d='M-6-2v4c0 3 12 3 12 0v-4'/%3E%3Cellipse cy='-2' rx='6' ry='2.200' fill='%23080430' stroke='%23b7b8ff'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="8"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M6 0v7M14 0v5'/%3E%3Cpath stroke='%23b7b8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M6 0v7M14 0v5'/%3E%3CclipPath id='l'%3E%3Cpath d='M0 0h11l-3 9 3 4-3 5 2 8H0z'/%3E%3C/clipPath%3E%3CclipPath id='r'%3E%3Cpath d='M20 0h-9l-3 9 3 4-3 5 2 8h10z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23l)'%3E%3Cg%3E%3Ccircle cx='9.5' cy='16' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='9.5' cy='16' r='6.2' fill='%23b7b8ff'/%3E%3Ccircle cx='9.5' cy='16' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3C/g%3E%3Cg transform='translate(2 -2) rotate(8 10 10)' clip-path='url(%23r)'%3E%3Cg%3E%3Ccircle cx='9.5' cy='16' r='8.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='9.5' cy='16' r='6.2' fill='%23b7b8ff'/%3E%3Ccircle cx='9.5' cy='16' r='3.5' fill='%23ff8a2b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="9"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23080430' stroke-width='2.6' d='M4 10l6-6M4 17L17 4M4 24L20 8M10 24L20 14M4 17l7 7M4 10l14 14M6 5l14 14M12 4l8 8'/%3E%3Cpath fill='none' stroke='%23f7f8ff' stroke-width='0.8' d='M4 10l6-6M4 17L17 4M4 24L20 8M10 24L20 14M4 17l7 7M4 10l14 14M6 5l14 14M12 4l8 8'/%3E%3Cpath fill='none' stroke='%23080430' stroke-width='5' d='M2.500 26V2.500H20'/%3E%3Cpath fill='none' stroke='%23ff8a2b' stroke-width='3' d='M2.500 26V2.500H20'/%3E%3Cg%3E%3Ccircle cx='11' cy='12' r='5.2' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='11' cy='12' r='3.8' fill='%23f7f8ff'/%3E%3Ccircle cx='11' cy='12' r='2.2' fill='%23ff8a2b'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="10"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23080430' stroke-width='2.8' d='M1 0l6 6-6 6 5 6 4 5 4-5 5-6-6-6 6-6M7 0L1 6l6 6-1 6M13 0l6 6-6 6 1 6M7 0l6 6-6 6 7 6M13 0L7 6l6 6-7 6'/%3E%3Cpath fill='none' stroke='%23f7f8ff' stroke-width='1' d='M1 0l6 6-6 6 5 6 4 5 4-5 5-6-6-6 6-6M7 0L1 6l6 6-1 6M13 0l6 6-6 6 1 6M7 0l6 6-6 6 7 6M13 0L7 6l6 6-7 6'/%3E%3Ccircle cx='10' cy='23' r='1.500' fill='%23ff8a2b'/%3E%3C/svg%3E");
+}
+[data-worn="all-star"] [data-wear="11"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cg transform='rotate(16 10 0)'%3E%3Cpath stroke='%23080430' stroke-width='3' d='M12 0v8'/%3E%3Cpath stroke='%23f7f8ff' stroke-width='1.400' stroke-dasharray='2 1' d='M12 0v8'/%3E%3Cg%3E%3Ccircle cx='13' cy='15.5' r='7.4' fill='%23ff8a2b' stroke='%23080430' stroke-width='1.200'/%3E%3Ccircle cx='13' cy='15.5' r='5.5' fill='%23f7f8ff'/%3E%3Ccircle cx='13' cy='15.5' r='3.1' fill='%23ff8a2b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+[data-worn="all-star"]:not([data-volume="calm"]) .shell-everything {
+  --muted: var(--th-menu-soft);
+}
+
+/* Once, when the house is put up; the page itself stands still. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-worn="all-star"] .shell-shell::before {
+    animation: as-bar 560ms linear both;
+  }
+  [data-worn="all-star"]
+    .shell-everything[data-view="pane"]
+    .shell-everything__list::after {
+    animation: as-targets 640ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+}
+/* The bar drops into place and rings once, and the net is slid in under it. */
+@keyframes as-bar {
+  0% {
+    transform: translateY(-100%);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  45%,
+  75% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  60% {
+    transform: translateY(-4px);
+    animation-timing-function: ease-in;
+  }
+}
+@keyframes as-targets {
+  from {
+    background-position-y: calc(100% + 60px);
+  }
 }
