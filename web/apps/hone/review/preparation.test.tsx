@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "../../../../packages/ui/src";
 import { decisions } from "../../../../src/team/coaching/learning-options";
-import { goalieCounters } from "../../../../src/team/coaching/reads";
+import { goalieCounters, unitOf } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   type Metric,
@@ -147,8 +147,8 @@ describe("Stride game prep", () => {
     );
     expect(html).toContain("Jersey 0, you");
     expect(html).toContain("4 of 6");
-    expect(html).toContain(topics.scout4.denom);
-    expect(html).toContain("2 games · 2 unclear, excluded");
+    expect(html).toContain(unitOf("scout4", 6));
+    expect(html).toContain("2 games");
     expect(html).toContain(topics.scout4.observed);
     expect(html.indexOf(topics.scout4.observed)).toBeLessThan(
       html.indexOf(topics.scout4.action),

@@ -298,17 +298,17 @@ describe("staff lineup evidence", () => {
     expect(html).toContain("Manual review only");
     expect(html).toContain("Line 1 · #9 Sam, #2 Sam");
     expect(html).toContain("<h4>Controlled exits</h4>");
-    expect(html).toContain("3 of 4 exit attempts under two forecheckers");
-    expect(html).toContain("2 games · 1 unclear, excluded");
+    expect(html).toContain("3 of 4 exit attempts");
+    expect(html).toContain("2 games");
     expect(html).toContain("Example 0:37");
     expect(html).toContain("Contrast 1:02");
     expect(html).toContain("After swap · Line 1 · Alex, Kris");
     expect(html).toContain("Clear outlets before the pass");
-    expect(html).toContain("6 of 8 retrievals with the support skater visible");
+    expect(html).toContain("6 of 8 retrievals");
     expect(html).toContain("Scouting only");
     expect(html).toContain("Pressure from Kestrels");
-    expect(html).toContain("Two forecheckers on 10 of 12 reviewed exits");
-    expect(html).toContain("3 games · 2 unclear, excluded");
+    expect(html).toContain("Two forecheckers on 10 of 12 exits");
+    expect(html).toContain("3 games");
     expect(html).toContain("Two forecheckers · Jan 6 · 1:19");
     expect(html).toContain("One forechecker · Jan 13 · 0:48");
     expect(html).not.toMatch(
@@ -470,7 +470,7 @@ describe("staff lineup evidence", () => {
     });
     const { html, links } = render(d, g);
     expect(html).toContain("Pair 1 · 2 skaters");
-    expect(html).toContain("0 of 4 exit attempts under one forechecker");
+    expect(html).toContain("0 of 4 exit attempts");
     expect(html).toContain("Contrast 0:08");
     expect(html).not.toMatch(/Pair 1 · #9 Sam|Example/);
     expect(links).toEqual([
@@ -512,10 +512,10 @@ describe("staff lineup evidence", () => {
     d.matchup = { pressure: "one", games: 3, attempts: 12 };
     const { html, links } = render(d, editor(d));
     expect(html).toContain("Completed first passes");
-    expect(html).toContain("0 of 5 retrievals with a passing option in view");
+    expect(html).toContain("0 of 5 retrievals");
     expect(html).toContain("Shots on target");
     expect(html).toContain(
-      "4 of 6 visible shot attempts with the goal in view",
+      "4 of 6 shot attempts",
     );
     expect(html).toContain("Opponent matchup");
     expect(html).toContain("One forechecker · 12 exits");
@@ -528,9 +528,7 @@ describe("staff lineup evidence", () => {
     ]);
     expect(links).toHaveLength(4);
     d.matchup.reviewedOnly = true;
-    expect(render(d, editor(d)).html).toContain(
-      "One forechecker · 12 reviewed exits",
-    );
+    expect(render(d, editor(d)).html).toContain("One forechecker · 12 exits");
   });
 
   it("withdraws links and names on stale versions, mismatched teams and loss of access", () => {

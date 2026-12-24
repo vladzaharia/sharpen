@@ -1,7 +1,11 @@
 import { Pause, Play, Repeat, Route } from "lucide-react";
 import { Button } from "../../../../packages/ui/src";
 import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions";
-import { goalieCounters, roleOf } from "../../../../src/team/coaching/reads";
+import {
+  goalieCounters,
+  roleOf,
+  unitOf,
+} from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   type ClipMarker,
@@ -213,7 +217,7 @@ export function Next({
 
 /** Whose moment it is, what to look for in it, and how often it was seen. */
 export function Seen({ moment }: { moment: Moment }) {
-  const { key, matched, scope, hits, seen, unclear } = moment;
+  const { key, matched, scope, hits, seen } = moment;
   const topic = topics[key];
   const { skaters, action, more } = advice(moment);
   const { play } = answerWords(moment, moment.goalie);
@@ -229,10 +233,8 @@ export function Seen({ moment }: { moment: Moment }) {
         <b>
           {hits} of {seen}
         </b>{" "}
-        reviewed {seen === 1 ? "play" : "plays"}
-        {unclear > 0 && ` · ${unclear} unclear, excluded`}
+        {unitOf(key, seen)}
       </p>
-      <p className="hone-room__meta">{topic.denom}</p>
       <h3>
         {scope} · {teaching(key, matched)}
       </h3>

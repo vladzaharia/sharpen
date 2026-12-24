@@ -2,8 +2,9 @@ import { Play } from "lucide-react";
 import { Button, ListRow, Panel, RowList } from "../../../../packages/ui/src";
 import { decisionExample } from "../../../../src/team/coaching/practice-reads";
 import type { briefing } from "../../../../src/team/coaching/reads";
+import { unitOf } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
-import { reviewedUnit, sampleScope } from "../card";
+import { sampleScope } from "../card";
 import { gameFocus, opportunityFor } from "../learning";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Drill } from "./findings";
@@ -76,11 +77,12 @@ export function opponentCues({ surface, name, subject, brief }: Props) {
         <div className="hr-tight">
           <div className="hr-spread hr-title">
             <h3>{topic.name}</h3>
-            <strong className="hr-count">{count(lead)}</strong>
+            <span>
+              <strong className="hr-count">{count(lead)}</strong>{" "}
+              {unitOf(lead.key, lead.seen)}
+            </span>
           </div>
-          <p className="hr-meta">
-            Reviewed {topic.denom} · {sampleScope(lead)}
-          </p>
+          <p className="hr-meta">{sampleScope(lead)}</p>
           <p>
             <strong>Look for · </strong>
             {topic.observed}
@@ -144,7 +146,9 @@ export function opponentCues({ surface, name, subject, brief }: Props) {
                 <>
                   <span className="hr-meta">
                     <strong className="hr-count">{count(finding)}</strong>{" "}
-                    {reviewedUnit(finding)} · {sampleScope(finding)}
+                    {[unitOf(finding.key, finding.seen), sampleScope(finding)]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                   {!shown.includes(action) && (
                     <span className="hr-body">{action}</span>

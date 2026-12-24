@@ -8,7 +8,7 @@ import {
   lessonSession,
   lessonWorkout,
 } from "../../../../src/team/coaching/lesson-session";
-import { count } from "../../../../src/team/coaching/reads";
+import { count, unitOf } from "../../../../src/team/coaching/reads";
 import { teaching, topics } from "../../../../src/team/coaching/topics";
 import { exerciseIds } from "../../../../src/training/away/catalog";
 import {
@@ -71,13 +71,16 @@ function Sample({
     <div className="hf-sample">
       <div className="hf-line">
         <strong>{[label, s.title].filter(Boolean).join(" · ")}</strong>
-        {s.count && <span className="hf-count">{count(s.count)}</span>}
+        {s.count && (
+          <span className="hf-count">
+            {count(s.count)}
+            {selection.card.key &&
+              ` ${unitOf(selection.card.key, s.count.seen)}`}
+          </span>
+        )}
       </div>
       <div className="hf-line hf-meta">
         <span>{when}</span>
-        {s.count && s.count.unclear > 0 && (
-          <span>{s.count.unclear} unclear, excluded</span>
-        )}
       </div>
       {privateView && card.source === "report" && s.fact && <p>{s.fact}</p>}
       {privateView && s.shift !== undefined && (
@@ -109,7 +112,6 @@ export function Evidence({
       {topic && (
         <div className="hf-reading">
           <p>{topic.observed}</p>
-          <p className="hf-meta">Reviewed {topic.denom}</p>
         </div>
       )}
       {main.map((row) => (

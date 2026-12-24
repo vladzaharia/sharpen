@@ -20,7 +20,7 @@ import {
   profiles,
   sample,
 } from "../../../../src/team/coaching/practice-reads";
-import { count, roleOf } from "../../../../src/team/coaching/reads";
+import { count, roleOf, unitOf } from "../../../../src/team/coaching/reads";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { linkedSession } from "../../../../src/team/coaching/skating-review";
@@ -99,7 +99,9 @@ function Observation({
       <Meter label={topic.name} value={f.hits} max={f.seen} />
       <p>{topic.observed}</p>
       <span className="hone-meta">
-        {[sampleScope(f, !date), topic.denom].filter(Boolean).join(" · ")}
+        {[`${count(f)} ${unitOf(f.key, f.seen)}`, sampleScope(f, !date)]
+          .filter(Boolean)
+          .join(" · ")}
       </span>
       <div className="hp-actions">
         {moment && (
@@ -169,9 +171,7 @@ function SingleFinding({ f, selection }: { f: Finding; selection: Selection }) {
                   key={g.id}
                   lead={<strong className="hl-timestamp">{count(g)}</strong>}
                   name={g.title}
-                  meta={[when(g.at), g.unclear ? `${g.unclear} unclear` : ""]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  meta={when(g.at)}
                   open={
                     <button
                       type="button"

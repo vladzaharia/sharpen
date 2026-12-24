@@ -10,6 +10,7 @@ import {
 import {
   comparisonGames,
   sampleLabel,
+  unitOf,
 } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
@@ -123,9 +124,7 @@ export function ReadRows({
               <>
                 {!bench && (
                   <span className="hr-meta">
-                    {topic.denom}
-                    {finding.unclear > 0 &&
-                      ` · ${finding.unclear} unclear, excluded`}
+                    {unitOf(finding.key, finding.seen)}
                   </span>
                 )}
                 {mode === "before" && (
@@ -235,14 +234,11 @@ export function Film({
           <p className="hr-meta">
             {title} · {scope}
           </p>
+          <p className="hr-meta">{unitOf(finding.key, finding.seen)}</p>
         </div>
         <div className="hr-tight">
           <h3>What counts</h3>
           <p>{topic.observed}</p>
-          <p className="hr-meta">
-            Reviewed {topic.denom}
-            {finding.unclear > 0 && ` · ${finding.unclear} unclear, excluded`}
-          </p>
         </div>
         {absent ? (
           <p className="hr-rule">

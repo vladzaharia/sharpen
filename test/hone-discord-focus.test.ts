@@ -16,7 +16,7 @@ import { SERVER_SIGNATURE } from "../src/server-link";
 import { keyOf } from "../src/team/coaching/discord-controls";
 import { lessonSession } from "../src/team/coaching/lesson-session";
 import { topicLesson } from "../src/team/coaching/lessons";
-import { benchCall } from "../src/team/coaching/reads";
+import { benchCall, unitOf } from "../src/team/coaching/reads";
 import { coachingPanel } from "../src/team/coaching/service";
 import { topics } from "../src/team/coaching/topics";
 import { honeView } from "../src/team/coaching/view";
@@ -257,13 +257,12 @@ describe("Private focus in Discord", () => {
       cue.check,
       cue.awayFocus,
       topics.touch.observed,
-      topics.touch.denom,
+      unitOf("touch", 2),
       "1 of 2",
-      "1 unclear",
       "Improve 0:05 and Repeat 0:15",
     ])
       expect(choice.text).toContain(line);
-    expect(choice.text).toContain("1 unclear, excluded");
+    expect(choice.text).not.toContain("unclear");
     expect(choice.id("Set my focus")).toBe(
       `${personal}-focus-save:${keyOf([card.id, data.version])}`,
     );
@@ -571,7 +570,6 @@ describe("Game focus in Discord", () => {
         "0 of 1",
         "Latest",
         "1 of 1",
-        "1 unclear",
         "0:21",
         "0:55",
       ])

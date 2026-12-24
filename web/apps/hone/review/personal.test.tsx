@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { combine } from "../../../../src/team/coaching/control";
+import { unitOf } from "../../../../src/team/coaching/reads";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import {
   type EvidenceGame,
@@ -438,10 +439,9 @@ describe("personal coaching", () => {
     });
     const html = renderToStaticMarkup(<Preparation surface={props} />);
     const [lead, team] = html.split("<h2>Team cues</h2>");
-    expect(lead).toContain("1 unclear, excluded");
-    expect(lead).not.toContain("4 unclear");
-    expect(team).toContain(topics.support.denom);
-    expect(team).toContain("4 unclear, excluded");
+    expect(lead).not.toContain("unclear");
+    expect(team).toContain(unitOf("support", 2));
+    expect(team).not.toContain("unclear");
   });
 
   it("pairs the chosen game's read, clip and exercise and separates the imported plan", () => {
@@ -454,7 +454,7 @@ describe("personal coaching", () => {
     expect(lead).toContain("12:04");
     expect(lead).toContain("1:22");
     expect(lead).toContain("1 of 2");
-    expect(lead).toContain("1 unclear, excluded");
+    expect(lead).not.toContain("unclear");
     expect(lead).toContain(topics.onTime.action);
     expect(lead).toContain(topics.onTime.observed);
     expect(lead).toContain("Watch 0:37");

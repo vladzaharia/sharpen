@@ -13,6 +13,7 @@ import {
   highlightLesson,
   topicLesson,
 } from "../../../../src/team/coaching/lessons";
+import { unitOf } from "../../../../src/team/coaching/reads";
 import { topics } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { exerciseIds } from "../../../../src/training/away/catalog";
@@ -215,10 +216,8 @@ describe("Film focus", () => {
     const html = render(data({ personal }));
     for (const text of [
       topic.observed,
-      topic.denom,
-      "1 of 4",
-      "3 of 4",
-      "2 unclear",
+      `1 of 4 ${unitOf("touch", 4)}`,
+      `3 of 4 ${unitOf("touch", 4)}`,
       "Watch 0:37 · Improve",
       "Compare 0:00 · Repeat",
       "Sun Jan 6",

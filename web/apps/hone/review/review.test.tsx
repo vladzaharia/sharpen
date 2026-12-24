@@ -1,6 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
+import {
+  briefing,
+  goalieCounters,
+  unitOf,
+} from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   type Metric,
@@ -503,9 +507,8 @@ describe("coaching review", () => {
       expect(html).toContain(`<h2>${topics[key].name}</h2>`);
       expect(html).toContain("3 of 5");
       expect(html.indexOf("3 of 5")).toBeLessThan(html.indexOf("What counts"));
-      expect(html).toContain(topics[key].denom);
-      expect(html).not.toContain(`${topics[key].denom} · 5`);
-      expect(html).toContain("1 unclear, excluded");
+      expect(html).toContain(unitOf(key, 5));
+      expect(html).not.toContain("unclear");
       expect(html.indexOf("Teaching example")).toBeGreaterThan(0);
       expect(html.indexOf("Teaching example")).toBeLessThan(
         html.indexOf("Recent games"),
