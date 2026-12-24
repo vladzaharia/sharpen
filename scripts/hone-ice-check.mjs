@@ -187,8 +187,13 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await review(true);
     await capture("automatic");
 
-    const row = sessions.getByRole("button", { name: /^Drop-in .*West( · .+)?$/ });
-    assert.equal(await mineList.getByRole("button", { name: /West/ }).count(), 0);
+    const row = sessions.getByRole("button", {
+      name: /^Drop-in .*West( · .+)?$/,
+    });
+    assert.equal(
+      await mineList.getByRole("button", { name: /West/ }).count(),
+      0,
+    );
     await row.click();
     await page.waitForURL(
       (url) => url.searchParams.get("detail") === sessionId,
