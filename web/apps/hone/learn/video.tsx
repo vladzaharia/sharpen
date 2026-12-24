@@ -691,7 +691,7 @@ export function Video(
         go("review", review.gameId, staff ? review.personId : undefined)
       }
     >
-      {personal ? "My review" : REVIEWS}
+      {REVIEWS}
     </Action>
   );
   const watchGame = replay && (() => go("replays", replay.id));
@@ -736,7 +736,7 @@ export function Video(
                     <ListRow
                       item="review"
                       lead={<ChartNoAxesColumn size={22} aria-hidden />}
-                      name={personal ? "My review" : REVIEWS}
+                      name={REVIEWS}
                       open={
                         <button
                           type="button"

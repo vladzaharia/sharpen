@@ -510,7 +510,7 @@ export function checkCoaching(capture) {
     };
     const night = page.locator(".hone-clips__night");
     const review = page.getByRole("button", {
-      name: staff ? "Reviews" : "My review",
+      name: "Reviews",
       exact: true,
     });
     if (!staff) {
