@@ -21,8 +21,8 @@ import { skills as onIce, stages } from "../../../../src/training/skills";
 import { plural } from "../../../team/format";
 import { MovingStage } from "../away/moving";
 import { DrillStill } from "../film/drills";
-import { useWide } from "../replay/use-wide";
 import { SortMenu } from "../find";
+import { useWide } from "../replay/use-wide";
 import { FiltersTask, sortsOf, used } from "./filters";
 import {
   type Filters,

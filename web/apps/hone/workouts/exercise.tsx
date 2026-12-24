@@ -5,7 +5,6 @@ import {
   ExternalLink,
   Gauge,
   Plus,
-  Star,
 } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import {
@@ -16,6 +15,7 @@ import {
   ListRow,
   Poster,
   RowList,
+  Steps,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import type { Exercise } from "../../../../src/training/away/catalog";
@@ -30,6 +30,7 @@ import {
   weightText,
 } from "../../../../src/training/away/workout";
 import { plural } from "../../../team/format";
+import { SaveAction } from "../save-action";
 import { Demo, usePlayer } from "./demo";
 import {
   both,
@@ -92,14 +93,12 @@ export function ExercisePage({ x, ...room }: Room & { x: Exercise }) {
               >
                 {added ? "In plan" : "Add to plan"}
               </Action>
-              <Action
-                sign={<Star fill={saved ? "currentColor" : "none"} />}
+              <SaveAction
+                saved={saved}
                 aria-pressed={saved}
                 disabled={busy}
                 onClick={() => void change(saved ? "unsave" : "save", x.id)}
-              >
-                {saved ? "Saved" : "Save"}
-              </Action>
+              />
             </Actions>
             <Watch
               {...{ state, busy }}
@@ -111,17 +110,14 @@ export function ExercisePage({ x, ...room }: Room & { x: Exercise }) {
       }
     >
       <Beside of="Exercise" title={x.title}>
-        <Group name="How to">
+        <Group name="Steps">
           <p className="hone-workouts__lead">{x.setup}</p>
-          <ol className="hone-workouts__steps">
-            {x.steps.map((words, i) => (
-              <li key={words} data-on={i === step || undefined}>
-                <button type="button" onClick={() => player.seek(i * 50)}>
-                  {words}
-                </button>
-              </li>
-            ))}
-          </ol>
+          <Steps
+            label="Steps"
+            items={x.steps}
+            current={step}
+            onPick={(i) => player.seek(i * 50)}
+          />
         </Group>
         <Group name="Form check">
           <p className="hone-workouts__lead">{x.target}</p>

@@ -837,7 +837,7 @@ export function checkAway(capture) {
         .getByRole("button", { name: new RegExp(`^${title} \\d`) });
     await tile("Bird dog").click();
     await named(page, "Exercise", "Bird dog");
-    const cue = page.locator(".hone-workouts__steps li[data-on]");
+    const cue = page.locator(".ui-steps li[aria-current]");
     // Its place in the field: a press further down scrolls the page.
     const placed = () =>
       button("Start exercise").evaluate((node) => {
@@ -926,7 +926,7 @@ export function checkAway(capture) {
       name: "Remove this workout?",
     });
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-    await button("Choose a workout").waitFor();
+    await button("Browse workouts").waitFor();
     await radio("Workouts").click();
     await counted(page, "Pick your own", 34);
     await button(/^Filters/).click();

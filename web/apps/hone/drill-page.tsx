@@ -1,12 +1,4 @@
-import {
-  Check,
-  ClipboardList,
-  Gauge,
-  Plus,
-  Route,
-  Star,
-  Timer,
-} from "lucide-react";
+import { Check, ClipboardList, Gauge, Play, Plus, Route } from "lucide-react";
 import { useState } from "react";
 import {
   Action,
@@ -15,6 +7,7 @@ import {
   Button,
   Climb,
   Disclosure,
+  Steps,
   Switch,
 } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -44,6 +37,7 @@ import type {
   PlanActions,
   Skate,
 } from "./practice/session";
+import { SaveAction } from "./save-action";
 import { ToWatch } from "./watch";
 import { iceOffer, iceSession } from "./watch-plan";
 
@@ -134,7 +128,7 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
               start({ people, goalie, drills: [i], participants: [] })
             }
           >
-            <Timer aria-hidden />
+            <Play aria-hidden />
             {editor.staff ? "Time drill" : "Start drill"}
           </Button>
           <Slab
@@ -165,15 +159,13 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
             >
               Half speed
             </Action>
-            <Action
-              sign={<Star fill={saved ? "currentColor" : "none"} />}
+            <SaveAction
+              saved={saved}
               disabled={busy}
               onClick={() =>
                 editor.send({ op: "favorite", drill: i, save: !saved })
               }
-            >
-              {saved ? "Saved" : "Save"}
-            </Action>
+            />
             <Action sign={<ClipboardList />} disabled={busy} onClick={viewPlan}>
               View plan
             </Action>
@@ -281,7 +273,7 @@ export function DrillPeek({
             })
           }
         >
-          <Timer aria-hidden />
+          <Play aria-hidden />
           {editor.staff ? "Time drill" : "Start drill"}
         </Button>
         <Button disabled={actions.busy} onClick={() => actions.toggle(choice)}>
@@ -330,11 +322,7 @@ export function DrillNotes({ i, x }: DrillChoice) {
       </section>
       <section>
         <h2>Steps</h2>
-        <ol className="hone-drill-page__steps">
-          {x.steps.map((step) => (
-            <li key={step}>{say(step)}</li>
-          ))}
-        </ol>
+        <Steps label="Steps" items={x.steps.map(say)} current={-1} />
         <h3>Target</h3>
         <p>{say(x.target)}</p>
       </section>

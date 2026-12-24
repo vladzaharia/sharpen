@@ -1,4 +1,4 @@
-import { Check, ListChecks, Plus, Star } from "lucide-react";
+import { Bookmark, Check, ListChecks, Plus } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -14,8 +14,8 @@ import {
 } from "../../../../src/training/away/session";
 import { compareTraining } from "../../../../src/training/platform";
 import { BodyMap } from "../away/moving";
-import { useWide } from "../replay/use-wide";
 import { SortMenu } from "../find";
+import { useWide } from "../replay/use-wide";
 import { FiltersTask, sortsOf, used } from "./filters";
 import {
   type Filters,
@@ -109,7 +109,7 @@ export function Exercises(room: Browse) {
           <Chips
             label="Show only"
             options={[
-              { value: "Saved", label: "Saved", sign: <Star /> },
+              { value: "Saved", label: "Saved", sign: <Bookmark /> },
               { value: "In plan", label: "In plan", sign: <ListChecks /> },
             ]}
             value={filters.only ? [filters.only] : []}
