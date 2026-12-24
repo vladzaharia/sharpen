@@ -29,6 +29,7 @@ import { usePlayback } from "./lesson/playback";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
 import { BareIce, HabitMap, HabitSign } from "./prep-rink";
+import { Ticks } from "./prep-ticks";
 import {
   chosen,
   type Job,
@@ -575,7 +576,10 @@ function Habits({ items, read, choose, label }: Rows) {
             >
               <span className="hone-prep__name">
                 {topics[finding.key].name}
-                {mixed && subject.kind !== "scout" && <small>Our team</small>}
+                <small>
+                  {mixed && subject.kind !== "scout" && "Our team · "}
+                  {topics[finding.key].denom}
+                </small>
               </span>
               <Ticks hits={finding.hits} seen={finding.seen} />
               <b>{count(finding)}</b>
@@ -652,26 +656,11 @@ function Other({
         )}
       </span>
       <b>{topics[finding.key].name}</b>
-      {ours && <small>Our team</small>}
+      <small>
+        {ours && "Our team · "}
+        {topics[finding.key].denom}
+      </small>
     </button>
-  );
-}
-
-/** One slanted mark for every time it could have happened. */
-export function Ticks({ hits, seen }: { hits: number; seen: number }) {
-  const marks = Math.min(seen, 10);
-  const lit = seen > 10 ? Math.round((hits / seen) * 10) : hits;
-  return (
-    <span className="hone-prep__ticks" aria-hidden="true">
-      {Array.from({ length: marks }, (_, at) => (
-        <i
-          // biome-ignore lint/suspicious/noArrayIndexKey: the marks are a fixed row
-          key={at}
-          data-on={at < lit || undefined}
-          style={{ "--at": at } as React.CSSProperties}
-        />
-      ))}
-    </span>
   );
 }
 

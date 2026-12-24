@@ -21,8 +21,9 @@ import { topics } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural, stamp } from "../../team/format";
-import { Board, Seen, Ticks } from "./prep-board";
+import { Board, Seen } from "./prep-board";
 import { Nothing } from "./prep-rink";
+import { Ticks } from "./prep-ticks";
 import { chosen, firstOpponent, type Read, result } from "./prep-words";
 import { Control } from "./review/control";
 import {

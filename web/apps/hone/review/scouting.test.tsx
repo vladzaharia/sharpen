@@ -362,8 +362,8 @@ describe("Scouting and team adjustments", () => {
       expect(row).toContain('aria-pressed="true"');
       const t = topics[key];
       for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
-      // What is counted stands beside the open habit's count, not on a row.
-      expect(row).not.toContain(t.denom);
+      // What is counted stands under every name.
+      expect(row).toContain(t.denom);
       expect(html).not.toContain("unclear, excluded");
       for (const content of [
         t.observed,
