@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { jerseyEmoji } from "../src/emojis";
 import { ownPlayerIdentity } from "../src/player/registration";
+import type { Profiles } from "../src/profiles";
 import { markPerson } from "../src/team/card";
 import { gameRoster } from "../src/team/gameday-home";
 import { teamModule } from "../src/team/module";
@@ -180,15 +181,53 @@ describe("A person's number", () => {
       rally: rest,
       stride: rest,
     });
-    // Today's answers: each surface has its own rule.
+    // Each team's own surfaces say that team's number; Home and a ticket, the next game's.
     expect(await shown()).toEqual({
-      typed: row("85", "8"),
-      linked: row("12", ""),
-      two: row("85", "4"),
-      blank: row("", ""),
+      typed: row("85", "85"),
+      linked: row("12", "12"),
+      two: row("85", "8", "85"),
+      blank: row("9", "9"),
       seven: row("07", "07"),
-      mate: row("85", ""),
+      mate: row("85", "85"),
       hand: row(undefined, "00"),
     });
+  });
+});
+
+describe("Registration", () => {
+  it("never saves an empty number, and saves 07 as 7", async () => {
+    const saved = await runInDurableObject(
+      workshop(),
+      async (instance, state) => {
+        const sql = state.storage.sql;
+        sql.exec(
+          "INSERT INTO people (id, name, number) VALUES ('new', 'New', '')",
+        );
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'new', '[]')",
+          account(9),
+        );
+        sql.exec(
+          "INSERT INTO members (id, name) VALUES (?, 'New')",
+          account(9),
+        );
+        const { profiles } = instance as unknown as { profiles: Profiles };
+        const number = () =>
+          sql
+            .exec<{ number: string }>(
+              "SELECT number FROM people WHERE id = 'new'",
+            )
+            .one().number;
+        profiles.register(account(9), { name: "New", team: "X", number: "07" });
+        const typed = number();
+        // Two teams that disagree give no one number to save.
+        profiles.register(account(9), { name: "New" }, [
+          { id: "tA", name: "Alpha", numeral: "8" },
+          { id: "tB", name: "Bravo", numeral: "85" },
+        ] as Parameters<Profiles["register"]>[2]);
+        return [typed, number()];
+      },
+    );
+    expect(saved).toEqual(["7", "7"]);
   });
 });

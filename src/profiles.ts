@@ -7,6 +7,7 @@ import {
 import { logoEmoji, TeamLogos } from "./core/team-logos";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
+import { storedNumber } from "./people/facts";
 import { agreedNumber, type Membership } from "./player/registration";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
@@ -606,14 +607,14 @@ export class Profiles {
           personId,
         )
         .toArray())
-        taken.set(row.number, row.name);
+        taken.set(storedNumber(row.number), row.name);
     // The league's current roster number is the one registration prefers.
     const mine = new Set(
       currentRoster(this.sql, personId).map((r) => r.player_ref),
     );
     for (const row of currentRoster(this.sql))
       if (teamIds.includes(row.team_id) && !mine.has(row.player_ref))
-        taken.set(row.roster_number, row.name);
+        taken.set(storedNumber(row.roster_number), row.name);
     return taken;
   }
   register(
@@ -627,9 +628,11 @@ export class Profiles {
     const name = text(input.name, 80);
     const needsNumber =
       !memberships.length || memberships.some((team) => !team.numeral);
-    const number = needsNumber
-      ? text(input.number, 2)
-      : agreedNumber(memberships.map((team) => team.numeral));
+    const number = storedNumber(
+      needsNumber
+        ? text(input.number, 2)
+        : agreedNumber(memberships.map((team) => team.numeral)),
+    );
     const teamName = memberships.length ? "" : text(input.team, 80);
     if (
       !name ||
@@ -658,7 +661,7 @@ export class Profiles {
         ? memberships[0]
         : undefined;
     this.sql.exec(
-      "UPDATE people SET name=?, number=?, team_id=?, team_override=? WHERE id=?",
+      "UPDATE people SET name=?, number=COALESCE(NULLIF(?,''),number), team_id=?, team_override=? WHERE id=?",
       name,
       number,
       team?.id ?? null,
