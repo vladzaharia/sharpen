@@ -402,6 +402,13 @@
     --raised: #23292d;
   }
 
+  :root[data-worn][data-volume="calm"] [data-night],
+  :root[data-worn] [data-volume="calm"] [data-night] {
+    --ground: var(--theme-ground, #0e1113);
+    --surface: var(--theme-surface, #161b1e);
+    --raised: var(--theme-raised, #23292d);
+  }
+
   @supports (color: oklch(from red l c h)) {
     [data-night] {
       --accent: oklch(from var(--theme-paint, #c9fa3d) max(l, 0.74) c h);
