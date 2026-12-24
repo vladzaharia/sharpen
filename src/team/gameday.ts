@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
-import { numbersOf } from "../people/facts";
+import { numbersOf, spellingsOf } from "../people/facts";
 import {
   dismissedAnnouncements,
   type GameAnnouncement,
@@ -487,9 +487,7 @@ function nameOf(sql: Sql, discordId: string | null): string | null {
 
 /** A person's display name by person id; null when there is none. */
 export const personNameOf = (sql: Sql, personId: string): string | null =>
-  sql
-    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
-    .toArray()[0]?.name || null;
+  spellingsOf(sql, [personId]).get(personId)?.[0] ?? null;
 
 const findGame = (sql: Sql, id: string) =>
   sql.exec<Game>("SELECT * FROM games WHERE id = ?", id).toArray()[0];

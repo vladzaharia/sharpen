@@ -11,7 +11,7 @@ import { gameRoster } from "../src/team/gameday-home";
 import { teamModule } from "../src/team/module";
 import { teamPage } from "../src/team/page";
 import { faceOf } from "../src/team/ticket/night";
-import { whoIsIn } from "../src/team/whos-in";
+import { people, playerName, whoIsIn } from "../src/team/whos-in";
 import { workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -373,5 +373,39 @@ describe("Every reader of a number", () => {
       ];
     });
     expect(got).toEqual(["85", false, 0]);
+  });
+});
+
+describe("A person's name", () => {
+  it("is what they typed, else the league's, else Discord's, else Player", async () => {
+    const got = await runInDurableObject(
+      env.WORKSHOPS.getByName("names"),
+      (_instance, state) => {
+        const sql = state.storage.sql;
+        seed(sql);
+        sql.exec(
+          "INSERT INTO members (id, name) VALUES (?, 'discord typed'), (?, 'discord linked')",
+          account(0),
+          account(1),
+        );
+        sql.exec(
+          "UPDATE people SET name = '' WHERE id IN ('linked', 'blank', 'mate')",
+        );
+        sql.exec(
+          "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', 'L', 'mate-tA', 'Lee Laguna', 0)",
+        );
+        const all = people(sql);
+        return ["typed", "linked", "blank", "mate"].map((id) => [
+          all.get(id)?.name,
+          playerName(sql, id),
+        ]);
+      },
+    );
+    expect(got).toEqual(
+      ["typed", "discord linked", "Player", "Lee Laguna"].map((name) => [
+        name,
+        name,
+      ]),
+    );
   });
 });

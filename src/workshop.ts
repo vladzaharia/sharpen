@@ -7444,7 +7444,7 @@ export class Workshop extends DurableObject<Env> {
         "";
       const before = this.profiles.read(actor.id);
       const wanted = modalValue(i, "number")?.value?.trim() ?? "";
-      const kept = before.person.number;
+      const kept = before.person.stored_number ?? before.person.number;
       const hollow = modalValue(i, "preferred_hollow")?.values?.[0];
       const memberships = this.registrationTeams(actor);
       // The league decides: what was typed or listed is not the number saved.
@@ -7482,8 +7482,9 @@ export class Workshop extends DurableObject<Env> {
           this.savedNumber(
             memberships,
             wanted,
-            saved.person.number,
-            Boolean(kept) && saved.person.number !== kept,
+            saved.person.stored_number ?? saved.person.number,
+            Boolean(kept) &&
+              (saved.person.stored_number ?? saved.person.number) !== kept,
           ),
         ),
       );
@@ -7502,14 +7503,22 @@ export class Workshop extends DurableObject<Env> {
       if (holder !== undefined)
         return this.respond(
           i,
-          this.takenNumber(i, actor, wanted, holder, person.number, picked[1]),
+          this.takenNumber(
+            i,
+            actor,
+            wanted,
+            holder,
+            person.stored_number ?? person.number,
+            picked[1],
+          ),
         );
       this.profiles.register(
         actor.id,
         { name: person.name, number: wanted, team: team_name },
         memberships,
       );
-      const saved = this.profiles.read(actor.id).person.number;
+      const { person: now } = this.profiles.read(actor.id);
+      const saved = now.stored_number ?? now.number;
       return this.respond(
         i,
         this.ownProfile(

@@ -62,7 +62,7 @@ import { fixtureHome, teamMarks } from "../team/team-marks";
 import { lateFrom } from "../team/ticket/times";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
-import { NAMED_PEOPLE, people, whoIsIn } from "../team/whos-in";
+import { people, playerName, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
 import type {
@@ -432,10 +432,8 @@ const invited = `FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id
 
 /** What someone asked to sub calls whoever asks; nothing when they have no name. */
 function firstName(sql: Sql, personId: string) {
-  const name = sql
-    .exec<{ name: string }>(`${NAMED_PEOPLE} WHERE people.id = ?`, personId)
-    .toArray()[0]?.name;
-  return name && name !== "Player" ? name.split(" ")[0] : undefined;
+  const name = playerName(sql, personId);
+  return name !== "Player" ? name.split(" ")[0] : undefined;
 }
 
 /** Read only this player's seats for the games in this response. An accepted seat

@@ -112,6 +112,7 @@ import { SCHEDULE_KIND, scheduleRows } from "./schedule-question";
 import { gameSettings } from "./settings";
 import { SUB_HANDLERS } from "./subs-discord";
 import { quietAdjust } from "./timing";
+import { playerName } from "./whos-in";
 
 /** Every alert kind the schema accepts (design 8.6). The kinds of later packages are raised by their own code through `raiseAlert`. */
 export const ALERT_KINDS = [
@@ -1334,7 +1335,7 @@ export function playedWhileSuspended(
     .toArray()[0];
   if (!game || game.status === "forfeit") return;
   const personId = change.suspension.person_id;
-  const name = escapeMarkdown(people(sql).get(personId)?.name ?? "Player");
+  const name = escapeMarkdown(playerName(sql, personId));
   raiseAlert(
     { storage: { sql } },
     {
