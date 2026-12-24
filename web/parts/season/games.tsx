@@ -11,8 +11,8 @@ import { usePane } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Leaders } from "./leaders";
-import { SeasonNone } from "./none";
 import { ComingGames, ResultList, SeasonRecord } from "./results";
+import { SeasonNone } from "./season-none";
 import { SeasonSwitch, type SeasonTabsProps } from "./season-switch";
 
 /** A read as far as the season shows it. */

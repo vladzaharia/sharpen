@@ -19,7 +19,7 @@ import {
 } from "../../parts/season/card";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
-import { SeasonNone } from "../../parts/season/none";
+import { SeasonNone } from "../../parts/season/season-none";
 import { playerPaths } from "../../routes";
 import { SideLink, useSide } from "../../shell/area";
 import { meQuery, type PlayerMe, type Read } from "./api";

@@ -7,7 +7,7 @@ import type {
   GamedayPlayer,
   GamedayPlayers,
 } from "../../../src/team/gameday-home";
-import { SeasonNone } from "../../parts/season/none";
+import { SeasonNone } from "../../parts/season/season-none";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
