@@ -87,6 +87,20 @@ function usable({ key, hits, seen }: Pick<Finding, "key" | "hits" | "seen">) {
   );
 }
 
+/** A date that can inform a group decision. */
+export function competitive(g: Finding["games"][number]) {
+  return (
+    !g.session &&
+    !g.print &&
+    !g.clips.some(
+      (c) =>
+        c.angle !== "rink" ||
+        c.print ||
+        c.control?.some((w) => w.control === "player"),
+    )
+  );
+}
+
 // Recount only the dates that can inform a group decision. Keep the original
 // report intact for date-specific coaching, including sessions and expired film.
 function competitiveReads(
@@ -95,17 +109,7 @@ function competitiveReads(
 ) {
   return findings.flatMap((f) => {
     if (topics[f.key].kind !== kind) return [];
-    const games = f.games.filter(
-      (g) =>
-        !g.session &&
-        !g.print &&
-        !g.clips.some(
-          (c) =>
-            c.angle !== "rink" ||
-            c.print ||
-            c.control?.some((w) => w.control === "player"),
-        ),
-    );
+    const games = f.games.filter(competitive);
     let hits = 0,
       seen = 0,
       unclear = 0;

@@ -7,7 +7,8 @@ import {
   type Metric,
   topics,
 } from "../../../../src/team/coaching/topics";
-import { Opponent } from "../prep-scout";
+import { Meeting, Opponent } from "../prep-scout";
+import { Ticks } from "../prep-ticks";
 import { Match } from "../prep-versus";
 import { verdicts, whatToDo } from "../prep-words";
 import { ReviewSurface } from "./index";
@@ -123,6 +124,8 @@ describe("Game prep repairs", () => {
         start="matchups"
         onBack={vi.fn()}
         practice={vi.fn()}
+        clip={vi.fn()}
+        dispute={vi.fn()}
       />,
     );
     expect(html).toContain('src="/club.png"');
@@ -217,7 +220,58 @@ describe("Game prep dates", () => {
     const shown = () =>
       words(render(<Opponent surface={surface} id="s" game="one" />));
     expect(shown()).toContain("Dec 7");
-    surface.data.timeZone = "America/New_York";
+    Object.assign(surface.data, { timeZone: "America/New_York" });
     expect(shown()).toContain("Dec 8");
+  });
+});
+
+describe("Game prep review", () => {
+  it("counts an earlier game of none, which the recount drops", () => {
+    const surface = build(["scout1"]);
+    const side = surface.data.evidence.scouts[0];
+    const finding = side?.findings[0];
+    const played = finding?.games[0];
+    if (!side || !finding || !played) throw Error("Missing finding");
+    Object.assign(finding, {
+      games: [{ ...played, id: "before", at: 10, hits: 0, seen: 3 }],
+    });
+    const [verdict] = verdicts(surface.data, side, game, [
+      { finding, subject: { kind: "scout", id: "s" } },
+    ]);
+    expect(verdict?.before).toMatchObject({ id: "before" });
+  });
+  it("draws no marks past ten", () => {
+    expect(render(<Ticks hits={3} seen={11} />)).not.toContain("<i");
+    expect(render(<Ticks hits={1} seen={3} />).match(/<i/g)).toHaveLength(3);
+  });
+  it("says what the old scouting page said", () => {
+    const surface = build(["scout1"]);
+    const html = words(render(<Opponent surface={surface} id="s" />));
+    expect(html).toContain("Through ");
+    expect(html).toMatch(/\d+ clips?/);
+  });
+  it("shows the club the page holds, after Back too", () => {
+    const surface = build(["scout1"]);
+    const side = surface.data.evidence.scouts[0];
+    if (!side) throw Error("Missing club");
+    surface.data.evidence.scouts.push({ ...side, id: "t", name: "Owls" });
+    const shown = (club?: string) =>
+      words(render(<Meeting surface={surface} game="one" club={club} />));
+    expect(shown("t")).toContain("Scouting report Owls");
+    expect(shown("s")).toContain("Scouting report Seals");
+  });
+});
+
+describe("Game prep names and order", () => {
+  it("calls the group Habits and keeps the names on the rink in one order", () => {
+    const surface = build(["scout1", "scout4"]);
+    const names = (selected: Metric) =>
+      render(<Opponent surface={surface} id="s" selected={selected} />)
+        .split('aria-label="On the rink"')[1]
+        ?.match(/<b>[^<]+<\/b>/g);
+    expect(names("scout1")).toEqual(names("scout4"));
+    expect(
+      render(<Match surface={surface} page={{ name: "match", id: "s" }} />),
+    ).not.toContain("How to counter");
   });
 });

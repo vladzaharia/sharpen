@@ -263,7 +263,7 @@ export function Match({
           items={items}
           selected={page.counter ?? page.key}
           choose={(counter) => select({ ...page, counter })}
-          label="How to counter"
+          label="Habits"
           seen={
             shown && <Seen read={shown} own={data.name} zone={data.timeZone} />
           }

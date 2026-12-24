@@ -90,7 +90,9 @@ export function Prep({
         theirs={game.color}
         choose={choose}
         surface={surface}
-        leave={() => go(0)}
+        leave={() =>
+          surface.stepOut ? surface.stepOut({ name: "prep", phase: 0 }) : go(0)
+        }
       />
     );
   return (
@@ -149,7 +151,10 @@ function Sheet({
           )
         ) : (
           <>
-            {dayLabel(game.startsAt, data.timeZone).split(" ")[0]}{" "}
+            {/* Past six days a weekday reads as this week: give the date. */}
+            {game.startsAt - data.now > 6 * 86400
+              ? dayLabel(game.startsAt, data.timeZone)
+              : dayLabel(game.startsAt, data.timeZone).split(" ")[0]}{" "}
             <SegmentTime time={clock(game.startsAt, data.timeZone)} />
           </>
         )

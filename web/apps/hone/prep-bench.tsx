@@ -1,11 +1,11 @@
 import { Megaphone, Shield, X } from "lucide-react";
-import { useEffectEvent, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { Climb, Poster } from "../../../packages/ui/src";
 import { sweaterKit } from "../../../packages/ui/src/ice";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Cloth } from "../../../packages/ui/src/sweater";
-import { benchCall, goalieCounters } from "../../../src/team/coaching/reads";
+import { benchCall } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import { useTop } from "../../shell/stage";
 import { IconButton } from "../../ui";
@@ -14,6 +14,7 @@ import { play, SHEET } from "./prep-play";
 import {
   calledOn,
   chosen,
+  keeperOf,
   type Plate,
   picks,
   plates,
@@ -65,7 +66,7 @@ export function Bench({
   const { finding, subject } = read;
   const { key } = finding;
   const topic = topics[key];
-  const keeper = subject.kind === "scout" ? goalieCounters[key] : undefined;
+  const keeper = keeperOf(read);
   // The first sentence is the call, the rest is read under it.
   const short = benchCall(key);
   const [first = short] = short.split(/(?<=\.) /);
@@ -107,28 +108,30 @@ export function Bench({
             <X />
           </IconButton>
         </div>
-        <div className="hone-prep__call" key={key} aria-live="polite">
-          <Poster as="h2" lines={posterLines(call)} />
-          {more && <p>{more}</p>}
-          {keeper && (
-            <button
-              type="button"
-              className="hone-prep__keeper"
-              onClick={() =>
-                subject.kind === "scout" &&
-                surface.open({
-                  name: "film",
-                  subject: { ...subject, goalie: true },
-                  key,
-                })
-              }
-            >
-              <Shield aria-hidden />
-              <span>
-                <strong>Goalie</strong> {keeper.action}
-              </span>
-            </button>
-          )}
+        <div className="hone-prep__call" aria-live="polite">
+          <Fragment key={key}>
+            <Poster as="h2" lines={posterLines(call)} />
+            {more && <p>{more}</p>}
+            {keeper && (
+              <button
+                type="button"
+                className="hone-prep__keeper"
+                onClick={() =>
+                  subject.kind === "scout" &&
+                  surface.open({
+                    name: "film",
+                    subject: { ...subject, goalie: true },
+                    key,
+                  })
+                }
+              >
+                <Shield aria-hidden />
+                <span>
+                  <strong>Goalie</strong> {keeper.action}
+                </span>
+              </button>
+            )}
+          </Fragment>
         </div>
         <Play key={`ice-${key}`} of={key} ours={surface.color} them={theirs} />
         {lines.length > 0 && <Plates lines={lines} />}

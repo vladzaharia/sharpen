@@ -34,7 +34,7 @@ import {
   scout,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
-import { tendencies } from "./review/report-model";
+import { retained, tendencies } from "./review/report-model";
 
 /** The way on from a report that is gone. */
 export const Reports = ({ surface }: { surface: Surface }) => (
@@ -150,14 +150,26 @@ export function Opponent({
         name="Scouting"
         fact={plural(game ? 1 : side.played, "game")}
         head={
-          <button
-            type="button"
-            className="hone-prep__who"
-            onClick={() => setMenu(true)}
-          >
-            {side.name} <span>Opponents</span>
-            <ChevronDown aria-hidden />
-          </button>
+          <div>
+            <button
+              type="button"
+              className="hone-prep__who"
+              onClick={() => setMenu(true)}
+            >
+              {side.name} <span>Opponents</span>
+              <ChevronDown aria-hidden />
+            </button>
+            <small className="hone-prep__facts">
+              {[
+                plural(retained(findings), "clip"),
+                !game && `Through ${dayLabel(side.last, data.timeZone)}`,
+                data.next?.opponent === id &&
+                  `Upcoming opponent ${dayLabel(data.next.startsAt, data.timeZone)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </div>
         }
         games={
           <Games
@@ -396,10 +408,12 @@ function Opponents({
 export function Meeting({
   surface,
   game,
+  club,
   reads,
 }: {
   surface: Surface;
   game: string;
+  club?: string;
   reads?: Record<string, Metric | null>;
 }) {
   const { data, open, select } = surface;
@@ -440,11 +454,11 @@ export function Meeting({
         ]
       : []),
   ];
-  const [club, setClub] = useState(
-    () => sides.find((s) => reads && s.id in reads)?.id ?? sides[0]?.id,
-  );
   useTop(meeting ? "snow" : "black");
-  const side = sides.find((s) => s.id === club) ?? sides[0];
+  const side =
+    sides.find((s) => s.id === club) ??
+    sides.find((s) => reads && s.id in reads) ??
+    sides[0];
   if (!meeting || !side)
     return (
       <Nothing lines={["Game", "unavailable"]}>
@@ -464,14 +478,21 @@ export function Meeting({
             label="Team"
             value={side.id}
             options={sides.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={setClub}
+            onChange={(to) =>
+              select({ name: "meeting", game, club: to, reads })
+            }
           />
         )
       }
       items={side.items}
       selected={reads?.[side.id]}
       choose={(key) =>
-        select({ name: "meeting", game, reads: { ...reads, [side.id]: key } })
+        select({
+          name: "meeting",
+          game,
+          club: side.id,
+          reads: { ...reads, [side.id]: key },
+        })
       }
       label="In this game"
       empty={["No clear", "observations"]}
@@ -484,7 +505,14 @@ export function Meeting({
           paint="black"
           name="Scouting report"
           fact={side.name}
-          onPress={() => open({ name: "opponent", id: side.id, game })}
+          onPress={() =>
+            open({
+              name: "opponent",
+              id: side.id,
+              game,
+              key: chosen(side.items, reads?.[side.id])?.finding.key,
+            })
+          }
         />
       )}
       {direct && (

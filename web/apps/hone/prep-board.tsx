@@ -375,7 +375,7 @@ function Words({ read }: { read: Read }) {
       {finding.hits > 0 && <p className="hone-prep__say">{topic.observed}</p>}
       <dl className="hone-prep__does">
         <div>
-          <dt>{role(finding.key)}</dt>
+          <dt>{role(finding.key) ?? place(finding.key)}</dt>
           <dd>
             {topic.action}
             {topic.more && <span> {topic.more}</span>}
@@ -433,17 +433,21 @@ function OnFilm({
   };
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [strip, setStrip] = useState<HTMLElement | null>(null);
+  const [row, setRow] = useState<HTMLElement | null>(null);
   return (
     <div className="hone-prep__habit">
       {!wide && line}
       <div {...paintProps("black")} className="hone-prep__picture">
         <div className="hone-prep__film" ref={near}>
-          <Reel
-            film={film}
-            label={`${dayLabel(at, zone)}, ${vs}`}
-            picture={pictures.decision ?? pictures.before}
-            bleed
-          />
+          {/* Under the drawing the film takes no focus. */}
+          <div className="hone-prep__reel" inert={side === "do"}>
+            <Reel
+              film={film}
+              label={`${dayLabel(at, zone)}, ${vs}`}
+              picture={pictures.decision ?? pictures.before}
+              bleed
+            />
+          </div>
           <div
             className="hone-prep__stage"
             data-side={side}
@@ -451,6 +455,7 @@ function OnFilm({
             aria-hidden={side === "film" || undefined}
           />
         </div>
+        <div ref={setRow} />
         <div className="hone-prep__strip" ref={setStrip} />
         {side === "film" && (
           <>
@@ -477,6 +482,7 @@ function OnFilm({
           onSide={onSide}
           stage={stage}
           strip={strip}
+          row={row}
           under
         />
         {children}

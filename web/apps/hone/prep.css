@@ -108,6 +108,13 @@
   .hone-prep__film .hone-reel__play {
     display: none;
   }
+  .hone-prep__reel {
+    display: contents;
+  }
+  .hone-prep__facts {
+    display: block;
+    padding-block-start: 4px;
+  }
   .hone-prep__strip:empty {
     display: none;
   }
@@ -1397,7 +1404,7 @@
       animation: hone-prep-tick 220ms var(--ease) backwards;
       animation-delay: calc(var(--at, 0) * 40ms);
     }
-    .hone-prep__call {
+    .hone-prep__call > * {
       animation: hone-prep-call 260ms var(--ease);
     }
   }

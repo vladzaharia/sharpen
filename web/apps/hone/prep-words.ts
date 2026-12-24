@@ -2,13 +2,12 @@ import { decisionExample } from "../../../src/team/coaching/practice-reads";
 import {
   benchCall,
   callsFor,
+  competitive,
   forGame,
   goalieCounters,
   groupFindings,
   places,
-  scoutReads,
   sharedCounters,
-  teamReads,
 } from "../../../src/team/coaching/reads";
 import {
   type ClipMarker,
@@ -449,13 +448,16 @@ export function verdicts(
   items: readonly Read[],
 ): Verdict[] {
   const group = groupFindings(data.evidence);
-  const ours = [...teamReads(group), ...teamReads(group, "goalie")];
-  const theirs = scoutReads(sharedCounters(opponent));
+  // Not the recounted reads: they drop a game of "0 of 3" that was counted.
+  const theirs = sharedCounters(opponent);
   return items.map(({ finding, subject }) => {
     const scout = subject.kind === "scout";
-    const before = (scout ? theirs : ours)
+    const before = (scout ? theirs : group)
       .find((f) => f.key === finding.key)
-      ?.games.filter((g) => g.seen && g.at < game.startsAt && g.id !== game.id)
+      ?.games.filter(
+        (g) =>
+          competitive(g) && g.seen && g.at < game.startsAt && g.id !== game.id,
+      )
       .toSorted((a, b) => b.at - a.at)[0];
     if (!before) return { finding, scout };
     // Fewer is better for their habits, and for our own slips.

@@ -1,14 +1,14 @@
 /** One slanted mark for every time it could have happened. */
 export function Ticks({ hits, seen }: { hits: number; seen: number }) {
-  const marks = Math.min(seen, 10);
-  const lit = seen > 10 ? Math.round((hits / seen) * 10) : hits;
+  // Past ten the words beside them say it; ten marks would say another number.
+  if (seen > 10) return null;
   return (
     <span className="hone-prep__ticks" aria-hidden="true">
-      {Array.from({ length: marks }, (_, at) => (
+      {Array.from({ length: seen }, (_, at) => (
         <i
           // biome-ignore lint/suspicious/noArrayIndexKey: the marks are a fixed row
           key={at}
-          data-on={at < lit || undefined}
+          data-on={at < hits || undefined}
           style={{ "--at": at } as React.CSSProperties}
         />
       ))}
