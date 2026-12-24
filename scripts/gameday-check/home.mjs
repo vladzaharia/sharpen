@@ -101,7 +101,9 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Add game" });
-    await dialog.getByRole("button", { name: "Scrimmage" }).click();
+    await dialog
+      .getByRole("radio", { name: "Scrimmage" })
+      .check({ force: true });
     await dialog.getByLabel("Team name").fill("Hawks");
     await dialog.getByLabel("Date").fill("2027-03-21");
     await dialog.getByLabel("Time").fill("19:00");
@@ -125,7 +127,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save", exact: true }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
@@ -268,7 +270,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save", exact: true }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
