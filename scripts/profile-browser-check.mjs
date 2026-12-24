@@ -1110,6 +1110,12 @@ try {
             guildId,
           },
         });
+      // The season check's "Review games" names a game the fixture does not hold.
+      if (
+        u.pathname === "/api/team/game" &&
+        u.searchParams.get("id") === "pending"
+      )
+        return route.fulfill({ status: 404, json: { error: "Not found." } });
       if (u.pathname === "/api/team/game")
         return route.fulfill({
           json: {
@@ -4238,6 +4244,8 @@ try {
           url.pathname === "/apps/player/profile" &&
           url.searchParams.get("guild") === guildId,
       );
+      // The Player app is still arriving at that address: the next visit waits for it.
+      await page.waitForLoadState("networkidle");
       playerApp = false;
       // A Captain or Alternate with no dashboard standing has no Team pages in the header: Game Day is one link away.
       teamsOn = true;
