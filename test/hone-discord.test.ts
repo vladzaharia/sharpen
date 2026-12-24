@@ -467,6 +467,23 @@ describe("Private training in Discord", () => {
       "Team unavailable",
     );
   });
+  it("opens the other team's screen from the list under More from Hone+", async () => {
+    await seed();
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES('other','p0','test',0)",
+      );
+      for (const id of [team, "other"])
+        sql.exec(
+          "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES(?,1,1)",
+          id,
+        );
+    });
+    const hub = await click(personal);
+    const page = await choose(hub, "More from Hone+", me, "team:other");
+    expect(page.text).toContain("Barn Owls");
+    expect(page.text).not.toContain("expired");
+  });
   it("makes every drill a selectable lesson with a signed animation, technique and guide, and native search", async () => {
     await seed();
     const library = await click(`${personal}-library`);

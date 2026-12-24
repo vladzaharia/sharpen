@@ -167,6 +167,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
           i: { ...context.i, data: { ...context.i.data, values: undefined } },
           target: {
             ...context.target,
+            action: "train",
             subject: chosen.slice(5),
             arg: undefined,
           },
