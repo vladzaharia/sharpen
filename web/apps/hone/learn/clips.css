@@ -649,8 +649,13 @@
   }
   @media (min-width: 68.75em) {
     .hone-clips {
-      --reel: clamp(300px, 100dvh - 592px, 640px);
+      --reel: clamp(250px, 100dvh - 640px, 640px);
       --reel-least: 0px;
+    }
+    /* Beside the film the words are a size smaller, so that the game stays in
+       the window. */
+    .hone-clips__say .ui-poster[data-capped] {
+      --tall: 0.065;
     }
     /* The field leans, so the last key stands clear of its edge. */
     .hone-clips .hone-answer__row {
