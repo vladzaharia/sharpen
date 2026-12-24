@@ -48,7 +48,7 @@ async function checkFrame(page) {
   // phone. Count the button padding once and keep the entire label readable.
   await checkGestureSpace(page);
   await button(page, "Duties").press("Enter");
-  await page.getByText("Kim brings pucks", { exact: true }).waitFor();
+  await page.getByText("Hollander brings pucks", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await focused(page, open);
   await open.press("Enter");
@@ -83,14 +83,14 @@ async function checkStack(page) {
 
 async function checkLineChange(page) {
   await button(page, "Next skater").press("Enter");
-  const next = page.getByRole("heading", { name: /^Nik/ });
+  const next = page.getByRole("heading", { name: /^Dolo/ });
   await next.waitFor();
   await page
-    .getByRole("heading", { name: /^Kim/ })
+    .getByRole("heading", { name: /^Hollander/ })
     .waitFor({ state: "detached" });
   await focused(
     page,
-    page.getByRole("region", { name: "Nik, stall 11", exact: true }),
+    page.getByRole("region", { name: "Dolo, stall 11", exact: true }),
   );
 }
 
