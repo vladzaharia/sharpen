@@ -735,25 +735,31 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     };
     const [x, y, size] = emblem[app];
     const canada = edition === "canada";
-    function colours(
-      edge: string,
-      tone: string,
-      tint: string,
-      detailHue: string,
-    ) {
-      result.stage = layers.length;
-      add(edge, move(body + detail, 0.36, 0.95));
-      add(edge, move(body + detail, 0.31, -0.21));
-      add(edge, move(body + detail, -0.32, -0.19));
-      bevel(tone, ink, "#ffffff", body);
-      add(tint, "M-1 11Q7 10 16 4V16H-1Z", body);
-      bevel(tone, detailHue, "#fff3df", detail);
-    }
     function cutout(color: string) {
-      add(
-        app === "sharpening" ? ink : color,
-        canada ? maple(x, y, size) : star(x, y, size * 0.55),
-      );
+      add(app === "sharpening" ? ink : color, maple(x, y, size));
+    }
+    /* Two rings of short strokes round a hollow. */
+    function burst(cx: number, cy: number, r: number, hues: string[]) {
+      for (const [ring, from, to] of [
+        [0, 0.34, 0.6],
+        [1, 0.72, 1],
+      ] as const)
+        add(
+          hues[ring % hues.length] ?? "",
+          Array.from({ length: 14 }, (_, i) => {
+            const a = ((i + ring / 2) * Math.PI) / 7;
+            const point = (d: number, side: number): Point => [
+              d * Math.sin(a) + side * Math.cos(a),
+              -d * Math.cos(a) + side * Math.sin(a),
+            ];
+            return polygon(cx, cy, r, [
+              point(from, -0.035),
+              point(to, -0.07),
+              point(to, 0.07),
+              point(from, 0.035),
+            ]);
+          }).join(""),
+        );
     }
     function stripes(color: string) {
       if (flag) {
@@ -787,66 +793,17 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
       cutout("#ffffff");
       return result;
     } else {
-      // Across a moonlit harbor, a single golden shell opens over the city.
-      add("#182354", "M-8 -8H24V24H-8Z");
-      add("#234183", "M-8 4Q4 -1 24 -.74V13H-8Z");
-      add("#445594", "M-8 7Q6 2 24 2.34V13H-8Z");
-      add("#b95568", "M-8 9Q8 4 24 4.9V13H-8Z");
-      add("#ec6758", "M-8 10Q10 6 24 6.46V13H-8Z");
-      const [cx, cy, diameter] =
-        app === "launcher" || app === "auth"
-          ? [0.42, 1.1, 0.78]
-          : app === "sharpening" || app === "dashboard"
-            ? [13.94, 1.29, 0.8]
-            : [11.95, 2.34, 1];
-      for (let i = 0; i < 16; i++) {
-        const a = (i * Math.PI) / 8;
-        const point = (r: number, b: number): Point => [
-          r * Math.sin(a) + b * Math.cos(a),
-          r * Math.cos(a) - b * Math.sin(a),
-        ];
-        const r = i % 2 ? 3.42 : 4.63;
+      // Flag blue, a row of fuses along the foot, one hollow burst beside the mark.
+      add("#04205a", "M-8 -8H24V24H-8Z");
+      burst(12.4, 5.6, 8.4, ["#ff4753", "#6aa5ff"]);
+      for (let i = -1; i < 17; i += 2)
         add(
-          i % 2 ? "#ff8060" : "#ffdd9e",
-          polygon(cx, cy, diameter, [
-            point(0.84, 0),
-            point(r - 0.82, 0.15),
-            point(r, 0.12),
-            point(r + 0.35, 0),
-            point(r - 0.57, -0.17),
-          ]),
+          ["#ffffff", "#ff4753", "#ffffff", "#6aa5ff"][((i + 1) / 2) % 4] ?? "",
+          `M${i} 13.6H${i + 1}V17H${i}Z`,
         );
-      }
-      add(
-        "#fff4c9",
-        shine(cx, cy, round(diameter * 1.36)) +
-          star(7.77, -1.91, 0.58) +
-          star(5.21, -1.5, 0.49) +
-          star(16.79, -0.85, 0.45),
-      );
-      add(
-        "#101630",
-        "M-8 5H-4V7H-2.92V4.1H-1.9V3.3H-.86V6H.76V4.86H1.48V5.56H2.4V7.45H5V6.8H7V10H11V7.7H13.8V6.07H14.84V4.93H15.45V4.1H15.97L16.29 1.17L16.57 4.1H17.1V5.39H17.68V6.96H18.92V5H20V3H24V12H-8Z",
-      );
-      add(
-        "#eab88e",
-        "M15.59 4.84H15.87V6.48H15.59Z M16.15 4.84H16.43V6.48H16.15Z M16.71 4.84H16.99V6.48H16.71Z M-1.57 4H-1.31V5.6H-1.57Z M14.17 6.81H14.52V7.36H14.17Z M18.04 7.43H18.37V7.84H18.04Z",
-      );
-      add(background, "M-8 10.54H24V24H-8Z");
-      add(
-        "#2d559c",
-        "M-8 11H24L-8 12.1Z M-8 16L24 12L16 14Z M-8 19L19 16L-8 20Z",
-      );
-      add(
-        "#cd4557",
-        "M6 11H19L10 11.81Z M11 12.48H22L13 12.97Z M10 14.3H20L12 14.65Z M4 17L17 16L11 16.94Z M8 18.08L15 17.64L14 18.05Z",
-      );
-      add(
-        "#ffbd87",
-        "M11 11.3H16L12 11.59Z M10 15.88L15 15.53L12 16.05Z M7 17.5L13.08 17.1L10 17.73Z",
-      );
-      colours("#0a132c", "#667eb7", "#c9e7fa", ink);
-      cutout("#173060");
+      result.stage = layers.length;
+      // The mark is a small burst of its own.
+      burst(x, y, size * 1.3, [app === "sharpening" ? ink : "#ffffff"]);
       stripes(accent);
     }
     return result;
