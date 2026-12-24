@@ -3769,7 +3769,7 @@ try {
         .waitFor();
       for (const name of ["Games", "League"])
         assert.equal((await officeDestinations(page)).includes(name), false);
-      // Someone who cannot open Players does not see it in navigation.
+      // Players is a list of People and has no place of its own.
       teamsManager = true;
       playersNav = false;
       await page.goto(`${origin}/games?guild=${guildId}`);
@@ -3865,12 +3865,12 @@ try {
                 ".shell-bar__place > span:not(.shell-bar__sign, .sr-only)",
               )
               .allTextContents(),
-            ["Next", "Players", "Everything"],
+            ["Next", "People", "Everything"],
           );
         assert.equal(await currentDestination(page), "Games");
         assert.deepEqual(await listed(), [
           ["Games", ["This week", "Games", "League", "Rulebook"]],
-          ["Team", ["Players", "People", "Teams", "Roles", "Suspensions"]],
+          ["Team", ["People", "Teams", "Roles", "Suspensions"]],
           [
             "Sharpening",
             [
@@ -3904,11 +3904,10 @@ try {
         await page
           .getByRole("heading", { name: "People", exact: true })
           .waitFor();
-        assert.equal(await currentDestination(page), "Players");
+        assert.equal(await currentDestination(page), "People");
         assert.deepEqual((await listed())[1], [
           "Team",
           [
-            "Players",
             "People",
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
@@ -4216,9 +4215,10 @@ try {
         await page.goto(origin + entry);
         // The Front Office's own address refuses in place; every other page of it leads home.
         const refused = entry === "/dashboard";
-        await (refused
-          ? page.getByText("Staff access required", { exact: true })
-          : page.getByRole("region", { name: "My profile", exact: true })
+        await (
+          refused
+            ? page.getByText("Staff access required", { exact: true })
+            : page.getByRole("region", { name: "My profile", exact: true })
         )
           .waitFor()
           .catch(async (error) => {
