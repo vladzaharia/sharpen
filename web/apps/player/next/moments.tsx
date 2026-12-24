@@ -240,8 +240,7 @@ export function FinalBody({ job }: { job: GameJob }) {
           origin="home"
           gameId={game.id}
         >
-          {crestOf(game)}
-          {isPractice(game) ? "Practice" : "Game"}
+          {inAction(crestOf(game), isPractice(game) ? "Practice" : "Game")}
         </GameDetailsLink>
         <Actions>
           {sharing && !isPractice(game) && (
