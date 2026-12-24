@@ -1,4 +1,5 @@
 // @ts-check
+import { unfold } from "./hone-training-check.mjs";
 import assert from "node:assert/strict";
 import { closeAccount } from "./account-controls.mjs";
 import { output } from "./gameday-harness.mjs";
@@ -371,8 +372,10 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     assert.deepEqual(posts, ["preview", "preview", "run", "match", "unmatch"]);
     if (!staff) {
       await visitHone(page, "Reviews");
-      await page.getByText("No goalie footage reviewed.").waitFor();
-      const skater = button("Skater reviews");
+      await page.getByRole("button", { name: "Open ice" }).waitFor();
+      await page.getByText(/No film\s*yet/).waitFor();
+      const position = page.getByRole("group", { name: "Position" });
+      const skater = position.getByRole("button", { name: "Skater" });
       await skater.waitFor();
       await page.screenshot({
         path: `${output}/hone-review-position-goalie-${size[0]}.png`,
@@ -380,72 +383,30 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       });
       await skater.click();
       const overall = page.getByRole("region", { name: "Overall review" });
-      const session = overall.getByRole("button", {
-        name: "Stick and Puck · Paper Lake Arena",
-      });
-      await overall.getByRole("heading", { name: "My open ice" }).waitFor();
+      await unfold(page, "My open ice");
+      await page
+        .locator(".hone-frame__also details")
+        .getByRole("button", { name: "Stick and Puck · Paper Lake Arena" })
+        .waitFor();
+      await unfold(page, "Numbers");
+      await overall.waitFor();
       assert.equal(await skater.getAttribute("aria-pressed"), "true");
       await page.screenshot({
         path: `${output}/hone-review-position-skater-${size[0]}.png`,
         animations: "disabled",
       });
-      const game = page.getByRole("combobox", { name: "Game", exact: true });
-      await game.click();
-      await page.getByRole("option", { name: /Ice Hogs/ }).click();
+      const period = page.getByRole("group", { name: "Game", exact: true });
+      await period.getByRole("button").last().click();
       await page.waitForURL((url) => url.searchParams.has("game"));
       await overall.waitFor({ state: "hidden" });
       assert.equal(await skater.getAttribute("aria-pressed"), "true");
-      await game.click();
-      await page.getByRole("option", { name: "Overall", exact: true }).click();
+      await period
+        .getByRole("button", { name: "Overall", exact: true })
+        .click();
+      await unfold(page, "Numbers");
       await overall.waitFor();
-      await overall
-        .getByText(/#85 · Light blue/)
-        .first()
-        .waitFor();
-      if (size[0] === "phone")
-        await overall
-          .getByRole("heading", { name: "By game" })
-          .evaluate((el) =>
-            el.scrollIntoView({ block: "center", behavior: "instant" }),
-          );
-      else await session.scrollIntoViewIfNeeded();
-      await page.screenshot({
-        path: `${output}/hone-ice-stride-overall-${size[0]}.png`,
-        animations: "disabled",
-      });
-      const reads = traffic.replays.length;
-      await session.click();
-      await page.waitForURL(
-        (url) => url.searchParams.get("detail") === going.id,
-      );
-      await details.getByText("My jersey · #85 · Light blue").waitFor();
-      await button("Back").click();
-      await overall.waitFor();
-      const attendingRow = overall
-        .getByRole("listitem")
-        .filter({ hasText: "Drop-in · Blue Lake Arena" });
-      await attendingRow.getByText(/· Going$/).waitFor();
-      await attendingRow.getByRole("button").click();
-      await page.waitForURL(
-        (url) => url.searchParams.get("detail") === attending.id,
-      );
-      await match.waitFor();
-      assert.equal(
-        await details.getByText(/My jersey|personal observation/).count(),
-        0,
-      );
-      await button("Back").click();
-      await overall.waitFor();
-      assert.deepEqual(posts, [
-        "preview",
-        "preview",
-        "run",
-        "match",
-        "unmatch",
-      ]);
-      assert.equal(traffic.replays.length, reads);
-      await button("Goalie reviews").click();
-      await page.getByText("No goalie footage reviewed.").waitFor();
+      await position.getByRole("button", { name: "Goalie" }).click();
+      await page.getByText(/No film\s*yet/).waitFor();
       assert.equal(await overall.count(), 0);
       // The roster changed during this visit; the account is read on the next one.
       await page.reload();

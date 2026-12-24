@@ -96,7 +96,7 @@ export function checkGoalie(capture) {
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
-      await page.getByText("No goalie footage reviewed.").waitFor();
+      await page.getByText(/No film\s*yet/).waitFor();
       await heading("What to watch for");
       assert.equal(await add.count(), 0);
       await capture(t, "start-findings");

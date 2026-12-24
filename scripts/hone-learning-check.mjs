@@ -4,6 +4,7 @@ import { url } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
 import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
+import { unfold } from "./hone-training-check.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 import { dayName, scrimmagePage } from "./hone-scrimmage-page.mjs";
@@ -34,7 +35,7 @@ export function checkTeaching(capture) {
     const datesBox = await scrimmages.boundingBox();
     assert.ok(drillBox && datesBox && datesBox.y > drillBox.y);
     await capture(t, staff ? "rally-teaching" : "stride-teaching");
-    const review = staff ? "Team findings" : "My review";
+    const review = staff ? "Team findings" : "Reviews";
     await openDoor(page, review);
     await page.getByRole("heading", { name: review, exact: true }).waitFor();
     // From a tablet up the open menu holds the way back to Hone+.
@@ -177,15 +178,18 @@ export function checkTeaching(capture) {
         await visitHone(page, screen);
         if (screen === "Reviews") {
           const summary = page.getByRole("region", { name: "Overall review" });
+          await unfold(page, "Numbers");
           await summary.getByText("10:21", { exact: true }).waitFor();
           assert.match((await summary.textContent()) ?? "", /all 3 scrimmages/);
           await capture(t, "stride-archive-overall");
-          const picker = page.getByRole("combobox", {
-            name: "Game",
-            exact: true,
-          });
-          await picker.click();
-          await page.getByRole("option", { name: /Jan 12/ }).click();
+          const period = page.getByRole("group", { name: "Game", exact: true });
+          const chosen = period.getByRole("button", { pressed: true });
+          await page
+            .getByRole("button", { name: "Choose a game", exact: true })
+            .click();
+          await page.getByRole("menuitem", { name: /Jan 12/ }).click();
+          await chosen.filter({ hasText: "Jan 12" }).waitFor();
+          await unfold(page, "Numbers");
           await page
             .getByRole("heading", { name: "Video estimates" })
             .waitFor();
@@ -201,9 +205,9 @@ export function checkTeaching(capture) {
           assert.equal(await scrim.jersey(), "0");
           await page.getByRole("button", { name: "Back", exact: true }).click();
           await page
-            .getByRole("heading", { name: "My review", exact: true })
+            .getByRole("heading", { name: "Reviews", exact: true })
             .waitFor();
-          assert.match((await picker.textContent()) ?? "", /Jan 12/);
+          await chosen.filter({ hasText: "Jan 12" }).waitFor();
         }
         await page
           .getByRole("heading", { name: "Team film", exact: true })

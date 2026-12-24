@@ -67,6 +67,7 @@ import {
   checkPlan,
   checkProgress,
   checkWorkout,
+  unfold,
 } from "./hone-training-check.mjs";
 import {
   installPhone,
@@ -894,10 +895,14 @@ async function finalReview(t, traffic) {
   await review.click();
   await heading(page, "Reviews");
   assert.equal(new URL(page.url()).searchParams.get("role"), "skater");
+  await unfold(page, "Numbers");
   await heading(page, "Video estimates");
   await heading(page, "Official stats");
-  const overview = page.locator(".hr-overview");
-  assert.deepEqual(await overview.getByRole("heading").allTextContents(), [
+  const overview = page
+    .locator(".hone-frame__also details")
+    .filter({ has: page.locator("summary span", { hasText: "Numbers" }) });
+  const figures = overview.getByRole("heading", { level: 3 });
+  assert.deepEqual(await figures.allTextContents(), [
     "Video estimates",
     "Official stats",
   ]);
@@ -949,11 +954,17 @@ async function finalReview(t, traffic) {
   await button(page, "Back").click();
   await heading(page, "Reviews");
   assert.equal(traffic.writes.length, 0);
+  await unfold(page, "Numbers");
   await button(page, "Report a wrong jersey").click();
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
   assert.equal(traffic.writes.length, 0);
   await button(page, "Hide observations").click();
-  await page.getByText("No confirmed observations yet.").waitFor();
+  await page.getByText(/No clear\s*observations/).waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: "Video estimates" }).count(),
+    0,
+  );
+  await unfold(page, "Numbers");
   await heading(page, "Official stats");
   const report = traffic.writes[0];
   assert.ok(report?.action === "dispute");

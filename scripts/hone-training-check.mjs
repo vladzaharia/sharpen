@@ -47,7 +47,7 @@ function controls({ page }) {
 
 /** Opens one of the rows beside a review, where it is not open yet.
  * @param {Harness["page"]} page @param {string} name */
-async function unfold(page, name) {
+export async function unfold(page, name) {
   const row = page.locator(".hone-frame__also details").filter({
     has: page.locator("summary span", { hasText: name }),
   });
@@ -304,12 +304,20 @@ export function checkProgress(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function progress(t, traffic, { staff, goalie }) {
     const { page } = t;
-    const { select, heading, button } = controls(t);
+    const { heading, button } = controls(t);
     await visitHone(page, "Reviews");
     if (staff) await controls(t).audience(/Kim Lee/);
     const summary = page.getByRole("region", { name: "Overall review" });
-    await summary.waitFor();
-    const notes = (await summary.locator(".hr-advice").textContent()) ?? "";
+    const advice = page.locator(".hr-advice");
+    /** The figures and the advice stand in two folded parts beside the result. */
+    const overall = async () => {
+      await unfold(page, "Numbers");
+      await summary.waitFor();
+      await unfold(page, "Follow-up");
+      await advice.waitFor();
+    };
+    await overall();
+    const notes = (await advice.textContent()) ?? "";
     assert.match(notes, /Progress[\s\S]*13 of 15[\s\S]*up from 5 of 15/);
     assert.match(notes, /What to watch[\s\S]*8 of 15[\s\S]*down from 13 of 15/);
     assert.match(notes, goalie ? /Next shot/ : /Next shift/);
@@ -341,39 +349,40 @@ export function checkProgress(capture) {
           .map((n) => n.textContent),
       );
     assert.deepEqual(wrapped, []);
-    const game = select("Game");
-    await game.click();
-    await page.getByRole("option", { name: /Wolves/ }).click();
-    await page.locator(".hr-lead").waitFor();
+    const period = page.getByRole("group", { name: "Game", exact: true });
+    const chosen = period.getByRole("button", { pressed: true });
+    const every = period.getByRole("button", { name: "Overall", exact: true });
+    const rate = page.locator(".hone-frame__rate");
+    const wolves = page.locator(".hone-frame__plot-who", { hasText: "Wolves" });
+    await button("Choose a game").click();
+    await page.getByRole("menuitem", { name: /Wolves/ }).click();
+    await wolves.waitFor();
+    await unfold(page, "Numbers");
     assert.equal(
       await page.getByRole("heading", { name: "Video estimates" }).count(),
       staff ? 0 : 1,
     );
     assert.equal(await summary.count(), 0);
-    assert.match(
-      (await page.locator(".hr-lead").textContent()) ?? "",
-      /2 of 5/,
-    );
+    assert.match((await rate.textContent()) ?? "", /2 of 5/);
     assert.equal(await button("Watch clip").count(), 0);
     await capture(t, goalie ? "dated-goalie" : "dated-skater");
-    await game.click();
-    await page.getByRole("option", { name: "Overall", exact: true }).click();
-    await summary.waitFor();
-    assert.equal(await summary.locator(".hr-advice").textContent(), notes);
+    await every.click();
+    await overall();
+    assert.equal(await advice.textContent(), notes);
     if (staff) {
       await controls(t).audience(/Blue Team/);
       await heading("Reviews");
       assert.equal(await summary.count(), 0);
       await controls(t).audience(/Kim Lee/);
-      await summary.waitFor();
-      assert.equal(await game.textContent(), "Overall");
+      await overall();
+      await chosen.filter({ hasText: "Overall" }).waitFor();
     }
+    await unfold(page, "Numbers");
     await dates.getByRole("button").last().click();
-    await page.locator(".hr-lead").waitFor();
-    assert.match((await game.textContent()) ?? "", /Wolves/);
-    await game.click();
-    await page.getByRole("option", { name: "Overall", exact: true }).click();
-    await summary.waitFor();
+    await wolves.waitFor();
+    assert.equal(await page.locator(".hone-frame__plot-who").count(), 1);
+    await every.click();
+    await overall();
     await controls(t).back("Hone+");
     assert.deepEqual(
       traffic.replays.filter((read) => read.kind === "movie"),
