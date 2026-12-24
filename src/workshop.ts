@@ -77,6 +77,8 @@ import {
   TEAMS_UNAVAILABLE_NOTICE,
   teamOffRefusal,
   USE_LEAGUE,
+  WALK_IN,
+  WALK_IN_CHANGED,
 } from "./copy";
 import {
   type Access,
@@ -462,7 +464,7 @@ import {
   withdrawSettledNotices,
 } from "./sharpening/settled-notices";
 import { sessionGame } from "./sharpening/words";
-import { ringCycles, waitingOrder } from "./sharpening/work";
+import { bookingOutcome, ringCycles, waitingOrder } from "./sharpening/work";
 import { signInJersey } from "./sign-in-jersey";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
 import { withdrawalWake, withdrawInterest } from "./stick-puck/interest";
@@ -4659,13 +4661,14 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(REQUEST_OUT_OF_DATE);
     await this.syncEquipment(this.serverId());
     if (
-      payload.action === "profile-complete" &&
+      (payload.action === "profile-complete" ||
+        payload.action === "profile-sharpen") &&
       payload.correct === true &&
       payload.pairs === 0
     ) {
       this.operator(actor);
       await this.identifyUsagePool(
-        String(payload.sessionId),
+        String(payload.sessionId ?? payload.eventId),
         String(payload.profileId || actor.id),
       );
     }
@@ -5306,9 +5309,12 @@ export class Workshop extends DurableObject<Env> {
       note?: unknown;
       confirmed: boolean;
     },
+    /** A correction says when the work was done; it has no limit in time. */
+    correctedFrom?: number,
   ): number {
     const waiting = this.walkIns(config.id).find((w) => w.user_id === userId);
-    if (!workOpen(config)) throw new InputError("Choose an upcoming event.");
+    if (correctedFrom === undefined && !workOpen(config))
+      throw new InputError("Choose an upcoming event.");
     if (this.bookings(config.id).some((r) => r.user_id === userId))
       throw new InputError(
         "This player has a reservation. Reopen the player to confirm it.",
@@ -5325,8 +5331,15 @@ export class Workshop extends DurableObject<Env> {
         1,
         actorId,
         work.cycles,
+        undefined,
+        waiting?.first_completed_at ?? undefined,
       );
-      this.recordCut(userId, work.hollow);
+      // A sharpening since this work still says what is on the skates.
+      if (
+        correctedFrom === undefined ||
+        !this.sharpenedSince(userId, config.id, correctedFrom)
+      )
+        this.recordCut(userId, work.hollow);
     }
     const completedAt = Date.now();
     this.ctx.storage.sql.exec(
@@ -5366,6 +5379,73 @@ export class Workshop extends DurableObject<Env> {
     return completedAt;
   }
 
+  /** Whether a pair of this player outside the session was sharpened after a time. */
+  private sharpenedSince(userId: string, sessionId: string, at: number) {
+    return (
+      this.ctx.storage.sql
+        .exec(
+          `SELECT 1 FROM events e
+           LEFT JOIN walkins w ON w.session_id=e.session_id AND w.user_id=e.user_id
+           LEFT JOIN reservations r ON r.session_id=e.session_id AND r.user_id=e.user_id
+           WHERE e.kind='completed' AND e.user_id=? AND e.session_id<>?
+             AND COALESCE(w.first_completed_at, w.completed_at, r.first_completed_at, r.completed_at, e.created_at) > ? LIMIT 1`,
+          userId,
+          sessionId,
+          at,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  /** Turns one recorded outcome of a Walk-in into the other, as a reservation's is turned. */
+  private correctWalkIn(
+    actor: Actor,
+    id: string,
+    payload: Record<string, unknown>,
+    cycles: number,
+  ): number {
+    const config = this.sessionOf(payload.eventId);
+    if (config.cancelled) throw new InputError("This session was cancelled.");
+    const walkIn = this.walkIns(config.id).find((w) => w.user_id === id);
+    const pairs = payload.pairs === 0 ? 0 : 1;
+    // A player with a reservation is refused by the settling below.
+    if (
+      !walkIn?.completed_at ||
+      payload.expectedCompletedAt !== walkIn.completed_at
+    )
+      throw new InputError(
+        this.bookings(config.id).some((r) => r.user_id === id)
+          ? "This player has a reservation. Reopen the player to confirm it."
+          : WALK_IN_CHANGED,
+      );
+    const sharpened = bookingOutcome(walkIn) === "sharpened";
+    if (sharpened === pairs > 0)
+      throw new InputError(`This ${WALK_IN} is already recorded.`);
+    const note = this.shiftNote(payload.note) ?? walkIn.confirmation_note ?? "";
+    this.reopen(
+      config,
+      walkIn,
+      walkIn.prior_note,
+      // Skates that were not sharpened used no ring yet.
+      walkIn.first_completed_at ?? (sharpened ? walkIn.completed_at : null),
+    );
+    if (payload.confirmProfileHollows === true)
+      this.confirmScanHollows(actor, id, payload);
+    return this.settleWalkIn(
+      config,
+      id,
+      actor.id,
+      {
+        hollow: String(payload.hollow),
+        cycles,
+        pairs,
+        note,
+        confirmed: payload.hollowChangeConfirmed === true,
+      },
+      walkIn.first_completed_at ?? walkIn.completed_at,
+    );
+  }
+
   /** Returns when it was settled; undefined for one without a session, or recorded before that was kept. */
   private recordProfileSharpening(
     actor: Actor,
@@ -5375,6 +5455,8 @@ export class Workshop extends DurableObject<Env> {
   ): number | undefined {
     const eventId =
       payload.eventId === undefined ? undefined : String(payload.eventId);
+    if (payload.correct === true)
+      return this.correctWalkIn(actor, id, payload, cycles);
     const usageId =
       eventId === undefined
         ? `manual:${actor.id}:${payload.requestId}`
@@ -5536,13 +5618,12 @@ export class Workshop extends DurableObject<Env> {
       config.id,
       userId,
     );
-    if (reserved)
-      this.ctx.storage.sql.exec(
-        "UPDATE reservations SET first_completed_at = ? WHERE session_id = ? AND user_id = ?",
-        firstCompletedAt,
-        config.id,
-        userId,
-      );
+    this.ctx.storage.sql.exec(
+      `UPDATE ${reserved ? "reservations" : "walkins"} SET first_completed_at = ? WHERE session_id = ? AND user_id = ?`,
+      firstCompletedAt,
+      config.id,
+      userId,
+    );
     this.dirty(config.id);
   }
   /** Only a player's latest cut says what is on the skates. An older one hands what it replaced to the cut after it. */
@@ -5577,28 +5658,33 @@ export class Workshop extends DurableObject<Env> {
   /** Older receipts have no pool id. Only a server that moved needs to check the pool's own delivery record. */
   private async identifyUsagePool(sessionId: string, userId: string) {
     if (!this.ctx.storage.kv.get<number>("equipment-epoch")) return;
-    const id = `booking:${sessionId}:${userId}`;
-    const receipt = this.ctx.storage.sql
-      .exec<{ created_at: number }>(
-        "SELECT created_at FROM usage_log WHERE id = ? AND pool_id IS NULL",
-        id,
+    // A reservation's use and a Walk-in's are kept under their own ids.
+    for (const id of [
+      `booking:${sessionId}:${userId}`,
+      `event:${sessionId}:${userId}`,
+    ]) {
+      const receipt = this.ctx.storage.sql
+        .exec<{ created_at: number }>(
+          "SELECT created_at FROM usage_log WHERE id = ? AND pool_id IS NULL",
+          id,
+        )
+        .toArray()[0];
+      if (!receipt) continue;
+      const poolId = this.equipmentId();
+      if (
+        await this.env.EQUIPMENT_POOLS.getByName(poolId).hasBookingUsage(
+          this.serverId(),
+          id,
+          receipt.created_at,
+        )
       )
-      .toArray()[0];
-    if (!receipt) return;
-    const poolId = this.equipmentId();
-    if (
-      await this.env.EQUIPMENT_POOLS.getByName(poolId).hasBookingUsage(
-        this.serverId(),
-        id,
-        receipt.created_at,
-      )
-    )
-      this.ctx.storage.sql.exec(
-        "UPDATE usage_log SET pool_id = ? WHERE id = ? AND created_at = ? AND pool_id IS NULL",
-        poolId,
-        id,
-        receipt.created_at,
-      );
+        this.ctx.storage.sql.exec(
+          "UPDATE usage_log SET pool_id = ? WHERE id = ? AND created_at = ? AND pool_id IS NULL",
+          poolId,
+          id,
+          receipt.created_at,
+        );
+    }
   }
 
   /** The ring of a hollow that was in place at a time. */

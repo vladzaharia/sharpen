@@ -537,3 +537,227 @@ describe("the note for sharpeners", () => {
     ).toContain("Last time: Left heel is soft");
   });
 });
+
+describe("a recorded Walk-in that is corrected", () => {
+  const evening = Date.parse("2030-01-01T20:00:00Z");
+  const row = async (sessionId: string, id: string) =>
+    (
+      await stored<{
+        session_id: string;
+        user_id: string;
+        completed_at: number;
+        first_completed_at: number | null;
+        outcome: string;
+        prior_note: string;
+        confirmation_note: string;
+        confirmed_by: string;
+      }>("SELECT * FROM walkins")
+    ).find((w) => w.session_id === sessionId && w.user_id === id);
+  const cut = async (id: string) =>
+    (
+      await stored<{ current_hollow: string }>(
+        `SELECT current_hollow FROM profiles WHERE discord_id = '${id}'`,
+      )
+    )[0]?.current_hollow;
+  const fix = async (
+    sessionId: string,
+    profileId: string,
+    over: Record<string, unknown> = {},
+  ) => ({
+    ...settle(sessionId, profileId),
+    correct: true,
+    expectedCompletedAt: (await row(sessionId, profileId))?.completed_at,
+    ...over,
+  });
+  const skip = { pairs: 0, cyclesPerBlade: 0 };
+  /** Past the end of every session made here. */
+  const later = (days = 30) =>
+    vi.setSystemTime(new Date(evening + days * 86_400_000));
+
+  async function recorded(over: Record<string, unknown> = {}) {
+    const id = await session();
+    const guest = await player();
+    await save(add(id, guest, { note: "Left heel is soft" }));
+    await save(settle(id, guest, { note: "Ground flat", ...over }));
+    return { id, guest };
+  }
+
+  it("turns round both ways after the session is over, and charges that evening's ring", async () => {
+    const { id, guest } = await recorded({
+      hollow: other,
+      cyclesPerBlade: 10,
+      hollowChangeConfirmed: true,
+    });
+    later();
+    const second = { ...operator, id: nextId() };
+    const before = (await row(id, guest))?.completed_at;
+    expect(await save(await fix(id, guest, skip), second)).toHaveProperty(
+      "result",
+    );
+    expect(await usage()).toEqual([]);
+    expect(await cut(guest)).toBe(booked);
+    expect(await row(id, guest)).toMatchObject({
+      outcome: "not-sharpened",
+      first_completed_at: before,
+      prior_note: "Left heel is soft",
+      confirmation_note: "Ground flat",
+      confirmed_by: second.id,
+    });
+    later(31);
+    expect(
+      await save(
+        await fix(id, guest, {
+          hollow: other,
+          cyclesPerBlade: 10,
+          hollowChangeConfirmed: true,
+          note: "Done after all",
+        }),
+      ),
+    ).toHaveProperty("result");
+    expect(
+      await stored("SELECT id, cycles, created_at, generation FROM usage_log"),
+    ).toEqual([
+      {
+        id: `event:${id}:${guest}`,
+        cycles: 20,
+        created_at: before,
+        generation: 1,
+      },
+    ]);
+    expect(await cut(guest)).toBe(other);
+    expect(await row(id, guest)).toMatchObject({
+      outcome: "sharpened",
+      prior_note: "Left heel is soft",
+      confirmation_note: "Done after all",
+      confirmed_by: operator.id,
+    });
+  });
+
+  it("charges the ring of that evening, not one put on since", async () => {
+    const { id, guest } = await recorded();
+    later(1);
+    await workshop().mutate(admin, guildId, {
+      action: "replace-ring",
+      requestId: request(),
+      hollow: booked,
+      generation: 1,
+    });
+    later(2);
+    await save(await fix(id, guest, skip));
+    await save(await fix(id, guest));
+    expect(
+      await stored<{ generation: number }>("SELECT generation FROM usage_log"),
+    ).toEqual([{ generation: 1 }]);
+  });
+
+  it("charges the ring of the evening for one not sharpened only where it was never sharpened", async () => {
+    const { id, guest } = await recorded(skip);
+    later();
+    expect(await row(id, guest)).toMatchObject({ first_completed_at: null });
+    expect(await save(await fix(id, guest))).toHaveProperty("result");
+    expect(await usage()).toEqual([{ id: `event:${id}:${guest}`, cycles: 12 }]);
+    expect(await cut(guest)).toBe(booked);
+  });
+
+  it("keeps the current hollow of a player sharpened again since", async () => {
+    const { id, guest } = await recorded();
+    const unserved = await session();
+    await save(add(unserved, guest));
+    await save(settle(unserved, guest, skip));
+    later(1);
+    await save({
+      action: "profile-sharpen",
+      profileId: guest,
+      hollow: other,
+      cyclesPerBlade: 10,
+      hollowChangeConfirmed: true,
+    });
+    later(2);
+    await save(await fix(id, guest, skip));
+    expect(await cut(guest)).toBe(other);
+    await save(
+      await fix(unserved, guest, {
+        cyclesPerBlade: 10,
+        hollowChangeConfirmed: true,
+      }),
+    );
+    expect(await usage()).toContainEqual({
+      id: `event:${unserved}:${guest}`,
+      cycles: 20,
+    });
+    expect(await cut(guest)).toBe(other);
+  });
+
+  it("is turned once by a repeated request and by two sharpeners", async () => {
+    const { id, guest } = await recorded();
+    const input = { requestId: request(), ...(await fix(id, guest, skip)) };
+    const first = await save(input);
+    expect(await save(input)).toEqual(first);
+    expect(first).toHaveProperty("result");
+    later(1);
+    const both = await fix(id, guest);
+    const results = await Promise.all([
+      save(both),
+      save(both, { ...operator, id: nextId() }),
+    ]);
+    expect(results.filter((r) => "result" in r)).toHaveLength(1);
+    expect(results.find((r) => "error" in r)).toMatchObject({
+      error: "This Walk-in changed. Reopen it.",
+    });
+    expect(await usage()).toHaveLength(1);
+  });
+
+  it("is refused to others, to an old receipt, to a reservation and in a cancelled session", async () => {
+    const { id, guest } = await recorded();
+    const before = await row(id, guest);
+    const turn = await fix(id, guest, skip);
+    const refused = async (payload: object, actor = operator) =>
+      answer(await save(payload as Record<string, unknown>, actor));
+    for (const actor of [{ ...operator, id: guest, roles: [] }, manager])
+      expect(await refused(turn, actor)).toContain("error");
+    for (const expectedCompletedAt of [undefined, null, 1])
+      expect(await refused({ ...turn, expectedCompletedAt })).toContain(
+        "This Walk-in changed.",
+      );
+    expect(await refused({ ...turn, pairs: undefined })).toContain(
+      "This Walk-in is already recorded.",
+    );
+    expect(await refused({ ...turn, eventId: undefined })).toContain(
+      "Session not found.",
+    );
+    expect(await refused({ ...turn, profileId: userId })).toContain("error");
+    await save({
+      action: "profile-complete",
+      sessionId: id,
+      profileId: userId,
+      slot: 0,
+      hollow: booked,
+      cyclesPerBlade: 6,
+    });
+    const [reservation] = await stored<{ completed_at: number }>(
+      `SELECT completed_at FROM reservations WHERE session_id = '${id}'`,
+    );
+    expect(reservation?.completed_at).toBeTruthy();
+    expect(
+      await refused({
+        ...turn,
+        profileId: userId,
+        expectedCompletedAt: reservation?.completed_at,
+      }),
+    ).toContain("has a reservation");
+    expect(await row(id, guest)).toEqual(before);
+    expect(await usage()).toHaveLength(2);
+  });
+
+  it("is refused in a cancelled session", async () => {
+    const { id, guest } = await recorded();
+    const turn = await fix(id, guest, skip);
+    await registeredHandle(
+      press(`sharpen:confirm-close:${id}`, {}, 3, operator.roles),
+    );
+    expect(await save(turn)).toMatchObject({
+      error: "This session was cancelled.",
+    });
+    expect(await usage()).toHaveLength(1);
+  });
+});
