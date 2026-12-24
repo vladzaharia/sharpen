@@ -1,15 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
-import { Climb, Notice, Poster, toast } from "../../../packages/ui/src";
+import { Notice, toast } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { paintProps } from "../../../packages/ui/src/paint";
 import { levelOf } from "../../../src/shell/level";
 import { ApiError } from "../../client";
 import { PLAYER_POLL_MS } from "../../poll";
 import { useRinkTab } from "../../rinks/browse";
+import { Missing } from "../../shell/missing";
 import { Place } from "../../shell/place";
-import { Styles } from "../../shell/styles";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { useTell } from "../frame";
@@ -25,7 +24,6 @@ import { useView, ViewContext } from "./game/view";
 import { Who } from "./game/who";
 import { After } from "./game-after";
 import { Before, Unread } from "./game-before";
-import styles from "./game-before.css?url";
 import { useGameBack } from "./game-link";
 import { NoteModal } from "./game-reply";
 import { useGameTour } from "./game-tour";
@@ -222,11 +220,9 @@ function Unnamed({ waiting }: { waiting: boolean }) {
 function Gone() {
   const back = useGameBack();
   return (
-    <Place bare id="game" title="Game" paint="steel">
-      <Styles href={styles} />
-      <div {...paintProps("steel")} className="stride-game-before__gone">
-        <Poster lines={["Gone"]} />
-        <Climb>This game is no longer available.</Climb>
+    <Missing
+      what="Game"
+      action={
         <Link
           className={buttonClass({ variant: "primary", size: "big" })}
           to={back.to}
@@ -236,7 +232,7 @@ function Gone() {
         >
           Back to {back.label}
         </Link>
-      </div>
-    </Place>
+      }
+    />
   );
 }

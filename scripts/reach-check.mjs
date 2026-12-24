@@ -89,6 +89,21 @@ function blocked() {
         return true;
       if (node === hit) break;
     }
+    // A slant further up leans the control and what was hit alike.
+    for (let node = hit.parentElement; node; node = node.parentElement) {
+      const { transform } = getComputedStyle(node);
+      if (transform === "none") continue;
+      const { b, c } = new DOMMatrixReadOnly(transform);
+      if (b || c) return true;
+    }
+    return false;
+  };
+  // A field cut on the slant takes the corner of its line away: what lies above shows there and is
+  // meant to be pressed. A control that is only covered is still listed among what is at the point.
+  const cutAway = (el, x, y) => {
+    if (document.elementsFromPoint(x, y).includes(el)) return false;
+    for (let node = el.parentElement; node; node = node.parentElement)
+      if (getComputedStyle(node).clipPath.startsWith("polygon")) return true;
     return false;
   };
   for (const el of controls) {
@@ -152,6 +167,7 @@ function blocked() {
           [...(el.labels ?? [])].some((label) => label.contains(hit)));
       if (own) continue;
       if (at !== "centre" && hit?.contains(el) && shaped(el, hit)) continue;
+      if (at !== "centre" && cutAway(el, x, y)) continue;
       found.push(`${name(el)}: ${at} is ${name(hit)}`);
       break;
     }
@@ -253,6 +269,12 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
         // A poster measures itself again after the window changes, and a side turns from a sheet to
         // a pane: ask once more before saying so.
         if (lines.length || untested.length) {
+          await page.waitForTimeout(300);
+          ({ found: lines, untested } = await page.evaluate(blocked));
+        }
+        // WebKit can say the window's new size before the page scrolls in it. A page that never
+        // scrolls to its last control still fails.
+        for (let asked = 0; untested.length && asked < 15; asked++) {
           await page.waitForTimeout(300);
           ({ found: lines, untested } = await page.evaluate(blocked));
         }

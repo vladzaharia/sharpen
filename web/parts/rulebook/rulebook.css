@@ -1,0 +1,485 @@
+/* The rulebook, for reading: one search over the front, the lists and the rule.
+ * The frame around it is the season's (web/apps/player/season.css). */
+@layer screens {
+  .parts-rulebook.stride-season {
+    background: var(--black);
+  }
+  /* Rally's page stands under its header already. */
+  .parts-rulebook.stride-season:is(.rally-page *) {
+    margin-block-start: 0;
+  }
+
+  /* ---------- the search over every view ---------- */
+  .parts-rulebook__find {
+    position: relative;
+    display: block;
+  }
+  .parts-rulebook__find > input {
+    inline-size: 100%;
+    block-size: 48px;
+    margin: 0;
+    padding: 0 48px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--solid);
+    color: var(--solid-ink);
+    font: 600 1rem / 1 var(--body);
+    appearance: none;
+  }
+  .parts-rulebook__find > input:disabled {
+    opacity: 0.6;
+  }
+  .parts-rulebook__over[data-paint="black"] .parts-rulebook__find > input {
+    background: var(--raised);
+    color: var(--snow);
+  }
+  .parts-rulebook__find > input::placeholder {
+    color: var(--solid-muted);
+    opacity: 1;
+  }
+  .parts-rulebook__over[data-paint="black"]
+    .parts-rulebook__find
+    > input::placeholder {
+    color: var(--muted);
+  }
+  .parts-rulebook__find > input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .parts-rulebook__find > svg {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 14px;
+    inset-inline-start: 14px;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--solid-ink);
+    pointer-events: none;
+  }
+  .parts-rulebook__find > button {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 2px;
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--solid-ink);
+    cursor: pointer;
+  }
+  .parts-rulebook__over[data-paint="black"]
+    .parts-rulebook__find
+    > :is(svg, button) {
+    color: var(--snow);
+  }
+
+  /* ---------- the ice where nothing stands ---------- */
+  .parts-rulebook__ice {
+    position: relative;
+    display: block;
+    flex: 1 1 auto;
+    inline-size: 100%;
+    min-block-size: clamp(140px, 26dvh, 460px);
+    background: var(--solid-ink);
+    overflow: clip;
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .parts-rulebook__ice::before {
+    content: "";
+    position: absolute;
+    inset-block-end: -14%;
+    inset-inline-start: 50%;
+    inline-size: 118%;
+    aspect-ratio: 3.1;
+    border: 7px solid var(--ice-red);
+    opacity: 0.4;
+    border-radius: 50%;
+    translate: -50% 0;
+  }
+  .parts-rulebook__ice::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 34%;
+    inset-inline: -5%;
+    block-size: 15px;
+    background: var(--blue);
+    opacity: 0.5;
+    transform: skewY(var(--cut));
+  }
+  .parts-rulebook__ice > .ui-net {
+    position: absolute;
+    z-index: 1;
+    inset-block-end: calc(var(--rise) * 0.5 + 8%);
+    inset-inline: 0;
+    inline-size: min(84%, 540px);
+    block-size: min(58%, 260px);
+    min-block-size: 0;
+    margin-inline: auto;
+    padding-block-end: 0;
+  }
+  /* It stands on this ice, not on its own. */
+  .parts-rulebook__ice > .ui-net::before {
+    display: none;
+  }
+  .parts-rulebook__name {
+    padding: 20px var(--pad-r) calc(var(--rise) + 14px) var(--pad);
+  }
+
+  /* The way back stands in the row of the search. */
+  .parts-rulebook__back {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .parts-rulebook__back {
+      display: contents;
+    }
+  }
+
+  /* ---------- lists ---------- */
+  .parts-rulebook:is([data-view="list"], [data-view="topics"])
+    .stride-season__hero {
+    min-block-size: 0;
+    padding: calc(var(--bar) + var(--rise) * 0.6 + 8px) var(--pad-r)
+      calc(var(--rise) + 10px) var(--pad);
+  }
+  .parts-rulebook__under {
+    margin-block-start: -14px;
+    padding: 0 var(--pad-r) 32px var(--pad);
+  }
+  /* A search has no paint of its own: its rules start under the row. */
+  .parts-rulebook > .stride-season__over + .parts-rulebook__under {
+    padding-block-start: calc(var(--head) + var(--safe-top) + 106px);
+  }
+  .parts-rulebook__found {
+    display: grid;
+    gap: 28px;
+  }
+  .parts-rulebook :is(.parts-rulebook__rows, .parts-rulebook__near),
+  .parts-rulebook__near {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .parts-rulebook__rows > li + li,
+  .parts-rulebook__near > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .parts-rulebook__rows a {
+    display: block;
+    padding-block: 10px;
+    color: var(--snow);
+    text-decoration: none;
+  }
+  .parts-rulebook__rows b {
+    display: block;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-wrap: pretty;
+  }
+  .parts-rulebook__rows small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin-block-start: 2px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  .parts-rulebook__rows small > i {
+    color: var(--snow);
+    font-style: normal;
+    font-weight: 700;
+  }
+  .parts-rulebook__rows mark {
+    background: none;
+    color: var(--accent-text, var(--accent));
+    font-weight: 700;
+  }
+  .parts-rulebook__near a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-block-size: 48px;
+    padding-block: 6px;
+    color: var(--snow);
+    text-decoration: none;
+  }
+  .parts-rulebook__near b {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .parts-rulebook__near small {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .parts-rulebook__near [aria-current] b,
+  .parts-rulebook__open {
+    color: var(--accent-text, var(--accent));
+  }
+  .parts-rulebook__topics .list-row:has(:disabled) {
+    opacity: 0.42;
+  }
+  @media (hover: hover) {
+    .parts-rulebook__rows a:hover b,
+    .parts-rulebook__near a:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  .parts-rulebook__all {
+    inline-size: 100%;
+    min-block-size: 48px;
+    margin-block-start: 16px;
+  }
+  .parts-rulebook__topics .list-row__chevron {
+    display: none;
+  }
+  .parts-rulebook__head {
+    margin: 0 0 6px;
+    font: 850 1.5rem / 1.1 var(--heading);
+    font-stretch: 75%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .parts-rulebook__topics + * {
+    margin-block-start: 28px;
+  }
+
+  /* ---------- one rule ---------- */
+  .parts-rulebook[data-view="rule"] .stride-season__hero {
+    min-block-size: calc(100dvh - var(--nav) - var(--safe-bottom));
+  }
+  .parts-rulebook__rule {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: calc(var(--rise) + 2px) var(--pad-r) calc(var(--rise) + 14px)
+      var(--pad);
+  }
+  .parts-rulebook__rule > [tabindex="-1"]:focus {
+    outline: none;
+  }
+  .parts-rulebook__text {
+    max-inline-size: 34em;
+    margin: 20px 0 0;
+    font: 550 1.25rem / 1.42 var(--body);
+    text-wrap: pretty;
+  }
+  .parts-rulebook__decides {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 4px;
+    font-weight: 750;
+  }
+  .parts-rulebook__decides > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .parts-rulebook__other {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-block-size: 48px;
+    margin-block-start: 14px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    background: var(--solid);
+    color: var(--solid-warning);
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 80%;
+    text-decoration: none;
+  }
+  .parts-rulebook__other > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .parts-rulebook__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin-block-start: auto;
+    padding-block-start: 6px;
+    border-block-start: 2px solid var(--off);
+  }
+  .parts-rulebook__foot::before {
+    content: "";
+    flex-basis: 100%;
+    block-size: 0;
+  }
+  .parts-rulebook__rule > :nth-last-child(2) {
+    margin-block-end: 18px;
+  }
+  .parts-rulebook__foot > p {
+    flex: 1 1 11rem;
+    margin: 0;
+    font: 600 0.875rem / 1.35 var(--body);
+  }
+  .parts-rulebook__foot > div {
+    display: flex;
+    gap: 8px;
+    margin-inline-end: -8px;
+  }
+  .parts-rulebook__foot :is(a, button) {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 4px;
+    min-inline-size: 76px;
+    min-block-size: 52px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: 700 0.875rem / 1.1 var(--body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .parts-rulebook__foot svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  @media (hover: hover) {
+    .parts-rulebook
+      :is(.parts-rulebook__foot a, .parts-rulebook__foot button):hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  /* ---------- nothing to read ---------- */
+  .parts-rulebook[data-view="none"] .stride-season__hero {
+    clip-path: none;
+  }
+  .parts-rulebook[data-view="none"] .parts-rulebook__ice {
+    margin-block-start: 12px;
+  }
+  .parts-rulebook[data-view="none"] .parts-rulebook__ice {
+    background: var(--off);
+  }
+  .parts-rulebook[data-view="none"] .parts-rulebook__ice::before {
+    border-color: var(--ink);
+    opacity: 0.2;
+  }
+  .parts-rulebook[data-view="none"] .parts-rulebook__ice::after {
+    background: var(--ink);
+    opacity: 0.3;
+  }
+  .parts-rulebook__nothing {
+    display: grid;
+    justify-items: start;
+    gap: 18px;
+    margin-block-start: calc(var(--rise) * -1);
+    padding: calc(var(--rise) + 12px) var(--pad-r) 24px var(--pad);
+    background: var(--solid);
+    color: var(--solid-ink);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .parts-rulebook__nothing[data-plain] {
+    margin: 0;
+    padding: 24px 0;
+    background: none;
+    color: inherit;
+    clip-path: none;
+  }
+  .parts-rulebook__nothing > .ui-poster {
+    inline-size: 100%;
+  }
+  .parts-rulebook__nothing > p {
+    margin: 0;
+    font: 600 1.125rem / 1.4 var(--body);
+  }
+  .parts-rulebook__nothing > .button {
+    inline-size: 100%;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  /* ---------- from one view to the next ---------- */
+  @keyframes rulebook-in {
+    from {
+      opacity: 0;
+      translate: 24px 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .parts-rulebook__rule,
+    .parts-rulebook[data-view="list"] .stride-season__hero > .ui-poster {
+      animation: rulebook-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .parts-rulebook__find {
+      max-inline-size: 567px;
+    }
+    .parts-rulebook__text {
+      font-size: 1.5rem;
+    }
+    .parts-rulebook__nothing > .button {
+      max-inline-size: 340px;
+    }
+  }
+  @media (min-width: 1100px) {
+    .parts-rulebook[data-view="rule"] .stride-season__hero {
+      min-block-size: 100dvh;
+    }
+    .parts-rulebook__name {
+      padding-block-end: 40px;
+    }
+    .parts-rulebook:is([data-view="list"], [data-view="topics"])
+      .stride-season__hero {
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    }
+    .parts-rulebook__topics .list-rows .list-row {
+      min-block-size: 44px;
+    }
+    .parts-rulebook[data-view="none"] .parts-rulebook__ice {
+      min-block-size: 180px;
+    }
+    .parts-rulebook > .stride-season__over + .parts-rulebook__under {
+      padding-block-start: 140px;
+    }
+    .parts-rulebook__near a {
+      min-block-size: 44px;
+    }
+  }
+  .parts-rulebook[data-view="book"] .parts-rulebook__under {
+    margin-block-start: calc(var(--rise) * -0.2);
+    padding: 0;
+  }
+  .parts-rulebook[data-view="book"] .stride-season__hero {
+    min-block-size: calc(100dvh - var(--nav) - var(--safe-bottom) - 164px);
+  }
+  @media (min-width: 768px) {
+    .parts-rulebook[data-view="book"] .stride-season__hero {
+      min-block-size: calc(100dvh - var(--nav) - 176px);
+    }
+  }
+  @media (min-width: 1100px) {
+    .parts-rulebook[data-view="book"] .stride-season__hero {
+      min-block-size: calc(100dvh - 172px);
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    }
+  }
+  .parts-rulebook__rule[data-played] {
+    padding-block-start: 34px;
+  }
+}

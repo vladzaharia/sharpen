@@ -174,7 +174,7 @@ export async function run(browser, kinds) {
   await open(["settings", "test-dm"], "/settings", {}, async (page, shot) => {
     await button(page, "Edit positions").waitFor();
     await shot("settings");
-    const test = button(page, "Test DM");
+    const test = button(page, "Send me a test DM");
     await test.waitFor();
     const selector = ".settings-panel:has([name=reminders])";
     await focus(page, selector);

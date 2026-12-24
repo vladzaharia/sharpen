@@ -23,7 +23,12 @@ import { guildId } from "../../test/helpers";
 import { signedIn } from "../../test/session";
 import { outbound } from "../../test/setup";
 import { useTeamModule } from "../../test/team-stub";
-import { gameQuery, homeQuery, scheduleQuery } from "../apps/player/api";
+import {
+  gameQuery,
+  homeQuery,
+  iceQuery,
+  scheduleQuery,
+} from "../apps/player/api";
 import { keepGame, keepHeader } from "../apps/player/keep";
 import { appsQuery, profileQuery, serversQuery } from "../client";
 import type { Kept, KeptPart } from "./policy";
@@ -124,6 +129,12 @@ const ALLOWED = {
         " ",
       ),
     ),
+  ],
+  ice: [
+    ..."guildId serverClock.serverSeconds serverClock.receivedAtMs from to now timeZone iceTimeZone status types areaName regions.id regions.name arenas.rinkId arenas.region arenas.name arenas.listings.kind arenas.listings.url arenas.listings.weeks.monday arenas.listings.weeks.through arenas.listings.weeks.stale".split(
+      " ",
+    ),
+    ...under("sessions", ICE),
   ],
   schedule: [
     ...COMMON,
@@ -359,7 +370,7 @@ it("keeps only listed fields of what the server really answers", async () => {
  */
 const OTHER = people.both.id;
 const IDENTIFIERS = new Set(
-  "id statsFor key kind type state stage status source teamId gameId personId askId rinkId sessionId hollowId target mvpPersonId opponentLogo teamLogo opponentTeamLogo teamColor opponentColor logo color role hone timeZone iceTimeZone guildId url urls stick-puck drop-in monday from to knownThrough region as goingAs defaultAs seat position slot numeral mvpNumeral jersey duties duty myAnswer audience time savePct score decidedIn maybe discord_id avatar preferred_hollow current_hollow team_id number role_ids logo_emoji_id logo_emoji_name label_color enabledModules icon session_id channel_id hollow_id actual_hollow_id outcome bite glide home away primary secondary".split(
+  "id statsFor key kind type state stage status source teamId gameId personId askId rinkId sessionId hollowId target mvpPersonId opponentLogo teamLogo opponentTeamLogo teamColor opponentColor logo color role hone timeZone iceTimeZone guildId url urls stick-puck drop-in monday from to knownThrough through types region as goingAs defaultAs seat position slot numeral mvpNumeral jersey duties duty myAnswer audience time savePct score decidedIn maybe discord_id avatar preferred_hollow current_hollow team_id number role_ids logo_emoji_id logo_emoji_name label_color enabledModules icon session_id channel_id hollow_id actual_hollow_id outcome bite glide home away primary secondary".split(
     " ",
   ),
 );
@@ -628,6 +639,35 @@ const FULL = {
     ],
     regions: [{ id: "north", name: "North" }],
   },
+  ice: {
+    ...envelope,
+    from: "2030-01-01",
+    to: "2030-01-31",
+    now,
+    timeZone: "UTC",
+    iceTimeZone: "UTC",
+    areaName: "Seattle",
+    status: "available",
+    types: ["drop-in"],
+    sessions: [session],
+    arenas: [
+      {
+        rinkId: "r1",
+        name: "Iceplex",
+        region: "north",
+        listings: [
+          {
+            kind: "drop-in",
+            url: "https://x.example",
+            weeks: [
+              { monday: "2029-12-31", through: "2030-01-06", stale: false },
+            ],
+          },
+        ],
+      },
+    ],
+    regions: [{ id: "north", name: "North" }],
+  },
   game: {
     ...envelope,
     statsFor: "p1",
@@ -860,6 +900,7 @@ describe.each([
   ["home", keepOf(homeQuery(guildId))],
   ["schedule", keepOf(scheduleQuery(guildId))],
   ["game", keepOf(gameQuery(guildId, "g1"))],
+  ["ice", keepOf(iceQuery(guildId, { from: "2030-01-01", to: "2030-01-31" }))],
 ] as [keyof typeof FULL, Kept<unknown>][])(
   "%s, with everything in it",
   (name, keep) => {

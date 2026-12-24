@@ -36,3 +36,31 @@ it("keeps a team without Hone+ while its balance cannot be read", async () => {
   ).toBe("local unknown");
   client.clear();
 });
+
+function Listed({ hone }: { hone?: "plus" | "training" }) {
+  const open = useCreditTeams(
+    { surface: "gameday", guild: "server" },
+    [{ ...team, hone }],
+    true,
+  );
+  return open.map(({ team, left }) => `${team.id} ${left}`);
+}
+
+it.each([
+  ["lists a team with Hone and nothing used", undefined, "local 0"],
+  ["leaves out a team without Hone and nothing used", "training" as const, ""],
+])("%s", (_, hone, shown) => {
+  const client = new QueryClient();
+  client.setQueryData(
+    [...workspaceKey("server"), "credits", "left", "gameday", team.id],
+    { balance: { available: 0 }, entries: [], months: ["2026-12"] },
+  );
+  expect(
+    renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <Listed hone={hone} />
+      </QueryClientProvider>,
+    ),
+  ).toBe(shown);
+  client.clear();
+});

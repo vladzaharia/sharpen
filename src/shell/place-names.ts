@@ -27,6 +27,9 @@ const SEGMENTS: Record<string, string> = {
 const RALLY: Record<string, string> = {
   "": "Next",
   "/team/calendar": "Calendar",
+  "/team/season": "Season",
+  "/team/events": "Team events",
+  "/team/duties": "Duties",
   "/team/rules": "Rulebook",
   "/team/players": "Players",
   "/team/add-player": "Players",

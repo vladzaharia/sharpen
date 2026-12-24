@@ -33,7 +33,7 @@ export function ReviewButtons({
   return (
     <>
       <Button
-        variant="primary"
+        variant="secondary"
         disabled={disabled}
         onClick={() => onAsk("apply")}
       >

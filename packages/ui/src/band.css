@@ -79,7 +79,7 @@
     background: transparent;
     color: var(--snow, inherit);
     clip-path: none;
-    --focus: var(--accent);
+    --focus: var(--snow, var(--accent));
   }
   /* The tab stands over the name: both start on the content's left edge. */
   .ui-band--low > .ui-band__field > .ui-band__sign {

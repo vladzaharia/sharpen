@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { Sheet } from "../../../packages/ui/src";
+import { layerOpener } from "../../../packages/ui/src/focus-guards";
 import type { SweaterColors } from "../../../packages/ui/src/ice";
 import { useHeaderMenu } from "../../apps/header-menu";
 import { Crest, clubCrest, JerseyDisc } from "../../brand";
@@ -109,7 +110,7 @@ function Panel({
   const guild = current ?? here;
   const [view, show] = useState<View>();
   const [next, look] = useState<Server>();
-  const opener = useRef<HTMLElement | null>(null);
+  const opener = useRef<ReturnType<typeof layerOpener>>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const clubs = useClubs(servers, !!(onServer || preview));
   const club =
@@ -120,7 +121,8 @@ function Panel({
     !!teams?.choices.length && (teams.choices.length > 1 || !teams.current);
 
   const open = useCallback((to: View) => {
-    opener.current = document.activeElement as HTMLElement | null;
+    // What was pressed, also where a press does not move the focus.
+    opener.current = layerOpener();
     show(to);
   }, []);
   const back = useCallback(() => {
@@ -130,7 +132,8 @@ function Panel({
   useBackCloses(view === "next-team", back);
   const was = useRef(view);
   useLayoutEffect(() => {
-    if (was.current && !view) opener.current?.focus({ preventScroll: true });
+    if (was.current && !view)
+      opener.current?.()?.focus({ preventScroll: true });
     // Back from a club's teams returns to the club that was pressed.
     if (was.current === "next-team" && view === "club" && next)
       panel.current

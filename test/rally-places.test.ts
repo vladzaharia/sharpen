@@ -15,9 +15,13 @@ describe("Rally's places", () => {
     const basic = names(rallyPlaces(now, "basic"));
     expect(basic).toEqual([
       "Calendar",
+      "Season",
+      "Team events",
       "Rulebook",
       "Players",
       "Subs",
+      "Duties",
+      "Suspensions",
       "Blocked people",
       "Overview",
       "Settings",

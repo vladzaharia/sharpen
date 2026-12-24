@@ -304,7 +304,9 @@ export async function run(h, size) {
         name: size[0] === "phone" ? /^Everything$/ : /^Team/,
       })
       .click();
-    const link = t.page.getByRole("link", { name: "Players", exact: true });
+    const link = t.page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Players", exact: true });
     await link.waitFor();
     assert.match(
       await link.getAttribute("href"),
@@ -318,7 +320,7 @@ export async function run(h, size) {
     const t = await open(size);
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
-    const nudge = t.page.getByRole("button", { name: "Nudge 2 players" });
+    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
     await nudge.waitFor();
     await noOverflow(t, "nudge");
     await shot(t, "nudge");
@@ -333,7 +335,7 @@ export async function run(h, size) {
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
     await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge 2 players" }).click(),
+      t.page.getByRole("button", { name: "Nudge 2", exact: true }).click(),
     );
     await t.page.getByText("Too late to nudge").waitFor();
     await shot(t, "nudge-quiet");

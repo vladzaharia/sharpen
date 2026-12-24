@@ -2997,6 +2997,7 @@ export class Workshop extends DurableObject<Env> {
         actorName: actor.name,
         personId: teamOn ? personOf(sql, actor.id) : undefined,
         rank: who?.rank ?? (() => null),
+        ranks: this.settings(),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
         roles: actor.roles,
@@ -3637,8 +3638,8 @@ export class Workshop extends DurableObject<Env> {
   }
   /** `/api/gameday/rules`: the published rules, for a team the caller may open. */
   async gamedayRules(actor: Actor, team: unknown) {
-    return this.gamedayRead(actor, (caller) =>
-      gamedayRules(this.ctx.storage.sql, caller, team),
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayRules(this.ctx.storage.sql, caller, team, { now, zone }),
     );
   }
   /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
@@ -3757,7 +3758,13 @@ export class Workshop extends DurableObject<Env> {
   /** A duty per row: its holder, and whether the actor may set it. */
   async gamedayDuties(actor: Actor, input: { team: unknown; game: unknown }) {
     return this.benchRead(actor, (caller, now) =>
-      bench.duties(this.ctx.storage.sql, caller, input, now),
+      bench.duties(
+        this.ctx.storage.sql,
+        caller,
+        input,
+        now,
+        this.gamedayLinks(),
+      ),
     );
   }
   /** The team's sub list, the candidates for a spot and the game's asks. */
@@ -3771,6 +3778,21 @@ export class Workshop extends DurableObject<Env> {
     return this.benchRead(actor, (caller, now) =>
       bench.waitlist(this.ctx.storage.sql, caller, input, now),
     );
+  }
+  /** The id only: the route names it, and only to someone who can view it. */
+  async lineupChannel(actor: Actor, input: { team: unknown; game: unknown }) {
+    // A review session has no Discord to name it from.
+    if (this.review) return null;
+    try {
+      return (
+        this.benchRead(actor, (caller) =>
+          bench.lineupChannel(this.ctx.storage.sql, caller, input),
+        ).view ?? null
+      );
+    } catch (error) {
+      if (error instanceof InputError) return null;
+      throw error;
+    }
   }
   /** A player's number, or `{ phone: null }` for no number and for a caller who may not see it alike. */
   async playerPhone(actor: Actor, input: { team: unknown; person: unknown }) {
@@ -3910,11 +3932,11 @@ export class Workshop extends DurableObject<Env> {
       bench.benchAction(this.ctx.storage.sql, caller, now, input),
     );
   }
-  /** The sub list and the asks: sub-list-save, ask-start, ask-stop. */
+  /** The sub list and the asks: sub-list-save, ask-start, ask-stop, ask-reply. */
   async gamedaySubAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "subs", input, (caller, now) =>
       bench.subAction(
-        this.ctx.storage.sql,
+        this.leagueCore(),
         caller,
         now,
         input,
@@ -6457,11 +6479,14 @@ export class Workshop extends DurableObject<Env> {
             )
           : notice.id.slice(-25);
         // During channel creation a sender can be blocked, a player can leave
-        // the team or the rink can post an official locker room.
+        // the team, a game can move or the rink can post an official locker room.
         if (
           notice.team &&
           (notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
+            notice.id.includes(":answered:") ||
+            notice.id.includes(":moved:") ||
+            notice.id.includes(":cancelled:") ||
             notice.id.includes(":nudge:") ||
             notice.id.includes(":gameday:"))
         ) {

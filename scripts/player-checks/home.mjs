@@ -13,16 +13,26 @@ import {
   mePayload,
   mockPlayer,
   PINNED_NOW,
+  person,
   playerUrl,
+  registration,
   setTextScale,
   settle,
   sharpeningPayload,
   teams,
 } from "./fixture.mjs";
+import { payload } from "./game.mjs";
 
 // Stride's Next: what to do now, and the answer where it stands. Everything is
 // found by role and name, so the look can change without a word here.
-const heights = { 320: 700, 390: 844, 820: 1180, 1440: 900 };
+const heights = {
+  320: 700,
+  390: 844,
+  820: 1180,
+  1100: 900,
+  1180: 900,
+  1440: 900,
+};
 
 async function open(
   browser,
@@ -56,6 +66,12 @@ async function open(
         await edit(home, state.now);
         return route.fulfill({ json: { ...home, csrf: "csrf", guildId } });
       },
+    );
+  if (more.detail)
+    await page.route(
+      (url) => url.pathname.startsWith("/api/player/games/"),
+      (route) =>
+        route.fulfill({ json: { ...more.detail, csrf: "csrf", guildId } }),
     );
   await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
   const main = page.getByRole("main");
@@ -109,7 +125,7 @@ const states = [
         home.hero.game.reconfirm = true;
         home.hero.game.previousStartsAt = home.hero.game.startsAt - 1500;
       },
-      shows: ["Still in"],
+      shows: ["Confirm I’m in", "Out"],
     },
   ],
   ["started", { scenario: "started", shows: ["Open game", "Rink guide"] }],
@@ -193,11 +209,15 @@ export default async function ({ browser, origin, output }) {
       await context.close();
     }
 
+  await iceUnderBar(browser, origin);
+  await movedMaybe(browser, origin);
   await answers(browser, origin);
   await lateReads(browser, origin);
   await heldAnswer(browser, origin);
   await teamless(browser, origin);
+  await newcomer(browser, origin);
   await movedUnseen(browser, origin);
+  await waitlistNews(browser, origin);
   await nobody(browser, origin);
   await rinkPressable(browser, origin);
   await forcedColorsCountdown(browser, origin);
@@ -318,6 +338,49 @@ async function teamless(browser, origin) {
     },
   });
   await page.getByText("Last game", { exact: true }).waitFor();
+  // Nothing to ask for, so it says who does the adding.
+  await page.getByText("Ice Owls managers add players").waitFor();
+  await context.close();
+  await unasked(browser, origin);
+}
+
+/** A team that takes no request still says who does the adding. */
+async function unasked(browser, origin) {
+  const { page, context } = await open(browser, origin, 390, {
+    mock: {
+      meFields: {
+        teams: [],
+        registration: {
+          ...registration,
+          memberships: [{ id: "t9", name: "Night Herons", numeral: "4" }],
+        },
+      },
+    },
+    edit: (home) => {
+      Object.assign(home, { hero: null, stream: [], sharpening: [] });
+    },
+  });
+  await page.getByRole("list", { name: "My teams" }).waitFor();
+  await page.getByText("Ice Owls managers add players").waitFor();
+  await context.close();
+}
+
+/** Picking a number and registering say for which team and season. */
+async function newcomer(browser, origin) {
+  const { page, context } = await open(browser, origin, 390, {
+    mock: {
+      meFields: {
+        registered: false,
+        teams: [],
+        registration: { ...registration, season: "Winter 2027" },
+      },
+    },
+    edit: (home) => {
+      Object.assign(home, { hero: null, stream: [], sharpening: [] });
+    },
+  });
+  await page.getByRole("button", { name: "Register" }).waitFor();
+  await page.getByText("Ice Owls · Winter 2027").waitFor();
   await context.close();
 }
 
@@ -330,6 +393,13 @@ async function otherJobs(browser, origin) {
   );
   // One block is open at a time; the others are one line each.
   await main.getByRole("button", { name: /Can you sub/ }).click();
+  for (const said of [
+    "Vic asks",
+    /^Answer by /,
+    "Light jersey",
+    "11 skaters, 1 goalie",
+  ])
+    await main.getByText(said).first().waitFor();
   let done = actionDone(page, (action) => action.action === "sub-reply");
   await main.getByRole("button", { name: "I’m in", exact: true }).click();
   await done;
@@ -337,7 +407,7 @@ async function otherJobs(browser, origin) {
 
   await main.getByRole("button", { name: /New time, still in/ }).click();
   done = actionDone(page, (action) => action.action === "still-in");
-  await main.getByText("Still in", { exact: true }).first().click();
+  await main.getByText("Confirm I’m in", { exact: true }).first().click();
   await done;
 
   // Nothing is reserved before the hollow is sent.
@@ -393,6 +463,84 @@ async function reads(browser, origin) {
   await slow.main.getByRole("status").first().waitFor();
   await slow.main.getByText("Running late", { exact: true }).waitFor();
   await slow.context.close();
+}
+
+/** The ice of my line begins under the bar, whose words stand on one ground. */
+async function iceUnderBar(browser, origin) {
+  for (const width of [1100, 1180, 1440]) {
+    const { page, context } = await open(browser, origin, width);
+    const line = page.getByRole("list", { name: "Line 2, left wing" });
+    await line.waitFor();
+    await settle(page);
+    const bell = await page
+      .getByRole("button", { name: /^Notices/ })
+      .boundingBox();
+    // The list lies in the field, the field in the ice as it is cut.
+    const ice = await line.evaluate(
+      (list) => list.parentElement.parentElement.getBoundingClientRect().top,
+    );
+    assert.ok(
+      ice >= bell.y + bell.height,
+      `the ice begins under the bar at ${width}: ${ice}`,
+    );
+    await context.close();
+  }
+}
+
+/** After a moved time Maybe is a button as wide as the two over it. */
+async function movedMaybe(browser, origin) {
+  const moved = states.find(([name]) => name === "moved")[1];
+  for (const width of [390, 820]) {
+    const { page, context, main } = await open(browser, origin, width, moved);
+    const maybe = main.getByRole("button", { name: "Maybe", exact: true });
+    await maybe.waitFor();
+    await settle(page);
+    const two = await main
+      .getByRole("group", { name: /^Your answer for/ })
+      .boundingBox();
+    const under = await maybe.boundingBox();
+    assert.ok(Math.abs(under.x - two.x) <= 1, `Maybe lines up at ${width}`);
+    assert.ok(
+      Math.abs(under.width - two.width) <= 1,
+      `Maybe is as wide at ${width}: ${under.width} and ${two.width}`,
+    );
+    assert.ok(under.height >= 44, `Maybe is a finger tall: ${under.height}`);
+    assert.ok(under.y >= two.y + two.height + 4, "Maybe stands apart");
+    assert.equal(
+      await maybe.evaluate((node) => getComputedStyle(node).borderTopStyle),
+      "solid",
+      "Maybe looks like a button",
+    );
+    await context.close();
+  }
+}
+
+/** Who goes on before me by name, and the move up told once. */
+async function waitlistNews(browser, origin) {
+  const detail = payload("waitlist", PINNED_NOW);
+  const line = detail.whoIsIn.groups.find(({ key }) => key === "waitlist");
+  line.rows = [
+    { ...line.rows[0], name: "Gus Dale", place: 1 },
+    { ...line.rows[1], personId: person.personId, name: person.name, place: 2 },
+  ];
+  const waiting = states.find(([name]) => name === "waitlist")[1];
+  for (const width of [390, 820, 1440]) {
+    const first = await open(browser, origin, width, { ...waiting, detail });
+    await first.main.getByText("Behind Gus Dale", { exact: true }).waitFor();
+    await assertFits(first.page, `waitlist ${width}`);
+    await first.context.close();
+    const up = await open(browser, origin, width, {
+      edit: (home, now) => {
+        home.hero.game.mine.movedUpAt = now - 60;
+      },
+    });
+    const news = up.main.getByText("You’re in", { exact: true });
+    await news.waitFor();
+    await up.page.reload();
+    await up.main.getByRole("group", { name: /^Your answer for/ }).waitFor();
+    assert.equal(await news.count(), 0, `move up told again at ${width}`);
+    await up.context.close();
+  }
 }
 
 /** A game that moved under the person's eyes is called moved, not merely answered elsewhere. */

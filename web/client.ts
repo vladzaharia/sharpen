@@ -489,6 +489,8 @@ const officeKey = (scope: OfficeScope, page: "office-home" | "sync-history") =>
     ...scope.enabledModules,
   ] as const;
 
+/** A page that comes a moment after the menu shows what the menu read, and does not ask for it again. */
+const JUST_READ = 5_000;
 /** Home and Sync history fail independently. A changed viewer must never
  * inherit a previous server's totals while the new read is in flight. */
 export const officeHomeQuery = (scope: OfficeScope) =>
@@ -501,7 +503,7 @@ export const officeHomeQuery = (scope: OfficeScope) =>
         values: { home: "1" },
       }),
     enabled: !!scope.guild && officeAccess(scope).home,
-    staleTime: 0,
+    staleTime: JUST_READ,
     gcTime: 0,
   });
 export const syncHistoryQuery = (scope: OfficeScope) =>
@@ -514,7 +516,7 @@ export const syncHistoryQuery = (scope: OfficeScope) =>
         values: { sync: "1" },
       }),
     enabled: !!scope.guild && officeAccess(scope).server,
-    staleTime: 0,
+    staleTime: JUST_READ,
     gcTime: 0,
     refetchInterval: 60_000,
   });

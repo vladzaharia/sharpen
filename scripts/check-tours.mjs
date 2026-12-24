@@ -68,7 +68,11 @@ const router = await readFile(join(root, "router.tsx"), "utf8").catch(() => "");
 // The route tables include re-exports shared with the installed clients.
 const routes = await import(pathToFileURL(join(root, "routes.ts")).href);
 const pages = new Set([
-  ...Array.from(router.matchAll(/path:\s*"(\/[^"\s]*)"/g), ([, path]) => path),
+  // An index route is written with a slash at its end.
+  ...Array.from(
+    router.matchAll(/path:\s*"(\/[^"\s]*?)\/?"/g),
+    ([, path]) => path || "/",
+  ),
   ...Object.values(routes.routePaths),
   ...Object.values(routes.grindPaths),
   ...Object.values(routes.playerPaths),

@@ -6,6 +6,7 @@ import type { Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { setSubWindow } from "../src/team/player-prefs";
+import { recordSubAskSent, replyAskFor } from "../src/team/sub-asks";
 import {
   askMessage,
   localWhen,
@@ -478,6 +479,35 @@ describe("the sub-ask DM", () => {
     expect(await seats()).toHaveLength(1);
   });
 
+  it("a sub says Still in after the game's date changed, once, and may still say Can't", async () => {
+    const ask = await started();
+    await dm("sub-accept", ask, SUBS[0].discord);
+    await inServer((sql) => sql.exec("UPDATE availability SET reconfirm = 1"));
+    const mine = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ status: string; reconfirm: number; version: number }>(
+            "SELECT status, reconfirm, version FROM availability WHERE person_id = 's1'",
+          )
+          .one(),
+      );
+    const before = await mine();
+    const [first] = await Promise.all([
+      dm("sub-accept", ask, SUBS[0].discord),
+      dm("sub-accept", ask, SUBS[0].discord),
+    ]);
+    expect(text(first)).toContain("You're in");
+    expect(await mine()).toEqual({
+      status: "in",
+      reconfirm: 0,
+      version: before.version + 1,
+    });
+    expect(text(await dm("sub-decline", ask, SUBS[0].discord))).toContain(
+      "You're out",
+    );
+    expect(await mine()).toMatchObject({ status: "out", reconfirm: 0 });
+  });
+
   it("the same delivery twice is answered once", async () => {
     const askId = await started();
     const id = nextId();
@@ -626,4 +656,94 @@ describe("the sub list", () => {
     expect(text(reply)).toContain("on this team");
     expect(await order()).toEqual(["s1:W", "s2:W", "s3:W"]);
   });
+});
+
+/** A Captain passes on what the first sub said outside the app. */
+const noted = (askId: string, reply: "accept" | "decline") =>
+  inServer((sql) =>
+    replyAskFor(
+      sql,
+      { personId: "cap", rank: () => "captain" },
+      askId,
+      "s1",
+      reply,
+      nowSeconds(),
+      {
+        timeZone: "America/Los_Angeles",
+        team: { quietStart: "22:00", quietEnd: "08:00" },
+      } as never,
+    ),
+  );
+
+it("lets a sub answer for themselves after a Captain answered for them", async () => {
+  const askId = await started("ask-order");
+  await noted(askId, "accept");
+  expect(await asks()).toMatchObject([{ state: "filled" }]);
+  expect(text(await dm("sub-decline", askId, SUBS[0].discord))).toContain(
+    "You're out",
+  );
+  expect(await seats()).toEqual([]);
+  expect(await asks()).toMatchObject([{ state: "asking" }]);
+  // Their no is theirs now, and stands.
+  expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
+    "Passed",
+  );
+  expect(await seats()).toEqual([]);
+});
+
+it("takes a sub's yes in the message after a no said for them", async () => {
+  const askId = await started("ask-order");
+  await noted(askId, "decline");
+  expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
+    "You're in",
+  );
+  expect(await seats()).toMatchObject([{ person_id: "s1", guest: 1 }]);
+});
+
+it.each([
+  ["filled", "Spot taken"],
+  ["stopped", "Ask stopped"],
+  ["ended", "Ask expired"],
+])(
+  "says what became of an ask that %s when a sub taps I'm in after a no said for them",
+  async (state, word) => {
+    const askId = await started("ask-order");
+    await noted(askId, "decline");
+    await inServer((sql) => sql.exec("UPDATE sub_asks SET state = ?", state));
+    const late = text(await dm("sub-accept", askId, SUBS[0].discord));
+    expect(late).toContain(word);
+    expect(late).not.toContain("Passed");
+    expect(await seats()).toEqual([]);
+  },
+);
+
+it("says what became of a closed ask to a sub who had passed", async () => {
+  const askId = await started();
+  await dm("sub-decline", askId, SUBS[0].discord);
+  await dm("sub-accept", askId, SUBS[1].discord);
+  expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
+    SPOT_TAKEN,
+  );
+});
+
+it("sends a new request to a sub who tapped I'm in on a filled spot that opens again", async () => {
+  const askId = await started();
+  const [first, second] = SUBS;
+  // The first request went out.
+  const went = `sub:${askId}:${second.discord}`;
+  await inServer((sql) => {
+    sql.exec("DELETE FROM notices WHERE id = ?", went);
+    recordSubAskSent(sql, went, second.discord, nowSeconds());
+  });
+  await dm("sub-accept", askId, first.discord);
+  expect(text(await dm("sub-accept", askId, second.discord))).toContain(
+    SPOT_TAKEN,
+  );
+  await dm("sub-decline", askId, first.discord);
+  const again = await dmFor(second.discord);
+  expect(again).toMatchObject({ id: `${went}:2`, ready: "send" });
+  expect(again?.message).toContain("sub-accept");
+  expect(text(await dm("sub-accept", askId, second.discord))).toContain(
+    "You're in",
+  );
 });

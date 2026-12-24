@@ -1007,6 +1007,9 @@ try {
                   ...captainGame,
                   standing: {
                     in: 1,
+                    skaters: 1,
+                    skatersOf: captainGame.people.length,
+                    goalie: null,
                     noReply: 0,
                     lineup: "published",
                     duties: 0,
@@ -3065,6 +3068,7 @@ try {
         0,
       );
       await screenshot("players-empty");
+      playersEmpty = false;
     }
     if (part("league")) {
       if (only) {
@@ -3453,7 +3457,7 @@ try {
       await lanes.first().waitFor();
       assert.equal(await lanes.count(), 3);
       await setupRowOf("Blue Team")
-        .getByText("Harbor Blue suggested", { exact: true })
+        .getByText("Harbor Blue?", { exact: true })
         .waitFor();
       const missingRow = setupRowOf("Purple Team");
       await missingRow.getByText("Not in season", { exact: true }).waitFor();
@@ -4301,15 +4305,15 @@ try {
           .catch(() => {
             throw new Error(`${device} ${path} opened ${page.url()}`);
           });
-        if (path === "/games/g-next")
+        if (path === "/games/g-next") {
+          // A captain's game link opens its lineup: named Lineup, with the other team beside the line.
           await page
-            .getByRole("heading", {
-              name: "Ice Owls vs Fog Hawks",
-              level: 2,
-              exact: true,
-            })
+            .getByRole("heading", { name: "Lineup", level: 1, exact: true })
             .waitFor();
-        else await onNext();
+          await page
+            .getByRole("link", { name: "Change game, Fog Hawks", exact: true })
+            .waitFor();
+        } else await onNext();
       }
       const officeGame = new URL(
         publicUrl(`/games/g-next?guild=${guildId}&part=lineup`, origin),
@@ -4323,7 +4327,7 @@ try {
           url.searchParams.get("tab") === "lineup",
       );
       await page
-        .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
+        .getByRole("heading", { name: "Lineup", level: 1, exact: true })
         .waitFor();
       await page.goBack();
       await onNext();

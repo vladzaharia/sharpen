@@ -200,6 +200,19 @@ try {
         json: { csrf: "", teams: [], held: [], features: {} },
       }),
     );
+    await page.route(`${origin}/api/team/players**`, (route) =>
+      route.fulfill({
+        json: {
+          guildId: new URL(route.request().url()).searchParams.get("guild"),
+          manager: true,
+          csrf: "",
+          timeZone: "America/Los_Angeles",
+          league: { roster: false },
+          teams: [],
+          players: [],
+        },
+      }),
+    );
     const officeReads = [];
     page.on("request", (request) => {
       const { pathname, searchParams } = new URL(request.url());

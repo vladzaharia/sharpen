@@ -283,7 +283,12 @@ export function payload(name, now) {
       return base(g, "week", { sharpening: null, duties: [] });
     }
     case "sub": {
-      const g = dayGame({ mine: null, teamId: "t2", teamName: "Owls" });
+      const g = dayGame({
+        mine: null,
+        teamId: "t2",
+        teamName: "Owls",
+        jersey: "light",
+      });
       return base(g, "week", {
         hero: hero("week", g, {
           counts: {
@@ -298,6 +303,7 @@ export function payload(name, now) {
           viewerIsSub: true,
           header: { skaters: { in: 15, max: 15 }, goalies: 1 },
         }),
+        jersey: "light",
         duties: [],
         sharpening: null,
         ask: {
@@ -308,6 +314,12 @@ export function payload(name, now) {
           until: g.startsAt - 1800,
           closesAt: g.startsAt - 1800,
           turnEnded: false,
+          asker: "Vic",
+          counts: {
+            skaters: { in: 15, max: 15 },
+            goalies: { in: 1, max: 2 },
+            waitlist: { skaters: 0, goalies: 0 },
+          },
         },
       });
     }
@@ -851,6 +863,20 @@ async function assertReports(browser, origin, output) {
   };
   await visit("goalie");
   await night.waitFor();
+  // A side that takes its column leaves the score where it stands.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const when = page.locator(".stride-game-after__when");
+  const top = () => when.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  const wing = (value) =>
+    page
+      .locator(".shell-shell")
+      .evaluate((node, value) => node.setAttribute("data-wing", value), value);
+  await wing("beside");
+  assert.equal(await top(), before, "the score jumps when a side opens");
+  await wing("none");
+  await page.setViewportSize(size);
   for (const fact of ["MVP", "31 saves", "3 goals against"])
     assert.ok(
       await main.getByText(fact, { exact: true }).first().isVisible(),
@@ -1011,7 +1037,9 @@ async function assertStates(browser, origin, output) {
       const them = page.getByRole("table", { name: "Leaders of Ice Hogs" });
       if (name === "opponent" || name === "published") {
         await page
-          .getByRole("button", { name: /Ice Hogs (Watch |Game prep)/ })
+          .getByRole("button", {
+            name: /Ice Hogs (Their top scorer|Game prep)/,
+          })
           .click();
         await them.waitFor();
         assert.deepEqual(
@@ -1339,6 +1367,14 @@ async function assertOthers(browser, origin) {
   // Sub ask.
   const sub = await visit("sub");
   await sub.main.getByText("Can you sub?").waitFor();
+  // Who asks, until when, what to wear and who is in.
+  for (const said of [
+    "Vic asks",
+    /^Answer by /,
+    "Light jersey",
+    "15 skaters, 1 goalie",
+  ])
+    await sub.main.getByText(said).first().waitFor();
   const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");
   await sub.main.getByRole("button", { name: "I’m in" }).click();
   await subbed;

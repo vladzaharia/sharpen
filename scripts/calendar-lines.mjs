@@ -27,7 +27,12 @@ export const settled = (page) =>
     Promise.allSettled(
       document
         .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        // One that follows the scroll has no end to wait for.
+        .filter(
+          (a) =>
+            a.timeline instanceof DocumentTimeline &&
+            a.effect?.getComputedTiming().endTime !== Infinity,
+        )
         .map((a) => a.finished),
     ),
   );

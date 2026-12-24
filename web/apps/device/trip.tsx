@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
@@ -19,6 +20,7 @@ import { Task, Touches } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { usePageDefaults, usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { gameQuery } from "../player/api";
 import { FindIce } from "../player/next/clear";
 import { ROW } from "../player/rows";
 import { failureText } from "./bridge";
@@ -32,13 +34,12 @@ import roadStyles from "./road.css?url";
 import { nightOf } from "./road-map";
 import styles from "./trip.css?url";
 import { Alone, CalendarAction } from "./trip-alone";
-import { useTripGame } from "./trip-game";
 import { planName, TripRow } from "./trip-list";
 import { WithPhone } from "./trip-night";
 import { SETTING_PAGES, type SettingPage, TripSettings } from "./trip-settings";
 import { TripStage } from "./trip-stage";
 import { OpenGame } from "./trip-tools";
-import { lostTrip } from "./trip-words";
+import { changedWords, lostTrip } from "./trip-words";
 
 /** The way to the ice and back: the trip that the address names, or the next one. */
 export default function TripPage({ phone }: { phone: Phone }) {
@@ -66,8 +67,9 @@ export default function TripPage({ phone }: { phone: Phone }) {
       serverClock,
     ) * 1000;
   const lost = plan ? undefined : lostTrip(snapshot?.plans ?? [], chosen);
-  const called =
-    lost === "cancelled"
+  // The trip the address names that is no longer ahead: cancelled, over or removed.
+  const past =
+    chosen && !plan
       ? snapshot?.plans.find(({ id }) => id === chosen)
       : undefined;
   usePageDefaults({
@@ -211,14 +213,13 @@ export default function TripPage({ phone }: { phone: Phone }) {
       ) : options.length || lost ? (
         <>
           <Alone paint="steel" name="Trip">
-            {called ? (
-              <Called plan={called} agenda={agenda} />
-            ) : (
-              <Poster
-                lede="That plan changed"
-                lines={[options.length ? "Choose another" : "Night off"]}
-              />
-            )}
+            <Changed
+              id={chosen}
+              plan={past}
+              agenda={agenda}
+              left={options.length}
+              now={now}
+            />
             {trouble}
             {!!options.length && (
               <div className="device-trip__choices">
@@ -236,7 +237,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
             )}
             <Foot>
               <Actions>
-                {called && <Opened plan={called} agenda={agenda} />}
+                {chosen && <Opened id={chosen} agenda={agenda} />}
                 <CalendarAction />
                 <DetailsPlace />
               </Actions>
@@ -296,19 +297,55 @@ export default function TripPage({ phone }: { phone: Phone }) {
   );
 }
 
-/** The game of this trip is off: nothing counts down to it. */
-function Called({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
-  const { row } = useTripGame(plan, agenda);
+/** The game the address names, also when the phone no longer has a plan for it. */
+const namedGame = (id: string | undefined, agenda: Agenda) =>
+  agenda.entries.find((e) => e.plan.id === id)?.gameId ??
+  (id?.startsWith("game-") ? id.slice("game-".length) : undefined);
+function useNamedGame(id: string | undefined, agenda: Agenda) {
+  const { guild } = useWorkspace();
+  const gameId = namedGame(id, agenda);
+  const read = useQuery({
+    ...gameQuery(guild, gameId ?? ""),
+    enabled: !!gameId,
+  }).data;
+  return read?.game.id === gameId ? read?.game : undefined;
+}
+/** Which game, and what became of it. Nothing counts down to it. */
+function Changed({
+  id,
+  plan,
+  agenda,
+  left,
+  now,
+}: {
+  id?: string;
+  plan?: Plan;
+  agenda: Agenda;
+  left: number;
+  now: number;
+}) {
+  const row = useNamedGame(id, agenda);
+  const said = changedWords(plan, row, now);
+  if (!said)
+    return (
+      <Poster
+        lede="That plan changed"
+        lines={[left ? "Choose another" : "Night off"]}
+      />
+    );
+  const name = said.name ?? (plan ? planName(plan) : undefined);
   return (
     <Poster
-      lede={planName(plan)}
-      lines={[row?.state === "postponed" ? "Postponed" : "Cancelled"]}
+      lede={said.moved ? `${name} is now` : name}
+      lines={said.lines}
+      aside={said.aside}
     />
   );
 }
-function Opened({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
-  const id = agenda.entries.find((e) => e.plan.id === plan.id)?.gameId;
-  return id ? <OpenGame id={id} /> : null;
+/** The way to the game needs no read, so it stands without a signal too. */
+function Opened({ id, agenda }: { id: string; agenda: Agenda }) {
+  const gameId = namedGame(id, agenda);
+  return gameId ? <OpenGame id={gameId} /> : null;
 }
 
 /** Before there is a trip to show. */

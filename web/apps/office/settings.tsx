@@ -22,7 +22,9 @@ import {
   workspaceKey,
 } from "../../client";
 import { QueryContent } from "../../dashboard";
+import { Onward } from "../../onward";
 import type { PageData } from "../../settings/data";
+import { Missing } from "../../shell/missing";
 import { Place } from "../../shell/place";
 import { PlaceSign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
@@ -240,15 +242,13 @@ function SettingsPage({
         id,
         search.part,
       );
-    return sheet(
-      off?.module && !data.enabledModules.includes(off.module) ? (
-        <ModuleOff data={manager as ManagerSettings} id={off.module} />
-      ) : (
-        <Empty action={<Elsewhere manager={!!manager} data={data} />}>
-          This page is not available
-        </Empty>
-      ),
-      off?.entry,
+    return off?.module && !data.enabledModules.includes(off.module) ? (
+      sheet(
+        <ModuleOff data={manager as ManagerSettings} id={off.module} />,
+        off.entry,
+      )
+    ) : (
+      <Missing calm action={<Onward staff />} />
     );
   }
   if (

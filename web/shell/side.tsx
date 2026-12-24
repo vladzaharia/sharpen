@@ -21,10 +21,12 @@ import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
+import { PageSheet } from "../apps/page-actions";
 import { useFrame } from "./frame";
 import { useBackCloses, useLayer, useSideQuestion } from "./layers";
 import side from "./side.css?url";
 import { Styles } from "./styles";
+import { focusWhenShown } from "./title-focus";
 import { useTyped } from "./typed";
 
 type Spot = "pane" | "sheet";
@@ -149,13 +151,6 @@ function holder() {
 function useMoving(wanted: Spot | null) {
   const [held] = useState(holder);
   const [placed, setPlaced] = useState(wanted);
-  const [arrived, setArrived] = useState(false);
-  const [stands, setStands] = useState(false);
-  // One step later: by then the sheet has shut out what lies under it, and a layer that
-  // comes now is not taken for a part of that.
-  useEffect(() => {
-    if (arrived) setStands(true);
-  }, [arrived]);
   const slots = useRef<Partial<Record<Spot, Element>>>({});
   const latest = useRef(wanted);
   latest.current = wanted;
@@ -165,7 +160,6 @@ function useMoving(wanted: Spot | null) {
       if (latest.current !== spot) return;
       held.take(node);
       setPlaced(spot);
-      setArrived(true);
     },
     [held],
   );
@@ -191,8 +185,6 @@ function useMoving(wanted: Spot | null) {
   return {
     held,
     placed,
-    /** It has stood in a pane or a sheet: a layer of its own may come over it. */
-    stands,
     pane,
     sheet,
     in: (spot: Spot) => wanted === spot || (wanted !== null && placed === spot),
@@ -232,6 +224,7 @@ export function Touches({
   fact,
   news = false,
   waiting = false,
+  beside = false,
   tour,
   children,
 }: {
@@ -245,6 +238,9 @@ export function Touches({
   news?: boolean;
   /** The tour anchor on "Details", which leads to the step's own control in the sheet. */
   tour?: string;
+  /** It is no one thing's details: it stands in the pane, and below that width there is
+   * nothing to open. */
+  beside?: boolean;
   children: ReactNode;
 }) {
   const { quiet } = useFrame();
@@ -296,6 +292,7 @@ export function Touches({
       )}
       {!wide &&
         !waiting &&
+        !beside &&
         (quiet
           ? createPortal(
               <Action
@@ -335,7 +332,7 @@ export function Touches({
           pane,
         )}
       {at.in("sheet") && (
-        <Sheet
+        <PageSheet
           title={title}
           paint={paint}
           fact={fact}
@@ -343,7 +340,7 @@ export function Touches({
           onClose={details.close}
         >
           <div className="shell-side__slot" ref={at.sheet} />
-        </Sheet>
+        </PageSheet>
       )}
     </>
   );
@@ -375,7 +372,10 @@ export type TaskProps = {
   /** Stands there unasked, as the page arrives: the focus stays where the page put it. */
   unasked?: boolean;
   className?: string;
-  /** What draws the sheet: a task with an address of its own passes `PageSheet`. */
+  /** The task that stands over this one. It comes once this one is there, so it is on top for a
+   * keyboard and a screen reader too, also when a link opens both. */
+  over?: ReactNode;
+  /** What draws the sheet. A task in the address has Share link in it without a word. */
   sheet?: typeof Sheet;
   /** Stands before Close in the pane. A `sheet` of its own brings the same to the sheet. */
   tools?: ReactNode;
@@ -440,12 +440,20 @@ function TaskFrame({
   links,
   unasked = false,
   className,
-  sheet: Layer = Sheet,
+  over,
+  sheet,
   tools,
   children,
 }: TaskProps) {
+  // What opens over this one comes a commit later: in the pane too, the keys and Back go by the
+  // order the two came in.
+  const [ran, setRan] = useState(false);
+  useEffect(() => setRan(true), []);
   const { wide, pane } = useLastPane();
   const at = useMoving(wide ? "pane" : "sheet");
+  // A sheet hides what is around it once it is drawn, and would hide a layer that opened with it.
+  const [sheetStands, setSheetStands] = useState(false);
+  const stands = at.in("sheet") ? sheetStands : ran;
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   // As a layer remembers it: from a menu, back to what opened the menu.
@@ -475,6 +483,7 @@ function TaskFrame({
   };
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
+  const Layer = sheet ?? (addressed ? PageSheet : Sheet);
   useBackCloses(inPane && !addressed && !unasked, () =>
     busy ? false : leave(),
   );
@@ -555,23 +564,23 @@ function TaskFrame({
   useLayoutEffect(() => {
     const title = heading.current;
     if (!takes || !title) return;
-    // A wing that is only now opening is not shown yet, and takes no focus.
-    const shown = new ResizeObserver(() => {
-      if (!title.checkVisibility()) return;
-      shown.disconnect();
-      // A tour's card that came with the pane keeps the focus.
-      if (!document.activeElement?.closest(".coach"))
-        (
-          title
-            .closest(".shell-side")
-            ?.querySelector<HTMLElement>(
-              "[data-landing], [data-recovery] a[href], [data-recovery] button:enabled",
-            ) ?? title
-        ).focus({ preventScroll: true });
-    });
-    shown.observe(title);
-    return () => shown.disconnect();
+    return focusWhenShown(title);
   }, [takes]);
+  // Another part of what is open took the pressed row with it: the new title has the focus.
+  // A header's card that led here gives the focus back to its button as it goes: a frame later
+  // that has happened.
+  const titled = useRef(title);
+  useLayoutEffect(() => {
+    if (titled.current === title) return;
+    titled.current = title;
+    if (!inPane) return;
+    const frame = requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (now === document.body || now?.closest(".shell-header__button"))
+        heading.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [title, inPane]);
   useLayoutEffect(
     () => () => {
       // Closed: back to what was pressed, unless something else has the focus by now.
@@ -592,7 +601,7 @@ function TaskFrame({
       <Styles href={side} />
       {/* A task inside a side's body keeps its own entry for Back. */}
       {createPortal(
-        <LayerBase value={at.stands}>
+        <LayerBase value={stands}>
           <Addressed value={false}>{children}</Addressed>
         </LayerBase>,
         at.held.own,
@@ -636,6 +645,7 @@ function TaskFrame({
           title={title}
           paint={paint}
           fact={fact}
+          onStand={setSheetStands}
           footer={footer}
           busy={busy}
           addressed={!!addressed}
@@ -660,6 +670,7 @@ function TaskFrame({
           unsaved={() => unsaved ?? typed()}
         />
       )}
+      {over && ran && <LayerBase value={stands}>{over}</LayerBase>}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { Unlink } from "lucide-react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import { useId } from "react";
 import {
   EVENT_ADD,
@@ -13,22 +13,17 @@ import {
   EVENT_WHO,
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
-import { zoneLabel } from "../../team/format";
-import {
-  Button,
-  Failure,
-  Field,
-  Form,
-  Notice,
-  Sheet,
-  TextField,
-} from "../../ui";
+import { Task } from "../../shell/side";
+import { Styles } from "../../shell/styles";
+import { Button, Failure, Field, Form, Notice, TextField } from "../../ui";
+import { timeLabel } from "./entry-parts";
 import {
   type EventFormProps,
   fixtureLabel,
   safeDate,
   useEventForm,
 } from "./event-form";
+import sheets from "./event-sheets.css?url";
 
 export { fixtureLabel };
 
@@ -36,7 +31,7 @@ export { fixtureLabel };
 export function EventSheet(
   props: EventFormProps & { onCancel: (event: TeamEvent) => void },
 ) {
-  const { zone, game, event, onClose, onCancel } = props;
+  const { zone, event, onClose, onCancel } = props;
   const form = useId();
   const {
     base,
@@ -56,37 +51,57 @@ export function EventSheet(
     dialog,
   } = useEventForm(props);
 
+  const word = event ? EVENT_SAVE : EVENT_ADD;
+  const trouble = refusal ?? notice;
+
   return (
-    <Sheet
+    <Task
       title={event ? EVENT_EDIT : EVENT_ADD}
+      paint="snow"
+      className={`rally-event-sheets${trouble ? " rally-event-sheets--refused" : ""}`}
       busy={busy}
       onClose={onClose}
       footer={
         <>
+          {trouble && (
+            <p className="rally-event-sheets__refused" role="alert">
+              <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
+              <span>{trouble}</span>
+            </p>
+          )}
           <Button
             type="submit"
             form={form}
             variant="primary"
-            disabled={disabled}
+            size="big"
+            wide
+            disabled={disabled && !busy}
+            aria-busy={busy || undefined}
           >
-            {event ? EVENT_SAVE : EVENT_ADD}
+            {busy && <LoaderCircle aria-hidden />}
+            {word}
           </Button>
-          {base ? (
+          {base?.gameId && (
+            <Button
+              disabled={disabled && !busy}
+              onClick={() => void submit(true)}
+            >
+              Unlink from game
+            </Button>
+          )}
+          {base && (
             <Button
               variant="danger"
-              disabled={disabled}
-              onClick={() => onCancel(base)}
+              disabled={disabled && !busy}
+              onClick={() => !busy && onCancel(base)}
             >
               {EVENT_CANCEL}
-            </Button>
-          ) : (
-            <Button disabled={busy} onClick={onClose}>
-              Cancel
             </Button>
           )}
         </>
       }
     >
+      <Styles href={sheets} />
       <Form
         id={form}
         className="stack gd-event-form"
@@ -95,16 +110,13 @@ export function EventSheet(
           void submit();
         }}
       >
-        {notice && <Notice tone="warning">{notice}</Notice>}
         {reason && (
           <Notice tone="warning">{reason} · Check the event time</Notice>
         )}
         <TextField
-          label={
-            game?.team ? `Title · ${game.team.name} members` : EVENT_TITLE_LABEL
-          }
+          label={EVENT_TITLE_LABEL}
+          hint={EVENT_WHO}
           error={on("title")}
-          required
           maxLength={80}
           autoComplete="off"
           value={fields.title}
@@ -123,15 +135,13 @@ export function EventSheet(
             label={EVENT_DATE_LABEL}
             error={on("date")}
             type="date"
-            required
             value={fields.date}
             onChange={set("date")}
           />
           <TextField
-            label={`${EVENT_START_LABEL} · ${zoneLabel(zone, safeDate(fields.date))}`}
+            label={timeLabel(EVENT_START_LABEL, zone, safeDate(fields.date))}
             error={on("start")}
             type="time"
-            required
             value={fields.start}
             onChange={set("start")}
           />
@@ -139,15 +149,13 @@ export function EventSheet(
             label="End date"
             error={on("endDate")}
             type="date"
-            required
             value={fields.endDate ?? fields.date}
             onChange={set("endDate")}
           />
           <TextField
-            label={`${EVENT_END_LABEL} · ${zoneLabel(zone, safeDate(fields.endDate))}`}
+            label={timeLabel(EVENT_END_LABEL, zone, safeDate(fields.endDate))}
             error={on("end")}
             type="time"
-            required
             value={fields.end}
             onChange={set("end")}
           />
@@ -192,19 +200,8 @@ export function EventSheet(
             Keep event time
           </Button>
         )}
-        {base?.gameId && (
-          <Button
-            variant="quiet"
-            disabled={disabled}
-            onClick={() => void submit(true)}
-          >
-            <Unlink size={16} aria-hidden /> Unlink from game
-          </Button>
-        )}
-        {!game?.team && <p className="gd-contact-who">{EVENT_WHO}</p>}
-        {refusal && <Notice tone="error">{refusal}</Notice>}
       </Form>
       {dialog}
-    </Sheet>
+    </Task>
   );
 }

@@ -1095,6 +1095,10 @@
     font-size: min(var(--t-title), 11cqi);
     line-height: 1;
   }
+  /* As the close button does: it reaches into the head's padding. */
+  .page-sheet-title > .icon-button {
+    margin-block: -10px;
+  }
   @container layer-screen (max-width: 16rem) {
     .page-sheet-title > .icon-button {
       align-self: start;

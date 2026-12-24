@@ -8,7 +8,7 @@ import {
   PHONE_WHO,
   POSITION_NAMES,
   RANK_WORDS,
-  TEST_DM,
+  TEST_DM_SEND,
 } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
@@ -169,7 +169,7 @@ export function teamProfileSection(
             {
               type: 2 as const,
               style: 2 as const,
-              label: TEST_DM,
+              label: TEST_DM_SEND,
               custom_id: "tm:me:-:testdm",
             },
           ]

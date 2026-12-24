@@ -17,6 +17,7 @@ import {
   type NamedPaint,
   type Neutrals,
   paints,
+  rink,
   type Sizes,
   type SpringName,
   scrim,
@@ -310,6 +311,12 @@ export function tokenStyles() {
         "--ice-red": iceRed,
         ...Object.fromEntries(
           Object.entries(fixed).map(([name, color]) => [`--${name}`, color]),
+        ),
+        ...Object.fromEntries(
+          Object.entries(rink).map(([name, color]) => [
+            `--rink-${name}`,
+            color,
+          ]),
         ),
         "--shadow-overlay": shadows.overlay,
         "--shadow-sheet": shadows.sheet,
