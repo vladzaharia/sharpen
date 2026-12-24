@@ -21,6 +21,7 @@ import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
 import { slotKind, slotLine, slotTitle } from "../../../src/team/lineup-slots";
 import { hubNames } from "../../../src/team/smartmatch/reasons";
 import { motion } from "../../../src/training/motion";
+import { dayLabel } from "../../team/format";
 import { answerWords } from "./replay/answer-words";
 import type { Moment } from "./replay/moments";
 import { matchup, type Subject, type Surface, unitName } from "./review/model";
@@ -268,6 +269,12 @@ export function linesOf(data: HoneData, { finding, subject, game }: Read) {
 export function result([us, them]: readonly [number, number]) {
   const word = us > them ? "Won" : us < them ? "Lost" : "Tied";
   return `${word} ${us}–${them}`;
+}
+
+/** The day a game is on: past six days a weekday alone reads as this week. */
+export function gameDay(startsAt: number, now: number, timeZone?: string) {
+  const day = dayLabel(startsAt, timeZone);
+  return startsAt - now > 6 * 86400 ? day : day.split(" ")[0];
 }
 
 /** The part a goalie has in a habit of the other club. */

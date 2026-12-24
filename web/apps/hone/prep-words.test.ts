@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { calls, callsFor, places } from "../../../src/team/coaching/reads";
+import {
+  calls,
+  callsFor,
+  goalieCounters,
+  places,
+} from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import { play, drawn as staged } from "./prep-play";
 import {
+  gameDay,
   jobs,
+  keeperOf,
   linesOf,
   out,
   picks,
   place,
   plates,
   type Read,
+  role,
 } from "./prep-words";
 import { answerWords } from "./replay/answer-words";
 
@@ -109,9 +117,39 @@ describe("all lines for one habit", () => {
   });
 });
 
+describe("the day a game is on", () => {
+  // Wednesday Dec 9, 2026, noon in Los Angeles.
+  const now = 1_796_846_400;
+  const zone = "America/Los_Angeles";
+
+  it("is the weekday within six days", () => {
+    expect(gameDay(now + 6 * 86400, now, zone)).toBe("Tue");
+  });
+
+  it("carries the date past six days", () => {
+    expect(gameDay(now + 7 * 86400, now, zone)).toBe("Wed Dec 16");
+  });
+});
+
 describe("the bench", () => {
   const keys = Object.keys(topics) as Metric[];
   const read = (key: Metric) => ({ finding: { key } }) as unknown as Read;
+
+  it("has a goalie's part only for a habit of theirs that was seen", () => {
+    const [key] = keys.filter(
+      (k) => topics[k].kind === "scout" && k in goalieCounters,
+    );
+    if (!key) throw new Error("No habit with a part for the goalie");
+    const of = (kind: string, hits: number) =>
+      ({ finding: { key, hits }, subject: { kind } }) as unknown as Read;
+    expect(keeperOf(of("scout", 2))).toBe(goalieCounters[key]);
+    expect(keeperOf(of("scout", 0))).toBeUndefined();
+    expect(keeperOf(of("team", 2))).toBeUndefined();
+  });
+
+  it("has someone to name for every habit", () => {
+    expect(keys.filter((key) => !(role(key) ?? place(key)))).toEqual([]);
+  });
 
   it("numbers only two calls for one place", () => {
     const wings = keys.filter((key) => place(key) === "Wing").slice(0, 2);

@@ -805,15 +805,31 @@ async function staffReview(t, traffic) {
   await page.goto(home);
   await openJob(page, "prep");
   await button(page, "Opponent brief").click();
+  // Under the drawing the film takes no focus.
+  const toDo = page.getByText("What to do", { exact: true }).first();
+  if (await toDo.isVisible()) {
+    await toDo.click();
+    await page
+      .locator(".hone-prep__reel[inert]")
+      .waitFor({ state: "attached" });
+    await page.getByText("What happened", { exact: true }).first().click();
+  }
   // The bench shows one call at a time, and closing it keeps the call.
   await button(page, "Bench cues").click();
   const bench = page.getByRole("region", { name: "Bench cues", exact: true });
   const cues = bench.getByRole("radiogroup", { name: "Cues", exact: true });
+  // The call is announced only when its live region outlasts the cue.
+  const live = bench.locator("[aria-live]");
+  await live.evaluate((node) => node.setAttribute("data-kept", ""));
+  const visits = await page.evaluate(() => history.length);
   await cues.getByRole("radio", { name: /^2, / }).check({ force: true });
   await bench.getByText("Their inside pressure").waitFor({ state: "hidden" });
+  assert.equal(await bench.locator("[aria-live][data-kept]").count(), 1);
   await cues.getByRole("radio", { name: /^1, / }).check({ force: true });
   await bench.getByText("Their inside pressure").waitFor();
   await button(page, "Close").click();
+  // Closing is no new visit, so Back does not enter the bench again.
+  assert.ok((await page.evaluate(() => history.length)) <= visits);
   await page
     .getByRole("button", { name: "Examples · Inside pressure" })
     .click();

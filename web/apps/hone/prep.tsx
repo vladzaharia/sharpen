@@ -30,7 +30,14 @@ import { Board } from "./prep-board";
 import { paintOf } from "./prep-paint";
 import { Nothing } from "./prep-rink";
 import { Counted, Cues } from "./prep-verdict";
-import { chosen, jobs, type Read, result, verdicts } from "./prep-words";
+import {
+  chosen,
+  gameDay,
+  jobs,
+  type Read,
+  result,
+  verdicts,
+} from "./prep-words";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
 import { matchup, type Surface, scout } from "./review/model";
@@ -151,10 +158,7 @@ function Sheet({
           )
         ) : (
           <>
-            {/* Past six days a weekday reads as this week: give the date. */}
-            {game.startsAt - data.now > 6 * 86400
-              ? dayLabel(game.startsAt, data.timeZone)
-              : dayLabel(game.startsAt, data.timeZone).split(" ")[0]}{" "}
+            {gameDay(game.startsAt, data.now, data.timeZone)}{" "}
             <SegmentTime time={clock(game.startsAt, data.timeZone)} />
           </>
         )
