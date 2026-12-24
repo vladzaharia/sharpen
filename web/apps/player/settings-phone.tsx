@@ -1,5 +1,5 @@
 import { CircleAlert, CircleMinus } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   PHONE_CLEAR,
   PHONE_CLEARED,
@@ -25,13 +25,14 @@ export function usePhone(data: PlayerMe) {
   const wrong = useId();
   const input = useRef<HTMLInputElement>(null);
   const saved = showPhone(data.phone ?? null);
-  const [value, setValue] = useState(saved);
+  // What is typed stays, whatever a later read of the saved number brings.
+  const [typed, setTyped] = useState<string>();
+  const value = typed ?? saved;
   const [error, setError] = useState<Error>();
   const [clearing, setClearing] = useState(false);
   // What a Save goes on to do once the person has agreed to clear the number.
   const carryOn = useRef<() => void>(undefined);
   const busy = isBusy("phone");
-  useEffect(() => setValue(saved), [saved]);
   // Clear leaves with the number. The field takes the focus as it goes: a moment
   // later the sheet around them has taken it.
   const asked = useRef(false);
@@ -61,7 +62,7 @@ export function usePhone(data: PlayerMe) {
     );
     setClearing(false);
     if (outcome.ok) {
-      setValue(phone);
+      setTyped(phone);
       return () => outcome.notify(phone ? PHONE_SAVED : PHONE_CLEARED);
     }
     setError(
@@ -108,7 +109,7 @@ export function usePhone(data: PlayerMe) {
             disabled={busy}
             onChange={(event) => {
               setError(undefined);
-              setValue(formatPhone(event.target.value));
+              setTyped(formatPhone(event.target.value));
             }}
           />
         </Field>
@@ -156,7 +157,7 @@ export function usePhone(data: PlayerMe) {
         busy={busy}
         onClose={() => {
           setClearing(false);
-          setValue(saved);
+          setTyped(undefined);
         }}
         onConfirm={() => {
           const goOn = carryOn.current;

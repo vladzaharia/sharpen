@@ -12,6 +12,7 @@ import {
   openStaffActions,
   refreshOffice,
 } from "./office-navigation.mjs";
+import { mePayload } from "./player-checks/fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -54,8 +55,18 @@ const roles = {
   organizer: { ...member, scheduler: true },
   mixed: { ...member, manager: true, operator: true, scheduler: true },
   player: member,
+  // As the server answers for anybody in it: Stride is theirs.
+  member: { ...member, player: true },
+  organizing: { ...member, scheduler: true, player: true },
   captain: member,
 };
+/** My profile in Stride reads the person there. */
+const ownRead = (page) =>
+  page.route(`${origin}/api/player/me?*`, (route) =>
+    route.fulfill({
+      json: { csrf: fixture.csrf, guildId: guild, ...mePayload() },
+    }),
+  );
 const sharpeningPages = [
   "/sessions",
   "/hollows",
@@ -311,7 +322,7 @@ try {
             teams: [],
             hollows: [],
             gameday: role === "captain",
-            player: false,
+            player: !!who.player,
             profile: {
               discord_id: actor.id,
               discord_name: actor.name,
@@ -884,13 +895,15 @@ try {
           await scheduleButton(page).waitFor();
           await noPrivateWork(page);
           await shot("revoked");
-          changeRole("player");
+          // The server gives every member Stride, so theirs is My profile there.
+          await ownRead(page);
+          changeRole("member");
           const before = reads.length;
           await refresh();
           await page
-            .getByRole("region", { name: "My profile", exact: true })
-            .getByRole("heading", { level: 1 })
+            .getByRole("heading", { name: "My profile", level: 1 })
             .waitFor();
+          assert.equal(new URL(page.url()).pathname, "/apps/player/me");
           assert.equal(reads.slice(before).includes("/api/dashboard"), false);
           // Whatever places stand now, none of them is the office's.
           assert.equal(
@@ -943,26 +956,31 @@ try {
           assert.equal(reads.includes("/api/dashboard"), false);
         },
       );
-      await scenario("restricted-links", "organizer", ALL, async ({ page }) => {
-        for (const path of [
-          "settings",
-          "setup",
-          "sync-history",
-          "profiles",
-          "hollows",
-          "labels",
-          "games",
-          "events/e1",
-          "apps/sharpening",
-        ]) {
-          await page.goto(`${origin}/${path}?guild=${guild}`);
-          await page
-            .getByRole("region", { name: "My profile", exact: true })
-            .getByRole("heading", { level: 1 })
-            .waitFor();
-          assert.equal(new URL(page.url()).pathname, "/profile");
-        }
-      });
+      await scenario(
+        "restricted-links",
+        "organizing",
+        ALL,
+        async ({ page }) => {
+          await ownRead(page);
+          for (const path of [
+            "settings",
+            "setup",
+            "sync-history",
+            "profiles",
+            "hollows",
+            "labels",
+            "games",
+            "events/e1",
+            "apps/sharpening",
+          ]) {
+            await page.goto(`${origin}/${path}?guild=${guild}`);
+            await page
+              .getByRole("heading", { name: "My profile", level: 1 })
+              .waitFor();
+            assert.equal(new URL(page.url()).pathname, "/apps/player/me");
+          }
+        },
+      );
     }
 
     await scenario(
@@ -1000,10 +1018,7 @@ try {
       },
     );
     await scenario("organizer-profile", "organizer", ALL, async ({ page }) => {
-      await page.goto(`${origin}/profile?guild=${guild}`);
-      await page
-        .getByRole("region", { name: "My profile", exact: true })
-        .waitFor();
+      await page.goto(`${origin}/sessions?guild=${guild}`);
       await page
         .locator(".office nav.shell-everything a")
         .first()
@@ -1014,17 +1029,12 @@ try {
           .allTextContents(),
         ["Sessions"],
       );
-      // The bar names it on a phone; beside the page it is in its own group.
-      await (page.viewportSize().width < 768
-        ? officeBar(page).getByRole("link", { name: "Sessions", exact: true })
-        : await officeLink(page, "Sessions")
-      ).click();
       await organizerOnly(page);
       assert.equal(new URL(page.url()).pathname, "/sessions");
     });
     await scenario("manager", "manager", ALL, async ({ page, shot }) => {
-      // From the profile page the manager has no URL to type: the menu leads to Settings.
-      await page.goto(`${origin}/profile?guild=${guild}`);
+      // From Home the manager has no URL to type: the menu leads to Settings.
+      await page.goto(`${origin}/dashboard?guild=${guild}`);
       await page
         .getByRole("banner")
         .getByRole("button", { name: /^Front Office, / })
@@ -1094,7 +1104,7 @@ try {
       "manager",
       ALL,
       async ({ page, openHome }) => {
-        await page.goto(`${origin}/profile?guild=${guild}`);
+        await page.goto(`${origin}/dashboard?guild=${guild}`);
         await openHome("/dashboard");
         await page
           .getByRole("heading", { name: "This week", exact: true })
@@ -1106,7 +1116,7 @@ try {
       "manager",
       ["sharpening"],
       async ({ page, openHome, shot }) => {
-        await page.goto(`${origin}/profile?guild=${guild}`);
+        await page.goto(`${origin}/dashboard?guild=${guild}`);
         await openHome("/dashboard");
         await openHome("/settings");
         // A manager may not switch a module: the page says who may.

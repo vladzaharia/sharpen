@@ -34,6 +34,41 @@
   .home-apps[data-look="light"] .shell-door__mark > img {
     opacity: 0;
   }
+  /* My profile as a page of Home: its field runs up behind the header. */
+  .home-apps .home-me {
+    --head: calc(max(62px, 3rem) + var(--room));
+    --nav: 0px;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    color: var(--snow);
+  }
+  .home-apps .home-me .stride-season {
+    margin-block-start: 0;
+  }
+  .home-apps .home-me__form {
+    display: grid;
+    gap: 16px;
+    inline-size: min(100%, 40rem);
+    padding: calc(var(--bar) + 16px) 16px 32px;
+  }
+  /* The page is as long as it is: the footer stays under it. */
+  .home-apps:has(.home-me) .shell-door {
+    grid-template-rows: minmax(max-content, 1fr) auto;
+  }
+  .home-apps:has(.home-me) .shell-door[data-strip] > .shell-door__foot,
+  .home-apps:has(.home-me) .shell-door > .shell-door__foot {
+    position: static;
+    grid-column: 1;
+  }
+  /* It is drawn once the page's length is known. */
+  .home-apps:has(.home-me[aria-busy="true"], .home-me > * > [aria-busy="true"])
+    .shell-door__foot {
+    visibility: hidden;
+  }
+  .home-apps:has(.home-me:not([data-painted])) .shell-door__head {
+    --ink: var(--snow);
+  }
   .home-apps h1:focus {
     outline: none;
   }
@@ -589,8 +624,16 @@
       display: none;
     }
     /* The one column above would leave what is open beside Home no room. */
-    .home-apps[data-pane-held] .shell-door {
+    .home-apps[data-pane-held] .shell-door,
+    .home-apps:has(.home-me):has(.shell-door__side > *) .shell-door {
       grid-template-columns: minmax(0, 1fr) var(--wing);
+    }
+    /* The header lies over the page here as well, so its name stays under it. */
+    .home-apps .home-me .stride-season__over {
+      inset-block-start: calc(var(--head) + var(--safe-top));
+    }
+    .home-apps .home-me .stride-me__hero {
+      padding-block-start: calc(var(--head) + var(--safe-top) + 60px);
     }
     .home-apps[data-pane-held] .shell-door > .shell-door__foot {
       inset-inline-end: var(--wing);

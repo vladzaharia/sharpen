@@ -255,8 +255,9 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await page.keyboard.press("Enter");
   await checkCue(page, "player-jersey", "2 of 3");
   const form = page.locator(".stride-register");
-  // A sheet holds the card; the side pane leaves it outside.
-  assert.equal(await form.locator(".coach").count(), width < 1100 ? 1 : 0);
+  // The form stands on My profile, a page: the card stands beside it.
+  assert.equal(new URL(page.url()).pathname, "/apps/player/me");
+  assert.equal(await form.locator(".coach").count(), 0);
   await shot("jersey");
   await button(cue, "Next").click();
   await checkCue(page, "player-team", "3 of 3");
@@ -268,7 +269,6 @@ async function joinAndReserve({ page, player, open, shot, width }) {
     await form.locator("input[name=number]").inputValue(),
     registration.number,
   );
-  await button(form, "Close").click();
 
   if (width === 390) {
     player.meFields.registration = {
@@ -282,7 +282,6 @@ async function joinAndReserve({ page, player, open, shot, width }) {
     await checkCue(page, "player-memberships", "2 of 2");
     assert.equal(await target(page, "player-jersey").count(), 0);
     await finish(page);
-    await button(form, "Close").click();
     player.meFields = {
       gameDay: false,
       leagueSuggestions: [

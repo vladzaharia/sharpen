@@ -8,7 +8,7 @@ import { ALL_TEAMS } from "../../apps/player/preferred-team";
 import { appsQuery, embedded, rememberServer } from "../../client";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { SideLink, sideAt } from "../area";
+import { SideLink } from "../area";
 import { AccountCenter } from "./center";
 import type { Club, TeamPicker } from "./choices";
 import {
@@ -118,7 +118,8 @@ export function PlayerAccount({
       {registered === false && (
         <Link
           className="shell-account__stripe"
-          {...sideAt("profile")}
+          to={playerPaths.me}
+          search={{ ...scopedSearch(search, scope.guild), side: undefined }}
           replace
           data-paint="accent"
         >

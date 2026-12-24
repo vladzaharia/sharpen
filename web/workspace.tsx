@@ -78,7 +78,7 @@ import {
 } from "./navigation";
 import { offlineOf } from "./offline/attached";
 import { Onward } from "./onward";
-import { ownProfileDoor } from "./own-profile";
+import { ownProfileDoor, ownProfilePath } from "./own-profile";
 import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
@@ -89,7 +89,13 @@ import { PlaceSign } from "./shell/sign";
 
 export { scopedSearch };
 
-import { grindPaths, inGrind, isGrindPath, playerPaths } from "./routes";
+import {
+  grindPaths,
+  HOME_ME,
+  inGrind,
+  isGrindPath,
+  playerPaths,
+} from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
 import { FrameContext } from "./shell/frame";
@@ -682,12 +688,12 @@ export function NotFound() {
 export function WorkspaceRedirect({
   guild,
   to = "/profile",
-  side,
 }: {
   guild: string;
-  side?: "profile";
   to?:
     | "/profile"
+    | typeof HOME_ME
+    | typeof playerPaths.me
     | "/games"
     | "/settings"
     | "/sessions"
@@ -704,10 +710,10 @@ export function WorkspaceRedirect({
     redirected.current = target;
     void navigate({
       to,
-      search: scopedSearch(search, guild, side && { side }),
+      search: scopedSearch(search, guild),
       replace: true,
     });
-  }, [guild, navigate, search, side, to]);
+  }, [guild, navigate, search, to]);
   return <Pending page />;
 }
 
@@ -763,7 +769,10 @@ export function Workspace() {
   // The committed match, not the pending location: the old page must stay
   // inside its scope until the launcher replaces it.
   const launcher = useRouterState({
-    select: (state) => state.matches.some((match) => match.routeId === "/apps"),
+    select: (state) =>
+      state.matches.some(
+        (match) => match.routeId === "/apps" || match.routeId === HOME_ME,
+      ),
   });
   return (
     <RuleHistory value={rules}>
@@ -799,6 +808,9 @@ export function useActivityGuild() {
   });
 }
 
+/** Home's pages, which have no server scope of their own. */
+const isHome = (path: string) => path === "/apps" || path === HOME_ME;
+
 function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
@@ -820,7 +832,7 @@ function WorkspaceScope() {
     select: (state) => state.matches.at(-1)?.pathname ?? pathname,
   });
   const leaving =
-    held !== "/apps" &&
+    !isHome(held) &&
     !(held === "/" && embedded) &&
     !isGrindPath(held) &&
     !/^\/(s|apps\/(gameday|player))(\/|$)/i.test(held);
@@ -1019,10 +1031,10 @@ function WorkspaceScope() {
   const key = profileAccessKey(own.data);
   // The screens below start anew with this key, so nothing shows what another person or server left.
   rememberFor(`${guild}:${own.data.profile.discord_id}`);
-  // My own profile opens beside Stride's first page, for anyone who holds the app.
-  if (self && own.data?.player)
+  // My own profile has a page: in Stride for anyone who holds the app, else in Home.
+  if (self)
     return (
-      <WorkspaceRedirect guild={guild} to={playerPaths.home} side="profile" />
+      <WorkspaceRedirect guild={guild} to={ownProfilePath(own.data.player)} />
     );
   // A scanned code while Sharpening is off says so, in the person's terms.
   if (
@@ -1071,7 +1083,7 @@ function WorkspaceScope() {
     gamedayOnly &&
     !self &&
     (!scanner || leaving) &&
-    pathname !== "/apps" &&
+    !isHome(pathname) &&
     !(pathname === "/" && embedded)
   )
     return (
@@ -1112,7 +1124,7 @@ function WorkspaceScope() {
   if (
     !self &&
     !gameday &&
-    pathname !== "/apps" &&
+    !isHome(pathname) &&
     !managerHome &&
     !disabledTeam &&
     !refused &&

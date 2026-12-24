@@ -170,7 +170,7 @@ export function stridePlaces(
     "team",
     now.number ? `plate:${now.number}` : signFor("profile"),
     MY_PROFILE,
-    "?side=profile",
+    link(playerPaths.me),
     "number positions phone record jersey sweater coaching",
     now.position,
   );

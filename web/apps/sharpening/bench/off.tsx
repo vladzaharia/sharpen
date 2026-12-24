@@ -26,7 +26,7 @@ export function SharpeningOff() {
             })}
             href={personalHref(
               guild,
-              `${playerPaths.profile}?${new URLSearchParams({ guild })}`,
+              `${playerPaths.me}?${new URLSearchParams({ guild })}`,
             )}
           >
             My profile

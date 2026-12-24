@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { playerPaths } from "../../routes";
-import { SideLink } from "../../shell/area";
 import { Button, Empty, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerHome } from "./api";
@@ -55,9 +54,13 @@ export function NoGames({
             >
               View calendar
             </Link>
-            <SideLink className="button button--secondary" side="profile">
+            <Link
+              className="button button--secondary"
+              to={playerPaths.me}
+              search={search}
+            >
               Open my profile
-            </SideLink>
+            </Link>
           </div>
         }
       >

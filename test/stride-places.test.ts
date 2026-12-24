@@ -95,10 +95,10 @@ describe("Stride's places", () => {
       const entries = stridePlaces(everybody, level);
       expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
       expect(new Set(entries.map(({ to }) => to)).size).toBe(entries.length);
-      // My profile opens beside the page a person is on; My season is its own page.
+      // My profile and My season are each their own page.
       const at = (name: string) =>
         entries.find((entry) => entry.name === name)?.to;
-      expect(at("My profile")).toBe("?side=profile");
+      expect(at("My profile")).toBe("/apps/player/me?guild=1");
     }
   });
 });

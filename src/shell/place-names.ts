@@ -13,6 +13,7 @@ const PLAYER: Record<string, string> = {
   [playerPaths.hone]: "Training",
   [playerPaths.sharpening]: "My skates",
   [playerPaths.profile]: "My season",
+  [playerPaths.me]: "My profile",
   [playerPaths.rinks]: "Rink guides",
   [playerPaths.rules]: "Rulebook",
 };
@@ -117,7 +118,12 @@ const at = (words: Record<string, string>, key: string) =>
 
 function known(app: Product, path: string, search: URLSearchParams) {
   const of = (key: string) => search.get(key) ?? "";
-  if (app === "launcher") return path === "/apps" ? "My apps" : undefined;
+  if (app === "launcher")
+    return path === "/apps"
+      ? "My apps"
+      : path === "/apps/me"
+        ? "My profile"
+        : undefined;
   if (app === "player") {
     if (path.startsWith(`${playerPaths.games}/`)) return "Game";
     if (path.startsWith(`${playerPaths.rinks}/`)) return "Rink guides";
@@ -174,7 +180,7 @@ export function placeName(app: Product, path: string): string {
 
 /** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
  * that the banner does not become narrower once the scripts are in. */
-const HOME_SIDES = ["profile", "account"];
+const HOME_SIDES = ["account"];
 export function placeBeside(app: Product, path: string): boolean {
   const side = new URLSearchParams(path.split("?", 2)[1]).get("side");
   return app === "launcher" && !!side && HOME_SIDES.includes(side);

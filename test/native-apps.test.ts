@@ -102,11 +102,11 @@ describe("verified app domains", () => {
     }
   });
 
-  it("shares the old address of one's own profile as the side of Stride", () => {
+  it("shares the old address of one's own profile as its page in Stride", () => {
     const here = new URL(
       publicUrl(`/profile?guild=${guildId}`, CANONICAL_ORIGIN),
     );
-    const next = `/apps/player?guild=${guildId}&side=profile`;
+    const next = `/apps/player/me?guild=${guildId}`;
     expect(devicePage(here)).toMatchObject({
       app: "player",
       next,

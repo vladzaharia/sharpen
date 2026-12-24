@@ -189,9 +189,12 @@ export function AppLinks({
   current,
   dismiss,
   tours,
+  inFrame,
 }: {
   club: Club;
   current?: AppId;
+  /** An app that opens here inside Discord too: the one a person on this page came from. */
+  inFrame?: AppId;
   tours?: ReactNode;
   dismiss: () => void;
 }) {
@@ -227,7 +230,9 @@ export function AppLinks({
                 >
                   {content}
                 </a>
-              ) : embedded && app.embedded === "browser" ? (
+              ) : embedded &&
+                app.embedded === "browser" &&
+                app.id !== inFrame ? (
                 <ExternalLink
                   className="app-row"
                   href={appHref(

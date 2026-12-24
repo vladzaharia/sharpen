@@ -21,6 +21,7 @@ import {
   REPORT_ABUSE,
 } from "../core/app-head.ts";
 import type { JerseyHint } from "../core/jerseys.ts";
+import { HOME_ME } from "../core/player-paths.ts";
 import { plateName } from "../core/sweater.ts";
 import type { Shown } from "../core/theme.ts";
 import { hostMode, publicUrl } from "../hosts.ts";
@@ -171,11 +172,7 @@ export function signedInPage(
   const scoped = (path: string) => publicUrl(withGuild(path, guild), origin);
   const rows = [
     guild &&
-      row(
-        scoped("/apps?from=app&side=profile"),
-        "profile",
-        identity ? "My profile" : "Register",
-      ),
+      row(scoped(HOME_ME), "profile", identity ? "My profile" : "Register"),
     row(publicUrl(REPORT_ABUSE, origin), "flag", REPORT_LABEL),
   ];
   const adds =

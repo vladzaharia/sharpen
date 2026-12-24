@@ -64,7 +64,7 @@ export function OfficeAccount({
               <Link
                 className={door}
                 {...ownProfileDoor(
-                  profile === playerPaths.profile,
+                  profile === playerPaths.me,
                   scope.guild,
                   kept,
                   pathname,
