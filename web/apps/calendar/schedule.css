@@ -80,6 +80,15 @@
     flex: none;
     stroke-width: 2.8;
   }
+  @container calendar-head (inline-size < 30rem) {
+    .calendar-schedule__add-word {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
   .calendar-schedule__head-tools {
     display: flex;
     flex-wrap: wrap;

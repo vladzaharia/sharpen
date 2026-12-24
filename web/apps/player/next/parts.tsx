@@ -29,6 +29,7 @@ import { contrast } from "../../../../packages/ui/src/palette";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { sideOfRink } from "../../../rinks/browse";
 import { mapDirections } from "../../../rinks/navigation";
+import { shortRink } from "../../../rinks/short";
 import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
 import { calendarTime } from "../../calendar/dates";
@@ -148,7 +149,14 @@ export function placeFacts(
       words
     );
   return [
-    ...(rink ? [{ icon: MapPin, text: linked(rink) }] : []),
+    ...(rink
+      ? [
+          {
+            icon: MapPin,
+            text: linked(shortRink(rinkGuideFor(rink), rink)),
+          },
+        ]
+      : []),
     ...(room ? [{ icon: DoorOpen, text: room }] : []),
     ...(arrive
       ? [

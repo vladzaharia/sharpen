@@ -15,6 +15,7 @@ export function useBoardFold(
   /** Another week or list may hold other rows. */
   list: string,
 ) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another list is another layout.
   useLayoutEffect(() => {
     const page = root.current;
     const top = page?.querySelector<HTMLElement>(

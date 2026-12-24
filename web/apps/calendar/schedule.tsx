@@ -57,6 +57,7 @@ import {
   cleared,
   clearedFrom,
 } from "./selection";
+import { StaffSwitch, staffCount } from "./staff-switch";
 import { dayKey, useRise, useSwipe, useTurn } from "./turn";
 import { type Mark, WeekBoard } from "./week-board";
 import weekBoard from "./week-board.css?url";
@@ -80,7 +81,7 @@ export type CalendarProps = Choices & {
   publicIceGuide?: boolean;
   /** Lists only the ice that a person can make, while it is on. */
   finder?: IceFinder;
-  /** What a team's staff do here, in the place of the choice. */
+  /** What a team's staff add here. With it the page is theirs, and so is the choice. */
   actions?: ReactNode;
   busy?: boolean;
   unavailable?: boolean;
@@ -323,7 +324,13 @@ export function Calendar({
               range={range}
               choose={(next) => choose(next)}
               show={(next) => choose(day, next)}
-              filters={finds ? finds.narrows : filterCount(filters)}
+              filters={
+                finds
+                  ? finds.narrows
+                  : actions
+                    ? staffCount(filters)
+                    : filterCount(filters)
+              }
               set={filterWords(filters, options, teamId, finds && menu.ice)}
               onFilter={hasOptions ? () => setFiltering(true) : undefined}
               tour={
@@ -335,8 +342,11 @@ export function Calendar({
                     ? "player-ice-filtered"
                     : undefined
               }
+              action={actions}
               slab={
-                ice.types.length > 0 || finds ? (
+                actions ? (
+                  <StaffSwitch filters={filters} apply={apply} />
+                ) : ice.types.length > 0 || finds ? (
                   <Slab
                     views
                     label="Show"
@@ -354,9 +364,7 @@ export function Calendar({
                       next === "ice" ? finder?.look() : leave(next)
                     }
                   />
-                ) : (
-                  actions
-                )
+                ) : undefined
               }
               hours={
                 finds && !finds.shut

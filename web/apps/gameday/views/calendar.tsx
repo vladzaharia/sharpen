@@ -151,7 +151,8 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
               disabled={denied}
               onClick={() => setLayer("add")}
             >
-              <Plus size={20} aria-hidden /> Add
+              <Plus size={20} aria-hidden />
+              <span className="calendar-schedule__add-word">Add</span>
             </Button>
           }
         />

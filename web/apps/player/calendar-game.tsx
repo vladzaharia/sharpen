@@ -8,6 +8,7 @@ import {
   Globe,
   Hourglass,
   Info,
+  ListOrdered,
   SquarePen,
   Trophy,
 } from "lucide-react";
@@ -106,30 +107,16 @@ export function CalendarGame({ row, now, near }: Props) {
   return <Ahead row={row} now={now} near={near} />;
 }
 
-const detailsWords = (row: PlayerGameRow) =>
-  isPractice(row) ? "Practice details" : "Game details";
-
-function DetailsLink({
-  row,
-  main,
-  words = detailsWords(row),
-}: {
-  row: PlayerGameRow;
-  main?: boolean;
-  words?: string;
-}) {
+/** The way to the game's page from the answers. Its side always has one too. */
+function DetailsLink({ row, words }: { row: PlayerGameRow; words: string }) {
   return (
     <GameDetailsLink
       guide
       origin="schedule"
       gameId={row.id}
-      className={
-        main
-          ? buttonClass({ variant: "primary", size: "big", wide: true })
-          : ACTION
-      }
+      className={buttonClass({ variant: "primary", size: "big", wide: true })}
     >
-      {main ? words : inAction(<Info aria-hidden />, words)}
+      {words}
     </GameDetailsLink>
   );
 }
@@ -144,17 +131,8 @@ function CalledOff({ row, now }: Props) {
       width={1}
       place={placeFacts({ game: row }, PLACE)}
       mine={postponed && <Climb>No new time yet</Climb>}
-      answer={
-        <>
-          {look ? <FindIceMain look={look} /> : <DetailsLink row={row} main />}
-        </>
-      }
-      actions={
-        <>
-          {look && <DetailsLink row={row} />}
-          <DetailsPlace />
-        </>
-      }
+      answer={look && <FindIceMain look={look} />}
+      actions={<DetailsPlace />}
     >
       <CalendarGamePane row={row} now={now} />
     </Opened>
@@ -206,9 +184,7 @@ function Done({ row, now }: Props) {
           {row.mark && <NoShowBadge />}
         </>
       }
-      answer={
-        <DetailsLink row={row} main words={score ? "The recap" : undefined} />
-      }
+      answer={score && <DetailsLink row={row} words="The recap" />}
       actions={
         <>
           {!isPractice(row) && (
@@ -309,7 +285,6 @@ function Guest({ row, now, near }: Props) {
       }
       actions={
         <>
-          {!asked && <DetailsLink row={row} />}
           <DirectionsAction rink={row.rink} />
           <DetailsPlace />
         </>
@@ -332,7 +307,8 @@ function lead(row: PlayerGameRow, now: number) {
     row.clash && row.clashWith && status !== "out"
       ? `with ${row.clashWith.name.split(" vs ")[0]} at ${clock(row.clashWith.startsAt, timeZone)}`
       : row.waitlist && status !== "out"
-        ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
+        ? // Its place stands among the facts.
+          null
         : status === "in"
           ? "You’re in"
           : status === "maybe"
@@ -379,6 +355,14 @@ function Ahead({ row: game, now, near }: Props) {
       ),
       ...hereFact(row.startsAt, row.timeZone),
       ...(out ? [] : spotFact(row)),
+      ...(row.waitlist && !out
+        ? [
+            {
+              icon: ListOrdered,
+              text: `Waitlist, ${ordinal(row.waitlist.place)}`,
+            },
+          ]
+        : []),
     ],
     out
       ? []
@@ -456,7 +440,6 @@ function Ahead({ row: game, now, near }: Props) {
               {late ? runningLateWords(late.minutes) : RUNNING_LATE}
             </Action>
           )}
-          <DetailsLink row={row} />
           <DetailsPlace />
         </>
       }

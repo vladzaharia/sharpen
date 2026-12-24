@@ -194,7 +194,10 @@ export function IceDay({
         ...(visitor ? [{ icon: Info, text: visitor }] : []),
       ]}
       mine={
-        !mine && !expired && !session.canGo && spots && <Climb>{spots}</Climb>
+        !mine &&
+        !expired &&
+        !session.canGo &&
+        spots && <Climb>{spots.replaceAll(" · ", ", ")}</Climb>
       }
       answer={
         <>

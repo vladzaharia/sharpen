@@ -29,6 +29,7 @@ export function CalendarHead({
   onFilter,
   tour,
   slab,
+  action,
   hours,
 }: {
   range: CalendarRange;
@@ -43,6 +44,8 @@ export function CalendarHead({
   tour?: string;
   /** What the calendar shows. */
   slab?: ReactNode;
+  /** The one thing to do here, at the end of the line of the days. */
+  action?: ReactNode;
   /** The hours to find ice in: what they are, and whether they are narrowed. */
   hours?: { word: string; set: boolean; ask(): void };
 }) {
@@ -125,6 +128,7 @@ export function CalendarHead({
           <CalendarDays size={22} aria-hidden />
         </IconButton>
         {!slab && tools}
+        {action}
       </div>
       {slab && (
         <div className="calendar-schedule__head-tools">

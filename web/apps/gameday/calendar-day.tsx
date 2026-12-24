@@ -14,7 +14,15 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import { Action, Button, Climb, Crest } from "../../../packages/ui/src";
+import {
+  Action,
+  Button,
+  Climb,
+  Crest,
+  Group,
+  ListRow,
+  RowList,
+} from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
 import { rinkGuideFor } from "../../../src/core/rink-guides";
@@ -97,7 +105,7 @@ function gameLook(
               ? [
                   {
                     sign: <CircleQuestionMark aria-hidden />,
-                    text: `${standing.noReply} to reply`,
+                    text: `${standing.noReply} no reply`,
                   },
                 ]
               : []),
@@ -186,7 +194,10 @@ function GameDay({
                 icon: MapPin,
                 text: (
                   <span className="cal-place">
-                    {rallyPlaceLink(game.rink) ?? game.rink}
+                    {rallyPlaceLink(
+                      game.rink,
+                      shortRink(rinkGuideFor(game.rink), game.rink),
+                    ) ?? shortRink(rinkGuideFor(game.rink), game.rink)}
                   </span>
                 ),
               },
@@ -293,9 +304,6 @@ function GameDay({
               {inAction(<Megaphone aria-hidden />, "Roll call")}
             </Link>
           )}
-          <Link className={ACTION} {...link("game")}>
-            {inAction(<Disc3 aria-hidden />, plusWords)}
-          </Link>
           {guide ? (
             <SideLink className={ACTION} side={guide}>
               {inAction(<MapSign aria-hidden />, "Rink guide")}
@@ -316,18 +324,25 @@ function GameDay({
         </>
       }
     >
-      {online && coaching && (data.team.hone === "plus" || practice) && (
-        <Touches
-          of={`game-${id}`}
-          title={practice ? "Practice" : `vs ${opponentOf(game)}`}
-          paint="black"
-        >
-          {data.team.hone === "plus" && (
-            <HoneFooter staff team={team.id} game={id} ended={now >= endsAt} />
-          )}
-          {practice && <TrainingLink teamId={team.id} />}
-        </Touches>
-      )}
+      <Touches
+        of={`game-${id}`}
+        title={practice ? "Practice" : `vs ${opponentOf(game)}`}
+        paint="black"
+      >
+        <Group name={practice ? "Practice" : "The game"}>
+          <RowList label={name}>
+            <ListRow
+              lead={<Disc3 aria-hidden />}
+              name={plusWords}
+              open={<Link {...link("game")}>{null}</Link>}
+            />
+          </RowList>
+        </Group>
+        {online && coaching && data.team.hone === "plus" && (
+          <HoneFooter staff team={team.id} game={id} ended={now >= endsAt} />
+        )}
+        {online && coaching && practice && <TrainingLink teamId={team.id} />}
+      </Touches>
     </Opened>
   );
 }
