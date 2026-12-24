@@ -27,6 +27,7 @@ vi.mock("../../../shell/stage", async (actual) => ({
   useTop: vi.fn(),
 }));
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));

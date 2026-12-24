@@ -134,9 +134,15 @@ export function answerTo({ finding, subject }: Read) {
   };
 }
 
-/** "3 of 5 entries": the count with the thing counted. */
-export const countOf = (finding: Finding) =>
-  `${count(finding)} ${topics[finding.key].denom.split(/,| (?:with|under|against|in|by) /)[0]}`;
+/** "3 of 5 entries": the count with the thing counted, and nothing on how. */
+export const countOf = (finding: Finding) => {
+  const [thing] = topics[finding.key].denom
+    .replace(/^(?:visible|playable|controllable|their puck|their) /, "")
+    .split(
+      /,| (?:along|around|at|behind|below|by|from|in|of|off|on|passing|sent|under|against|with) /,
+    );
+  return `${count(finding)} ${thing}`;
+};
 
 /** A title inside a sentence: "Staggered entry" follows "Practice". */
 export const within = (title: string) =>

@@ -10,8 +10,9 @@ import {
 import type { Recap } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { Prep } from "../prep";
+import { MyPrep } from "../prep-mine";
 import { playerReplay, type Surface } from "./model";
-import { PlayerReview, Players, Preparation } from "./personal";
+import { PlayerReview, Players } from "./personal";
 import { Team } from "./team";
 
 vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
@@ -24,6 +25,7 @@ vi.mock("../../../shell/stage", async (actual) => ({
   useTop: vi.fn(),
 }));
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
@@ -137,7 +139,7 @@ describe("scheduled rinks in preparation and review", () => {
     data.evidence.team = [entry];
     const staff = { ...props, staff: true };
     for (const html of [
-      renderToStaticMarkup(<Preparation surface={props} />),
+      renderToStaticMarkup(<MyPrep surface={props} />),
       renderToStaticMarkup(<Prep surface={staff} phase={0} />),
     ]) {
       expect(html).toContain('class="rink-place-link">KCI, Rink 3');
@@ -166,7 +168,7 @@ describe("scheduled rinks in preparation and review", () => {
     const props = surface();
     if (!props.data.next) throw new Error("Missing schedule");
     props.data.next.rink = "Everett";
-    const html = renderToStaticMarkup(<Preparation surface={props} />);
+    const html = renderToStaticMarkup(<MyPrep surface={props} />);
     expect(html).toContain("Everett");
     expect(html).not.toContain("Rink guide");
   });
@@ -428,22 +430,6 @@ describe("personal coaching", () => {
     expect(coaching).toContain("Report a wrong jersey");
   });
 
-  it("keeps the team cue's excluded observations separate from the first shift", () => {
-    const props = surface();
-    props.data.evidence?.team.push({
-      ...entry,
-      key: "support",
-      unclear: 4,
-      games: [{ ...recent, unclear: 4 }, older],
-    });
-    const html = renderToStaticMarkup(<Preparation surface={props} />);
-    const [lead, team] = html.split("<h2>Team cues</h2>");
-    expect(lead).toContain("1 unclear, excluded");
-    expect(lead).not.toContain("4 unclear");
-    expect(team).toContain(topics.support.denom);
-    expect(team).toContain("4 unclear, excluded");
-  });
-
   it("pairs the chosen game's read, clip and exercise and separates the imported plan", () => {
     const props = surface();
     const html = renderToStaticMarkup(
@@ -562,14 +548,10 @@ describe("personal coaching", () => {
       ],
     };
     const props = surface([{ ...entry, games: [practice, ...entry.games] }]);
-    const html = renderToStaticMarkup(<Preparation surface={props} />);
-    expect(html).toContain("3 of 5");
-    expect(html).toContain("2 games");
-    expect(html).toContain("Watch 0:37");
-    expect(html).not.toContain("Watch 1:18");
-    expect(html).toContain("Jersey 19");
-    expect(html.split("Film report")[0]).not.toContain("Warm-up");
-    expect(html).toContain("Catch in stride");
+    const html = renderToStaticMarkup(<MyPrep surface={props} />);
+    expect(html).toContain("3 of 5 entries");
+    expect(html).toContain("Film report");
+    expect(html).not.toMatch(/1:18|Warm-up/);
   });
 
   it("keeps a missed read distinct from the target and avoids duplicate practice links", () => {
@@ -657,12 +639,14 @@ describe("personal coaching", () => {
   it("keeps the report drill when no reviewed play qualifies", () => {
     const props = surface([]);
     for (const page of [
-      <Preparation key="prep" surface={props} />,
+      <MyPrep key="prep" surface={props} />,
       <PlayerReview key="review" surface={props} />,
     ]) {
       const html = renderToStaticMarkup(page);
       expect(html).toContain("Catch in stride");
-      expect(html).not.toMatch(/Examples|Watch |No confirmed observations/);
+      expect(html).not.toMatch(
+        /Examples|Watch |No confirmed observations|No film/,
+      );
     }
   });
 });

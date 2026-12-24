@@ -109,7 +109,7 @@ function Before({ surface, game, selected }: PageProps) {
       />
       <section {...paintProps(paint)} className="hone-prep__list">
         {game.rink && (
-          <p className="hone-prep__where">
+          <p className="hone-prep-mine__where">
             <MapPin aria-hidden />{" "}
             <RinkPlace rink={game.rink}>{game.rink}</RinkPlace>
           </p>
@@ -229,7 +229,7 @@ function Mine(props: MineProps) {
     </section>
   );
   return (
-    <div className="hone-prep__board hone-prep__mine" ref={board}>
+    <div className="hone-prep__board hone-prep-mine" ref={board}>
       <Block
         id="habit"
         paint={props.paint}

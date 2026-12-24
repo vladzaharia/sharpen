@@ -45,7 +45,7 @@ export function MineExamples({
       </Action>
       {shown && (
         <Task title={topic.name} onClose={() => setShown(false)}>
-          <div className="hone-prep__aside">
+          <div className="hone-prep-mine__aside">
             <p>{topic.observed}</p>
             <dl className="hone-prep__does">
               <div>
@@ -172,7 +172,7 @@ export function FilmReport({
       </Action>
       {shown && (
         <Task title="Film report" onClose={() => setShown(false)}>
-          <div className="hone-prep__aside">
+          <div className="hone-prep-mine__aside">
             <p className="hone-prep__of">
               {title}, {dayLabel(startsAt, data.timeZone)}
             </p>

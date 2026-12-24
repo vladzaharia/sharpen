@@ -11,7 +11,6 @@ import {
 } from "../../../../packages/ui/src";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import { decisionExample } from "../../../../src/team/coaching/practice-reads";
-import { briefing, sampleLabel } from "../../../../src/team/coaching/reads";
 import {
   shirtColors,
   validColor,
@@ -42,7 +41,7 @@ import {
 } from "../../../brand/game-figures";
 import { RinkPlace } from "../../../rinks/place";
 import { plural, stamp } from "../../../team/format";
-import { clubDates, clubDay, clubStamp } from "../club-zone";
+import { clubDates, clubDay } from "../club-zone";
 import { opportunityFor } from "../learning";
 import { PlayerSpacing } from "../observations";
 import { coachingSetup, drillFor } from "../training-choice";
@@ -63,11 +62,9 @@ import {
   roleOf,
   type Subject,
   type Surface,
-  scout,
 } from "./model";
 import { myOpenIce, Overall } from "./overall";
 import styles from "./personal.css?url";
-import { opponentCues } from "./preparation";
 import { ScrimmageFilm } from "./scrimmage-film";
 import { ReviewShifts, SkatingAdvice, skatingChoice } from "./skating";
 
@@ -212,12 +209,12 @@ function Coaching({
   surface: Surface;
   subject: Subject;
   focus?: Finding;
-  game?: string;
+  game: string;
   review?: Recap;
 }) {
   if (!focus)
     return review ? (
-      <Report surface={surface} review={review} prep={!game} />
+      <Report surface={surface} review={review} />
     ) : (
       <Empty>No confirmed observations yet.</Empty>
     );
@@ -228,31 +225,17 @@ function Coaching({
   const setup = drillFor(key, !!goalie);
   const distinct =
     review?.drill === drill && setup?.detail !== coachingSetup(drill);
-  // The prep count can cover multiple games, but never mix a practice clip
-  // into that sample. A review has already been narrowed to its selected game.
   const { row, clip } = decisionExample(focus, game) ?? {};
   const card = opportunityFor(surface.data, subject, key, game);
-  const cue =
-    subject.kind === "team"
-      ? "Team cue"
-      : subject.kind === "scout"
-        ? "Opponent cue"
-        : topic.kind === "goalie"
-          ? "In net"
-          : "First shift";
   return (
     <Panel className="hr-lead">
       <div className="hr-tight">
         <FindingTitle finding={focus} />
         <p className="hr-meta">
           Reviewed {topic.denom}
-          {!game && ` · ${sampleLabel(focus)}`}
           {focus.unclear > 0 && ` · ${focus.unclear} unclear, excluded`}
         </p>
-        <p className="hr-cue">
-          {!game && <strong>{cue} · </strong>}
-          {action}
-        </p>
+        <p className="hr-cue">{action}</p>
       </div>
       <div className="hr-lesson-actions">
         {row && clip && (
@@ -287,7 +270,6 @@ function Coaching({
           <p className="hr-meta">
             {teaching(key, clip.matched)} ·{" "}
             {clip.angle === "goalie" ? "Goalie view" : "Rink view"}
-            {!game && ` · ${clubDay(row.at)} · ${row.title}`}
           </p>
         )}
         <p>
@@ -309,12 +291,10 @@ function Coaching({
 function Report({
   review,
   surface,
-  prep,
   focus,
 }: {
   review: Recap;
   surface: Surface;
-  prep?: boolean;
   focus?: Finding;
 }) {
   const { plan, drill } = review;
@@ -329,26 +309,19 @@ function Report({
     <Panel>
       <div className="hr-tight">
         <h2>Film report</h2>
-        {prep && (
-          <p className="hr-meta">
-            {clubDay(review.startsAt)} · {review.title}
-          </p>
-        )}
-        {!prep && review.focus && <p>{review.focus}</p>}
-        {!prep && <p>{plan.strength}</p>}
+        {review.focus && <p>{review.focus}</p>}
+        <p>{plan.strength}</p>
         <p>
-          <strong>{prep ? "Warm-up" : "On the replay"} · </strong>
-          {prep ? plan.before : plan.after}
+          <strong>On the replay · </strong>
+          {plan.after}
         </p>
         <p>{plan.during}</p>
       </div>
-      {!prep && (
-        <div className="hr-tight hr-rule">
-          <h3>Next practice</h3>
-          <p>{plan.drill}</p>
-          <p className="hr-meta">{plan.measure}</p>
-        </div>
-      )}
+      <div className="hr-tight hr-rule">
+        <h3>Next practice</h3>
+        <p>{plan.drill}</p>
+        <p className="hr-meta">{plan.measure}</p>
+      </div>
       {card && surface.learn && (
         <Button onClick={() => surface.learn?.(card.id)}>
           Practice this report
@@ -362,102 +335,6 @@ function Report({
         />
       )}
     </Panel>
-  );
-}
-
-export function Preparation({ surface }: { surface: Surface }) {
-  const { data, open } = surface;
-  const game = data.next;
-  if (!game) return <Empty>No upcoming game.</Empty>;
-  const me = data.practice.self;
-  const mine = game.unit.find((p) => p.self);
-  const brief = briefing(data, false);
-  const goalie = brief?.role === "goalie";
-  const focus = brief?.source === "personal" ? brief.focus : undefined;
-  const review = brief?.recap;
-  const opponent =
-    brief?.counter &&
-    opponentCues({
-      surface,
-      name: scout(data, game.opponent)?.name ?? game.title,
-      subject: { kind: "scout", id: game.opponent, goalie, group: true },
-      brief,
-    });
-  const alongside = brief?.source !== "scout" && opponent?.first;
-  const unit = game.unit.length > 1 && (
-    <section className="hr-tight">
-      <h2>Your unit</h2>
-      <Panel className="hr-unit">
-        {game.unit.map((p) => (
-          <div key={`${p.position}-${p.number}-${p.name}`}>
-            <span className="hr-meta">{p.position}</span>
-            <JerseyDisc
-              size={40}
-              number={p.number}
-              variant={p.self ? "me" : "default"}
-            />
-            <strong>{p.name}</strong>
-          </div>
-        ))}
-      </Panel>
-    </section>
-  );
-
-  return (
-    <div className="hr-grid hr-personal">
-      <PersonalStyles />
-      <div className="hr-stack">
-        <div className="hr-spread">
-          <Identity
-            self
-            name={mine?.name ?? me?.name ?? data.name}
-            number={mine?.number ?? me?.number}
-            spot={game.kind === "scrimmage" ? null : game.spot}
-            detail={`${game.title} · ${clubStamp(game.startsAt)}`}
-          />
-          <GameRink data={data} game={game.id} />
-        </div>
-        <GameCues surface={surface} game={game.id} />
-        {brief?.source === "scout" ? (
-          opponent?.first
-        ) : (
-          <Coaching
-            surface={surface}
-            subject={
-              brief?.source === "team"
-                ? { kind: "team", group: true }
-                : { kind: "personal" }
-            }
-            focus={brief?.focus}
-            review={review}
-          />
-        )}
-        {!alongside && unit}
-      </div>
-      {alongside && unit && (
-        <>
-          {alongside}
-          {unit}
-        </>
-      )}
-      <div className="hr-stack">
-        {!unit && alongside}
-        {opponent?.rest}
-        {!goalie && (
-          <Findings
-            title="Team cues"
-            subject={{ kind: "team", group: true }}
-            findings={(brief?.team ?? [])
-              .filter((f) => f !== brief?.focus)
-              .slice(0, 3)}
-            open={open}
-          />
-        )}
-        {focus && review && (
-          <Report surface={surface} review={review} focus={focus} prep />
-        )}
-      </div>
-    </div>
   );
 }
 

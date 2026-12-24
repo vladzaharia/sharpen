@@ -750,7 +750,8 @@ async function player(t, traffic) {
   await openJob(page, "prep");
   await button(page, "Game prep").click();
   await heading(page, "Game prep");
-  await page.getByRole("button", { name: "Examples" }).first().click();
+  await button(page, "Examples").click();
+  await button(page, "Film room").click();
   await heading(page, "Film room");
   await heading(page, "Teaching example");
   await heading(page, "Recent games");
@@ -767,11 +768,12 @@ async function player(t, traffic) {
   assert.doesNotMatch(cue ?? "", /Inside pressure|forechecker/);
   await prep.click();
   await heading(page, "Game prep");
-  await heading(page, "Your unit");
+  await heading(page, "My unit");
   await button(page, "Examples").click();
+  await button(page, "Film room").click();
   await heading(page, "Film room");
   await clips(t, traffic);
-  await button(page, "Staggered entry").click();
+  await button(page, "Practice staggered entry").click();
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");

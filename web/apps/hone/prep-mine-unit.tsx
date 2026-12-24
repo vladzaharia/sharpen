@@ -10,7 +10,7 @@ export function Unit({ mates, color }: { mates: Mate[]; color?: string }) {
   const colors = color ? { primary: color, secondary: "#ffffff" } : undefined;
   return (
     <section
-      className="hone-prep__unit"
+      className="hone-prep-mine__unit"
       style={
         {
           "--sheet": ICE.sheet,
@@ -21,7 +21,7 @@ export function Unit({ mates, color }: { mates: Mate[]; color?: string }) {
       }
     >
       <Climb as="h2">My unit</Climb>
-      <ul className="hone-prep__mates" aria-label="My unit">
+      <ul className="hone-prep-mine__mates" aria-label="My unit">
         {mates.map((p) => (
           <li
             key={`${p.spot}-${p.number}`}
