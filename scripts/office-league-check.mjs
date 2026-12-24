@@ -214,8 +214,8 @@ export async function checkLeagueControls({
     await button("Done", done).click();
     await done.waitFor({ state: "hidden" });
     if (wide) {
-      // The menu's entry works every time, and another place closes what it opened.
-      const entry = page.locator('a[href*="part=upload"]').first();
+      // The page's button works every time, and another place closes what it opened.
+      const entry = button("Add from a file");
       const seasons = page
         .locator(".office-league__places")
         .getByRole("radio", { name: "Seasons" });
