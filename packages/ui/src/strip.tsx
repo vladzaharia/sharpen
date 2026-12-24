@@ -13,8 +13,11 @@ export type Line = {
   art?: ReactNode;
 };
 
+/** The line of an open thing. Its name may be the button that changes it. */
+export type OpenLine = Omit<Line, "art" | "name"> & { name: ReactNode };
+
 /** The words of a strip on one baseline. Its button or link is the caller's. */
-export function StripLine({ sign, name, fact }: Omit<Line, "art">) {
+export function StripLine({ sign, name, fact }: OpenLine) {
   return (
     <>
       {sign && <span className="ui-strip__tab" aria-hidden="true" />}

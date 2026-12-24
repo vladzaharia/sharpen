@@ -549,10 +549,10 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         </FilmSides>
       );
     }
-    if (page === "scrimmages" && plus && data.scrimmages?.sessions.length)
+    if (page === "scrimmages" && plus)
       return (
         <Scrimmages
-          history={data.scrimmages}
+          history={data.scrimmages ?? { sessions: [] }}
           reviews={data.reviews}
           guild={data.guildId}
           origin={origin}

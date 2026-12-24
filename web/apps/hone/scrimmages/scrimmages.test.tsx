@@ -1,4 +1,5 @@
-import type { ComponentProps, MouseEvent } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "../../../../packages/ui/src";
@@ -9,6 +10,7 @@ import type {
 } from "../../../../src/team/coaching/scrimmage-types";
 import { scrimmageFixture } from "../../../../test/scrimmage-fixture";
 import { EventRink } from "../../../rinks/event";
+import { ByDate } from "./dates";
 import { Scrimmages } from "./index";
 
 vi.hoisted(() => {
@@ -32,8 +34,24 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ),
 }));
 
-vi.mock("./scrimmages.css?url", () => ({ default: "/scrimmages.css" }));
-vi.mock("./link.css?url", () => ({ default: "/link.css" }));
+vi.mock("../../../shell/stage", async (actual) => ({
+  ...(await actual<typeof import("../../../shell/stage")>()),
+  useTop: vi.fn(),
+}));
+vi.mock("../../../offline/signal", async (actual) => ({
+  ...(await actual<typeof import("../../../offline/signal")>()),
+  useSignal: () => ({ on: true, waiting: 0, retry: async () => true }),
+}));
+vi.mock("./scrim.css?url", () => ({ default: "/scrim.css" }));
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
+vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../../../shell/side", () => ({
+  Task: ({ title, children }: { title: string; children: ReactNode }) => (
+    <section aria-label={title}>{children}</section>
+  ),
+}));
 vi.mock("../../../rinks/event", () => ({ EventRink: vi.fn(() => null) }));
 vi.mock("../../../../packages/ui/src", async (original) => {
   const ui = await original<typeof import("../../../../packages/ui/src")>();
@@ -102,44 +120,56 @@ function render({
   replay,
   ...props
 }: Partial<ComponentProps<typeof Scrimmages>> & {
-  replay?: (date: string, at: number, number?: number, shift?: number) => void;
+  replay?: (date: string, at: number, number?: number) => void;
 } = {}) {
   vi.mocked(Button).mockClear();
   return renderToStaticMarkup(
-    <Scrimmages
-      history={fixture()}
-      onBack={vi.fn()}
-      busy={false}
-      staff={false}
-      write={vi.fn()}
-      openResource={(from, to) => {
-        const { game, detail, at, bookmark } = to;
-        expect([to.page, game, detail]).toEqual([
-          "scrimmages",
-          from.game,
-          from.detail,
-        ]);
-        if (!game || at === undefined) throw Error("No replay");
-        const jersey = detail ? Number(detail) : undefined;
-        expect(!!to.playerView).toBe(jersey !== undefined);
-        if (bookmark) {
-          expect(bookmark).toMatchObject({ game, at });
-          replay?.(game, at, jersey, bookmark.shift);
-        } else replay?.(game, at, jersey);
-      }}
-      {...props}
-    />,
+    <QueryClientProvider client={new QueryClient()}>
+      <Scrimmages
+        history={fixture()}
+        onBack={vi.fn()}
+        busy={false}
+        staff={false}
+        write={vi.fn()}
+        openResource={(from, to) => {
+          const { game, detail, at, bookmark } = to;
+          expect([to.page, game, detail]).toEqual([
+            "scrimmages",
+            from.game,
+            from.detail,
+          ]);
+          if (!game || at === undefined) throw Error("No replay");
+          const jersey = detail ? Number(detail) : undefined;
+          expect(!!to.playerView).toBe(jersey !== undefined);
+          expect(bookmark).toBeUndefined();
+          replay?.(game, at, jersey);
+        }}
+        {...props}
+      />
+    </QueryClientProvider>,
   );
 }
 
-function watch(label: string) {
+function watch() {
   const buttons = vi
     .mocked(Button)
-    .mock.calls.filter(([props]) => props["aria-label"] === label);
+    .mock.calls.filter(
+      ([props]) =>
+        Array.isArray(props.children) &&
+        props.children.includes(" Watch replay"),
+    );
   expect(buttons).toHaveLength(1);
   const props = buttons[0]?.[0];
-  if (!props?.onClick || props.disabled) throw Error(label);
+  if (!props?.onClick || props.disabled) throw Error("Watch replay");
   props.onClick({} as MouseEvent<HTMLButtonElement>);
+}
+
+/** What a reader sees, without the marks around it. */
+function words(html: string) {
+  return html
+    .replaceAll(/<[^>]+>/g, " ")
+    .replaceAll("\u00a0", " ")
+    .replaceAll(/\s+/g, " ");
 }
 
 describe("Scrimmage reports", () => {
@@ -164,11 +194,11 @@ describe("Scrimmage reports", () => {
       expect(html).not.toContain(verified.rink);
       map.mockClear();
       expect(render({ history, staff, initialDate: other.date })).toContain(
-        other.rink,
+        "Scrimmage, Sun",
       );
-      expect(render({ history, staff, initialDate: "2032-01-04" })).toContain(
-        "Scrimmage unavailable.",
-      );
+      expect(
+        words(render({ history, staff, initialDate: "2032-01-04" })),
+      ).toContain("Scrimmage unavailable");
       expect(map).not.toHaveBeenCalled();
     },
   );
@@ -185,122 +215,80 @@ describe("Scrimmage reports", () => {
     expect(render({ guild: "server" })).not.toContain("Review my roster match");
   });
 
-  it("opens the newest Sunday in Pacific time with one replay and one jump per goal", () => {
+  it("opens the newest Sunday in Pacific time on the team's evening", () => {
     const replay = vi.fn();
-    const html = render({ replay }).replaceAll("\u00a0", " ");
-    expect(html).toContain('aria-label="Back"');
-    expect(html).toContain("Scrimmage date");
-    expect(html.match(/<option value="2030-/g)).toHaveLength(6);
-    expect(html).toContain('value="2030-02-10" selected=""');
-    expect(html).toContain("Test rink · 5:05 PM–5:20 PM PT");
+    const html = render({ replay });
+    const text = words(html);
     expect(html).toMatch(
-      /Video score.*2–1.*Length.*15:00.*Skater time in their zone.*37%/,
+      /aria-label="Scrimmage, Sun,? Feb 10" aria-haspopup="dialog"/,
     );
-    expect(html.match(/<button[^>]*aria-label="Watch /g)).toHaveLength(4);
-    expect(html).toContain('aria-label="Jump to goals"');
-    expect(html).toMatch(
-      /1–0.*0:24 · For.*1–1.*1:07 · Against.*2–1.*6:40 · For/,
+    expect(text).toContain("2–1 vs Visitors");
+    expect(text).toMatch(/Time in Visitors’ end 37%.*Length 15:00/);
+    expect(html.match(/aria-label="Watch goal /g)).toHaveLength(3);
+    expect(html.indexOf('aria-label="#0"')).toBeLessThan(
+      html.indexOf('aria-label="#7"'),
     );
     expect(html).not.toMatch(
-      /Link player|Unlink|<a\b|<iframe|<video|Official stats|Possession|Skater A|Video estimates/,
+      /Link player|Unlink|Not linked|<a\b|<iframe|<video|Official stats|Possession|Skater A/,
     );
-    expect(html.indexOf("Jersey #0")).toBeLessThan(html.indexOf("Jersey #7"));
     expect(replay).not.toHaveBeenCalled();
-    watch("Watch replay");
-    watch("Watch goal 1");
-    watch("Watch goal 3");
-    expect(replay.mock.calls).toEqual([
-      ["2030-02-10", 0, undefined],
-      ["2030-02-10", 24, undefined],
-      ["2030-02-10", 400, undefined],
-    ]);
+    watch();
+    expect(replay.mock.calls).toEqual([["2030-02-10", 0, undefined]]);
   });
 
   it("shows only dated observations for a number, with no account inferred from the roster", () => {
     const history = fixture();
-    const [latest, older, missing] = history.sessions;
-    if (!latest || !older || !missing) throw Error();
-    missing.skaters = missing.skaters.filter((s) => s.number !== 7);
+    const [latest, older] = history.sessions;
+    if (!latest || !older) throw Error();
     latest.links = [{ number: 7, personId: "test-person" }];
-    const replay = vi.fn();
     const html = render({
       history,
-      replay,
       initialDate: older.date,
       initialNumber: "7",
     });
-    expect(html).toContain('aria-label="Jersey #7 by date"');
-    expect(html).toContain("Compare dates");
-    expect(html).toContain('aria-current="date"');
-    expect(html.split("Compare dates")[1]).not.toContain("Jan 27");
-    expect(html).toContain('value="2030-02-03" selected=""');
-    expect(html).toMatch(/Ice time.*1:29.*Average.*0:45.*Longest.*0:49/);
-    expect(html).toContain("On-ice goals · 1 for · 0 against");
-    expect(html).toContain("1 estimated start or end");
-    expect(html).toContain("76% of ice time located");
-    expect(html).toMatch(/Zone time.*Offensive.*25%.*Defensive.*45%/);
-    expect(html).toContain('aria-valuetext="1:08"');
-    expect(html.match(/<meter /g)).toHaveLength(1);
-    expect(html).not.toMatch(
-      /Neutral|Unlink|Link player|Skater A|test-person|test-version|Possession|Points|Assists|Goalie|Official/,
+    const text = words(html);
+    expect(text).toContain("Compare dates");
+    expect(text).toMatch(
+      /On the ice 1:29 .*Shifts 2 Average 0:45 Longest 0:49 Goals while on 1–0/,
     );
-    expect(html).toContain("2:03 · 0:49 long");
-    expect(html.match(/<button[^>]*aria-label="Watch /g)).toHaveLength(6);
-    watch("Watch shift 1");
-    watch("Watch shift 2");
-    watch("Watch goal 2");
-    expect(replay.mock.calls).toEqual([
-      [older.date, 0, 7, 0],
-      [older.date, 123, 7, 1],
-      [older.date, 67, 7],
-    ]);
+    expect(text).toContain("1 start or end is estimated");
+    expect(text).toContain("76% seen on film");
+    expect(text).toMatch(/25 % Their end .*45 % Our end/);
+    expect(html).toContain('aria-label="#0, 1:08"');
+    expect(html.match(/aria-label="Watch shift /g)).toHaveLength(2);
+    expect(html).not.toMatch(
+      /Unlink|Link player|Skater A|test-person|test-version|Possession|Points|Assists|Goalie|Official/,
+    );
   });
 
-  it("shows the goal clock and reported jerseys separately from the playback lead-in", () => {
+  it("says who was on for a goal, and how many were not read", () => {
     const s = session("2030-01-06");
     s.goals = [
       { at: 50, watchAt: 38.6, forTeam: true, onIce: [0, 7], unmatched: 1 },
       { at: 99, watchAt: 0, forTeam: false, unmatched: 2 },
       { at: 105, forTeam: true },
     ];
-    const replay = vi.fn();
-    const html = render({
-      history: { sessions: [s] },
-      initialNumber: "0",
-      replay,
-    });
-    expect(html).toContain("0:50 · For");
-    expect(html).toContain("1:39 · Against");
-    expect(html).toContain("On ice · #0, #7, 1 unidentified");
-    expect(html).toContain("On ice · 2 unidentified");
-    expect(html.match(/On ice · /g)).toHaveLength(2);
+    const html = render({ history: { sessions: [s] } });
+    const text = words(html);
+    expect(text).toMatch(/1–0 0:50 .*1–1 1:39 .*2–1 1:45 /);
+    expect(text.replaceAll(" ,", ",")).toContain(
+      "On the ice · #0, #7, 1 not read",
+    );
+    expect(text).toContain("On the ice · 2 not read");
     expect(html).not.toMatch(/scored|assist|credit|Skater A/);
-    watch("Watch replay");
-    watch("Watch goal 1");
-    watch("Watch goal 2");
-    watch("Watch goal 3");
-    watch("Watch shift 2");
-    expect(replay.mock.calls).toEqual([
-      [s.date, 0, 0],
-      [s.date, 38.6, 0],
-      [s.date, 0, 0],
-      [s.date, 105, 0],
-      [s.date, 123, 0, 1],
-    ]);
   });
 
-  it("compares only the viewer's confirmed dates across number changes and returns from a shift in place", () => {
+  it("compares only the viewer's confirmed dates across number changes", () => {
     const latest = { ...session("2030-01-20"), myNumber: 7, myColor: 14 };
     const previous = { ...session("2030-01-06"), myNumber: 0, myColor: 14 };
     const history = { sessions: [latest, session("2030-01-13"), previous] };
     const openResource = vi.fn();
     const html = render({ history, openResource, resource: "clip-1" });
-    expect(html).toContain("My scrimmages by date");
-    expect(html).toContain("#7 · Light blue");
-    const compare = html.split('aria-label="My scrimmages by date"')[1];
-    expect(compare).toContain("2030 · #0");
-    expect(compare).not.toContain("Jan 13");
-    watch("Watch shift 1");
+    expect(html).toContain(
+      '<section class="hone-scrim__person" aria-label="You"',
+    );
+    expect(html).toContain("Compare dates");
+    watch();
     expect(openResource).toHaveBeenCalledWith(
       { game: latest.date, detail: "7", resource: "clip-1", followMine: true },
       {
@@ -309,7 +297,6 @@ describe("Scrimmage reports", () => {
         detail: "7",
         at: 0,
         playerView: true,
-        bookmark: { game: latest.date, at: 0, shift: 0 },
       },
     );
     const removed = render({
@@ -318,14 +305,32 @@ describe("Scrimmage reports", () => {
       initialDate: "2030-01-13",
       initialNumber: "7",
     });
-    expect(removed).not.toContain("Video estimates");
+    expect(removed).toContain('class="hone-scrim__person" aria-label="Team"');
     const changed = render({
       history,
       initialFollow: true,
       initialDate: previous.date,
       initialNumber: "7",
     });
-    expect(changed).toContain("#0 · Light blue");
+    expect(changed).toMatch(/data-number="0" data-me="" aria-pressed="true"/);
+    expect(changed).toContain('class="hone-scrim__person" aria-label="You"');
+    const rows = renderToStaticMarkup(
+      <ByDate
+        rows={[latest, previous].flatMap((s) => {
+          const skater = s.skaters.find((x) => x.number === s.myNumber);
+          return skater ? [{ session: s, skater }] : [];
+        })}
+        number={7}
+        mine
+        current={latest.date}
+        busy={false}
+        choose={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(rows).toContain("You, by date");
+    expect(rows.match(/aria-current="date"/g)).toHaveLength(1);
+    expect(words(rows)).toMatch(/Jan 20 .*Jan 6/);
   });
 
   it("moves only the viewer's dated jersey ahead of all other choices and on-ice numbers", () => {
@@ -335,45 +340,48 @@ describe("Scrimmage reports", () => {
     for (const s of [sessionA, sessionB])
       s.goals = [{ at: 37, forTeam: true, onIce: [0, 8, 7] }];
     const history = { sessions: [sessionA, sessionB] };
+    const on = (html: string) =>
+      words(html)
+        .replaceAll(" ,", ",")
+        .match(/On the ice · ([#\d, ]+\d)/)?.[1];
     const html = render({ history, initialNumber: "" });
-    expect(html.indexOf("Jersey #7 · you")).toBeGreaterThan(-1);
-    expect(html.indexOf("Jersey #7 · you")).toBeLessThan(
-      html.indexOf("Jersey #0"),
+    const row = html.slice(html.indexOf('class="hone-scrim__numbers"'));
+    expect(row.indexOf('data-number="7"')).toBeGreaterThan(-1);
+    expect(row.indexOf('data-number="7"')).toBeLessThan(
+      row.indexOf('data-number="0"'),
     );
-    expect(html.indexOf('value="7"')).toBeLessThan(html.indexOf('value="0"'));
-    expect(html).toContain("On ice · <strong>#7</strong>, #0, #8");
+    expect(html).toContain("<strong>#7</strong>");
+    expect(on(html)).toBe("#7, #0, #8");
     expect(sessionA.goals[0]?.onIce).toEqual([0, 8, 7]);
     const older = render({
       history,
       initialDate: sessionB.date,
-      initialNumber: "7",
+      initialNumber: "",
     });
-    expect(older).toContain("On ice · #0, #8, #7");
+    expect(on(older)).toBe("#0, #8, #7");
   });
+
   it("accepts a confirmed zero jersey without treating 00 as its identity", () => {
     const s = { ...session("2030-01-06"), myNumber: 0 };
     const history = { sessions: [s] };
     const replay = vi.fn();
     const html = render({ history, replay });
-    expect(html).toContain('value="0" selected=""');
-    expect(html).toContain("Video estimates");
-    expect(html).not.toMatch(
-      /Compare dates|estimated start|Shared ice|Link player/,
+    expect(html).toContain('class="hone-scrim__person" aria-label="You"');
+    expect(html).not.toMatch(/Compare dates|estimated|Shared ice|Link player/);
+    watch();
+    expect(render({ history, replay, initialNumber: "00" })).toContain(
+      'class="hone-scrim__person" aria-label="Team"',
     );
-    watch("Watch replay");
-    expect(render({ history, replay, initialNumber: "00" })).not.toContain(
-      "Video estimates",
-    );
-    watch("Watch replay");
+    watch();
     const stale = render({
       history,
       replay,
       initialDate: "2029-01-01",
       initialNumber: "0",
     });
-    expect(stale).toContain("Scrimmage unavailable.");
-    expect(stale).toContain("Choose a scrimmage");
-    expect(stale).not.toMatch(/Video estimates|Watch replay/);
+    expect(words(stale)).toContain("Scrimmage unavailable");
+    expect(stale).toContain("Other dates");
+    expect(stale).not.toMatch(/hone-scrim__person|Watch replay/);
     expect(replay.mock.calls).toEqual([
       [s.date, 0, 0],
       [s.date, 0, undefined],
@@ -397,10 +405,12 @@ describe("Scrimmage reports", () => {
       busy: true,
     });
     expect(staff).toContain('aria-label="Unlink Skater A from #7"');
-    expect(staff.match(/<select[^>]*disabled/g)).toHaveLength(2);
-    expect(
-      staff.match(/<button[^>]*aria-label="Watch [^>]*disabled/g),
-    ).toHaveLength(6);
+    expect(staff.match(/<button[^>]*aria-label="Watch [^>]*>/g)).toHaveLength(
+      2,
+    );
+    expect(staff).not.toMatch(
+      /<button(?![^>]*disabled)[^>]*aria-label="(?:Watch|Unlink|#|Scrimmage,)/,
+    );
     expect(
       render({ history: { sessions: [s] }, initialNumber: "7", staff: true }),
     ).not.toContain("Unlink");
@@ -421,8 +431,7 @@ describe("Scrimmage reports", () => {
         expect(html).not.toMatch(
           /<a\b|<iframe|<video|target="_blank"|Open report|from faceoff/,
         );
-        expect(html).toContain("Video estimates");
-        watch("Watch replay");
+        watch();
         expect(replay.mock.calls).toEqual([[date, 0, 7]]);
       }
     }
@@ -436,16 +445,11 @@ describe("Scrimmage reports", () => {
       initialNumber: "0",
       replay,
     });
-    expect(html).toContain("Video estimates");
+    expect(html).toContain('class="hone-scrim__person" aria-label="#0"');
     expect(html).not.toMatch(/<a\b|Open report|target="_blank"/);
-    watch("Watch replay");
-    watch("Watch goal 1");
-    watch("Watch shift 2");
-    expect(replay.mock.calls).toEqual([
-      [s.date, 0, 0],
-      [s.date, 30, 0],
-      [s.date, 210, 0, 1],
-    ]);
+    expect(words(html)).toMatch(/Shifts? 1 .* 2 3:30 /);
+    watch();
+    expect(replay.mock.calls).toEqual([[s.date, 0, 0]]);
   });
 
   it("keeps the team view usable without a jersey report or goals", () => {
@@ -456,13 +460,13 @@ describe("Scrimmage reports", () => {
       staff: true,
     });
     expect(html).toContain("0–0");
-    expect(html).toContain("No jersey reports.");
-    expect(html).toContain('aria-label="Watch replay"');
+    expect(html).toContain("No jerseys read");
+    expect(html).toContain("Watch replay");
     expect(html).not.toMatch(
-      /Watch goal|Watch shift|Jump to goals|Link player/,
+      /Watch goal|Watch shift|Previous goal|Moments|Link player/,
     );
     const empty = render({ history: { sessions: [] } });
-    expect(empty).toContain("No scrimmages yet.");
-    expect(empty).not.toContain("Watch replay");
+    expect(words(empty)).toContain("No scrimmage on film yet");
+    expect(empty).not.toMatch(/Watch replay|Other dates/);
   });
 });

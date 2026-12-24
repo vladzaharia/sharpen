@@ -31,6 +31,7 @@ const stride = [
   "/blocked",
   "/settings",
   "/hone",
+  "/hone?section=scrimmages",
   "/players/p1",
   // What opens beside Next.
   "?side=credits",
@@ -49,6 +50,7 @@ const rally = [
   "/team/discipline",
   "/team/hone",
   "/team/hone?section=team",
+  "/team/hone?section=scrimmages",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const office = officePaths.map(([, path]) => ({ app: "office", path }));
 const aheadOnly = [
