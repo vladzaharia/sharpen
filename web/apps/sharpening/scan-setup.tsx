@@ -325,7 +325,7 @@ function NoSession({
               </Way>
             )}
             <Way to={grindPaths.history} search={kept} sign={History}>
-              Sessions
+              Past sessions
             </Way>
           </Glove>
         </Bare>
