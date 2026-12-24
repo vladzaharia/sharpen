@@ -1,25 +1,32 @@
+import { ICE_OWLS, player } from "../../../src/review/cast.ts";
+
+const owl = (name: string) => player(ICE_OWLS, name);
+const called = (...names: string[]) => names.map((name) => owl(name).name);
+const worn = (name: string) => Number(owl(name).number);
+const last = owl("Conway");
+
 /** One fictional game. Counts exclude goalies in both reply controls. */
 export const roster = {
-  goalie: ["Dee"],
-  centers: ["Kim", "Rae"],
-  wings: ["Sam", "Moe", "Bo", "Tay"],
-  defense: ["Nik", "Ola", "Jo", "Gus"],
-} as const;
+  goalie: called("Goldberg"),
+  centers: called("Hollander", "Germaine"),
+  wings: called("Dunlop", "Shoresy", "Moreau", "Jonesy"),
+  defense: called("Dolo", "Hitch", "Braden", "Reed"),
+};
 
 // Number, arrival, shoulder height, lean, taped stick, helmet.
 export const team = [
-  [19, 1, 0, -2, 1],
-  [9, 3, 6, 2, 0, "#bacbd6"],
-  [7, 5, -6, 1],
-  [88, 7, 2, -2, 1],
-  [12, 9, -2, -3],
-  [27, 12, 0, -1],
-  [44, 10, 5, 3],
-  [14, 8, 1, 0, -1],
-  [4, 6, -5, -2, 0, "#bacbd6"],
-  [2, 4, 3, 2],
-  [55, 2, -3, -1, -1],
-  [31, 11, -4, 1],
+  [worn("Hollander"), 1, 0, -2, 1],
+  [worn("Germaine"), 3, 6, 2, 0, "#bacbd6"],
+  [worn("Dunlop"), 5, -6, 1],
+  [worn("Shoresy"), 7, 2, -2, 1],
+  [worn("Moreau"), 9, -2, -3],
+  [worn("Conway"), 12, 0, -1],
+  [worn("Jonesy"), 10, 5, 3],
+  [worn("Braden"), 8, 1, 0, -1],
+  [worn("Dolo"), 6, -5, -2, 0, "#bacbd6"],
+  [worn("Hitch"), 4, 3, 2],
+  [worn("Reed"), 2, -3, -1, -1],
+  [worn("Goldberg"), 11, -4, 1],
 ] as const;
 export const answers = [
   { label: "In", value: "In" },
@@ -39,13 +46,13 @@ export function result(reply: Reply, arrivals = seats) {
   const goalies = Number(count >= seats);
   const skating = count - goalies;
   const status = joining
-    ? "Lu is in"
+    ? `${last.name} is in`
     : reply === "Maybe"
-      ? "Lu said Maybe"
+      ? `${last.name} said Maybe`
       : reply === "Out"
-        ? "Lu is out"
+        ? `${last.name} is out`
         : "Players in";
   const tally = `${skating} ${skating === 1 ? "skater" : "skaters"} · ${goalies} ${goalies === 1 ? "goalie" : "goalies"}`;
-  const description = `The Ice Owls bench with ${tally.replace(" · ", " and ")}. ${joining ? "Lu, number 27, has taken the open seat." : "Seat 27 is open."}`;
+  const description = `The Ice Owls bench with ${tally.replace(" · ", " and ")}. ${joining ? `${last.name}, number ${last.number}, has taken the open seat.` : `Seat ${last.number} is open.`}`;
   return { joining, count, goalies, skating, status, tally, description };
 }

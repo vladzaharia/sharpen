@@ -3,10 +3,6 @@
   .home-apps {
     --room: 0px;
     --bar: max(56px, 2.7rem);
-    --yoke-h: 134px;
-    --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
-    --collar-y: 25px;
-    --axis: 0.5;
   }
   .home-apps .shell-door {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -16,14 +12,11 @@
     overflow: clip;
   }
   .home-apps .shell-door__main {
+    position: relative;
     display: grid;
   }
   .home-apps:has(.shell-door[data-strip]) {
     --room: 54px;
-  }
-  /* The header's words are longer here, so the collar makes way. */
-  .home-apps[data-state="unavailable"] {
-    --axis: 0.62;
   }
   .home-apps[data-look="light"] .shell-door__head {
     --ink: var(--plate-ink);
@@ -40,12 +33,16 @@
   .home-apps h1:focus {
     outline: none;
   }
+  /* What stands in it is measured by its width, not the window's: a pane can stand beside it. */
   .home-apps__page {
+    container: home-page / inline-size;
     display: grid;
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     min-inline-size: 0;
   }
   .home-apps__plane {
+    --yoke-h: 134px;
+
     position: relative;
     display: grid;
     grid-template: minmax(230px, 1fr) auto auto / minmax(0, 1fr);
@@ -72,7 +69,7 @@
   .home-apps__me > button {
     display: grid;
     place-items: center;
-    inline-size: 44px;
+    min-inline-size: 44px;
     block-size: 44px;
     padding: 0;
     border: 0;
@@ -94,7 +91,10 @@
     fill: var(--yoke);
   }
   .home-apps:has(.home-apps__me) .shell-door__head {
-    padding-inline-end: calc(max(8px, env(safe-area-inset-right)) + 48px);
+    padding-inline-end: calc(
+      max(8px, env(safe-area-inset-right)) +
+      max(48px, 2.4rem)
+    );
   }
 
   /* ---------- Cloth ---------- */
@@ -349,7 +349,7 @@
     transition: translate 200ms var(--ease);
   }
   .home-apps__in > b {
-    font: 900 calc(min(2.5rem, 14.5vw) * var(--up, 1)) / 1 var(--heading);
+    font: 900 calc(min(2.5rem, 14.5cqi) * var(--up, 1)) / 1 var(--heading);
     font-stretch: 64%;
     letter-spacing: -0.012em;
     word-spacing: 0.06em;
@@ -363,7 +363,7 @@
     gap: 2px;
     max-inline-size: 100%;
     margin-inline-start: auto;
-    font: 800 max(min(var(--t-lead), 4.85vw), 0.95rem) / 1.05 var(--heading);
+    font: 800 max(min(var(--t-lead), 4.85cqi), 0.95rem) / 1.05 var(--heading);
     font-stretch: 80%;
     letter-spacing: -0.01em;
     word-spacing: 0.08em;
@@ -532,18 +532,12 @@
 
   /* ---------- Tablet ---------- */
   @media (min-width: 768px) {
-    .home-apps[data-state] {
-      --axis: 0.5;
-    }
-    .home-apps {
-      --yoke-h: 170px;
-      --collar-w: 190px;
-      --collar-y: 46px;
-    }
     .home-apps:has(.shell-door[data-strip]) {
       --room: 88px;
     }
     .home-apps__plane {
+      --yoke-h: 170px;
+
       padding-block-start: calc(
         var(--safe-top) +
         max(74px, 3.4rem) +
@@ -554,7 +548,7 @@
       inset-inline-end: 14px;
     }
     .home-apps:has(.home-apps__me) .shell-door__head {
-      padding-inline: 24px 62px;
+      padding-inline: 24px calc(14px + max(48px, 2.4rem));
     }
     .home-apps__hem {
       --h: 112px;
@@ -627,13 +621,13 @@
     .home-apps .shell-door__actions > .home-apps__narrow {
       display: none;
     }
-    .home-apps[data-state] {
-      --axis: 0.235;
+    /* The one column above would leave what is open beside Home no room. */
+    .home-apps[data-pane-held] .shell-door {
+      grid-template-columns: minmax(0, 1fr) var(--wing);
     }
-    .home-apps {
-      --yoke-h: clamp(190px, 14vw, 250px);
-      --collar-w: clamp(230px, 17vw, 330px);
-      --collar-y: clamp(38px, 2.7vw, 52px);
+    .home-apps[data-pane-held] .shell-door > .shell-door__foot {
+      inset-inline-end: var(--wing);
+      padding-inline-end: var(--pad-r);
     }
     .home-apps:has(.shell-door[data-strip]) {
       --room: 0px;
@@ -654,6 +648,8 @@
       display: block;
     }
     .home-apps__plane {
+      --yoke-h: clamp(190px, 14cqi, 250px);
+
       grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     }
     .home-apps__you,
@@ -672,20 +668,41 @@
       --h: clamp(118px, 14vh, 164px);
 
       align-self: center;
-      margin: 60px 0 0;
+      /* On a wide, low window it hangs lower, so that its lifted end stays clear of the header. */
+      margin: max(
+          60px,
+          2 *
+          100cqi *
+          var(--tan) +
+          4 *
+          var(--h) +
+          73px -
+          max(100dvh, 620px)
+        )
+        0 0;
     }
+    /* Beside a pane the words end along its cut: --at is the stripe's middle, from the hem's. */
     .home-apps__in {
-      padding-inline: 48.5% 28px;
+      --down: calc(
+        50dvh +
+        112px -
+        100cqi *
+        var(--tan) +
+        var(--at) *
+        (4 * var(--h) + 15px)
+      );
+
+      padding-inline: 48.5% calc(28px + var(--bite, 0) * var(--down));
     }
     .home-apps__in > b {
-      font-size: calc(clamp(3.75rem, 5.2vw, 6.5rem) * var(--up, 1));
+      font-size: calc(clamp(3.75rem, 5.2cqi, 6.5rem) * var(--up, 1));
     }
     .home-apps__mark {
-      inline-size: calc(clamp(56px, 5vw, 92px) * var(--up, 1));
-      block-size: calc(clamp(56px, 5vw, 92px) * var(--up, 1));
+      inline-size: calc(clamp(56px, 5cqi, 92px) * var(--up, 1));
+      block-size: calc(clamp(56px, 5cqi, 92px) * var(--up, 1));
     }
     .home-apps__fact {
-      font-size: clamp(1.75rem, 1.95vw, 2.25rem);
+      font-size: clamp(1.75rem, 1.95cqi, 2.25rem);
     }
     .home-apps__hem[data-bare] {
       --h: 34px;
@@ -697,7 +714,11 @@
       place-self: end start;
       inline-size: calc(47% - 96px);
       min-inline-size: 0;
-      margin: 0 0 34px 48px;
+      margin: 0 0 29px 43px;
+      /* Edged as the stripes are: four of them reach under it, and one can be its colour. */
+      box-sizing: content-box;
+      border: 5px solid var(--black);
+      background-clip: padding-box;
     }
     /* The stripes run under them here: blank cloth, not a hole. */
     .home-apps__place {
@@ -743,6 +764,50 @@
       pointer-events: auto;
     }
   }
+  /* A pane beside it: the number keeps its place, and each app says its words under its name,
+   * clear of the pane's cut. */
+  @media (min-width: 1100px) {
+    @container home-page (width < 1099.98px) {
+      .home-apps__you {
+        inline-size: 45%;
+      }
+      .home-apps__back {
+        padding-inline: 32px 14px;
+      }
+      .home-apps__join {
+        inline-size: calc(45% - 60px);
+        margin-inline-start: 27px;
+      }
+      .home-apps__in {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 0 clamp(14px, 2cqi, 22px);
+        padding-inline: 46.5% var(--pad-r);
+      }
+      .home-apps__mark {
+        grid-row: 1 / span 2;
+        inline-size: calc(min(56px, 6.8cqi) * var(--up, 1));
+        block-size: calc(min(56px, 6.8cqi) * var(--up, 1));
+      }
+      .home-apps__in > b {
+        font-size: calc(min(3.75rem, 7.2cqi) * var(--up, 1));
+      }
+      /* The one name too long for the larger size. */
+      .home-apps__hem:has([data-app="dashboard"]) {
+        --up: 1;
+      }
+      .home-apps__fact {
+        justify-items: start;
+        margin-inline-start: 0;
+        font-size: calc(clamp(1.25rem, 2.4cqi, 1.5rem) * var(--up, 1));
+        text-align: start;
+      }
+      .home-apps__fact > span:has(.ui-segment) {
+        justify-content: flex-start;
+      }
+    }
+  }
   @media (min-width: 1100px) and (max-height: 860px) {
     .home-apps__hem[data-bare] {
       --h: 24px;
@@ -769,12 +834,9 @@
   }
   /* A phone on its side has no height to stack in: the sweater stands beside the apps. */
   @media (orientation: landscape) and (max-height: 480px) {
-    .home-apps {
-      --yoke-h: 134px;
-      --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
-      --collar-y: 25px;
-    }
     .home-apps__plane {
+      --yoke-h: 134px;
+
       padding-block-start: calc(
         var(--safe-top) +
         max(62px, 3rem) +
@@ -811,7 +873,7 @@
     .home-apps[data-state="apps"] .home-apps__hem {
       --h: 44px;
       grid-area: 1 / 2;
-      margin-block-start: calc(100vw * var(--tan));
+      margin-block-start: calc(100cqi * var(--tan));
     }
     /* The signal strip hangs by the same fall, over both halves. */
     .home-apps:has(.shell-door[data-strip]) {

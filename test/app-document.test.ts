@@ -17,4 +17,10 @@ it("sends the app's page with the name of the place in its banner", async () => 
   expect(await page.text()).toMatch(
     /<span class="pending__name" data-run="\d">Pack my bag<\/span>/,
   );
+  const home = await appDocument(
+    env,
+    new Request("https://sharpen.here/apps?from=app&side=profile"),
+    "launcher",
+  );
+  expect(await home.text()).toMatch(/ data-beside(="")?>My apps<\/span>/);
 });
