@@ -10,7 +10,6 @@ import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import landed from "./fixtures/server-steps.json";
 import { namespace } from "./helpers";
-import { brokenMode } from "./team-stub";
 
 const LISTS: [module: string, steps: Migration[]][] = [
   ["core", CORE_MIGRATIONS],
@@ -25,28 +24,33 @@ const plain = (text: string) =>
     .replace(/ ?([(),;]) ?/g, "$1")
     .trim();
 
-/** Every column, index, trigger and view, one line each. */
+/** A table's columns and rules, split at the commas between them. */
+function parts(create: string) {
+  const body = create.slice(create.indexOf("(") + 1, create.lastIndexOf(")"));
+  const found = [""];
+  let depth = 0;
+  for (const c of body) {
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (c === "," && !depth) found.push("");
+    else found[found.length - 1] += c;
+  }
+  return found;
+}
+
+/** Every column, rule, index, trigger and view, one line each. */
 function shape(sql: SqlStorage) {
   const lines = new Set<string>();
-  for (const row of sql
+  for (const { type, name, sql: create } of sql
     .exec<{ type: string; name: string; sql: string | null }>(
       "SELECT type, name, sql FROM sqlite_schema WHERE name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%'",
     )
-    .toArray())
-    if (row.type === "table")
-      for (const column of sql
-        .exec<{
-          name: string;
-          type: string;
-          notnull: number;
-          dflt_value: string | null;
-          pk: number;
-        }>(`PRAGMA table_info("${row.name}")`)
-        .toArray())
-        lines.add(
-          `${row.name}.${column.name} ${column.type} ${column.notnull} ${column.dflt_value} ${column.pk}`,
-        );
-    else lines.add(`${row.type} ${row.name} ${plain(row.sql ?? "")}`);
+    .toArray()) {
+    const text = plain(create ?? "");
+    if (type === "table")
+      for (const part of parts(text)) lines.add(`${name}: ${part.trim()}`);
+    else lines.add(`${type} ${name} ${text}`);
+  }
   return lines;
 }
 
@@ -62,9 +66,11 @@ function effects(storage: DurableObjectStorage) {
         ...[...before].filter((line) => !after.has(line)).map((l) => `-${l}`),
         ...[...after].filter((line) => !before.has(line)).map((l) => `+${l}`),
       ].sort();
-      found[step.name] = sha256Hex(
-        new TextEncoder().encode(changed.join("\n")),
-      ).slice(0, 12);
+      // A step with its content in its name runs again when that changes.
+      if (!step.name.includes(":"))
+        found[step.name] = sha256Hex(
+          new TextEncoder().encode(changed.join("\n")),
+        ).slice(0, 12);
       before = after;
     }
   return found;
@@ -98,24 +104,21 @@ describe("the steps that build a server's tables", () => {
     ).toEqual({});
   });
 
-  it.skipIf(brokenMode)(
-    "brings a server from before these two columns to today's tables",
-    async () => {
-      const server = namespace().getByName("before-two-columns");
-      const today = await runInDurableObject(server, (_, { storage }) => {
-        const all = shape(storage.sql);
-        storage.sql.exec("ALTER TABLE hone_clips DROP COLUMN stills");
-        storage.sql.exec("ALTER TABLE skate_labels DROP COLUMN published_at");
-        storage.sql.exec(
-          "DELETE FROM _migrations WHERE name IN ('team-0077-clip-stills', 'core-0021-label-published')",
-        );
-        expect(shape(storage.sql).size).toBe(all.size - 2);
-        return [...all].sort();
-      });
-      await evictDurableObject(server);
-      await runInDurableObject(server, (_, { storage }) =>
-        expect([...shape(storage.sql)].sort()).toEqual(today),
+  it("brings a server from before these two columns to today's tables", async () => {
+    const server = namespace().getByName("before-two-columns");
+    const today = await runInDurableObject(server, (_, { storage }) => {
+      const all = shape(storage.sql);
+      storage.sql.exec("ALTER TABLE hone_clips DROP COLUMN stills");
+      storage.sql.exec("ALTER TABLE skate_labels DROP COLUMN published_at");
+      storage.sql.exec(
+        "DELETE FROM _migrations WHERE name IN ('team-0077-clip-stills', 'core-0021-label-published')",
       );
-    },
-  );
+      expect(shape(storage.sql).size).toBe(all.size - 2);
+      return [...all].sort();
+    });
+    await evictDurableObject(server);
+    await runInDurableObject(server, (_, { storage }) =>
+      expect([...shape(storage.sql)].sort()).toEqual(today),
+    );
+  });
 });

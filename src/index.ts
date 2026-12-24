@@ -427,7 +427,7 @@ const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
 /** What the log says of a failure. Only the database's own words are kept: any other message may hold what a person wrote. */
 const fault = (error: unknown) =>
   error instanceof Error
-    ? /\bSQLITE_[A-Z]/.test(error.message)
+    ? /: SQLITE_[A-Z_]+$/.test(error.message)
       ? `${error.name}: ${error.message.slice(0, 200)}`
       : error.name
     : typeof error;
@@ -1434,7 +1434,11 @@ export default {
         error instanceof InputError ||
         (error instanceof Error && error.name === "InputError");
       console.error(
-        JSON.stringify({ event: "request_failed", input, fault: fault(error) }),
+        JSON.stringify({
+          event: "request_failed",
+          input,
+          fault: input ? undefined : fault(error),
+        }),
       );
       response =
         !input &&
