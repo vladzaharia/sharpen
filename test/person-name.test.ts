@@ -419,6 +419,21 @@ describe("A linked player's name", () => {
     });
   });
 
+  it("is what the list is searched and sorted by", async () => {
+    await runInDurableObject(workshop(), async (instance, state) => {
+      seed(state.storage.sql);
+      const { profiles } = instance as unknown as { profiles: Profiles };
+      const found = (query: string) =>
+        profiles.list(query).profiles.map((row) => row.discord_id);
+      const [fox, owen] = PEOPLE.map((who) => who.account);
+      expect(found("")).toEqual([owen, fox]);
+      expect(found("barone").sort()).toEqual([fox, owen]);
+      expect(found("fox")).toEqual([fox]);
+      // The number the row shows, not the one stored.
+      expect(found("2")).toEqual([owen]);
+    });
+  });
+
   it("is the league's for someone with no account", async () => {
     await runInDurableObject(workshop(), async (_instance, state) => {
       const sql = state.storage.sql;

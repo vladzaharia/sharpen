@@ -12,6 +12,7 @@ import {
   numberKey,
   numbersOf,
   sameNumber,
+  spellingsOf,
   storedNumber,
 } from "./people/facts";
 import { agreedNumber, type Membership } from "./player/registration";
@@ -481,6 +482,19 @@ export class Profiles {
       ...numbersOf(this.sql, undefined, undefined, { teamOn: this.teamOn() }),
     ].flatMap(([id, worn]) => (sameNumber(worn, number) ? [id] : []));
   }
+  /** Who a typed search finds by any spelling of their name or by the number they wear. */
+  private matching(names: Map<string, string[]>, query: string) {
+    const worn = numbersOf(this.sql, undefined, undefined, {
+      teamOn: this.teamOn(),
+    });
+    return [...names].flatMap(([id, spellings]) =>
+      [...spellings, worn.get(id) ?? ""].some((value) =>
+        value.toLowerCase().includes(query),
+      )
+        ? [id]
+        : [],
+    );
+  }
   list(
     query = "",
     offset = 0,
@@ -490,19 +504,25 @@ export class Profiles {
   ) {
     const found = number
       ? "people.id IN (SELECT value FROM json_each(?))"
-      : "instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0";
+      : "(instr(lower(members.name || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0 OR people.id IN (SELECT value FROM json_each(?)))";
     const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
       WHERE ${registered ? `${registeredProfile} AND` : ""}
       ${found}`;
-    const term = number
-      ? JSON.stringify(this.wearing(number.slice(0, 100)))
-      : query.slice(0, 100);
+    const names = spellingsOf(this.sql, undefined, { teamOn: this.teamOn() });
+    const typed = query.slice(0, 100);
+    const terms = number
+      ? [JSON.stringify(this.wearing(number.slice(0, 100)))]
+      : [typed, JSON.stringify(this.matching(names, typed.toLowerCase()))];
+    const shown = JSON.stringify(
+      Object.fromEntries([...names].map(([id, [name]]) => [id, name])),
+    );
     const start = Math.floor(offset);
     const rows = this.sql
       .exec<ProfileRow>(
         `SELECT ${profileColumns(detail)} ${matches}
-       ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE, profiles.discord_id LIMIT 100 OFFSET ?`,
-        term,
+       ORDER BY COALESCE((SELECT value FROM json_each(?) WHERE key = people.id), members.name) COLLATE NOCASE, profiles.discord_id LIMIT 100 OFFSET ?`,
+        ...terms,
+        shown,
         Number.isSafeInteger(start) ? Math.max(0, start) : 0,
       )
       .toArray();
@@ -511,7 +531,10 @@ export class Profiles {
       teams,
       profiles: this.profilesOf(rows, detail, teams),
       total: this.sql
-        .exec<{ total: number }>(`SELECT COUNT(*) AS total ${matches}`, term)
+        .exec<{ total: number }>(
+          `SELECT COUNT(*) AS total ${matches}`,
+          ...terms,
+        )
         .one().total,
     };
   }
