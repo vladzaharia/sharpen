@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { calls, callsFor, places } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import { play, drawn as staged } from "./prep-play";
-import { linesOf, out, picks, place, plates, type Read } from "./prep-words";
+import {
+  jobs,
+  linesOf,
+  out,
+  picks,
+  place,
+  plates,
+  type Read,
+} from "./prep-words";
 import { answerWords } from "./replay/answer-words";
 
 const roster = [
@@ -156,5 +165,61 @@ describe("the bench", () => {
       ["Kim Lee", true],
       ["Moe Ray", false],
     ]);
+  });
+});
+
+describe("what every place does about a habit of theirs", () => {
+  const scouts = (Object.keys(topics) as Metric[]).filter(
+    (key) => topics[key].kind === "scout",
+  );
+  const lines = Object.values(calls).flatMap((own) =>
+    places.map((at) => own[at]),
+  );
+  const read = (key: Metric) =>
+    ({
+      finding: { key, hits: 1 },
+      subject: { kind: "scout", id: "s" },
+    }) as Read;
+
+  it("has a short line of its own for each place", () => {
+    expect(Object.keys(calls).toSorted()).toEqual(scouts.toSorted());
+    expect(lines).toHaveLength(scouts.length * places.length);
+    for (const line of lines) {
+      expect(line).toMatch(/\S\.$/);
+      expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(14);
+    }
+    const said = lines.flatMap((line) => line.split(/(?<=[.?]) /));
+    expect(said.filter((one, i) => said.indexOf(one) !== i)).toEqual([]);
+  });
+
+  it("gives the play to the one it is drawn for", () => {
+    for (const key of scouts)
+      expect(callsFor(key)?.lead === "defense", key).toBe(
+        place(key) === "Defense",
+      );
+  });
+
+  it("lists all three for the open habit, whatever else is called", () => {
+    for (const key of scouts) {
+      const all = jobs(drawn(), [], scouts.map(read), read(key));
+      expect(
+        all.map((job) => job.say),
+        key,
+      ).toEqual(places.map((at) => callsFor(key)?.[at]));
+      expect(all.map((job) => job.place)).toContain(place(key));
+    }
+  });
+
+  it("names the skaters of the line at each place", () => {
+    const data = drawn([
+      ["L1C", "Jo Park"],
+      ["L1W1", "Alex Wu"],
+      ["P1L", "Moe Ray"],
+    ]);
+    const who = (key: Metric) =>
+      jobs(data, [], [], read(key)).map((job) => job.who.map((p) => p.name));
+    expect(who("scout1")).toEqual([["Alex Wu", "Jo Park"], ["Moe Ray"], []]);
+    expect(who("scout4")).toEqual([["Alex Wu"], ["Moe Ray"], []]);
+    expect(who("scout17")).toEqual([["Alex Wu", "Jo Park"], ["Moe Ray"], []]);
   });
 });

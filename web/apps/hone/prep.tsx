@@ -164,7 +164,7 @@ function Sheet({
           <Cues verdicts={played} opponent={side?.name} choose={choose} />
         )
       }
-      jobs={after ? undefined : jobs(data, game.unit, items)}
+      jobs={after ? undefined : jobs(data, game.unit, items, shown)}
       label={after ? "In this game" : "Their other habits"}
       pictures
       actions={
