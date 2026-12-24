@@ -783,6 +783,7 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
       add("#ffffff", "M-1 13.5H5V17H-1Z M6 13.5H7V17H6Z");
       add("#f5222d", "M8 13.5H13V17H8Z");
       add("#ffffff", "M14 13.5H17V17H14Z");
+      result.stage = layers.length;
       cutout("#ffffff");
       return result;
     } else {
