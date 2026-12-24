@@ -38,7 +38,7 @@ import {
   StillRow,
 } from "../away/moving";
 import { FilmStyles } from "../film/styles";
-import { PlusMark } from "../mark";
+import { HoneMark } from "../mark";
 import { useWide } from "../replay/use-wide";
 import { ToWatch } from "../watch";
 import { strengthOffer } from "../watch-plan";
@@ -136,7 +136,7 @@ export function Place({
       <Band
         paint="plus"
         className="hone-workouts__place"
-        sign={bare ? undefined : <PlusMark />}
+        sign={bare ? undefined : <HoneMark plus />}
         name={bare ? undefined : title}
         heading={named ? "p" : "h1"}
         fact={fact}
