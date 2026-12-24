@@ -239,10 +239,7 @@ const scenes: Scene[] = [
     await bench.press("Done, next drill", "Bo");
     return bench.press("Log it", "Bo");
   }),
-  scene("On the ice", async (bench) => {
-    await running(bench);
-    return bench.press(id("runpart"), "Bo", ["how"]);
-  }),
+  scene("On the ice", running),
   scene("The last drill", async (bench) => {
     await running(bench);
     return bench.press("Done, next drill", "Bo");
