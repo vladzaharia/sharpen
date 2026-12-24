@@ -673,7 +673,7 @@ try {
         .locator("[data-section=sport]")
         .screenshot({ path: path.join(output, "contrast.png") });
     const userMark = tab
-      .locator(".jersey-disc--me:not(.jersey-disc--blank)")
+      .locator(".jersey-disc--me")
       .first();
     const face = (plate) =>
       plate

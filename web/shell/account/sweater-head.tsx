@@ -7,7 +7,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { move, SweaterNumber } from "../../../packages/ui/src";
+import { move, Plate, SweaterNumber } from "../../../packages/ui/src";
 import { type SweaterColors, sweaterKit } from "../../../packages/ui/src/ice";
 import { contrastingInk, mix } from "../../../packages/ui/src/palette";
 import { AccountTheme, useRoom } from "./context";
@@ -90,15 +90,7 @@ function NoNumber({ name }: { name?: string }) {
   return (
     <span className="shell-account__blank">
       {name && <b>{name}</b>}
-      <svg viewBox="-2 -2 198 150" focusable="false" aria-hidden="true">
-        {[0, 104].map((x) => (
-          <path
-            key={x}
-            transform={`translate(${x})`}
-            d="M18 0H72L90 18V128L72 146H18L0 128V18Z"
-          />
-        ))}
-      </svg>
+      <Plate size={112} />
     </span>
   );
 }

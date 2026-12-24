@@ -163,15 +163,12 @@
   .shell-account__number .ui-sweater__name {
     fill: var(--top);
   }
-  .shell-account__blank svg {
-    display: block;
-    height: 126px;
-    fill: var(--scrim);
-    fill-opacity: 0.11;
-    stroke: var(--ink);
-    stroke-width: 2.6;
-    stroke-dasharray: 8 6;
-    opacity: 0.62;
+  .shell-account__blank {
+    display: grid;
+    justify-items: center;
+    --plate-face: var(--scrim);
+    --plate-rim: var(--ink);
+    --plate-ink: var(--top);
   }
   .shell-account__blank b {
     display: block;
@@ -909,9 +906,9 @@
   }
 
   .shell-account__stripe:where([data-volume="calm"] *):is(
-    [aria-pressed="true"],
-    [data-on]
-  ) {
+      [aria-pressed="true"],
+      [data-on]
+    ) {
     background: var(--raised);
     box-shadow: inset 3px 0 var(--accent);
     color: var(--snow);
