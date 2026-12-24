@@ -57,6 +57,22 @@
     block-size: 20px;
     color: var(--ice-red);
   }
+  .stride-season__trouble button {
+    min-block-size: 44px;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .stride-season__trouble button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
   /* Beside the card on a wide screen, under it anywhere else. */
   .stride-season__rest {
     padding: 16px var(--pad-r) 32px var(--pad);
@@ -811,6 +827,10 @@
   }
   /* ---------- larger ---------- */
   @media (min-width: 768px) {
+    .stride-season__trouble button {
+      margin-inline-start: 0;
+      padding-inline: 12px;
+    }
     .stride-season__hero {
       --bar: calc(var(--head) + 108px);
     }
