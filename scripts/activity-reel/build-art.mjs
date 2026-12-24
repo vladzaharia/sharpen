@@ -40,7 +40,7 @@ export const STILLS = {
     ...presence,
     draw: art.lineup,
     title: "Lineup",
-    description: "An Ice Owls sweater, number 19.",
+    description: "An Ice Owls sweater, number 24.",
   },
   "presence-sharpening": {
     ...presence,
@@ -72,7 +72,7 @@ export const STILLS = {
     draw: gallery.lineup,
     title: "Set your lines",
     description:
-      "Six Ice Owls sweaters on the ice: Sam 7, Kim 19 and Moe 12 in front, Bo 8 and Nik 4 behind them, Remy 30 in goal.",
+      "Six Ice Owls sweaters on the ice: Dunlop 7, Hollander 24 C and Shoresy 69 in front, Dolo 3 A and Hitch 14 A behind them, Goldberg 33 in goal.",
   },
   "gallery-sharpening": {
     ...directory,

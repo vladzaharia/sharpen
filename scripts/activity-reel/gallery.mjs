@@ -91,9 +91,20 @@ const circle = (x, y, r) =>
     ICE.red,
     6,
   );
-const player = (id, number, name, x, y, size = 290) =>
-  sweater(id, owls, number, x - size / 2, y, size) +
-  fact(name, x, y + size * 0.98 + 50, 34, ICE.ink, "middle");
+const skater = (id, who, x, y, size = 290) => {
+  const { name, number, captain } = product.player(product.ICE_OWLS, who);
+  return (
+    sweater(id, owls, { number }, x - size / 2, y, size) +
+    fact(
+      captain ? `${name} ${captain}` : name,
+      x,
+      y + size * 0.98 + 50,
+      34,
+      ICE.ink,
+      "middle",
+    )
+  );
+};
 export const lineup = () =>
   rect(0, 0, WIDTH, HEIGHT, RED) +
   panel(ICE.sheet) +
@@ -104,12 +115,12 @@ export const lineup = () =>
   `<path d="M1180 962V900A190 160 0 0 1 1560 900V962Z" fill="${ICE.crease}" stroke="${ICE.red}" stroke-width="6"/>` +
   rect(700, 959, 1300, 6, ICE.red) +
   "</g>" +
-  player("lw", "7", "Sam", 1090, 50) +
-  player("c", "19", "Kim", 1370, 50) +
-  player("rw", "12", "Moe", 1650, 50) +
-  player("ld", "8", "Bo", 1090, 452) +
-  player("rd", "4", "Nik", 1650, 452) +
-  player("g", "30", "Remy", 1370, 700) +
+  skater("lw", "Dunlop", 1090, 50) +
+  skater("c", "Hollander", 1370, 50) +
+  skater("rw", "Shoresy", 1650, 50) +
+  skater("ld", "Dolo", 1090, 452) +
+  skater("rd", "Hitch", 1650, 452) +
+  skater("g", "Goldberg", 1370, 700) +
   sentence(
     [
       ["Set", 118],
