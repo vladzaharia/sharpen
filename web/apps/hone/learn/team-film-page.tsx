@@ -17,7 +17,8 @@ import {
 import { PageBack } from "../../../shell/back";
 import { useTop } from "../../../shell/stage";
 import { Styles } from "../../../shell/styles";
-import { dayLabel, plural } from "../../../team/format";
+import { plural } from "../../../team/format";
+import { clubDay } from "../club-zone";
 import { PlusMark } from "../mark";
 import { CompareObservations } from "../observations";
 import { useHonePages } from "../pages";
@@ -70,7 +71,7 @@ export function TeamFilm({
             session={session}
             guide={data.learning}
             name={title}
-            fact={dayLabel(session.startsAt)}
+            fact={clubDay(session.startsAt)}
             head={head}
             busy={busy}
             whose={
@@ -114,7 +115,7 @@ export function TeamFilm({
               shut={{
                 sign: <PlusMark label="Hone+" />,
                 name: title,
-                fact: dayLabel(last.startsAt),
+                fact: clubDay(last.startsAt),
               }}
             >
               {head && <div className="hone-prep__pick">{head}</div>}
@@ -176,7 +177,7 @@ function Compare({
           {comparison.matches.map(({ session, item: { jump: at, card } }) => (
             <ListRow
               key={card.id}
-              name={`${dayLabel(session.startsAt)} · ${replayClock(at.at)}`}
+              name={`${clubDay(session.startsAt)} · ${replayClock(at.at)}`}
               meta={card.title}
               open={
                 <button

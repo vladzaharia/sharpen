@@ -32,6 +32,7 @@ import { Failure, Pending } from "../../ui";
 
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
+import { setClubZone } from "./club-zone";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
 import { Standing, Unread } from "./hub/states";
@@ -109,6 +110,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const [busy, setBusy] = useState(false);
   const { visit, navigate, select, back, pane, origin, nested } =
     useHoneHistory(guild, team, query.data?.practice.self?.id);
+  setClubZone(query.data?.timeZone);
   const {
     page,
     at,

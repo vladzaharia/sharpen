@@ -10,10 +10,10 @@ import {
   SearchField,
 } from "../../../../packages/ui/src";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
-import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
 import { positionName } from "../../../../src/training/platform";
 import { plural, stamp } from "../../../team/format";
+import { clubDates } from "../club-zone";
 import { replayClock } from "../replay/clock";
 import { examples, type Filters, kind, sources } from "./model";
 
@@ -33,7 +33,7 @@ export function Chooser({ cards, current, initial, onPick, onClose }: Props) {
       cards.flatMap((c) => c.samples.map((s) => [s.game, s] as const)),
     ).values(),
   ].sort((a, b) => b.startsAt - a.startsAt);
-  const date = recordingDates(recordings.map((s) => s.startsAt));
+  const date = clubDates(recordings.map((s) => s.startsAt));
   const source = [...new Set(cards.map((c) => c.source))];
   const kinds = [...new Set(cards.map(kind))].sort((a, b) =>
     a.localeCompare(b, "en"),

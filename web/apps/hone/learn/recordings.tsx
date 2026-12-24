@@ -4,7 +4,6 @@ import {
   spacingLesson,
   spacingReview,
 } from "../../../../src/team/coaching/position-review";
-import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   chapterCount,
@@ -21,8 +20,9 @@ import type { Recap } from "../../../../src/team/coaching/view";
 import { exerciseIds } from "../../../../src/training/away/catalog";
 import { exercise } from "../../../../src/training/away/session";
 import { previewDrill } from "../../../../src/training/practice";
-import { dayLabel, plural } from "../../../team/format";
+import { plural } from "../../../team/format";
 import { Figure } from "../away/figure";
+import { clubDates, clubDay } from "../club-zone";
 import { clock, iceTime } from "../data";
 import { DrillPreview } from "../lesson/preview";
 import { Observation, positionMoments, teamMoments } from "../observations";
@@ -87,7 +87,7 @@ export function Dates({
       cells={{ lead: true, last: true }}
     >
       {sessions.map((s) => {
-        const name = `${dayLabel(s.startsAt)} · vs ${s.opponent}`;
+        const name = `${clubDay(s.startsAt)} · vs ${s.opponent}`;
         const score = scoring(s).score;
         const example =
           watch &&
@@ -201,7 +201,7 @@ export function Replays({
   go,
 }: Pick<FilmProps, "busy" | "go"> & { games: ReplayListing[] }) {
   if (!games.length) return null;
-  const when = recordingDates(games.map((g) => g.startsAt));
+  const when = clubDates(games.map((g) => g.startsAt));
   return (
     <section className="hp-stack hp-sessions">
       <h2>Game replays</h2>

@@ -8,7 +8,6 @@ import {
   Strip,
 } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
-import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import { count, staffReads } from "../../../../src/team/coaching/reads";
 import {
   scoring,
@@ -21,7 +20,8 @@ import {
 import { type Metric, topics } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
 import { useTop } from "../../../shell/stage";
-import { dayLabel } from "../../../team/format";
+import { clubDates, clubDay } from "../club-zone";
+
 import { DrillRow } from "../film";
 import { learningVisit } from "../learning";
 import { CompareObservations, TeamObservations } from "../observations";
@@ -142,6 +142,18 @@ export function Team({
   );
   const read = chosen(items, selected);
   const own = all.find((f) => f.key === read?.finding.key);
+  if (selected && game && !findings.some((f) => f.key === selected))
+    return (
+      <Nothing name={NAME} lines={["No observations", "in this game"]}>
+        <Button
+          variant="primary"
+          size="big"
+          onClick={() => select({ name: "team", key: selected })}
+        >
+          All games
+        </Button>
+      </Nothing>
+    );
   return (
     <>
       {!read && session ? (
@@ -150,7 +162,7 @@ export function Team({
           session={session}
           guide={data.learning}
           name={NAME}
-          fact={dayLabel(session.startsAt)}
+          fact={clubDay(session.startsAt)}
           games={games}
           busy={busy}
           learn={surface.learn}
@@ -168,7 +180,7 @@ export function Team({
           surface={surface}
           paint="snow"
           name={NAME}
-          fact={day ? dayLabel(day.at) : data.name}
+          fact={day ? clubDay(day.at) : data.name}
           games={games}
           items={items}
           selected={selected}
@@ -231,7 +243,7 @@ function ByGame({
   game?: string;
   open(game: string): void;
 }) {
-  const when = recordingDates(finding.games.map((g) => g.at));
+  const when = clubDates(finding.games.map((g) => g.at));
   return (
     <RowList label="By game">
       {finding.games.map((g) => (
@@ -364,7 +376,7 @@ function Notes({ rows }: { rows: NonNullable<Surface["data"]["notes"]> }) {
           {rows.map((row) => (
             <ListRow
               key={row.game}
-              name={`${dayLabel(row.at)} · ${row.title}`}
+              name={`${clubDay(row.at)} · ${row.title}`}
               meta={row.note}
             />
           ))}
@@ -389,7 +401,7 @@ function Scrimmages({
           {sessions.map((s) => (
             <ListRow
               key={s.date}
-              name={`${dayLabel(s.startsAt)} · vs ${s.opponent}`}
+              name={`${clubDay(s.startsAt)} · vs ${s.opponent}`}
               lead={<strong>{scoring(s).score}</strong>}
               open={
                 <button

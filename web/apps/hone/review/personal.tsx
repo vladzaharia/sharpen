@@ -10,10 +10,7 @@ import {
   SelectField,
 } from "../../../../packages/ui/src";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
-import {
-  decisionExample,
-  recordingDates,
-} from "../../../../src/team/coaching/practice-reads";
+import { decisionExample } from "../../../../src/team/coaching/practice-reads";
 import { briefing, sampleLabel } from "../../../../src/team/coaching/reads";
 import {
   shirtColors,
@@ -44,7 +41,8 @@ import {
   skaterLine,
 } from "../../../brand/game-figures";
 import { RinkPlace } from "../../../rinks/place";
-import { dayLabel, plural, stamp } from "../../../team/format";
+import { plural, stamp } from "../../../team/format";
+import { clubDates, clubDay, clubStamp } from "../club-zone";
 import { opportunityFor } from "../learning";
 import { PlayerSpacing } from "../observations";
 import { coachingSetup, drillFor } from "../training-choice";
@@ -106,10 +104,7 @@ export function GamePicker({
       </p>
     );
   }
-  const when = recordingDates(
-    games.map((g) => g.at),
-    zone,
-  );
+  const when = clubDates(games.map((g) => g.at));
   if (!all) {
     return (
       <SelectField
@@ -292,7 +287,7 @@ function Coaching({
           <p className="hr-meta">
             {teaching(key, clip.matched)} ·{" "}
             {clip.angle === "goalie" ? "Goalie view" : "Rink view"}
-            {!game && ` · ${dayLabel(row.at)} · ${row.title}`}
+            {!game && ` · ${clubDay(row.at)} · ${row.title}`}
           </p>
         )}
         <p>
@@ -336,7 +331,7 @@ function Report({
         <h2>Film report</h2>
         {prep && (
           <p className="hr-meta">
-            {dayLabel(review.startsAt)} · {review.title}
+            {clubDay(review.startsAt)} · {review.title}
           </p>
         )}
         {!prep && review.focus && <p>{review.focus}</p>}
@@ -418,7 +413,7 @@ export function Preparation({ surface }: { surface: Surface }) {
             name={mine?.name ?? me?.name ?? data.name}
             number={mine?.number ?? me?.number}
             spot={game.kind === "scrimmage" ? null : game.spot}
-            detail={`${game.title} · ${stamp(game.startsAt)}`}
+            detail={`${game.title} · ${clubStamp(game.startsAt)}`}
           />
           <GameRink data={data} game={game.id} />
         </div>
@@ -505,7 +500,7 @@ export function Players({
               {p.jersey && (
                 <span className="sr-only">#{p.jersey.number} · </span>
               )}
-              {[p.jersey?.color, plural(p.games, "game"), dayLabel(p.latest.at)]
+              {[p.jersey?.color, plural(p.games, "game"), clubDay(p.latest.at)]
                 .filter(Boolean)
                 .join(" · ")}
             </>

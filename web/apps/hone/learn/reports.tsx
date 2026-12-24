@@ -18,7 +18,6 @@ import {
   type PracticeSubject,
   profileKey,
   profiles,
-  recordingDates,
   sample,
 } from "../../../../src/team/coaching/practice-reads";
 import { count, roleOf } from "../../../../src/team/coaching/reads";
@@ -30,8 +29,9 @@ import type { Recap } from "../../../../src/team/coaching/view";
 import { previewDrill } from "../../../../src/training/practice";
 import { relatedSkill } from "../../../../src/training/skills";
 import { goaliePace } from "../../../../src/training/summary";
-import { dayLabel, plural } from "../../../team/format";
+import { plural } from "../../../team/format";
 import { sampleScope } from "../card";
+import { clubDates, clubDay } from "../club-zone";
 import { iceTime } from "../data";
 import { Development } from "../development";
 import { personalIce } from "../ice/model";
@@ -153,7 +153,7 @@ function SingleFinding({ f, selection }: { f: Finding; selection: Selection }) {
     !date && f.games.length > 1
       ? [...f.games].sort((a, b) => b.at - a.at).slice(0, 4)
       : [];
-  const when = recordingDates(games.map((g) => g.at));
+  const when = clubDates(games.map((g) => g.at));
   return (
     <div className={skill ? "hp-columns" : "hp-stack"}>
       <div className="hp-stack">
@@ -356,7 +356,7 @@ function RecapFocus({
       title={r.title}
       cue={r.plan.strength}
       measure={r.plan.measure}
-      caption={`${dayLabel(r.startsAt)} · ${iceTime(r)}`}
+      caption={`${clubDay(r.startsAt)} · ${iceTime(r)}`}
     />
   );
 }
@@ -494,7 +494,7 @@ export function reportScope(props: Props) {
 
 // Don't truncate the date picker with the same opponent on every row.
 function footageOptions(dates: { id: string; at: number; title: string }[]) {
-  const when = recordingDates(dates.map((d) => d.at));
+  const when = clubDates(dates.map((d) => d.at));
   const compact =
     dates.length > 1 && dates.every((d) => d.title === dates[0]?.title);
   return dates.map((d) => ({

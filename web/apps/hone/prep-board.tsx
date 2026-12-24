@@ -99,7 +99,9 @@ export function Board(props: Props) {
     props.choose(key);
     board.current?.scrollIntoView({ block: "start" });
   };
-  const key = read && `${read.subject.kind}-${read.finding.key}-${read.game}`;
+  // Whose habit it is too: another club may lead with the same one.
+  const key =
+    read && JSON.stringify([read.subject, read.finding.key, read.game]);
   // The button that was pressed is gone with its page: go on from the words.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new habit
   useEffect(() => {

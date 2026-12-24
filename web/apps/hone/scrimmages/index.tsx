@@ -22,7 +22,8 @@ import { EventRink } from "../../../rinks/event";
 import { PageBack } from "../../../shell/back";
 import { useTop } from "../../../shell/stage";
 import { Styles } from "../../../shell/styles";
-import { dayLabel } from "../../../team/format";
+import { clubDay } from "../club-zone";
+
 import { PlusMark } from "../mark";
 import { useHonePages } from "../pages";
 import { Nothing } from "../prep-rink";
@@ -306,19 +307,19 @@ function Workspace({
         <Block
           id="scrimmage"
           paint="plus"
-          shut={{ sign, name: dayLabel(session.startsAt) }}
+          shut={{ sign, name: clubDay(session.startsAt) }}
           opened={{
             sign,
             name: (
               <button
                 type="button"
                 className="hone-scrim__date"
-                aria-label={`Scrimmage, ${dayLabel(session.startsAt)}`}
+                aria-label={`Scrimmage, ${clubDay(session.startsAt)}`}
                 aria-haspopup="dialog"
                 disabled={busy || sessions.length < 2}
                 onClick={() => setOpen("dates")}
               >
-                {dayLabel(session.startsAt)}
+                {clubDay(session.startsAt)}
                 {sessions.length > 1 && <ChevronDown aria-hidden />}
               </button>
             ),
