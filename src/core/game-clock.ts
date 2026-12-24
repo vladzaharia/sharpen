@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { DEFAULT_TIMEZONE } from "../zones";
+import { DEFAULT_TIMEZONE } from "../zones.ts";
 
 /** Every date and time that a person reads is written here, in every app, on
  * the server and in Discord. `scripts/check-one-form.mjs` keeps it so. Times

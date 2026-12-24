@@ -484,9 +484,9 @@ try {
           assert.equal(reads.includes("/api/dashboard"), true);
           await page.goto(`${origin}/events/${session.id}?guild=${guild}`);
           const sessionTime = page.locator(".sport-session");
-          await sessionTime.getByText(/^Tomorrow · 8/).waitFor();
+          await sessionTime.getByText(/^Tomorrow, 8/).waitFor();
           await page.clock.fastForward(2 * 60_000);
-          await sessionTime.getByText(/^Today · 8/).waitFor();
+          await sessionTime.getByText(/^Today, 8/).waitFor();
           assert.equal(
             reads.some((path) => path.startsWith("/api/team/")),
             false,
@@ -651,9 +651,12 @@ try {
           await page
             .getByRole("button", { name: "Import", exact: true })
             .click();
-          const importing = page.getByRole("dialog", {
-            name: "Import schedule",
-          });
+          // A sheet on a narrow window, the side pane on a wide one.
+          const importing = page
+            .locator(':is([role="dialog"], .shell-side--task)')
+            .filter({
+              has: page.getByRole("heading", { name: "Import schedule" }),
+            });
           await importing.waitFor();
           await page.keyboard.press("Escape");
           await importing.waitFor({ state: "hidden" });

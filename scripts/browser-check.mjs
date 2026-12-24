@@ -367,7 +367,7 @@ try {
     const failedSync = page
       .getByRole("main")
       .getByRole("listitem")
-      .filter({ hasText: "Harbor Ice drop in failed" });
+      .filter({ hasText: "Harbor Ice drop-in failed" });
     await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
@@ -1092,10 +1092,15 @@ try {
     await dismissSession();
 
     await page.getByRole("button", { name: "Schedule", exact: true }).click();
-    const form = page.getByRole("dialog", {
-      name: "Schedule session",
-      exact: true,
-    });
+    // A sheet on a narrow window, the side pane on a wide one.
+    const form = page
+      .locator(':is([role="dialog"], .shell-side--task)')
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Schedule session",
+          exact: true,
+        }),
+      });
     const count = writes.length;
     await form.getByRole("button", { name: "Schedule", exact: true }).click();
     assert.equal(writes.length, count);

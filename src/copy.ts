@@ -1,9 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { DEFAULT_TIMEZONE } from "./zones";
+import { DEFAULT_TIMEZONE } from "./zones.ts";
 /** Shared wording for the web client and the Discord messages. */
 
 import { APP_NAMES } from "./core/app-names.ts";
-import { clockOfDay, dateLabel, monthDay } from "./core/game-clock";
+import { clockOfDay, dateLabel, monthDay } from "./core/game-clock.ts";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
