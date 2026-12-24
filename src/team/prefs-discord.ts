@@ -100,9 +100,9 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
     [...held.values()].some((duties) => duties.includes(duty)),
   ).map((duty) => DUTY_NAMES[duty].toLowerCase());
   const next = turn(sql, seat.personId);
-  const to = (go: number, label: "back" | "next") =>
-    press(label, idOf(context, "duties", String(go)), {
-      label: label === "back" ? "Previous teams" : "More teams",
+  const to = (go: number, way: "newer" | "older") =>
+    press(way, idOf(context, "duties", String(go)), {
+      label: way === "newer" ? "Previous teams" : "More teams",
     });
   return view({
     ...(done && { done }),
@@ -152,10 +152,10 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
         ? [
             row(
               at === 0
-                ? [to(at + 1, "next")]
+                ? [to(at + 1, "older")]
                 : at === pages - 1
-                  ? [to(at - 1, "back")]
-                  : [to(at - 1, "back"), to(at + 1, "next")],
+                  ? [to(at - 1, "newer")]
+                  : [to(at - 1, "newer"), to(at + 1, "older")],
             ),
           ]
         : []),

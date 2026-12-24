@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { Check, IdCard, LayoutGrid } from "lucide-react";
 import { type MouseEvent, type ReactNode, useCallback, useRef } from "react";
 import { MY_APPS, MY_PROFILE } from "../../src/copy";
@@ -143,9 +143,12 @@ export function ClubProfileLink({
   dismiss: () => void;
 }) {
   const search = useSearch({ strict: false });
+  const { pathname } = useLocation();
   const door = ownProfileDoor(
     club.rows.some(({ app }) => app.id === "player"),
+    club.guildId,
     scopedSearch(search, club.guildId),
+    pathname,
   );
   // Replace a changed destination between pointer down and up, but keep keyboard focus.
   const focused = useRef(false);

@@ -13,7 +13,7 @@ import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { BLOCKED_PEOPLE } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
-import { ApiError, appHref, embedded } from "../../client";
+import { ApiError, appHref, embedded, framed } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
@@ -88,7 +88,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
         lead={<Flag size={21} aria-hidden />}
         open={<a href={appHref(REPORT_ABUSE)} />}
       />
-      {!embedded && (
+      {!embedded && !framed && (
         <ListRow
           name={TITLES.account}
           lead={<KeyRound size={21} aria-hidden />}

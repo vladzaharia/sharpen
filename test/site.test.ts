@@ -62,7 +62,7 @@ describe("the marketing page at /", () => {
     for (const [tag] of html.matchAll(/<[a-z-]+\b[^>]* role="img"[^>]*>/g))
       expect(tag).toMatch(/ aria-label="[^"]+"/);
     expect(html).toContain(
-      'role="img" aria-label="The Ice Owls’ sweaters on their hooks. Number 27 is missing."',
+      'role="img" aria-label="The Ice Owls’ sweaters on their hooks. Number 96 is missing."',
     );
     expect(html.match(/class="h-hook[ "]/g)).toHaveLength(12);
     // Each scene stands as a still, with its own row to play it.

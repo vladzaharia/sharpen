@@ -6,6 +6,8 @@ export type PlayerIdentity = {
   name: string;
   number: string;
   jersey?: JerseyHint;
+  /** The number comes from a roster or was typed by someone else, and waits for its player. */
+  unregistered?: true;
 };
 
 /** The registered player's own details, in this Workshop only. */
@@ -76,6 +78,7 @@ export function ownPlayerIdentity(
     name: row.name?.trim() || actor.name,
     number,
     ...(jersey && { jersey }),
+    ...(row.registered_at === null && { unregistered: true }),
   };
 }
 

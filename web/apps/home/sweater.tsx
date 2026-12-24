@@ -139,8 +139,16 @@ function sew(svg: SVGSVGElement) {
 }
 
 /** Name and number in twill. A guest finds two places cut out, which wait for a number; a name
- * without a number stands alone. */
-export function Back({ name, number }: { name?: string; number?: string }) {
+ * without a number stands alone. A loose number is only marked out until its player registers. */
+export function Back({
+  name,
+  number,
+  loose = false,
+}: {
+  name?: string;
+  number?: string;
+  loose?: boolean;
+}) {
   const svg = useRef<SVGSVGElement>(null);
   const plate = name?.toUpperCase();
   // biome-ignore lint/correctness/useExhaustiveDependencies: The lettering is measured again when its words or its number change.
@@ -172,7 +180,9 @@ export function Back({ name, number }: { name?: string; number?: string }) {
       (width - wide) / 2 +
       widths.slice(0, index).reduce((sum, before) => sum + before + GAP, 0),
   );
-  const label = [name, number].filter(Boolean).join(", ");
+  const label = [name, number, number && loose && "to be confirmed"]
+    .filter(Boolean)
+    .join(", ");
   return (
     // biome-ignore lint/a11y/noSvgWithoutTitle: named by aria-label, or hidden when it says nothing.
     <svg
@@ -199,16 +209,22 @@ export function Back({ name, number }: { name?: string; number?: string }) {
               key={index}
               transform={`translate(${at[index]} 52)`}
             >
-              <path className="home-apps__holes" d={DIGITS[digit]} />
-              <g className="home-apps__face">
-                <path className="home-apps__rim" d={DIGITS[digit]} />
-                <path className="home-apps__number" d={DIGITS[digit]} />
-                <path
-                  className="home-apps__thread"
-                  d={DIGITS[digit]}
-                  pathLength="100"
-                />
-              </g>
+              {loose ? (
+                <path className="home-apps__place" d={DIGITS[digit]} />
+              ) : (
+                <>
+                  <path className="home-apps__holes" d={DIGITS[digit]} />
+                  <g className="home-apps__face">
+                    <path className="home-apps__rim" d={DIGITS[digit]} />
+                    <path className="home-apps__number" d={DIGITS[digit]} />
+                    <path
+                      className="home-apps__thread"
+                      d={DIGITS[digit]}
+                      pathLength="100"
+                    />
+                  </g>
+                </>
+              )}
             </g>
           ))
         : !alone &&

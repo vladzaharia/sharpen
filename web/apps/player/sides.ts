@@ -1,6 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
 import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
+import { embedded, framed } from "../../client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { type Sides, sidePart } from "../../shell/area";
@@ -79,7 +80,15 @@ export function strideSides(team: boolean): Sides {
       },
     }),
     rink: { title: "Rink guide", paint: "accent", Side: rink },
-    account: { title: "Sign-in and account", paint: "steel", Side: settings },
+    // A page framed outside Discord opens no account. Discord's window keeps
+    // this side, which holds no sign-in there.
+    ...((embedded || !framed) && {
+      account: {
+        title: "Sign-in and account",
+        paint: "steel",
+        Side: settings,
+      },
+    }),
   };
 }
 
