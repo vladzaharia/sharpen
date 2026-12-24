@@ -31,6 +31,7 @@ import { feel } from "../../../packages/ui/src/feel";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import {
   ALERT_NOT_SAVED,
   OUTCOME_WORDS,
@@ -343,7 +344,10 @@ function MvpBody({
               {
                 places: candidates.map((person) => ({
                   id: person.id,
-                  name: firstName(person.name),
+                  name: sweaterNameAmong(
+                    person.name,
+                    candidates.map((one) => one.name),
+                  ),
                   number: person.number,
                   state: person.id === pick ? "here" : "unmarked",
                   pressed: person.id === pick,

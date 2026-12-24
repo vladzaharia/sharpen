@@ -14,6 +14,7 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { move } from "../../../packages/ui/src/motion";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { NO_REPLY, POSITION_NAMES } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { AheadList, AheadRow } from "../../apps/player/ahead-row";
@@ -167,7 +168,12 @@ export function Crew({
             children: (
               <>
                 <Plate number={numeral || null} letter={letter} size={36} />
-                <span>{name.split(" ")[0]}</span>
+                <span>
+                  {sweaterNameAmong(
+                    name,
+                    mates.map((one) => one.name),
+                  )}
+                </span>
               </>
             ),
           })}

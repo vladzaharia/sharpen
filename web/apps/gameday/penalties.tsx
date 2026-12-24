@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Board, Poster } from "../../../packages/ui/src";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
 import { Task } from "../../shell/side";
@@ -11,7 +12,6 @@ import {
   Form,
   SelectField,
 } from "../../ui";
-import { firstName } from "./day/words";
 import type { ScreenProps } from "./frame";
 import type { Game, Payload, PenaltyPayload } from "./ops";
 import { Jersey } from "./parts";
@@ -261,7 +261,10 @@ export function Penalties({
               {
                 places: bench.map(({ id, name, number }) => ({
                   id,
-                  name: firstName(name),
+                  name: sweaterNameAmong(
+                    name,
+                    bench.map((one) => one.name),
+                  ),
                   number,
                 })),
               },
