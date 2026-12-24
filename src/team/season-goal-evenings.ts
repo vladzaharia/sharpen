@@ -7,6 +7,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
 import { seated } from "./availability";
 import { tableExists } from "./games";
+import { onGameMerged } from "./league/game-merged";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -40,6 +41,30 @@ function uncounted(sql: Sql, now: number) {
     )
     .toArray();
 }
+
+// The survivor's count stays; the other's is taken where it has none for its date.
+onGameMerged(
+  "game_evening_counts",
+  (sql, from, to) => {
+    sql.exec(
+      `DELETE FROM game_evening_counts WHERE game_id = ?
+         AND local_date IS NOT (SELECT local_date FROM games WHERE id = ?)
+         AND EXISTS (SELECT 1 FROM game_evening_counts o JOIN games g ON g.id = ?
+           WHERE o.game_id = ? AND o.local_date = g.local_date)`,
+      to,
+      to,
+      to,
+      from,
+    );
+    sql.exec(
+      "UPDATE OR IGNORE game_evening_counts SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    );
+    sql.exec("DELETE FROM game_evening_counts WHERE game_id = ?", from);
+  },
+  { tables: ["game_evening_counts"] },
+);
 
 export function countEvenings(core: Core, now: number) {
   const { sql } = core.storage;
