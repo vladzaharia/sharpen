@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { AlarmClock, Info, SquarePen, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Action,
   Actions,
@@ -14,7 +15,8 @@ import {
 import { RUNNING_LATE, runningLateWords, STILL_IN } from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
-import type { PlayerGameRow } from "../api";
+import { useWorkspace } from "../../../workspace";
+import { gameQuery, type PlayerGameRow } from "../api";
 import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 
@@ -54,6 +56,7 @@ import {
 import {
   dayWord,
   isPractice,
+  leaveWords,
   leftWords,
   nameOf,
   openNet,
@@ -157,10 +160,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   const leave = home.tripOf(game)?.leave;
   if (leave)
     return {
-      lede:
-        leave > home.now
-          ? `Leave in ${leftWords(leave - home.now)}`
-          : "Leave now",
+      lede: leaveWords(leave, home.now),
       lines: [timeParts(leave, timeZone).time],
     };
   return {
@@ -197,6 +197,45 @@ function paired(facts: Fact[]) {
   return facts;
 }
 
+/** The waitlist line, with whoever goes on before me where "Who's in" names them to me. */
+function Waiting({
+  game,
+  waitlist,
+}: {
+  game: PlayerGameRow;
+  waitlist: NonNullable<PlayerGameRow["waitlist"]>;
+}) {
+  const { guild } = useWorkspace();
+  const who = useQuery(gameQuery(guild, game.id)).data?.whoIsIn;
+  const key = waitlist.seat === "goalie" ? "goalieWaitlist" : "waitlist";
+  const ahead = (
+    who?.groups.find((group) => group.key === key)?.rows ?? []
+  ).filter((row) => (row.place ?? waitlist.place) < waitlist.place);
+  return (
+    <div className="stride-next__say" data-tour="player-waiting">
+      <Climb>
+        {waitlist.place === 1
+          ? "In with the next spot"
+          : `In when ${plural(waitlist.place, waitlist.seat)} drop out`}
+        {ahead.length > 0 && (
+          <small>Behind {ahead.map((row) => row.name).join(", ")}</small>
+        )}
+      </Climb>
+    </div>
+  );
+}
+
+/** That the waitlist let me in, told on the first look at it on this device. */
+function MovedUp({ mark }: { mark: string }) {
+  const [news] = useState(() => !localStorage.getItem(mark));
+  useEffect(() => localStorage.setItem(mark, "1"), [mark]);
+  return news ? (
+    <div className="stride-next__say">
+      <Climb>You’re in</Climb>
+    </div>
+  ) : null;
+}
+
 export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const home = useHome();
   const { game, hero } = job;
@@ -222,14 +261,12 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
       >
         <Poster cap={lowered(job, row)} {...lead(job, row, home)} />
       </div>
-      {row.waitlist && !out && (
-        <div className="stride-next__say" data-tour="player-waiting">
-          <Climb>
-            {row.waitlist.place === 1
-              ? "In with the next spot"
-              : `In when ${plural(row.waitlist.place, row.waitlist.seat)} drop out`}
-          </Climb>
-        </div>
+      {row.waitlist && !out && <Waiting game={game} waitlist={row.waitlist} />}
+      {!!row.mine?.movedUpAt && game.state === "scheduled" && (
+        <MovedUp
+          key={row.mine.movedUpAt}
+          mark={`sharpen:moved-up:${game.id}:${row.mine.movedUpAt}`}
+        />
       )}
       <Facts
         items={paired([

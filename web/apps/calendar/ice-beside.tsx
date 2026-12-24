@@ -24,7 +24,7 @@ import { usePhone } from "../device/phone-state";
 import { calendarPlan } from "../device/plans";
 import { type IceSession, sharpeningQuery } from "../player/api";
 import { usePlayerIdentity } from "../player/app";
-import { dayWord, timeParts } from "../player/next/words";
+import { dayWord } from "../player/next/words";
 import { clock, clubSearch, plural } from "../player/shared";
 import { cycleOf, dueWords } from "../player/skates/cycle";
 import { useSkateLog } from "../player/skates/use-skate-log";
@@ -79,7 +79,7 @@ export function IceBeside({
               <dt>{label}</dt>
               <dd>
                 <time dateTime={new Date(at * 1000).toISOString()}>
-                  {timeParts(at, timeZone).time}
+                  {clock(at, timeZone)}
                 </time>
               </dd>
             </div>

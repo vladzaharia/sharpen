@@ -41,7 +41,7 @@ import {
 } from "../src/core/module-registry";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { officeAccess } from "../src/core/office";
-import { isGrindPath } from "./routes";
+import { inGrind } from "./routes";
 
 type Viewer = StaffGrants & EnabledModules;
 type Page =
@@ -295,7 +295,7 @@ export function dashboardOpens(pathname: string, who: Viewer) {
     (pathname === "/" ||
       pathname.startsWith("/events/") ||
       /^\/s\//i.test(pathname) ||
-      isGrindPath(pathname) ||
+      inGrind(pathname) ||
       [labels, hollows, requests].some((item) => pathname === item.to))
   );
 }

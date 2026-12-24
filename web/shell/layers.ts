@@ -54,6 +54,7 @@ export function useBackCloses(open: boolean, close: Close) {
 
 /** Close of a side with an address: back where it was opened on this page, otherwise in place. */
 export const closeSide = () => history?.closeSide();
+export const leavePage = () => history?.leavePage();
 
 /** The question of the open side with an address, before a step takes it away or puts another in
  * its place. `true` keeps it, and a promise is an answer somebody still has to give. */

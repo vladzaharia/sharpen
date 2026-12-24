@@ -56,6 +56,8 @@ export type Leaders = {
     goals: number;
     assists: number;
     points: number;
+    /** Newest games in a row with a point; only from three. */
+    streak?: number;
   }[];
   goalies: {
     personId: string;
@@ -315,15 +317,17 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
         game_ref: string;
         goals_against: number | null;
         goalies_in_game: number;
+        starts_at: number;
       }
     >(
       `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
-         gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.game_ref, gps.goals_against,
+         gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.game_ref, gps.goals_against, g.starts_at,
          (SELECT COUNT(*) FROM game_player_stats o WHERE o.provider = gps.provider AND o.league_ref = gps.league_ref
             AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
             AND (COALESCE(o.shots_against, 0) > 0 OR COALESCE(o.minutes, '') GLOB '*[1-9]*')) AS goalies_in_game
        ${LINES}
-       WHERE g.team_id = ? AND COALESCE(pl.person_id, gps.person_id) IS NOT NULL${season}`,
+       WHERE g.team_id = ? AND COALESCE(pl.person_id, gps.person_id) IS NOT NULL${season}
+       ORDER BY g.starts_at DESC, g.id`,
       teamId,
       ...seasonArgs,
     )
@@ -333,7 +337,15 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
     string,
     { row: Leaders["goalies"][number]; shots: number }
   >();
+  // Newest first: a run counts until the first game without a point.
+  const runs = new Map<string, number>();
+  const ended = new Set<string>();
   for (const row of rows) {
+    if (!row.in_goal && !ended.has(row.person_id)) {
+      if ((row.goals ?? 0) + (row.assists ?? 0) > 0)
+        runs.set(row.person_id, (runs.get(row.person_id) ?? 0) + 1);
+      else ended.add(row.person_id);
+    }
     if (row.in_goal) {
       const held = goalies.get(row.person_id) ?? {
         row: {
@@ -370,12 +382,17 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
     }
   }
   return {
-    points: [...skaters.values()].sort(
-      (a, b) =>
-        b.points - a.points ||
-        b.goals - a.goals ||
-        a.name.localeCompare(b.name),
-    ),
+    points: [...skaters.values()]
+      .map((line) => {
+        const streak = runs.get(line.personId) ?? 0;
+        return streak > 2 ? { ...line, streak } : line;
+      })
+      .sort(
+        (a, b) =>
+          b.points - a.points ||
+          b.goals - a.goals ||
+          a.name.localeCompare(b.name),
+      ),
     goalies: [...goalies.values()]
       .map(({ row }) => row)
       .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name)),

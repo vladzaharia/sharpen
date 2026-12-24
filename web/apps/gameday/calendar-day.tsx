@@ -14,7 +14,6 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import type { ReactElement } from "react";
 import {
   Action,
   Actions,
@@ -36,9 +35,10 @@ import { dayLabel, plural } from "../../team/format";
 import { untilWords } from "../calendar/dates";
 import { eventLook, eventPlace } from "../calendar/event-sheet";
 import { hereFact } from "../calendar/here";
-import type { CalendarItem, DayLook } from "../calendar/model";
+import type { CalendarItem, DayLook, DayState } from "../calendar/model";
 import { Cone } from "../calendar/signs";
 import { TrainingLink } from "../calendar/training";
+import { isUnderway, underway } from "../calendar/waits";
 import { linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
 import { ACTION, inAction } from "../player/next/parts";
@@ -83,29 +83,37 @@ function gameLook(
     logoUrl: game.opponentLogo,
     colour: game.opponentColor,
   };
-  const states: { sign: ReactElement; text: string }[] = off
+  const on = isUnderway(game, now) && game.status !== "final";
+  const states: DayState[] = off
     ? []
-    : standing
+    : on
       ? [
-          ...(standing.hasGoalie
-            ? []
-            : [{ sign: <ShieldAlert aria-hidden />, text: "No goalie" }]),
-          ...(standing.noReply
-            ? [
-                {
-                  sign: <CircleQuestionMark aria-hidden />,
-                  text: `${standing.noReply} to reply`,
-                },
-              ]
+          underway(),
+          ...(standing
+            ? [{ sign: <Users aria-hidden />, text: `${standing.in} in` }]
             : []),
-          { sign: <Users aria-hidden />, text: `${standing.in} in` },
         ]
-      : [
-          {
-            sign: <Trophy aria-hidden />,
-            text: gameOutcome(game, team, now, game.timeZone || zone),
-          },
-        ];
+      : standing
+        ? [
+            ...(standing.hasGoalie
+              ? []
+              : [{ sign: <ShieldAlert aria-hidden />, text: "No goalie" }]),
+            ...(standing.noReply
+              ? [
+                  {
+                    sign: <CircleQuestionMark aria-hidden />,
+                    text: `${standing.noReply} to reply`,
+                  },
+                ]
+              : []),
+            { sign: <Users aria-hidden />, text: `${standing.in} in` },
+          ]
+        : [
+            {
+              sign: <Trophy aria-hidden />,
+              text: gameOutcome(game, team, now, game.timeZone || zone),
+            },
+          ];
   return {
     name: practice ? "Practice" : opponentOf(game),
     versus: !practice,

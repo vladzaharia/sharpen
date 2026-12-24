@@ -4,10 +4,6 @@
     font-size: var(--text-md);
   }
   @media (min-width: 68.75em) {
-    .office-people:is([data-wing="over"] *),
-    .office-people__do:is([data-wing="over"] *) {
-      margin-inline-end: calc(var(--wing) + var(--lean));
-    }
     /* Clear of the bell and the number. */
     .office-people__do:is([data-wing="none"] *) {
       margin-inline-end: 112px;

@@ -83,34 +83,49 @@ export function Join({ teams }: { teams: PlayerHome["teams"] }) {
   );
 }
 
+/** The sweater of the club or the team, as large as the field allows: with the
+ * number, or blank until one is picked. */
+function Jersey({ me, number }: { me?: PlayerMe; number?: string | null }) {
+  const kit = me?.teams.find(({ jerseyColors }) => jerseyColors)?.jerseyColors
+    ?.home;
+  const color =
+    me &&
+    (profileTeams(me).find((team) => team.color)?.color ??
+      me.leagueSuggestions.find((row) => row.color)?.color);
+  return (
+    <div className="stride-join__jersey">
+      <Sweater
+        number={number ?? undefined}
+        name={number ? me?.name : undefined}
+        colors={
+          kit ?? (color ? { primary: color, secondary: "#ffffff" } : undefined)
+        }
+      />
+    </div>
+  );
+}
+
 function Unregistered({ me }: { me: PlayerMe }) {
   const [registering, setRegistering] = useState(false);
+  const club = useWorkspace().server?.name;
   const mine = me.registration.memberships ?? [];
+  const forWhom = [
+    mine.map(({ name }) => name).join(", ") || club,
+    me.registration.season,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Whoever has a number on every team is not asked to pick one.
   const given =
     mine.length && mine.every(({ numeral }) => numeral) ? mine[0]?.numeral : "";
-  const kit = me.teams.find(({ jerseyColors }) => jerseyColors)?.jerseyColors
-    ?.home;
-  const color =
-    profileTeams(me).find((team) => team.color)?.color ??
-    me.leagueSuggestions.find((row) => row.color)?.color;
   return (
     <>
-      <div className="stride-join__top">
-        <Poster
-          lines={given ? ["You’re", given] : ["Pick a", "number"]}
-          cap={0.2}
-          width={0.56}
-        />
-        <Sweater
-          number={given}
-          name={given ? me.name : undefined}
-          colors={
-            kit ??
-            (color ? { primary: color, secondary: "#ffffff" } : undefined)
-          }
-        />
-      </div>
+      <Poster
+        lines={given ? ["You’re", given] : ["Pick a", "number"]}
+        cap={0.22}
+      />
+      {forWhom && <p className="stride-join__for">{forWhom}</p>}
+      <Jersey me={me} number={given} />
       {me.personId && <ClaimRows person={me} />}
       <Foot className="stride-join__foot">
         <Button
@@ -148,9 +163,18 @@ function Teamless({
   const noSignal = useNeedsSignal("Your request needs a signal");
   const listed = me ? profileTeams(me) : teams;
   const ice = moduleOn(scope, "stick-puck");
+  // With no team to ask, somebody else has to do the adding.
+  const asks = listed.some((team) =>
+    me?.accessAsks.some((row) => row.teamId === team.id),
+  );
   return (
     <>
-      <Poster lines={["No team", "yet"]} cap={0.26} />
+      <Poster lines={["No team", "yet"]} cap={0.22} />
+      {!asks && scope.server && (
+        <p className="stride-join__for">
+          {scope.server.name} managers add players
+        </p>
+      )}
       {!!listed.length && (
         <ul className="stride-join__asks" aria-label="My teams">
           {listed.map((team) => {
@@ -194,6 +218,7 @@ function Teamless({
           })}
         </ul>
       )}
+      <Jersey me={me} number={me?.numeral} />
       {me?.personId && <ClaimRows person={me} />}
       <Foot className="stride-join__foot">
         <FindIce main sign={<Compass aria-hidden />} />

@@ -174,4 +174,30 @@
       }
     }
   }
+  /* A wide window with a narrow column, as beside an open side: the phone's. */
+  @media (min-width: 68.75em) {
+    @container (max-width: 37.5em) {
+      .ui-face-off {
+        --tall: 396px;
+        --crest: min(38cqi, 18.5dvh, 270px);
+        --foot: calc(var(--rise) + 36px);
+        --drop: calc(min(2.625rem, 10.4cqi) + 20px);
+        --clear: calc(var(--rise) * 0.8);
+        padding-block-start: calc(
+          var(--rise) +
+          max(var(--over, 0px) + 16px, 4.2rem, 9rem - 100px)
+        );
+      }
+      .ui-face-off__foot {
+        font-size: min(1.375rem, 4.2cqi);
+      }
+      .ui-face-off__foot > b[data-long] {
+        font-size: 0.8em;
+      }
+      .ui-face-off__drop {
+        padding: 10px 12px 8px;
+        font-size: min(2.625rem, 8.6cqi);
+      }
+    }
+  }
 }

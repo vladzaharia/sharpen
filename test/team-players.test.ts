@@ -2,6 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
+import { joiningSeason, type PlayerCtx } from "../src/player/games";
 import type { Actor } from "../src/settings";
 import { detectAlerts, dispatchAlerts, resolveAlert } from "../src/team/alerts";
 import { disciplineView } from "../src/team/discipline";
@@ -180,6 +181,48 @@ function inServer<T>(run: (sql: Sql) => T): Promise<T> {
     },
   );
 }
+
+describe("the season a newcomer joins", () => {
+  const joining = (sql: Sql, teamIds = ["blue"]) =>
+    joiningSeason({ sql, now: 1_800_000_000 } as PlayerCtx, teamIds);
+  const winter = (sql: Sql) =>
+    sql.exec("UPDATE league_seasons SET name = 'Winter'");
+
+  it("is the linked league season", () =>
+    inServer((sql) => {
+      winter(sql);
+      expect(joining(sql)).toBe("Winter");
+    }));
+  it("is none once the league has removed it", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec("UPDATE league_seasons SET removed_at = 1");
+      expect(joining(sql)).toBeUndefined();
+    }));
+  it("is the one still running beside a newer one that is over", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at, first_game_at, last_game_at) VALUES ('khl', ?, 'cup', 'Holiday cup', 0, 1, 1790000000, 1799999999)",
+        LEAGUE,
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('red', 'khl', ?, 'cup', ?, 'test', 1)",
+        LEAGUE,
+        KRAKEN_RED,
+      );
+      expect(joining(sql, ["blue", "red"])).toBe("Winter");
+      expect(joining(sql, ["red"])).toBe("Winter");
+      sql.exec("UPDATE league_seasons SET last_game_at = 1799999999");
+      expect(joining(sql, ["blue", "red"])).toBeUndefined();
+    }));
+  it("is none once it is archived", () =>
+    inServer((sql) => {
+      winter(sql);
+      sql.exec("UPDATE league_seasons SET state = 'archived'");
+      expect(joining(sql)).toBeUndefined();
+    }));
+});
 
 describe("the strong-match rule", () => {
   it("needs the name and one of number or role, or last season alone", () => {

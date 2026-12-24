@@ -24,6 +24,7 @@ import { gated } from "./sharpening-gate";
 import { keepSide } from "./shell/area";
 import { browserHistory } from "./shell/history";
 import { connectLayers } from "./shell/layers";
+import { MissingPage } from "./shell/missing";
 import { pageMoves } from "./shell/moves";
 import { staysOnPage } from "./shell/page-overlay";
 import { followVolume } from "./theme";
@@ -223,7 +224,7 @@ const grind = createRoute({
 });
 const scan = createRoute({
   getParentRoute: () => grind,
-  path: routePaths.scan,
+  path: `${routePaths.scan}/`,
   component: ScannerPage,
 });
 const GrindToolsPage = gated(
@@ -249,6 +250,13 @@ const labelScan = createRoute({
   caseSensitive: labelScanCaseSensitive,
   component: ScannerPage,
 });
+// An address with nothing behind it keeps the frame of its app. The app's own address ends in a
+// slash above: only an index is asked before a catch-all, which takes an empty rest too.
+const grindMissing = createRoute({
+  getParentRoute: () => grind,
+  path: `${routePaths.scan}/$`,
+  component: MissingPage,
+});
 const apps = createRoute({
   getParentRoute: () => root,
   path: "/apps",
@@ -269,8 +277,13 @@ const gamedayPage = lazyRouteComponent(
 );
 const gamedayHome = createRoute({
   getParentRoute: () => gameday,
-  path: "/apps/gameday",
+  path: "/apps/gameday/",
   component: gamedayPage,
+});
+const gamedayMissing = createRoute({
+  getParentRoute: () => gameday,
+  path: "/apps/gameday/$",
+  component: MissingPage,
 });
 /** A team view is the file `apps/gameday/views/<view>.tsx`; the entry resolves it by name. */
 const gamedayView = createRoute({
@@ -307,6 +320,11 @@ const stride = createRoute({
     () => import("./apps/player/app"),
     "StrideFrame",
   ),
+});
+const playerMissing = createRoute({
+  getParentRoute: () => stride,
+  path: "$",
+  component: MissingPage,
 });
 type InStride<P> = P extends `${typeof playerPaths.home}${infer Rest}`
   ? Rest extends ""
@@ -450,7 +468,7 @@ export const router = createRouter({
     season,
     rules,
     labels,
-    grind.addChildren([scan, ...grindPages, labelScan]),
+    grind.addChildren([scan, ...grindPages, labelScan, grindMissing]),
     eventView,
     apps,
     gameday.addChildren([
@@ -459,6 +477,7 @@ export const router = createRouter({
       gamedayRinks,
       gamedayRink,
       gamedayGame,
+      gamedayMissing,
     ]),
     stride.addChildren([
       playerHome,
@@ -474,6 +493,7 @@ export const router = createRouter({
       playerRinks,
       playerRink,
       playerBlocked,
+      playerMissing,
     ]),
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
