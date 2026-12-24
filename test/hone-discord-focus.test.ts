@@ -212,7 +212,7 @@ async function handle(i: Interaction) {
     ({
       Coaching: "Team review",
       TrainAway: "Off the ice",
-      Reviews: "My review",
+      "My review": "Reviews",
       Training: "Hone+",
     })[name];
   const named = (name?: string) =>
@@ -1108,6 +1108,48 @@ describe("Discord game cues", () => {
         "No comparable follow-up yet",
       );
     }
+  });
+});
+
+describe("The review's own picture", () => {
+  const stored = () =>
+    db((sql) =>
+      sql
+        .exec<{ response: string }>(
+          "SELECT response FROM replies ORDER BY rowid DESC LIMIT 1",
+        )
+        .toArray()
+        .map((r) => r.response)
+        .join(),
+    );
+  const review = async () => {
+    const hub = await click(personal);
+    return click(hub.id("Reviews"));
+  };
+
+  it("draws the clip from its still, and stands without a picture when there is none", async () => {
+    expect((await review()).text).toContain("Reviews");
+    expect(await stored()).not.toContain('"face":"clip"');
+    await db((sql) => {
+      sql.exec(
+        "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,10)) WHERE job='job-past'",
+      );
+    });
+    await review();
+    const reply = await stored();
+    expect(reply).toContain('"face":"clip"');
+    expect(reply).toContain("attachment://");
+    expect(reply).not.toMatch(/https?:\/\/[^"]*still/);
+  });
+
+  it("says nothing of reviews or Hone+ to a member without it", async () => {
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    const hub = await click(personal);
+    expect(JSON.stringify([hub.text, hub.controls])).not.toMatch(
+      /Hone\+|[Rr]eview|[Cc]lip/,
+    );
   });
 });
 
