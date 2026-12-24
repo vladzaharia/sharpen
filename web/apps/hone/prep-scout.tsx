@@ -275,8 +275,8 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
         { value: "all", label: games.length === 2 ? "Both games" : all },
         ...games.map((g) => ({
           value: g.id,
-          label: dayLabel(g.at, props.zone),
-          say: `${when(g.at)}, ${g.title}`,
+          label: dayLabel(g.at, Date.now() / 1000, props.zone),
+          say: `${when(g.at, Date.now() / 1000)}, ${g.title}`,
         })),
       ]}
       onChange={(id) => change(id === "all" ? undefined : id)}
@@ -307,7 +307,7 @@ function ByGame({
         {rows.map((g) => (
           <ListRow
             key={g.id}
-            name={`${when(g.at)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
+            name={`${when(g.at, Date.now() / 1000)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
             meta={[
               g.seen > 0 ? "" : "No observations",
               g.id === data.last?.id && data.last.score
@@ -387,7 +387,7 @@ function Opponents({
                     ? g.sides.map((s) => s.name).join(" vs ")
                     : `${g.sides[0]?.name} vs ${g.title}`
                 }
-                meta={when(g.at)}
+                meta={when(g.at, Date.now() / 1000)}
                 open={
                   <button
                     type="button"

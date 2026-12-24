@@ -95,7 +95,7 @@ export function Video(props: Props & { heading: ReactNode }) {
               <Options
                 options={dates.map((d) => ({
                   id: d.id,
-                  name: `${when(d.at)} · ${d.title}`,
+                  name: `${when(d.at, Date.now() / 1000)} · ${d.title}`,
                 }))}
                 value={current.id}
                 onChange={(e) =>

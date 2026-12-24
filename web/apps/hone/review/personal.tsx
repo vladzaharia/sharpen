@@ -113,7 +113,7 @@ export function GamePicker({
           ...(overall ? [{ value: "", label: "Overall" }] : []),
           ...games.map((g) => ({
             value: g.id,
-            label: `${when(g.at)} · ${g.title}`,
+            label: `${when(g.at, Date.now() / 1000)} · ${g.title}`,
           })),
         ]}
         value={game ?? ""}
@@ -126,7 +126,7 @@ export function GamePicker({
       <Options
         options={games.map((g) => ({
           id: g.id,
-          name: `${when(g.at)} · ${g.title}`,
+          name: `${when(g.at, Date.now() / 1000)} · ${g.title}`,
         }))}
         value={game ?? ""}
         empty={all}

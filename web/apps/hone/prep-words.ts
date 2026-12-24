@@ -273,7 +273,7 @@ export function result([us, them]: readonly [number, number]) {
 
 /** The day a game is on: past six days a weekday alone reads as this week. */
 export function gameDay(startsAt: number, now: number, timeZone?: string) {
-  const day = dayLabel(startsAt, Date.now() / 1000, timeZone);
+  const day = dayLabel(startsAt, now, timeZone);
   return startsAt - now > 6 * 86400 ? day : day.split(" ")[0];
 }
 
