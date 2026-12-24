@@ -18,6 +18,38 @@
   .shell-next__jobs {
     display: contents;
   }
+  /* A special day's band closes the open job of Next in every paint, a team's
+     too. Trouble and the quiet keep their own lit edge. */
+  :root[data-worn]:not([data-volume="calm"])
+    .shell-next__jobs
+    .ui-stack__block[data-form="open"]:not(
+      [data-paint="accent"],
+      [data-paint="trouble"],
+      [data-dress],
+      [data-quiet],
+      [data-last]
+    )
+    > .ui-stack__field {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      block-size: var(--th-edge-h, 0px);
+      background: var(--th-edge, none);
+      transform: skewY(var(--cut));
+      transform-origin: 0 100%;
+      pointer-events: none;
+    }
+    > .ui-stack__inside {
+      padding-block-end: calc(
+        var(--rise) +
+        2px +
+        18px *
+        var(--quiet) +
+        var(--th-edge-h, 0px)
+      );
+    }
+  }
   .shell-next__rest {
     display: grid;
     gap: 12px;
