@@ -11,7 +11,7 @@ import {
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { eveningBefore } from "../src/team/season-goal-evenings";
-import { guildId, userId, workshop } from "./helpers";
+import { admin, guildId, userId, workshop } from "./helpers";
 import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -332,6 +332,32 @@ describe("setting season goals", () => {
     expect(await set(captain, "wins", 5)).toMatchObject({
       code: "stale-page",
     });
+  });
+});
+
+describe("removing a team", () => {
+  it("takes its goals and counts and no other team's", async () => {
+    await seed();
+    await set(captain, "wins", 5);
+    await press(rival, {
+      team: "t2",
+      action: "goal-set",
+      kind: "wins",
+      number: 5,
+    });
+    await inServer((sql) => final(sql, "g1", "L"));
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO game_evening_counts (game_id, team_id, local_date, count, at) VALUES ('g1','t1','2030-01-04',9,0), ('r1','t2','2030-01-04',7,0)",
+      ),
+    );
+    await workshop().profileMutation(admin, {
+      action: "team-delete",
+      id: "t1",
+      requestId: crypto.randomUUID(),
+    });
+    expect((await goals()).map((row) => row.team_id)).toEqual(["t2"]);
+    expect(await counts()).toEqual([{ game_id: "r1", count: 7, at: 0 }]);
   });
 });
 
