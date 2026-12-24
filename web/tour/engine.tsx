@@ -387,7 +387,12 @@ export default function TourEngine({
       const loading = document.querySelector(
         "main .pending, main [aria-busy=true]:not(.coach)",
       );
-      if (!resting && !loading && !moving && (!dialogOver(null) || step?.within))
+      if (
+        !resting &&
+        !loading &&
+        !moving &&
+        (!dialogOver(null) || step?.within)
+      )
         waited += LOOK_MS;
       if (waited >= SEEK_MS) {
         done = true;
