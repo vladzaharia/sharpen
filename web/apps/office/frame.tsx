@@ -229,8 +229,6 @@ export function OfficeFrame({
 
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(search, guild));
-  // Labels opened from a profile are that person's.
-  const labelsFor = search.id || viewer.profile.discord_id;
   const { entries, bar } = useMemo(
     () =>
       officePlaces(
@@ -239,16 +237,13 @@ export function OfficeFrame({
           path +
           router.options.stringifySearch({
             ...JSON.parse(kept),
-            ...(path === "/labels" && pathname === "/profile"
-              ? { id: labelsFor }
-              : {}),
             ...values,
           }),
         facts,
         toFix,
         embedded,
       ),
-    [scope, router, kept, labelsFor, pathname, facts, toFix],
+    [scope, router, kept, facts, toFix],
   );
   const crests = useMemo(
     () =>

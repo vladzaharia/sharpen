@@ -1,66 +1,95 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
-import { type Ref, useRef, useState } from "react";
-import { Failure, Form, Group, Sweater } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
-import { paintProps } from "../../../packages/ui/src/paint";
-import { MY_PROFILE, MY_SEASON } from "../../../src/copy";
-import { keptOf } from "../../parts/season/log";
+import { useCallback, useContext, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Crest, Failure, Poster, Sweater } from "../../../packages/ui/src";
+import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { MY_PROFILE } from "../../../src/copy";
+import { clubCrest } from "../../brand";
 import { lookOf } from "../../parts/season/look";
-import { playerPaths } from "../../routes";
-import { type Leaving, Task } from "../../shell/side";
-import { Styles } from "../../shell/styles";
+import { positionWords } from "../../parts/season/person";
+import { PaneContext } from "../../shell/frame";
+import { Touches } from "../../shell/side";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { usePlayerIdentity } from "./identity";
-import { Positions } from "./positions";
-import { saveSheet } from "./profile-save";
-import sheetCss from "./profile-sheet.css?url";
-import registerCss from "./register.css?url";
-import {
-  FORM,
-  RegisterTask,
-  RegistrationFoot,
-  useRegistration,
-} from "./registration";
-import seasonCss from "./season.css?url";
-import { RecordFacts } from "./season-tasks";
-import settingsCss from "./settings.css?url";
-import { usePhone } from "./settings-phone";
-import { clubSearch } from "./shared";
-import { useSuspension } from "./suspension";
+import { type Draft, Groups, Register } from "./me-groups";
+import { roleName } from "./shared";
 import { profileTeams } from "./teams";
 
-/** A frame other than Stride's that draws the sheet. */
-export type SheetHost = {
-  /** What it is called while the person is being read. */
-  title: string;
-  fact?: string;
-  leaving: Ref<Leaving>;
+/** What a person sets about themselves, as a page: in Stride, and in Home's frame. */
+export function MyProfile({
+  saved,
+  season,
+  onPaint,
+}: {
   /** A save went through. */
-  saved(): void;
-};
-type Props = { onClose: () => void; host?: SheetHost };
-
-/** What a person sets about themselves. It stands over whatever page they are on, so it reads
- * none of that page's fields. */
-export function ProfileSheet({ onClose, host }: Props) {
+  saved?(): void;
+  /** It stands in Stride, where My season is. */
+  season?: boolean;
+  /** The colour it stands on, for what the frame draws around it. */
+  onPaint?(paint: Paint | undefined): void;
+}) {
   const { guild } = useWorkspace();
   const me = useQuery(meQuery(guild));
-  // Somebody who registers in it keeps the register sheet until it closes.
-  const [fresh, setFresh] = useState<boolean>();
-  if (me.data && fresh === undefined) setFresh(!me.data.registered);
-  if (!me.data)
-    return (
-      <Task
-        title={host?.title ?? MY_PROFILE}
-        paint="steel"
-        fact={host?.fact}
-        leaving={host?.leaving}
-        onClose={onClose}
+  const pane = useContext(PaneContext)?.pane;
+  const { preferredTeamId } = usePlayerIdentity();
+  const [draft, setDraft] = useState<Draft>();
+  // Registering here: the page goes on with the groups.
+  const [joined, setJoined] = useState<string>();
+  const person = me.data;
+  const teams = person ? profileTeams(person) : [];
+  const team = teams.find(({ id }) => id === preferredTeamId) ?? teams[0];
+  const look = lookOf(team, true);
+  const hero = person ? look.hero : undefined;
+  const key = JSON.stringify(hero);
+  useLayoutEffect(() => {
+    onPaint?.(key === undefined ? undefined : (JSON.parse(key) as Paint));
+  }, [key, onPaint]);
+  const failed = !person && (me.isError || me.isPaused);
+  const [box, slot] = useBox();
+  const beside =
+    person &&
+    box &&
+    createPortal(
+      person.registered ? (
+        <Groups
+          key={guild}
+          me={person}
+          season={season}
+          arrived={joined === guild}
+          onDraft={setDraft}
+          saved={saved}
+        />
+      ) : (
+        <Register
+          key={guild}
+          me={person}
+          onDraft={setDraft}
+          done={() => {
+            setJoined(guild);
+            saved?.();
+          }}
+        />
+      ),
+      box,
+    );
+  return (
+    <>
+      <div
+        className="stride-season__hero stride-me__hero"
+        {...(hero && paintProps(hero))}
+        data-dress={person && !person.registered ? "" : undefined}
+        aria-busy={!person && !failed}
       >
-        {me.isError || me.isPaused ? (
+        {person ? (
+          <Card
+            person={person}
+            teams={teams}
+            team={team}
+            look={look}
+            draft={draft}
+          />
+        ) : failed ? (
           <Failure
             error={me.error ?? new Error("Profile unavailable offline.")}
             retry={() => void me.refetch()}
@@ -70,128 +99,122 @@ export function ProfileSheet({ onClose, host }: Props) {
             Loading
           </span>
         )}
-      </Task>
-    );
-  return fresh ? (
-    <RegisterTask me={me.data} onClose={onClose} host={host} />
-  ) : (
-    <Profile key={guild} me={me.data} onClose={onClose} host={host} />
+      </div>
+      {beside}
+      {person && !pane && <div className="stride-season__rest" ref={slot} />}
+      {!failed && pane && (
+        <Touches of={guild} title={MY_PROFILE} paint="black">
+          <div ref={slot} />
+        </Touches>
+      )}
+    </>
   );
 }
 
-function Profile({ me, onClose, host }: Props & { me: Read<PlayerMe> }) {
-  const { guild } = useWorkspace();
-  const form = useRegistration(me);
-  const phone = usePhone(me);
-  const suspension = useSuspension(me);
-  const { preferredTeamId } = usePlayerIdentity();
-  const teams = profileTeams(me);
-  const team = teams.find(({ id }) => id === preferredTeamId) ?? teams[0];
-  const look = lookOf(team, true);
-  const name = form.name.trim() || me.name;
-  const number = form.needsNumber
-    ? form.number
-    : (team?.numeral ?? me.registration.number ?? "");
-  const kept = keptOf(me.stats);
-  const record =
-    suspension.rows.length > 0 ||
-    !!kept?.pim ||
-    !!kept?.of ||
-    !!kept?.played ||
-    !!me.discipline?.threePenalty ||
-    !!me.discipline?.majors;
-
-  // Positions still waiting for a 1st choice are unsaved too.
-  const [choosing, setChoosing] = useState(false);
-  const positions = useRef<HTMLElement>(null);
-
-  /** One Save for what is typed. Both are checked before either is sent. */
-  const save = () => {
-    if (form.working || phone.busy || form.stale) return;
-    void saveSheet(form, phone, {
-      choosing,
-      close: () => {
-        host?.saved();
-        onClose();
-      },
-      phoneRefused: phone.focus,
-      positions: () =>
-        positions.current
-          ?.querySelector<HTMLElement>(".stride-settings__ranks button")
-          ?.focus(),
-    });
-  };
-
+/** The person as a poster: the sweater, the name, where they play and for whom. */
+function Card({
+  person,
+  teams,
+  team,
+  look,
+  draft,
+}: {
+  person: Read<PlayerMe>;
+  teams: ReturnType<typeof profileTeams>;
+  team: ReturnType<typeof profileTeams>[number] | undefined;
+  look: ReturnType<typeof lookOf>;
+  draft?: Draft;
+}) {
+  const { registration } = person;
+  const name = (draft?.name ?? registration.name).trim() || person.name;
+  const number =
+    draft?.number ||
+    (person.registered ? team?.numeral || registration.number : "") ||
+    "";
+  const [first = "", ...rest] = (name ?? "").split(/\s+/);
+  const plays = positionWords(person);
+  const custom = teams.length ? "" : registration.customTeam;
   return (
-    <Task
-      title={host?.title ?? MY_PROFILE}
-      paint={look.hero}
-      className={`stride-register stride-profile-sheet ${form.stale ? "stride-register--stale" : ""}`}
-      onClose={onClose}
-      fact={host?.fact}
-      leaving={host?.leaving}
-      busy={form.working || phone.busy}
-      unsaved={form.unsaved || phone.unsaved || choosing}
-      footer={<RegistrationFoot form={form} label="Save" busy={phone.busy} />}
-    >
-      <Styles href={registerCss} />
-      <Styles href={settingsCss} />
-      <Styles href={seasonCss} />
-      <Styles href={sheetCss} />
-      <div className="stride-profile-sheet__head" {...paintProps(look.hero)}>
+    <>
+      <div className="stride-season__none stride-me__card">
         <Sweater
           number={number}
-          name={name}
-          label={[name, number].filter(Boolean).join(", ")}
+          name={person.registered || draft?.name ? name : undefined}
+          label={[name, number].filter(Boolean).join(", ") || "Your sweater"}
           colors={look.dark}
         />
-        <p className="stride-profile-sheet__name">
-          <b>{name}</b>
-          {team && <span>{team.name}</span>}
-        </p>
+        {person.registered && name ? (
+          <Poster
+            as="h2"
+            lines={rest.length ? [first, rest.join(" ")] : [first]}
+          />
+        ) : (
+          <Poster as="h2" lines={["Pick your", "number"]} />
+        )}
+        {person.registered && plays && (
+          <p className="stride-me__plays">{plays}</p>
+        )}
       </div>
-      <Form
-        id={FORM}
-        aria-label={MY_PROFILE}
-        className="stride-register__form stride-profile-sheet__form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-      >
-        {form.identity}
-        {me.personId && (
-          <section ref={positions} className="stride-profile-sheet__positions">
-            <Positions data={me} onUnsaved={setChoosing} />
-          </section>
-        )}
-        {me.personId && (
-          <div className="stride-profile-sheet__phone">
-            {phone.field}
-            {phone.problem}
-            {phone.foot}
-          </div>
-        )}
-        {form.hollow}
-        {form.failure}
-      </Form>
-      {record && (
-        <Group name="Suspensions">
-          <RecordFacts person={me} suspension={suspension} />
-        </Group>
-      )}
-      {!host && (
-        <Link
-          to={playerPaths.profile}
-          search={clubSearch(guild)}
-          className={buttonClass({ size: "big", wide: true })}
+      {(teams.length > 0 || custom) && (
+        <section
+          className="stride-season__card-foot stride-me__teams"
+          aria-label="Teams"
+          {...paintProps(look.foot)}
         >
-          {MY_SEASON}
-          <ChevronRight aria-hidden />
-        </Link>
+          <ul>
+            {teams.map((row) => {
+              const role = roleName(row.role);
+              return (
+                <li key={row.id}>
+                  <Crest team={clubCrest(row)} size={36} decorative />
+                  <b>{row.name}</b>
+                  {role && (
+                    <abbr title={role}>
+                      <span aria-hidden>{role[0]}</span>
+                      <span className="sr-only">{role}</span>
+                    </abbr>
+                  )}
+                  {row.numeral && (
+                    <strong>
+                      <span className="sr-only">Number </span>
+                      {row.numeral}
+                    </strong>
+                  )}
+                </li>
+              );
+            })}
+            {custom && (
+              <li>
+                <Crest team={{ name: custom }} size={36} decorative />
+                <b>{custom}</b>
+                {registration.number && (
+                  <strong>
+                    <span className="sr-only">Number </span>
+                    {registration.number}
+                  </strong>
+                )}
+              </li>
+            )}
+          </ul>
+        </section>
       )}
-      {phone.dialog}
-      {suspension.dialog}
-    </Task>
+    </>
   );
+}
+
+/** Turned from narrow to wide, what is typed goes along into the pane. */
+function useBox() {
+  const [box] = useState(() => {
+    if (typeof document === "undefined") return;
+    const made = document.createElement("div");
+    made.className = "stride-me__side";
+    return made;
+  });
+  const slot = useCallback(
+    (at: HTMLElement | null) => {
+      if (at && box) at.appendChild(box);
+    },
+    [box],
+  );
+  return [box, slot] as const;
 }

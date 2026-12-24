@@ -166,6 +166,7 @@ export function AppPending({ app }: { app: AppId }) {
 const SWITCH_APPS = "Switch apps";
 
 function AppChooser({
+  at,
   app,
   theme,
   anchor,
@@ -175,7 +176,8 @@ function AppChooser({
   toursOpen,
   dismiss,
 }: {
-  app: AppId;
+  at?: string;
+  app?: AppId;
   theme: ProductTheme;
   anchor: RefObject<HTMLElement | null>;
   serverOpen: boolean;
@@ -184,7 +186,8 @@ function AppChooser({
   toursOpen: boolean;
   dismiss: () => void;
 }) {
-  const { guild, server } = useWorkspace();
+  const { guild: scoped, server } = useWorkspace();
+  const guild = at ?? scoped;
   const [selected, setSelected] = useState(guild);
   const tours = useTours();
   const router = useRouter();
@@ -201,6 +204,7 @@ function AppChooser({
     !list && !accessRefused(error) && server && selected === guild;
   const canSwitch = clubs.length > (club ? 1 : 0);
   const canTour =
+    !!app &&
     !!tours?.items.length &&
     selected === guild &&
     club?.rows.some((entry) => entry.app.id === app);
@@ -262,6 +266,8 @@ function AppChooser({
         <AppLinks
           club={club}
           current={selected === guild ? app : undefined}
+          // My profile is reached from Front Office, and Discord has no other way back.
+          inFrame={app ? undefined : "dashboard"}
           tours={
             canTour && (
               <Button
@@ -284,7 +290,7 @@ function AppChooser({
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
         {!embedded && selected === guild && club && <OpenInApp />}
       </div>
-      {toursOpen && canTour && tours && (
+      {toursOpen && app && canTour && tours && (
         <Suspense fallback={null}>
           <TourPicker
             app={app}
@@ -303,8 +309,15 @@ function AppChooser({
 }
 
 /** The chooser belongs to the page's own history entry, whichever button opens it. */
-export function useAppChooser(app: AppId, theme: ProductTheme) {
-  const { guild } = useWorkspace();
+export function useAppChooser(
+  /** None on a page of no app, as Home's are. */
+  app: AppId | undefined,
+  theme: ProductTheme,
+  /** The server of a page that stands outside one, as Home's do. */
+  at?: string,
+) {
+  const scoped = useWorkspace().guild;
+  const guild = at ?? scoped;
   const router = useRouter();
   const dismiss = useCallback(() => router.history.back(), [router]);
   const layer = useLocation({
@@ -343,6 +356,7 @@ export function useAppChooser(app: AppId, theme: ProductTheme) {
     dialog: layer && (
       <AppChooser
         key={guild}
+        at={at}
         app={app}
         theme={theme}
         anchor={button}

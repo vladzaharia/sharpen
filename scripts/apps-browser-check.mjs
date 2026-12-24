@@ -31,6 +31,7 @@ import { assertTapTargets } from "./office-navigation.mjs";
 import {
   mePayload,
   mockPlayer,
+  openGroup,
   PINNED_NOW,
   setTextScale,
 } from "./player-checks/fixture.mjs";
@@ -330,9 +331,8 @@ try {
             .getAttribute("href");
           const register = new URL(href, origin);
           // Home's own address: a link to Stride's would open the installed app.
-          assert.equal(register.pathname, "/apps", href);
-          assert.equal(register.searchParams.get("from"), "app");
-          assert.equal(register.searchParams.get("side"), "profile");
+          assert.equal(register.pathname, "/apps/me", href);
+          assert.equal(register.searchParams.has("side"), false);
           assert.equal(register.searchParams.get("guild"), first);
           assert.equal(await profileLink(page).count(), 0);
         }
@@ -811,8 +811,8 @@ async function checkSaved() {
 }
 
 /** Even a single alternative requires a choice when the link names a different server. */
-/** My profile and Register stand beside Home, on Home's address: a pane from 1100 px,
- * a sheet below. */
+/** My profile and Register are Home's own page, on Home's host: what can be changed stands
+ * beside it from 1100 px and under it below. The account stays a side of Home. */
 async function checkHomeSide(size, viewport) {
   const context = await browser.newContext({
     viewport,
@@ -841,40 +841,52 @@ async function checkHomeSide(size, viewport) {
   await mockPlayer(page, origin, { apps: both });
   const home = `${origin}/apps?from=app&guild=${first}`;
   const sheet = viewport.width < 1100;
-  const task = sheet
-    ? page.getByRole("dialog", { name: "My profile" })
-    : page.getByRole("complementary", { name: "Details" });
-  const name = task.getByRole("textbox", { name: "Name", exact: true });
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  const rows = page.locator(".stride-me__row > button");
+  const title = page.getByRole("heading", { level: 1, name: /My profile$/ });
+  const toApps = page.getByRole("link", { name: "Back to My apps" });
   const side = () => new URL(page.url()).searchParams.get("side");
+  const atMine = () => {
+    assert.equal(new URL(page.url()).pathname, "/apps/me");
+    assert.equal(side(), null);
+  };
+  const arrived = async () => {
+    await page.waitForURL((url) => url.pathname === "/apps/me");
+    await rows.first().waitFor();
+    atMine();
+  };
   const closed = async () => {
-    await page.waitForURL((url) => !url.searchParams.has("side"));
-    await name.waitFor({ state: "detached" });
+    await page.waitForURL((url) => url.pathname === "/apps");
+    await rows.first().waitFor({ state: "detached" });
   };
   const fromHeader = async () => {
     await openMore(page);
     await headerLink(page, "My profile").click();
+    await arrived();
+  };
+  const editName = async () => {
+    await openGroup(page, "Name and number");
     await name.waitFor();
-    assert.equal(side(), "profile");
   };
   await page.goto(home);
   await playerName(page, "Kim", "19").waitFor();
 
   await fromHeader();
-  await task.getByRole("heading", { name: "My profile" }).waitFor();
+  await title.waitFor();
   // Stride's season is Stride's page.
-  assert.equal(await task.getByRole("link", { name: "My season" }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: "My season" }).count(), 0);
   await page.screenshot({ path: `${output}/home-side-${size}.png` });
   await page.goBack();
   await closed();
   await fromHeader();
-  await task.getByRole("button", { name: "Close", exact: true }).click();
+  await toApps.click();
   await closed();
   await fromHeader();
   await page.reload();
-  await name.waitFor();
-  assert.equal(side(), "profile");
+  await arrived();
 
-  if (!sheet) {
+  {
+    await editName();
     // The server changes under the open profile, and typed words are asked about first.
     await name.fill("Kim Two");
     const toHarbor = async () => {
@@ -894,17 +906,17 @@ async function checkHomeSide(size, viewport) {
     await asking.getByRole("button", { name: "Discard" }).click();
     await page.waitForURL(
       (url) =>
-        url.searchParams.get("guild") === second &&
-        url.searchParams.get("side") === "profile",
+        url.searchParams.get("guild") === second && url.pathname === "/apps/me",
     );
-    await page.waitForFunction(
-      (selector) => document.querySelector(selector)?.value !== "Kim Two",
-      "aside input",
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("input")].every(
+        (input) => input.value !== "Kim Two",
+      ),
     );
-    await name.waitFor();
+    await rows.first().waitFor();
     assert.deepEqual([...new Set(scoped)], [second]);
   }
-  await task.getByRole("button", { name: "Close", exact: true }).click();
+  await toApps.click();
   await closed();
 
   // The account centre's door.
@@ -912,12 +924,11 @@ async function checkHomeSide(size, viewport) {
   await accountPanel(page)
     .getByRole("link", { name: "My profile", exact: true })
     .click();
-  await name.waitFor();
-  assert.equal(side(), "profile");
-  // An address of its own, as a reload or a saved link has.
+  await arrived();
+  // The address that opened it beside Home, as a saved link or a sent one has.
   await page.goto(`${home}&side=profile`);
-  await name.waitFor();
-  assert.deepEqual([...new Set(paths)], ["/apps"]);
+  await arrived();
+  assert.deepEqual([...new Set(paths)].sort(), ["/apps", "/apps/me"]);
 
   // Without a signal the side says so.
   await page.goto(home);
@@ -931,22 +942,43 @@ async function checkHomeSide(size, viewport) {
     route.abort("internetdisconnected"),
   );
   await headerLink(page, "My profile").click();
-  await task.getByRole("alert").waitFor();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await rows.count(), 0);
   assert.equal(await name.count(), 0);
   await context.setOffline(false);
   await page.unroute(`${origin}/api/**`);
 
-  // Without the team module the staff editor stands in the same side.
+  // Without the team module the staff editor stands in the same page.
   await mockPlayer(page, origin, {
     apps: both,
     enabledModules: ["sharpening"],
   });
   await page.goto(`${home}&side=profile`);
-  await task.getByRole("textbox", { name: "Jersey number" }).waitFor();
-  await task.getByRole("heading", { name: "My profile" }).waitFor();
+  await page.getByRole("textbox", { name: "Jersey number" }).waitFor();
+  atMine();
+  await title.waitFor();
   await page.screenshot({ path: `${output}/home-side-no-team-${size}.png` });
 
-  // Who has not registered yet does so beside Home too, and a known number stands there already.
+  // The header stands where it stood before the server was known to have no team module.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const profile = /\/api\/profile(\?|$)/;
+  await page.route(profile, async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  await page.reload();
+  const head = page.locator(".shell-door__head");
+  await page.locator('.home-me [aria-busy="true"]').waitFor();
+  const before = (await head.boundingBox()).width;
+  release();
+  await page.getByRole("textbox", { name: "Jersey number" }).waitFor();
+  assert.equal((await head.boundingBox()).width, before);
+  await page.unroute(profile);
+
+  // Who has not registered yet does so on the same page, and a known number stands there already.
   const known = wearing(first, "Ice Owls");
   known.identity.unregistered = true;
   await mockPlayer(page, origin, {
@@ -957,12 +989,9 @@ async function checkHomeSide(size, viewport) {
   await playerName(page, "Kim", "19, to be confirmed").waitFor();
   assert.equal(await profileLink(page).count(), 0);
   await page.getByRole("link", { name: "Register", exact: true }).click();
-  const joining = sheet ? page.getByRole("dialog", { name: "Register" }) : task;
-  await joining.getByRole("textbox", { name: "Name", exact: true }).waitFor();
-  assert.equal(side(), "profile");
-  await joining
-    .getByRole("heading", { name: "Register", exact: true })
-    .waitFor();
+  await name.waitFor();
+  atMine();
+  await page.getByRole("heading", { name: "Register", exact: true }).waitFor();
   await page.screenshot({ path: `${output}/home-side-register-${size}.png` });
 
   // A pick alone is asked about before it is lost, with and without the team module.
@@ -975,7 +1004,7 @@ async function checkHomeSide(size, viewport) {
     await leave();
     await asking.getByRole("button", { name: "Cancel" }).click();
     await asking.waitFor({ state: "detached" });
-    assert.equal(side(), "profile");
+    atMine();
   };
   const newcomer = wearing(first, "Ice Owls");
   newcomer.identity.unregistered = true;
@@ -1005,22 +1034,19 @@ async function checkHomeSide(size, viewport) {
       await page.getByRole("link", { name: "Register", exact: true }).click();
     else {
       await playerName(page, "Kim", "19").waitFor();
-      await fromHeader();
+      await openMore(page);
+      await headerLink(page, "My profile").click();
     }
-    const form = sheet ? page.getByRole("dialog", { name: title }) : task;
-    await form.getByRole("combobox", { name: label }).click();
+    await page.getByRole("combobox", { name: label }).click();
     await page.getByRole("option").last().click();
-    await kept(() =>
-      form.getByRole("button", { name: "Close", exact: true }).click(),
-    );
+    await kept(() => toApps.click());
     await kept(() => page.goBack());
-    if (!sheet)
-      await kept(async () => {
-        await switcher(page).click();
-        await picker(page)
-          .getByRole("button", { name: /Harbor Hockey/ })
-          .click();
-      });
+    await kept(async () => {
+      await switcher(page).click();
+      await picker(page)
+        .getByRole("button", { name: /Harbor Hockey/ })
+        .click();
+    });
     assert.equal(new URL(page.url()).searchParams.get("guild"), first);
   }
 
@@ -1031,8 +1057,9 @@ async function checkHomeSide(size, viewport) {
   await page.waitForURL((url) => !url.searchParams.has("side"));
 
   // A read that fails behind the form leaves what is typed where it is.
-  await page.goto(`${home}&side=profile`);
-  await name.waitFor();
+  await page.goto(`${home.replace("/apps?", "/apps/me?")}`);
+  await arrived();
+  await editName();
   await name.fill("Kim Two");
   const down = /\/api\/(apps|profile|player\/me)(\?|$)/;
   await page.route(down, (route) =>
@@ -1126,7 +1153,7 @@ async function checkHomeSide(size, viewport) {
   await methods.waitFor();
   assert.equal(side(), "account");
   await page.screenshot({ path: `${output}/home-side-none-${size}.png` });
-  assert.deepEqual([...new Set(paths)], ["/apps"]);
+  assert.deepEqual([...new Set(paths)].sort(), ["/apps", "/apps/me"]);
   await context.close();
 }
 
@@ -1280,7 +1307,7 @@ async function checkMembership() {
   );
   await page.getByRole("button", { name: "Try again" }).click();
   await refreshed;
-  await page.waitForURL(`${origin}/apps/player?guild=${second}&side=profile`);
+  await page.waitForURL(`${origin}/apps/player/me?guild=${second}`);
   // The outgoing personal profile can still show the same name in an h2
   // while the player route is loading. Wait for its own profile read.
   // My season's own sweater says whose it is.
@@ -1303,7 +1330,7 @@ async function checkMembership() {
     1,
   );
   await choose();
-  await page.waitForURL(`${origin}/apps/player?guild=${second}&side=profile`);
+  await page.waitForURL(`${origin}/apps/player/me?guild=${second}`);
   assert.deepEqual(scoped[lastRead + 1], ["GET", "/api/profile", second]);
 
   // Try again can belong to a new account, even with the same server and roles.
@@ -1400,7 +1427,7 @@ async function checkChooser(size, viewport) {
   await checkHome(home, first);
   assert.equal(
     await mine.getAttribute("href"),
-    `/apps/player?guild=${first}&side=profile`,
+    `/apps/player/me?guild=${first}`,
   );
   await assertTapTargets(home.or(mine));
   const [left, right] = await Promise.all([
@@ -1518,7 +1545,7 @@ async function checkChooser(size, viewport) {
   await checkHome(home, second);
   assert.equal(
     await mine.getAttribute("href"),
-    `/apps/player?guild=${second}&side=profile`,
+    `/apps/player/me?guild=${second}`,
   );
   await page.goBack();
   await resumed();
@@ -1529,9 +1556,9 @@ async function checkChooser(size, viewport) {
     await trigger.click();
     await focused(current);
     await mine.press("Enter");
-    await page.waitForURL(`${origin}/apps/player?guild=${first}&side=profile`);
-    // The form is drawn only once the profile's own person is read.
-    await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+    await page.waitForURL(`${origin}/apps/player/me?guild=${first}`);
+    // The groups are drawn only once the profile's own person is read.
+    await page.locator(".stride-me__row > button").first().waitFor();
     await dialog.waitFor({ state: "detached" });
     await page.goBack();
     await page.waitForURL(task);
@@ -1712,7 +1739,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
     .getByText("Stride", { exact: true })
     .waitFor({ state: "detached" });
   await mine.and(page.locator(":focus")).waitFor();
-  assert.equal(await mine.getAttribute("href"), `/profile?guild=${first}`);
+  assert.equal(await mine.getAttribute("href"), `/apps/me?guild=${first}`);
   const profileBox = await mine.boundingBox();
   await page.mouse.move(
     profileBox.x + profileBox.width / 2,
@@ -1724,7 +1751,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await rows.getByText("Stride", { exact: true }).waitFor();
   assert.equal(
     await mine.getAttribute("href"),
-    `/apps/player?guild=${first}&side=profile`,
+    `/apps/player/me?guild=${first}`,
   );
   await page.mouse.up();
   assert.equal(page.url(), task);

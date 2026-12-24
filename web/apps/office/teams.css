@@ -97,7 +97,7 @@
     }
   }
   /* The next game is worth its place beside an open team. */
-  @container data-table (26rem <= inline-size <= 40rem) {
+  @container data-table (34rem <= inline-size <= 40rem) {
     .office-teams__table[data-games]
       .ui-data-table
       tr

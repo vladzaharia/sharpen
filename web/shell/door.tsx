@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { ChevronDown, Ellipsis } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -13,6 +13,7 @@ import { media } from "../../packages/ui/src/tokens";
 import { interfaceMarkPath } from "../../src/core/app-names";
 import { ProductIcon } from "../product-icon";
 import { PaneContext } from "./frame";
+import type { Opener } from "./header";
 import { type Signal, SignalStrip } from "./signal";
 import { type Field, type Stage, StageContext } from "./stage";
 import { useArrivals, useMedia, useStrip, useStripRoom } from "./standing";
@@ -26,12 +27,15 @@ const name = (title: string) => {
  * actions, the page and its footer. Neither bar nor places. `Place` stands in it as in `Shell`.
  * From 1100 px what is open stands beside them all, in a pane of its own. */
 export function Door({
+  switcher,
   server,
   actions,
   footer,
   signal,
   children,
 }: {
+  /** Where the page is not the list of apps: the mark opens the other apps, as in their headers. */
+  switcher?: Opener;
   server?: ReactNode;
   /** Buttons and links with a sign and a word, three at most. On a phone they are under "More". */
   actions?: ReactNode;
@@ -70,6 +74,14 @@ export function Door({
     },
   }));
   const field = top ? paintProps(top.paint, top.quiet) : {};
+  const mark = (
+    <span
+      className="shell-door__mark"
+      style={{ "--mark": `url("${interfaceMarkPath()}")` } as CSSProperties}
+    >
+      <ProductIcon app="launcher" alt="" width="26" height="26" />
+    </span>
+  );
   return (
     <PaneContext value={pane}>
       <StageContext value={stage}>
@@ -89,14 +101,23 @@ export function Door({
             Skip to page
           </button>
           <header {...field} className="shell-door__head">
-            <span
-              className="shell-door__mark"
-              style={
-                { "--mark": `url("${interfaceMarkPath()}")` } as CSSProperties
-              }
-            >
-              <ProductIcon app="launcher" alt="" width="26" height="26" />
-            </span>
+            {switcher ? (
+              <button
+                ref={switcher.ref}
+                type="button"
+                className="shell-door__switch"
+                data-tour="shell-apps"
+                aria-label={`${NAME}, switch app`}
+                aria-haspopup="dialog"
+                aria-expanded={!!switcher.open}
+                onClick={switcher.onPress}
+              >
+                {mark}
+                <ChevronDown aria-hidden="true" />
+              </button>
+            ) : (
+              mark
+            )}
             <div className="shell-door__name">
               <b>{NAME}</b>
               {server && <div className="shell-door__server">{server}</div>}

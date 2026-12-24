@@ -6,6 +6,7 @@ import {
   guildId,
   mePayload,
   mockPlayer,
+  openGroup,
   PINNED_NOW,
   playerUrl,
   setTextScale,
@@ -146,10 +147,12 @@ const inView = (target) =>
   });
 
 /** Positions and the number are on My profile; their old address leads there. */
-const toProfile = (page, origin) =>
-  page.goto(`${playerUrl(origin, "/settings")}&tab=player`, {
+const toProfile = async (page, origin, group) => {
+  await page.goto(`${playerUrl(origin, "/settings")}&tab=player`, {
     waitUntil: "domcontentloaded",
   });
+  await openGroup(page, group);
+};
 const toSettings = (page, origin) =>
   page.goto(playerUrl(origin, "/settings"), { waitUntil: "domcontentloaded" });
 /** One of the panels that Settings lists, opened by its own address. */
@@ -312,7 +315,7 @@ export default async function ({ browser, origin, output }) {
       ["goalie", me({ kind: "goalie", positions: [], teams: [teams[0]] })],
     ]) {
       const { page, context } = await open(browser, origin, width, payload);
-      await toProfile(page, origin);
+      await toProfile(page, origin, "Phone");
       await phoneField(page).waitFor();
       assert.equal(
         await phoneField(page).inputValue(),
@@ -345,7 +348,7 @@ export default async function ({ browser, origin, output }) {
       ],
     ]) {
       const { page, context } = await open(browser, origin, width, payload);
-      await toProfile(page, origin);
+      await toProfile(page, origin, "Phone");
       await phoneField(page).waitFor();
       assert.equal(
         await phoneField(page).inputValue(),
@@ -485,12 +488,11 @@ export default async function ({ browser, origin, output }) {
     await toPanel(page, origin, "sub-requests");
     await heading(page, "No profile yet").waitFor();
     const link = page.getByRole("link", { name: "Open my profile" });
-    // It opens beside the page one is on, in place of the settings.
     const to = new URL(await link.getAttribute("href"), origin);
-    assert.equal(to.pathname, new URL(page.url()).pathname);
-    assert.equal(to.searchParams.get("side"), "profile");
+    assert.equal(to.pathname, "/apps/player/me");
+    assert.equal(to.searchParams.get("side"), null);
     await link.click();
-    await page.getByRole("dialog", { name: "Register" }).waitFor();
+    await heading(page, "Register").waitFor();
     assert.equal(new URL(page.url()).pathname, to.pathname);
     await context.close();
   }
@@ -546,7 +548,7 @@ export default async function ({ browser, origin, output }) {
   assert.ok(await wing.evaluate((node) => node === document.activeElement));
   assert.ok(await center.isEnabled());
 
-  await toProfile(page, origin);
+  await toProfile(page, origin, "Phone");
   await phone.waitFor();
   assert.equal(await phone.inputValue(), "(206) 555-0199", "saved number");
   assert.equal(
@@ -568,7 +570,7 @@ export default async function ({ browser, origin, output }) {
   await phone.fill("2065550142");
   assert.equal(await phone.getAttribute("aria-invalid"), null);
   // A typed number is not dropped without asking.
-  await page.keyboard.press("Escape");
+  await button(page, "Close phone").click();
   const discard = page.getByRole("dialog", { name: "Discard changes?" });
   await discard.waitFor();
   await button(discard, "Cancel").click();
@@ -578,9 +580,9 @@ export default async function ({ browser, origin, output }) {
   const phoneWrite = state.actions.find((a) => a.action === "phone-save");
   assert.equal(phoneWrite.phone, "(206) 555-0142");
   assert.match(phoneWrite.requestId, /^[0-9a-f-]{36}$/);
-  // Saved, the profile closes; opened again it holds the number.
+  // Saved, the group closes; opened again it holds the number.
   await phone.waitFor({ state: "hidden" });
-  await toProfile(page, origin);
+  await toProfile(page, origin, "Phone");
   await phone.waitFor();
   assert.equal(await phone.inputValue(), "(206) 555-0142");
 
@@ -606,7 +608,7 @@ export default async function ({ browser, origin, output }) {
   await confirm.waitFor();
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
-  await page.getByRole("dialog", { name: "My profile" }).waitFor();
+  await phone.waitFor();
   assert.notEqual(state.actions.at(-1).phone, "");
   await clear.click();
   await button(confirm, "Clear").click();
@@ -695,7 +697,7 @@ export default async function ({ browser, origin, output }) {
   await testDm.and(page.locator(":enabled")).waitFor();
   assert.equal(await testDm.isDisabled(), false, "ready for another press");
 
-  await toProfile(page, origin);
+  await toProfile(page, origin, "Positions");
   // A taken rank is swapped, so each is used once; a goalie has none.
   const ranked = (position, name) => choice(page, position, name).isChecked();
   await pick(page, "Center", "1st");
@@ -942,7 +944,7 @@ async function exactRanks(browser, origin, output) {
     });
     const { page, state, context } = await open(browser, origin, 390, payload);
     try {
-      await toProfile(page, origin);
+      await toProfile(page, origin, "Positions");
       const is = async (position, rank) =>
         assert.ok(
           await choice(page, position, rank).isChecked(),

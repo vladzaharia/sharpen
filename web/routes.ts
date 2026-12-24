@@ -33,7 +33,11 @@ export function isGrindPath(path: string): path is GrindPath {
 export const inGrind = (path: string) =>
   path === routePaths.scan || path.startsWith(`${routePaths.scan}/`);
 
-export { playerPaths } from "../src/core/player-paths.ts";
+export {
+  HOME_ME,
+  movedProfile,
+  playerPaths,
+} from "../src/core/player-paths.ts";
 
 /** The rink guides inside Rally. Stride's are in `playerPaths`. */
 export const rallyRinks = "/apps/gameday/rink-guides";

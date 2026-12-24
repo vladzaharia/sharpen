@@ -1,5 +1,10 @@
 import { hostMode, internalPath, ownerOf, publicUrl } from "../hosts.ts";
-import { playerPaths, playerSides, rallySides } from "./player-paths.ts";
+import {
+  movedProfile,
+  playerPaths,
+  playerSides,
+  rallySides,
+} from "./player-paths.ts";
 
 // Only navigation belongs in a copied link. In particular, never carry session
 // handoffs, Discord context, widget identifiers or an action into another app.
@@ -100,10 +105,15 @@ const isSide = (app: string, value: string) =>
 /** The public Rally game URL is a bare UUID, while sign-in and the router
  * use the full path. Installed web apps may also be on a legacy origin. */
 export function devicePage(here: URL) {
-  const current = internalPath(here);
-  // The old address of one's own profile: it opens beside Stride's first page.
+  let current = internalPath(here);
+  // Old addresses of one's own profile: its page in Stride.
   const own = current === "/profile" && !here.searchParams.has("id");
-  const path = own ? playerPaths.home : current;
+  const moved = movedProfile(current + here.search);
+  if (moved) {
+    here = new URL(moved, here);
+    current = here.pathname;
+  }
+  const path = own ? playerPaths.me : current;
   const app = sharingApp(path, here.search);
   if (!app) return;
   const staff = app === "dashboard" || app === "sharpening";
@@ -124,7 +134,6 @@ export function devicePage(here: URL) {
     if (query.has(key)) return;
     query.set(key, value);
   }
-  if (own) query.set("side", "profile");
   const next = query.size ? `${path}?${query}` : path;
   const href = new URL(publicUrl(next, here.origin), here.origin).href;
   return { app, next, href } as const;

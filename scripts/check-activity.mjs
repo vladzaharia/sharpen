@@ -10,7 +10,7 @@ import {
   officeLink,
   openStaffActions,
 } from "./office-navigation.mjs";
-import { mePayload } from "./player-checks/fixture.mjs";
+import { mePayload, openGroup } from "./player-checks/fixture.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -178,6 +178,25 @@ async function checkActivityAt(
                   },
                 ],
               },
+              ...(operator
+                ? [
+                    {
+                      id: "dashboard",
+                      name: "Front Office",
+                      route: "/dashboard",
+                      embedded: "browser",
+                      servers: [
+                        {
+                          guildId: "100000000000000009",
+                          name: "Harbor Hockey",
+                          icon: null,
+                          context: "Operator",
+                          today: false,
+                        },
+                      ],
+                    },
+                  ]
+                : []),
             ],
             dashboard: [],
           },
@@ -261,11 +280,18 @@ async function checkActivityAt(
         return route.fulfill({
           json: {
             ...mePayload(),
+            name: own.person.name,
+            registration: {
+              ...mePayload().registration,
+              name: own.person.name,
+              number: own.person.number,
+            },
             csrf: "activity-csrf",
             guildId: "100000000000000009",
           },
         });
-      if (url.pathname === "/api/action") {
+      // The player's pages write at an address of their own.
+      if (["/api/action", "/api/player/action"].includes(url.pathname)) {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
         const payload = request.postDataJSON();
         writes.push(payload);
@@ -331,11 +357,40 @@ window.addEventListener('message', (event) => {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
     const go = async (label) => (await officeLink(frame, label)).click();
+    // My profile is a page of its own at /apps/me.
+    const onMyProfile = async () => {
+      const main = frame.getByRole("main");
+      await main.getByRole("heading", { name: /My profile$/ }).waitFor();
+      await main
+        .getByRole("heading", { name: own.person.name, exact: true })
+        .waitFor();
+      assert.equal(new URL(page.frames()[1].url()).pathname, "/apps/me");
+    };
+    // Discord has no address bar and no second tab: the header leads to the other apps.
+    const toOffice = async () => {
+      await frame
+        .getByRole("button", { name: "Sharpen, switch app", exact: true })
+        .click();
+      const office = frame
+        .getByRole("dialog", { name: "Switch apps" })
+        .getByRole("link", { name: "Front Office", exact: true });
+      const landing = new URL(await office.getAttribute("href"), embedded);
+      assert.equal(landing.searchParams.get("frame_id"), "frame-test");
+      await office.click();
+      await frame
+        .getByRole("button", { name: "Front Office, switch app", exact: true })
+        .waitFor();
+      // Its Home, in the same window.
+      assert.equal(new URL(page.frames()[1].url()).pathname, "/dashboard");
+    };
+    await onMyProfile();
+    await page.screenshot({ path: `${output}/activity-me-${name}.png` });
     await frame
-      .getByRole("region", { name: "My profile", exact: true })
-      .getByRole("heading", { name: own.person.name, exact: true })
-      .waitFor();
-    await go("Home");
+      .getByRole("button", { name: "Sharpen, switch app", exact: true })
+      .click();
+    await page.screenshot({ path: `${output}/activity-me-switch-${name}.png` });
+    await page.keyboard.press("Escape");
+    await toOffice();
     await frame
       .getByRole("main")
       .getByRole("link", { name: "Sessions", exact: true })
@@ -359,17 +414,14 @@ window.addEventListener('message', (event) => {
     const mine = chooser.getByRole("link", { name: "My profile", exact: true });
     const personal = new URL(await mine.getAttribute("href"), embedded);
     assert.equal(personal.origin, embedded);
-    assert.equal(personal.pathname, "/profile");
+    assert.equal(personal.pathname, "/apps/me");
     assert.deepEqual(Object.fromEntries(personal.searchParams), {
       ...Object.fromEntries(new URL(frameUrl).searchParams),
       guild: "100000000000000009",
     });
     await mine.click();
-    await frame
-      .getByRole("region", { name: "My profile", exact: true })
-      .getByRole("heading", { name: own.person.name, exact: true })
-      .waitFor();
-    await go("Home");
+    await onMyProfile();
+    await toOffice();
     await apps.waitFor();
     const sheet = await openStaffActions(frame);
     assert.equal(
@@ -514,86 +566,44 @@ window.addEventListener('message', (event) => {
     await controls
       .getByRole("link", { name: "My profile", exact: true })
       .click();
-    await frame
-      .getByRole("region", { name: "My profile", exact: true })
-      .getByRole("heading", { name: own.person.name, exact: true })
-      .waitFor();
-    await frame.getByText("Friday game", { exact: true }).waitFor();
-    await frame
-      .getByRole("button", { name: "Change hollow", exact: true })
-      .click();
-    const preference = frame.getByRole("dialog", {
-      name: "Change hollow",
-      exact: true,
-    });
-    assert.equal(
-      await preference
-        .getByRole("button", { name: "Save", exact: true })
-        .isDisabled(),
-      true,
-    );
-    await preference
-      .getByRole("radio", {
-        name: fixture.hollows.find((h) => h.id === "radius-5_8").label,
-        exact: true,
-      })
-      .check();
-    await preference
-      .getByRole("status")
-      .filter({ hasText: "10 passes per blade" })
-      .waitFor();
-    await page.screenshot({
-      path: `${output}/activity-hollow-warning-${name}.png`,
-    });
+    await onMyProfile();
+    // The hollow is a group of the page: it opens in place and says who sees it.
+    const choose = async () => {
+      await openGroup(frame, "Hollow");
+      await frame.getByText("Sharpeners see your hollow.").waitFor();
+    };
+    const save = frame.getByRole("button", { name: "Save", exact: true });
+    const pickHollow = async () => {
+      await frame.getByRole("combobox", { name: "Preferred hollow" }).click();
+      await frame.getByRole("option", { name: "5/8″", exact: true }).click();
+    };
+    await choose();
+    await pickHollow();
+    await page.screenshot({ path: `${output}/activity-hollow-${name}.png` });
     const before = writes.length;
-    await preference
-      .getByRole("button", { name: "Close", exact: true })
+    await frame
+      .getByRole("button", { name: "Close hollow", exact: true })
       .click();
+    // A choice that was not saved is asked about before it goes.
+    await frame.getByRole("button", { name: "Discard", exact: true }).click();
     assert.equal(writes.length, before);
-    await frame
-      .getByRole("button", { name: "Change hollow", exact: true })
-      .click();
-    await preference
-      .getByRole("radio", {
-        name: fixture.hollows.find((h) => h.id === "radius-5_8").label,
-        exact: true,
-      })
-      .check();
-    const preferred = await written(() =>
-      preference.getByRole("button", { name: "Save", exact: true }).click(),
-    );
-    await frame
-      .getByRole("status")
-      .filter({ hasText: "Hollow saved." })
-      .waitFor();
-    assert.equal(preferred.action, "profile-preference");
-    assert.equal(preferred.preferredHollow, "radius-5_8");
-    assert.equal(preferred.currentHollow, undefined);
-    const hollows = frame.locator(".staff-hollows");
-    await hollows.locator('img[src="/ring-icons/radius-5_8.webp"]').waitFor();
-    assert.deepEqual(await hollows.locator("dt").allTextContents(), [
-      "On skates",
-      "Preferred hollow",
-    ]);
-    assert.deepEqual(
-      await hollows
-        .locator("img")
-        .evaluateAll((images) => images.map((img) => img.getAttribute("src"))),
-      ["/ring-icons/radius-1_2.webp", "/ring-icons/radius-5_8.webp"],
-    );
+    await choose();
+    await pickHollow();
+    const preferred = await written(() => save.click());
+    await frame.getByText("Profile saved.").waitFor();
+    assert.equal(preferred.action, "register");
+    assert.equal(preferred.hollow, "radius-5_8");
+    await toOffice();
     await page.screenshot({ path: `${output}/activity-profile-${name}.png` });
     operator = false;
     await page.setViewportSize({ width, height });
     await page.locator('iframe[title="Sharpen"]').evaluate((element) => {
       element.src += "&reopen=1";
     });
+    await onMyProfile();
     await frame
-      .locator(".office-member")
-      .getByRole("region", { name: "My profile", exact: true })
-      .getByRole("heading", { name: own.person.name, exact: true })
-      .waitFor();
-    await frame
-      .getByRole("button", { name: "Change hollow", exact: true })
+      .locator(".stride-me__row > button")
+      .filter({ hasText: "Hollow" })
       .waitFor();
     await page.screenshot({
       path: `${output}/activity-member-profile-${name}.png`,
@@ -608,18 +618,15 @@ window.addEventListener('message', (event) => {
         .count(),
       0,
     );
-    const memberControls = await openAccount(frame);
-    await assertDiscordAccount(memberControls);
-    await page.screenshot({
-      path: `${output}/activity-account-member-${name}.png`,
-      animations: "disabled",
-    });
-    await memberControls
-      .getByRole("button", { name: "Close", exact: true })
-      .click();
-    await memberControls.waitFor({ state: "hidden" });
+    // Discord owns the session, the server and the device: the page has no account card.
+    for (const name of [/^My account/, /^Switch club/, "Sign out"])
+      assert.equal(
+        await frame.getByRole("button", { name }).count(),
+        0,
+        String(name),
+      );
     await frame
-      .getByRole("button", { name: "Stride, switch app", exact: true })
+      .getByRole("button", { name: "Sharpen, switch app", exact: true })
       .click();
     await chooser.getByRole("link", { name: "Rally", exact: true }).waitFor();
     assert.equal(
@@ -642,8 +649,11 @@ window.addEventListener('message', (event) => {
     await themeTrigger.click();
     const theme = frame.getByRole("dialog", { name: "Theme picker" });
     // The radio lies under its swatch: press the choice as a person does.
-    await theme.locator("label").filter({ hasText: "Pride" }).click();
-    assert.ok(await theme.getByRole("radio", { name: "Pride" }).isChecked());
+    const pride = theme.locator("label").filter({
+      has: frame.getByRole("radio", { name: "Pride", exact: true }),
+    });
+    await pride.click();
+    assert.ok(await pride.locator("input").isChecked());
     assert.equal(await color(), "#ff87ad");
     await page.screenshot({ path: `${output}/activity-theme-${name}.png` });
     // A choice applies at once: Undo takes it back.
@@ -658,13 +668,15 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await frame.getByRole("link", { name: /Rally/ }).waitFor();
     await page.screenshot({ path: `${output}/activity-apps-${name}.png` });
-    // My profile opens beside the apps, in the same window.
+    // My profile is a page of Home, in the same window.
     const more = frame.getByRole("button", { name: "More", exact: true });
     if (await more.isVisible()) await more.click();
     await frame
       .getByRole("banner")
       .getByRole("link", { name: "My profile", exact: true })
       .click();
+    // A page of its own: the groups stand on it, and each opens in place.
+    await openGroup(frame, "Name and number");
     await frame.getByRole("textbox", { name: "Name", exact: true }).waitFor();
     assert.equal(new URL(page.url()).origin, "https://discord.com");
     await page.screenshot({ path: `${output}/activity-profile-${name}.png` });

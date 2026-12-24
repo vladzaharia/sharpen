@@ -113,12 +113,12 @@ async function checkSwitches(context, failures) {
   });
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
-  // My own profile is a task beside Stride's first page from Stride, and beside Home elsewhere.
+  // My own profile is a page of Stride from Stride, and of Home elsewhere.
   const profileFrom = (app) =>
     publicUrl(
       app.id === "player"
-        ? `/apps/player?guild=${guild}&side=profile`
-        : `/apps?guild=${guild}&from=app&side=profile`,
+        ? `/apps/player/me?guild=${guild}`
+        : `/apps/me?guild=${guild}`,
       at("apex"),
     );
   // The frame's app switch is a button; a page outside it still has a link home.
@@ -191,8 +191,8 @@ async function checkSwitches(context, failures) {
     await trigger(app).click();
     await mine.press("Enter");
     await page.waitForURL(profile);
-    // Save is drawn only once the profile's own person is read.
-    await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+    // The groups are drawn only once the profile's own person is read.
+    await page.locator(".stride-me__row > button").first().waitFor();
     await chooser.waitFor({ state: "detached" });
     await page.goBack();
     // The page asks its open side first, so the address follows a moment later.
