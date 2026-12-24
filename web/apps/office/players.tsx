@@ -115,7 +115,13 @@ function Frame({
       low
       sign={<Users />}
       fact={fact}
-      action={action && <div className="office-players__do">{action}</div>}
+      action={
+        action && (
+          <div className="office-players__do" data-holds-line>
+            {action}
+          </div>
+        )
+      }
       wide
     >
       <Styles href={css} />

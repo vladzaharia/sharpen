@@ -6,22 +6,12 @@
     min-inline-size: 0;
   }
   /*
-   * Discord's own colours, type and measures, not ours: the numbers are those of the Discord
-   * bench, so that a post looks the same here and there. Light where the device is.
+   * Discord's own type and measures, not ours: the numbers are those of the Discord bench, so
+   * that a post looks the same here and there. The component brings its colours. Light where the
+   * device is.
    */
   .office-post-example__post {
     color-scheme: dark;
-    --chat: light-dark(#fbfbfb, #1a1a1e);
-    --card: light-dark(#fff, #242429);
-    --text: light-dark(#2e2e34, #efeff1);
-    --quiet: light-dark(#6c6d76, #96979e);
-    --line: light-dark(rgb(108 109 118 / 0.2), rgb(151 151 159 / 0.16));
-    --strong: light-dark(rgb(108 109 118 / 0.36), rgb(151 151 159 / 0.28));
-    --second: light-dark(rgb(108 109 118 / 0.12), rgb(151 151 159 / 0.14));
-    --mention: light-dark(rgb(88 101 242 / 0.14), rgb(88 101 242 / 0.24));
-    --mention-text: light-dark(#4450c7, #c9cdfb);
-    --field: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.16));
-    --blurple: #5865f2;
     container: office-post / inline-size;
     overflow: clip;
     border-radius: 8px;
@@ -78,7 +68,7 @@
     inline-size: 40px;
     block-size: 40px;
     border-radius: 50%;
-    background: #101214;
+    background: var(--face);
   }
   .office-post-example__face img {
     inline-size: 24px;
@@ -97,7 +87,7 @@
     padding-inline: 4.5px;
     border-radius: 4px;
     background: var(--blurple);
-    color: #fff;
+    color: var(--on-solid);
     font-size: 0.71875rem;
     font-weight: 600;
     line-height: 1.304;
@@ -252,17 +242,17 @@
   .office-post-example__buttons > :is([data-style="1"], [data-style="6"]) {
     border-color: transparent;
     background: var(--blurple);
-    color: #fff;
+    color: var(--on-solid);
   }
   .office-post-example__buttons > [data-style="3"] {
     border-color: transparent;
-    background: #00863a;
-    color: #fff;
+    background: var(--yes);
+    color: var(--on-solid);
   }
   .office-post-example__buttons > [data-style="4"] {
     border-color: transparent;
-    background: #d22d39;
-    color: #fff;
+    background: var(--no);
+    color: var(--on-solid);
   }
   .office-post-example__buttons .office-post-example__emoji {
     inline-size: 18px;

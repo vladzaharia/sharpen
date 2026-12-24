@@ -142,6 +142,25 @@ const LINK = 5;
 const Parts = ({ parts }: { parts: ExamplePart[] }) =>
   keyed(parts).map(({ item, key }) => <Part key={key} part={item} />);
 
+/** Discord's own colours, not ours: each of the two is its light and its dark one. */
+const DISCORD_COLORS = {
+  "--chat": "light-dark(#fbfbfb, #1a1a1e)",
+  "--card": "light-dark(#fff, #242429)",
+  "--text": "light-dark(#2e2e34, #efeff1)",
+  "--quiet": "light-dark(#6c6d76, #96979e)",
+  "--line": "light-dark(rgb(108 109 118 / 0.2), rgb(151 151 159 / 0.16))",
+  "--strong": "light-dark(rgb(108 109 118 / 0.36), rgb(151 151 159 / 0.28))",
+  "--second": "light-dark(rgb(108 109 118 / 0.12), rgb(151 151 159 / 0.14))",
+  "--mention": "light-dark(rgb(88 101 242 / 0.14), rgb(88 101 242 / 0.24))",
+  "--mention-text": "light-dark(#4450c7, #c9cdfb)",
+  "--field": "light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.16))",
+  "--blurple": "#5865f2",
+  "--yes": "#00863a",
+  "--no": "#d22d39",
+  "--on-solid": "#fff",
+  "--face": "#101214",
+} as CSSProperties;
+
 /** A post in its channel, as Discord shows it: a picture with one name, with nothing in it to press. */
 const Post = ({
   post,
@@ -154,6 +173,7 @@ const Post = ({
 }) => (
   <div
     className="office-post-example__post"
+    style={DISCORD_COLORS}
     role="img"
     aria-label={POST_EXAMPLE.name}
   >

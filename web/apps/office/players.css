@@ -91,10 +91,6 @@
     .office-players__do {
       gap: 6px;
     }
-    /* The name, its count and both actions share the title's line. */
-    .ui-band__field:has(> * .office-players__do) > .ui-climb {
-      flex-basis: 6.5rem;
-    }
     .office-players__do > button + button {
       padding-inline: 10px 12px;
     }
