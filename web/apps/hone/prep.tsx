@@ -148,7 +148,10 @@ function Sheet({
             dayLabel(game.startsAt)
           )
         ) : (
-          <SegmentTime time={clock(game.startsAt)} />
+          <>
+            {dayLabel(game.startsAt).split(" ")[0]}{" "}
+            <SegmentTime time={clock(game.startsAt)} />
+          </>
         )
       }
       items={items}
@@ -258,6 +261,7 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
       name={after ? "After the game" : "Before the game"}
       lines={after ? ["No previous", "game"] : ["No upcoming", "game"]}
     >
+      {other && <h2>{after ? "Next game" : "Last game"}</h2>}
       {other && (
         <RowList label={after ? "Next game" : "Last game"}>
           <ListRow
