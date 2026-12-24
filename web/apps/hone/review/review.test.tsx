@@ -251,7 +251,7 @@ describe("coaching review", () => {
     const list = render(staff);
     expect(list.match(/, Jersey 0, /g)).toHaveLength(2);
     const rows = list.split("</li>");
-    expect(rows[0]).toMatch(/Skater A.*Blue/);
+    expect(rows[0]).toMatch(/You.*Blue/);
     expect(rows[1]).toMatch(/Skater B.*Red/);
     expect(list).not.toMatch(/Jersey (17|33)/);
     const theirs = render({ ...staff, player: red.id });

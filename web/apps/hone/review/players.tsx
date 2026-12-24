@@ -14,6 +14,7 @@ import {
   Plate,
   Poster,
 } from "../../../../packages/ui/src";
+import { clipSources } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
@@ -239,6 +240,43 @@ export function Quiet({
   );
 }
 
+/** The Captains' page, opened by a player. */
+export function ForCaptains({ surface }: { surface: Surface }) {
+  const { data, staff, visit } = surface;
+  return (
+    <Quiet
+      head={HEAD}
+      surface={surface}
+      lines={["For Captains"]}
+      act={
+        visit && {
+          label: "Reviews",
+          sign: ListChecks,
+          go: () => visit({ page: "findings" }),
+        }
+      }
+      ways={
+        visit && [
+          ...(clipSources(data, staff).length
+            ? [
+                {
+                  label: "Reviewed clips",
+                  sign: Film,
+                  go: () => visit({ page: "watch" }),
+                },
+              ]
+            : []),
+          {
+            label: "Drills",
+            sign: Layers,
+            go: () => visit({ page: "library" }),
+          },
+        ]
+      }
+    />
+  );
+}
+
 export function Players({
   surface,
   game,
@@ -310,7 +348,7 @@ export function Players({
                   <Plate number={p.number ?? null} />
                   <span>
                     <b>
-                      {p.id === me ? "You" : p.name}
+                      {p.id === me ? "You" : p.name}{" "}
                       {p.color && <i>{p.color}</i>}
                     </b>
                     {p.wore && (

@@ -27,7 +27,7 @@ import {
   type Surface,
 } from "./model";
 import { PlayerReview } from "./personal";
-import { Players } from "./players";
+import { ForCaptains, Players } from "./players";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
 import { Team } from "./team";
@@ -439,11 +439,8 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     );
   // Reviews, team findings, the players and one finding stand in one frame.
   const framed =
-    allowed &&
-    (personal ||
-      page.name === "team" ||
-      page.name === "players" ||
-      page.name === "film");
+    page.name === "players" ||
+    (allowed && (personal || page.name === "team" || page.name === "film"));
   return (
     <div
       className={
@@ -484,6 +481,8 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         )}
         {allowed ? (
           screen(page, surface, clip)
+        ) : page.name === "players" && data.hone && data.plus ? (
+          <ForCaptains surface={surface} />
         ) : (
           <Empty>Review unavailable</Empty>
         )}
