@@ -148,7 +148,7 @@
     min-block-size: 100dvh;
   }
   /* A short sheet has the height of its controls before they arrive. */
-  .shell-side--sheet .stride-settings {
+  .stride-settings:where(.shell-side--sheet *) {
     &[data-holds="sub-requests"] {
       min-block-size: 275px;
     }
