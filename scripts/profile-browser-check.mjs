@@ -3847,6 +3847,7 @@ try {
               "Bookings",
               "Equipment",
               "Offers",
+              "Session posts",
             ],
           ],
           ["Ice Times", ["Area and rinks", "Weekly posts"]],
@@ -3855,7 +3856,6 @@ try {
             [
               "Messages",
               "Channels",
-              "Session posts",
               "Team defaults",
               "League and rinks",
               "Rulebooks",
