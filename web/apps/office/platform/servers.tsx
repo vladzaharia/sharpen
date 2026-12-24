@@ -323,9 +323,12 @@ function Problem({
       onKeyDown={(event) => event.stopPropagation()}
     >
       <span className="platform-problem">
-        {write.error && write.variables?.action.startsWith("retry/")
-          ? write.error.message
-          : said.join(". ")}
+        {/* The fault is one piece of text, apart from what only a phone adds. */}
+        <span>
+          {write.error && write.variables?.action.startsWith("retry/")
+            ? write.error.message
+            : said.join(". ")}
+        </span>
         {teams && <span className="platform-phone"> · {teams}</span>}
       </span>
       {paused ? (
