@@ -12,7 +12,7 @@ import { InputError } from "../../errors";
 import type { MessageRows } from "../../protocol";
 import type { Position } from "../../training/platform";
 import type { TeamContext } from "../discord";
-import { applyPractice } from "./practice";
+import { applyPractice, notePassed } from "./practice";
 import type { PracticeChange } from "./practice-api";
 import { hasReview, positionView } from "./practice-reads";
 import { keyOf } from "./report-key";
@@ -329,6 +329,12 @@ export class Training {
       );
     });
     if (change.op === "position") this.reload();
+  }
+
+  /** Kept in the run's own JSON: the plan's revision, and its ids, stand. */
+  passed(drills: number) {
+    this.once(() => notePassed(this.sql, this.actor, drills));
+    this.reload();
   }
 
   update(write: () => void) {

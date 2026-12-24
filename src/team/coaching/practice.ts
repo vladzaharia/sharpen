@@ -103,6 +103,15 @@ function read(sql: Sql, a: Owner): Stored {
     : { revision: 0, favorites: [], plan: null, log: [] };
 }
 
+/** How far the plan's run has come. */
+export function notePassed(sql: Sql, a: Owner, drills: number) {
+  sql.exec(
+    "UPDATE hone_practice SET data=json_set(data,'$.plan.ran',?) WHERE team_id=? AND owner=? AND staff=? AND json_extract(data,'$.plan') IS NOT NULL",
+    drills,
+    ...keys(a),
+  );
+}
+
 const noRoles = { captainRoleId: "", alternateRoleId: "" };
 function permitted(rank: Rank | null, staff: boolean) {
   return staff ? rank === "captain" || rank === "alternate" : rank !== null;
@@ -567,7 +576,12 @@ function share(
     a.teamId,
     a.now - 30 * 86400,
   );
-  const saved = JSON.stringify({ ...plan, binding, ...(note && { note }) });
+  const saved = JSON.stringify({
+    ...plan,
+    ran: undefined,
+    binding,
+    ...(note && { note }),
+  });
   if (
     sql
       .exec(
@@ -885,6 +899,7 @@ export function applyPractice(
         },
         ...state.log,
       ].slice(0, 100);
+      if (state.plan) delete state.plan.ran;
       break;
     }
     case "forget":

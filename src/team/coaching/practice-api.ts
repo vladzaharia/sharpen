@@ -22,6 +22,8 @@ export type IcePlan = IceSetup & {
   drills: number[];
   /** The first participant plays goal if goalie is set. */
   participants: PracticePerson[];
+  /** How many drills the last run went past; none while it has not run. */
+  ran?: number;
 };
 export type SharedSkate = IcePlan & {
   id: string;

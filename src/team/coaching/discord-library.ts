@@ -603,6 +603,8 @@ function cameFrom(c: Training, from: string) {
   if (from.startsWith("l")) return c.id("library", from.slice(1));
   if (from === "p") return c.id("plan");
   if (from === "k") return c.id("skills");
+  if (from.startsWith("e")) return c.id("entry", from.slice(1));
+  if (from.startsWith("w")) return c.id("skate", from.slice(1));
   if (from === "n") return c.id("goalies");
   if (from.startsWith("q")) return c.id("skill", from.slice(1));
   if (from.startsWith("s")) return c.id("session", from.slice(1));
@@ -669,8 +671,9 @@ export function libraryAction(
       drills: action === "add" ? [...ids, i] : ids.filter((id) => id !== i),
     });
   }
-  if (from === "h" && (action === "add" || action === "remove"))
-    return home(c, picker, receipt(c, action));
+  // "h2" is the home's drill after two presses of Another.
+  if (from.startsWith("h") && (action === "add" || action === "remove"))
+    return home(c, picker, receipt(c, action), Number(from.slice(1)));
   const part = action === "part" && isPart(c.value) ? c.value : "how";
   return lesson(c, i, x, from, part, receipt(c, action));
 }

@@ -163,7 +163,7 @@ function detail(c: Training, key: string, from?: string, part?: string) {
         choice(
           saved ? "Unsave it" : "Save it",
           saved ? "away-unsave" : "away-save",
-          c.stamp(x.id),
+          from ? `${c.stamp(x.id)}_${from}` : c.stamp(x.id),
         ),
         choice("My off-ice plan", "away-plan"),
       ]),
@@ -603,16 +603,20 @@ export function awayAction(c: Training, action: string) {
       return detail(c, shown, from);
     }
     case "away-save":
-    case "away-unsave":
+    case "away-unsave": {
+      // "_moves.goalie.1" after the exercise: where it was opened.
+      const [stamped = "", from] = c.arg.split("_");
+      const shown = stamped.split(".")[1] ?? "";
       c.change(
         {
           op: "strength",
-          key,
+          key: shown,
           move: action === "away-save" ? "save" : "unsave",
         },
-        c.stamp(key),
+        from ? `${c.stamp(shown)}_${from}` : c.stamp(shown),
       );
-      return c.practice.strength?.active ? active(c) : detail(c, key);
+      return c.practice.strength?.active ? active(c) : detail(c, shown, from);
+    }
     case "away-resume":
       return active(c);
     case "away-end": {

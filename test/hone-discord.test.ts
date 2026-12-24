@@ -1041,6 +1041,63 @@ describe("Ice plans from Discord", () => {
     const clear = await click(turn.id("Clear names"), captain);
     expect(clear.has("Share")).toBe(true);
   });
+  const ticked = (page: Page) =>
+    (
+      page.data.components as unknown as {
+        component: { options: { default?: boolean }[] };
+      }[]
+    ).flatMap(({ component }) => component.options.map((o) => !!o.default));
+  const running = async () => {
+    await build("2s", "40");
+    return click((await click(`${personal}-plan`)).id("Start"));
+  };
+  it("checks only the drills the run went past in the log form", async () => {
+    await seed();
+    let run = await running();
+    const planned = (await state()).plan?.drills.length ?? 0;
+    expect(planned).toBeGreaterThan(2);
+    const revision = (await state()).revision;
+    run = await click(run.id("Done, next drill"));
+    run = await click(run.id("End it"));
+    expect((await state()).revision).toBe(revision);
+    const form = await choose(run, "More on this plan", me, "finish");
+    expect(ticked(form)).toEqual(
+      Array.from({ length: planned }, (_, n) => n < 1),
+    );
+  });
+  it("returns on Undo to the drill the home showed after Another", async () => {
+    await seed();
+    await db((sql) =>
+      sql.exec(
+        "INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at) VALUES('next',?,?,?,'America/Los_Angeles','2030-01-01','12:00','Wolves','manual','scheduled',0,0)",
+        team,
+        current() + 3 * 86400,
+        current() + 3 * 86400 + 3600,
+      ),
+    );
+    const heading = (page: Page) =>
+      page.text.match(/### [^:]*:\d\d [AP]M: ([^,]+)/)?.[1];
+    const first = await click(personal);
+    const other = await click(first.id("Another"));
+    expect(heading(other)).not.toBe(heading(first));
+    const weekday = other.items.find((n) => n.label?.startsWith("Set for "));
+    const set = await click(String(weekday?.custom_id));
+    const undone = await click(set.id("Undo"));
+    expect(heading(undone)).toBe(heading(other));
+  });
+  it("returns from a drill to the log entry it was opened in", async () => {
+    await seed();
+    let run = await running();
+    const planned = (await state()).plan?.drills.length ?? 0;
+    for (let n = 1; n < planned; n++)
+      run = await click(run.id("Done, next drill"));
+    const form = await click(run.id("Log it"));
+    expect(ticked(form).every(Boolean)).toBe(true);
+    await handle(logForm(form));
+    const entry = await choose(await click(`${personal}-log`), "Open one", me);
+    const drill = await choose(entry, "Choose a drill");
+    expect((await click(drill.id("Back"))).text).toBe(entry.text);
+  });
 });
 
 function games(sql: SqlStorage) {
@@ -3263,6 +3320,31 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       expect((await state()).strength?.active?.done).toBe(1);
       await click(rest.id("Set done"));
       expect((await state()).strength?.active?.done).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps where an exercise was opened when it is saved", async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const workout = await choose(
+      await click(`${personal}-away:skater`),
+      "Open one",
+      me,
+      "away-show:steady-start",
+    );
+    const exercise = await choose(workout, "More on this workout");
+    const saved = await opened(exercise, "More on this exercise", "Save it");
+    expect((await click(saved.id("Back"))).text).toBe(workout.text);
+  });
+  it("keeps Undo on a set whose rest has run out", async () => {
+    const begin = await beginWorkout();
+    const rest = await click(begin.id("Set done"));
+    vi.setSystemTime(Date.now() + 3_600_000);
+    try {
+      const set = await click(rest.id("Skip the rest"));
+      await click(set.id("Undo"));
+      expect((await state()).strength?.active?.done).toBe(0);
     } finally {
       vi.useRealTimers();
     }

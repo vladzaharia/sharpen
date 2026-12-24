@@ -412,7 +412,8 @@ function entry(c: Training, action: string) {
     lines,
     body: [
       pick(
-        c.id("drill"),
+        // Back from the drill returns here.
+        c.id("drill", `_${shared ? "w" : "e"}${key}`),
         "Choose a drill",
         item.drills.map((i, index) => {
           const {
@@ -470,6 +471,7 @@ function runDrill(c: Training, swapped: boolean) {
   const i = plan.drills[index];
   check(i !== undefined);
   const x = activity(i, plan.people, plan.goalie);
+  if (!c.staff && plan.ran !== index) c.passed(index);
   const self = c.staff ? undefined : c.practice.self?.id;
   const names = Array.from({ length: plan.people }, (_, n) => {
     const p = plan.participants[n];
@@ -572,7 +574,8 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
       action !== "complete" || arg === c.stamp(),
       "Your plan changed. Open it again.",
     );
-    return logForm(c, drills);
+    // "complete" is the last running drill's own button: all were done.
+    return logForm(c, drills, action === "complete" ? undefined : plan?.ran);
   }
   if (action === "complete") {
     c.change({ op: "complete", people, goalie, drills });
@@ -591,7 +594,7 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
 }
 
 /** "Log Saturday": the plan's drills, those done checked. */
-function logForm(c: Training, drills: number[]) {
+function logForm(c: Training, drills: number[], ran = drills.length) {
   const plan = c.practice.plan as IcePlan;
   const modal = new ModalBuilder()
     .setTitle(`Log ${weekday(c.data.now)}`)
@@ -607,10 +610,10 @@ function logForm(c: Training, drills: number[]) {
             .setRequired(false)
             .setMinValues(0)
             .addOptions(
-              drills.slice(at, at + 10).map((i) => ({
+              drills.slice(at, at + 10).map((i, n) => ({
                 label: cut(activity(i, plan.people, plan.goalie).title, 100),
                 value: String(i),
-                default: true,
+                default: at + n < ran,
               })),
             ),
         ),

@@ -133,8 +133,12 @@ function goalieLinks(c: Training) {
   ] as Button[];
 }
 
-export function home(c: Training, picker: object[], done?: string) {
-  const offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0;
+export function home(
+  c: Training,
+  picker: object[],
+  done?: string,
+  offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0,
+) {
   const one = suggested(c, offset);
   const { next, practice } = c.data;
   const plan = practice.plan;
@@ -230,7 +234,7 @@ export function home(c: Training, picker: object[], done?: string) {
     // "_h" brings the answer back to this screen.
     if (!plan?.drills.length)
       buttons.push(
-        press("addplan", c.id("add", c.stamp(`${value}_h`)), {
+        press("addplan", c.id("add", c.stamp(`${value}_h${offset || ""}`)), {
           label: `Set for ${local(plan?.on || next.startsAt).toLocaleString("en-US", { weekday: "long" })}`,
           look: "main",
         }),
@@ -242,7 +246,7 @@ export function home(c: Training, picker: object[], done?: string) {
     buttons.push(
       press("howto", url),
       done
-        ? press("undo", c.id("remove", c.stamp(`${value}_h`)))
+        ? press("undo", c.id("remove", c.stamp(`${value}_h${offset || ""}`)))
         : press("anotherdrill", c.id("another", offset + 1)),
     );
   }
