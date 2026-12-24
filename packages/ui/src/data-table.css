@@ -188,6 +188,9 @@
       flex-basis: 50%;
     }
   }
+  .ui-data-table :is(th, td)[data-gone] {
+    display: none;
+  }
   /* A status keeps its line. The name gives way. */
   .ui-data-table tbody td:not(.ui-data-table__long) {
     white-space: nowrap;

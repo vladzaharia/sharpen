@@ -156,21 +156,6 @@ export async function checkLeagueControls({
         url.searchParams.get("part") === "review" &&
         !url.searchParams.has("change"),
     );
-    // Cancelling a game asks first, and says who is told.
-    const gone = heldRow("gone", "missing", {
-      tells: { players: 2, channel: false },
-    });
-    const settled = data;
-    data = { ...data, held: [gone], heldTotal: 1 };
-    await page.reload();
-    await changes.locator(".office-changes__what > button").click();
-    await button("Cancel game", task(gone.opponent)).click();
-    const sure = page.getByRole("dialog", { name: /^Cancel / });
-    await sure.getByText("Tells 2 players who are in or maybe").waitFor();
-    await sure.getByRole("button", { name: "Cancel", exact: true }).click();
-    data = settled;
-    await page.reload();
-    await page.getByText("Nothing to decide").waitFor();
     assert.deepEqual(
       updates.slice(2).map(({ decision, seenAt }) => [decision, seenAt]),
       [
@@ -185,6 +170,22 @@ export async function checkLeagueControls({
     };
     // The last change answered leaves the focus on what stands in its place.
     await page.locator(":focus", { hasText: "Nothing to decide" }).waitFor();
+    // Cancelling a game asks first, and says who is told.
+    const gone = heldRow("gone", "missing", {
+      tells: { players: 2, channel: false },
+    });
+    const settled = data;
+    data = { ...data, held: [gone], heldTotal: 1 };
+    await page.reload();
+    await changes.locator(".office-changes__what > button").click();
+    await button("Cancel game", task(gone.opponent)).click();
+    const sure = page.getByRole("dialog", { name: /^Cancel / });
+    await sure.getByText("Tells 2 players who are in or maybe").waitFor();
+    await page.keyboard.press("Escape");
+    await sure.waitFor({ state: "hidden" });
+    data = settled;
+    await page.reload();
+    await page.getByText("Nothing to decide").waitFor();
     await page.goto(url);
     // With no source to update, the file is the page's own button and not in its menu.
     await button("More").click();
@@ -215,7 +216,7 @@ export async function checkLeagueControls({
     await submit.click();
     // The file is shown before anything is added.
     await form.getByText("2 players in the file").waitFor();
-    await form.getByText("To add 1").waitFor();
+    await form.getByText("To add", { exact: true }).waitFor();
     assert.equal(uploads[1].check, true);
     await form.getByRole("button", { name: "Add 1 player" }).click();
     // The task keeps its name and says whose roster it is.

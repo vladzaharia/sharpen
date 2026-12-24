@@ -439,6 +439,20 @@ export async function checkTeamEditors({
       await page.setViewportSize({ width, height });
       await screenshot(`teams-${width}`);
     }
+    // With a team's side open the columns that do not fit give way whole.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page
+      .getByRole("table", { name: "Teams" })
+      .getByText(first.name, { exact: true })
+      .click();
+    await page.locator(".office-team").waitFor();
+    await page.waitForFunction(() => {
+      const table = document.querySelector(".ui-data-table table");
+      return table.offsetWidth <= table.closest("section").clientWidth;
+    });
+    await screenshot("teams-side-1440");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await go();
     await page.evaluate(
       () => (document.documentElement.style.fontSize = "200%"),
     );

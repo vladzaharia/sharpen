@@ -4,6 +4,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -81,6 +82,19 @@ function Tick({
   );
 }
 
+/** Columns that may be left out give way whole, the last first, until the rest fit. */
+function dropColumns(root: HTMLElement, table: HTMLTableElement) {
+  const rows = [...table.rows];
+  for (const row of rows)
+    for (const cell of row.cells) cell.removeAttribute("data-gone");
+  const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
+  for (let i = heads.length - 1; i >= 0; i--) {
+    if (table.offsetWidth <= root.clientWidth) return;
+    if (heads[i]?.classList.contains("ui-data-table__extra"))
+      for (const row of rows) row.cells[i]?.setAttribute("data-gone", "");
+  }
+}
+
 /** Rows that sort, tick and open. The rows are one tab stop: arrows walk,
  * Enter opens, Space ticks, Shift ticks a stretch and Escape lets go. */
 export function DataTable({
@@ -126,6 +140,17 @@ export function DataTable({
     setOrdered(order);
     setFirst(0);
   }
+  const frame = useRef<HTMLElement>(null);
+  // Each render, as new cells arrive unmarked. The first notice comes before paint.
+  useLayoutEffect(() => {
+    const root = frame.current;
+    const table = root?.querySelector("table");
+    if (!root || !table) return;
+    const watch = new ResizeObserver(() => dropColumns(root, table));
+    watch.observe(root);
+    watch.observe(table);
+    return () => watch.disconnect();
+  });
   if (!rows.length) return <Empty>{none}</Empty>;
 
   const { from, to } = pageRange(rows.length, size, first);
@@ -187,6 +212,7 @@ export function DataTable({
 
   return (
     <section
+      ref={frame}
       aria-label={label}
       className="ui-data-table"
       // A table whose rows do nothing is one stop, so keys can scroll to it.

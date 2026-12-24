@@ -2250,7 +2250,7 @@ try {
             ["Team", /^Name, logo and jerseys/, "Edit Ice Owls"],
             ["Discord", /^Roles/, "Ice Owls roles"],
             ["Discord", /^Channel/, "Ice Owls channel"],
-            ["Team", /^Upload/, "Add from a file"],
+            ["Team", /^Add from a file/, "Add from a file"],
           ]) {
             await view(tab);
             const trigger = teamPane
