@@ -32,7 +32,7 @@ type Changes = Parameters<ProductTheme["save"]>[0];
 function untilWords({ first, last }: NonNullable<ProductTheme["holiday"]>) {
   const today = Temporal.Now.plainDateISO();
   if (today.equals(last) && !first.equals(last)) return "Last day";
-  return `Until ${dateLabel(last)}`;
+  return `Until ${dateLabel(last, today)}`;
 }
 
 /** The cloth of a theme and the stripes sewn on it. */

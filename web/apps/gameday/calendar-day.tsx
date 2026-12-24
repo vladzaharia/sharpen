@@ -155,7 +155,7 @@ function GameDay({
   const timeZone = game.timeZone || zone;
   const practice = practiceOf(game);
   const off = offOf(game);
-  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, timeZone)}`;
+  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, Date.now() / 1000, timeZone)}`;
   // Back from any of its pages opens the game again.
   const link = (tab: "game" | "lineup" | "after" | "roll") => {
     const to = gameLink(search, guild, { id, teamId: team.id }, tab, true);
@@ -408,7 +408,7 @@ export function eventItem(
               <Action
                 sign={<SquarePen aria-hidden />}
                 disabled={pending}
-                aria-label={`Change ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Change ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.edit}
               >
                 Change
@@ -418,7 +418,7 @@ export function eventItem(
               <Action
                 sign={<CalendarX aria-hidden />}
                 disabled={pending}
-                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.cancel}
               >
                 Cancel

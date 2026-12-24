@@ -50,7 +50,7 @@ export function JerseyDispute({
       onClose={onClose}
     >
       <p>
-        {dayLabel(pending.at)} · {pending.title}
+        {dayLabel(pending.at, Date.now() / 1000)} · {pending.title}
       </p>
       <p>
         {pending.id.startsWith("scrimmage-")

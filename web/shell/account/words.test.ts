@@ -70,7 +70,7 @@ it("says a game’s day as briefly as it can", () => {
   expect(day("2026-12-22T14:15:00-08:00").day).toBe("Today");
   expect(day("2026-12-27T19:15:00-08:00").day).toBe("Sun");
   expect(day("2026-12-30T19:15:00-08:00").day).toBe("Wed 30");
-  expect(day("2027-02-03T19:15:00-08:00").day).toBe("Feb 3");
+  expect(day("2027-02-03T19:15:00-08:00").day).toBe("Feb 3, 2027");
 });
 
 it("calls a large touch screen a tablet", () => {
@@ -87,7 +87,12 @@ it("shows the sent sub window until the answer, and the saved one after a refusa
 });
 
 it("offers Register only where the club has Stride", () => {
-  expect(homeProfile([{ app: { id: "player" } }])).toBe("register");
-  expect(homeProfile([{ app: { id: "gameday" } }])).toBe("profile");
-  expect(homeProfile(undefined)).toBe("profile");
+  const stride = [{ app: { id: "player" } }];
+  const rally = [{ app: { id: "gameday" } }];
+  expect(homeProfile({ rows: stride })).toBe("register");
+  expect(homeProfile({ rows: rally })).toBe("profile");
+  expect(homeProfile({ rows: stride, identity: {} })).toBe("profile");
+  const loose = { unregistered: true } as const;
+  expect(homeProfile({ rows: stride, identity: loose })).toBe("register");
+  expect(homeProfile({ rows: rally, identity: loose })).toBe("profile");
 });

@@ -117,7 +117,7 @@ export function WaitlistPanel({
   const stamp = (id: string) => {
     const at = read.answered[id]?.at;
     return at
-      ? `${dayLabel(at, read.timeZone).split(" ")[0]} ${clock(at, read.timeZone)}`
+      ? `${dayLabel(at, Date.now() / 1000, read.timeZone).split(" ")[0]} ${clock(at, read.timeZone)}`
       : null;
   };
   const move = (

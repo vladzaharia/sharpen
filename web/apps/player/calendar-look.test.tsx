@@ -60,7 +60,7 @@ describe("the line of a game among the days", () => {
     expect(endedWords(row(result(4)))).toEqual({ text: "Won", digits: "4–2" });
     expect(endedWords(row(result(2))).text).toBe("Tied");
     expect(endedWords(row(result(1, true)))).toEqual({
-      text: "Lost by forfeit",
+      text: "Lost, forfeit",
     });
     expect(endedWords(row(null))).toEqual({ text: "No score" });
     expect(gameLook(row(result(4)), NOW).paint).toBe("snow");

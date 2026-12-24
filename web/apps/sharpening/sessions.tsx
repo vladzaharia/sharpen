@@ -39,8 +39,9 @@ import {
   postFailedIn,
   WALK_IN,
 } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
+import { clock, gameDay } from "../../../src/core/game-clock";
 import {
+  cancellable,
   sessionEditBase,
   sessionStatus,
   WORK_GRACE_SECONDS,
@@ -69,7 +70,6 @@ import { StockGate } from "./rings-page";
 import {
   byMonth,
   changedSession,
-  dayWord,
   matching,
   nextSession,
   split,
@@ -294,13 +294,15 @@ function Directory({ data }: { data: Dashboard }) {
                 Change channel
               </MenuItem>
             )}
-            <MenuItem
-              destructive
-              onClick={() => show({ kind: "cancel", session })}
-            >
-              Cancel session
-            </MenuItem>
           </>
+        )}
+        {cancellable(session, now) && (
+          <MenuItem
+            destructive
+            onClick={() => show({ kind: "cancel", session })}
+          >
+            Cancel session
+          </MenuItem>
         )}
       </>
     );
@@ -397,7 +399,7 @@ function Directory({ data }: { data: Dashboard }) {
               key={session.id}
               tone="error"
               sign={<Megaphone size={20} />}
-              name={`${dayWord(session.startsAt, now, zone)} isn’t posted`}
+              name={`${gameDay(session.startsAt, now, zone)} isn’t posted`}
               since={refusal(session) || trouble(session)}
               action={
                 <>
@@ -605,7 +607,7 @@ function NextUp({
     <div className="grind-sessions__next" data-beside={beside || undefined}>
       <p className="grind-sessions__what">
         <b>{next.description}</b>
-        <span>{dayWord(next.startsAt, now, zone)}</span>
+        <span>{gameDay(next.startsAt, now, zone)}</span>
       </p>
       <p
         className="grind-sessions__time"

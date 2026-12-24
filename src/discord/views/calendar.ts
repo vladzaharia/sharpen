@@ -10,7 +10,7 @@ import { NO_REPLY } from "../../copy";
 import { dateLabel, dateRange, dayLabel } from "../../core/game-clock";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
-import { InputError } from "../../errors";
+import { InputError, UnreadDay } from "../../errors";
 import { teamClub } from "../../pictures/club";
 import type { Settings } from "../../settings";
 import type { Answer } from "../../team/availability";
@@ -25,8 +25,7 @@ import { acceptedSpot } from "../../team/sub-seat";
 import { saveTimeAway, takeTimeAwayBack, tripsOf } from "../../team/time-away";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { cut, fact, pick, press, row, text, view } from "../parts";
-import { says } from "../refusals";
-import { askFirst, nextView, nightRow, whenAndWear, whoLines } from "./next";
+import { askFirst, nextView, whenAndWear, whoLines } from "./next";
 import {
   answerTo,
   clock,
@@ -82,7 +81,8 @@ const listed = (context: TeamContext, mine: Seat) => [
   ),
 ];
 /** "Thu Dec 17" */
-const date = (game: CardGame) => dayLabel(game.starts_at, game.time_zone);
+const date = (game: CardGame) =>
+  dayLabel(game.starts_at, Date.now() / 1000, game.time_zone);
 const mark = (mine: Seat, game: CardGame) =>
   MARK[statusOf(mine, game) as Answer]?.[0] ?? "answer_none";
 
@@ -195,6 +195,7 @@ function head(mine: Seat, games: CardGame[]) {
   const last = games.at(-1) as CardGame;
   const after = dateLabel(
     local(last.starts_at, last.time_zone).add({ days: 1 }),
+    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
   );
   return `${nightsOf(games.length)} before ${after}${open ? `, ${open} to answer` : ""}`;
 }
@@ -350,7 +351,6 @@ function nightView(
         ...answers,
         press("note", idOf(context, "note", game.id)),
       ] as unknown as Parameters<typeof row>[0]),
-      ...nightRow(context, game),
     ],
     ways: under(context, "calendar"),
   });
@@ -473,7 +473,7 @@ const openAway: TeamHandler = (context) => {
       .addLabelComponents(
         field("from", "First day away", "Dec 27"),
         field("to", "Last day away", "Jan 3").setDescription(
-          "Out for these nights, new ones too; a moved night keeps your answer. Your team sees Out, not why",
+          "Out for every night in these days, also one added later. The team's channel sees Out, not why",
         ),
       )
       .toJSON(),
@@ -488,12 +488,17 @@ const saveAway: TeamHandler = (context) => {
     const typed = String(modalValue(context.i, id)?.value ?? "");
     const read = readDay(typed, after);
     if (read) return read;
-    const facts = { typed, kind: "day" as const, like };
-    throw new InputError(
-      `"${typed.slice(0, 24)}" is not a day. Nothing was saved`,
-      id,
-      says("unread", facts),
-    );
+    const [other, which] = id === "from" ? ["to", "last"] : ["from", "first"];
+    const kept = String(modalValue(context.i, other)?.value ?? "").trim();
+    const facts = {
+      typed,
+      kind: "day" as const,
+      like,
+      ...(readDay(kept, today) && {
+        kept: `Your ${which} day, ${kept.slice(0, 24)}, is still in the form`,
+      }),
+    };
+    throw new UnreadDay(id, facts);
   };
   const from = day("from", "Dec 27");
   // The last day follows the first, also over the new year.

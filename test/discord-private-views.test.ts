@@ -341,7 +341,7 @@ describe("Everything's notes and What changed", () => {
 
   it("opens the profile and the rulebook from the list", async () => {
     const profile = await press("open-view", "-", ["profile"]);
-    for (const held of ["Skater", "Positions", "Phone", "Hollow", "My games"])
+    for (const held of ["Skater", "Phone number", "Something else"])
       expect(profile).toContain(held);
     await press("everything");
   });
@@ -675,7 +675,7 @@ describe("time away", () => {
           ),
         ),
     ]) {
-      expect(await gave()).toContain("Give up your spot?");
+      expect(await gave()).toContain("Drop out");
       expect((await statuses()).map((one) => one.status)).toEqual(["in"]);
     }
   });
@@ -743,8 +743,8 @@ describe("time away", () => {
     expect(await ids()).toEqual([]);
   });
 
-  it("says which nights stay as answered", async () => {
-    expect(await press("away")).toContain("keeps your answer");
+  it("says that nights added later are out too", async () => {
+    expect(await press("away")).toContain("also one added later");
   });
 
   it("goes back to Calendar from a night in a direct message", async () => {
@@ -867,7 +867,7 @@ describe("the long-press entries", () => {
     );
 
   it("answer a player: a season, or who may answer for others", async () => {
-    expect(await held("Stats", userId)).toContain("tm:me:-:my-games");
+    expect(await held("Stats", userId)).toContain("No stats yet");
     for (const name of ["Ask to sub", "Answer for them", "Take as an answer"])
       expect(await held(name, userId)).toContain(
         "Only a Captain or an Alternate can answer for others",

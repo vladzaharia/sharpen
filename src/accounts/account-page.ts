@@ -141,7 +141,7 @@ function methodRow(
     change =
       id === "email"
         ? `<button class="button button--secondary" type="button" ${named(ADD)} data-turn="add"${off}>${ADD}</button>`
-        : `<form method="post" action="/auth/link/${id}">${csrfField(person.csrf)}<input type="hidden" name="next" value="${escapeHtml(withGuild("/apps/player/profile", person.account?.guild))}"><button class="button button--secondary" type="submit" ${named(LINK_CHOICE)}${off}>${LINK_CHOICE}</button></form>`;
+        : `<form method="post" action="/auth/link/${id}">${csrfField(person.csrf)}<input type="hidden" name="next" value="${escapeHtml(withGuild("/apps?from=app&side=account", person.account?.guild))}"><button class="button button--secondary" type="submit" ${named(LINK_CHOICE)}${off}>${LINK_CHOICE}</button></form>`;
   return `<li class="me-row" data-method="${id}"><span class="me-sign" data-provider="${id}" aria-hidden="true">${mark}</span><div><b>${escapeHtml(label)}</b>${identity ? `<small><bdi title="${escapeHtml(identity)}">${escapeHtml(identity)}</bdi></small>` : ""}</div>${change}</li>`;
 }
 
@@ -172,7 +172,7 @@ export function signedInPage(
   const rows = [
     guild &&
       row(
-        scoped("/apps/player?side=profile"),
+        scoped("/apps?from=app&side=profile"),
         "profile",
         identity ? "My profile" : "Register",
       ),

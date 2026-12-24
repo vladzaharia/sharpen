@@ -80,7 +80,9 @@ function heldTimes(row: Held, timeZone: string) {
       .equals(gameDateTime(two, timeZone).toPlainDate());
   const show = (value: number | null) => {
     if (value === null) return "Not set";
-    const label = (sameDay ? clock : stamp)(value, timeZone);
+    const label = sameDay
+      ? clock(value, timeZone)
+      : stamp(value, Date.now() / 1000, timeZone);
     return one !== null &&
       two !== null &&
       zoneExact(one, timeZone) !== zoneExact(two, timeZone)
@@ -140,7 +142,9 @@ export function changeOf(row: Held, zone: string): Change {
   const rink = row.source === "rink";
   const against = row.opponent || "the game";
   const gameTime =
-    row.startsAt === null ? "Not set" : stamp(row.startsAt, zone);
+    row.startsAt === null
+      ? "Not set"
+      : stamp(row.startsAt, Date.now() / 1000, zone);
   const base = {
     name: row.opponent || row.team || "Game",
     source: rink ? RINK_SCHEDULE : "League",
@@ -192,7 +196,7 @@ export function changeOf(row: Held, zone: string): Change {
       rest: others.length
         ? `${league} · ${plural(row.candidates.length, "game")} of ours`
         : first
-          ? `Ours ${stamp(first.startsAt, zone)} · ${league}`
+          ? `Ours ${stamp(first.startsAt, Date.now() / 1000, zone)} · ${league}`
           : league,
       apply: "Merge",
       keep: "Keep both",
@@ -219,7 +223,10 @@ export function changeOf(row: Held, zone: string): Change {
       ...base,
       title: `${rink ? "Rink" : "League"} moved ${against}`,
       ...choice(was, now),
-      rest: row.startsAt === null ? "" : dayLabel(row.startsAt, zone),
+      rest:
+        row.startsAt === null
+          ? ""
+          : dayLabel(row.startsAt, Date.now() / 1000, zone),
     };
   }
   if (row.field === "status") {

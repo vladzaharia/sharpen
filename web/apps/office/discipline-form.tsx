@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { CircleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import {
@@ -9,6 +10,7 @@ import {
   TextArea,
 } from "../../../packages/ui/src";
 import { SUSPENSION_NOTE_MAX } from "../../../src/team/limits";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
@@ -84,7 +86,14 @@ export function SuspensionForm({
           saved: lengthOf(current.openEnded ? null : current.games),
           yours: lengthOf(open ? null : Number(games)),
         },
-        { name: "Date", saved: day(current.onDate), yours: day(date) },
+        {
+          name: "Date",
+          saved: day(
+            current.onDate,
+            Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+          ),
+          yours: day(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
+        },
         { name: "Note", saved: current.note, yours: note },
       ]
     : [];

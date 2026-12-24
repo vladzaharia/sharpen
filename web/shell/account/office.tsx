@@ -1,4 +1,4 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { officeAccess } from "../../../src/core/office";
@@ -44,6 +44,7 @@ export function OfficeAccount({
 }) {
   const scope = useWorkspace();
   const search = useSearch({ strict: false });
+  const { pathname } = useLocation();
   const kept = scopedSearch(search, scope.guild);
   return (
     <StaffAccount servers={servers} onSelect={onSelect}>
@@ -62,7 +63,12 @@ export function OfficeAccount({
             {profile && (
               <Link
                 className={door}
-                {...ownProfileDoor(profile === playerPaths.profile, kept)}
+                {...ownProfileDoor(
+                  profile === playerPaths.profile,
+                  scope.guild,
+                  kept,
+                  pathname,
+                )}
                 replace
                 preload={false}
               >

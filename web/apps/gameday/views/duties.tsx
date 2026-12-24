@@ -654,7 +654,11 @@ function SeasonTable({
               />
             ))}
           {listed.map((one, at) => {
-            const day = monthDay(one.startsAt, home.timeZone);
+            const day = monthDay(
+              one.startsAt,
+              Date.now() / 1000,
+              home.timeZone,
+            );
             return (
               <tr
                 key={one.id}

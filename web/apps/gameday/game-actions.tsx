@@ -280,7 +280,11 @@ export function CancelGameDialog({
     >
       <div className="gd-cancel-game">
         <DayBlock
-          weekday={dayLabel(game.startsAt, game.timeZone).slice(0, 3)}
+          weekday={dayLabel(
+            game.startsAt,
+            Date.now() / 1000,
+            game.timeZone,
+          ).slice(0, 3)}
           date={zoned.day}
         />
         <span>
@@ -372,7 +376,7 @@ export function GameLayer({
       onClose={onClose}
       onDone={() =>
         toast(
-          `${dayLabel(game.startsAt, game.timeZone)} cancelled. Players told.`,
+          `${dayLabel(game.startsAt, Date.now() / 1000, game.timeZone)} cancelled. Players told.`,
         )
       }
     />

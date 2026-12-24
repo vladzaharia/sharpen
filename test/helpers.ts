@@ -198,3 +198,20 @@ export function sentJson(body: unknown): Record<string, unknown> {
   const raw = body instanceof FormData ? body.get("payload_json") : body;
   return JSON.parse(String(raw)) as Record<string, unknown>;
 }
+
+/** The answer to a press whose picture is drawn after the press is acknowledged. */
+export async function delivered(
+  stub: ReturnType<typeof workshop>,
+  input: Interaction,
+): Promise<string> {
+  const direct = await stub.handle(input);
+  const queued = await runInDurableObject(stub, (_, state) =>
+    state.storage.sql
+      .exec<{ response: string }>(
+        "SELECT response FROM replies WHERE id = ?",
+        input.id,
+      )
+      .toArray(),
+  );
+  return queued[0]?.response ?? JSON.stringify(direct);
+}

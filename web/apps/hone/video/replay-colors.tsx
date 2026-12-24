@@ -78,7 +78,7 @@ export function colorReview(
 }
 
 function gameLabel(row: StudyKits) {
-  return `${row.title || "Game"} · ${stamp(row.startsAt)} PT`;
+  return `${row.title || "Game"} · ${stamp(row.startsAt, Date.now() / 1000)} PT`;
 }
 
 export function ReplayColors({
@@ -131,7 +131,8 @@ export function ReplayColors({
               meta={
                 <>
                   <span>
-                    {stamp(row.startsAt)} PT · We’re {row.ourSide}
+                    {stamp(row.startsAt, Date.now() / 1000)} PT · We’re{" "}
+                    {row.ourSide}
                   </span>
                   {pair && <span>{pair}</span>}
                 </>

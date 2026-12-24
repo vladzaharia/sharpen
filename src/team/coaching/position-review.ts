@@ -223,6 +223,8 @@ export function teamPattern(sessions: Scrimmage[]) {
     first,
     last,
     dates: best.length,
-    range: [last, first].map((e) => monthDay(e.session.startsAt)).join(" – "),
+    range: [last, first]
+      .map((e) => monthDay(e.session.startsAt, Date.now() / 1000))
+      .join(" – "),
   };
 }

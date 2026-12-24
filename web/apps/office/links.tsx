@@ -267,7 +267,7 @@ const happened = (row: PlayerRow) =>
 
 /** A day of the record's past, with its year once that is not this one. */
 const day = (at: number, timeZone: string) =>
-  monthDay(at / 1000, timeZone, Date.now() / 1000);
+  monthDay(at / 1000, Date.now() / 1000, timeZone);
 
 /** Whether a player has a record to open. */
 export const hasHistory = (row: PlayerRow) =>

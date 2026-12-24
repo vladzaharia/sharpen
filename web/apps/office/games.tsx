@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearch,
@@ -23,7 +24,7 @@ import {
 import { counted } from "../../../src/copy";
 import { ApiError, get, workspaceKey } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
-import { useOwnProfilePath } from "../../own-profile";
+import { personalLink, useOwnProfilePath } from "../../own-profile";
 import type { Search } from "../../router";
 import {
   type ServerClock,
@@ -92,11 +93,18 @@ export function GamesPage() {
 function Refused({ guild }: { guild: string }) {
   const search = useSearch({ strict: false });
   const mine = useOwnProfilePath(guild);
+  const { pathname } = useLocation();
   return (
     <QueryFailure
       error={new ApiError("Only a manager can view games.", 403)}
       action={
-        <Link className="button" to={mine} search={scopedSearch(search, guild)}>
+        <Link
+          className="button"
+          {...personalLink(guild, pathname, {
+            to: mine,
+            search: scopedSearch(search, guild),
+          })}
+        >
           My profile
         </Link>
       }

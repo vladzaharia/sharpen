@@ -29,6 +29,10 @@ export const guildOf = (context: TeamContext) =>
 export const idOf = (context: TeamContext, action: string, subject = "-") =>
   meId({ dm: context.dm, guildId: guildOf(context) }, subject, action);
 
+/** What an `idOf` control carried as its subject; a DM's id marks it with "mg:". */
+export const subjectOf = (context: TeamContext) =>
+  context.target.subject.replace(/^mg:/, "");
+
 export type Tab = "next" | "calendar" | "everything";
 const ACTION: Record<string, string> = {
   next: "next",
@@ -130,7 +134,7 @@ export const what = (game: CardGame) =>
   `${clock(game)}${game.opponent ? " " : ", "}${escapeMarkdown(versus(game))}`;
 /** "Thu Dec 17, 9:30 PM" */
 export const typed = (game: CardGame) =>
-  dayAndTime(game.starts_at, game.time_zone, undefined, "context");
+  dayAndTime(game.starts_at, Date.now() / 1000, game.time_zone, "context");
 export const jersey = (game: CardGame) =>
   game.jersey === "dark"
     ? "Dark jersey"

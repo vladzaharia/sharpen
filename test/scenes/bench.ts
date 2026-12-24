@@ -156,7 +156,11 @@ export class Bench {
   }
 
   /** Sends the open form as it stands, with these fields changed, by their custom ids. */
-  submit(fields: Record<string, string | string[]> = {}, who: Person = "Bo") {
+  submit(
+    fields: Record<string, string | string[]> = {},
+    who: Person = "Bo",
+    permissions = "0",
+  ) {
     const open = this.out.at(-1);
     if (!open?.form) throw new Error("No form is open");
     const components = open.form.components.flatMap(
@@ -181,9 +185,30 @@ export class Bench {
         ];
       },
     );
+    // A person picked in a form arrives with the member Discord knows.
+    const picked = Object.entries(PEOPLE).filter(([, one]) =>
+      Object.values(fields).includes(one.id),
+    );
     return this.handle(who, open.channel, {
+      permissions,
       type: 5,
-      data: { custom_id: open.form.custom_id, components },
+      data: {
+        custom_id: open.form.custom_id,
+        components,
+        ...(picked.length && {
+          resolved: {
+            users: Object.fromEntries(
+              picked.map(([name, { id }]) => [id, { id, username: name }]),
+            ),
+            members: Object.fromEntries(
+              picked.map(([, { id, roles }]) => [
+                id,
+                { roles, permissions: "0" },
+              ]),
+            ),
+          },
+        }),
+      },
     });
   }
 

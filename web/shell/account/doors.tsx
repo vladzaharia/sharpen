@@ -1,10 +1,14 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { LogOut, Smartphone, Tablet } from "lucide-react";
 import type { ReactElement } from "react";
 import { MY_PROFILE } from "../../../src/copy";
-import { appHref, embedded } from "../../client";
+import { embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
-import { ownProfileDoor, useOwnProfilePath } from "../../own-profile";
+import {
+  ownProfileDoor,
+  personalHref,
+  useOwnProfilePath,
+} from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useSignOut } from "../../workspace";
 import { SideLink, sideAt } from "../area";
@@ -33,6 +37,7 @@ export function ProfileDoor({ app }: { app?: "player" }) {
   const { guild } = useRoom();
   const own = useOwnProfilePath(guild);
   const search = useSearch({ strict: false });
+  const { pathname } = useLocation();
   const face = <DoorFace sign={<Sign of="profile" />} name={MY_PROFILE} />;
   if (app || embedded)
     return (
@@ -42,7 +47,9 @@ export function ProfileDoor({ app }: { app?: "player" }) {
           ? sideAt("profile")
           : ownProfileDoor(
               own === playerPaths.profile,
+              guild,
               scopedSearch(search, guild),
+              pathname,
             ))}
         replace
       >
@@ -52,7 +59,8 @@ export function ProfileDoor({ app }: { app?: "player" }) {
   return (
     <a
       className={door}
-      href={appHref(
+      href={personalHref(
+        guild,
         `${playerPaths.home}?${new URLSearchParams({ guild, side: "profile" })}`,
       )}
     >

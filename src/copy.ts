@@ -1,3 +1,5 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { DEFAULT_TIMEZONE } from "./zones";
 /** Shared wording for the web client and the Discord messages. */
 
 import { APP_NAMES } from "./core/app-names.ts";
@@ -35,8 +37,7 @@ export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
 
-/** The hollow-change rule, as a label, a badge and a sentence. */
-export const HOLLOW_CHANGE_RULE = `Hollow change · ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade`;
+/** The hollow-change rule, as a badge and a sentence. */
 export const HOLLOW_CHANGE_BADGE = `${HOLLOW_CHANGE_PASSES} ${PASSES}`;
 export const HOLLOW_CHANGE_ORDER = "takes longer · sharpened last";
 export const HOLLOW_CHANGE_NEEDS = `Hollow change needs ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade.`;
@@ -63,7 +64,7 @@ export const pointsOf = (count: number) => counted(count, "point");
 
 /** A suspension named for a person choosing among them: "3 games from Dec 1". */
 export const suspensionFrom = (games: number | null, date: string) =>
-  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date)}`;
+  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`;
 
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
@@ -79,7 +80,6 @@ export const OFFER_SETTING_LABELS = {
 /** A ring this server does not offer. */
 export const NOT_ON_OFFER = "Not on offer";
 
-/** The one name for sharpening outside a session. */
 /** One name for each place: the menu, the page's title and its tab say the same. */
 export const SEASON = "Season";
 export const UPCOMING = "Upcoming";
@@ -105,8 +105,8 @@ export const TEAM_FINDINGS = "Team findings";
 /** The one word that keeps what was typed, in a pane and in the bar of a page. */
 export const SAVE = "Save";
 export const MANAGERS_ONLY = "Managers only";
+/** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
-export const ADD_WALK_IN = "Add Walk-in";
 /** What a sharpener writes on a pair, and who reads it. */
 export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
@@ -532,24 +532,25 @@ export const alreadyAsking = (name: string) => `${name} is already asking.`;
 export const REMINDER_LEVELS = [
   {
     value: "all",
-    label: "All",
-    emoji: "reminder",
-    description: "Who's in, reminders, game day, lineup, offers, changes",
+    label: "Everything",
+    description: "Reminders, your night, lineup, subs, changes",
   },
   {
     value: "gameday",
-    label: "Game day",
-    emoji: "game_day",
-    description: "Game day, lineup, offers, changes",
+    label: "Your night",
+    description: "When to leave, lineup, subs, changes",
   },
   {
     value: "essentials",
-    label: "Essentials",
-    emoji: undefined,
-    description: "Lineup, changes and cancellations",
+    label: "Changes only",
+    description: "Lineup, moves and cancelled games",
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+/** What a sharpener's level adds, where it sends the list. */
+export const BENCH_NOTE = "sharpening list";
+/** What every level adds where the server sharpens. */
+export const SPOT_NOTE = "sharpening spots";
 
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
@@ -878,7 +879,8 @@ export const DECIDED_IN_WORDS: Record<string, string> = {
   OT: "in overtime",
   SO: "in a shootout",
 };
-export const BY_FORFEIT = "by forfeit";
+/** After a result: "Won 1–0, forfeit". */
+export const FORFEIT_MARK = "forfeit";
 export const UNOFFICIAL = "unofficial";
 /** Enter result or Edit result, the same words in Discord and on the web. */
 export const resultAction = (scored: boolean) =>
@@ -968,7 +970,7 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 /** Both dates are YYYY-MM-DD in the club's zone. The whole deadline day counts. */
 export function appealDeadlineStatus(deadline: string, today: string) {
   const passed = deadline < today;
-  const date = dateLabel(deadline);
+  const date = dateLabel(deadline, today);
   const passedLabel = `Appeal deadline passed ${date}`;
   return {
     passed,
@@ -1030,7 +1032,7 @@ export const SUB_ASK_ENDED = {
 export const SUB_ASK_GONE = "Ask closed";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
-export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
+export const PHONE_WHO = "Your Captains, Alternates and managers see it";
 export const PHONE_WHO_THEIRS =
   "Their Captains, Alternates and managers see it.";
 /** What a write refuses with when the person asked that nobody keep a number for them. */
@@ -1042,13 +1044,17 @@ export const PHONE_SET_TITLE = {
   manager: "A manager saved your phone number",
 } as const;
 export const PHONE_CLEAR = "Clear";
+export const PHONE_DELETE = "Delete my number";
+export const PHONE_CHANGE_IT = "Change it";
+export const PHONE_ENDS_IN = (digits: string) => `Ends in ${digits}.`;
+export const PHONE_SAVED_YOURS = (who: string) =>
+  `${who} saved your phone number`;
 export const PHONE_CHANGE = "Add my number";
 export const PHONE_MODAL_TITLE = "Phone number";
 export const PHONE_SAVED = "Number saved";
 export const PHONE_RETRY = "Try again";
-export const PHONE_AT = (server: string) => `In ${server}.`;
-export const PHONE_CLEARED = "Number cleared";
-export const PHONE_CLEARED_LINE = "Nobody can add one for you.";
+export const PHONE_CLEARED = "Your phone number is deleted";
+export const PHONE_CLEARED_LINE = "Nobody but you can add one again";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
@@ -1113,7 +1119,6 @@ export const LEADERS_SKATERS = "Skaters";
 export const LEADERS_GOALIES = "Goalies";
 export const LEADERS_EMPTY = "No stats yet";
 export const LEADERS_SHOWN = 5;
-export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
@@ -1195,7 +1200,6 @@ export const REQUEST_HOLLOW_INVALID =
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
-export const PHONE_NONE = "No number saved";
 export const PHONE_SAVED_BY = {
   captain: "A Captain saved it",
   alternate: "An Alternate saved it",
@@ -1302,7 +1306,7 @@ export const approvedLine = (
 ) =>
   [
     by ? `Approved by ${by}` : "Approved",
-    monthDay(at, zone),
+    monthDay(at, Date.now() / 1000, zone),
     scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
   ]
     .filter(Boolean)
@@ -1890,3 +1894,6 @@ export const providerRemoved = (label: string) => `${label} removed.`;
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
 export const CLOSE = "Close";
 export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";
+
+/** A won game, as the wins screens and a cup's band say it. */
+export const wonScore = (score: string) => `Won ${score}`;

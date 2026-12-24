@@ -5,6 +5,7 @@ import {
   shortDay,
   weekdayOf,
 } from "../../core/game-clock";
+import { HERO_FROM_HOUR } from "../../player/timing";
 
 /** The numbers that are a guess, together so that a season can correct them. Seconds, unless the name says otherwise. */
 export const SETTLE_MS = 5_000;
@@ -20,6 +21,8 @@ export const MOVED_FOR = 48 * 60 * 60;
 /** A game that starts before this hour belongs to the evening before. */
 const LATE_NIGHT = 5;
 const AFTERNOON = 15;
+/** A game from this hour on is played at night. */
+const EVENING = 17;
 
 const zoned = (at: number, timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(
@@ -42,6 +45,21 @@ const onDay = (date: Temporal.PlainDate, hour: number, timeZone: string) =>
     }),
   );
 
+/** The midnight the game's evening starts on: before it the game is tomorrow's. */
+export const gameDayFrom = (startsAt: number, timeZone: string) =>
+  onDay(evening(startsAt, timeZone), 0, timeZone);
+
+/** The hour of the evening's day from which a player can be running late for a game. */
+export const lateFrom = (startsAt: number, timeZone: string) =>
+  onDay(evening(startsAt, timeZone), HERO_FROM_HOUR, timeZone);
+
+/** "Tonight", "Today" for a game in daylight, "Tomorrow" the evening before an early one. */
+export function dayWord(startsAt: number, timeZone: string, now: number) {
+  if (now < gameDayFrom(startsAt, timeZone)) return "Tomorrow";
+  const { hour } = zoned(startsAt, timeZone);
+  return hour >= LATE_NIGHT && hour < EVENING ? "Today" : "Tonight";
+}
+
 /** "9:30 PM" */
 export const clock = (at: number, timeZone: string) =>
   clockOf(at, timeZone, "context");
@@ -55,7 +73,7 @@ export const dayClock = (at: number, timeZone: string) =>
   `${weekday(at, timeZone)} ${clock(at, timeZone)}`;
 /** "Thu Dec 17, 9:30 PM" */
 export const dateClock = (at: number, timeZone: string) =>
-  dayAndTime(at, timeZone, undefined, "context");
+  dayAndTime(at, Date.now() / 1000, timeZone, "context");
 
 export const sameEvening = (a: number, b: number, timeZone: string) =>
   evening(a, timeZone).equals(evening(b, timeZone));

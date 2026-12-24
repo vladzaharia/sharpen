@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -116,7 +117,7 @@ const UNITS = {
 };
 
 const day = (at: number, zone: string, now: number, name = true) =>
-  (name ? dayLabel : monthDay)(at, zone, now);
+  (name ? dayLabel : monthDay)(at, now, zone);
 
 const Sheets = () => (
   <>
@@ -378,7 +379,8 @@ function PlanForm({
           timed?.period ?? "",
         ]
       : ["When?", ""];
-  const fact = dated && dateLabel(input.date);
+  const fact =
+    dated && dateLabel(input.date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
   const summary = importing
     ? ""
     : total?.last && start
@@ -1017,7 +1019,10 @@ function Calendar({
         {days.map((date, index) => {
           const count = held.get(date) ?? 0;
           const here = on.has(date);
-          const label = dayOfDate(date);
+          const label = dayOfDate(
+            date,
+            Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+          );
           return (
             <button
               key={date}

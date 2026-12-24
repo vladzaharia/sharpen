@@ -165,6 +165,8 @@ type ActivityModule = {
 export const embedded = new URLSearchParams(globalThis.location?.search).has(
   "frame_id",
 );
+/** Drawn inside another page's frame, as in Discord's window. */
+export const framed = globalThis.window !== undefined && window.top !== window;
 /** Links out of Discord open the public site. Browser links stay in their own deployment. */
 export const appHref = (path: string) =>
   publicUrl(

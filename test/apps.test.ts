@@ -292,6 +292,28 @@ describe("app grants", () => {
     });
   });
 
+  it("brings the number of someone who has not registered yet, marked as such", async () => {
+    await runInDurableObject(workshop(), (_, state) => {
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      const profiles = new Profiles(state.storage.sql);
+      const actor = member([]);
+      const identity = () => ownPlayerIdentity(state.storage.sql, actor, true);
+      profiles.ensure(actor);
+      const person = profiles.read(actor.id).person.id;
+      state.storage.sql.exec(
+        "UPDATE people SET name='Sam', number='19' WHERE id=?",
+        person,
+      );
+      expect(identity()).toEqual({
+        name: "Sam",
+        number: "19",
+        unregistered: true,
+      });
+      profiles.register(actor.id, { name: "Sam", number: "19", team: "Blue" });
+      expect(identity()).toEqual({ name: "Sam", number: "19" });
+    });
+  });
+
   it("gives Player App to every member, with their next game, and Game day to nobody who is only a player or an administrator without a rank", async () => {
     const skater = await grants(member(["b"]));
     expect(ids(skater)).toEqual(["player"]);

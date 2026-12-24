@@ -1,12 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clock, daysAway, monthDay } from "../../src/core/game-clock";
 
-const HERE = Temporal.Now.timeZoneId();
 const savedWords = (at: number, now: number) => {
   const [then, today] = [at / 1000, now / 1000];
-  return daysAway(then, today, HERE) === 0
-    ? `Saved at ${clock(then, HERE)}.`
-    : `Saved ${monthDay(then, HERE, today)}.`;
+  const here = Temporal.Now.timeZoneId();
+  return daysAway(then, today, here) === 0
+    ? `Saved at ${clock(then, here)}.`
+    : `Saved ${monthDay(then, today, here)}.`;
 };
 
 /** What the strip says, in two parts. */

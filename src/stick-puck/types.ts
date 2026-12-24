@@ -6,6 +6,8 @@ export type { PackId, SourceConfig };
 export type Rink = {
   id: string;
   name: string;
+  /** What players call it, where the name is too long for a message's first line. */
+  short?: string;
   url: string;
   /** Absent: the rink lists no Stick and Puck. */
   source?: SourceConfig;

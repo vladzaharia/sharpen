@@ -27,7 +27,7 @@ import type { PageData } from "../../settings/data";
 import { signFor } from "../../shell/meanings";
 import { Missing } from "../../shell/missing";
 import { Place } from "../../shell/place";
-import { Lost, SaveStyles } from "../../shell/save-bar";
+import { Lost } from "../../shell/save-bar";
 import { PlaceSign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -102,7 +102,6 @@ function Sheet({ entry, children }: { entry?: Entry; children: ReactNode }) {
       wide
     >
       <Styles href={css} />
-      <SaveStyles />
       {children}
     </Place>
   );

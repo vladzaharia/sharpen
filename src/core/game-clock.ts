@@ -3,7 +3,7 @@ import { DEFAULT_TIMEZONE } from "../zones";
 
 /** Every date and time that a person reads is written here, in every app, on
  * the server and in Discord. `scripts/check-one-form.mjs` keeps it so. Times
- * are epoch seconds; `now` is passed in, never read. */
+ * are epoch seconds; `now` and the reader's zone are passed in, never read. */
 
 const DAYS = [
   "Monday",
@@ -37,56 +37,74 @@ export const gameDateTime = (seconds: number, timeZone = DEFAULT_TIMEZONE) =>
 /** A day without a time: "2026-12-26" as the server stores it, or a Temporal date. */
 type Day =
   string | Pick<Temporal.PlainDate, "year" | "month" | "day" | "dayOfWeek">;
-const dayFrom = (date: Day) =>
-  typeof date === "string" ? Temporal.PlainDate.from(date) : date;
-const yearOf = (date: Day, today?: Day) => {
-  const { year } = dayFrom(date);
-  return today === undefined || dayFrom(today).year === year ? "" : `, ${year}`;
+/** Null for a text that is not a date: a stored value never ends a page, and
+ * every word of it is then empty. */
+const dayFrom = (date: Day) => {
+  if (typeof date !== "string") return date;
+  try {
+    return Temporal.PlainDate.from(date);
+  } catch {
+    return null;
+  }
+};
+/** Every function below that can leave the year out asks for today. `null`
+ * says that the year is left out on purpose. */
+type Today = Day | null;
+const yearOf = (year: number, today: Today) => {
+  const now = today === null ? null : dayFrom(today);
+  return now === null || now.year === year ? "" : `, ${year}`;
 };
 
 /** "Sat", and "Saturday" when long. */
 export const weekdayOf = (date: Day, long = false) => {
-  const name = DAYS[dayFrom(date).dayOfWeek - 1] as string;
+  const day = dayFrom(date);
+  const name = day ? (DAYS[day.dayOfWeek - 1] as string) : "";
   return long ? name : name.slice(0, 3);
 };
 /** "Dec", and "December" when long. */
 export const monthOf = (date: Day, long = false) => {
-  const name = MONTHS[dayFrom(date).month - 1] as string;
+  const day = dayFrom(date);
+  const name = day ? (MONTHS[day.month - 1] as string) : "";
   return long ? name : name.slice(0, 3);
 };
 /** "Dec 26", with the year when `today` stands in another one. */
-export const dateLabel = (date: Day, today?: Day) =>
-  `${monthOf(date)} ${dayFrom(date).day}${yearOf(date, today)}`;
+export const dateLabel = (date: Day, today: Today) => {
+  const day = dayFrom(date);
+  return day ? `${monthOf(day)} ${day.day}${yearOf(day.year, today)}` : "";
+};
 /** "Sat Dec 26", with the year when `today` stands in another one. */
-export const dayOfDate = (date: Day, today?: Day) =>
-  `${weekdayOf(date)} ${dateLabel(date, today)}`;
+export const dayOfDate = (date: Day, today: Today) =>
+  dayFrom(date) ? `${weekdayOf(date)} ${dateLabel(date, today)}` : "";
 /** "September 2026" */
-export const monthAndYear = (date: Day) =>
-  `${monthOf(date, true)} ${dayFrom(date).year}`;
+export const monthAndYear = (date: Day) => {
+  const day = dayFrom(date);
+  return day ? `${monthOf(day, true)} ${day.year}` : "";
+};
 /** "Dec 14 to Jan 3": the year stands once, at the end, when it is another one. */
-export function dateRange(first: Day, last: Day, today?: Day) {
+export function dateRange(first: Day, last: Day, today: Today) {
   const [from, to] = [dayFrom(first), dayFrom(last)];
+  if (!from || !to) return "";
   if (from.year !== to.year)
-    return `${dateLabel(from)}, ${from.year} to ${dateLabel(to)}, ${to.year}`;
+    return `${dateLabel(from, null)}, ${from.year} to ${dateLabel(to, null)}, ${to.year}`;
   return from.month === to.month && from.day === to.day
     ? dateLabel(from, today)
-    : `${dateLabel(from)} to ${dateLabel(to, today)}`;
+    : `${dateLabel(from, null)} to ${dateLabel(to, today)}`;
 }
 
-const at = (seconds: number | undefined, timeZone: string) =>
-  seconds === undefined ? undefined : gameDateTime(seconds, timeZone);
+const at = (seconds: number | null, timeZone: string) =>
+  seconds === null ? null : gameDateTime(seconds, timeZone);
 
 /** "Dec 26", with the year when `now` stands in another one. */
 export const monthDay = (
   seconds: number,
+  now: number | null,
   timeZone = DEFAULT_TIMEZONE,
-  now?: number,
 ) => dateLabel(gameDateTime(seconds, timeZone), at(now, timeZone));
 /** "Sat Dec 26", with the year when `now` stands in another one. */
 export const dayLabel = (
   seconds: number,
+  now: number | null,
   timeZone = DEFAULT_TIMEZONE,
-  now?: number,
 ) => dayOfDate(gameDateTime(seconds, timeZone), at(now, timeZone));
 /** "Sat 26", where the month is plain to see. */
 export const shortDay = (seconds: number, timeZone = DEFAULT_TIMEZONE) => {
@@ -117,8 +135,11 @@ export const gameDay = (
   seconds: number,
   now: number,
   timeZone = DEFAULT_TIMEZONE,
-) => nearDay(seconds, now, timeZone) ?? dayLabel(seconds, timeZone, now);
-/** "Tonight", "Today", "Tomorrow", "Sun" while only one can be meant, else "Wed 23". */
+) => nearDay(seconds, now, timeZone) ?? dayLabel(seconds, now, timeZone);
+/** How near a day must be for "Wed 27" to mean only one day. */
+const ONE_MONTH = 27;
+/** "Tonight", "Today", "Tomorrow", "Sun" within the week to come, "Wed 23"
+ * while fewer than 27 days away either way, else "Jan 27". */
 export function dayWord(
   seconds: number,
   now: number,
@@ -127,9 +148,10 @@ export function dayWord(
   const near = nearDay(seconds, now, timeZone);
   if (near) return near;
   const days = daysAway(seconds, now, timeZone);
-  return days > 0 && days < 7
-    ? weekdayOf(gameDateTime(seconds, timeZone))
-    : shortDay(seconds, timeZone);
+  if (days > 0 && days < 7) return weekdayOf(gameDateTime(seconds, timeZone));
+  return Math.abs(days) < ONE_MONTH
+    ? shortDay(seconds, timeZone)
+    : monthDay(seconds, now, timeZone);
 }
 
 /** A mark of a time in plain text keeps an ordinary space, on a screen AM and
@@ -164,29 +186,36 @@ export function range(
   format: Format = "screen",
 ) {
   const [start, end] = [from, to].map((one) => clock(one, timeZone, format));
-  return `${start?.slice(-2) === end?.slice(-2) ? start?.slice(0, -3) : start}–${end}`;
+  const sameHalf =
+    start?.slice(-2) === end?.slice(-2) && daysAway(to, from, timeZone) === 0;
+  return `${sameHalf ? start?.slice(0, -3) : start}–${end}`;
 }
-/** "Until 8:00 PM", with the weekday when it ends on another day. */
-export const until = (
+/** "Until 8:00 PM", with the weekday when it ends on another day of the week
+ * around now, and the date past that. */
+export function until(
   seconds: number,
   now: number,
   timeZone = DEFAULT_TIMEZONE,
-) =>
-  `Until ${
-    daysAway(seconds, now, timeZone) === 0
+) {
+  const days = daysAway(seconds, now, timeZone);
+  const day =
+    days === 0
       ? ""
-      : `${weekdayOf(gameDateTime(seconds, timeZone))} `
-  }${clock(seconds, timeZone)}`;
+      : Math.abs(days) < 7
+        ? `${weekdayOf(gameDateTime(seconds, timeZone))} `
+        : `${monthDay(seconds, now, timeZone)}, `;
+  return `Until ${day}${clock(seconds, timeZone)}`;
+}
 /** "Sat Dec 26, 7:15 PM", with the year when `now` stands in another one. */
 export const dayAndTime = (
   seconds: number,
+  now: number | null,
   timeZone = DEFAULT_TIMEZONE,
-  now?: number,
   format: Format = "screen",
-) => `${dayLabel(seconds, timeZone, now)}, ${clock(seconds, timeZone, format)}`;
+) => `${dayLabel(seconds, now, timeZone)}, ${clock(seconds, timeZone, format)}`;
 
 /** When something was done: "Today 3:45 PM", "Mon 3:45 PM" within the week,
- * then "Dec 14, 3:45 PM". */
+ * then "Dec 14, 3:45 PM". A planned time of the next day is "Tomorrow". */
 export function moment(
   seconds: number,
   now: number,
@@ -195,14 +224,15 @@ export function moment(
   const ago = -daysAway(seconds, now, timeZone);
   const time = clock(seconds, timeZone);
   if (ago === 0) return `Today ${time}`;
+  if (ago === -1) return `Tomorrow ${time}`;
   return ago > 0 && ago < 7
     ? `${weekdayOf(gameDateTime(seconds, timeZone))} ${time}`
-    : `${monthDay(seconds, timeZone, now)}, ${time}`;
+    : `${monthDay(seconds, now, timeZone)}, ${time}`;
 }
 
 /** "19 min", "1 h 15 min", "2 h". */
 export function length(minutes: number) {
-  const whole = Math.round(minutes);
+  const whole = Math.max(0, Math.round(minutes));
   const [hours, rest] = [Math.floor(whole / 60), whole % 60];
   return (
     [hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ") ||
@@ -235,11 +265,7 @@ export const zoneShort = (seconds: number, timeZone: string) =>
 export const zoneExact = (seconds: number, timeZone: string) =>
   zoneWord(seconds, timeZone, "short");
 /** The zone of a time, only when the reader's own clock says another. */
-export function awayZone(
-  seconds: number,
-  timeZone: string,
-  reader = Temporal.Now.timeZoneId(),
-) {
+export function awayZone(seconds: number, timeZone: string, reader: string) {
   const there = gameDateTime(seconds, timeZone);
   return there.offsetNanoseconds ===
     there.withTimeZone(reader).offsetNanoseconds

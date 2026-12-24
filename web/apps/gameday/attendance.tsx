@@ -80,7 +80,7 @@ export function useAttendance(props: ScreenProps) {
       : game.status === "postponed"
         ? "Postponed."
         : now < opens * 1000
-          ? `Roll call opens ${stamp(opens, game.timeZone)}.`
+          ? `Roll call opens ${stamp(opens, Date.now() / 1000, game.timeZone)}.`
           : null;
   const confirmed = Boolean(game.rollCall.at);
 

@@ -1,0 +1,21 @@
+<svg viewBox="0 0 480 412" aria-hidden="true" focusable="false">
+  <path class="s-blade__tongue" d="M190 60 206 8Q230-4 252 10C258 62 280 112 318 148L280 146Z"/>
+  <path class="s-blade__boot" d="M92 224C82 206 80 188 85 166C91 140 103 122 101 96C99 70 92 46 84 24L122 12C127 32 134 46 148 52L220 38C232 86 258 124 300 145C346 152 396 160 424 182C441 196 444 212 434 224Z"/>
+  <path class="s-blade__cap" d="M338 151C330 176 332 202 342 224H434C444 212 441 196 424 182C402 165 370 156 338 151Z"/>
+  <path class="s-blade__stay" d="M190 44 220 38C232 86 258 124 300 145L318 148 312 172C252 158 208 110 190 44Z"/>
+  <path class="s-blade__lace" d="M212 66 250 48M222 91 260 72M236 114 272 95M254 134 288 115M276 149 306 132"/>
+  <path class="s-blade__steel" d="M60 262H444C444 276 436 289 420 295.4Q247 304.5 74 295.6L60 282Z"/>
+  <path class="s-blade__holder" d="M86 222H436C432 240 424 250 424 276H62C76 262 92 250 86 222ZM184 236C186 250 178 258 170 264H312C304 256 296 248 296 236Z"/>
+  <path class="s-blade__edge" d="M74 295.6Q247 304.5 420 295.4"/>
+  <path class="s-blade__cut" pathLength="1000" d="M74 295.6Q247 304.5 420 295.4"/>
+  <path class="s-blade__bright" pathLength="1000" stroke-dasharray="0 2000" d="M74 295.6Q247 304.5 420 295.4"/>
+  <g class="s-blade__rig" transform="translate(74 346.6)">
+    <path class="s-blade__arm" d="M-14-14H14L30 60H-30Z"/>
+    <g class="s-blade__sparks"></g>
+    <g class="s-blade__ring">
+      <path fill-rule="evenodd" d="M-38 0A38 38 0 0 1 38 0A38 38 0 0 1-38 0ZM-12 0A12 12 0 0 0 12 0A12 12 0 0 0-12 0Z"/>
+      <path class="s-blade__slots" d="M0-20V-30M19-6.2 28.5-9.3M11.8 16.2 17.6 24.3M-11.8 16.2-17.6 24.3M-19-6.2-28.5-9.3"/>
+    </g>
+  </g>
+  <path class="s-blade__rail" d="M34 392H458L450 408H26Z"/>
+</svg>

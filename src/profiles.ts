@@ -12,6 +12,7 @@ import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { removeTeamGames } from "./team/games";
 import { pruneDivisionRows } from "./team/league/division-rows";
+import { currentRoster } from "./team/league/matching";
 import {
   sameTeam,
   TEAM_EDIT_CHANGED,
@@ -589,10 +590,38 @@ export class Profiles {
     if (!row.profile_id) throw new InputError("QR code is unassigned.");
     return row.profile_id;
   }
+  /** The numbers the others of these teams wear, with who wears each. */
+  numbersTaken(
+    personId: string,
+    teamIds: readonly string[],
+    members: (teamId: string) => readonly string[],
+  ) {
+    const taken = new Map<string, string>();
+    for (const teamId of teamIds)
+      for (const row of this.sql
+        .exec<{ number: string; name: string }>(
+          "SELECT number, name FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL AND number != ''",
+          teamId,
+          JSON.stringify(members(teamId)),
+          personId,
+        )
+        .toArray())
+        taken.set(row.number, row.name);
+    // The league's current roster number is the one registration prefers.
+    const mine = new Set(
+      currentRoster(this.sql, personId).map((r) => r.player_ref),
+    );
+    for (const row of currentRoster(this.sql))
+      if (teamIds.includes(row.team_id) && !mine.has(row.player_ref))
+        taken.set(row.roster_number, row.name);
+    return taken;
+  }
   register(
     id: string,
     input: Record<string, unknown>,
     memberships: Membership[] = [],
+    /** The number asked for is a teammate's: save the rest, still without one. */
+    { unnumbered = false } = {},
   ) {
     const profile = this.read(id);
     const name = text(input.name, 80);
@@ -604,7 +633,7 @@ export class Profiles {
     const teamName = memberships.length ? "" : text(input.team, 80);
     if (
       !name ||
-      (needsNumber && !/^\d{1,2}$/.test(number)) ||
+      (needsNumber && !/^\d{1,2}$/.test(number) && !(unnumbered && !number)) ||
       (!memberships.length && !teamName)
     )
       throw new InputError("Enter your name, team, and number (0–99 or 00).");

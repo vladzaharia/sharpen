@@ -121,6 +121,47 @@ const WorkspaceContext = createContext<Scope>({
 });
 export const useWorkspace = () => useContext(WorkspaceContext);
 
+function scopeOf(
+  guild: string,
+  viewer: ProfileContext,
+  server: Server | undefined = viewer.server,
+  servers?: Server[],
+): Scope {
+  return {
+    guild,
+    serverClock: viewer.serverClock,
+    administrator: viewer.administrator,
+    manager: viewer.manager,
+    operator: viewer.operator,
+    scheduler: viewer.scheduler,
+    enabledModules: viewer.enabledModules,
+    server,
+    servers,
+  };
+}
+
+/** One server's scope from its viewer's read, for what stands outside the server's pages. What
+ * another person or server left in the page's memory goes first. */
+export function ViewerScope({
+  guild,
+  viewer,
+  children,
+}: {
+  guild: string;
+  viewer: ProfileContext;
+  children: ReactNode;
+}) {
+  rememberFor(`${guild}:${viewer.profile.discord_id}`);
+  return (
+    <WorkspaceContext.Provider
+      key={profileAccessKey(viewer)}
+      value={scopeOf(guild, viewer)}
+    >
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
 /**
  * The search of a link inside the dashboard: what `scopedSearch` carries, plus the team in view when the
  * page linked to uses it. `team` is the scope `useTeamScope()` validated, never the raw parameter; every
@@ -355,11 +396,17 @@ function useServerChoice() {
 
 function ProfileWay({ guild }: { guild?: string }) {
   const search = useSearch({ strict: false });
+  const { pathname } = useLocation();
+  const server = guild ?? search.guild ?? "";
   return (
     <Link
       className="button button--secondary"
-      to="/profile"
-      search={scopedSearch(search, guild ?? search.guild ?? "")}
+      {...ownProfileDoor(
+        undefined,
+        server,
+        scopedSearch(search, server),
+        pathname,
+      )}
     >
       <UserRound aria-hidden /> {MY_PROFILE}
     </Link>
@@ -958,21 +1005,15 @@ function WorkspaceScope() {
       />
     );
   if (!own.data) return <Pending page />;
-  const { administrator, manager, operator, scheduler, enabledModules } =
-    own.data;
+  const { manager, operator, scheduler } = own.data;
   const settingsOpen = operator || manager;
   const gamedayOnly = !settingsOpen && !scheduler && own.data.gameday;
-  const scope: Scope = {
+  const scope = scopeOf(
     guild,
-    serverClock: own.data.serverClock,
-    administrator,
-    manager,
-    operator,
-    scheduler,
-    enabledModules,
+    own.data,
     server,
-    servers: servers.filter((item) => item.operator),
-  };
+    servers.filter((item) => item.operator),
+  );
   // What is open beside the page, when it is one of the phone's settings.
   const sideName = search.side?.split("/")[0];
   const key = profileAccessKey(own.data);
@@ -1001,7 +1042,9 @@ function WorkspaceScope() {
                   className="button"
                   {...ownProfileDoor(
                     own.data?.player,
+                    guild,
                     scopedSearch(search, guild),
+                    pathname,
                   )}
                 >
                   {MY_PROFILE}

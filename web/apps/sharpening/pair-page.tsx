@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useSearch } from "@tanstack/react-router";
 import {
   CalendarClock,
@@ -138,7 +139,9 @@ export function PairPage({
   const { number } = profile.person;
   const time = (seconds: number) =>
     clock(seconds, zone) +
-    (awayZone(seconds, zone) ? ` ${awayZone(seconds, zone)}` : "");
+    (awayZone(seconds, zone, Temporal.Now.timeZoneId())
+      ? ` ${awayZone(seconds, zone, Temporal.Now.timeZoneId())}`
+      : "");
   const asked = !work.edited && known && !trouble;
   const finish = () =>
     work.changed ? setLayer("changed") : work.record(false);

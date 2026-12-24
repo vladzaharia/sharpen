@@ -418,8 +418,8 @@ function PeopleList({
             ) : (
               monthDay(
                 profile.registered_at / 1000,
-                data.timeZone ?? DEFAULT_TIMEZONE,
                 Date.now() / 1000,
+                data.timeZone ?? DEFAULT_TIMEZONE,
               )
             ),
           ],

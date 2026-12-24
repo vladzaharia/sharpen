@@ -1,18 +1,20 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   clock,
   dayLabel,
   dayOfDate,
   gameDateTime,
-  gameDay,
   monthOf,
   weekdayOf,
 } from "../../../src/core/game-clock";
 import {
+  cancellable,
   matchesSessionEdit,
   sessionEditBase,
   sessionStatus,
   workEndsAt,
 } from "../../../src/session-state";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import type { Dashboard } from "../../client";
 import type { Session, SessionChange } from "./session-status";
 
@@ -68,10 +70,9 @@ export function wanted(session: Session) {
     .sort((a, b) => b.pairs - a.pairs);
 }
 
-export { gameDay as dayWord };
 /** "Sat Dec 19", with the year when it is another one. */
 export const dayName = (seconds: number, now: number, zone: string) =>
-  dayLabel(seconds, zone, now);
+  dayLabel(seconds, now, zone);
 
 export function byMonth(sessions: Session[], now: number, zone: string) {
   const year = gameDateTime(now, zone).year;
@@ -100,7 +101,7 @@ export function matching(
     const channel = channels.find((item) => item.id === session.channelId);
     return [
       session.description,
-      dayOfDate(start),
+      dayOfDate(start, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
       weekdayOf(start, true),
       monthOf(start, true),
       clock(session.startsAt, zone),
@@ -132,7 +133,11 @@ export function cancels(
       : [session];
   return {
     sessions: gone.length,
-    bookings: gone.reduce((sum, item) => sum + item.reservations.length, 0),
+    bookings: gone.reduce(
+      (sum, item) =>
+        sum + item.reservations.filter((booking) => !done(booking)).length,
+      0,
+    ),
   };
 }
 
@@ -148,7 +153,9 @@ export function changedSession(
 ) {
   if (!change) return false;
   if (!latest || latest.cancelled) return true;
-  if (sessionStatus(latest, now) !== "scheduled") return true;
+  if (change.kind === "cancel") {
+    if (!cancellable(latest, now)) return true;
+  } else if (sessionStatus(latest, now) !== "scheduled") return true;
   // The editor keeps explicit draft changes available for review.
   if (change.kind === "edit") return false;
   if (!matchesSessionEdit(sessionEditBase(change.session, zone), latest, zone))

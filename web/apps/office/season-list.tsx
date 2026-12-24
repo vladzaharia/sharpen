@@ -96,6 +96,10 @@ export function SeasonList({
       season.name,
       season.source,
       seasonDates(season.first, season.last, data.timeZone),
+      // The dates leave out the current year, which is still searched for.
+      ...[season.first, season.last].map(
+        (at) => at && new Date(at * 1000).getUTCFullYear(),
+      ),
     ]
       .join(" ")
       .toLowerCase()

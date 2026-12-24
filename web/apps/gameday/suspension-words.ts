@@ -1,9 +1,11 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   appealDeadlineStatus,
   appealSent,
   servedCount,
 } from "../../../src/copy";
 import { dayOfDate } from "../../../src/core/game-clock";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { dateLabel } from "../../team/format";
 
 type Ruling = {
@@ -30,7 +32,12 @@ export function appealLine(
   today: string,
 ) {
   if (appealSentOn)
-    return { text: appealSent(dateLabel(appealSentOn)), soon: false };
+    return {
+      text: appealSent(
+        dateLabel(appealSentOn, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
+      ),
+      soon: false,
+    };
   if (!appealDeadline) return null;
   const { passed, label } = appealDeadlineStatus(appealDeadline, today);
   return {
@@ -80,4 +87,5 @@ export function seating<G extends { answer: "in" | "maybe" | "out" }>(
 }
 
 /** A date with its weekday, "Fri Dec 11". */
-export const weekDate = (date: string) => dayOfDate(date);
+export const weekDate = (date: string) =>
+  dayOfDate(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));

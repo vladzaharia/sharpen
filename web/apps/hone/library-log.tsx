@@ -46,7 +46,7 @@ function Entry({
       <details onToggle={(event) => show(event.currentTarget.open)}>
         <summary className="hone-library__ses">
           <span className="hone-library__day">
-            <span className="sr-only">{stamp(at)}</span>
+            <span className="sr-only">{stamp(at, Date.now() / 1000)}</span>
             <span aria-hidden>
               {date(at, { day: "numeric" })}
               <small>{date(at, { weekday: "short" })}</small>
@@ -125,7 +125,8 @@ function Entry({
           }}
         >
           <p>
-            {stamp(at)}, {minutes} min, {plural(session.drills.length, "drill")}
+            {stamp(at, Date.now() / 1000)}, {minutes} min,{" "}
+            {plural(session.drills.length, "drill")}
           </p>
         </ConfirmDialog>
       )}

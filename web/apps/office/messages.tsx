@@ -349,7 +349,7 @@ export function TeamMessages({
               params={{ gameId: next.id }}
               search={scopedSearch({}, guild)}
             >
-              {dayLabel(next.starts_at, data.timeZone)}
+              {dayLabel(next.starts_at, Date.now() / 1000, data.timeZone)}
               {next.opponent ? ` vs ${next.opponent}` : ""}
             </Link>
           </h2>
@@ -360,7 +360,7 @@ export function TeamMessages({
                 <span>
                   {time.at === null
                     ? "After the game"
-                    : stamp(time.at, data.timeZone)}
+                    : stamp(time.at, Date.now() / 1000, data.timeZone)}
                 </span>
                 {data.guildId && time.channelId && time.messageId && (
                   <a

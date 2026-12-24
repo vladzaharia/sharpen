@@ -102,7 +102,8 @@ export function RallyFrame() {
   const zone = day?.timeZone;
   const announced = zone
     ? next?.announcements?.filter(
-        ({ createdAt }) => dayLabel(createdAt, zone) === dayLabel(now, zone),
+        ({ createdAt }) =>
+          dayLabel(createdAt, now, zone) === dayLabel(now, now, zone),
       ).length
     : undefined;
   const events =

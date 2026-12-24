@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useState } from "react";
 import {
   Button,
@@ -17,6 +18,7 @@ import {
   MAJORS,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { keptOf } from "../../parts/season/log";
 import { Task } from "../../shell/side";
 import { dateLabel } from "../../team/format";
@@ -64,7 +66,12 @@ export function RecordFacts({
                 meta={[
                   row.teamName,
                   row.appealSentOn
-                    ? appealSent(dateLabel(row.appealSentOn))
+                    ? appealSent(
+                        dateLabel(
+                          row.appealSentOn,
+                          Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                        ),
+                      )
                     : row.appealable &&
                       row.appealDeadline &&
                       appealDeadlineStatus(row.appealDeadline, suspension.today)

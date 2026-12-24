@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   FULL,
   GOALIES_FULL,
@@ -30,6 +31,7 @@ import { textEmoji } from "../emojis";
 import { clubLetters } from "../pictures/club";
 import type { PictureSpec, WeekPicture } from "../pictures/spec";
 import type { Message } from "../protocol";
+import { DEFAULT_TIMEZONE } from "../zones";
 import { type ArenaWeek, horizonOf, loaded } from "./arena-week";
 import { addDays } from "./time";
 import {
@@ -62,14 +64,15 @@ export function weekRange(
   const weekEnd = addDays(monday, 6);
   const end = [to, weekEnd].sort()[0] ?? weekEnd;
   const start = from > monday && from <= end ? from : monday;
-  const head = dateLabel(start);
+  const head = dateLabel(start, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
   if (start === end) return head;
   return start.slice(0, 7) === end.slice(0, 7)
     ? `${head} to ${Number(end.slice(-2))}`
-    : `${head} to ${dateLabel(end)}`;
+    : `${head} to ${dateLabel(end, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`;
 }
 /** "Mon Dec 14". */
-export const dayLabel = (date: string) => dayOfDate(date);
+export const dayLabel = (date: string) =>
+  dayOfDate(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
 export const goingButtonId = (
   monday: string,
   rinkId: string,

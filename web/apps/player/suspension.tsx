@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Ban } from "lucide-react";
 import { useState } from "react";
 import {
@@ -176,7 +177,12 @@ export function Suspended({
                     }
                     fact={
                       row.appealSentOn ? (
-                        appealSent(dateLabel(row.appealSentOn))
+                        appealSent(
+                          dateLabel(
+                            row.appealSentOn,
+                            Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                          ),
+                        )
                       ) : deadline ? (
                         <span
                           className={

@@ -49,7 +49,7 @@ function SchedulePreview({
 }) {
   const [expanded, setExpanded] = useState(false);
   const first = dates[0];
-  const dateLabel = (at: number) => monthDay(at, timeZone, now);
+  const dateLabel = (at: number) => monthDay(at, now, timeZone);
   const timeLabel = (at: number) =>
     `${clock(at, timeZone)} ${zoneShort(at, timeZone)}`;
   const stamp = (at: number) => `${dateLabel(at)} · ${timeLabel(at)}`;
@@ -431,7 +431,7 @@ export function Schedule({
     const days = Array.from({ length: 7 }, (_, index) =>
       today.add({ days: index }),
     );
-    const range = dateRange(today, today.add({ days: 6 }));
+    const range = dateRange(today, today.add({ days: 6 }), today);
     return (
       <Form
         id={formId}

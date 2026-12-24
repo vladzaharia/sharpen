@@ -44,6 +44,8 @@ type Change = {
   emoji: EmojiName;
   starts: Row;
   news: string;
+  /** The day the line names, when it is not the game's. */
+  on?: number;
 };
 
 const clock = (at: number, zone: string) => clockOf(at, zone, "context");
@@ -130,6 +132,7 @@ function changes(context: TeamContext, mine: Seat, now: number): Change[] {
         at: held.set_at,
         emoji: dutyFact(held.duty)[0],
         starts: game,
+        on: held.set_at,
         news: `${giver ? `${escapeMarkdown(giver)} gave you` : "You were given"} the ${what} for ${shortDay(game.starts_at, zone)}`,
       });
     }
@@ -142,7 +145,7 @@ function sinceWords(since: number, now: number) {
   const zone = "America/Los_Angeles";
   return now - since < 6 * DAY
     ? weekdayOf(local(since, zone), true)
-    : monthDay(since, zone);
+    : monthDay(since, now, zone);
 }
 
 /** The line in Everything: how much is new, nothing when only old news, false when there is none. */
@@ -174,12 +177,18 @@ function changedView(context: TeamContext) {
   const newer = fresh.map((one) =>
     fact(
       one.emoji,
-      shortDay(one.starts.starts_at, one.starts.time_zone),
+      one.on
+        ? monthDay(one.on, Date.now() / 1000, one.starts.time_zone)
+        : shortDay(one.starts.starts_at, one.starts.time_zone),
       one.news,
     ),
   );
   const older = before.map((one) =>
-    fact(one.emoji, monthDay(one.at, one.starts.time_zone), one.news),
+    fact(
+      one.emoji,
+      monthDay(one.at, Date.now() / 1000, one.starts.time_zone),
+      one.news,
+    ),
   );
   const parts = [newer, older.length ? ["**Before**", ...older] : []];
   return view({

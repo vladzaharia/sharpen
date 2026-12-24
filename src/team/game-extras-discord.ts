@@ -128,7 +128,7 @@ type View = NonNullable<ReturnType<typeof read>>;
 
 const stamp = (at: number, zone: string, withDay = true) => {
   const time = `${clock(at, zone, "context")} ${zoneExact(at, zone)}`;
-  return withDay ? `${dayLabel(at, zone)} · ${time}` : time;
+  return withDay ? `${dayLabel(at, Date.now() / 1000, zone)} · ${time}` : time;
 };
 const gameLine = (game: CardGame) => {
   const status =

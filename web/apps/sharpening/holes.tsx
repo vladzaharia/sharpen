@@ -10,7 +10,7 @@ type Work = ProfileContext["profile"]["history"][number];
 export const recent = (history: Work[]) =>
   [...history].sort((a, b) => b.created_at - a.created_at);
 export const dayOf = (at: number, timeZone: string) =>
-  monthDay(at / 1000, timeZone, Date.now() / 1000);
+  monthDay(at / 1000, Date.now() / 1000, timeZone);
 /** The last three hollows that were put on. */
 export const Trio = ({ last, zone }: { last: Work[]; zone: string }) => (
   <ol className="grind-pair__trio">

@@ -578,7 +578,7 @@ describe("the private Going message", () => {
     await pass();
     const stale = await handled(press(BUTTON("kraken"), MAYA));
     expect(messageViolations(stale.data as never)).toEqual([]);
-    expect(words(stale)).toContain("can't be read right now");
+    expect(words(stale)).toContain("Iceplex's times can't be read right now");
     expect(buttons(stale).map((b) => (b as { label?: string }).label)).toEqual([
       "Try again",
       "Arena site",

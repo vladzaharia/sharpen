@@ -350,7 +350,7 @@ const unblock = ({ id, personId }: PersonBlock): Choice => ({
 });
 
 const since = (at: number) =>
-  `Since ${dayLabel(at, Temporal.Now.timeZoneId(), Date.now() / 1000)}`;
+  `Since ${dayLabel(at, Date.now() / 1000, Temporal.Now.timeZoneId())}`;
 
 /** Somebody the reader may not name is told apart by how they reached the reader. */
 const HIDDEN = {

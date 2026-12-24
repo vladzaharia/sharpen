@@ -324,7 +324,7 @@ export function HoneUsage({
                 .map((job) => ({
                   key: job.id,
                   name: levels[job.level],
-                  under: [`${stamp(job.created)} PT`],
+                  under: [`${stamp(job.created, Date.now() / 1000)} PT`],
                   end: outcome(job.state),
                 }))}
             />

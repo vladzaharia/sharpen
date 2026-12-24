@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ringPercent, ringStatus } from "../src/ring-status";
+import { ringStatus } from "../src/ring-status";
 
 describe("ring status", () => {
   it("is empty at none left, low at the threshold, healthy above it", () => {
@@ -14,7 +14,5 @@ describe("ring status", () => {
     expect(ringStatus(1, 320, 0)).toBeUndefined();
     expect(ringStatus(0, 320, 0)).toBe("empty");
     expect(ringStatus(320, 320, 100)).toBe("low");
-    expect(ringPercent(1, 320)).toBe(1);
-    expect(ringPercent(0, 0)).toBe(0);
   });
 });

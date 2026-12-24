@@ -185,7 +185,7 @@ export function messages(options: MessageOptions): Message[] {
       "gameday",
       `Still waiting on replies for the next ${named}game?`,
       "Once the season starts, answer the game post and tap **Manage game** in your private reply. Open **Answers** and check who’s listed under **Nudge**. Tap **Send nudge** to remind players who picked **Maybe** or haven’t replied.",
-      "Players need DMs open and reminders set to **All**. Each player gets at most one nudge per start time, including automatic nudges.",
+      "Players need DMs open and reminders set to **Everything**. Each player gets at most one nudge per start time, including automatic nudges.",
       url("/docs/captain/discord#nudge-players"),
     ),
     post(

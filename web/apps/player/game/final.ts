@@ -1,4 +1,4 @@
-import { BY_FORFEIT } from "../../../../src/copy";
+import { resultWords } from "../../../../src/core/results";
 import { internalPath, publicUrl } from "../../../../src/hosts";
 import { CANONICAL_ORIGIN } from "../../../../src/origin";
 import type { PlayerGame, PlayerMe } from "../api";
@@ -44,7 +44,7 @@ export function forfeitWords(
 ) {
   const { goalsFor: ours, goalsAgainst: theirs } = result ?? {};
   if (ours == null || theirs == null || ours === theirs) return "By forfeit";
-  return `${ours > theirs ? "Won" : "Lost"} ${ours}–${theirs} ${BY_FORFEIT}`;
+  return resultWords(ours, theirs, { status: "forfeit" });
 }
 
 /** What heads a report that has no score to show. */

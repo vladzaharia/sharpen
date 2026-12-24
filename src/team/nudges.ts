@@ -10,7 +10,7 @@ import {
   heldAnswersFor,
   shownAnswers,
 } from "./availability";
-import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
+import { GAME_SQL, lineupRowFor, opponentImage, teamMemberIds } from "./card";
 import { cannotContact, contactLimits } from "./contact";
 import {
   type AnsweredBy,
@@ -334,7 +334,7 @@ export type NudgeResult = {
  * players with no reply or Maybe, or for `personIds` among them. It goes now, or at the end
  * of quiet hours when that is no later than an hour before the game; when it is, nothing is
  * queued and `quiet` is true. A player gets one nudge per start time, whoever sends it; a
- * player on Game day only or Essentials only, or whose DMs are blocked, gets none. `now` is
+ * player on Your night or Changes only, or whose DMs are blocked, gets none. `now` is
  * epoch seconds.
  */
 export function queueNudge(
@@ -1058,6 +1058,7 @@ function movedUpReady(
         guildId,
         publishedSpot(sql, game.id, who.personId),
         room,
+        opponentImage(core, game)[0],
       ),
     ),
     noticeId,

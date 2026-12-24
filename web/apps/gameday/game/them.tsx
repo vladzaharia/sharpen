@@ -112,7 +112,7 @@ export function LastTime({
               key={row.id}
               lead={crest}
               name={resultWords(row.goalsFor, row.goalsAgainst, row)}
-              fact={dayLabel(row.startsAt, row.timeZone)}
+              fact={dayLabel(row.startsAt, Date.now() / 1000, row.timeZone)}
             />
           );
         })}

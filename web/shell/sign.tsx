@@ -224,7 +224,9 @@ export function PlaceSign({
         {glyph}
       </svg>
     );
-  const Icon = icons[value] ?? MapPin;
+  const found = icons[value];
+  if (!found && import.meta.env.DEV) throw new Error(`No icon "${value}"`);
+  const Icon = found ?? MapPin;
   return <Icon aria-hidden="true" />;
 }
 

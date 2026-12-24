@@ -37,7 +37,7 @@ export function personalIce(replays: ReplayListing[] = []) {
         {
           sessionId,
           name: opponent,
-          meta: [stamp(startsAt), label].join(" · "),
+          meta: [stamp(startsAt, Date.now() / 1000), label].join(" · "),
         },
       ];
     })
@@ -92,10 +92,11 @@ export const canStart = (event: IceSession) =>
 
 export function recording(event: IceSession) {
   const end =
-    dayLabel(event.startsAt) === dayLabel(event.endsAt)
+    dayLabel(event.startsAt, Date.now() / 1000) ===
+    dayLabel(event.endsAt, Date.now() / 1000)
       ? clock(event.endsAt)
-      : stamp(event.endsAt);
-  const time = `${stamp(event.startsAt)} – ${end} PT`;
+      : stamp(event.endsAt, Date.now() / 1000);
+  const time = `${stamp(event.startsAt, Date.now() / 1000)} – ${end} PT`;
   const rink = [event.venue, event.surface].join(" · ");
   const kind = KIND_NAMES[event.kind];
   const label = [kind, time, rink, event.going && GOING]

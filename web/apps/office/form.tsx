@@ -15,13 +15,7 @@ import type { SectionDescriptor } from "../../../src/core/sections";
 import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, type PageData } from "../../settings/data";
 import { valueOfDraft } from "../../settings/fields";
-import {
-  Changes,
-  Lost,
-  outOfDate,
-  SaveBar,
-  SaveStyles,
-} from "../../shell/save-bar";
+import { Changes, Lost, outOfDate, SaveBar } from "../../shell/save-bar";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
@@ -72,6 +66,10 @@ export function SettingsForm({
   const visit = useLocation();
   const formId = useId();
   const queryClient = useQueryClient();
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: workspaceKey(guild) }),
+    [queryClient, guild],
+  );
   const write = useWrite(guild, data.csrf, "settings");
   const poolWrite = useWrite(guild, data.csrf);
   const pool = useEquipmentPool(
@@ -291,7 +289,6 @@ export function SettingsForm({
   return (
     <div className="office-form">
       <Styles href={css} />
-      <SaveStyles />
       {picture && <BesideStyles />}
       <Lost diffs={lost} />
       {before}
@@ -420,6 +417,7 @@ export function SettingsForm({
           stale={!!stale}
           failure={busy || stale ? undefined : failure}
           reset={edited}
+          refresh={refresh}
           onDiscard={discard}
         />
       )}

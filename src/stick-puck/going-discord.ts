@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   GOING_EXPIRED,
   GOING_NO_SESSIONS,
@@ -29,6 +30,7 @@ import { privateMessage } from "../discord-ui";
 import type { Interaction, Message } from "../protocol";
 import { suggestSweater } from "../team/coaching/ice-source";
 import { refusalRows } from "../team/dm";
+import { DEFAULT_TIMEZONE } from "../zones";
 import type { ArenaWeek } from "./arena-week";
 import {
   type GoingRole,
@@ -264,7 +266,11 @@ function closed(
     return refused(GOING_EXPIRED, refusalRows(false));
   const url = siteOf({ rink, kind });
   if (why === SCHEDULE_NOT_AVAILABLE)
-    return refuseFor("ice_unread", { rink: rink.name }, { again, site: url });
+    return refuseFor(
+      "ice_unread",
+      { rink: rink.short ?? rink.name },
+      { again, site: url },
+    );
   if (why === GOING_WEEK_ENDED) {
     const monday = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
     const post = core.storage.sql
@@ -329,7 +335,7 @@ function picker(
                 value: date,
                 label:
                   date === today
-                    ? `${upper(when)}, ${dateLabel(date)}`
+                    ? `${upper(when)}, ${dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`
                     : dayLabel(date),
                 note: [
                   plural(all.length, "time"),

@@ -27,7 +27,7 @@ type Props = {
 };
 
 function title(game: ReplayListing) {
-  return `${dayLabel(game.startsAt)} · ${!game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
+  return `${dayLabel(game.startsAt, Date.now() / 1000)} · ${!game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
 }
 
 // A bookmark can point to any visible sweater. Only the signed-in catalog
@@ -88,7 +88,7 @@ export function Replays({
   const recap = reviews?.length === 1 ? reviews[0] : undefined;
   const id = session ? scrimmageKey(session.date) : game?.id;
   const label = session
-    ? `${dayLabel(session.startsAt)} · ${session.opponent}`
+    ? `${dayLabel(session.startsAt, Date.now() / 1000)} · ${session.opponent}`
     : game
       ? title(game)
       : "";

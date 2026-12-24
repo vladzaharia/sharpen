@@ -22,10 +22,13 @@ const others = (guildId: string) =>
 /** A direct message says which club speaks. */
 const from = (club: string | undefined, say: string) =>
   club ? `${escapeMarkdown(club)}: ${say}` : capital(say);
-const server = (guildId: string) =>
-  press("channel", `https://discord.com/channels/${guildId}`, {
-    label: "Open the server",
-  });
+const browse = (guildId: string) =>
+  press("browse", `sharpen:dm:${guildId}:-:browse`);
+/** Books the session from the direct message; with none open, the way to the others. */
+const slotIn = (guildId: string, session?: { id: string }) =>
+  session
+    ? press("reserve", `sharpen:dm:${guildId}:${session.id}:slot`)
+    : others(guildId);
 
 export const cancelledNotice = (
   config: SessionConfig,
@@ -104,7 +107,7 @@ export const hollowHere = (
   zone: string,
   club: string | undefined,
   guildId: string,
-  session?: { at: number; url: string },
+  session?: { at: number; id: string },
 ): Message =>
   ticket({
     ...(session && {
@@ -114,9 +117,7 @@ export const hollowHere = (
       club,
       `${hollowSize(hollow)} is here${session ? `. Next sharpening ${dayAndTime(session.at, now(), zone)}` : ""}`,
     ),
-    buttons: [
-      session ? press("session", session.url) : server(guildId),
-    ] as Buttons,
+    buttons: [slotIn(guildId, session), browse(guildId)] as Buttons,
   });
 
 export const requestAnswered = (
@@ -124,6 +125,7 @@ export const requestAnswered = (
   outcome: "resolved" | "dismissed",
   club: string | undefined,
   guildId: string,
+  session?: { id: string },
 ): Message => {
   const link = playerSharpeningLink(guildId);
   return only(
@@ -133,12 +135,12 @@ export const requestAnswered = (
         club,
         `your request for ${hollowSize(hollow)} ${outcome === "resolved" ? "is done" : "was dismissed"}`,
       ),
-      buttons: [
-        server(guildId),
-        ...(outcome === "dismissed" && link && "url" in link
-          ? [press("channel", link.url, { label: "Open Sharpen" })]
-          : []),
-      ] as unknown as Buttons,
+      buttons: (outcome === "resolved"
+        ? [slotIn(guildId, session), browse(guildId)]
+        : [
+            browse(guildId),
+            ...(link && "url" in link ? [press("askhollow", link.url)] : []),
+          ]) as unknown as Buttons,
     }),
   );
 };

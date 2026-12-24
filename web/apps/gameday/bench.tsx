@@ -401,7 +401,11 @@ export function ShutBlock({
       <OneBlock id="early" heading={name} paint="steel" opened={lineOf(props)}>
         <div className="rally-roll__early">
           <Poster cap={0.1} lines={[name]} />
-          {opens && <Climb as="p">Opens {stamp(opens, game.timeZone)}</Climb>}
+          {opens && (
+            <Climb as="p">
+              Opens {stamp(opens, Date.now() / 1000, game.timeZone)}
+            </Climb>
+          )}
           <Sweater
             number=""
             side="back"

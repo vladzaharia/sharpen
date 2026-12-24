@@ -1,3 +1,4 @@
+import { DECIDED_IN_WORDS } from "../../../src/copy";
 import type { PlayerGameRow } from "../player/api";
 import { isPractice, scoreOf } from "../player/next/words";
 
@@ -40,7 +41,7 @@ export function recordOf(games: PlayerGameRow[]) {
       `Won ${won}`,
       `lost ${lost}`,
       ...(tied ? [`tied ${tied}`] : []),
-      ...(overtime ? [`lost ${overtime} in overtime`] : []),
+      ...(overtime ? [`lost ${overtime} ${DECIDED_IN_WORDS.OT}`] : []),
     ].join(", "),
   };
 }

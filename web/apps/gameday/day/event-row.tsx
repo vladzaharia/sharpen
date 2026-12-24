@@ -23,7 +23,7 @@ export type TeamEvents = ReturnType<typeof useTeamEvents>;
 export const momentWords = (seconds: number, now: number, zone: string) =>
   daysAway(seconds, now, zone) === 0
     ? clock(seconds, zone)
-    : dayAndTime(seconds, zone, now);
+    : dayAndTime(seconds, now, zone);
 
 /** One gathering of the team, with who is coming and the way to change it. */
 export function EventRow({
@@ -50,7 +50,10 @@ export function EventRow({
             startsAt={startsAt}
             endsAt={endsAt}
             timeZone={zone}
-            showDate={dayLabel(startsAt, zone) !== dayLabel(now, zone)}
+            showDate={
+              dayLabel(startsAt, Date.now() / 1000, zone) !==
+              dayLabel(now, Date.now() / 1000, zone)
+            }
           />
           {place && (
             <span className="gd-event-row__line">

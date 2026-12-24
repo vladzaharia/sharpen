@@ -201,7 +201,11 @@ function Game({
         ? `${title} vs ${team}`
         : `${team} vs ${title}`,
   );
-  const day = dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0");
+  const day = dayLabel(
+    data.starts_at,
+    Date.now() / 1000,
+    data.timeZone,
+  ).replaceAll(" ", "\u00a0");
   const act = (
     payload: { action: string; key?: string },
     done: string,
@@ -310,7 +314,7 @@ function Game({
     (post) => post.state === "planned" && post.key !== "result",
   ).length;
   const facing = practice ? `${team} practice` : `${team} vs ${title}`;
-  const start = stamp(data.starts_at, data.timeZone);
+  const start = stamp(data.starts_at, Date.now() / 1000, data.timeZone);
   const confirm = { busy: write.isPending, error: write.error };
   return (
     <OfficePane

@@ -338,7 +338,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
                 .join(", ")}
               lead={
                 <DayBlock
-                  weekday={dayLabel(event.startsAt, zone).slice(0, 3)}
+                  weekday={dayLabel(
+                    event.startsAt,
+                    Date.now() / 1000,
+                    zone,
+                  ).slice(0, 3)}
                   date={Number(calendarDay(event.startsAt, zone).slice(8))}
                 />
               }
@@ -431,11 +435,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     ? EVENT_CANCELLED_BADGE
     : day === today.date
       ? todayWord(event.startsAt, zone)
-      : dayLabel(event.startsAt, zone);
+      : dayLabel(event.startsAt, Date.now() / 1000, zone);
   /** A time, with its day where the game has moved to another one. */
   const when = (at: number) =>
     game && calendarDay(game.startsAt, zone) !== day
-      ? `${dayLabel(at, zone)}, ${shortTime(at, zone)}`
+      ? `${dayLabel(at, Date.now() / 1000, zone)}, ${shortTime(at, zone)}`
       : shortTime(at, zone);
   const facts = [
     event.place && {

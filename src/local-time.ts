@@ -9,7 +9,7 @@ export function skippedHour(local: Temporal.PlainDateTime, timezone: string) {
   if (real.equals(local)) return undefined;
   return {
     time: clockOfDay(local.hour * 60 + local.minute, "context"),
-    day: dateLabel(local),
+    day: dateLabel(local, Temporal.Now.plainDateISO(timezone)),
   };
 }
 
@@ -34,7 +34,7 @@ export function parseLocalTime(
     return Math.floor(time.epochMilliseconds / 1000);
   } catch {
     const message =
-      "That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.";
+      "That date or time is invalid or ambiguous (daylight-saving).";
     if (skipped) throw new SkippedHour(message, skipped);
     throw new InputError(message, "time");
   }

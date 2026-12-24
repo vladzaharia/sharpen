@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
@@ -9,6 +10,7 @@ import {
   issueTag,
   SUSPENSIONS,
 } from "../../../src/copy";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { dateLabel } from "../../team/format";
 import { Badge } from "../../ui";
 import { scopedSearch } from "../../workspace";
@@ -53,21 +55,36 @@ export function PlayerDiscipline({
               </strong>
               {next && (
                 <span>
-                  Next vs {next.opponent} {dateLabel(next.date)}
+                  Next vs {next.opponent}{" "}
+                  {dateLabel(
+                    next.date,
+                    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                  )}
                 </span>
               )}
               {row.matches
                 .filter((match) => match.state)
                 .map((match) => (
                   <span key={match.gameId}>
-                    {dateLabel(match.date)} vs {match.opponent}{" "}
+                    {dateLabel(
+                      match.date,
+                      Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                    )}{" "}
+                    vs {match.opponent}{" "}
                     <Badge tone="neutral">
                       {STATE_WORDS[match.state ?? ""] ?? match.state}
                     </Badge>
                   </span>
                 ))}
               {row.appealSentOn && (
-                <span>{appealSent(dateLabel(row.appealSentOn))}</span>
+                <span>
+                  {appealSent(
+                    dateLabel(
+                      row.appealSentOn,
+                      Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                    ),
+                  )}
+                </span>
               )}
             </li>
           );

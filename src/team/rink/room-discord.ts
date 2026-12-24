@@ -108,7 +108,7 @@ function compose(s: View) {
     type: 9,
     data: new ModalBuilder()
       .setCustomId(s.control("room-save"))
-      .setTitle(s.room.label ? "Update locker room" : "Share locker room")
+      .setTitle(s.room.label ? "Update the room" : "Share the room")
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
           `${gameName(s.game)} · <t:${s.game.starts_at}:f>\n${escapeMarkdown(checkIn(s.game))}`,
@@ -117,9 +117,7 @@ function compose(s: View) {
       .addLabelComponents(
         new LabelBuilder()
           .setLabel("Room number or name")
-          .setDescription(
-            "Only your team sees the room and your name for this game.",
-          )
+          .setDescription("Everyone who can read the team's channel sees it")
           .setTextInputComponent(input),
       )
       .toJSON(),

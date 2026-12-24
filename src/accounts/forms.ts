@@ -7,8 +7,8 @@ import { bodyText } from "../request-body";
 import { escapeHtml, shell } from "../web-routes";
 import { DEFAULT_TIMEZONE } from "../zones";
 
-export const date = (ms: number) =>
-  dayLabel(ms / 1000, DEFAULT_TIMEZONE, Date.now() / 1000);
+/** A day on a page about deleting an account, always with its year: read against 1970. */
+export const date = (ms: number) => dayLabel(ms / 1000, 0, DEFAULT_TIMEZONE);
 export const link = (url: string, label: string, variant = "quiet") =>
   `<a class="button button--${variant}" href="${escapeHtml(url)}">${label}</a>`;
 

@@ -1,4 +1,3 @@
-import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { counted } from "./copy";
 import { dayLabel } from "./core/game-clock";
 import {
@@ -6,22 +5,21 @@ import {
   F,
   form,
   jobs,
+  line,
+  name,
   only,
   press,
+  row,
   sentence,
+  text,
+  ticket,
 } from "./discord/parts";
-import { escapeMarkdown, escapeText, richMessage } from "./discord-layout";
+import { escapeText } from "./discord-layout";
 import { modalValue, privateMessage } from "./discord-ui";
-import { hollowRingEmoji, hollowSize, hollowWords } from "./emojis";
-import {
-  bookable,
-  HOLLOW_CATALOG,
-  type HollowStock,
-  hollowImage,
-  hollowLabel,
-} from "./hollows";
-import type { Interaction, Message, MessageRows } from "./protocol";
-import { hollowFact } from "./sharpening/words";
+import { hollowSize } from "./emojis";
+import { bookable, HOLLOW_CATALOG, type HollowStock } from "./hollows";
+import type { Interaction, Message } from "./protocol";
+import { hollowFact, hollowMark } from "./sharpening/words";
 
 const SEEN = "Sharpeners see it";
 const PAGE = 7;
@@ -52,7 +50,11 @@ export function myRequests(
         const [first = "", ...more] = one.note.split("\n");
         const session = /^For (.+)$/.exec(first)?.[1];
         const note = session ? more.join("\n") : one.note;
-        const [, ...date] = dayLabel(one.created_at / 1000, zone).split(" ");
+        const [, ...date] = dayLabel(
+          one.created_at / 1000,
+          Date.now() / 1000,
+          zone,
+        ).split(" ");
         return {
           say: `${hollowFact(one.hollow_id)}${session ? ` for ${escapeText(session)}` : ""}`,
           note: [note && escapeText(note), `Requested ${date.join(" ")}`]
@@ -122,78 +124,58 @@ export const requestNote = (i: Interaction) =>
     .filter(Boolean)
     .join("\n");
 
-/** The requests of one hollow, for whoever answers them. */
+/** Six to a page keeps a message within what Discord carries. */
+const ANSWERED = 6;
+
+/** What players asked for, the newest first, each with its answer, for a sharpener. */
 export function requestsMessage(
-  requests: RequestEntry[],
-  selected?: string,
+  requests: readonly (RequestEntry & { name: string })[],
   page = 0,
 ): Message {
-  const ids = [...new Set(requests.map((r) => r.hollow_id))];
-  const hollow = ids.includes(selected ?? "") ? selected : ids[0];
-  const entries = requests.filter((r) => r.hollow_id === hollow);
-  const pages = Math.max(1, Math.ceil(entries.length / 5));
-  const currentPage = Math.max(0, Math.min(page, pages - 1));
-  const rows: MessageRows = [];
-  if (ids.length)
-    rows.push(
-      new ActionRowBuilder<StringSelectMenuBuilder>()
-        .addComponents(
-          new StringSelectMenuBuilder()
-            .setCustomId("hollows:review")
-            .setPlaceholder("Choose a hollow")
-            .addOptions(
-              ids.map((id) => ({
-                label: hollowLabel(id),
-                emoji: hollowRingEmoji(id),
-                value: id,
-                default: hollow === id,
-              })),
-            ),
-        )
-        .toJSON(),
-    );
-  const actions: MessageRows[number] = { type: 1, components: [] };
-  if (hollow && pages > 1)
-    actions.components.push(
-      {
-        type: 2,
-        style: 2,
-        label: "Previous",
-        custom_id: `hollows:review-page:${hollow}:${Math.max(0, currentPage - 1)}`,
-        disabled: currentPage === 0,
-      },
-      {
-        type: 2,
-        style: 2,
-        label: "Next",
-        custom_id: `hollows:review-page:${hollow}:${currentPage + 1}`,
-        disabled: currentPage + 1 === pages,
-      },
-    );
-  actions.components.push({
-    type: 2,
-    style: 2,
-    label: "Manage rings",
-    custom_id: "hollows:manage",
-  });
-  rows.push(actions);
-  const lines = hollow
-    ? [
-        `${hollowWords(hollow)} · ${counted(entries.length, "request")}${pages > 1 ? ` · page ${currentPage + 1} of ${pages}` : ""}`,
-        ...entries
-          .slice(currentPage * 5, currentPage * 5 + 5)
-          .map(
-            (r) =>
-              `<@${r.user_id}> · Requested <t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeText(r.note)}` : ""}`,
-          ),
-      ]
-    : ["No requests yet."];
-  return richMessage(
-    "Hollow requests",
-    lines,
-    rows,
-    hollow
-      ? [{ url: hollowImage(hollow), description: hollowLabel(hollow) }]
-      : [],
+  const rings = press("rings", "hollows:rings:all");
+  if (!requests.length)
+    return only(ticket({ say: "No hollow requests", above: [row([rings])] }));
+  const pages = Math.ceil(requests.length / ANSWERED);
+  const at = Math.max(0, Math.min(page, pages - 1));
+  const [first] = requests;
+  const one = requests.every((r) => r.hollow_id === first?.hollow_id);
+  const turn = (to: number) => `hollows:review-page:${to}`;
+  return only(
+    ticket({
+      say: one
+        ? `${requests.length} ${requests.length === 1 ? "person wants" : "people want"} ${hollowSize(first?.hollow_id ?? "")}`
+        : counted(requests.length, "hollow request"),
+      above: [
+        ...requests
+          .slice(at * ANSWERED, (at + 1) * ANSWERED)
+          .flatMap((r, n) => {
+            const [head = "", ...more] = r.note.split("\n");
+            const session = /^For (.+)$/.exec(head)?.[1];
+            const note = session ? more.join("\n") : r.note;
+            const answer = `${r.user_id}:${r.hollow_id}:${r.created_at}`;
+            return [
+              ...(n ? [line] : []),
+              text(
+                [
+                  `${hollowMark(r.hollow_id)} **${name(r.name)}** ${hollowSize(r.hollow_id)}${session ? ` for ${escapeText(session)}` : ", any session"}`,
+                  note && escapeText(note),
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+              ),
+              row([
+                press("askdone", `hollows:done:${answer}`),
+                press("askno", `hollows:dismiss:${answer}`),
+              ]),
+            ];
+          }),
+        line,
+        row([
+          rings,
+          ...(at > 0 ? [press("newer", turn(at - 1))] : []),
+          ...(at < pages - 1 ? [press("older", turn(at + 1))] : []),
+        ] as unknown as Buttons),
+      ],
+    }),
   );
 }

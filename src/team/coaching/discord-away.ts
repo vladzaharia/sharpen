@@ -294,7 +294,12 @@ function history(c: Training, complete?: string) {
         part.map((item) => ({
           label: loggedSheet(item)?.name ?? "Workout",
           value: keyOf(item.id),
-          description: dayAndTime(item.at, undefined, undefined, "context"),
+          description: dayAndTime(
+            item.at,
+            Date.now() / 1000,
+            undefined,
+            "context",
+          ),
         })),
         i,
       ),
