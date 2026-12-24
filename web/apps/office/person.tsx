@@ -999,6 +999,8 @@ export function ProfilePane({
   onClose: () => void;
 }) {
   const person = usePersonProfile(discordId);
+  // Teams are told to managers only: anyone else is not told that there is none.
+  const { manager } = useWorkspace();
   const [task, setTask] = useState<ProfileTaskKind>();
   const { data, read } = person;
   const profile = data?.profile;
@@ -1018,7 +1020,7 @@ export function ProfilePane({
   return (
     <OfficePane
       title={name}
-      fact={profile ? team || "No team" : undefined}
+      fact={profile ? team || (manager ? "No team" : undefined) : undefined}
       onClose={onClose}
       className="office-person-pane"
       footer={
