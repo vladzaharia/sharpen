@@ -1,0 +1,149 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { Finding, Metric } from "../../../../src/team/coaching/topics";
+import { verdicts } from "../prep-words";
+import { ReviewSurface } from "./index";
+import type { Surface } from "./model";
+
+vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+});
+vi.mock("../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
+vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../../../shell/stage", async (actual) => ({
+  ...(await actual<typeof import("../../../shell/stage")>()),
+  useTop: vi.fn(),
+}));
+vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
+vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
+vi.mock("./scouting.css?url", () => ({ default: "" }));
+vi.mock("./review.css?url", () => ({ default: "/review.css" }));
+
+const render = (page: ReactElement) =>
+  renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      {page}
+    </QueryClientProvider>,
+  );
+/** What a page says, without its markup. */
+const words = (html: string) => html.replace(/<[^>]+>/g, "");
+const game = {
+  id: "one",
+  title: "Seals",
+  opponent: "s",
+  kind: "game",
+  startsAt: 1800000000,
+  endsAt: 1800003600,
+  spot: null,
+  unit: [],
+  official: null,
+};
+function sample(key: Metric, id = "one"): Finding {
+  const count = { hits: 2, seen: 3, unclear: 1 };
+  return {
+    key,
+    ...count,
+    games: [{ id, title: "Bears", at: game.startsAt, ...count, clips: [] }],
+  };
+}
+
+function build(keys: Metric[]) {
+  const side = {
+    id: "s",
+    name: "Seals",
+    played: 2,
+    last: game.startsAt,
+    findings: keys.map((key) => sample(key)),
+  };
+  const team = [sample("press2"), sample("touch")];
+  const evidence = {
+    team,
+    scouts: [side],
+    players: [],
+    personal: [sample("goalieSet")],
+    matchups: [{ ...side, findings: team, units: [] }],
+  };
+  return {
+    data: {
+      team: "b",
+      name: "Bears",
+      now: game.endsAt,
+      hone: true,
+      plus: true,
+      last: game,
+      next: { ...game, id: "next", startsAt: game.endsAt + 5000 },
+      evidence,
+      practice: {
+        revision: 1,
+        roster: [],
+        self: null,
+        priorities: [],
+        favorites: [],
+        plan: null,
+        shared: [],
+        log: [],
+      },
+    },
+    staff: true,
+    practice: vi.fn(),
+    open: vi.fn(),
+    select: vi.fn(),
+    report: vi.fn(),
+  } satisfies Surface;
+}
+
+describe("Game prep repairs", () => {
+  it("draws the club’s own logo in Head to head", () => {
+    const { data } = build(["scout1"]);
+    const html = render(
+      <ReviewSurface
+        data={data}
+        staff
+        logo="/club.png"
+        start="matchups"
+        onBack={vi.fn()}
+        practice={vi.fn()}
+      />,
+    );
+    expect(html).toContain('src="/club.png"');
+  });
+  it("gives no verdict for the same share as the game before", () => {
+    const surface = build(["scout1"]);
+    const before = (key: Metric, hits: number) => {
+      const found = sample(key, "old");
+      return {
+        ...found,
+        hits,
+        games: found.games.map((g) => ({ ...g, hits, at: g.at - 86400 })),
+      };
+    };
+    surface.data.evidence.team = [before("press2", 2)];
+    const now = (hits: number) =>
+      verdicts(
+        surface.data as unknown as Surface["data"],
+        undefined,
+        game as unknown as Parameters<typeof verdicts>[2],
+        [
+          {
+            finding: { ...sample("press2"), hits },
+            subject: { kind: "matchup", id: "s" },
+          },
+        ],
+      )[0]?.better;
+    expect([now(1), now(2), now(3)]).toEqual([false, undefined, true]);
+  });
+});

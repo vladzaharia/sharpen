@@ -457,7 +457,10 @@ export function verdicts(
       finding,
       scout,
       before,
-      better: rate(finding) > rate(before) || rate(finding) === 1,
+      // The same share as before is neither better nor a miss.
+      ...((rate(finding) !== rate(before) || rate(finding) === 1) && {
+        better: rate(finding) > rate(before) || rate(finding) === 1,
+      }),
     };
   });
 }
