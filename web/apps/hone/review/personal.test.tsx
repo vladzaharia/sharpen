@@ -12,7 +12,8 @@ import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { Prep } from "../prep";
 import { MyPrep } from "../prep-mine";
 import { playerReplay, type Surface } from "./model";
-import { PlayerReview, Players } from "./personal";
+import { PlayerReview } from "./personal";
+import { Players } from "./players";
 import { Team } from "./team";
 
 vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
@@ -24,6 +25,7 @@ vi.mock("../film/still", async (original) => ({
   FilmStill: () => null,
 }));
 vi.mock("./frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("./bench.css?url", () => ({ default: "/bench.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
@@ -340,7 +342,7 @@ describe("personal coaching", () => {
       findings: [{ ...entry, games }],
     });
     const all = renderToStaticMarkup(<Players surface={props} />);
-    expect(all).toContain("2 games");
+    expect(all).toContain("You");
     expect(all).not.toMatch(/Jersey \d|Blue|Light blue/);
     const overview = renderToStaticMarkup(
       <PlayerReview surface={props} player={self.id} />,
@@ -361,9 +363,13 @@ describe("personal coaching", () => {
       ),
     ]) {
       expect(html).toContain("Jersey 7");
-      expect(html).toContain("Light blue");
       expect(html).not.toMatch(/Jersey 0|Jersey 24|Blue|Watch /);
     }
+    expect(
+      renderToStaticMarkup(
+        <PlayerReview surface={props} player={self.id} game={older.id} />,
+      ),
+    ).toContain("Light blue");
   });
 
   it("keeps the imported jersey when it agrees and withholds conflicting game assignments", () => {

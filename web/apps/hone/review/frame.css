@@ -637,7 +637,4 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--control-gap);
   }
-  .hr-players .ui-stack__body {
-    min-inline-size: 0;
-  }
 }

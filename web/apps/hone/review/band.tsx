@@ -43,7 +43,7 @@ export function Band({
 }: {
   head: Head;
   paint: Paint;
-  fact?: string;
+  fact?: ReactNode;
   waiting?: boolean;
   children: ReactNode;
 }) {

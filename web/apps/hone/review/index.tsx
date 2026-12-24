@@ -26,7 +26,8 @@ import {
   reviewScope,
   type Surface,
 } from "./model";
-import { PlayerReview, Players } from "./personal";
+import { PlayerReview } from "./personal";
+import { Players } from "./players";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
 import { Team } from "./team";
