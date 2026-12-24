@@ -463,7 +463,7 @@ try {
     await page.goto(
       publicUrl(`/apps/sharpening/${path}?guild=${guild}`, preview.origin),
     );
-    await by("heading", "Scheduling access required").waitFor();
+    await page.getByText("Scheduling access required").waitFor();
     assert.equal(await by("button", "Schedule").count(), 0);
   }
   page.off("request", observe);
