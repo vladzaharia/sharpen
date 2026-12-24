@@ -5,6 +5,7 @@ import { runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { gamedayPlayers } from "../src/team/gameday-home";
 import { personFacts } from "../src/team/list-people";
+import { linkAccount } from "../src/team/merge";
 import {
   effectiveRank,
   requestMemberSync,
@@ -14,8 +15,9 @@ import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
 
 const settings = { captainRoleId: "cap", alternateRoleId: "alt" };
-const admin = { administrator: true };
-const manager = { administrator: false };
+const admin = { administrator: true, manager: true };
+const manager = { administrator: false, manager: true };
+const player = { administrator: false, manager: false };
 let sequence = 0;
 
 /** A server with Blue (role b) and Purple (role p), and a helper to add members. */
@@ -125,12 +127,12 @@ describe("effective rank", () => {
 });
 
 describe("setOverride", () => {
-  it("refuses everyone but administrators", () =>
+  it("refuses everyone but managers and administrators", () =>
     inServer(({ sql, blue, member }) => {
       const person = member("1", ["b"]);
       expect(() =>
-        setOverride(sql, manager, blue, person, "captain", "m"),
-      ).toThrow("Only an administrator");
+        setOverride(sql, player, blue, person, "captain", "m"),
+      ).toThrow("Only a manager");
       expect(
         sql.exec("SELECT * FROM team_rank_overrides").toArray(),
       ).toHaveLength(0);
@@ -264,5 +266,70 @@ describe("the letter a list shows", () => {
       expect(letters()).toEqual({ [blue]: "C" });
       sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = ?", person);
       expect(letters()).toEqual({});
+    }));
+});
+
+describe("a letter that waits for an account", () => {
+  const waiting = (
+    run: (ctx: {
+      sql: SqlStorage;
+      team: string;
+      player: string;
+      link: (letters?: { teamId: string; rank: string }[]) => void;
+      seen: () => unknown[];
+    }) => void,
+  ) =>
+    inServer(({ sql, blue, member }) => {
+      const account = member("123456789012345678", []);
+      const id = "hand";
+      sql.exec("INSERT INTO people (id, name) VALUES (?, 'Sam')", id);
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, 'm', 0)",
+        blue,
+        id,
+      );
+      setOverride(sql, manager, blue, id, "captain", "m");
+      run({
+        sql,
+        team: blue,
+        player: id,
+        link: (letters) =>
+          void linkAccount(
+            sql,
+            "123456789012345678",
+            id,
+            { name: "account", number: "account", team: "account" },
+            "m",
+            0,
+            letters,
+          ),
+        // What every message, thread and page asks, and what Rally lists.
+        seen: () => [
+          effectiveRank(sql, settings, id, blue),
+          gamedayPlayers(
+            sql,
+            { manager: true, rank: () => null },
+            blue,
+            settings,
+          )
+            .groups.flatMap((group) => group.players)
+            .find((row) => row.personId !== account)?.rank,
+        ],
+      });
+    });
+
+  it("gives nothing after a link that does not name it, until a manager confirms", () =>
+    waiting(({ sql, team, player, link, seen }) => {
+      expect(seen()).toEqual([null, null]);
+      link();
+      expect(seen()).toEqual(["player", "player"]);
+      setOverride(sql, manager, team, player, "captain", "m");
+      expect(seen()).toEqual(["captain", "captain"]);
+    }));
+
+  it("takes effect with a link that names it", () =>
+    waiting(({ team, link, seen }) => {
+      link([{ teamId: team, rank: "captain" }]);
+      expect(seen()).toEqual(["captain", "captain"]);
     }));
 });

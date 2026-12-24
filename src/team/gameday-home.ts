@@ -40,7 +40,13 @@ import {
   skaterRanksByPerson,
   teamPlayerKinds,
 } from "./positions";
-import { effectiveRank, type Rank, type RankRoles, rankInForce } from "./ranks";
+import {
+  effectiveRank,
+  NOT_WAITING,
+  type Rank,
+  type RankRoles,
+  rankInForce,
+} from "./ranks";
 import { restorable } from "./restorable";
 import { scheduleRooms, type TeamRoom, teamRooms } from "./rink/room";
 import {
@@ -839,7 +845,7 @@ export function gamedayPlayers(
       .toArray().length
       ? sql
           .exec<{ person_id: string; rank: Rank }>(
-            "SELECT person_id, rank FROM team_rank_overrides WHERE team_id = ?",
+            `SELECT person_id, rank FROM team_rank_overrides WHERE team_id = ? AND ${NOT_WAITING}`,
             id,
           )
           .toArray()

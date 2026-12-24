@@ -35,6 +35,8 @@ export type Member = {
   /** The rank the roles alone give. */
   fromRoles: Rank | null;
   override: Rank | null;
+  /** The override is a letter waiting for an account or a manager's confirmation. */
+  waits: boolean;
   /** An override of someone who is no longer on the team: kept, granting nothing. */
   inactive: boolean;
   /** An account on the team: the only members a rank can be given to. */
@@ -147,6 +149,7 @@ export function teamPage(
       rank: detail.effective,
       fromRoles: detail.fromRoles,
       override: detail.override,
+      waits: detail.waits,
       inactive: detail.override !== null && !detail.onTeam,
       eligible: detail.account && detail.onTeam,
       reason: !detail.account ? "account" : detail.onTeam ? null : "role",
@@ -238,7 +241,7 @@ export function teamPage(
   };
 }
 
-/** Sets or clears one member's rank on a team from the page; administrators only, audited in the caller's transaction. */
+/** Sets or clears one member's rank on a team from the page; managers and administrators, audited in the caller's transaction. */
 export function writeRank(
   sql: Sql,
   access: Access,

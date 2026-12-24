@@ -20,6 +20,7 @@ import type { Who } from "./games";
 import { refreshHone } from "./hone";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
+import { WAITING } from "./ranks";
 import { onMerged, onUnmerged } from "./smartmatch/store";
 import { bumpSubLists } from "./subs";
 
@@ -856,6 +857,44 @@ function recountMoved(
   return mergeEvents(sql, from, to, now);
 }
 
+export type NamedLetter = { teamId: string; rank: string };
+
+/** A player's letters as their account arrives: a named one takes effect, any other waits. */
+function settleLetters(
+  sql: Sql,
+  personId: string,
+  named: readonly NamedLetter[],
+  actorId: string,
+) {
+  if (!exists(sql, "team_rank_overrides")) return;
+  for (const row of sql
+    .exec<{ team_id: string; rank: string; set_by: string }>(
+      "SELECT team_id, rank, set_by FROM team_rank_overrides WHERE person_id = ? AND rank <> 'player'",
+      personId,
+    )
+    .toArray()) {
+    const takes = named.some(
+      (letter) => letter.teamId === row.team_id && letter.rank === row.rank,
+    );
+    const by = row.set_by.replace(WAITING, "");
+    sql.exec(
+      "UPDATE team_rank_overrides SET set_by = ? WHERE team_id = ? AND person_id = ?",
+      takes ? actorId : `${WAITING}${by}`,
+      row.team_id,
+      personId,
+    );
+    if (takes)
+      sql.exec(
+        "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, ?, 'rank', NULL, ?, ?, ?)",
+        row.team_id,
+        personId,
+        row.rank,
+        actorId,
+        Date.now(),
+      );
+  }
+}
+
 /**
  * Links an account to a player who is another person (design 6.5): the account's person is merged into
  * `personId` and kept as a tombstone, and the account is repointed, in the caller's transaction.
@@ -868,6 +907,8 @@ export function linkAccount(
   choices: MergeChoices,
   actorId: string,
   now: number,
+  /** The waiting letters the link step named; only these take effect. */
+  letters: readonly NamedLetter[] = [],
 ) {
   const from = sql
     .exec<{ person_id: string }>(
@@ -889,6 +930,7 @@ export function linkAccount(
   if (!to || to.merged_into) throw new InputError("Player not found.");
   if (to.account) throw new InputError("That player has an account.");
   if (exists(sql, "hone_numbers")) checkReviewJerseys(sql, from, personId);
+  settleLetters(sql, personId, letters, actorId);
   return mergePeople(sql, from, personId, discordId, choices, actorId, now);
 }
 
@@ -1251,9 +1293,18 @@ export function applyMergeAction(
       choicesOf(payload.fields),
       who.actorId,
       now,
+      namedLetters(payload.letters),
     );
   return unlinkAccount(sql, discordId, who.actorId, now);
 }
+
+const namedLetters = (value: unknown): NamedLetter[] =>
+  Array.isArray(value)
+    ? value.map((item) => ({
+        teamId: String(item?.teamId ?? ""),
+        rank: String(item?.rank ?? ""),
+      }))
+    : [];
 
 /** Both records of a join, checked: the refusals a manager can read. */
 function checkJoin(sql: Sql, keepId: string, dropId: string) {

@@ -70,3 +70,15 @@
     }
   }
 }
+
+@layer screens {
+  .office-letter {
+    display: flex;
+    flex-direction: column;
+    align-items: end;
+    gap: 4px;
+  }
+  .office-becomes {
+    margin: 0;
+  }
+}

@@ -134,7 +134,7 @@ function useRanks(personId: string | null, teamIds: readonly string[]) {
             {
               team: read.data.team,
               member,
-              editable: scope.administrator && read.data.administrator,
+              editable: scope.manager && read.data.manager,
             },
           ]
         : [];
@@ -353,6 +353,11 @@ export function PersonPane({
         )}
       </>
     );
+  // Letters saved for this player: the link step names them, and only a named one takes effect.
+  const saved = ranks.teams.filter(
+    ({ member }) =>
+      !member.inactive && !!member.override && member.override !== "player",
+  );
   if (intent?.kind === "merge" && personId)
     return (
       <MergePane
@@ -360,6 +365,10 @@ export function PersonPane({
         row={row}
         busy={busy}
         error={error}
+        becomes={saved.map(
+          ({ team, member }) =>
+            `Becomes ${RANK_NAME[member.override as Rank]} of ${team.name}`,
+        )}
         onClose={() =>
           ask({ kind: "account", chosen: intent.account.discordId })
         }
@@ -370,6 +379,10 @@ export function PersonPane({
               personId,
               discordId: intent.account.discordId,
               fields,
+              letters: saved.map(({ team, member }) => ({
+                teamId: team.id,
+                rank: member.override,
+              })),
             },
             onClose,
           )
@@ -498,15 +511,18 @@ export function PersonPane({
     ({ team, member, editable }) => {
       const several = ranks.teams.length > 1;
       const label = several ? `Letter, ${team.name}` : "Letter";
-      // A letter without an account is saved and takes effect once linked.
-      const waits = member.reason === "account" && !!member.override;
-      const rank = (member.rank ?? member.override ?? "player") as Rank;
+      // A letter without an account, or not confirmed since one arrived, waits.
+      const waits = member.waits;
+      const unlinked = waits && member.reason === "account";
+      const rank = ((waits ? member.override : member.rank) ??
+        member.override ??
+        "player") as Rank;
       const lettered = rank !== "player";
       const set =
         editable &&
         !member.inactive &&
         (member.eligible || member.reason === "account");
-      const end = set ? (
+      const control = set ? (
         <Segmented
           key={team.id}
           label={label}
@@ -533,24 +549,44 @@ export function PersonPane({
       ) : (
         "None"
       );
+      // Set by hand with no team role to fall back on; beside a waiting letter "None" clears it.
+      const clears = set && !!member.override && !member.fromRoles && !waits;
+      const confirms = set && waits && !unlinked;
+      const end =
+        clears || confirms ? (
+          <span className="office-letter">
+            {control}
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() =>
+                run(
+                  rankWrite(
+                    team.id,
+                    personId as string,
+                    confirms ? rank : undefined,
+                  ),
+                )
+              }
+            >
+              {confirms ? "Confirm" : "Clear letter"}
+            </Button>
+          </span>
+        ) : (
+          control
+        );
       const out: PaneRow[] = [];
       if (!member.inactive)
         out.push({
           key: `letter:${team.id}`,
           sign: <Shield aria-hidden size={18} />,
           name: label,
-          under: waits
+          under: unlinked
             ? [`${RANK_NAME[rank]} once linked to Discord`, "Not linked"]
-            : undefined,
+            : waits
+              ? [`${RANK_NAME[rank]} waits for a manager`]
+              : undefined,
           end,
-        });
-      if (editable && member.override && !member.fromRoles && !member.inactive)
-        out.push({
-          key: `clear:${team.id}`,
-          name: "Clear letter",
-          onPress: busy
-            ? undefined
-            : () => run(rankWrite(team.id, personId as string)),
         });
       if (editable && showsUseRoles(member) && !member.inactive)
         out.push({

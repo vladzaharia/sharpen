@@ -476,6 +476,15 @@ export function peopleEntries(context: PeopleContext): Entry[] {
     managerEntries(context),
   ).map((entry) => {
     if (Object.keys(entry.letters).length) entry.shows.add("letters");
+    if (entry.waiting) {
+      entry.shows.add("letters");
+      // With an account it is a manager's to confirm; without one it waits for the link.
+      if (entry.discord) {
+        entry.shows.add("decide");
+        if (entry.state !== "conflict" && entry.state !== "review")
+          entry.state = "waiting";
+      }
+    }
     return entry;
   });
 }
