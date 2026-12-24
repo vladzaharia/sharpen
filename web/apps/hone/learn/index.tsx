@@ -33,25 +33,37 @@ export function Learn({
       ? reportScope(props)
       : undefined;
   const profile = report?.subject;
+  const reviews = page === "findings" || page === "goalies";
+  // One page for every position, with film and without. Only the team's own film is another.
   if (
-    (page === "findings" || page === "goalies") &&
+    reviews &&
     report &&
-    profile &&
-    profile.subject.kind !== "team" &&
-    (!props.filters.game || sample(profile, props.filters.game).date)
+    profile?.subject.kind !== "team" &&
+    (profile || (!staff && report.key !== "recordings"))
   ) {
+    const { subject, game, topic } = props.filters;
     return review({
       data,
       player:
-        profile.subject.kind === "player" ? profile.subject.id : undefined,
-      game: props.filters.game,
+        profile?.subject.kind === "player" ? profile.subject.id : undefined,
+      game,
       reports: {
         positions: reviewPositions,
         picker: report.picker,
         team: report.team,
         goalies: report.goalies,
-        readings: profile.findings,
-        reviews: profile.reviews,
+        readings: profile?.findings ?? [],
+        reviews: profile?.reviews ?? [],
+        gone: profile
+          ? !!game && !sample(profile, game).date
+          : !!(game || topic || (subject && subject !== "personal")),
+        drill: staff ? undefined : (
+          <div className="hone-practice hone-learn">
+            <link rel="stylesheet" href={practice} precedence="hone-practice" />
+            <link rel="stylesheet" href={style} precedence="hone-learn" />
+            <Development {...props} />
+          </div>
+        ),
       },
     });
   }

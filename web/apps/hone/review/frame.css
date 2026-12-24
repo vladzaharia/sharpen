@@ -1,0 +1,414 @@
+@layer screens {
+  .hrf {
+    display: grid;
+    align-content: start;
+    min-width: 0;
+    min-height: 100%;
+    container-type: inline-size;
+  }
+  .hrf .ui-stack__block {
+    --edge-foot: calc(100cqi * var(--tan));
+  }
+  .hrf .ui-stack__body {
+    gap: 10px;
+    padding-bottom: calc(100cqi * var(--tan) + 16px);
+  }
+  .hrf .ui-stack__body > .ui-slab {
+    max-width: 30rem;
+  }
+  .hrf-picker {
+    max-width: 30rem;
+  }
+
+  /* The choice of a game */
+  .hrf-games {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    max-width: 30rem;
+    color: var(--ink);
+  }
+  .hrf-games > .ui-slab {
+    --thumb-fill: var(--snow);
+  }
+
+  /* The result */
+  .hrf-rate {
+    width: min(100%, 23rem);
+    margin-top: calc(100cqi * var(--tan) * 0.4);
+  }
+  .hrf-skill {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    align-self: start;
+    gap: 8px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 78%;
+    text-align: start;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  button.hrf-skill {
+    cursor: pointer;
+  }
+
+  /* The plays by game */
+  .hrf-plot {
+    --who: 58px;
+    --tally: 54px;
+    --mark: 44px;
+    position: relative;
+    display: grid;
+    margin-top: calc(100cqi * var(--tan) * 0.55);
+    transform: skewY(var(--slope));
+    transform-origin: 0 0;
+  }
+  .hrf-plot::before {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    inset-block: 0;
+    left: calc(var(--who) + (100% - var(--who) - var(--tally)) * 0.38 - 4px);
+    width: 8px;
+    background: var(--rink-blue, #2f61c4);
+  }
+  .hrf-plot__head,
+  .hrf-plot__game {
+    display: grid;
+    grid-template-columns:
+      var(--who) minmax(0, 0.38fr) minmax(0, 0.62fr)
+      var(--tally);
+    margin: 0;
+  }
+  .hrf-plot__head {
+    height: 28px;
+    font: 800 0.9375rem / 1.2 var(--heading);
+    font-stretch: 86%;
+  }
+  .hrf-plot__head > :first-child {
+    grid-column: 2;
+    padding-right: 14px;
+    text-align: right;
+  }
+  .hrf-plot__head > :last-child {
+    padding-left: 14px;
+  }
+  .hrf-plot__game {
+    align-items: center;
+    min-height: 78px;
+    padding-block: 8px;
+  }
+  .hrf-plot__game + .hrf-plot__game {
+    border-top: 1px solid color-mix(in srgb, currentcolor 22%, transparent);
+  }
+  .hrf-plot__who {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    margin: 0;
+    font: 750 0.9375rem / 1.1 var(--heading);
+    font-stretch: 84%;
+    white-space: nowrap;
+  }
+  .hrf-plot__game > em {
+    justify-self: end;
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 74%;
+    white-space: nowrap;
+  }
+  .hrf-plot__game ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    padding: 0 14px;
+    list-style: none;
+  }
+  .hrf-plot__game ul:first-of-type {
+    justify-content: end;
+  }
+  .hrf-plot__game button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    width: var(--mark);
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hrf-plot__game i {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 28px;
+    border: 2px solid currentcolor;
+    transform: skewX(calc(var(--slope) * 1.6));
+    animation: hrf-mark 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  }
+  .hrf-plot__game i svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 3.5;
+  }
+  .hrf-plot__game [data-made] i {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--hone);
+  }
+  .hrf-plot__game button:hover i {
+    translate: 0 -2px;
+  }
+  .hrf-plot__game small {
+    font: 650 0.875rem / 1.1 var(--body);
+    font-variant-numeric: tabular-nums;
+  }
+  @keyframes hrf-mark {
+    from {
+      scale: 1 0.1;
+    }
+  }
+
+  /* No result */
+  .hrf-ice {
+    display: grid;
+    place-items: center;
+    margin: calc(100cqi * var(--tan) * 0.4) calc(var(--pad-r) * -1) 0
+      calc(var(--pad) * -1);
+    padding: calc(100cqi * var(--tan) * 0.5 + 4px) 0;
+    background: #0c1113;
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .hrf-ice svg {
+    width: min(94%, 34rem);
+    --rink-red: #8f3a42;
+    --rink-blue: #3565a8;
+  }
+  .hrf-ice rect {
+    fill: #171e21;
+    stroke: #56646a;
+    stroke-width: 0.9;
+  }
+  .hrf-act {
+    align-self: start;
+    margin-top: 8px;
+  }
+
+  /* Beside the page, and under it where there is no room */
+  .hrf-below {
+    padding: 8px var(--pad) calc(var(--pad) * 1.5);
+  }
+  .hrf-side {
+    display: grid;
+    gap: 28px;
+    min-width: 0;
+    container-type: inline-size;
+  }
+  .hrf-side h2 {
+    margin: 0;
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hrf-clips {
+    display: grid;
+    gap: 14px;
+  }
+  .hrf-clips > header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
+    min-height: 48px;
+  }
+  .hrf-clips > header .ui-slab {
+    justify-self: end;
+    width: min(100%, 22rem);
+  }
+  .hrf-clips > ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hrf-clips button {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 0.9375rem / 1.2 var(--body);
+    text-align: start;
+    cursor: pointer;
+  }
+  .hrf-clips__still {
+    --ratio: 1.45;
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: var(--ratio);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan) * 0.5),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan) * 0.5),
+      0 100%
+    );
+  }
+  .hrf-clips__still > .hone-room__row-still,
+  .hrf-clips__still > .hone-room__row-still > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .hrf-clips__still > small {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    padding: 5px 14px 5px 8px;
+    background: #000;
+    color: #fff;
+    font: 700 0.875rem / 1.1 var(--body);
+    font-variant-numeric: tabular-nums;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  .hrf-clips li:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .hrf-clips li:first-child:nth-last-child(odd) .hrf-clips__still {
+    --ratio: 2.2;
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .hrf-clips__word {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .hrf-clips__word [data-missed] {
+    color: var(--danger);
+  }
+
+  .hrf-also {
+    display: grid;
+  }
+  .hrf-also > h2 {
+    margin-bottom: 10px;
+  }
+  .hrf-also > button,
+  .hrf-also summary {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 54px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 1rem / 1.2 var(--body);
+    text-align: start;
+    list-style: none;
+    cursor: pointer;
+  }
+  .hrf-also summary::-webkit-details-marker {
+    display: none;
+  }
+  .hrf-also > * + :is(button, details) {
+    border-top: 1px solid var(--rule);
+  }
+  .hrf-also > h2 + :is(button, details) {
+    border-top: 0;
+  }
+  .hrf-also small {
+    grid-column: 3;
+    color: var(--muted);
+    font: 500 0.875rem / 1.2 var(--body);
+  }
+  .hrf-also summary > :last-child,
+  .hrf-also > button > :last-child {
+    grid-column: 4;
+    color: var(--muted);
+  }
+  .hrf-also details[open] > summary > :last-child {
+    rotate: 180deg;
+  }
+  .hrf-also__body {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+    padding: 4px 0 20px;
+  }
+  .hrf-also__body h2 {
+    font-size: var(--t-lead);
+  }
+
+  @container (min-width: 768px) {
+    .hrf-clips > ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .hrf-clips li:first-child:nth-last-child(odd) {
+      grid-column: auto;
+    }
+    .hrf-clips li:first-child:nth-last-child(odd) .hrf-clips__still {
+      --ratio: 1.45;
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan) * 0.33),
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan) * 0.33),
+        0 100%
+      );
+    }
+  }
+  @container (min-width: 600px) {
+    .hrf-plot {
+      --who: 96px;
+      --tally: 78px;
+      --mark: 58px;
+    }
+    .hrf-plot__head {
+      font-size: 1.0625rem;
+    }
+    .hrf-plot__game {
+      min-height: 104px;
+    }
+  }
+  @container (max-width: 18rem) {
+    .hrf-plot {
+      --who: 0px;
+      --tally: 0px;
+    }
+    .hrf-plot__who {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hrf-plot__game i {
+      animation: none;
+    }
+  }
+}

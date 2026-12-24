@@ -85,6 +85,12 @@ export type ReviewProps = {
     goalies: boolean;
     readings: Finding[];
     reviews: Recap[];
+    /** The drill to do next, with what was practiced. */
+    drill?: ReactNode;
+    /** The recording that was asked for is not there. */
+    gone?: boolean;
+    /** Set by the review surface: the other pages about the same film. */
+    links?: { name: string; coaching?: boolean; go: () => void }[];
   };
   busy?: boolean;
   onBack: () => void;

@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { Action, Actions, Button, toast } from "../../../packages/ui/src";
+import { Slab } from "../../../packages/ui/src/slab";
 import { TRAINING } from "../../../src/copy";
 import { trainingName } from "../../../src/shell/level";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
@@ -292,24 +293,17 @@ function Workspace({ guild, team, staff, name, color }: Props) {
     query.data &&
     (data.practice.position !== usual ||
       hasReview(query.data, usual === "goalie" ? "skater" : "goalie")) ? (
-      <fieldset className="hone-views" aria-label="Review position">
-        {(["skater", "goalie"] as const).map((role) => {
-          const active = role === data.practice.position;
-          return (
-            <Button
-              key={role}
-              aria-pressed={active}
-              variant={active ? "primary" : "secondary"}
-              disabled={busy}
-              onClick={() => {
-                if (!active) select({ page: "findings", detail: role });
-              }}
-            >
-              {role === "skater" ? "Skater reviews" : "Goalie reviews"}
-            </Button>
-          );
-        })}
-      </fieldset>
+      <Slab
+        label="Position"
+        buttons
+        disabled={busy}
+        value={data.practice.position ?? usual}
+        options={[
+          { value: "skater", label: "Skater" },
+          { value: "goalie", label: "Goalie" },
+        ]}
+        onChange={(detail) => select({ page: "findings", detail })}
+      />
     ) : null;
   const review = (
     target: Pick<

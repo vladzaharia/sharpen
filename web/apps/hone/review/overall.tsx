@@ -183,7 +183,6 @@ export function myOpenIce({ data, visit, staff, reports }: Surface) {
   const [one] = sessions;
   return (
     <section className="hr-tight">
-      <h2>My open ice</h2>
       {one && sessions.length === 1 ? (
         <>
           <Button onClick={() => open(one.sessionId)}>{one.name}</Button>
@@ -205,7 +204,9 @@ export function myOpenIce({ data, visit, staff, reports }: Surface) {
   );
 }
 
-export function Overall(props: Props) {
+/** What the review of all games says beside its result: the skating, the numbers and what to
+ * do next. A part with nothing to say is null. */
+export function overallParts(props: Props) {
   const { findings, subject, surface, reviews } = props;
   const {
     advice,
@@ -214,52 +215,17 @@ export function Overall(props: Props) {
   } = overallReview(findings, reviews, surface);
   const skating = skatingChoice(review, surface);
   const spacing = spacingReview(surface, reviews);
-  return (
-    <section className="hr-grid hr-overall" aria-label="Overall review">
-      <div className="hr-stack">
-        {skating ? (
-          <SkatingAdvice skating={skating} surface={surface} />
-        ) : (
-          advice && (
-            <Panel className="hr-advice">
-              {advice.notes.map((note) => (
-                <div key={note.heading} className="hr-tight">
-                  <h2>{note.heading}</h2>
-                  <p>{note.text}</p>
-                </div>
-              ))}
-              <div className="hr-tight hr-rule">
-                <h2>{advice.goalie ? "Next shot" : "Next shift"}</h2>
-                <p>{advice.next}</p>
-                <Drill
-                  drill={advice.drill}
-                  practice={surface.practice}
-                  setup={advice.topic && drillFor(advice.topic)}
-                />
-              </div>
-            </Panel>
-          )
-        )}
-        {findings.length > 0 && (
-          <section className="hr-tight">
-            <h2>
-              {surface.reports?.goalies &&
-              !advice?.notes.some((n) => n.heading === "In net")
-                ? "In net"
-                : "Reviewed plays"}
-            </h2>
-            {findings.map((f) => (
-              <Trend
-                key={f.key}
-                finding={f}
-                subject={subject}
-                open={surface.open}
-              />
-            ))}
-          </section>
-        )}
-      </div>
-      <div className="hr-stack">
+  return {
+    skating: (skating || spacing) && (
+      <>
+        {skating && <SkatingAdvice skating={skating} surface={surface} />}
+        {spacing && <PlayerSpacing report={spacing} surface={surface} />}
+        {skating && <CompareShifts skating={skating} surface={surface} />}
+      </>
+    ),
+    shifts: skating?.matches.length,
+    numbers: (
+      <section className="hr-grid hr-overall" aria-label="Overall review">
         {groups
           .filter((g) => g.games > 1 || props.dates.length === 1)
           .map(({ unit, games, goalie, ice, shifts, average }) => (
@@ -295,10 +261,48 @@ export function Overall(props: Props) {
             />
           ))}
         <ByGame {...props} topic={advice?.topic} />
-        {myOpenIce(surface)}
-        {spacing && <PlayerSpacing report={spacing} surface={surface} />}
-        {skating && <CompareShifts skating={skating} surface={surface} />}
-      </div>
-    </section>
-  );
+      </section>
+    ),
+    next: ((advice && !skating) || findings.length > 0) && (
+      <>
+        {advice && !skating && (
+          <Panel className="hr-advice">
+            {advice.notes.map((note) => (
+              <div key={note.heading} className="hr-tight">
+                <h2>{note.heading}</h2>
+                <p>{note.text}</p>
+              </div>
+            ))}
+            <div className="hr-tight hr-rule">
+              <h2>{advice.goalie ? "Next shot" : "Next shift"}</h2>
+              <p>{advice.next}</p>
+              <Drill
+                drill={advice.drill}
+                practice={surface.practice}
+                setup={advice.topic && drillFor(advice.topic)}
+              />
+            </div>
+          </Panel>
+        )}
+        {findings.length > 0 && (
+          <section className="hr-tight">
+            <h2>
+              {surface.reports?.goalies &&
+              !advice?.notes.some((n) => n.heading === "In net")
+                ? "In net"
+                : "Reviewed plays"}
+            </h2>
+            {findings.map((f) => (
+              <Trend
+                key={f.key}
+                finding={f}
+                subject={subject}
+                open={surface.open}
+              />
+            ))}
+          </section>
+        )}
+      </>
+    ),
+  };
 }

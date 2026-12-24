@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
@@ -129,23 +129,37 @@ export function ReviewSurface(props: ReviewProps) {
   const scope = reviewScope(props);
   return (
     <Workspace
-      key={scope}
+      // Another game or position of one person's reviews changes what stands on the page,
+      // never the page.
+      key={
+        props.reports
+          ? `reviews-${props.data.team}-${props.player ?? ""}`
+          : scope
+      }
       {...props}
+      scope={scope}
       allowed={allowed}
       resume={allowed && resume?.scope === scope ? resume : undefined}
     />
   );
 }
 
-function Workspace(props: ReviewProps & { allowed: boolean }) {
+function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
   const { data, staff, practice, onBack, clip, dispute, allowed, resume } =
     props;
   const root = useRef<HTMLDivElement>(null);
   const pages = useHonePages();
-  const [initial] = useState<ReviewVisit>(
-    () =>
-      resume?.current ?? { page: first(props), top: 0, choice: props.choice },
-  );
+  const arrive = (): ReviewVisit =>
+    resume?.current ?? { page: first(props), top: 0, choice: props.choice };
+  const [start, restart] = useState(() => ({
+    scope: props.scope,
+    visit: arrive(),
+  }));
+  let initial = start.visit;
+  if (start.scope !== props.scope) {
+    initial = { ...arrive(), top: -1 };
+    restart({ scope: props.scope, visit: initial });
+  }
   const view = pages?.current?.review ?? initial;
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
   const { page } = view;
@@ -239,10 +253,50 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     data.scrimmages?.sessions.some((s) => scrimmageKey(s.date) === page.game)
       ? page.game
       : undefined;
+  const personal = page.name === "review";
+  const links = !personal
+    ? []
+    : [
+        ...(reports?.goalies && visit
+          ? [
+              {
+                name: "Goalie coaching",
+                coaching: true,
+                go: () =>
+                  visit({
+                    page: "coaching",
+                    detail: "goalie",
+                    filters: {
+                      subject: page.player
+                        ? `player-${page.player}`
+                        : "personal",
+                      game: page.game,
+                    },
+                  }),
+              },
+            ]
+          : []),
+        ...(teamDate
+          ? [
+              {
+                name: "Team review",
+                go: () => open({ name: "team", game: teamDate }),
+              },
+            ]
+          : team && visit
+            ? [
+                {
+                  name: team === "recordings" ? "Team film" : "Team findings",
+                  go: () =>
+                    visit({ page: "findings", filters: { subject: team } }),
+                },
+              ]
+            : []),
+      ];
   const surface: Surface = {
     data,
     staff,
-    reports,
+    reports: reports && { ...reports, links },
     observations: {
       choice: view.choice,
       choose: (change) => surface.select(page, { ...view.choice, ...change }),
@@ -299,77 +353,41 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     },
   };
   return (
-    <div className="app-content hone-review" ref={root} tabIndex={-1}>
+    <div
+      className={
+        personal && allowed
+          ? "hone-review hone-reviews"
+          : "app-content hone-review"
+      }
+      ref={root}
+      tabIndex={-1}
+    >
       <link rel="stylesheet" href={styles} precedence="hone-review" />
       <fieldset className="hr-content" disabled={props.busy}>
-        <header className="hr-heading">
+        {personal && allowed ? (
           <PageBack onBack={back} disabled={props.busy}>
             <IconButton label="Back" variant="quiet" onClick={back}>
               <ChevronLeft size={22} aria-hidden />
             </IconButton>
           </PageBack>
-          <h1>
-            {reports?.goalies
-              ? "Goalie review"
-              : allowed
-                ? title(page, staff)
-                : "Game review"}
-          </h1>
-          {staff && page.name === "scouting" && visit && (
-            <Button
-              variant="quiet"
-              onClick={() => visit({ page: "video", detail: "scouting" })}
-            >
-              Scout games
-            </Button>
-          )}
-          {reports?.goalies && page.name === "review" && visit && (
-            <Button
-              className="hr-team-link"
-              variant="quiet"
-              aria-label="Goalie coaching"
-              onClick={() =>
-                visit({
-                  page: "coaching",
-                  detail: "goalie",
-                  filters: {
-                    subject: page.player ? `player-${page.player}` : "personal",
-                    game: page.game,
-                  },
-                })
-              }
-            >
-              Coaching <ArrowRight size={16} aria-hidden />
-            </Button>
-          )}
-          {teamDate ? (
-            <Button
-              className="hr-team-link"
-              variant="quiet"
-              aria-label="Team review"
-              onClick={() => open({ name: "team", game: teamDate })}
-            >
-              Team <ArrowRight size={16} aria-hidden />
-            </Button>
-          ) : (
-            team &&
-            visit && (
+        ) : (
+          <header className="hr-heading">
+            <PageBack onBack={back} disabled={props.busy}>
+              <IconButton label="Back" variant="quiet" onClick={back}>
+                <ChevronLeft size={22} aria-hidden />
+              </IconButton>
+            </PageBack>
+            <h1>{allowed ? title(page, staff) : "Game review"}</h1>
+            {staff && page.name === "scouting" && visit && (
               <Button
-                className="hr-team-link"
                 variant="quiet"
-                aria-label={
-                  team === "recordings" ? "Team film" : "Team findings"
-                }
-                onClick={() =>
-                  visit({ page: "findings", filters: { subject: team } })
-                }
+                onClick={() => visit({ page: "video", detail: "scouting" })}
               >
-                Team <ArrowRight size={16} aria-hidden />
+                Scout games
               </Button>
-            )
-          )}
-        </header>
-        {reports?.positions}
+            )}
+          </header>
+        )}
         {allowed ? (
           screen(page, surface, clip)
         ) : (

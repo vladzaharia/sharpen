@@ -29,6 +29,17 @@ import {
 import { reportLink } from "./report-model";
 
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
+vi.mock("../film/still", async (original) => ({
+  ...(await original<object>()),
+  FilmStill: () => null,
+}));
+vi.mock("./frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 const now = 1800000000;
 const self = { id: "one", name: "Skater A", number: "0" };

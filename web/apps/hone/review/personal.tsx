@@ -1,4 +1,16 @@
 import {
+  ArrowRight,
+  ChartColumn,
+  CirclePlay,
+  Clapperboard,
+  ClipboardList,
+  Shirt,
+  Snowflake,
+  TrendingUp,
+  Users,
+  Waypoints,
+} from "lucide-react";
+import {
   Button,
   Empty,
   Field,
@@ -51,6 +63,7 @@ import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
 import { GameCues } from "./focus";
+import { type Also, ReviewFrame } from "./frame";
 import { IceDetails, Measured } from "./measurements";
 import {
   counter,
@@ -67,7 +80,7 @@ import {
   type Surface,
   scout,
 } from "./model";
-import { myOpenIce, Overall } from "./overall";
+import { myOpenIce, overallParts } from "./overall";
 import styles from "./personal.css?url";
 import { opponentCues } from "./preparation";
 import { ScrimmageFilm } from "./scrimmage-film";
@@ -553,86 +566,123 @@ export function PlayerReview({
     dates.push({ id: last.id, title: last.title, at: last.startsAt });
     dates.sort((a, b) => b.at - a.at);
   }
-  if (staff && (!id || !self)) return <Empty>Player review unavailable</Empty>;
-  const header = (name: string, detail?: string, date?: DateRow) => {
-    const jersey = reviewJersey(
-      date ? [date] : reviewed,
-      all,
-      reviews,
-      self?.number,
-    );
-    const recap = date && reviews.find((r) => r.gameId === date.id);
-    const session = recap && linkedSession(surface, recap);
-    const sweater = session && recap && reviewColor(surface, session, recap);
-    const color =
-      jersey?.color ??
-      (jersey && validColor(sweater) ? shirtColors[sweater] : undefined);
-    const place = date && <GameRink data={data} game={date.id} />;
-    return (
-      <header className="hr-grid hr-bio">
-        {reports?.picker || (
-          <div className="hr-spread">
-            <Identity
-              number={jersey?.number}
-              name={name}
-              self={!staff}
-              detail={[color, detail].filter(Boolean).join(" · ")}
-            />
-            {place}
-          </div>
-        )}
-        <GamePicker
-          showLabel={!!reports?.picker}
-          disabled={surface.busy}
-          games={dates}
-          overall={!!reviewed.length}
-          game={date?.id}
-          change={(game) => select({ name: "review", player, game })}
-        />
-        {reports?.picker && (
-          <span className="hr-meta hr-scope">
-            {[date && jersey && `#${jersey.number}`, color, detail]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        )}
-        {reports?.picker && place}
-      </header>
-    );
+  const missing = staff && (!id || !self);
+  const overview = !game && reviewed.length > 0;
+  const date = missing || overview ? undefined : dateOf(dates, game);
+  const gone = missing || reports?.gone || (!!game && !date);
+  const review = date && reviews.find((r) => r.gameId === date.id);
+  const { visit } = surface;
+  const links = (gone ? [] : (reports?.links ?? [])).map(
+    (link): Also => ({ ...link, sign: link.coaching ? ClipboardList : Users }),
+  );
+  const openIce = myOpenIce(surface);
+  const ice = openIce && {
+    name: "My open ice",
+    sign: Snowflake,
+    body: openIce,
   };
-  if (!game && reviewed.length) {
-    const range = reviewRange(reviewed);
+  const day = recordingDates(dates.map((d) => d.at));
+  const frame = {
+    positions: reports?.positions,
+    picker: reports?.picker || (staff && !gone && self && <strong>{self.name}</strong>),
+    dates,
+    overall: reviewed.length > 0,
+    game: gone ? undefined : (date?.id ?? ""),
+    day,
+    busy: surface.busy,
+    choose: (next?: string) => select({ name: "review", player, game: next }),
+    watch: (key: Finding["key"], at: string, watch: string) =>
+      open({ name: "film", subject, key, game: at, watch }),
+    drill: reports?.drill,
+  };
+  const present = (rows: (Also | null | undefined | false)[]) =>
+    rows.filter((row): row is Also => !!row);
+
+  if (overview && !gone) {
+    const parts = overallParts({
+      subject,
+      reviews,
+      findings: all,
+      dates: reviewed,
+      surface,
+    });
+    const recent = reviewed[0];
+    const replay = recent && playerReplay(data, staff, recent.id);
     return (
-      <div className="hr-grid hr-personal">
+      <>
         <PersonalStyles />
-        {header(self?.name ?? reviews[0]?.name ?? "Player", range)}
-        <Overall
-          subject={subject}
-          reviews={reviews}
+        <ReviewFrame
+          {...frame}
+          fact={reviewRange(reviewed)}
           findings={all}
-          dates={reviewed}
-          surface={surface}
+          empty={["No clear", "observations"]}
+          act={
+            surface.replay && replay
+              ? { label: "Watch replay", go: () => surface.replay?.(replay) }
+              : undefined
+          }
+          also={present([
+            parts.skating && {
+              name: "Skating",
+              sign: Waypoints,
+              fact: parts.shifts && plural(parts.shifts, "shift"),
+              body: parts.skating,
+            },
+            {
+              name: "Numbers",
+              sign: ChartColumn,
+              fact: plural(reviewed.length, "game"),
+              body: parts.numbers,
+            },
+            parts.next && {
+              name: "Follow-up",
+              sign: TrendingUp,
+              body: parts.next,
+            },
+            ice,
+            ...links,
+          ])}
         />
-      </div>
+      </>
     );
   }
-  const date = game ? dates.find((d) => d.id === game) : dates[0];
-  const openIce = !game && !reviewed.length ? myOpenIce(surface) : null;
-  if (!date && openIce)
+  if (!date || gone) {
+    const replays =
+      (!staff && !gone && visit && data.replays?.length) || undefined;
     return (
-      <div className="hr-grid hr-personal">
+      <>
         <PersonalStyles />
-        {reports?.picker}
-        {openIce}
-      </div>
+        <ReviewFrame
+          {...frame}
+          findings={[]}
+          empty={gone ? ["Recording", "unavailable"] : ["No film", "yet"]}
+          act={
+            gone
+              ? missing
+                ? undefined
+                : { label: "Show reviews", go: () => frame.choose() }
+              : visit &&
+                (reports?.goalies
+                  ? { label: "Open ice", go: () => visit({ page: "ice" }) }
+                  : {
+                      label: "OnIce sessions",
+                      go: () => visit({ page: "onice" }),
+                    })
+          }
+          also={present([
+            !gone && ice,
+            replays !== undefined && {
+              name: "Game replays",
+              sign: Clapperboard,
+              fact: plural(replays, "game"),
+              go: () => visit?.({ page: "replays" }),
+            },
+            ...links,
+          ])}
+        />
+      </>
     );
-  if (!date)
-    return (
-      <Empty>
-        {game ? "Game review unavailable" : "No games to review yet."}
-      </Empty>
-    );
-  const review = reviews.find((r) => r.gameId === date.id);
+  }
   const destination = playerReplay(data, staff, date.id, review);
   const facts = review && filmFacts(review);
   const recent = date.id === last?.id ? last : null;
@@ -644,8 +694,8 @@ export function PlayerReview({
       : confirmed === "skater"
         ? "Skater"
         : undefined;
-  const focus = findings.find((f) => roleOf(f) === confirmed);
-  const rest = findings.filter((f) => f !== focus && roleOf(f) === confirmed);
+  const reads = findings.filter((f) => roleOf(f) === confirmed);
+  const [focus, ...rest] = reads;
   const improve = (f: Finding) =>
     isRisk(f.key) ? f.hits > 0 : f.hits < f.seen;
   const official = review ? review.official : recent?.official;
@@ -659,110 +709,175 @@ export function PlayerReview({
     session &&
     review &&
     !focus &&
-    surface.visit &&
+    visit &&
     session.skaters.some(
       (p) => p.number === review.number && p.shiftStarts.length,
     );
   const onReport =
     !staff && (!!review || findings.length > 0) && report(date.id);
+  const jersey = reviewJersey([date], all, reviews, self?.number);
+  const sweater = session && review && reviewColor(surface, session, review);
+  const color =
+    jersey?.color ??
+    (jersey && validColor(sweater) ? shirtColors[sweater] : undefined);
+  const watchReplay =
+    surface.replay && destination
+      ? { label: "Watch replay", go: () => surface.replay?.(destination) }
+      : undefined;
 
   return (
-    <div className="hr-grid hr-personal">
+    <>
       <PersonalStyles />
-      {header(review?.name ?? self?.name ?? "Player", role, date)}
-      {!chart && (review || official) && (
-        <div className="hr-grid hr-overview">
-          {review && facts && (
-            <Measured key={review.gameId} review={review} facts={facts} />
-          )}
-          <Official line={official ?? null} />
-        </div>
-      )}
-      <div className="hr-stack">
-        {!staff && <GameCues surface={surface} game={date.id} />}
-        {skating && <SkatingAdvice dated skating={skating} surface={surface} />}
-        {surface.replay && destination && (
-          <div className="hr-lesson-actions">
-            <Button onClick={() => surface.replay?.(destination)}>
-              Watch replay
-            </Button>
-            {session && surface.visit && (
-              <Button
-                onClick={() =>
-                  surface.visit?.({
-                    page: "scrimmages",
-                    game: session.date,
-                    detail: String(review?.number),
-                    followMine: !staff,
-                  })
-                }
-              >
-                Shift chart
-              </Button>
-            )}
-          </div>
-        )}
-        {!skating && (
-          <Coaching
-            surface={surface}
-            subject={subject}
-            focus={focus}
-            review={review}
-            game={date.id}
-          />
-        )}
-        {spacing && <PlayerSpacing dated report={spacing} surface={surface} />}
-        {onReport && (
-          <Button variant="quiet" onClick={onReport}>
-            Report a wrong jersey
-          </Button>
-        )}
-      </div>
-      <div className="hr-stack hr-skating">
-        {openIce}
-        {chart && review && facts && session && (
-          <>
-            <Measured review={review} facts={facts} chart />
-            <ReviewShifts
-              session={session}
-              number={review.number}
-              examples={skating?.examples ?? []}
-              surface={surface}
-            />
-          </>
-        )}
-        {session && (
-          <ScrimmageFilm
-            key={`film-${date.id}`}
-            session={session}
-            surface={surface}
-            linkedNumber={review?.number}
-          />
-        )}
-        {review && facts && (
-          <IceDetails key={review.gameId} review={review} facts={facts} />
-        )}
-        {id && (
-          <Control times={data.evidence?.times} game={date.id} player={id} />
-        )}
-        <Findings
-          title="Keep doing"
-          subject={subject}
-          game={date.id}
-          findings={rest.filter((f) => !improve(f))}
-          open={open}
-        />
-        <Findings
-          title="Next game"
-          subject={subject}
-          game={date.id}
-          findings={rest.filter(improve)}
-          open={open}
-        />
-        {focus && review && (
-          <Report surface={surface} review={review} focus={focus} />
-        )}
-      </div>
-    </div>
+      <ReviewFrame
+        {...frame}
+        fact={dayLabel(date.at, Date.now() / 1000)}
+        findings={reads}
+        empty={["No clear", "observations"]}
+        act={watchReplay}
+        also={present([
+          focus &&
+            watchReplay && {
+              name: watchReplay.label,
+              sign: CirclePlay,
+              go: watchReplay.go,
+            },
+          session &&
+            visit &&
+            destination &&
+            surface.replay && {
+              name: "Shift chart",
+              sign: ArrowRight,
+              go: () =>
+                visit({
+                  page: "scrimmages",
+                  game: session.date,
+                  detail: String(review?.number),
+                  followMine: !staff,
+                }),
+            },
+          (skating || spacing || chart) && {
+            name: "Skating",
+            sign: Waypoints,
+            fact: skating && plural(skating.matches.length, "shift"),
+            body: (
+              <>
+                {skating && (
+                  <SkatingAdvice dated skating={skating} surface={surface} />
+                )}
+                {spacing && (
+                  <PlayerSpacing dated report={spacing} surface={surface} />
+                )}
+                {chart && review && (
+                  <ReviewShifts
+                    session={session}
+                    number={review.number}
+                    examples={skating?.examples ?? []}
+                    surface={surface}
+                  />
+                )}
+              </>
+            ),
+          },
+          {
+            name: "Numbers",
+            sign: ChartColumn,
+            fact: jersey && `#${jersey.number}`,
+            body: (
+              <>
+                <div className="hr-spread hr-bio">
+                  <Identity
+                    number={jersey?.number}
+                    name={review?.name ?? self?.name ?? "Player"}
+                    self={!staff}
+                    detail={[color, role].filter(Boolean).join(" · ")}
+                  />
+                  <GameRink data={data} game={date.id} />
+                </div>
+                {review && facts && (
+                  <Measured
+                    key={review.gameId}
+                    review={review}
+                    facts={facts}
+                    chart={!!chart}
+                  />
+                )}
+                <Official line={official ?? null} />
+                {review && facts && (
+                  <IceDetails
+                    key={`ice-${review.gameId}`}
+                    review={review}
+                    facts={facts}
+                  />
+                )}
+                {id && (
+                  <Control
+                    times={data.evidence?.times}
+                    game={date.id}
+                    player={id}
+                  />
+                )}
+              </>
+            ),
+          },
+          (focus || review) && {
+            name: "Follow-up",
+            sign: TrendingUp,
+            body: (
+              <>
+                {!staff && <GameCues surface={surface} game={date.id} />}
+                {!skating && (
+                  <Coaching
+                    surface={surface}
+                    subject={subject}
+                    focus={focus}
+                    review={review}
+                    game={date.id}
+                  />
+                )}
+                <Findings
+                  title="Keep doing"
+                  subject={subject}
+                  game={date.id}
+                  findings={rest.filter((f) => !improve(f))}
+                  open={open}
+                />
+                <Findings
+                  title="Next game"
+                  subject={subject}
+                  game={date.id}
+                  findings={rest.filter(improve)}
+                  open={open}
+                />
+                {focus && review && (
+                  <Report surface={surface} review={review} focus={focus} />
+                )}
+              </>
+            ),
+          },
+          session && {
+            name: "Scrimmage film",
+            sign: Clapperboard,
+            body: (
+              <ScrimmageFilm
+                key={`film-${date.id}`}
+                session={session}
+                surface={surface}
+                linkedNumber={review?.number}
+              />
+            ),
+          },
+          !game && !reviewed.length && ice,
+          onReport && {
+            name: "Report a wrong jersey",
+            sign: Shirt,
+            go: onReport,
+          },
+          ...links,
+        ])}
+      />
+    </>
   );
 }
+
+const dateOf = (dates: DateRow[], game?: string) =>
+  game ? dates.find((d) => d.id === game) : dates[0];
