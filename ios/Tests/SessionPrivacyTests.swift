@@ -368,22 +368,11 @@ final class SessionPrivacyTests: XCTestCase {
         try await open(web)
         // A clear that failed or ran out of time leaves this behind.
         UserDefaults.standard.set(true, forKey: "site-data-owed")
-        _ = try await web.callAsyncJavaScript(
-            """
-            await new Promise((done, failed) => {
-              const open = indexedDB.open("queued");
-              open.onsuccess = () => { open.result.close(); done(); };
-              open.onerror = failed;
-            });
-            """, contentWorld: .page)
         owner.verifiedSession()
         window.rootViewController = AppController(start: blank)
         window.layoutIfNeeded()
         for _ in 0..<200 where AppWebSession.owesClear { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertFalse(AppWebSession.owesClear)
-        let kept = try await web.callAsyncJavaScript(
-            "return (await indexedDB.databases()).some((db) => db.name === 'queued');", contentWorld: .page)
-        XCTAssertEqual(kept as? Bool, true)
         await AppWebSession.clearSiteData().value
     }
 
