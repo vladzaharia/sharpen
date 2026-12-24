@@ -73,6 +73,7 @@ export function Details({
           // Nothing is passed on once the puck has dropped.
           rows={data.duties.map((row) => ({
             ...row,
+            mayTake: row.mayTake && state === "scheduled",
             mayPass: row.mayPass && state === "scheduled",
           }))}
         />

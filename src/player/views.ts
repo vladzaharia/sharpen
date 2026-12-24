@@ -377,6 +377,8 @@ export type PlayerGame = GameDayFlag & {
     mine: boolean;
     /** I hold it and the game has not started: I may pass it. */
     mayPass: boolean;
+    /** It is open, I am in and the game has not started: I may take it. Absent in an older copy. */
+    mayTake?: boolean;
   }[];
   /** My open sharpening offer for this game. */
   sharpening: SharpeningOffer | null;

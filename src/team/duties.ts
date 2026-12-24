@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { CA_ONLY } from "../copy";
+import { CA_ONLY, DUTY_NAMES } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { namesOf } from "../people/facts";
@@ -762,6 +762,35 @@ export function setDuty(
   )
     return;
   give(sql, game, duty, personId, who.personId, now);
+}
+
+/**
+ * A player who is in takes an open duty for themselves, as a Captain giving it to them would. The first of two takes it
+ * and the second is told who has it; pressing it again changes nothing.
+ */
+export function takeDuty(
+  sql: Sql,
+  personId: string,
+  gameId: string,
+  duty: Duty,
+  now: number,
+) {
+  const game = findGame(sql, gameId);
+  if (!open(game, now)) throw new InputError("This game has started.");
+  if (!dutiesOn(sql, game.team_id).includes(duty))
+    throw new InputError("That duty is not on for this team.");
+  if (!seated(sql, gameId).has(personId))
+    throw new InputError("Only a player who is in can hold a duty.");
+  const row = heldRows(sql, gameId).find((r) => r.duty === duty);
+  const thing = DUTY_NAMES[duty].toLowerCase();
+  if (row?.skipped)
+    throw new InputError(`Nobody brings ${thing} to this game.`);
+  if (row?.person_id === personId) return;
+  if (row?.person_id)
+    throw new InputError(
+      `${namesOf(sql, [row.person_id]).get(row.person_id) ?? "Player"} already has ${thing}.`,
+    );
+  give(sql, game, duty, personId, personId, now);
 }
 
 /** The holder gives a duty up for this game: the next in the rotation takes it, and the holder keeps their place in line. Pressing it again changes nothing. */

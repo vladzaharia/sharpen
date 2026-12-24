@@ -158,7 +158,7 @@ const ALLOWED = {
   ],
   game: [
     ...COMMON,
-    ..."statsFor runningLate lockerRoom jersey rink room.label room.source room.reportedAt room.revision room.canReport duties.duty duties.personId duties.mine duties.mayPass duties.holder".split(
+    ..."statsFor runningLate lockerRoom jersey rink room.label room.source room.reportedAt room.revision room.canReport duties.duty duties.personId duties.mine duties.mayPass duties.mayTake duties.holder".split(
       " ",
     ),
     ...under("game", [...ROW, ...MVP]),
@@ -709,6 +709,7 @@ const FULL = {
         holder: "Lee",
         mine: false,
         mayPass: true,
+        mayTake: true,
       },
     ],
     sharpening: offer,

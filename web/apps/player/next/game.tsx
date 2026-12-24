@@ -28,7 +28,6 @@ import { GameDetailsLink } from "../game-link";
 import { NoteModal } from "../game-reply";
 import type { GameJob } from "../jobs";
 import { Late, lateNow, useReturnFocus } from "../late";
-import { lateBy } from "../trip";
 import {
   ANSWER_WORDS,
   clock,
@@ -41,6 +40,7 @@ import {
   useAnswerer,
   waitlistPromise,
 } from "../shared";
+import { lateBy } from "../trip";
 import { type Home, type Look, useHome } from "./context";
 import { MyCrease } from "./crease";
 import { Gate } from "./gate";

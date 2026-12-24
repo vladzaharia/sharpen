@@ -39,9 +39,10 @@ export type DutyRow = {
   holder?: string | null;
   mine: boolean;
   mayPass: boolean;
+  mayTake?: boolean;
 };
 
-/** Who brings what. My own can be passed on until the puck drops. */
+/** Who brings what. Until the puck drops my own can be passed on and an open one taken. */
 export function Duties({
   gameId,
   rows,
@@ -53,6 +54,16 @@ export function Duties({
 }) {
   const { busy, write } = useWrite();
   const [passing, setPassing] = useState<string | null>(null);
+  const take = async (duty: string) => {
+    // A refusal means somebody else moved first: show who has it.
+    const outcome = await write(
+      duty,
+      "take-duty",
+      { gameId, duty },
+      { recheck: true },
+    );
+    if (outcome.ok) outcome.notify(`${dutyName(duty)} is yours.`);
+  };
   if (!rows.length && !count?.total) return null;
   return (
     <Group
@@ -62,7 +73,7 @@ export function Duties({
       }
     >
       <RowList label="Duties" cells={{ lead: true, action: true }}>
-        {rows.map(({ duty, holder, mine, mayPass }) => (
+        {rows.map(({ duty, holder, mine, mayPass, mayTake }) => (
           <ListRow
             key={duty}
             item={duty}
@@ -76,8 +87,7 @@ export function Duties({
             }
             badge={!mine && !holder ? "Open" : undefined}
             action={
-              mine &&
-              mayPass && (
+              mine && mayPass ? (
                 <Button
                   aria-label={`Can’t do it, ${dutyName(duty)}`}
                   disabled={busy !== null}
@@ -85,7 +95,15 @@ export function Duties({
                 >
                   Can’t do it
                 </Button>
-              )
+              ) : mayTake ? (
+                <Button
+                  aria-label={`Take ${dutyName(duty).toLowerCase()}`}
+                  disabled={busy !== null}
+                  onClick={() => void take(duty)}
+                >
+                  Take
+                </Button>
+              ) : undefined
             }
           />
         ))}

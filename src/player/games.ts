@@ -1029,6 +1029,10 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   const viewer = ctx.personId ?? "";
   const who = whoIsIn(ctx.sql, id, viewer, row.guest ? "counts" : undefined);
   const published = who.viewerIsSub ? null : playerSlots(ctx, row);
+  const takes =
+    viewer !== "" &&
+    gameRowView.state === "scheduled" &&
+    seated(ctx.sql, id).has(viewer);
   // Someone only asked to sub does not see who holds the duties.
   const duties = (who.viewerIsSub ? [] : gameDuties(ctx.sql, id)).map((d) => {
     const mine = viewer !== "" && d.personId === viewer;
@@ -1038,6 +1042,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       holder: d.personId ? (names.get(d.personId)?.name ?? "Player") : null,
       mine,
       mayPass: mine && gameRowView.state === "scheduled",
+      mayTake: takes && !d.personId,
     };
   });
   const final = stateOf(row, ctx.now) === "final";

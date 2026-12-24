@@ -249,6 +249,10 @@ export type Actions = {
     body: { gameId: string; duty: string };
     result: { passed: true };
   };
+  "take-duty": {
+    body: { gameId: string; duty: string };
+    result: { taken: true };
+  };
   "event-answer": {
     body: {
       eventId: string;

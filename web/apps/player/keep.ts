@@ -497,7 +497,7 @@ const gameFields = (data: Read<PlayerGame>) => ({
   hero: hero(data.hero),
   whoIsIn: whosIn(data.whoIsIn),
   duties: each(data.duties, (duty) => ({
-    ...pick(duty, ["duty", "personId", "mine", "mayPass"]),
+    ...pick(duty, ["duty", "personId", "mine", "mayPass", "mayTake"]),
     holder: duty.holder && withoutIds(duty.holder),
   })),
   sharpening: data.sharpening && offer(data.sharpening),

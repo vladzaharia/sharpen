@@ -28,6 +28,7 @@ import {
   seasonOf,
   setDuty,
   settleDuties,
+  takeDuty,
 } from "../src/team/duties";
 import { duties as dutiesRead } from "../src/team/gameday-bench";
 import { deleteGame, removeTeamGames, type Who } from "../src/team/games";
@@ -500,6 +501,27 @@ describe("duties", () => {
     });
   });
 
+  it("a player who is in takes an open duty once, and the first of two keeps it", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      saveDutyOptIns(sql, "ann", "blue", [], NOW);
+      saveDutyOptIns(sql, "bob", "blue", [], NOW);
+      saveDutyOptIns(sql, "cy", "blue", [], NOW);
+      for (const id of ["ann", "bob"]) say(sql, id, "in");
+      const take = (who: string, duty: Duty = "beer", now = NOW) =>
+        fails(() => takeDuty(sql, who, "g1", duty, now));
+      expect(take("dee")).toBe("Only a player who is in can hold a duty.");
+      expect(take("ann", "pucks")).toBe("That duty is not on for this team.");
+      expect(take("ann", "beer", GAME)).toBe("This game has started.");
+      expect(holder(sql)).toBeNull();
+      expect(take("ann")).toBe("");
+      expect(take("ann")).toBe("");
+      expect(take("bob")).toBe("ann already has beer.");
+      expect(holder(sql)).toBe("ann");
+      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
+    });
+  });
+
   it("the duty rotates across games open at the same time", async () => {
     await seed();
     await inServer(({ sql }) => {
@@ -596,7 +618,7 @@ describe("duties", () => {
       settleDuties(sql, NOW + 60);
       assignDuties(sql, "g1", NOW + 61);
       expect(holder(sql)).toBe("ann");
-      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
+      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
       expect(
         sql.exec("SELECT set_by FROM game_duties WHERE game_id = 'g1'").one()
           .set_by,
@@ -613,7 +635,7 @@ describe("duties", () => {
       requestReconfirm(sql, "g1");
       settleDuties(sql, NOW + 60);
       expect(holder(sql)).toBe("ann");
-      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
+      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
       say(sql, "ann", "in", NOW + 70);
       expect(holder(sql)).toBe("ann");
       say(sql, "ann", "out", NOW + 80);
@@ -714,7 +736,7 @@ describe("duties", () => {
       runTeamSweeps({ storage }, NOW + 80);
       runTeamSweeps({ storage }, NOW + 90);
       expect(holder(sql)).toBe("ann");
-      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
+      expect(notices(sql)).toEqual([noticeFor(2, "ann")]);
       expect(
         sql.exec("SELECT version FROM game_duties WHERE game_id = 'g1'").one()
           .version,
