@@ -520,16 +520,14 @@ export function SettingsTools({ children }: { children?: ReactNode }) {
 export function AccountSettings() {
   if (embedded) return null;
   return (
-    <section className="trip-stack account-settings">
-      <RowList
-        className="preference-links"
-        label="Account"
-        cells={{ lead: true, last: true }}
-      >
-        <AppSignOut row />
-        <DeleteAccount />
-      </RowList>
-    </section>
+    <RowList
+      className="account-settings"
+      label="Account"
+      cells={{ lead: true, last: true }}
+    >
+      <AppSignOut row />
+      <DeleteAccount />
+    </RowList>
   );
 }
 

@@ -43,9 +43,6 @@
   .trip-extras .list-row__lead {
     color: var(--accent);
   }
-  .account-settings .list-row__lead {
-    color: var(--muted);
-  }
   .preference-links .list-row__meta,
   .trip-explanation,
   .trip-options small,
