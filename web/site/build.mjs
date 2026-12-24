@@ -66,7 +66,7 @@ const emo = (raw) => {
   used.add(name);
   return `<svg class="emo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#e-${name}" width="64" height="64"/></svg>`;
 };
-// {{n:19 Kim rank_c}}: a player's number, name and optional mark, kept on one line.
+// {{n:24 Hollander rank_c}}: a player's number, name and optional mark, kept on one line.
 html = html.replace(
   /\{\{n:(\d+) (\w+)(?: (\w+))?\}\}/g,
   (_, number, who, mark) =>

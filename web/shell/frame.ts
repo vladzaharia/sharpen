@@ -25,6 +25,14 @@ export type Frame = {
   /** Opens Everything; on a phone its page, wider it moves the focus to the search. */
   openEverything(): void;
 };
+/** Where what stands beside a page goes. Every frame provides it, one of an app or not. */
+export type Pane = Pick<Frame, "pane" | "quiet">;
+export const PaneContext = createContext<Pane | null>(null);
+export function usePane(): Pane {
+  const pane = useContext(PaneContext);
+  if (!pane) throw new Error("Outside a frame");
+  return pane;
+}
 export const FrameContext = createContext<Frame | null>(null);
 export function useFrame(): Frame {
   const frame = useContext(FrameContext);

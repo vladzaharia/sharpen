@@ -103,9 +103,15 @@ export const subShown = (
 ) =>
   held ? { on: held.until !== null, until: held.until ?? saved.until } : saved;
 
-/** Without a player identity: Register where the club has Stride, else the person's page. */
-export const homeProfile = (rows: readonly { app: { id: string } }[] = []) =>
-  rows.some(({ app }) => app.id === "player") ? "register" : "profile";
+/** Who has not registered finds Register where the club has Stride, else the person's page. */
+export const homeProfile = (server: {
+  identity?: { unregistered?: true };
+  rows: readonly { app: { id: string } }[];
+}) =>
+  (!server.identity || server.identity.unregistered) &&
+  server.rows.some(({ app }) => app.id === "player")
+    ? "register"
+    : "profile";
 
 /** What the thing in the hand is called. */
 export const deviceName = (coarse: boolean, short: number) =>

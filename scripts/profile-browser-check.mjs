@@ -4799,11 +4799,10 @@ try {
         teamsManager = !self;
         clubClock.now = midnight / 1000 - 60;
         await page.clock.setFixedTime(midnight);
-        const path = self ? "/profiles" : `/teams/${team.id}`;
+        const path = self ? "/profile" : `/teams/${team.id}`;
         await page.goto(
           `${origin}${path}?guild=${guildId}${self ? "" : "&part=discipline"}`,
         );
-        if (self) await (await officeLink(page, "My profile")).click();
         const list = self
           ? page.locator(".profile-discipline")
           : page.getByRole("list", { name: "Discipline" });

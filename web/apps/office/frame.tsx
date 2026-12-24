@@ -252,6 +252,7 @@ export function OfficeFrame({
           }),
         facts,
         toFix,
+        embedded,
       ),
     [scope, router, kept, labelsFor, pathname, facts, toFix],
   );
