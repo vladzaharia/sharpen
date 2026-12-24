@@ -561,17 +561,17 @@
     font-weight: 650;
   }
 
-  /* Why the shop said no. */
-  /* Black under a red line, on the cut, right over the buttons. */
+  /* Why a sticker brought you here: a line on the cut, its icon on the page's edge. */
   .stride-skates__sticker {
     grid-column: 1 / -1;
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
-    padding: 0 var(--pad-r) 0 var(--pad);
+    padding: 0 4px 0 14px;
     background: var(--surface);
     font-weight: 700;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
   }
   .stride-skates__sticker > svg {
     flex: none;
