@@ -91,6 +91,9 @@ vi.mock("@tanstack/react-query", async (original) => ({
         isSuccess: true,
         data: { today: "2030-01-01", teams: [], games: [] },
       };
+    // The module chooser, shown with every module off, has its own tests.
+    if (name === "settings" && view.scope.enabledModules.length)
+      return { isSuccess: true, data: { scope: "manager", paused: false } };
     if (name === "dashboard")
       return { isSuccess: true, data: { sessions: [{}].slice(1) } };
     if (name !== "office-home" && name !== "sync-history")
@@ -146,10 +149,10 @@ describe("Front Office home by grant", () => {
     expect(view.reads).toEqual([
       "office-home",
       "sync-history",
+      "settings",
       "team-overview-games",
       "team-league",
       "team-players",
-      "settings",
     ]);
     for (const visible of [
       "to fix",
