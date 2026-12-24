@@ -41,12 +41,26 @@
       }
       return getComputedStyle(node).backgroundColor;
     };
+    // A card only lies in its column, whose own ground shows beside it, so it is not the ground.
+    const card = (node) => {
+      const column =
+        node.closest(
+          "dialog, [role=dialog], .shell-shell__places, .shell-shell__main, .shell-shell__side",
+        ) ?? document.body;
+      return (
+        node.getBoundingClientRect().width <
+        column.getBoundingClientRect().width - 2
+      );
+    };
     // The ground at a point: every layer down to the first solid one, laid over each other,
     // so a scrim is not painted a second time and nothing shows through. Controls are not ground.
     const ground = (x, y) => {
       const layers = [];
       for (const node of document.elementsFromPoint(x, y)) {
-        if (node.closest("button, a, input, select, textarea, [role=button]"))
+        if (
+          node.closest("button, a, input, select, textarea, [role=button]") ||
+          card(node)
+        )
           continue;
         const color = paint(node, x, y);
         const alpha = rgba(color)[3];
