@@ -8,7 +8,7 @@ import {
   skaterSpotsLeft,
   spotsLeftShort,
 } from "../copy";
-import { dateLabel, dayOfDate } from "../core/game-clock";
+import { dateLabel, dateRange, dayOfDate, today } from "../core/game-clock";
 import {
   gameSheet,
   type RinkGuide,
@@ -31,7 +31,6 @@ import { textEmoji } from "../emojis";
 import { clubLetters } from "../pictures/club";
 import type { PictureSpec, WeekPicture } from "../pictures/spec";
 import type { Message } from "../protocol";
-import { DEFAULT_TIMEZONE } from "../zones";
 import { type ArenaWeek, horizonOf, loaded } from "./arena-week";
 import { addDays } from "./time";
 import {
@@ -55,24 +54,26 @@ import {
 } from "./times";
 import type { Session, SessionKind } from "./types";
 
-/** "Dec 14 to 20", "Dec 28 to Jan 3"; from (default: monday) starts it later, "Dec 20" on the last day; to (default: the week's end) ends it sooner. */
+/** "Dec 14 to 20", "Dec 28 to Jan 3", the year once at the end when it is not
+ * this year; from (default: monday) starts it later, "Dec 20" on the last day;
+ * to (default: the week's end) ends it sooner. */
 export function weekRange(
   monday: string,
+  today: string | Temporal.PlainDate,
   from = monday,
   to = addDays(monday, 6),
 ): string {
   const weekEnd = addDays(monday, 6);
   const end = [to, weekEnd].sort()[0] ?? weekEnd;
   const start = from > monday && from <= end ? from : monday;
-  const head = dateLabel(start, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
-  if (start === end) return head;
-  return start.slice(0, 7) === end.slice(0, 7)
-    ? `${head} to ${Number(end.slice(-2))}`
-    : `${head} to ${dateLabel(end, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`;
+  if (start === end || start.slice(0, 7) !== end.slice(0, 7))
+    return dateRange(start, end, today);
+  const year = Temporal.PlainDate.from(today).year;
+  const theirs = Number(end.slice(0, 4));
+  return `${dateLabel(start, null)} to ${Number(end.slice(-2))}${theirs === year ? "" : `, ${theirs}`}`;
 }
 /** "Mon Dec 14". */
-export const dayLabel = (date: string) =>
-  dayOfDate(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
+export const dayLabel = (date: string) => dayOfDate(date, today());
 export const goingButtonId = (
   monday: string,
   rinkId: string,
@@ -192,7 +193,7 @@ function drawn(
   const live = times.filter((time) => !time.started);
   const open = live.filter((time) => !shut(time));
   const out = live.length > 0 && !open.length;
-  const range = weekRange(week.monday);
+  const range = weekRange(week.monday, week.today);
   const days = Array.from({ length: 7 }, (_, at) => {
     const date = addDays(week.monday, at);
     const all = times.filter((time) => time.date === date);
@@ -445,7 +446,7 @@ export function arenaMessage(
 ): Message {
   const kind = kindName(week.kind);
   const { name } = week.rink;
-  const range = weekRange(week.monday);
+  const range = weekRange(week.monday, week.today);
   const site = press("site", siteOf(week));
   const times = timesOf(week);
   const live = times.filter((time) => !time.started);

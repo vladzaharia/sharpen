@@ -117,6 +117,9 @@ export const monthLabel = (seconds: number, timeZone = DEFAULT_TIMEZONE) =>
 
 /** The hour from which a day is a night. */
 const EVENING = 17;
+/** Today by the calendar of a place. */
+export const today = (timeZone = DEFAULT_TIMEZONE) =>
+  Temporal.Now.plainDateISO(timeZone);
 /** How many days from `now` a time is, by the calendar of its place. */
 export const daysAway = (seconds: number, now: number, timeZone: string) =>
   gameDateTime(now, timeZone)
