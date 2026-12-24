@@ -38,6 +38,7 @@ import { CalendarHead } from "./head";
 import { hoursWord, isAnyHours } from "./ice-board";
 import { useIceOnline } from "./ice-choice";
 import type { IceFinder } from "./ice-finder";
+import { ownView } from "./kinds";
 import type {
   CalendarFilters,
   CalendarItem,
@@ -358,9 +359,7 @@ export function Calendar({
                         ? [{ value: "ice" as const, label: menu.ice }]
                         : []),
                     ]}
-                    value={
-                      finds ? "ice" : filters.mode === "all" ? "all" : "mine"
-                    }
+                    value={finds ? "ice" : ownView(filters.mode)}
                     onChange={(next) =>
                       next === "ice" ? finder?.look() : leave(next)
                     }
