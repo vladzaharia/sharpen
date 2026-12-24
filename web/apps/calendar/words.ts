@@ -103,6 +103,10 @@ export function linkedGameWords(
   return `${when} ${what}${now}`;
 }
 
+/** The one day listed, once something of `day` is opened: a plan of another day lists the whole week. */
+export const dayKept = (only: string, day?: string) =>
+  only === day ? only : "";
+
 /** "Tomorrow, you’re in": the small line over the time of a plan. */
 export const dayAnd = (day: string, said?: string | null) =>
   said ? `${day}, ${said.charAt(0).toLowerCase()}${said.slice(1)}` : day;

@@ -63,6 +63,7 @@ import { type Mark, WeekBoard } from "./week-board";
 import weekBoard from "./week-board.css?url";
 import { boardDay, boardDays, planMark } from "./week-marks";
 import {
+  dayKept,
   dayStep,
   openAddress,
   openDepth,
@@ -282,7 +283,7 @@ export function Calendar({
   function chooseMark({ key }: Mark) {
     if (finds?.late(key)) finds.any();
     const on = visible.find(({ item }) => item.key === key)?.day;
-    if (only && on !== only) setOnly("");
+    if (only) setOnly(dayKept(only, on));
     if (key !== open) return setOpen(key);
     // The list brings what opens into view. What is open already, this does.
     const item = list.current?.querySelector<HTMLElement>('[data-form="open"]');
@@ -496,6 +497,7 @@ export function Calendar({
                 openItem={(item, on) => {
                   if (!openAddress(item.key)) return;
                   followingToday.current = on === range.today;
+                  if (only) setOnly(dayKept(only, on));
                   openPlan(item.key, { ...selection, ...kept, day: on });
                 }}
                 askAll={(on) => {

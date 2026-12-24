@@ -26,9 +26,7 @@ export function tripBoard(
       .toString();
   const start = dayOf(trip.start);
   const days = boardDays(first);
-  return !month &&
-    days.includes(start) &&
-    days.includes(dayOf(trip.end - 1))
+  return !month && days.includes(start) && days.includes(dayOf(trip.end - 1))
     ? first
     : start;
 }

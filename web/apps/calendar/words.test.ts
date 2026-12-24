@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dayAnd,
+  dayKept,
   hereTime,
   openAddress,
   openKey,
@@ -61,4 +62,10 @@ describe("the time where the reader is", () => {
   it("is left out when it is the same", () => {
     expect(hereTime(at, "America/Los_Angeles", "America/Tijuana")).toBeNull();
   });
+});
+
+it("lets the chosen day go when a plan of another day is opened", () => {
+  expect(dayKept("2026-12-23", "2026-12-23")).toBe("2026-12-23");
+  expect(dayKept("2026-12-23", "2026-12-24")).toBe("");
+  expect(dayKept("", "2026-12-24")).toBe("");
 });
