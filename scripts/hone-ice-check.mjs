@@ -79,21 +79,23 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   /** @param {string} name */
   const button = (name) => page.getByRole("button", { name, exact: true });
   const details = page.getByRole("region", { name: "Session details" });
-  const sessions = page.getByRole("list", { name: "Sessions", exact: true });
+  const sessions = page.locator(".hone-ice__sessions");
+  const mineList = sessions.getByRole("list", { name: "Mine", exact: true });
   const dialog = page.getByRole("dialog");
   const match = button("Match my jersey");
-  const shared = details.getByText("12 clips reviewed (1:38) · 7 observations");
+  const shared = details
+    .locator("dl")
+    .filter({ hasText: /Clips12Reviewed1:38Observations7/ });
   const example = button("Watch 0:04 · Wall receptions");
   /** @param {boolean} matched */
   async function review(matched) {
     await details.getByRole("heading", { name: "Session review" }).waitFor();
     const rows = details.getByRole("listitem");
-    await rows
-      .filter({ hasText: "Wall receptions" })
-      .getByText(matched ? "Session 2 of 3 · You 1 of 1" : "2 of 3", {
-        exact: true,
-      })
+    const wall = rows.filter({ hasText: "Wall receptions" });
+    await wall
+      .getByText(matched ? "Session 2 of 3" : "2 of 3", { exact: true })
       .waitFor();
+    if (matched) await wall.getByText("You 1 of 1", { exact: true }).waitFor();
     await rows
       .filter({ hasText: "Shots on target" })
       .getByText("3 of 4", { exact: true })
@@ -105,12 +107,38 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       (await details.textContent()) ?? "",
       /Going|My jersey|personal observation/,
     );
+  /** A poster draws its picture from the film of its own session, when it is
+   * seen. No other film is read.
+   * @param {number} from @param {(string | undefined)[]} shown */
+  const onlyFilmOf = (from, ...shown) =>
+    assert.deepEqual(
+      traffic.replays.slice(from).filter((read) => !shown.includes(read.id)),
+      [],
+    );
+  /** @param {string} jersey */
+  async function wears(jersey) {
+    await details.getByRole("heading", { name: "My jersey" }).waitFor();
+    await details
+      .locator(".hone-ice__mine")
+      .getByText(jersey, { exact: true })
+      .waitFor();
+  }
+  /** The sweaters are behind their row once the session has been read.
+   * @param {"What you wore" | "Other jerseys"} name */
+  async function openRail(name) {
+    const row = details.getByRole("button", { name, exact: true });
+    await row.waitFor();
+    if ((await row.getAttribute("aria-expanded")) === "false")
+      await row.click();
+  }
   /** @param {string} name */
   async function capture(name) {
     await page.evaluate(() => document.fonts.ready);
     const { copy, wide } = await page.evaluate(() => {
       const words = [];
-      const nodes = document.querySelectorAll(".hone-ice *, [role=dialog] *");
+      const nodes = document.querySelectorAll(
+        ".hone-ice *, .hone-ice__sessions *, [role=dialog] *",
+      );
       for (const el of nodes)
         words.push(
           el.textContent,
@@ -145,10 +173,12 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await openDoor(page, "Open ice");
     await page.getByRole("heading", { name: "Open ice", level: 1 }).waitFor();
     await page.waitForURL((url) => url.searchParams.get("detail") === going.id);
-    await sessions
-      .getByRole("button", { name: /^Stick and Puck .*East · Going$/ })
+    await mineList
+      .getByRole("button", {
+        name: /^Stick and Puck .*East · Going · Reviewed$/,
+      })
       .waitFor();
-    await details.getByText("My jersey · #85 · Light blue").waitFor();
+    await wears("Light blue 85");
     await details.getByText("1 personal observation").waitFor();
     await button("Watch 0:12").waitFor();
     await button("Watch 16:54").waitFor();
@@ -157,7 +187,8 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await review(true);
     await capture("automatic");
 
-    const row = sessions.getByRole("button", { name: /^Drop-in .*West$/ });
+    const row = sessions.getByRole("button", { name: /^Drop-in .*West( · .+)?$/ });
+    assert.equal(await mineList.getByRole("button", { name: /West/ }).count(), 0);
     await row.click();
     await page.waitForURL(
       (url) => url.searchParams.get("detail") === sessionId,
@@ -181,7 +212,10 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     drop.requestable = false;
     drop.status = "running";
     await button("Analyze").click();
-    await details.getByText("Analyzing").waitFor();
+    await details.locator('[data-state="reviewing"]').waitFor();
+    await mineList
+      .getByRole("button", { name: /West · Being reviewed$/ })
+      .waitFor();
     assert.deepEqual(posts, ["preview", "preview", "run"]);
     assert.equal(await button("Analyze session").count(), 0);
 
@@ -200,15 +234,11 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       wearer,
       { number: 19, color: 9, at: 114, taken: true },
     ];
-    await page
-      .locator(".hone-ice")
-      .getByRole("button", { name: "Refresh" })
+    await sessions
+      .getByRole("button", { name: "Refresh", exact: true })
       .click();
     await shared.waitFor();
-    assert.equal(
-      traffic.replays.filter((read) => read.kind === "movie").length,
-      0,
-    );
+    onlyFilmOf(0, going.replay, gameId);
     // The roster now lists this player as a goalie. They skated out here.
     if (!staff) traffic.usual = "goalie";
     await noPersonal();
@@ -219,23 +249,26 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       .waitFor();
     await checkAutoplay(page, 0);
     await frame(page, "blue");
-    assert.equal(traffic.replays[0]?.kind, "index");
-    assert.ok(traffic.replays.every((r) => r.id === gameId));
+    assert.equal(traffic.replays.find((r) => r.id === gameId)?.kind, "index");
+    onlyFilmOf(0, going.replay, gameId);
     await button("Back").click();
     await shared.waitFor();
     assert.equal(await row.getAttribute("aria-current"), "true");
 
-    const jersey = details.getByRole("combobox", { name: "Jersey" });
+    const jersey = details.getByRole("group", { name: "Jersey", exact: true });
+    /** @param {RegExp} name */
+    const sweater = (name) => jersey.getByRole("radio", { name }).check();
+    await openRail("What you wore");
     assert.ok(await match.isDisabled());
-    await jersey.selectOption({ label: "#19 · Blue · Taken" });
+    await sweater(/Blue 19\s*Taken$/);
     assert.ok(await match.isDisabled());
     await button("Watch 1:54").waitFor();
-    await jersey.selectOption({ label: "#0 · Red" });
+    await sweater(/Red 0$/);
     await button("Watch 0:07").waitFor();
-    await jersey.selectOption({ label: "#0 · Blue" });
+    await sweater(/Blue 0$/);
     await button("Watch 0:37").waitFor();
     await match.click();
-    await dialog.getByText("#0 · Blue", { exact: true }).waitFor();
+    await dialog.getByText("Blue 0", { exact: true }).waitFor();
     // A different confirmation changed the session while this dialog was open.
     drop.version = "c".repeat(32);
     await page.evaluate(() =>
@@ -245,21 +278,23 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     assert.ok(await button("Match jersey").isDisabled());
     await button("Cancel").click();
     assert.equal(posts.length, 3);
-    await jersey.selectOption({ label: "#0 · Blue" });
+    await openRail("What you wore");
+    await sweater(/Blue 0$/);
     await match.click();
-    await dialog.getByText("#0 · Blue", { exact: true }).waitFor();
+    await dialog.getByText("Blue 0", { exact: true }).waitFor();
     approved = { action: "match", sessionId, ...blue, version: drop.version };
     wearer.mine = "manual";
     drop.personal = 1;
     drop.patterns = patterns(true);
     drop.version = "d".repeat(32);
     await button("Match jersey").click();
-    await details.getByText("My jersey · #0 · Blue").waitFor();
+    await wears("Blue 0");
     await details
       .getByText("1 personal observation", { exact: true })
       .waitFor();
+    await openRail("Other jerseys");
     await details
-      .getByRole("combobox", { name: "Jersey to watch", exact: true })
+      .getByRole("group", { name: "Jersey to watch", exact: true })
       .waitFor();
     await review(true);
     await capture("matched");
@@ -282,13 +317,14 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await button("Back").click();
     await review(true);
     await button("Remove match").click();
-    await dialog.getByText("#0 · Blue", { exact: true }).waitFor();
+    await dialog.getByText("Blue 0", { exact: true }).waitFor();
     approved = { action: "unmatch", sessionId, ...blue, version: drop.version };
     delete wearer.mine;
     delete drop.personal;
     drop.patterns = patterns(false);
     drop.version = "e".repeat(32);
     await button("Remove").click();
+    await openRail("What you wore");
     await match.waitFor();
     await shared.waitFor();
     await button("Watch replay").waitFor();
@@ -346,7 +382,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await page.waitForURL(
         (url) => url.searchParams.get("detail") === going.id,
       );
-      await details.getByText("My jersey · #85 · Light blue").waitFor();
+      await wears("Light blue 85");
       await button("Back").click();
       await overall.waitFor();
       const attendingRow = overall
@@ -371,7 +407,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
         "match",
         "unmatch",
       ]);
-      assert.equal(traffic.replays.length, reads);
+      onlyFilmOf(reads, going.replay, attending.replay);
       await button("Goalie reviews").click();
       await page.getByText("No goalie footage reviewed.").waitFor();
       assert.equal(await overall.count(), 0);

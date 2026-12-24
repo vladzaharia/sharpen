@@ -1210,6 +1210,11 @@ export const guide = async (t, name) => {
           node.matches(".ui-slab__thumb > i") &&
           getComputedStyle(node.parentElement).clipPath !== "none"
         ) &&
+        // Open ice draws its empty sheet larger than the picture, which crops it.
+        !(
+          node.closest(".hone-ice__film") &&
+          document.documentElement.scrollWidth <= width
+        ) &&
         // A result's halves stand aside for the winner; their board clips them.
         !node.closest(".ui-score-entry__board") &&
         // A slab's fill leans past its end and the slab clips it. The slab itself is measured.

@@ -166,10 +166,18 @@ async function openIce(h, t, staff) {
   await h.shot(t, `calendar-open-${role}`);
   await offer.click();
   const details = page.locator(".hone-ice__details");
-  const rink = details.locator(".rink-place-link");
+  // The rink's row opens its guide.
+  const rink = details
+    .getByRole("listitem")
+    .filter({ hasText: "Rink guide" })
+    .getByRole("button");
   await rink.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("detail"), id);
-  assert.match(await rink.textContent(), /Rink 2/);
+  await details
+    .getByRole("listitem")
+    .filter({ hasText: "Rink guide" })
+    .filter({ hasText: "Rink 2" })
+    .waitFor();
   if (staff)
     await details.getByRole("button", { name: "Analyze session" }).waitFor();
   else await details.getByRole("heading", { name: "Session review" }).waitFor();
@@ -201,6 +209,10 @@ async function openIce(h, t, staff) {
   }
   assert.deepEqual(asked, new Set(multiple ? [team, "red"] : [team]));
   assert.deepEqual(traffic.writes, []);
-  assert.deepEqual(traffic.replays, []);
+  // The poster draws its picture from its own session's film. No other is read.
+  assert.deepEqual(
+    traffic.replays.filter((read) => staff || read.id !== review.replay),
+    [],
+  );
   assert.deepEqual(t.errors, []);
 }
