@@ -502,8 +502,7 @@ function Mat({
   );
 }
 
-const nameOf = (profile: Profile) =>
-  profile.person.name || profile.discord_name;
+const nameOf = (profile: Profile) => profile.name;
 
 function Person({ profile }: { profile: Profile }) {
   const { number } = profile.person;

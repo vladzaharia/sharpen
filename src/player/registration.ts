@@ -1,4 +1,11 @@
 import type { JerseyHint } from "../core/jerseys";
+import {
+  leagueNumbers,
+  namesOf,
+  nextTeam,
+  numberOf,
+  sameNumber,
+} from "../people/facts";
 import { signInJersey } from "../sign-in-jersey";
 import { currentRoster } from "../team/league/matching";
 
@@ -30,22 +37,6 @@ export function savedRegistration(sql: SqlStorage, discordId: string) {
     .toArray()[0];
 }
 
-/** The team of the player's next game, or the first one while nothing is scheduled. */
-function nextTeam(sql: SqlStorage, teams: readonly Membership[], now: number) {
-  if (teams.length < 2) return teams[0];
-  const next = sql
-    .exec<{ team_id: string }>(
-      `SELECT team_id FROM games
-       WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL
-         AND status = 'scheduled' AND kind IN ('game', 'playoff') AND starts_at >= ?
-       ORDER BY starts_at, id LIMIT 1`,
-      JSON.stringify(teams.map((team) => team.id)),
-      now,
-    )
-    .toArray()[0];
-  return teams.find((team) => team.id === next?.team_id) ?? teams[0];
-}
-
 /** A team's number stands before the one the player typed, as in Stride. Where teams differ,
  * the number and the sweater are those of the next game. */
 export function ownPlayerIdentity(
@@ -56,26 +47,26 @@ export function ownPlayerIdentity(
 ): PlayerIdentity | undefined {
   const row = savedRegistration(sql, actor.id);
   if (!row) return undefined;
-  const typed = /^\d{1,2}$/.test(row.number ?? "") ? (row.number ?? "") : "";
   const teams = teamOn
-    ? registrationTeams(sql, row.person_id, actor.roles ?? []).map((team) => ({
-        ...team,
-        numeral: team.numeral || typed,
-      }))
+    ? registrationTeams(sql, row.person_id, actor.roles ?? [])
     : [];
-  const agreed = agreedNumber(
-    teams.length ? teams.map((team) => team.numeral) : [typed],
-  );
-  const next = agreed ? undefined : nextTeam(sql, teams, now);
-  const number = agreed || (next?.numeral ?? "");
-  if (!row.name?.trim() && !number) return undefined;
-  const jersey = signInJersey(
-    sql,
+  const number = numberOf(sql, row.person_id, undefined, {
+    teamOn,
+    roles: actor.roles ?? [],
     now,
-    next?.numeral ? [next.id] : teams.map((team) => team.id),
-  );
+  });
+  const ids = teams.map((team) => team.id);
+  // Where the teams' numbers differ, the sweater is that of the next game.
+  // The numbers compared are those numberOf compared: a team's, else the saved one.
+  const worn = teams.flatMap((team) => team.numeral || row.number || []);
+  const agreed = worn.every((one) => sameNumber(one, number));
+  const next = agreed ? undefined : nextTeam(sql, ids, now);
+  if (!row.name?.trim() && !number) return undefined;
+  const jersey = signInJersey(sql, now, next ? [next] : ids);
   return {
-    name: row.name?.trim() || actor.name,
+    name:
+      namesOf(sql, [row.person_id], { teamOn }).get(row.person_id) ??
+      actor.name,
     number,
     ...(jersey && { jersey }),
     ...(row.registered_at === null && { unregistered: true }),
@@ -91,6 +82,9 @@ export function registrationTeams(
   roles: readonly string[],
 ): Membership[] {
   const roster = personId ? currentRoster(sql, personId) : [];
+  const league = personId
+    ? leagueNumbers(sql, [personId]).get(personId)
+    : undefined;
   const held = new Set(roles);
   const mapped = new Set(
     sql
@@ -119,18 +113,13 @@ export function registrationTeams(
       const rows = roster.filter((row) => row.team_id === team.id);
       if (!rows.length && !mapped.has(team.id) && !manual.has(team.id))
         return [];
-      const numbers = rows
-        .map((row) => row.roster_number)
-        .filter((number) => /^\d{1,2}$/.test(number));
-      const numeral = numbers.length
-        ? agreedNumber(numbers)
-        : (manual.get(team.id) ?? "");
+      const numeral = league?.get(team.id) ?? manual.get(team.id) ?? "";
       return [{ ...team, numeral }];
     });
 }
 
 export function agreedNumber(numbers: string[]) {
-  return numbers.every((number) => number === numbers[0])
+  return numbers.every((number) => sameNumber(number, numbers[0] ?? ""))
     ? (numbers[0] ?? "")
     : "";
 }

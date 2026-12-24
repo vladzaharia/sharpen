@@ -948,7 +948,7 @@ export function ProfilePane({
   const [task, setTask] = useState<ProfileTaskKind>();
   const { data, read } = person;
   const profile = data?.profile;
-  const name = profile?.person.name || profile?.discord_name || "Profile";
+  const name = profile?.name || "Profile";
   if (task)
     return (
       <ProfileTask

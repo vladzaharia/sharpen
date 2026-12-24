@@ -391,6 +391,7 @@ const OPERATOR_PROFILE_KEYS = [
   "discord_id",
   "discord_name",
   "history",
+  "name",
   "person",
   "preferred_hollow",
   "registered_at",
