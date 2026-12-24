@@ -9,6 +9,7 @@ import {
   practiceState,
   prepareRallyRemoval,
   rallyHistory,
+  withdrawBlockedSkates,
 } from "../src/team/coaching/practice";
 import type { PracticeActor } from "../src/team/coaching/practice-api";
 import { gameWho } from "../src/team/games";
@@ -355,6 +356,30 @@ describe("Training in the Workshop", () => {
       const gone = applyPractice(sql, b, 5, { op: "unshare", id });
       expect(gone.plan?.shareId).toBeUndefined();
       expect(applyPractice(sql, b, 6, group).plan?.shareId).toBeUndefined();
+    }));
+  it("gives a changed shared plan its new list of players, also after a withdrawal", () =>
+    run((sql) => {
+      const a = user("a");
+      const go = (change: object) =>
+        applyPractice(sql, a, practiceState(sql, a).revision, change);
+      const readers = () =>
+        ["b", "c", "d"].filter(
+          (id) => practiceState(sql, user(id)).shared.length,
+        );
+      const drills = go(group).plan?.drills;
+      const share = (participants: string[]) => {
+        go({ ...group, op: "edit", drills, participants });
+        return go({ op: "share" }).plan?.shareId;
+      };
+      const id = go({ op: "share" }).plan?.shareId;
+      expect(readers()).toEqual(["b"]);
+      expect(share(["t-a", "t-c"])).toBe(id);
+      expect(readers()).toEqual(["c"]);
+      // Withdrawn by a block, the row stays behind with an empty plan.
+      withdrawBlockedSkates(sql, "t-c", "t-a");
+      expect(readers()).toEqual([]);
+      expect(share(["t-a", "t-d"])).not.toBe(id);
+      expect(readers()).toEqual(["d"]);
     }));
   it("logs a session at the hour it stopped", () =>
     run((sql) => {

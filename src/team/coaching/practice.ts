@@ -540,6 +540,17 @@ function session(
   return { ...details, participants: ids, drills };
 }
 
+/** The people who may read a share. */
+function setSkaters(sql: Sql, skate: string, people: readonly string[]) {
+  sql.exec("DELETE FROM hone_skaters WHERE skate=?", skate);
+  for (const person of people)
+    sql.exec(
+      "INSERT INTO hone_skaters(skate,person_id) VALUES (?,?)",
+      skate,
+      person,
+    );
+}
+
 /** Shares the plan and answers with the share it now stands for. */
 function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
   const roster = available(sql, a);
@@ -580,13 +591,14 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
         ...keys(a),
         before,
       );
+    setSkaters(sql, same.id, plan.participants);
     return same.id;
   }
   // A changed plan takes the place of its own share, under the same id.
   const [replaced] = before
     ? sql
         .exec<{ id: string }>(
-          "UPDATE hone_skates SET plan=?,owner_person=?,at=? WHERE team_id=? AND owner=? AND staff=? AND id=? RETURNING id",
+          "UPDATE hone_skates SET plan=?,owner_person=?,at=? WHERE team_id=? AND owner=? AND staff=? AND id=? AND plan<>'null' RETURNING id",
           saved,
           a.personId,
           a.now,
@@ -595,7 +607,11 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
         )
         .toArray()
     : [];
-  if (replaced) return replaced.id;
+  if (replaced) {
+    // Who may read it changes with the plan.
+    setSkaters(sql, replaced.id, plan.participants);
+    return replaced.id;
+  }
   check(
     sql
       .exec<{ n: number }>(
@@ -614,12 +630,7 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     saved,
     a.now,
   );
-  for (const player of plan.participants)
-    sql.exec(
-      "INSERT INTO hone_skaters(skate,person_id) VALUES (?,?)",
-      id,
-      player,
-    );
+  setSkaters(sql, id, plan.participants);
   return id;
 }
 
