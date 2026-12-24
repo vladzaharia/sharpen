@@ -19,6 +19,9 @@ const newYear = Date.parse("2027-12-30T20:00:00Z");
 const winterClassic = Date.parse("2027-01-10T20:00:00Z");
 const allStar = Date.parse("2027-02-06T20:00:00Z");
 const valentine = Date.parse("2027-02-10T20:00:00Z");
+const kraken = Date.parse("2027-02-20T20:00:00Z");
+const patrick = Date.parse("2027-03-10T20:00:00Z");
+const cup = Date.parse("2027-05-10T20:00:00Z");
 
 // One browser at a time, Safari's engine first.
 let browser;
@@ -236,7 +239,7 @@ async function checks(name) {
 
   await parts.run(`${name}: an app that comes back says so`, async () => {
     const { context, page, errors } = await open(first - 13 * 3600_000);
-    assert.equal((await dress(page)).worn, undefined);
+    assert.equal((await dress(page)).worn, "cup");
     await comeBack(context, page, first);
     await page.getByText("Pride, all June").waitFor();
     assert.deepEqual(await dress(page), { worn: "pride", day: "first" });
@@ -281,6 +284,9 @@ async function checks(name) {
     ["Winter Classic", "winter-classic", winterClassic],
     ["All-Star Weekend", "all-star", allStar],
     ["Valentine’s Day", "valentine", valentine],
+    ["Kraken Day", "kraken", kraken],
+    ["St. Patrick’s Day", "patrick", patrick],
+    ["Stanley Cup", "cup", cup],
   ]) {
     await parts.run(
       `${name}, ${title}: the number is filled, also mid-roll`,
