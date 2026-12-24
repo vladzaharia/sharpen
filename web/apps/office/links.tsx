@@ -12,7 +12,7 @@ import { Button, Segmented, SelectField } from "../../../packages/ui/src";
 import { UNDO_MERGE, UNLINK_LEAGUE } from "../../../src/copy";
 import { monthDay } from "../../../src/core/game-clock";
 import type { PlayerRow } from "../../../src/team/players";
-import { TeamCrest } from "../../office-roster";
+import { Crest, emojiCrest } from "../../brand";
 import { Styles } from "../../shell/styles";
 import css from "./links.css?url";
 import { OfficePane, type PaneRow, PaneRows } from "./parts/office-pane";
@@ -201,9 +201,9 @@ export function LeaguePane({
           {
             key: "record",
             sign: (
-              <TeamCrest
+              <PlayerClub
                 team={player.teamId ? teams.get(player.teamId) : undefined}
-                displayName={player.leagueTeam ?? ""}
+                name={player.leagueTeam}
               />
             ),
             name: [player.name, player.number].filter(Boolean).join(" "),
@@ -330,4 +330,14 @@ export function HistoryPane({
       />
     </OfficePane>
   );
+}
+
+function PlayerClub({
+  team,
+  name,
+}: {
+  team?: { name: string; logo_emoji_id?: string | null };
+  name?: string | null;
+}) {
+  return team && <Crest team={emojiCrest(team, name)} size={22} decorative />;
 }

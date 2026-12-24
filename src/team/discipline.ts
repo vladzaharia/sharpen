@@ -2214,6 +2214,7 @@ export const suspensionShownTo = (
 export type Sitting = {
   personId: string;
   name: string;
+  number: string;
   teamId: string;
   team: string;
   logoEmojiId: string | null;
@@ -2252,6 +2253,13 @@ export function sittingOut(
         rows.set(personId, {
           personId,
           name,
+          number:
+            sql
+              .exec<{ number: string }>(
+                "SELECT number FROM people WHERE id = ?",
+                personId,
+              )
+              .toArray()[0]?.number ?? "",
           teamId: team.id,
           team: team.name,
           logoEmojiId: team.logo_emoji_id,

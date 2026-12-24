@@ -13,7 +13,7 @@ import { dayLabel } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import type { Team } from "../../../src/profiles";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { clubCrest } from "../../brand";
+import { Crest, clubCrest, emojiCrest } from "../../brand";
 import {
   appHref,
   embedded,
@@ -22,7 +22,7 @@ import {
   type Teams,
 } from "../../client";
 import { QueryFailure } from "../../dashboard";
-import { RosterStyles, TeamCrest, useRosterDenial } from "../../office-roster";
+import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
@@ -453,7 +453,7 @@ function TeamList({
           className="office-teams__team"
           data-tour={canRecheck ? "office-access-issue" : undefined}
         >
-          <TeamCrest team={team} />
+          <Crest team={emojiCrest(team)} size={22} decorative />
           <NameCell
             name={team.name}
             word={

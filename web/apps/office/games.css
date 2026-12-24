@@ -169,6 +169,9 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
+  .office-games__road:not(:last-child)::after {
+    content: ", ";
+  }
   .office-games__who small > b + b::before {
     color: var(--muted);
     content: ", ";

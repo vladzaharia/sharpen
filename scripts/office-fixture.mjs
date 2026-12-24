@@ -1054,7 +1054,11 @@ export async function officeReads(page) {
       players: true,
       games: true,
       league: true,
-      teams: teams.map(({ id, name }) => ({ id, name })),
+      teams: teams.map(({ id, name, logo_emoji_id }) => ({
+        id,
+        name,
+        logo: logo_emoji_id ? `/team-logos/${logo_emoji_id}.png` : null,
+      })),
       likelySuspensions: 0,
     }),
     "/api/team/overview-games": () => nextGames(),
@@ -1071,6 +1075,7 @@ export async function officeReads(page) {
         {
           personId: "pa",
           name: "Jane Doe",
+          number: "17",
           teamId: "red",
           team: "Red",
           openEnded: false,

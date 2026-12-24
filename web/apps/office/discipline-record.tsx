@@ -24,7 +24,8 @@ import {
 } from "../../../src/copy";
 import { today as clubToday } from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
-import { RosterStyles, TeamCrest } from "../../office-roster";
+import { Crest } from "../../brand";
+import { RosterStyles } from "../../office-roster";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -301,8 +302,10 @@ export function RecordPane({
                       <Row
                         key={id}
                         sign={
-                          <TeamCrest
-                            team={{ name: game.opponent, logo_emoji_id: null }}
+                          <Crest
+                            team={{ name: game.opponent }}
+                            size={22}
+                            decorative
                           />
                         }
                         name={game.opponent}

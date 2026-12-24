@@ -1,5 +1,11 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { DataTable, Empty, Failure, Pending } from "../../../packages/ui/src";
+import {
+  DataTable,
+  Empty,
+  Failure,
+  Pending,
+  Plate,
+} from "../../../packages/ui/src";
 import { gamesLeft, MANAGERS_ONLY, SUSPENSIONS } from "../../../src/copy";
 import { RosterStyles } from "../../office-roster";
 import { Place } from "../../shell/place";
@@ -66,11 +72,10 @@ export function SuspensionsPage() {
             id: row.personId,
             name: row.name,
             cells: [
-              <NameCell
-                key="player"
-                name={row.name}
-                onOpen={() => open(row.personId)}
-              />,
+              <span key="player" className="office-person__who">
+                <Plate number={row.number} size={32} label={row.number} />
+                <NameCell name={row.name} onOpen={() => open(row.personId)} />
+              </span>,
               <TeamCell
                 key="team"
                 teams={[

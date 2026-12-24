@@ -20,6 +20,7 @@ import { Slab } from "../../../packages/ui/src/slab";
 import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
+import { Crest, emojiCrest } from "../../brand";
 import { profileQuery } from "../../client";
 import { syncOverview } from "../../office-home";
 import { priority } from "../../office-sync";
@@ -30,7 +31,6 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { AttemptsPane, useSyncHistory } from "./attempts";
 import { LeaguePlace, useLeague, useUpload } from "./league-place";
 import { useLeagueSync } from "./league-sync";
-import { TeamMark } from "./parts/team-mark";
 import { Trace, TraceKey } from "./parts/trace";
 import { feedState, sourceParts, taskWord } from "./sync-words";
 import css from "./syncs.css?url";
@@ -160,7 +160,7 @@ function History({ history }: { history: SyncSource[] }) {
                 <li key={id} data-chosen={id === chosen?.id || undefined}>
                   <span className="office-syncs__sign">
                     {crest ? (
-                      <TeamMark team={crest} size={28} />
+                      <Crest team={emojiCrest(crest)} size={28} decorative />
                     ) : (
                       <Sign id={id} />
                     )}
