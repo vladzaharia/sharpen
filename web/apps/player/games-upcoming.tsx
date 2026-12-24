@@ -1,7 +1,9 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Link } from "@tanstack/react-router";
 import { useContext } from "react";
 import { Poster } from "../../../packages/ui/src";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
+import { awayZone } from "../../../src/core/game-clock";
 import { Crest, DayBlock, gameTime } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Badge, Panel } from "../../ui";
@@ -100,8 +102,16 @@ function GameItem({
           {score ??
             (cancelled ? (
               <s>{clock(row.startsAt, row.timeZone)}</s>
-            ) : (
+            ) : awayZone(
+                row.startsAt,
+                row.timeZone,
+                Temporal.Now.timeZoneId(),
+              ) ? (
               <CalendarTime startsAt={row.startsAt} timeZone={row.timeZone} />
+            ) : (
+              <span className="calendar-time">
+                {clock(row.startsAt, row.timeZone)}
+              </span>
             ))}
           {!place && row.place && (
             <span className="player-tv__place">{row.place}</span>
