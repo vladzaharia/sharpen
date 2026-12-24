@@ -393,7 +393,7 @@ async function accountLinks(browser, origin) {
     sharpening: sharpeningPayload(PINNED_NOW),
   });
   const opens = [
-    ["My profile", "/apps/player", "profile"],
+    ["My profile", "/apps/player/me", null],
     ["My skates", "/apps/player/sharpening", null],
     ["Settings", "/apps/player", "settings"],
     ["Account", "/account", null],
@@ -410,9 +410,9 @@ async function accountLinks(browser, origin) {
     await (await card()).filter({ hasText: name }).click();
     await page.waitForURL((url) => url.pathname === path);
     if (side) await page.getByRole("dialog", { name }).waitFor();
-    // My skates stands before the next goto: the address alone changes first,
+    // A page stands before the next goto: the address alone changes first,
     // and WebKit takes a goto made then as interrupted.
-    if (name === "My skates")
+    if (name === "My skates" || name === "My profile")
       await page.getByRole("heading", { name, level: 1 }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("side"), side, name);
   }

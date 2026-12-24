@@ -12,7 +12,7 @@ import { sample } from "./mobile-trip.mjs";
 
 // What opens beside a page leaves the page as it is: the same element, at the same place, and
 // nothing of it read again.
-const SIDES = ["profile", "settings/duties", "credits", "blocked", "messages"];
+const SIDES = ["settings/duties", "credits", "blocked", "messages"];
 const PLACES = ["/schedule", "/games", "/games/g1", "/hone"];
 // The sides' own reads. Notices are made of the player's own summary, `/api/player`.
 const OWN =
@@ -299,18 +299,10 @@ async function wideViews(browser, origin) {
           placed(await page.locator(".shell-header__side--right").boundingBox())
             .left,
       );
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: "Edit", exact: true })
-        .or(
-          page
-            .getByRole("main")
-            .getByRole("button", { name: "Edit", exact: true }),
-        )
-        .click();
+      await go(page, "credits");
       await page.getByRole("button", { name: "Close" }).last().waitFor();
       await across(
-        "beside My profile",
+        "beside Credits",
         async () => placed(await page.locator("main").boundingBox()).right,
       );
     } finally {
@@ -404,17 +396,22 @@ export default async function ({ browser, origin, output }) {
         ["settings?tab=duties&", "settings/duties"],
         ["settings?tab=extra-usage&", "credits"],
         ["blocked?", "blocked"],
-        ["profile?view=profile&", "profile"],
-        ["/profile?", "profile"],
+        ["profile?view=profile&", null],
+        ["?side=profile&", null],
+        ["/profile?", null],
       ]) {
         // A path of its own stands at the root of the host.
-        const at = old.startsWith("/") ? old : `/apps/player/${old}`;
+        const at = old.startsWith("/")
+          ? old
+          : `/apps/player${old.startsWith("?") ? "" : "/"}${old}`;
         await page.goto(playerUrl(origin, "/schedule"));
         await page.locator("main h1, main h2").first().waitFor();
         await page.goto(`${origin}${at}guild=${guildId}`);
-        await page
-          .getByRole("button", { name: "Close" })
-          .last()
+        // My profile is a page of its own; the others open over the first page.
+        await (side
+          ? page.getByRole("button", { name: "Close" }).last()
+          : page.locator(".stride-me__groups")
+        )
           .waitFor()
           .catch(() => {
             throw new Error(
@@ -424,7 +421,7 @@ export default async function ({ browser, origin, output }) {
         const now = await state(page);
         assert.deepEqual(
           [now.path, now.side],
-          ["/apps/player", side],
+          [side ? "/apps/player" : "/apps/player/me", side],
           `${width} ${old}: ${JSON.stringify(now)}`,
         );
         // The old entry is replaced: Back leaves in one step.

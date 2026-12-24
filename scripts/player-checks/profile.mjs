@@ -6,6 +6,7 @@ import {
   guildId,
   meFields,
   mockPlayer,
+  openGroup,
   PINNED_NOW,
   person,
   playerUrl,
@@ -651,7 +652,7 @@ async function removedTeam(browser, origin, output) {
   }
 }
 
-// Register from the Profile page: the form, a refusal that keeps it open, the save, then Edit with the saved values.
+// Register on My profile: the form, a refusal that keeps it open, the save, then each group with the saved values.
 async function registerRoundTrip(browser, origin, output) {
   for (const width of widths) {
     const { page, context, state } = await open(browser, origin, width, "none");
@@ -668,16 +669,15 @@ async function registerRoundTrip(browser, origin, output) {
         ),
       }),
     );
-    await page.goto(playerUrl(origin, "/profile"), {
+    await page.goto(playerUrl(origin, "/me"), {
       waitUntil: "domcontentloaded",
     });
-    await page.getByRole("heading", { name: "Pick your number" }).waitFor();
+    await page.getByText("Pick your number").waitFor();
     await page.screenshot({
       path: `${output}/profile-register-fact-${width}.png`,
       fullPage: true,
     });
-    await page.getByRole("button", { name: "Register" }).click();
-    const dialog = page.locator(".stride-register");
+    const dialog = page.locator("form.stride-register__form");
     await dialog.getByLabel("Name").waitFor();
     await dialog
       .getByText(
@@ -718,7 +718,7 @@ async function registerRoundTrip(browser, origin, output) {
     await page.waitForFunction(
       () =>
         !document
-          .querySelector(".stride-register button[type=submit]")
+          .querySelector(".stride-register__form button[type=submit]")
           ?.hasAttribute("disabled"),
     );
     await dialog
@@ -726,7 +726,7 @@ async function registerRoundTrip(browser, origin, output) {
       .dispatchEvent("click");
     await page.getByText("Registered.").waitFor();
     await page.waitForFunction(
-      () => !document.querySelector(".stride-register"),
+      () => !document.querySelector(".stride-register__form"),
     );
     const sent = state.actions.filter((a) => a.action === "register").at(-1);
     assert.equal(sent.name, "Kim Lee");
@@ -735,10 +735,9 @@ async function registerRoundTrip(browser, origin, output) {
     assert.equal(sent.hollow, null);
     assert.deepEqual(sent.expectedMemberships, []);
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
-    // Registered: Edit opens the same form with the saved values.
-    await page.getByRole("link", { name: "Edit" }).waitFor();
-    await page.getByRole("link", { name: "Edit" }).click();
-    await dialog.getByRole("heading", { name: "My profile" }).waitFor();
+    // Registered: the group opens the same form with the saved values.
+    await openGroup(page, "Name and number");
+    await page.getByRole("heading", { name: "Name and number" }).waitFor();
     await dialog.getByRole("button", { name: "Save" }).waitFor();
     await dialog
       .locator(".stride-register__teams b")
@@ -1116,7 +1115,8 @@ async function changedRoster(browser, origin, output) {
       0,
     );
     await page.getByRole("link", { name: "Edit" }).click();
-    const editor = page.locator(".stride-register");
+    await openGroup(page, "Name and number");
+    const editor = page.locator("form.stride-register__form");
     assert.equal(await editor.getByRole("combobox").count(), 0);
     const worn = editor.locator(".stride-register__teams b");
     await worn.getByText("00", { exact: true }).waitFor();

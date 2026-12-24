@@ -290,14 +290,14 @@ const home = own(
   },
 );
 
-/** My profile beside Home, and its sheet on a phone: the list of apps, and the profile's reads. */
+/** My profile on Home: the list of apps, and the profile's reads. */
 const homeSide = [
   ["home side", DESKTOP],
   ["phone home side", PHONE],
 ].map(([name, viewport]) =>
   own(
     name,
-    `${origin}/apps?from=app&guild=${guildId}&side=profile`,
+    `${origin}/apps/me?from=app&guild=${guildId}`,
     PINNED_NOW,
     async (page) => {
       const player = server("player", "Blue Team");

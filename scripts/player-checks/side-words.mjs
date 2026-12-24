@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, playerUrl } from "./fixture.mjs";
+import { mockPlayer, openGroup, playerUrl } from "./fixture.mjs";
 
 // Words that were typed beside a page and not saved: whatever would take them away asks first,
 // and "Cancel" leaves the words, the side and the page. With nothing to lose nothing is asked.
 const CASES = [
-  { side: "profile", field: "Phone number", words: "206555", asks: true },
-  { side: "profile", field: "Name", words: "Kim Leeward", asks: true },
   // Words to look for somebody are not kept anywhere, so none are lost.
   { side: "blocked", field: "Name or number", words: "pa", asks: false },
   // Every setting is saved as it is chosen: nothing is typed there.
   { side: "settings", asks: false },
-  { side: "profile", asks: false },
 ];
 
 const row = (page, href) =>
@@ -75,7 +72,65 @@ const until = (page, path, side, said) =>
       assert.deepEqual(await at(page), [path, side], said);
     });
 
+/** The same on My profile, where one group is open at a time. */
+async function groups(browser, origin, width) {
+  const me = "/apps/player/me";
+  const ways = {
+    Close: [
+      (page) => page.locator(".stride-me__open header button").click(),
+      me,
+    ],
+    "another group": [(page) => openGroup(page, "Positions"), me],
+    Back: [
+      (page) => page.evaluate(() => history.back()),
+      "/apps/player/schedule",
+    ],
+    "a place's row": [
+      (page) => row(page, "/games?").dispatchEvent("click"),
+      "/apps/player/games",
+    ],
+  };
+  for (const [group, field, words] of [
+    ["Phone", "Phone number", "206555"],
+    ["Name and number", "Name", "Kim Leeward"],
+  ])
+    for (const [name, [press, after]] of Object.entries(ways)) {
+      const said = `${width} My profile, ${group}, ${name}`;
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        reducedMotion: "reduce",
+      });
+      try {
+        await fixtureMedia(page);
+        await mockPlayer(page, origin, { player: true });
+        await page.goto(playerUrl(origin, "/schedule"));
+        await page.locator("main h1, main h2").first().waitFor();
+        await row(page, `${me}?`).dispatchEvent("click");
+        await openGroup(page, group);
+        const input = page.getByLabel(field, { exact: true }).last();
+        await input.fill(words);
+        const typed = await input.inputValue();
+        const question = page.getByRole("dialog", { name: "Discard changes?" });
+        await press(page);
+        await question.waitFor({ timeout: 8000 }).catch(() => {
+          throw new Error(`${said}: no question at ${page.url()}`);
+        });
+        await question.getByRole("button", { name: "Cancel" }).click();
+        await question.waitFor({ state: "detached" });
+        assert.deepEqual(await at(page), [me, null], `${said}: kept`);
+        assert.equal(await input.inputValue(), typed, `${said}: words`);
+        await press(page);
+        await question.getByRole("button", { name: "Discard" }).click();
+        await until(page, after, null, `${said}: after it`);
+        await input.waitFor({ state: "detached" });
+      } finally {
+        await page.close();
+      }
+    }
+}
+
 export default async function ({ browser, origin, output }) {
+  for (const width of [390, 1440]) await groups(browser, origin, width);
   for (const width of [390, 1440]) {
     // Beside the page, a place's row changes the page alone.
     const beside = width >= 1100;

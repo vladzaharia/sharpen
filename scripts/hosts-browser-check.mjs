@@ -113,12 +113,12 @@ async function checkSwitches(context, failures) {
   });
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
-  // My own profile is a task beside Stride's first page from Stride, and beside Home elsewhere.
+  // My own profile is a page of Stride from Stride, and of Home elsewhere.
   const profileFrom = (app) =>
     publicUrl(
       app.id === "player"
-        ? `/apps/player?guild=${guild}&side=profile`
-        : `/apps?guild=${guild}&from=app&side=profile`,
+        ? `/apps/player/me?guild=${guild}`
+        : `/apps/me?guild=${guild}&from=app`,
       at("apex"),
     );
   // The frame's app switch is a button; a page outside it still has a link home.
