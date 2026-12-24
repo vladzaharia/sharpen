@@ -5,7 +5,6 @@ import { type CSSProperties, useRef, useState } from "react";
 import { Button, Failure, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintColors, paintProps } from "../../../packages/ui/src/paint";
-import { Poster } from "../../../packages/ui/src/poster";
 import { MY_SEASON } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
@@ -20,6 +19,7 @@ import {
 } from "../../parts/season/card";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
+import { SeasonNone } from "../../parts/season/season-none";
 import { playerPaths } from "../../routes";
 import { SideLink, useSide } from "../../shell/area";
 import { meQuery, type PlayerMe, type Read } from "./api";
@@ -99,6 +99,7 @@ function Ready({
   failed?: () => void;
 }) {
   const place = useSeasonPlace();
+  const { guild } = place;
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
   const side = useSide();
@@ -116,6 +117,9 @@ function Ready({
   // Somebody linked to a league player has a season before they register.
   const unread = !line && season.unread;
   const none = !person.personId || (!line && !season.waiting && !unread);
+  const bare = inTeam
+    ? !!mates.read.data && !mates.read.isError && !mates.mates.length
+    : none;
   const several = teams.length > 1 || season.seasons.length > 1;
   const best = season.season ? undefined : games[bestAt(games)];
   const numeral =
@@ -146,8 +150,8 @@ function Ready({
         of="me"
         title={MY_SEASON}
         view={inTeam ? "team" : "me"}
-        paint={none && !inTeam ? "steel" : look.hero}
-        dress={none && !inTeam}
+        paint={bare ? "steel" : look.hero}
+        dress={bare}
         picked={season.team ?? (inTeam ? team.id : undefined)}
         team={team}
         teamPicker={
@@ -171,7 +175,7 @@ function Ready({
         under={none && !inTeam ? beside : undefined}
         line={
           inTeam ? (
-            <p>{mates.read.data && "Played this season"}</p>
+            <p>{mates.mates.length > 0 && "Played this season"}</p>
           ) : (fresh && (!person.personId || !line)) || lone ? undefined : (
             <>
               {several ? (
@@ -203,7 +207,19 @@ function Ready({
         }
       >
         {inTeam ? (
-          <TeamRail team={team} mates={mates} />
+          bare ? (
+            <SeasonNone team={team.name} lines={["No games", "yet"]}>
+              <Link
+                to={playerPaths.schedule}
+                search={clubSearch(guild)}
+                className={buttonClass({ variant: "primary" })}
+              >
+                Calendar
+              </Link>
+            </SeasonNone>
+          ) : (
+            <TeamRail team={team} mates={mates} />
+          )
         ) : (
           <>
             {retry ? (
@@ -218,6 +234,9 @@ function Ready({
                 season={season}
                 lone={lone}
                 fresh={fresh}
+                team={
+                  season.team || teams.length === 1 ? team?.name : undefined
+                }
                 onEdit={() => side.open("profile")}
               />
             ) : line ? (
@@ -361,9 +380,12 @@ function None({
   season,
   lone,
   fresh,
+  team,
   onEdit,
 }: {
   person: Read<PlayerMe>;
+  /** Whose season it is, over the words. */
+  team?: string;
   look: Look;
   season: MySeason;
   lone: boolean;
@@ -376,81 +398,64 @@ function None({
   const next = person.nextGame;
   const name = person.name ?? person.registration.name;
   const number = person.numeral || person.registration.number || "";
-  const calendar = (words: string, primary = true) => (
+  const calendar = (words: string) => (
     <Link
       to={playerPaths.schedule}
       search={search}
-      className={buttonClass({
-        variant: primary ? "primary" : "secondary",
-        size: "big",
-        wide: true,
-      })}
+      className={buttonClass({ variant: "primary" })}
     >
       {words}
     </Link>
   );
   if (fresh && !person.registered)
     return (
-      <div className="stride-season__none" data-new>
-        <Sweater number="" colors={look.dark} />
-        <Poster as="h2" lines={["Pick your", "number"]} />
-        <div className="stride-season__stand">
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            data-tour="player-register"
-            onClick={onEdit}
-          >
-            Register
-          </Button>
-        </div>
-      </div>
+      <SeasonNone
+        team={team}
+        lines={["Pick your", "number"]}
+        art={<Sweater number="" colors={look.dark} />}
+      >
+        <Button variant="primary" data-tour="player-register" onClick={onEdit}>
+          Register
+        </Button>
+      </SeasonNone>
     );
   return (
-    <div className="stride-season__none" data-lone={lone || undefined}>
-      <Sweater
-        number={number}
-        name={name}
-        label={[name, number].filter(Boolean).join(", ")}
-        colors={lone ? look.light : look.dark}
-      />
-      <Poster
-        as="h2"
-        lines={["No games", season.season ? "that season" : "yet"]}
-      />
-      <div className="stride-season__stand">
-        {season.season ? (
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            onClick={() => go(season.team ? { team: season.team } : {})}
-          >
-            {season.seasons[0]?.name}
-          </Button>
-        ) : lone || fresh ? (
-          <>
-            {calendar("Find ice")}
-            <Button size="big" wide onClick={onEdit}>
-              Edit profile
-            </Button>
-          </>
-        ) : (
-          <>
-            {calendar(
-              next
-                ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
-                : "Calendar",
-            )}
-            {season.team && (
-              <Button size="big" wide onClick={() => go({})}>
-                {ALL_TEAMS.name}
-              </Button>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+    <SeasonNone
+      team={team}
+      lines={["No games", season.season ? "that season" : "yet"]}
+      art={
+        <Sweater
+          number={number}
+          name={name}
+          label={[name, number].filter(Boolean).join(", ")}
+          colors={lone ? look.light : look.dark}
+        />
+      }
+    >
+      {season.season ? (
+        <Button
+          variant="primary"
+          onClick={() => go(season.team ? { team: season.team } : {})}
+        >
+          {season.seasons[0]?.name}
+        </Button>
+      ) : lone || fresh ? (
+        <>
+          {calendar("Calendar")}
+          <Button onClick={onEdit}>Edit profile</Button>
+        </>
+      ) : (
+        <>
+          {calendar(
+            next
+              ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
+              : "Calendar",
+          )}
+          {season.team && (
+            <Button onClick={() => go({})}>{ALL_TEAMS.name}</Button>
+          )}
+        </>
+      )}
+    </SeasonNone>
   );
 }

@@ -55,6 +55,7 @@ export function Alone({
       bar: { next: "", main: nowhere },
       here: undefined,
       pane: wide ? pane : null,
+      views: null,
       quiet: null,
       openEverything() {},
     }),

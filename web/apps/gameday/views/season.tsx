@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef } from "react";
-import { Button, Poster, Sweater } from "../../../../packages/ui/src";
+import { useEffect, useRef } from "react";
+import { Button } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { SEASON } from "../../../../src/copy";
-import { NextPane, SeasonGames } from "../../../parts/season/games";
+import { NextPane, SeasonGames, seasonBare } from "../../../parts/season/games";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
 import { teamField } from "../../../parts/season/results";
@@ -15,11 +15,10 @@ import { scopedSearch } from "../../../workspace";
 import { gamesQuery } from "../../player/api";
 import { gamesParams, keptResults } from "../../player/game-search";
 import { calendarLink } from "../calendar-search";
-import { playersQuery, readFailure, retryRead } from "../data";
+import { readFailure, retryRead } from "../data";
 import { useFieldTop } from "../field-top";
 import { useOnline, type ViewProps } from "../gameday";
 import { privateGameUnavailable } from "../ops";
-import { RosterFrame } from "../roster";
 import { ALL_SEASONS, rallySeasonLinks, useSeasonTabs } from "../season-tabs";
 
 export const title = SEASON;
@@ -29,42 +28,6 @@ const fieldOf = (team: ViewProps["team"]) =>
   team.jerseyColors?.home
     ? lookOf(team, false).hero
     : teamField(team.color ?? undefined);
-
-/** A season without games: the sweater that waits for one, and the way on. */
-function NoGames({
-  team,
-  guild,
-  line,
-  that,
-  children,
-}: Pick<ViewProps, "team" | "guild"> & {
-  line: ReactNode;
-  /** An earlier season, not the one that is still to start. */
-  that: boolean;
-  children: ReactNode;
-}) {
-  const { data } = useQuery({
-    ...playersQuery(guild, team.id),
-    retry: retryRead,
-  });
-  const me = data?.groups
-    .flatMap(({ players }) => players)
-    .find(({ personId }) => personId === data.viewer?.personId);
-  return (
-    <RosterFrame title={title} tab="results" paint="steel" line={line}>
-      <div className="stride-season__none">
-        <Sweater
-          number={me?.number ?? ""}
-          name={me?.name}
-          label={me && [me.name, me.number].filter(Boolean).join(", ")}
-          colors={lookOf(team, false).dark}
-        />
-        <Poster as="h2" lines={["No games", that ? "that season" : "yet"]} />
-        <div className="stride-season__stand">{children}</div>
-      </div>
-    </RosterFrame>
-  );
-}
 
 /** What the team did, and who did it. */
 export default function Season({ team, guild }: ViewProps) {
@@ -126,10 +89,10 @@ export default function Season({ team, guild }: ViewProps) {
     if (missing && isCurrent()) open(undefined, true);
   }, [missing]);
   const current = seasons[0];
-  const none = !leaders && !!data && !missing && !data.games.length;
+  const bare = !missing && !games.isError && seasonBare(segment, data);
   const tabs = useSeasonTabs(segment);
   const past = !!season && !!current && season !== current.id;
-  const field = leaders ? "snow" : none ? "steel" : fieldOf(team);
+  const field = bare ? "steel" : fieldOf(team);
   useFieldTop(field);
   const failure = (read: typeof games, words: string) => {
     if (!read.error && (!read.isPaused || read.data)) return null;
@@ -153,28 +116,14 @@ export default function Season({ team, guild }: ViewProps) {
       onPick={(next = ALL_SEASONS) => open(next)}
     />
   );
-  const calendar = (big?: "big") => (
+  const calendar = (variant?: "primary") => (
     <Link
-      className={buttonClass(
-        big ? { variant: "primary", size: big, wide: true } : {},
-      )}
+      className={buttonClass({ variant })}
       {...calendarLink({}, guild, team.id)}
     >
       Calendar
     </Link>
   );
-  if (none)
-    return (
-      <NoGames team={team} guild={guild} line={line} that={past}>
-        {past ? (
-          <Button variant="primary" size="big" wide onClick={() => open()}>
-            {current?.name}
-          </Button>
-        ) : (
-          calendar("big")
-        )}
-      </NoGames>
-    );
   return (
     <SeasonLinksProvider value={rallySeasonLinks}>
       <SeasonGames
@@ -189,8 +138,19 @@ export default function Season({ team, guild }: ViewProps) {
         waiting={(games.isPending && !error) || missing}
         team={team.name}
         colors={team.jerseyColors?.home}
+        bare={bare}
+        nothing={past && !leaders ? ["No games", "that season"] : undefined}
+        empty={
+          past ? (
+            <Button variant="primary" onClick={() => open()}>
+              {current?.name}
+            </Button>
+          ) : (
+            calendar("primary")
+          )
+        }
       />
-      {!leaders && (
+      {!leaders && !(bare && !coming.data?.games.length) && (
         <NextPane
           read={{
             data: coming.data,
