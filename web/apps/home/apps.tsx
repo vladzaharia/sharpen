@@ -19,6 +19,7 @@ import {
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -75,6 +76,7 @@ import {
 import { type Club, useAppDirectory } from "../directory";
 import { SHARE_LINK, useHandoff, useSharePage } from "../page-actions";
 import { APP_PRELOAD } from "../registry";
+import { useAppChooser } from "../shell";
 import apps from "./apps.css?url";
 import { Cloth } from "./cloth";
 import { factOf } from "./facts";
@@ -152,6 +154,8 @@ export function MyApps() {
     known ? (known.identity?.jersey ?? null) : list || error ? null : undefined,
   );
   const kit = backKit(theme.choice, known?.identity?.jersey);
+  // My profile is not the list of apps, so it carries the way to them that the apps have.
+  const chooser = useAppChooser(undefined, theme, guild ?? "");
   const state: State =
     target || signedOut || (!list && !error)
       ? "loading"
@@ -229,7 +233,17 @@ export function MyApps() {
       {/* For what arrives with the list: a sheet asked for then would take the page away again. */}
       <Styles href={account} />
       <Styles href={accountBlock} />
+      {mine && chooser.dialog}
       <Door
+        switcher={
+          mine
+            ? {
+                ref: chooser.button as RefObject<HTMLButtonElement | null>,
+                open: chooser.open,
+                onPress: chooser.show,
+              }
+            : undefined
+        }
         signal={strip}
         server={
           // The line is held while the list loads, so the name does not move when it arrives.
@@ -260,7 +274,8 @@ export function MyApps() {
                 Account
               </Link>
             )}
-            <ThemeButton theme={theme} />
+            {/* The switcher holds the picker too, and both would open on one press. */}
+            {!chooser.open && <ThemeButton theme={theme} />}
             {state === "apps" && sharing && (
               <button
                 type="button"
