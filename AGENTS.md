@@ -30,6 +30,20 @@
 
 These hold for every screen, message and diff. A change that breaks one does not merge.
 
+### One form
+
+The same thing looks and reads the same in every app. `scripts/check-one-form.mjs` holds what it can; its list of waiting files only gets shorter.
+
+- A game, event, session, ice time or practice is one item row: day, sign or crest, name, time and place, one line about me or what is left.
+- Dates and times come from `src/core/game-clock.ts`: "7:15 PM", "Sat Dec 26", Tonight from 5 PM, "1 h 15 min", weeks from Sunday, the zone only when it is not the reader's.
+- `Slab` with `views` changes the page, one on a page. `Chips` narrow a list and show counts. `Segmented` is a value in a form.
+- An answer is one joined control, In, Maybe, Out. Its words come from `src/core/answers.ts`, results ("Lost 2–3 OT") from `src/core/results.ts`.
+- `Place` heads a page: the name of its menu entry (`src/copy.ts`), one fact, one action at the end of the line. Its sign comes from `web/shell/meanings.ts`.
+- What one does and finishes is a `Task`, a yes or no a `ConfirmDialog`. The word is "Save"; a page of settings has the bar of `web/shell/save-bar.tsx`.
+- Empty: one fact without a period and one button. Failed: one strip, "Couldn't load games", with Try again, none on a refusal. Gone: "Drill not found" and the way to its list.
+- "Add <thing>" with a plus (`AddButton`, `AddAction`), Edit with a pencil, Share with the share sign. A session keeps "Schedule".
+- The way back is one arrow at the left of the title.
+
 ### Every surface
 
 - Each decoration must orient, show state or save a step. Delete any that does none of these.
