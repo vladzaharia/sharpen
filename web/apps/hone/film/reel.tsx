@@ -81,7 +81,11 @@ export function Reel({
   const failed = useFilmValue(film, (state) => state.trouble);
   // The signal hears of a lost connection only from a request that failed, and
   // a film is not one of those.
-  const connected = useSyncExternalStore(connection, () => navigator.onLine);
+  const connected = useSyncExternalStore(
+    connection,
+    () => navigator.onLine,
+    () => true,
+  );
   const online = useSignal().on && connected;
   const [over, setOver] = useState(0);
   useStops(box, playing, film.pause);
