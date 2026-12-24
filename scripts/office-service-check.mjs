@@ -161,7 +161,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await correct.press("Enter");
     const editor = by("dialog", "Correct sharpening");
     await by("combobox", "Actual hollow", editor).click();
-    await by("option", '5/8"').click();
+    await by("option", "5/8″").click();
     const save = button("Save", editor);
     await save.press("Enter");
     const change = by("dialog", "Hollow changed");

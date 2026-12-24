@@ -449,7 +449,9 @@ window.addEventListener('message', (event) => {
     await complete.getByRole("combobox", { name: "Actual hollow" }).click();
     await frame
       .getByRole("option", {
-        name: fixture.hollows.find((h) => h.id === "radius-5_8").label,
+        name: fixture.hollows
+          .find((h) => h.id === "radius-5_8")
+          .label.replace('"', "″"),
         exact: true,
       })
       .click();
