@@ -37,7 +37,6 @@
     font: 650 var(--t-small) / 1.2 var(--body);
     white-space: nowrap;
     translate: -50% 0;
-    transition: opacity 140ms;
   }
   .calendar-week-board__scale span[data-near=""] {
     opacity: 0;
@@ -66,7 +65,6 @@
     font: 850 1.0625rem / 1 var(--heading);
     font-stretch: 78%;
     white-space: nowrap;
-    transition: opacity 140ms;
   }
   .calendar-week-board__date small {
     display: inline-block;
@@ -130,7 +128,6 @@
     inset: 0;
     background: var(--paint);
     opacity: 0.42;
-    transition: opacity 140ms;
   }
   /* What fits stands out from the board in every theme. */
   .calendar-week-board__mark[data-fits] {
@@ -313,6 +310,11 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
+    .calendar-week-board__scale span,
+    .calendar-week-board__date,
+    .calendar-week-board__mark::before {
+      transition: opacity 140ms;
+    }
     .calendar-week-board__mark {
       animation: week-board-in 340ms cubic-bezier(0.2, 0.85, 0.25, 1) backwards;
       animation-delay: calc(60ms + var(--at) * 30ms);
