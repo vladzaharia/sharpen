@@ -163,11 +163,14 @@ async function checkSections(page, payload) {
   for (const label of ["App", "Player", "Messages"])
     assert.equal(await button(page, label).count(), 0);
   assert.equal(await dutyTeam(page).count(), payload.teams.length > 1 ? 1 : 0);
-  const more = page.getByRole("list", { name: "More" });
-  await more.getByRole("link", { name: "My profile" }).waitFor();
-  await more.getByRole("link", { name: "Credits" }).waitFor();
-  await more.getByRole("link", { name: "Report" }).waitFor();
-  await more.getByRole("link", { name: "Sign-in and account" }).waitFor();
+  const account = page.getByRole("list", { name: "Account" });
+  await account.getByRole("link", { name: "Report" }).waitFor();
+  await account.getByRole("link", { name: "Sign-in and account" }).waitFor();
+  await page
+    .getByRole("list", { name: "Trips and credits" })
+    .getByRole("link", { name: "Credits" })
+    .waitFor();
+  assert.equal(await page.getByRole("link", { name: "My profile" }).count(), 0);
 }
 
 async function responsiveSections(browser, origin) {

@@ -525,9 +525,14 @@ export default async function ({ browser, origin, output }) {
   await toPlace(page, "All settings");
   await page.waitForURL(/[?&]side=settings/);
   assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
-  await task(page, "Settings")
-    .getByRole("link", { name: "My profile" })
-    .waitFor();
+  // My profile is a page of its own and stands in no list of Settings.
+  await task(page, "Settings").getByRole("link", { name: "Report" }).waitFor();
+  assert.equal(
+    await task(page, "Settings")
+      .getByRole("link", { name: "My profile" })
+      .count(),
+    0,
+  );
   await assertStyleOrder(page, "player");
   await page.goBack();
   await figure(page, "21 points");
