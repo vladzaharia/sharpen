@@ -370,7 +370,7 @@ export function Calendar({
                     options={[
                       { value: "mine", label: "My plans" },
                       { value: "all", label: "All events" },
-                      ...(finder?.can
+                      ...(finder?.can || finds
                         ? [{ value: "ice" as const, label: menu.ice }]
                         : []),
                     ]}
