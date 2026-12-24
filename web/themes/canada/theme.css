@@ -195,21 +195,41 @@
   }
 }
 
-/* A waiting strip is held by bars, never twice the same. */
+/* A field in another paint has no drawing to keep the small words clear of. */
+[data-worn="canada"]
+  .ui-stack__block[data-form="open"]:not([data-paint="accent"], [data-dress]) {
+  --th-poster-rim: none;
+}
+
+/* A waiting strip is held by bars, never twice the same, and something cut from
+ * the same sheet hangs from it. */
 [data-worn="canada"] .ui-stack__block {
-  --th-tick-h: 4px;
-  --th-tick: repeating-linear-gradient(
-    calc(90deg - var(--cut)),
-    #0000 0px 206px,
-    #0000 206px 210px,
-    #f5222d 210px 274px,
-    #0000 274px 278px,
-    #fff 278px 304px,
-    #0000 304px 308px,
-    #f5222d 308px 688px,
-    #0000 688px 692px,
-    #0000 692px 1592px,
-    #0000 1592px 1596px
+  --thread:
+    repeating-linear-gradient(
+      90deg,
+      #f5222d 0px 38px,
+      #0000 0 42px,
+      #fff 42px 166px,
+      #0000 0 170px,
+      #f5222d 170px 184px,
+      #0000 0 188px,
+      #fff 188px 474px,
+      #0000 0 478px,
+      #f5222d 478px 898px,
+      #0000 0 902px
+    )
+    0 0 / 100% 4px no-repeat;
+  --th-tick-h: 32px;
+  --th-tick:
+    var(--th-hang)
+    calc((var(--pad) - min(var(--th-hang-w), var(--pad) - 2px)) / 2) 3px /
+    min(var(--th-hang-w), var(--pad) - 2px) auto no-repeat,
+    var(--thread);
+  --th-close: linear-gradient(
+    90deg,
+    #fff 38%,
+    #0000 0 calc(38% + 4px),
+    #f5222d 0
   );
 }
 [data-worn="canada"]
@@ -221,24 +241,25 @@
     [data-wear="8"],
     [data-wear="10"]
   ) {
-  --th-tick: repeating-linear-gradient(
-    calc(90deg - var(--cut)),
-    #f5222d 0px 38px,
-    #0000 38px 42px,
-    #fff 42px 166px,
-    #0000 166px 170px,
-    #f5222d 170px 184px,
-    #0000 184px 188px,
-    #0000 188px 658px,
-    #0000 658px 662px,
-    #f5222d 662px 1482px,
-    #0000 1482px 1486px
-  );
+  --thread:
+    repeating-linear-gradient(
+      90deg,
+      #fff 0px 64px,
+      #0000 0 68px,
+      #f5222d 68px 274px,
+      #0000 0 278px,
+      #fff 278px 304px,
+      #0000 0 308px,
+      #f5222d 308px 688px,
+      #0000 0 692px,
+      #fff 692px 948px,
+      #0000 0 952px
+    )
+    0 0 / 100% 4px no-repeat;
 }
 [data-worn="canada"][data-volume="working"] .ui-stack__block,
 [data-worn="canada"] [data-volume="working"] .ui-stack__block {
-  --th-tick-h: 3px;
-  --th-tick: linear-gradient(#fff 0 0);
+  --thread: linear-gradient(#fff 3px, transparent 0);
 }
 
 /* The marks at Next: four bars of unequal width. */
@@ -247,4 +268,170 @@
 }
 [data-worn="canada"] .shell-bar__slats > i:nth-child(even) {
   --th-slat: linear-gradient(90deg, #0000 30%, #f5222d 0 70%, #0000 0);
+}
+
+/* The house round the pages: a menu of graphite sheet, its rules and its edge bars of
+ * unequal length, and at its foot the leaf, larger than its room. It stays dark beside
+ * the white field. Front Office has the white line only: red says there that something failed. */
+[data-worn="canada"] {
+  --th-menu: linear-gradient(
+    98deg,
+    #1e2022 9%,
+    #232528 0 36%,
+    #1b1d1f 0 45%,
+    #212326 0 88%,
+    #1b1d1f 0
+  );
+  --th-menu-soft: #c9ccd0;
+  --th-menu-rule: 3px solid transparent;
+  --ca-rule: linear-gradient(
+    90deg,
+    #fff 12%,
+    #0000 0 13.5%,
+    #f5222d 0 58%,
+    #0000 0 59.5%,
+    #fff 0 66%,
+    #0000 0 67.5%,
+    #f5222d 0
+  );
+  --th-here:
+    linear-gradient(
+      90deg,
+      #f5222d 0 34%,
+      #0000 0 calc(34% + 3px),
+      #fff 0 48%,
+      #0000 0 calc(48% + 3px),
+      #f5222d 0
+    )
+    0 100% / 100% 4px no-repeat,
+    linear-gradient(#43464b 0 0);
+  --th-foot:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 24'%3E%3Cpath fill='%23131415' d='M0 0h300v24H0z'/%3E%3Cpath fill='%23f5222d' d='M2 4h28l-2 20h-28z'/%3E%3Cpath fill='%23fff' d='M32 4h72l-2 20h-72z'/%3E%3Cpath fill='%23f5222d' d='M106 4h12l-2 20h-12z'/%3E%3Cpath fill='%23fff' d='M120 4h32l-2 20h-32z'/%3E%3Cpath fill='%23f5222d' d='M154 4h116l-2 20h-116z'/%3E%3Cpath fill='%23fff' d='M272 4h30l-2 20h-30z'/%3E%3C/svg%3E") 0 100% / 300px 24px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 170'%3E%3Cg transform='translate(178 124)'%3E%3Cpath transform='rotate(4) scale(.064)' fill='%23f5222d' fill-rule='evenodd' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L9 2030L9 1000L-46 1000L-14 -1560L9 -1560L9 -2000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42z'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 300px 170px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 170'%3E%3Cg transform='translate(178 124) scale(-1 1)'%3E%3Cpath transform='rotate(-4) scale(.064)' fill='%23f5222d' fill-rule='evenodd' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L9 2030L9 1000L-46 1000L-14 -1560L9 -1560L9 -2000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42z'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 300px 170px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 170'%3E%3Cpath transform='translate(52 150) rotate(-14) scale(0.05)' fill='%232d2f33' fill-rule='evenodd' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348zM46 1000L14 -1560L-14 -1560L-46 1000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42zM88.69 344.64L1497.04 121.26L1502.96 154.74L103.31 427.36zM76.82 -362.81L892.43 -812.95L907.57 -787.05L115.18 -297.19zM102.61 892.58L862.61 1050.23L857.39 1079.77L89.39 967.42z'/%3E%3C/svg%3E") 0 0 / 300px 170px no-repeat;
+  --th-foot-h: 170px;
+  --th-seam:
+    linear-gradient(90deg, #fff 3px, #131415 0 5px, #0000 0),
+    linear-gradient(
+      #f5222d 23%,
+      #131415 0 calc(23% + 4px),
+      #fff 0 31%,
+      #131415 0 calc(31% + 4px),
+      #f5222d 0 78%,
+      #131415 0 calc(78% + 4px),
+      #fff 0
+    );
+  --th-seam-w: 10px;
+  --th-cut: linear-gradient(
+    #fff 17%,
+    #131415 0 calc(17% + 4px),
+    #f5222d 0 52%,
+    #131415 0 calc(52% + 4px),
+    #fff 0 61%,
+    #131415 0 calc(61% + 4px),
+    #f5222d 0
+  );
+  --th-string:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 20'%3E%3Cpath fill='%23131415' d='M0 0h300v7H0z'/%3E%3Cpath fill='%23fff' d='M0 0h14l0 6h-14z'/%3E%3Cpath fill='%23f5222d' d='M16 0h80l0 6h-80z'/%3E%3Cpath fill='%23fff' d='M98 0h42l0 6h-42z'/%3E%3Cpath fill='%23f5222d' d='M142 0h10l0 6h-10z'/%3E%3Cpath fill='%23fff' d='M154 0h110l0 6h-110z'/%3E%3Cpath fill='%23f5222d' d='M266 0h32l0 6h-32z'/%3E%3Cpath transform='translate(38 11) rotate(176) scale(0.0036)' fill='%23f5222d' fill-rule='evenodd' stroke='%23131415' stroke-width='389' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3Cpath transform='translate(116 11.4) rotate(190) scale(0.0036)' fill='%23fff' fill-rule='evenodd' stroke='%23131415' stroke-width='389' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3Cpath fill='%23131415' d='M158.700 6h11.600v9.200l-11.600 1zM170 6h6v5l-6 .5z'/%3E%3Cpath fill='%23fff' d='M160 6h4v8.600l-4 .3z'/%3E%3Cpath fill='%23f5222d' d='M165 6h4v7l-4 .3z'/%3E%3Cpath transform='translate(223 11) rotate(184) scale(0.0036)' fill='%23f5222d' fill-rule='evenodd' stroke='%23131415' stroke-width='389' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3Cpath transform='translate(277 11.4) rotate(172) scale(0.0036)' fill='%23fff' fill-rule='evenodd' stroke='%23131415' stroke-width='389' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E")
+    0 0 / 300px 20px repeat-x;
+  --th-string-h: 20px;
+  --th-sprig: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 13'%3E%3Cpath transform='translate(9 6.4) rotate(14) scale(0.0031)' fill='%23f5222d' fill-rule='evenodd' stroke='%23131415' stroke-width='419' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E");
+}
+
+/* What each thing wears: a leaf by its stem, one that the edge crops, three bars, the
+ * two keys of the maple, the sheet a leaf was cut from or a twig; red or white. */
+[data-worn="canada"] [data-wear] {
+  --th-hang-w: 20px;
+  --th-row-rule: 2px solid #45484c;
+  --th-sign: #fff;
+}
+[data-worn="canada"] [data-wear="0"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath transform='translate(10 10) rotate(184) scale(0.0047)' fill='%23f5222d' fill-rule='evenodd' stroke='%23131415' stroke-width='340' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="1"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath transform='translate(0 12) rotate(4) scale(0.0088)' fill='%23fff' fill-rule='evenodd' stroke='%23131415' stroke-width='159' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348zM46 1000L14 -1560L-14 -1560L-46 1000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42zM88.69 344.64L1497.04 121.26L1502.96 154.74L103.31 427.36zM76.82 -362.81L892.43 -812.95L907.57 -787.05L115.18 -297.19zM102.61 892.58L862.61 1050.23L857.39 1079.77L89.39 967.42z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="2"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='%23131415' d='M1 0h18v17.500l-4.500.4v5.800l-8 .7v-10l-5.500.5z'/%3E%3Cpath fill='%23f5222d' d='M2.500 0h3.500v12.700l-3.500.3zM16 0h2v16.200l-2 .2z'/%3E%3Cpath fill='%23fff' d='M7.800 0h5.700v22.500l-5.700.5z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="3"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23131415' stroke-width='3.5' stroke-linecap='round' d='M10 0v4'/%3E%3Cpath fill='none' stroke='%23f5222d' stroke-width='1.7' stroke-linecap='round' d='M10 0v4'/%3E%3Cg transform='translate(9 6) rotate(22) scale(-1 1)'%3E%3Cpath fill='%23fff' stroke='%23131415' stroke-width='1.200' stroke-linejoin='round' d='M0-2.500C4-4 6 2 5.500 8c-.3 4-3.500 7-5 6.500S1 5-2 2C-3 0-2-2 0-2.500z'/%3E%3Cpath stroke='%23131415' stroke-width='.8' fill='none' d='M1 2.500C3 5 3 9 2 12'/%3E%3C/g%3E%3Cg transform='translate(11 6) rotate(-22) scale(1 1)'%3E%3Cpath fill='%23f5222d' stroke='%23131415' stroke-width='1.200' stroke-linejoin='round' d='M0-2.500C4-4 6 2 5.500 8c-.3 4-3.500 7-5 6.500S1 5-2 2C-3 0-2-2 0-2.500z'/%3E%3Cpath stroke='%23131415' stroke-width='.8' fill='none' d='M1 2.500C3 5 3 9 2 12'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="4"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='%23131415' d='M.8 0h18.400v22.600L.8 24.200z'/%3E%3Cpath fill='%23f5222d' fill-rule='evenodd' d='M2.300 0h15.400v21.200L2.300 22.500z'/%3E%3Cpath transform='translate(10 11.2) rotate(4) scale(0.0036)' fill='%23131415' fill-rule='evenodd' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="5"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23131415' stroke-width='3.2' stroke-linecap='round' d='M0 3C7 2 11 4 12 9M5 2.700C5 6 5 8 4.500 11'/%3E%3Cpath fill='none' stroke='%23f5222d' stroke-width='1.4' stroke-linecap='round' d='M0 3C7 2 11 4 12 9M5 2.700C5 6 5 8 4.500 11'/%3E%3Cpath transform='translate(13 14) rotate(170) scale(0.0034)' fill='%23fff' fill-rule='evenodd' stroke='%23131415' stroke-width='471' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3Cpath transform='translate(4.5 17) rotate(190) scale(0.0026)' fill='%23f5222d' fill-rule='evenodd' stroke='%23131415' stroke-width='538' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="6"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath transform='translate(10 10) rotate(184) scale(0.0047)' fill='%23fff' fill-rule='evenodd' stroke='%23131415' stroke-width='340' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="7"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath transform='translate(0 12) rotate(4) scale(0.0088)' fill='%23f5222d' fill-rule='evenodd' stroke='%23131415' stroke-width='159' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348zM46 1000L14 -1560L-14 -1560L-46 1000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42zM88.69 344.64L1497.04 121.26L1502.96 154.74L103.31 427.36zM76.82 -362.81L892.43 -812.95L907.57 -787.05L115.18 -297.19zM102.61 892.58L862.61 1050.23L857.39 1079.77L89.39 967.42z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="8"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='%23131415' d='M1 0h18v17.500l-4.500.4v5.800l-8 .7v-10l-5.500.5z'/%3E%3Cpath fill='%23fff' d='M2.500 0h3.500v12.700l-3.500.3zM16 0h2v16.200l-2 .2z'/%3E%3Cpath fill='%23f5222d' d='M7.800 0h5.700v22.500l-5.700.5z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="9"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23131415' stroke-width='3.5' stroke-linecap='round' d='M10 0v4'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round' d='M10 0v4'/%3E%3Cg transform='translate(9 6) rotate(22) scale(-1 1)'%3E%3Cpath fill='%23f5222d' stroke='%23131415' stroke-width='1.200' stroke-linejoin='round' d='M0-2.500C4-4 6 2 5.500 8c-.3 4-3.500 7-5 6.500S1 5-2 2C-3 0-2-2 0-2.500z'/%3E%3Cpath stroke='%23131415' stroke-width='.8' fill='none' d='M1 2.500C3 5 3 9 2 12'/%3E%3C/g%3E%3Cg transform='translate(11 6) rotate(-22) scale(1 1)'%3E%3Cpath fill='%23fff' stroke='%23131415' stroke-width='1.200' stroke-linejoin='round' d='M0-2.500C4-4 6 2 5.500 8c-.3 4-3.500 7-5 6.500S1 5-2 2C-3 0-2-2 0-2.500z'/%3E%3Cpath stroke='%23131415' stroke-width='.8' fill='none' d='M1 2.500C3 5 3 9 2 12'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="10"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='%23131415' d='M.8 0h18.400v22.600L.8 24.200z'/%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M2.300 0h15.400v21.200L2.300 22.500z'/%3E%3Cpath transform='translate(10 11.2) rotate(4) scale(0.0036)' fill='%23131415' fill-rule='evenodd' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E");
+}
+[data-worn="canada"] [data-wear="11"] {
+  --th-hang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 26'%3E%3Cpath fill='none' stroke='%23131415' stroke-width='3.2' stroke-linecap='round' d='M0 3C7 2 11 4 12 9M5 2.700C5 6 5 8 4.500 11'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' d='M0 3C7 2 11 4 12 9M5 2.700C5 6 5 8 4.500 11'/%3E%3Cpath transform='translate(13 14) rotate(170) scale(0.0034)' fill='%23f5222d' fill-rule='evenodd' stroke='%23131415' stroke-width='471' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3Cpath transform='translate(4.5 17) rotate(190) scale(0.0026)' fill='%23fff' fill-rule='evenodd' stroke='%23131415' stroke-width='538' stroke-linejoin='round' paint-order='stroke' d='M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348z'/%3E%3C/svg%3E");
+}
+
+[data-worn="canada"]:not([data-volume="calm"]) .shell-everything {
+  --muted: var(--th-menu-soft);
+}
+[data-worn="canada"]:not([data-volume="calm"])
+  .shell-everything[data-view="pane"]
+  :is(
+    .shell-everything__group + .shell-everything__group,
+    li[data-game] + li:not([data-game])
+  ) {
+  border-image: var(--ca-rule) 1;
+}
+
+/* Once, when the house is put up; the page itself stands still. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-worn="canada"] .shell-shell::before {
+    animation: ca-along 800ms cubic-bezier(0.4, 0, 0.3, 1) both;
+  }
+  [data-worn="canada"]
+    .shell-everything[data-view="pane"]
+    .shell-everything__list::after {
+    animation: ca-meet 620ms cubic-bezier(0.3, 0.8, 0.3, 1) backwards;
+  }
+}
+/* The bars run along the window, and the halves of the leaf come from both sides and meet. */
+@keyframes ca-along {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes ca-meet {
+  from {
+    background-position:
+      0 100%,
+      -260px 0,
+      260px 0,
+      0 0;
+  }
+  70% {
+    background-position:
+      0 100%,
+      0 0,
+      0 0,
+      0 0;
+  }
+  82% {
+    background-position:
+      0 100%,
+      -7px 0,
+      7px 0,
+      0 0;
+  }
 }
