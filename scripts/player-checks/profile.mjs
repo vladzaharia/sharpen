@@ -521,7 +521,11 @@ export default async function ({ browser, origin, output }) {
   await toPlace(page, "All settings");
   await page.waitForURL(/[?&]side=settings/);
   assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
-  await page.getByRole("radiogroup", { name: "You play" }).waitFor();
+  await page
+    .locator("[data-side]:not([hidden])")
+    .getByText("My profile")
+    .first()
+    .waitFor();
   await assertStyleOrder(page, "player");
   await page.goBack();
   await figure(page, "21 points");

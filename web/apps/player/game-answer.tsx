@@ -4,7 +4,12 @@ import { Button, Choice, ConfirmDialog } from "../../../packages/ui/src";
 import { CONFIRM_IN } from "../../../src/copy";
 import type { AnswerStatus, PlayerGameRow } from "./api";
 import { dayInWords } from "./next/words";
-import { ANSWER_WORDS, answerWaits, type useAnswerer } from "./shared";
+import {
+  ANSWER_WORDS,
+  answerWaits,
+  dateShort,
+  type useAnswerer,
+} from "./shared";
 
 const VALUES = ["in", "maybe", "out"] as const;
 /** After a moved time the two that matter; Maybe stays under them, as wide as both. */
@@ -102,7 +107,7 @@ export function GameAnswer({
       )}
       {leaving && (
         <ConfirmDialog
-          title={`${ANSWER_WORDS[leaving]} ${day}?`}
+          title={`${ANSWER_WORDS[leaving]} ${dateShort(row.startsAt, row.timeZone)}?`}
           confirm={leaving === "out" ? "I’m out" : ANSWER_WORDS[leaving]}
           cancel="Stay in"
           onClose={() => setLeaving(null)}
