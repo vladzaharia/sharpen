@@ -406,14 +406,16 @@ export function refreshPlayerSuggestions(sql: Sql): {
         | "roster_number"
         | "name"
       >
-    >(`
+    >(
+      `
     SELECT DISTINCT l.team_id, l.provider, l.league_ref, s.player_ref, '' AS roster_number, p.name
     FROM available_league_links l JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
     JOIN games g ON g.team_id = l.team_id AND g.provider = l.provider AND g.league_ref = l.league_ref AND g.season_ref = l.season_ref AND g.archived_at IS NULL
     JOIN game_player_stats s ON s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref AND s.league_team_ref = l.league_team_ref AND s.source = 'league'
     JOIN league_players p ON p.provider = s.provider AND p.league_ref = s.league_ref AND p.player_ref = s.player_ref
     WHERE ${CURRENT_LINK}
-  `)
+  `,
+    )
     .toArray();
   const roster = [...currentRoster(sql), ...sheetPlayers];
   const ignored = new Set(
@@ -441,8 +443,16 @@ export function refreshPlayerSuggestions(sql: Sql): {
       .toArray()
       .map((row) => row.key),
   );
-  // A sheet prints the number a person wears, not the one they typed.
-  const worn = numbersOf(sql);
+  // A sheet prints the number a person wears with that team, not the one they typed.
+  const worn = new Map<string, Map<string, string>>();
+  const wornWith = (teamId: string) => {
+    let numbers = worn.get(teamId);
+    if (!numbers) {
+      numbers = numbersOf(sql, undefined, teamId);
+      worn.set(teamId, numbers);
+    }
+    return numbers;
+  };
   const pool = sql
     .exec<Pool>(
       `SELECT people.id, people.name, people.number, members.name AS member, profiles.roles
@@ -450,11 +460,7 @@ export function refreshPlayerSuggestions(sql: Sql): {
        WHERE people.merged_into IS NULL`,
     )
     .toArray()
-    .filter((person) => !ignored.has(`person:${person.id}`))
-    .map((person) => ({
-      ...person,
-      number: worn.get(person.id) ?? person.number,
-    }));
+    .filter((person) => !ignored.has(`person:${person.id}`));
   const teamRoles = new Map<string, string[]>();
   for (const row of sql
     .exec<{ team_id: string; role_id: string }>(
@@ -502,7 +508,7 @@ export function refreshPlayerSuggestions(sql: Sql): {
         {
           id: person.id,
           names: [person.name, person.member ?? ""].filter(Boolean),
-          number: person.number,
+          number: wornWith(row.team_id).get(person.id) ?? person.number,
           role: (heldRoles.get(person.id) ?? []).some((r) => roles.includes(r)),
         },
         { name: row.name, number: row.roster_number },
