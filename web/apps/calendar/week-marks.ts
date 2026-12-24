@@ -12,6 +12,27 @@ export const boardDays = (first: string) =>
     Temporal.PlainDate.from(first).add({ days }).toString(),
   );
 
+/** The day that the board starts on for a trip: where it stands, when it shows all of the trip. */
+export function tripBoard(
+  first: string,
+  month: boolean,
+  trip: { start: number; end: number },
+  zone: string,
+) {
+  const dayOf = (ms: number) =>
+    Temporal.Instant.fromEpochMilliseconds(ms)
+      .toZonedDateTimeISO(zone)
+      .toPlainDate()
+      .toString();
+  const start = dayOf(trip.start);
+  const days = boardDays(first);
+  return !month &&
+    days.includes(start) &&
+    days.includes(dayOf(trip.end - 1))
+    ? first
+    : start;
+}
+
 const word = (date: Date, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", options).format(date);
 

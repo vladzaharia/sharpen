@@ -32,10 +32,13 @@ export function searchPeriod(
   days: readonly string[],
   zone: string,
   { at, to }: { at: number; to: number },
+  trip?: { end: number },
 ) {
+  const last = midnight(days.at(-1) as string, zone, 1) + SPILL;
   return {
     start: Math.max(at, midnight(days[0] as string, zone) - SPILL),
-    end: Math.min(to, midnight(days.at(-1) as string, zone, 1) + SPILL),
+    // A trip is searched to its end, also where that is past the board.
+    end: Math.min(to, Math.max(last, trip?.end ?? 0)),
   };
 }
 

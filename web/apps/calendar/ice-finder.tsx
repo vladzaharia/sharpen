@@ -42,7 +42,7 @@ import type {
 } from "./model";
 import { Trouble } from "./trouble";
 import type { BoardHours, Mark } from "./week-board";
-import { boardDays, markLabel } from "./week-marks";
+import { boardDays, markLabel, tripBoard } from "./week-marks";
 import { openFields } from "./words";
 
 export type IceRole = "all" | "skater" | "goalie";
@@ -66,7 +66,8 @@ export function useIceFinder({
   const reader = usePlayerIdentity().data?.kind;
   const detail = usePageDetail("preference");
   const [hours, setHours] = useState(anyHours);
-  const [trip, setTrip] = useState<Interval>();
+  // A trip holds on the board that it was chosen for, and is dropped with it.
+  const [held, setTrip] = useState<Interval & { board: string }>();
   const [role, setRole] = useState<IceRole>("all");
   const [taken, setTaken] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -80,6 +81,7 @@ export function useIceFinder({
       : undefined;
   const zone = agenda?.zone ?? "UTC";
   const { day: first, view, from, to: until } = range;
+  const trip = held?.board === first ? held : undefined;
   const month = view === "month";
   const days = useMemo(
     () => (month ? [from, until] : boardDays(first)),
@@ -87,8 +89,8 @@ export function useIceFinder({
   );
   const { at = 0, to = 0 } = snapshot ?? {};
   const window = useMemo(
-    () => searchPeriod(days, zone, { at, to }),
-    [at, to, days, zone],
+    () => searchPeriod(days, zone, { at, to }, trip),
+    [at, to, days, zone, trip],
   );
   // Days gone by and days past what the phone knows have no ice to look for.
   const inside = knowsDays(days, zone, { at, to });
@@ -392,9 +394,9 @@ export function useIceFinder({
               zone={zone}
               onHours={set}
               onTrip={(next) => {
-                setTrip(next);
-                const start = dayOf(next.start);
-                if (month || !boardDays(first).includes(start)) choose(start);
+                const board = tripBoard(first, month, next, zone);
+                setTrip({ ...next, board });
+                if (month || board !== first) choose(board);
               }}
               travel={() => {
                 setAsking(false);

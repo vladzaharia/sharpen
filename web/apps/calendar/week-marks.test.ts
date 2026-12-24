@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CalendarItem } from "./model";
-import { boardDays, markLabel, planMark } from "./week-marks";
+import { boardDays, markLabel, planMark, tripBoard } from "./week-marks";
 
 const zone = "America/Los_Angeles";
 const at = (time: string) => Date.parse(`${time}-08:00`);
@@ -24,6 +24,19 @@ describe("the week board", () => {
       "2027-01-02",
       "2027-01-03",
     ]);
+  });
+
+  it("starts on a trip's first day when its end is not on the board", () => {
+    const trip = (start: string, end: string) => ({
+      start: at(start),
+      end: at(end),
+    });
+    const inside = trip("2026-12-12T17:00:00", "2026-12-14T00:00:00");
+    const past = trip("2026-12-16T17:00:00", "2026-12-19T22:00:00");
+    expect(tripBoard("2026-12-11", false, inside, zone)).toBe("2026-12-11");
+    expect(tripBoard("2026-12-11", false, past, zone)).toBe("2026-12-16");
+    expect(tripBoard("2026-12-18", false, past, zone)).toBe("2026-12-16");
+    expect(tripBoard("2026-12-11", true, inside, zone)).toBe("2026-12-12");
   });
 
   it("names a thing with its day and time", () => {
