@@ -306,6 +306,14 @@ export function Calendar({
     !incomplete &&
     !ice.items.some(({ key }) => key === asked);
 
+  // Find ice lists what a person can make; a link may name a session past that.
+  const unfit =
+    asked?.startsWith("ice-") &&
+    !!finds &&
+    !pending &&
+    !gone &&
+    !visible.some(({ item }) => item.key === asked);
+
   const hasBoard = view === "agenda" && !finds?.shut;
 
   return (
@@ -387,11 +395,12 @@ export function Calendar({
               />
             )}
           </div>
-          {(notice || iceNotice || gone) && (
+          {(notice || iceNotice || gone || unfit) && (
             <div className="calendar-schedule__notices">
               {notice}
               {iceNotice}
               {gone && <p role="status">That session is no longer listed</p>}
+              {unfit && <p role="status">That session doesn’t fit</p>}
             </div>
           )}
           {view === "month" && (
