@@ -1,45 +1,42 @@
 import { useQuery } from "@tanstack/react-query";
-import { homeSide } from "./apps/home/sides";
 import { appHref, embedded, profileQuery } from "./client";
 import type { Search } from "./router";
-import { playerPaths } from "./routes";
+import { HOME_ME, playerPaths } from "./routes";
+import { scopedSearch } from "./workspace";
 
-/** The member's own profile: the Player app's Profile when they hold the app, else the dashboard's page. */
+/** The member's own profile: its page in Stride when they hold the app, else the one in Home. */
 export const ownProfilePath = (player: boolean | undefined) =>
-  player ? playerPaths.profile : ("/profile" as const);
+  player ? playerPaths.me : HOME_ME;
 
 /** Installed Stride opens its own host's personal links itself. Only Stride, and Discord's window
- * where no app claims a link, keep theirs; anywhere else it is the profile beside Home. */
+ * where no app claims a link, keep theirs; anywhere else it is the page in Home. */
 const staysInStride = (pathname: string) =>
   embedded || pathname.startsWith(playerPaths.home);
 
 /** A link to one's own page: `stays` in Stride and in Discord's window. */
 export const personalLink = <T>(guild: string, pathname: string, stays: T) =>
-  staysInStride(pathname) ? stays : homeSide("profile", guild);
+  staysInStride(pathname)
+    ? stays
+    : {
+        to: HOME_ME,
+        search: (now: Search) => scopedSearch(now, guild, { side: undefined }),
+      };
 
 /** `personalLink` for a plain anchor, from a page that is not Stride's. */
 export const personalHref = (guild: string, stays: string) =>
-  appHref(
-    embedded
-      ? stays
-      : `/apps?${new URLSearchParams({ from: "app", guild, side: "profile" })}`,
-  );
+  appHref(embedded ? stays : `${HOME_ME}?${new URLSearchParams({ guild })}`);
 
-/** A door to My profile. Where it stays, it opens beside Stride's Next for those who hold the
- * app, else the dashboard's page. */
+/** A door to My profile. */
 export const ownProfileDoor = (
   player: boolean | undefined,
   guild: string,
   search: Search,
   pathname: string,
 ) =>
-  personalLink(
-    guild,
-    pathname,
-    player
-      ? { to: playerPaths.home, search: { ...search, side: "profile" } }
-      : { to: "/profile" as const, search },
-  );
+  personalLink(guild, pathname, {
+    to: ownProfilePath(player),
+    search: { ...search, side: undefined },
+  });
 
 /** `ownProfilePath` for the server in view, read from the profile already loaded; never fetches. */
 export function useOwnProfilePath(guild: string) {

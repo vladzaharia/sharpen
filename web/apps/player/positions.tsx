@@ -92,7 +92,6 @@ export function Positions({
   };
   return (
     <>
-      <h2>Positions</h2>
       <span className="sr-only" role="status">
         {said}
       </span>

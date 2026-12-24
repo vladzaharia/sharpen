@@ -15,7 +15,6 @@ import { sample } from "./mobile-trip.mjs";
 /** Panels of a few controls. */
 const SHORT = ["sub-requests", "reminders", "duties"];
 const SIDES = [
-  "profile",
   "sub-requests",
   "reminders",
   "duties",
@@ -360,17 +359,9 @@ async function wideViews(browser, origin) {
       };
       await bar.waitFor();
       await across("alone");
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: "Edit", exact: true })
-        .or(
-          page
-            .getByRole("main")
-            .getByRole("button", { name: "Edit", exact: true }),
-        )
-        .click();
+      await go(page, "credits");
       await page.getByRole("button", { name: "Close" }).last().waitFor();
-      await across("beside My profile");
+      await across("beside Credits");
     } finally {
       await page.close();
     }
@@ -468,17 +459,22 @@ export default async function ({ browser, origin, output }) {
         ["schedule?side=settings/duties/t1&", "duties/t1"],
         ["settings?tab=extra-usage&", "credits"],
         ["blocked?", "blocked"],
-        ["profile?view=profile&", "profile"],
-        ["/profile?", "profile"],
+        ["profile?view=profile&", null],
+        ["?side=profile&", null],
+        ["/profile?", null],
       ]) {
         // A path of its own stands at the root of the host.
-        const at = old.startsWith("/") ? old : `/apps/player/${old}`;
+        const at = old.startsWith("/")
+          ? old
+          : `/apps/player${old.startsWith("?") ? "" : "/"}${old}`;
         await page.goto(playerUrl(origin, "/schedule"));
         await page.locator("main h1, main h2").first().waitFor();
         await page.goto(`${origin}${at}guild=${guildId}`);
-        await page
-          .getByRole("button", { name: "Close" })
-          .last()
+        // My profile is a page of its own; the others open over the first page.
+        await (side
+          ? page.getByRole("button", { name: "Close" }).last()
+          : page.locator(".stride-me__groups")
+        )
           .waitFor()
           .catch(() => {
             throw new Error(
@@ -488,11 +484,13 @@ export default async function ({ browser, origin, output }) {
         const now = await state(page);
         assert.deepEqual(
           [now.path, now.side],
-          // A side of its own address stays over its page.
+          // A side of its own address stays over its page; My profile is a page.
           [
-            old.startsWith("schedule")
-              ? "/apps/player/schedule"
-              : "/apps/player",
+            !side
+              ? "/apps/player/me"
+              : old.startsWith("schedule")
+                ? "/apps/player/schedule"
+                : "/apps/player",
             side,
           ],
           `${width} ${old}: ${JSON.stringify(now)}`,

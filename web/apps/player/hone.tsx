@@ -3,7 +3,6 @@ import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { TRAINING } from "../../../src/copy";
 import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
-import { SideLink } from "../../shell/area";
 import { Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -74,12 +73,13 @@ export function HonePage() {
               </Link>
             ))
           ) : (
-            <SideLink
-              side="profile"
+            <Link
+              to={playerPaths.me}
+              search={scopedSearch(search, guild)}
               className="button button--big button--primary"
             >
               My profile
-            </SideLink>
+            </Link>
           )}
         </Standing>
       )}

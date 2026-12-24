@@ -1744,6 +1744,10 @@ export const playerUrl = (origin, path = "") =>
   `${origin}/apps/player${path}?guild=${guildId}`;
 
 /** The address changes before the outgoing page unmounts on a cold tab. */
+/** Opens one group of My profile, by the line that names it. */
+export const openGroup = (page, name) =>
+  page.locator(".stride-me__row > button").filter({ hasText: name }).click();
+
 export async function whileTabLoads(page, name, finish) {
   const tab = page
     .getByRole("navigation", { name: "Places" })

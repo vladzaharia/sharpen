@@ -186,6 +186,11 @@ export function checkSharing(capture) {
     await page.getByRole("menuitem", { name: "Move up" }).click();
     const after = [...before];
     after.splice(-2, 2, before.at(-1), before.at(-2));
+    // The task closes first, then the plan takes the order.
+    await drills
+      .last()
+      .and(page.getByRole("button", { name: `${before.at(-2)}, ` }))
+      .waitFor();
     assert.deepEqual(await names(), after);
 
     await button("Share plan").click();

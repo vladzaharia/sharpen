@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { saveSheet } from "./profile-save";
 
 const state = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://stride.sharpen.here/hone"));
@@ -78,10 +77,14 @@ vi.mock("../../use-page-search", async (original) => ({
 vi.mock("../device/device.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./settings.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("../hone/hub/home.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./me.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./css/profile.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./register.css?url", () => ({ default: "/sheet.css" }));
+vi.mock("./season.css?url", () => ({ default: "/sheet.css" }));
 
 import { StageContext } from "../../shell/stage";
 import { HonePage } from "./hone";
-import { ProfileSheet } from "./profile-sheet";
+import { MyProfile } from "./profile-sheet";
 import { SettingsSide } from "./settings";
 import { strideSides } from "./sides";
 
@@ -114,10 +117,12 @@ beforeEach(() => {
   state.query = paused;
 });
 
-describe("a side opened without a signal", () => {
-  it("says so in My profile, with Try again", () => {
+describe("opened without a signal", () => {
+  it("says so on My profile, with Try again", () => {
     const html = renderToStaticMarkup(
-      <ProfileSheet onClose={() => undefined} />,
+      <QueryClientProvider client={new QueryClient()}>
+        <MyProfile />
+      </QueryClientProvider>,
     );
     expect(html).toContain("Try again");
   });
@@ -148,7 +153,7 @@ describe("the sides of Settings", () => {
     };
     const html = side("credits");
     expect(html).toContain("No profile yet");
-    expect(html).toContain('data-side="profile"');
+    expect(html).toContain(">Open my profile</a>");
   });
   it("has no way to Settings when it was opened directly", () => {
     for (const name of ["account", "reminders", "duties", "blocked"])
@@ -156,68 +161,5 @@ describe("the sides of Settings", () => {
     state.teamOn = false;
     expect(side("account")).not.toContain("Back to Settings");
     expect(strideSides(false)).not.toHaveProperty("settings");
-  });
-});
-
-describe("one Save for the profile", () => {
-  const run = async ({
-    typed = "",
-    refused = false,
-    choosing = false,
-    confirm = true,
-  }) => {
-    const did: string[] = [];
-    let ask: (() => void) | undefined;
-    await saveSheet(
-      {
-        unsaved: true,
-        save: async () => {
-          did.push("name");
-          return () => did.push("said");
-        },
-      },
-      {
-        unsaved: true,
-        value: typed,
-        check: (confirmed) => {
-          if (typed) return true;
-          ask = confirmed;
-          return false;
-        },
-        send: async (value) => {
-          did.push(`phone:${value}`);
-          return refused ? undefined : () => did.push("phone said");
-        },
-      },
-      {
-        choosing,
-        close: () => did.push("close"),
-        phoneRefused: () => did.push("show phone"),
-        positions: () => did.push("show positions"),
-      },
-    );
-    if (confirm) ask?.();
-    await vi.advanceTimersByTimeAsync(0);
-    return did;
-  };
-  it("saves the name too once clearing the phone is confirmed", async () => {
-    expect(await run({})).toEqual(["name", "phone:", "said", "close"]);
-    expect(await run({ confirm: false })).toEqual([]);
-  });
-  it("says the name saved when the phone is refused", async () => {
-    expect(await run({ typed: "1", refused: true })).toEqual([
-      "name",
-      "phone:1",
-      "said",
-      "show phone",
-    ]);
-  });
-  it("stays open on positions still waiting for a first choice", async () => {
-    expect(await run({ typed: "1", choosing: true })).toEqual([
-      "name",
-      "phone:1",
-      "said",
-      "show positions",
-    ]);
   });
 });

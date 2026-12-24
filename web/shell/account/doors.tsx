@@ -11,7 +11,7 @@ import {
 } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useSignOut } from "../../workspace";
-import { SideLink, sideAt } from "../area";
+import { SideLink } from "../area";
 import { Sign } from "../sign";
 import { useRoom } from "./context";
 import { needsSignal, usePhoneRows } from "./phone";
@@ -51,9 +51,12 @@ export function ProfileDoor({ app }: { app?: "player" }) {
       <Link
         className={door}
         {...(app
-          ? sideAt("profile")
+          ? {
+              to: playerPaths.me,
+              search: { ...scopedSearch(search, guild), side: undefined },
+            }
           : ownProfileDoor(
-              own === playerPaths.profile,
+              own === playerPaths.me,
               guild,
               scopedSearch(search, guild),
               pathname,
@@ -68,7 +71,7 @@ export function ProfileDoor({ app }: { app?: "player" }) {
       className={door}
       href={personalHref(
         guild,
-        `${playerPaths.home}?${new URLSearchParams({ guild, side: "profile" })}`,
+        `${playerPaths.me}?${new URLSearchParams({ guild })}`,
       )}
     >
       {face}

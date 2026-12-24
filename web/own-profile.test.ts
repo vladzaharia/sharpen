@@ -27,16 +27,12 @@ describe("personal links off Stride", () => {
         ownProfileDoor(true, "1", {}, pathname),
         ownProfileDoor(false, "1", {}, pathname),
       ]) {
-        expect(link.to, pathname).toBe("/apps");
+        expect(link.to, pathname).toBe("/apps/me");
         const { search } = link as { search: (now: object) => object };
-        expect(search({})).toMatchObject({
-          guild: "1",
-          from: "app",
-          side: "profile",
-        });
+        expect(search({})).toMatchObject({ guild: "1" });
       }
     expect(personalHref("1", "/apps/player/profile?guild=1")).toBe(
-      "https://home.sharpen.here/?from=app&guild=1&side=profile",
+      "https://home.sharpen.here/apps/me?guild=1",
     );
   });
 
@@ -58,6 +54,6 @@ describe("personal links off Stride", () => {
       (path, values = {}) =>
         `${path}?${new URLSearchParams(values as Record<string, string>)}`,
     );
-    expect(bar.next).toBe("/apps?from=app&side=profile");
+    expect(bar.next).toBe("/apps/me?");
   });
 });
