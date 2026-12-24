@@ -6,6 +6,8 @@
     --rise: calc(100cqi * var(--tan));
     container-type: inline-size;
     position: relative;
+    /* Its own levels: the views that stand across the page stay above all of them. */
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     flex: 1;
