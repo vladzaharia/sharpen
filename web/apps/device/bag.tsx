@@ -45,6 +45,7 @@ import roadStyles from "./road.css?url";
 import tripStyles from "./trip.css?url";
 import { Alone, CalendarAction } from "./trip-alone";
 import { tripLine, usePaints, useTripGame } from "./trip-game";
+import { Changed } from "./trip-gone";
 import { TripRow } from "./trip-list";
 import { TripPane } from "./trip-night";
 import { OpenGame, OtherTrips } from "./trip-tools";
@@ -135,7 +136,13 @@ export default function BagPage({ kind }: { kind: KitKind }) {
   if (!plan)
     return alone(
       <>
-        <Poster lede="That game changed" lines={["Choose another"]} />
+        <Changed
+          what="game"
+          id={trip}
+          agenda={agenda}
+          left={games.length}
+          now={now}
+        />
         <div className="device-trip__choices">
           <Games games={games} now={now} choose={choose} />
         </div>

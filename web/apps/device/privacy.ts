@@ -24,6 +24,21 @@ export function forgetCalendarChecks(storage: Store, scope?: string) {
   }
 }
 
+/** What each account's trips were called, so one that is gone can still be named. */
+export const TRIP_NAMES = "sharpen-trip-names:";
+
+/** Without a scope, everyone's. */
+export function forgetTripNames(
+  storage: Pick<Storage, "length" | "key" | "removeItem">,
+  scope?: string,
+) {
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const key = storage.key(i);
+    if (scope ? key === TRIP_NAMES + scope : key?.startsWith(TRIP_NAMES))
+      storage.removeItem(key as string);
+  }
+}
+
 /** Where Next keeps the team it asks for first, one key for each person. */
 export const STRIDE_TEAM = "sharpen-stride-team:";
 

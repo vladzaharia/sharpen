@@ -3,7 +3,12 @@ import { nativeClient } from "../../../src/core/native-client";
 import type { DeviceApp, Snapshot } from "../../../src/mobile/model";
 import type { CheckRange } from "../../../src/mobile/planner";
 import type { HealthWorkout } from "../../../src/training/timing";
-import { forgetCalendarChecks, forgetStrideTeams, HOME_CLOTH } from "./privacy";
+import {
+  forgetCalendarChecks,
+  forgetStrideTeams,
+  forgetTripNames,
+  HOME_CLOTH,
+} from "./privacy";
 
 export const features = [
   "calendar",
@@ -363,6 +368,11 @@ export async function clearDevice(options: ClearOptions = {}) {
   if (options.signedOut || options.revoked) {
     try {
       forgetCalendarChecks(
+        localStorage,
+        options.signedOut ? undefined : options.scope,
+      );
+      // A revocation that names no account takes every account's.
+      forgetTripNames(
         localStorage,
         options.signedOut ? undefined : options.scope,
       );
