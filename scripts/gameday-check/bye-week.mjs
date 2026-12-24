@@ -12,7 +12,9 @@ const squeezed = (page) =>
     )) {
       if (!node.checkVisibility()) continue;
       const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-      for (let text; (text = walker.nextNode());) {
+      const texts = [];
+      while (walker.nextNode()) texts.push(walker.currentNode);
+      for (const text of texts) {
         for (const { 0: word, index } of text.data.matchAll(/\S+/g)) {
           const range = document.createRange();
           range.setStart(text, index);

@@ -57,6 +57,7 @@ import { GameGate } from "./game/gate";
 import { GameDetails } from "./game/page";
 import { gameBack, gameLink } from "./game-links";
 import { Home, ListFailure, Lost, ToHome } from "./home";
+import { useSendInOrder } from "./lineup-send";
 import {
   type Conflict,
   type Game,
@@ -75,7 +76,6 @@ import {
   volatileWarning,
 } from "./ops";
 import { RallyPage } from "./page";
-import { useSendInOrder } from "./lineup-send";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll";
 import { Settings } from "./settings";
