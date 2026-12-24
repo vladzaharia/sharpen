@@ -15,22 +15,10 @@
   .hone-learn .hp-fields.hl-filters:empty {
     display: none;
   }
-  .hone-learn .hl-video .hl-filters {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  }
   .hl-opponent {
     display: grid;
     gap: var(--space-xs);
     flex: 1 1 9rem;
-  }
-  .hl-film-review {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-    font-size: var(--text-action);
-  }
-  :where(.hl-video) .hl-timestamp {
-    font-variant-numeric: tabular-nums;
-    min-inline-size: 3.25rem;
   }
   .hl-skill,
   .hl-reading,
@@ -116,9 +104,6 @@
     }
     .hl-report-head:has(.hl-filters:empty) {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .hl-video > .hp-stack {
-      max-inline-size: 48rem;
     }
   }
   @container practice (42rem <= inline-size < 58rem) {

@@ -403,7 +403,6 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page === "goalies" ||
       ((page === "library" || page === "onice") && detail === "goalie");
     const netReview = plus && profiles(data, staff, true).length > 0;
-    if (page === "watch" && !clipSources(data, staff).length) return home;
     if (
       (page === "goalies" && detail === "findings" && plus) ||
       page === "development" ||

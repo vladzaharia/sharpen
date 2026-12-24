@@ -7,8 +7,9 @@ import { PageBack } from "../../../shell/back";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
 import type { Visit } from "../data";
+import { ClipsWaiting } from "../learn/clips-waiting";
 import { posterLines } from "../library-words";
-import { Band, type Head, MINE, Rink, TEAM } from "./band";
+import { Band, CLIPS, type Head, MINE, Rink, TEAM } from "./band";
 
 /** Which page of findings an address leads to, before anything is read. */
 export function findingsAt(
@@ -16,6 +17,7 @@ export function findingsAt(
   staff: boolean,
 ): Head | undefined {
   if (example || film) return;
+  if (page === "watch") return CLIPS;
   if (page === "team") return TEAM;
   if (page === "review") return staff && !player ? TEAM : MINE;
   const subject = filters?.subject;
@@ -56,6 +58,13 @@ export function FindingsWaiting({
   head: Head;
   onBack: () => void;
 }) {
+  if (head === CLIPS)
+    return (
+      <div className="hone-frame hone-clips" aria-busy="true">
+        <Back onBack={onBack} />
+        <ClipsWaiting />
+      </div>
+    );
   return (
     <div className="hone-frame" aria-busy="true">
       <Back onBack={onBack} />

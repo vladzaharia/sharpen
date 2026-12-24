@@ -45,13 +45,9 @@ vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
-vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
-vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
-vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
-vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
-vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("./learn/clips.css?url", () => ({ default: "/clips.css" }));
+vi.mock("./review/frame.css?url", () => ({ default: "/frame.css" }));
 
 const game: HoneGame = {
   id: "g1",
@@ -190,7 +186,6 @@ describe("Training home", () => {
     function video(filters: { subject?: string; game?: string }) {
       return renderToStaticMarkup(
         <Video
-          heading={<h1>Reviewed clips</h1>}
           data={{ ...data, csrf: "", guildId: "g" }}
           page="watch"
           busy={false}
@@ -211,7 +206,7 @@ describe("Training home", () => {
     ]) {
       const page = video(filter);
       expect(page).not.toContain("Watch 0:15");
-      expect(page).toContain("Recording unavailable.");
+      expect(page.replace(/<[^>]*>/g, "")).toContain("Recording unavailable");
       expect(page).toContain("Show recordings");
     }
   });
