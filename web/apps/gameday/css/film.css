@@ -54,7 +54,26 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-sm);
   }
-  .gd-film-fields input {
+  .gd-film-who {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 84px;
+    align-items: end;
+    gap: var(--space-sm);
+  }
+  .gd-film-numbers {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--space-sm);
+  }
+  .gd-film-numbers > * {
+    grid-column: span 3;
+  }
+  .gd-film-numbers > :nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+  .gd-film-who input,
+  .gd-film-numbers input {
     min-inline-size: 0;
     inline-size: 100%;
   }
@@ -70,21 +89,42 @@
     align-items: end;
     gap: var(--space-xs);
   }
-  .gd-film-foot {
-    display: grid;
-    gap: var(--space-sm);
+  /* A refusal is the slanted red strip above the foot. */
+  .gd-film-task--refused .layer-footer {
+    --rise: 12px;
+    position: relative;
+    z-index: 1;
+    flex-wrap: wrap;
+    margin-block-start: calc(var(--rise) * -1);
+    padding-block-start: calc(var(--rise) + 14px);
+    background: var(--ground);
+    color: var(--snow);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
   }
-  .gd-film-foot--two {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .gd-film-task--refused .layer-footer::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: calc(var(--rise) + 5px);
+    background: var(--danger);
+    clip-path: polygon(0 calc(100% - 5px), 100% 0, 100% 5px, 0 100%);
   }
   .gd-film-problem {
     display: flex;
-    align-items: center;
-    gap: var(--space-xs);
+    flex: 1 0 100%;
+    align-items: flex-start;
+    gap: 10px;
+    min-block-size: 34px;
     margin: 0;
+    padding-block-start: 4px;
+    font-weight: 700;
+    line-height: 1.3;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
   }
   .gd-film-problem svg {
     flex: none;
+    color: var(--danger);
   }
   .gd-film-seen {
     margin: var(--space-xs) 0 0;

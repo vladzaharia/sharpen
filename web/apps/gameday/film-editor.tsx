@@ -1,6 +1,6 @@
 import { CircleAlert, Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { Foot, ListRow, Plate, RowList } from "../../../packages/ui/src";
+import { ListRow, Plate, RowList } from "../../../packages/ui/src";
 import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
 import { validFilmDetail } from "../../../src/team/film-detail";
 import { filmClock } from "../../../src/team/film-facts";
@@ -11,21 +11,22 @@ import { appWindow } from "../../hosts";
 import { Task } from "../../shell/side";
 import { plural } from "../../team/format";
 import { Button, Field, Form, SelectField, toast } from "../../ui";
-import { HoneMark } from "../hone/mark";
+import { PlusMark } from "../hone/mark";
 import { useTeamText } from "../team-text";
+import { filmSeconds } from "./film-time";
 import type { ScreenProps } from "./frame";
 import type { Game } from "./ops";
 
 type Row = { key: number; personId: string; report: Film };
 const fields = [
   ["number", "Jersey", 0, 99],
-  ["seconds", "Ice time (sec)", 1, 21600],
+  ["seconds", "Ice time", 1, 21600],
   ["shifts", "Shifts", 1, 21600],
-  ["longest", "Longest (sec)", 1, 21600],
+  ["longest", "Longest", 1, 21600],
   ["goalsFor", "Goals for", 0, 99],
   ["goalsAgainst", "Goals against", 0, 99],
-  ["offensive", "Offensive %", 0, 100],
-  ["defensive", "Defensive %", 0, 100],
+  ["offensive", "Their end, %", 0, 100],
+  ["defensive", "Our end, %", 0, 100],
 ] as const;
 
 // Keep review metadata and any extra file fields out of the replacement payload.
@@ -285,16 +286,52 @@ export function FilmEditor({
     const patch = (change: Partial<Film>) =>
       update(row.key, { report: { ...r, ...change } });
     const title = titleOf(r);
+    const number = ([key, label, min, max]: (typeof fields)[number]) => (
+      <Field key={`${row.key} ${key}`} label={label}>
+        {key === "seconds" || key === "longest" ? (
+          // Typed as minutes and seconds, kept as seconds.
+          <input
+            autoComplete="off"
+            pattern="\d{1,3}(:[0-5]\d)?"
+            required
+            defaultValue={Number.isFinite(r[key]) ? filmClock(r[key]) : ""}
+            onChange={(e) => patch({ [key]: filmSeconds(e.target.value) })}
+            onBlur={(e) => {
+              const seconds = filmSeconds(e.target.value);
+              if (Number.isFinite(seconds)) e.target.value = filmClock(seconds);
+            }}
+          />
+        ) : (
+          <input
+            type="number"
+            inputMode={max === 100 ? "decimal" : "numeric"}
+            min={min}
+            max={max}
+            step={max === 100 ? "any" : 1}
+            required={max !== 100}
+            value={Number.isFinite(r[key]) ? r[key] : ""}
+            onChange={(e) =>
+              patch({
+                [key]:
+                  e.target.valueAsNumber >= 0
+                    ? e.target.valueAsNumber
+                    : undefined,
+              })
+            }
+          />
+        )}
+      </Field>
+    );
     return (
       <Task
         title={person(row.personId)?.name ?? title}
         paint="plus"
-        sign={<HoneMark plus size={26} />}
+        sign={<PlusMark size="18px" />}
         // What is typed here is kept by the reports under it.
         unsaved={false}
         onClose={() => setEditing(undefined)}
         footer={
-          <Foot className="gd-film-foot gd-film-foot--two">
+          <>
             <Button variant="primary" onClick={() => setEditing(undefined)}>
               Done
             </Button>
@@ -309,49 +346,30 @@ export function FilmEditor({
             >
               Remove
             </Button>
-          </Foot>
+          </>
         }
       >
         <div className="gd-film-notes">
-          <SelectField
-            label={`Player ${jerseyOf(r)}`.trim()}
-            empty="Choose player"
-            value={row.personId}
-            onValueChange={(personId) => update(row.key, { personId })}
-            options={game.people.map((p) => ({
-              value: p.id,
-              label: p.number ? `${p.name} · #${p.number}` : p.name,
-            }))}
-          />
+          <div className={r.url ? undefined : "gd-film-who"}>
+            <SelectField
+              label={r.url ? `Player ${jerseyOf(r)}`.trim() : "Player"}
+              empty="Choose player"
+              value={row.personId}
+              onValueChange={(personId) => update(row.key, { personId })}
+              options={game.people.map((p) => ({
+                value: p.id,
+                label: p.number ? `${p.name} · #${p.number}` : p.name,
+              }))}
+            />
+            {!r.url && number(fields[0])}
+          </div>
           {r.url ? (
             <p>
               {filmClock(r.seconds)} on ice · {plural(r.shifts, "shift")} ·{" "}
               {r.goalsFor} for · {r.goalsAgainst} against
             </p>
           ) : (
-            <div className="gd-film-fields">
-              {fields.map(([key, label, min, max]) => (
-                <Field key={key} label={label}>
-                  <input
-                    type="number"
-                    inputMode={max === 100 ? "decimal" : "numeric"}
-                    min={min}
-                    max={max}
-                    step={max === 100 ? "any" : 1}
-                    required={max !== 100}
-                    value={Number.isFinite(r[key]) ? r[key] : ""}
-                    onChange={(e) =>
-                      patch({
-                        [key]:
-                          e.target.valueAsNumber >= 0
-                            ? e.target.valueAsNumber
-                            : undefined,
-                      })
-                    }
-                  />
-                </Field>
-              ))}
-            </div>
+            <div className="gd-film-numbers">{fields.slice(1).map(number)}</div>
           )}
           <Field label="Focus for player">
             <input
@@ -369,13 +387,14 @@ export function FilmEditor({
     <Task
       title="This game’s reports"
       paint="plus"
-      sign={<HoneMark plus size={26} />}
+      sign={<PlusMark size="18px" />}
       unsaved={dirty}
       busy={busy}
       onClose={close}
       over={open && reportTask(open)}
+      className={problem ? "gd-film-task--refused" : undefined}
       footer={
-        <Foot className="gd-film-foot">
+        <>
           {problem && (
             <p className="gd-film-problem" role="alert">
               <CircleAlert size={18} aria-hidden />
@@ -396,7 +415,7 @@ export function FilmEditor({
               Save reports
             </Button>
           )}
-        </Foot>
+        </>
       }
     >
       {sharing.dialog}

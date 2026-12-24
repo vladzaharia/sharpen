@@ -71,6 +71,7 @@ export async function run(h, size) {
     })),
   };
   const native = size[0] !== "desktop";
+  let failing = false;
   const setup = (s) => {
     s.games = [
       game("g1", {
@@ -103,6 +104,11 @@ export async function run(h, size) {
       g.team.hone = "plus";
     }
     s.action = (route, p) => {
+      if (p.action === "film-save" && failing)
+        return route.fulfill({
+          status: 500,
+          json: { error: "Couldn’t save reports. Try again." },
+        });
       if (p.action === "film-save")
         return route.fulfill({
           json: {
@@ -217,9 +223,12 @@ export async function run(h, size) {
     });
   await upload([{ ...report, role: "goalie", url: "" }]);
   await dialog.getByText(/Choose valid skater/).waitFor();
+  await shot(t, "film-refused-file");
   await upload([report]);
   await button("Save reports").click();
   await dialog.getByText(/Match each jersey/).waitFor();
+  await shot(t, "film-refused-match");
+  await noOverflow(t, "refused");
   await openReport();
   await report1.getByRole("combobox").click();
   await p.getByRole("option", { name: /Sam Ortiz/ }).click();
@@ -290,13 +299,18 @@ export async function run(h, size) {
   await p.getByRole("option", { name: /Dana Cruz/ }).click();
   for (const [label, value] of [
     ["Jersey", 1],
-    ["Ice time (sec)", 1200],
-    ["Longest (sec)", 1200],
+    ["Ice time", "20:00"],
+    ["Longest", "20:00"],
     ["Shifts", 1],
     ["Goals for", 2],
     ["Goals against", 1],
   ])
     await report1.getByLabel(label, { exact: true }).fill(String(value));
+  // Half-typed seconds are no time, and a whole time is written out.
+  const ice = report1.getByLabel("Ice time", { exact: true });
+  await ice.fill("20");
+  await ice.blur();
+  assert.equal(await ice.inputValue(), "20:00");
   await shot(t, "film-goalie");
   await noOverflow(t, "goalie");
   await done();
@@ -343,5 +357,19 @@ export async function run(h, size) {
     );
     assert.equal(await panel.count(), 0);
   }
+  // A save that fails says so over the foot, and offline nothing can be sent.
+  access = { hone: true, plus: true };
+  await go("g4");
+  await button("Edit reports").click();
+  await dialog.getByLabel("Notes on Wolves").fill("Cover the slot.");
+  failing = true;
+  await button("Save reports").click();
+  // The terms were accepted by the save above.
+  await dialog.getByRole("alert").waitFor();
+  await shot(t, "film-save-failed");
+  await t.context.setOffline(true);
+  await button("Save reports").and(p.locator(":disabled")).waitFor();
+  await shot(t, "film-offline");
+  await t.context.setOffline(false);
   await t.context.close();
 }

@@ -2,7 +2,6 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   Fault,
-  Foot,
   Group,
   ListRow,
   Plate,
@@ -20,7 +19,8 @@ import { Button, SelectField } from "../../ui";
 import { usePageChange } from "../../use-page-search";
 import { HoneLink } from "../hone/entry";
 import plus from "../hone/film/plus.css?url";
-import { HoneMark } from "../hone/mark";
+import { PlusMark } from "../hone/mark";
+import mark from "../hone/mark.css?url";
 import { FilmEditor } from "./film-editor";
 import type { ScreenProps } from "./frame";
 import { stepStarts } from "./steps";
@@ -67,11 +67,11 @@ function PlayerNotes({
     <Task
       title="Player notes"
       paint="plus"
-      sign={<HoneMark plus size={26} />}
+      sign={<PlusMark size="18px" />}
       onClose={onClose}
       footer={
         source && (
-          <Foot>
+          <>
             <a
               className={buttonClass({ variant: "primary" })}
               href={source}
@@ -80,7 +80,7 @@ function PlayerNotes({
             >
               Open report
             </a>
-          </Foot>
+          </>
         )
       }
     >
@@ -264,6 +264,7 @@ export function GameFilm({
         )
       }
     >
+      <Styles href={mark} />
       <Styles href={plus} />
       {film.missing && (
         <ul className="gd-film-missing">
@@ -353,10 +354,10 @@ export function GameFilm({
         <Task
           title="Video notes"
           paint="plus"
-          sign={<HoneMark plus size={26} />}
+          sign={<PlusMark size="18px" />}
           onClose={() => setNotes(false)}
           footer={
-            <Foot>
+            <>
               <HoneLink
                 staff
                 team={game.teamId}
@@ -366,7 +367,7 @@ export function GameFilm({
               >
                 Game prep
               </HoneLink>
-            </Foot>
+            </>
           }
         >
           <div className="gd-film-notes">
