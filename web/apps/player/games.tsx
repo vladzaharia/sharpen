@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarOff, CalendarX2 } from "lucide-react";
+import { CalendarOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button, Failure, Group } from "../../../packages/ui/src";
+import { Failure } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { Slab } from "../../../packages/ui/src/slab";
 import { ApiError } from "../../client";
 import { NextPane, SeasonGames } from "../../parts/season/games";
 import { teamField } from "../../parts/season/results";
@@ -119,7 +118,6 @@ export function GamesPage() {
       ? shown?.games.find((game) => !game.guest)?.teamColor
       : undefined;
   const skip = (segment === "upcoming" ? data : coming.data)?.skip ?? [];
-  const away = skip.filter((game) => game.away).length;
   // The results take their team's color: before they are in, the page has none.
   const field = results
     ? shown || games.isError
@@ -253,23 +251,14 @@ export function GamesPage() {
           }}
           action={
             <Link
-              className={buttonClass({})}
+              className={buttonClass({ variant: "quiet" })}
               to={playerPaths.schedule}
               search={clubSearch(guild)}
             >
               Calendar
             </Link>
           }
-        >
-          {skip.length > 0 && (
-            <Group name="Away" fact={away ? plural(away, "game") : "None"}>
-              <Button wide onClick={() => setSkipping(true)}>
-                <CalendarX2 aria-hidden />
-                Skip games
-              </Button>
-            </Group>
-          )}
-        </NextPane>
+        />
       )}
       {skipping && skip.length > 0 && !leaders ? (
         <SkipGames
