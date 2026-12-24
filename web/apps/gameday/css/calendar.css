@@ -32,7 +32,7 @@
   }
 
   /* A narrow row says one thing whole; the rest is in the opened game. */
-  @container (inline-size < 32rem) {
+  @container (inline-size < 38rem) {
     .rally-calendar
       .calendar-schedule__day-line
       > span:not([data-place])
@@ -46,7 +46,7 @@
   .rally-calendar .calendar-schedule__day-line [data-short] {
     display: none;
   }
-  @container (inline-size < 32rem) {
+  @container (inline-size < 38rem) {
     .rally-calendar .calendar-schedule__day-line [data-short] {
       display: inline;
     }
