@@ -1,12 +1,13 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
 import { creditBalance } from "../src/credits/ledger";
 import { admit, admitGame } from "../src/team/coaching/admission";
 import { autoFilmWake, runAutoFilm } from "../src/team/coaching/auto-film";
+import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import type { RunRequest } from "../src/team/coaching/video-api";
-import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -312,7 +313,7 @@ it("never lets an order by hand and an automatic one both stand", () =>
     expect(jobs(sql).map((j) => j.id)).toEqual([first?.dispatch?.id]);
   }));
 
-it.each(["failed", "withdrawn", "uncertain", "complete"])(
+it.each(["withdrawn", "uncertain", "complete"])(
   "never orders again after a %s review",
   (state) =>
     run((storage) => {
@@ -323,6 +324,138 @@ it.each(["failed", "withdrawn", "uncertain", "complete"])(
       expect(jobs(sql)).toHaveLength(1);
     }),
 );
+
+const idle = emptyUsage();
+const paid = { ...idle, openaiMicros: 100 };
+const bothMonths: Runtime = {
+  ...runtime,
+  HONE_VIDEO_POLICY: JSON.stringify(
+    ["2030-01", "2030-02"].map((month) => ({
+      ...JSON.parse(runtime.HONE_VIDEO_POLICY as string)[0],
+      month,
+    })),
+  ),
+};
+function end(
+  storage: DurableObjectStorage,
+  id: string,
+  update: Parameters<typeof lifecycle>[5],
+  at = now,
+  env = runtime,
+) {
+  return storage.transactionSync(() =>
+    lifecycle(storage.sql, { guildId, teamId: "t", id }, env, at, true, update),
+  );
+}
+const failed = (
+  storage: DurableObjectStorage,
+  id: string,
+  error: string,
+  usage = idle,
+  at = now,
+) => end(storage, id, { action: "failed", uncertain: false, usage, error }, at);
+function started(storage: DurableObjectStorage, at = now, env = runtime) {
+  const id = order(storage, at, env)?.dispatch?.id as string;
+  expect(id).toBeDefined();
+  end(storage, id, { action: "begin" }, at, env);
+  return id;
+}
+
+it("orders again after waiting too long for a slot, three times at most", () =>
+  run((storage) => {
+    for (let n = 1; n <= 3; n++) failed(storage, started(storage), "timeout");
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(storage.sql)).toHaveLength(3);
+    expect(spent(storage.sql)).toBe(0);
+  }));
+
+it("orders again when the month ended under a claimed order", () =>
+  run((storage) => {
+    const { sql } = storage;
+    // 8 pm on January 31 in Los Angeles.
+    const ends = Date.UTC(2030, 1, 1, 4) / 1000;
+    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - HOUR, ends);
+    sheet(sql, "a", "9");
+    const before = Date.UTC(2030, 1, 1, 7, 50) / 1000;
+    const after = before + 20 * 60;
+    const id = started(storage, before, bothMonths);
+    expect(
+      end(storage, id, { action: "check" }, after, bothMonths),
+    ).toMatchObject({ allowed: false });
+    end(
+      storage,
+      id,
+      { action: "failed", uncertain: false, usage: idle, error: "disabled" },
+      after,
+      bothMonths,
+    );
+    expect(order(storage, after, bothMonths)?.dispatch).toBeDefined();
+  }));
+
+it("orders again after a failure that bought nothing, never after one that did", () =>
+  run((storage) => {
+    const { sql } = storage;
+    failed(storage, started(storage), "stopped");
+    const second = started(storage);
+    // The team changes something while paid work is under way.
+    sql.exec("UPDATE team_hone SET plus_enabled=0");
+    failed(storage, second, "stopped", paid);
+    sql.exec("UPDATE team_hone SET plus_enabled=1");
+    expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(2);
+  }));
+
+it.each(["no_recording", "recording_conflict"])(
+  "never orders again after %s",
+  (error) =>
+    run((storage) => {
+      failed(storage, started(storage), error);
+      expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+      expect(jobs(storage.sql)).toHaveLength(1);
+    }),
+);
+
+it("never orders again a paid review that was withheld", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const id = started(storage);
+    sql.exec("UPDATE team_hone SET plus_enabled=0");
+    expect(
+      end(storage, id, {
+        action: "complete",
+        cache: false,
+        result: {
+          coverage: "",
+          clips: [],
+          reviewed: 0,
+          usage: paid,
+        } as unknown as Extract<
+          Parameters<typeof lifecycle>[5],
+          { action: "complete" }
+        >["result"],
+      }),
+    ).toMatchObject({ state: "cancelled" });
+    sql.exec("UPDATE team_hone SET plus_enabled=1");
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(1);
+    expect(spent(sql)).toBe(0);
+  }));
+
+it("ignores a late receipt for a cancelled order once its successor stands", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const first = order(storage)?.dispatch?.id as string;
+    end(storage, first, { action: "begin" }, now + 1801);
+    const second = order(storage, now + 1860)?.dispatch?.id as string;
+    expect(failed(storage, first, "timeout", paid)).toMatchObject({
+      state: "cancelled",
+    });
+    expect(jobs(sql).map((j) => [j.id, j.state])).toEqual([
+      [first, "cancelled"],
+      [second, "reserved"],
+    ]);
+    expect(spent(sql)).toBe(15);
+  }));
 
 it("orders again after a cancellation before it began, three times at most", () =>
   run((storage) => {

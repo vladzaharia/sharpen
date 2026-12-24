@@ -1,7 +1,13 @@
 /** Orders each finished game's film by itself: one game at a time, the oldest
  * first. `admitGame` decides and writes; this only picks and delivers. */
 import type { Core } from "../../core/module";
-import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
+import {
+  admitGame,
+  FILM_DELAY,
+  FILM_KEPT,
+  FILM_RETRY,
+  unbought,
+} from "./admission";
 import { runner } from "./jobs";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -23,9 +29,10 @@ const open = (sql: Sql, now: number) =>
        AND g.status IN ('scheduled','final') AND g.kind IN ('game','playoff','scrimmage')
        AND g.ends_at>h.film_from AND g.ends_at>=?4-?3
        AND coalesce(a.reason,'') NOT IN ('rink','credits')
-       AND (a.job IS NULL OR (j.state='cancelled' AND a.attempts<3))
+       AND (a.job IS NULL OR (${unbought("j")} AND a.attempts<3))
        AND NOT EXISTS(SELECT 1 FROM hone_jobs o WHERE o.team_id=g.team_id AND o.game_id=g.id
-         AND o.request->>'$.goalieCamera' IS NULL AND o.state<>'cancelled')
+         AND o.request->>'$.goalieCamera' IS NULL
+         AND NOT (${unbought("o")} AND (o.state='cancelled' OR o.owner='auto')))
        ORDER BY g.ends_at,g.id`,
       FILM_DELAY,
       FILM_RETRY,

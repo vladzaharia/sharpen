@@ -447,6 +447,14 @@ export const FILM_DELAY = 2 * HOUR;
 export const FILM_KEPT = 48 * HOUR;
 export const FILM_RETRY = 6 * HOUR;
 const lasting = new Set<string>(["rink", "credits"]);
+/** SQL for a job `j` that ended without costing the team anything, and not
+ * because of the recording itself. A review withheld after paid work was
+ * charged, so it never matches. */
+export const unbought = (j: string) =>
+  `(${j}.state IN('cancelled','failed')
+  AND coalesce(${j}.error,'') NOT IN('No recording found.','Recording already used or awaiting confirmation.')
+  AND EXISTS(SELECT 1 FROM credit_entries c WHERE c.team_id=${j}.team_id
+    AND c.reference='hone:'||${j}.id AND c.state='released'))`;
 
 /** Order a finished game's film by itself, at most once a game, from the team's
  * monthly credits. Everything is read and written in one transaction. Undefined
@@ -491,9 +499,9 @@ export function admitGame(
         reason: string | null;
         attempts: number;
         at: number;
-        state: string | null;
+        again: number | null;
       }>(
-        `SELECT a.job,a.reason,a.attempts,a.at,j.state FROM hone_film_auto a
+        `SELECT a.job,a.reason,a.attempts,a.at,${unbought("j")} again FROM hone_film_auto a
          LEFT JOIN hone_jobs j ON j.id=a.job WHERE a.team_id=? AND a.game_id=?`,
         teamId,
         gameId,
@@ -502,16 +510,17 @@ export function admitGame(
     if (
       row &&
       ((row.reason && (lasting.has(row.reason) || row.at > now - FILM_RETRY)) ||
-        (row.job && (row.state !== "cancelled" || row.attempts >= 3)))
+        (row.job && (!row.again || row.attempts >= 3)))
     )
       return;
-    // Any review of this game, ordered by anyone, closes it. Only one that was
-    // cancelled before it began, which cost nothing, leaves it open.
+    // Any review of this game, ordered by anyone, closes it. Only one that cost
+    // nothing leaves it open: cancelled, or an automatic order that failed.
     if (
       sql
         .exec(
-          `SELECT 1 FROM hone_jobs WHERE team_id=? AND game_id=?
-           AND request->>'$.goalieCamera' IS NULL AND state<>'cancelled'`,
+          `SELECT 1 FROM hone_jobs o WHERE team_id=? AND game_id=?
+           AND request->>'$.goalieCamera' IS NULL
+           AND NOT (${unbought("o")} AND (o.state='cancelled' OR o.owner='auto'))`,
           teamId,
           gameId,
         )
