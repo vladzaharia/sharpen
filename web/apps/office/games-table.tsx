@@ -32,12 +32,13 @@ function When({
   timeZone: string;
   part: "day" | "time";
 }) {
-  const words = (at: number) => {
+  /** `said` is a year that already stands below. */
+  const words = (at: number, said?: number) => {
     if (part === "time") return <b>{clock(at, timeZone)}</b>;
     const { words, year } = dayOf(at, now, timeZone);
     return (
       <>
-        <b>{words}</b> {year && <small>{year}</small>}
+        <b>{words}</b> {year && year !== said && <small>{year}</small>}
       </>
     );
   };
@@ -50,7 +51,7 @@ function When({
       {moved && (
         <s>
           <span className="sr-only">Moved from </span>
-          {words(was)}
+          {words(was, dayOf(game.starts_at, now, timeZone).year)}
         </s>
       )}
       <span>{words(game.starts_at)}</span>

@@ -130,7 +130,8 @@
   .office-games__team > span,
   .office-games__who > span {
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    /* Not "anywhere": that lets the column shrink until words break. */
+    overflow-wrap: break-word;
   }
   .office-games__who a {
     color: inherit;
