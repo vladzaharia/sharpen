@@ -2,9 +2,11 @@ import type { TourDescriptor, TourStep } from "../tours";
 
 export const OFFICE_PAGES = {
   "/sessions": [
-    "operations.tsx",
-    "apps/sharpening/session-list.tsx",
-    "apps/sharpening/office-session.tsx",
+    "apps/office/sessions/page.tsx",
+    "apps/office/sessions/list.tsx",
+    "apps/office/sessions/reports.tsx",
+    "apps/sharpening/plan.tsx",
+    "apps/sharpening/session-page.tsx",
     "apps/sharpening/schedule.tsx",
   ],
   "/events/$eventId": ["event-view.tsx"],
