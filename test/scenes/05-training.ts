@@ -192,7 +192,7 @@ const loggedSkate = async (bench: Bench) => {
 };
 
 const scenes: Scene[] = [
-  scene("A goalie", inNet),
+  scene("A goalie", inNet, club(FRIDAY)),
   scene("No ice coming", home, club(FRIDAY)),
   scene("Set", async (bench) => {
     await home(bench);
