@@ -6,9 +6,9 @@ import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { chromium } from "./browsers.mjs";
 
 const asset = (path) => new URL(`../public/${path}`, import.meta.url);
-// The S mark, all black: the sheet is printed in black ink only.
+// Stride's own mark, all black: the sheet is printed in black ink only.
 const mark = (
-  await readFile(asset("app-icons/launcher/ink.svg"), "utf8")
+  await readFile(asset("app-icons/player/ink.svg"), "utf8")
 ).replace(/fill="#[0-9a-f]{6}"/g, 'fill="#000"');
 const type = (await readFile(asset("fonts/archivo-latin.woff2"))).toString(
   "base64",
