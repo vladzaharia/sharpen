@@ -441,9 +441,11 @@
   .hone-frame__play-film {
     --pad: 0px;
     --pad-r: 0px;
-    --reel: clamp(200px, 34vh, 320px);
     min-width: 0;
     color: var(--ink);
+  }
+  .hone-frame__play-film .hone-reel {
+    --reel: clamp(200px, 34vh, 320px);
   }
   /* The ruler under the film has the one that plays it. */
   .hone-frame__play-film .hone-reel__play {
