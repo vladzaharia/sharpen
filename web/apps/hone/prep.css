@@ -46,6 +46,7 @@
   /* Whose habits these are, and the way to another club. */
   .hone-prep__who {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-self: start;
     gap: 8px;
@@ -62,6 +63,7 @@
     outline-offset: 4px;
   }
   .hone-prep__who span {
+    white-space: nowrap;
     font-size: 1.0625rem;
     font-weight: 750;
     font-stretch: 84%;
@@ -380,6 +382,7 @@
     font-weight: 600;
   }
   .hone-prep .hone-prep__habits {
+    container-type: inline-size;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
   .hone-prep__habits button {
@@ -424,12 +427,24 @@
     color: var(--dim);
     font: 600 var(--t-meta) / 1 var(--body);
   }
+  /* Large letters: the name over its marks and its count. */
+  @container (max-width: 15rem) {
+    .hone-prep__habits button {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 4px;
+    }
+    .hone-prep__habits .hone-prep__name {
+      grid-column: 1 / -1;
+    }
+  }
   .hone-prep__ticks {
     display: inline-flex;
     gap: 2px;
+    margin-inline-end: 4px;
   }
   .hone-prep__ticks i {
-    flex: 0 1 16px;
+    flex: 0 1 auto;
+    inline-size: 16px;
     block-size: 18px;
     background: currentColor;
     opacity: 0.22;
@@ -890,6 +905,12 @@
     text-wrap: pretty;
   }
 
+  @container (max-width: 14rem) {
+    .hone-prep__shifts > li > div {
+      grid-column: 1 / -1;
+    }
+  }
+
   .hone-prep__counted {
     display: grid;
     gap: 2px;
@@ -1185,7 +1206,7 @@
       font-size: 1.125rem;
     }
     .hone-prep__ticks i {
-      flex-basis: 22px;
+      inline-size: 22px;
       block-size: 21px;
     }
     .hone-prep .hone-moments {
