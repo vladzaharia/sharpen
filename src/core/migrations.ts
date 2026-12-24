@@ -477,6 +477,12 @@ export const CORE_MIGRATIONS: Migration[] = [
     name: "core-0023-member-gone",
     run: (sql) => addColumns(sql, "members", [["gone_at", "INTEGER"]]),
   },
+  {
+    // A corrected Walk-in keeps the time its work was first recorded.
+    name: "core-0024-walk-in-first-completed",
+    run: (sql) =>
+      addColumns(sql, "walkins", [["first_completed_at", "INTEGER"]]),
+  },
 ];
 
 /**

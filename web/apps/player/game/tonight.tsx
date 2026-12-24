@@ -16,6 +16,7 @@ import {
   RUNNING_LATE,
   runningLateWords,
 } from "../../../../src/copy";
+import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
 import { SideLink } from "../../../shell/area";
 import { usePageDetail } from "../../../use-page-search";
@@ -23,7 +24,6 @@ import { untilWords } from "../../calendar/dates";
 import { TripClash } from "../../device/phone";
 import { AlertReply } from "../../device/reply";
 import { useDropOut } from "../drop-out";
-import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 import { Late, lateNow, useReturnFocus } from "../late";
 import { Away, DirectionsAction, gameFacts } from "../next/parts";

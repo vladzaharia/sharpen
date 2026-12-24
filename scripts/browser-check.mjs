@@ -1029,9 +1029,9 @@ try {
       exact: true,
     });
     await completion.getByRole("combobox", { name: "Actual hollow" }).click();
-    const targetHollow = fixture.hollows.find(
-      (hollow) => hollow.id === "radius-5_8",
-    ).label;
+    const targetHollow = fixture.hollows
+      .find((hollow) => hollow.id === "radius-5_8")
+      .label.replace('"', "″");
     await page.getByRole("option", { name: targetHollow, exact: true }).click();
     assert.equal(await completion.getByLabel("Result").inputValue(), "1");
     const entered = name === "phone" ? 5 : 13;

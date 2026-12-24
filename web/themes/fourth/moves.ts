@@ -1,78 +1,174 @@
 import type { Moves, Tools } from "../stage";
 
-/* A burst is rings of short cut strokes, hollow in the middle. A steep stroke
-   ends level and a flat one upright, and the whole lies on the cut. */
+/* A burst is a few long trails out of a small heart, thicker towards their ends,
+   no two of one reach, falling at the tips. It lies on the cut. */
 
 const f = (value: number) => Math.round(value * 100) / 100;
 const PI2 = Math.PI * 2;
 
-/** From, to, strokes, width inside and outside (all of the radius), colour of
- * three, and how far the ring is turned by a part of a stroke. */
-type Ring = [number, number, number, number, number, number, number?];
-const LARGE: Ring[] = [
-  [0.3, 0.45, 56, 0.011, 0.02, 2],
-  [0.5, 0.77, 56, 0.015, 0.031, 0, 0.5],
-  [0.81, 0.89, 56, 0.027, 0.029, 1],
-  [0.94, 0.98, 56, 0.026, 0.026, 1, 0.5],
-];
-const MIDDLE: Ring[] = [
-  [0.34, 0.44, 28, 0.016, 0.024, 2],
-  [0.5, 0.78, 28, 0.016, 0.044, 1],
-  [0.5, 0.62, 28, 0.016, 0.028, 0, 0.5],
-  [0.68, 0.9, 28, 0.022, 0.048, 0, 0.5],
-  [0.84, 0.89, 28, 0.046, 0.046, 2],
-  [0.96, 1, 28, 0.046, 0.046, 1, 0.5],
-];
-const SMALL: Ring[] = [
-  [0.36, 0.52, 18, 0.03, 0.045, 1],
-  [0.5, 0.78, 18, 0.03, 0.07, 0, 0.5],
-  [0.62, 0.86, 18, 0.045, 0.075, 1],
-  [0.92, 1, 18, 0.075, 0.075, 2, 0.5],
-];
+/** Lengths are shares of the radius. `colours` picks from three: the short trails
+ * between the long ones, the long ones and their tips. */
+type Kind = {
+  count: number;
+  heart: number;
+  reach: [number, number];
+  width: number;
+  short: [number, number];
+  fall: number;
+  colours: [number, number, number];
+};
+const LARGE: Kind = {
+  count: 13,
+  heart: 0.14,
+  reach: [0.78, 1.02],
+  width: 0.06,
+  short: [0.44, 0.62],
+  fall: 0.2,
+  colours: [2, 1, 0],
+};
+/** A palm: fewer and heavier, and they come down further. */
+const MIDDLE: Kind = {
+  count: 9,
+  heart: 0.09,
+  reach: [0.82, 1],
+  width: 0.11,
+  short: [0.4, 0.52],
+  fall: 0.36,
+  colours: [0, 2, 1],
+};
+const SMALL: Kind = {
+  count: 9,
+  heart: 0.16,
+  reach: [0.76, 1],
+  width: 0.1,
+  short: [0.42, 0.56],
+  fall: 0.2,
+  colours: [2, 1, 0],
+};
 /** The last shell of a win, larger than the screen. */
-const LAST: Ring[] = [
-  [0.2, 0.32, 64, 0.008, 0.013, 1],
-  [0.35, 0.56, 64, 0.011, 0.021, 0, 0.5],
-  [0.6, 0.68, 64, 0.021, 0.024, 2],
-  [0.72, 0.92, 64, 0.02, 0.03, 1, 0.5],
-  [0.95, 1.02, 64, 0.036, 0.036, 0],
-];
+const LAST: Kind = {
+  count: 14,
+  heart: 0.12,
+  reach: [0.72, 1.02],
+  width: 0.052,
+  short: [0.4, 0.58],
+  fall: 0.14,
+  colours: [2, 1, 0],
+};
 
 const NAVY = "#04205a";
 const SKY = "#6aa5ff";
 /** Red, white and blue on the night; on paper navy takes the white strokes. */
 const FIRE = ["#ff4753", "#ffffff", SKY];
 const DAY = ["#d3182f", NAVY, "#1c5bd4"];
+/** The bare wood of a rocket's stick. */
+const WOOD = "#c4d6f7";
+const GREY = "#7f9fdc";
 const colours = () =>
   document.documentElement.dataset.wornScheme === "light" ? DAY : FIRE;
 
 const pen = (points: number[][]) =>
   `M${points.map(([x = 0, y = 0]) => `${f(x)} ${f(y)}`).join("L")}z`;
 
-function strokes(
-  radius: number,
+/** One share of a trail, cut square to the slant at both ends. */
+function trail(
+  k: Kind,
   tan: number,
-  [from, to, count, inner, outer, , turn = 0]: Ring,
+  radius: number,
+  angle: number,
+  reach: number,
+  from: number,
+  to: number,
 ) {
-  const corner = (angle: number, r: number, w: number) => {
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
-    const x = r * c - w * s;
-    const y = r * s + w * c;
-    const along = Math.abs(c) > Math.abs(s) ? (r * c - x) / c : (r * s - y) / s;
-    return [x + along * c, y + along * s - tan * (x + along * c)];
+  const at = (t: number) => {
+    const r = k.heart + (reach - k.heart) * t;
+    const x = r * Math.cos(angle);
+    return [
+      x,
+      r * Math.sin(angle) + k.fall * reach * reach * t * t - tan * x,
+    ] as const;
   };
-  return Array.from({ length: count }, (_, i) => {
-    const a = ((i + turn) * PI2) / count + 0.012;
-    const near = (inner * radius) / 2;
-    const far = (outer * radius) / 2;
-    return pen([
-      corner(a, from * radius, -near),
-      corner(a, to * radius, -far),
-      corner(a, to * radius, far),
-      corner(a, from * radius, near),
+  const steps = Math.max(2, Math.round((to - from) * 6) + 1);
+  const left: number[][] = [];
+  const right: number[][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = from + ((to - from) * i) / steps;
+    const [x, y] = at(t);
+    const [ax, ay] = at(t - 0.02);
+    const [bx, by] = at(t + 0.02);
+    const long = Math.hypot(bx - ax, by - ay);
+    const half = (k.width * Math.min(1, reach + 0.12) * (0.25 + 0.75 * t)) / 2;
+    const dx = ((bx - ax) / long) * half;
+    const dy = ((by - ay) / long) * half;
+    const slant = i % steps ? 0 : 0.55;
+    left.push([(x - dy + dx * slant) * radius, (y + dx + dy * slant) * radius]);
+    right.unshift([
+      (x + dy - dx * slant) * radius,
+      (y - dx - dy * slant) * radius,
     ]);
-  }).join("");
+  }
+  return pen([...left, ...right]);
+}
+
+/** Even steps, in an order nobody reads as one. */
+const uneven = (i: number, count: number) => ((i * 5) % count) / (count - 1);
+const between = ([a, b]: [number, number], share: number) =>
+  a + (b - a) * share;
+
+/** The four drawings of a burst, in the order they light. */
+function trails(k: Kind, tan: number, radius: number) {
+  const [short, long, tip] = k.colours;
+  const out = [
+    { colour: short, d: "", drop: 0 },
+    { colour: long, d: "", drop: 0 },
+    { colour: long, d: "", drop: 0.02 },
+    { colour: tip, d: "", drop: 0.06 },
+  ];
+  const add = (
+    layer: number,
+    angle: number,
+    reach: number,
+    from: number,
+    to: number,
+  ) => {
+    const piece = out[layer];
+    if (piece) piece.d += trail(k, tan, radius, angle, reach, from, to);
+  };
+  for (let i = 0; i < k.count; i++) {
+    const share = uneven(i, k.count);
+    const angle = ((i + (share - 0.5) * 0.24) * PI2) / k.count - PI2 / 4;
+    const reach = between(k.reach, share);
+    const gap = 0.4 + 0.08 * uneven(i + 3, k.count);
+    add(1, angle, reach, 0, gap);
+    add(2, angle, reach, gap + 0.05, 0.81);
+    add(3, angle, reach, 0.87, 1);
+    add(
+      0,
+      ((i + 0.5) * PI2) / k.count - PI2 / 4,
+      between(k.short, uneven(i + 6, k.count)),
+      0,
+      1,
+    );
+  }
+  return out;
+}
+
+/** Its nose is at 0 0. */
+function rocket(k: Tools, size: number, c = FIRE) {
+  const [red = "", main = "", sky = ""] = c;
+  const paint = (fill: string, d: string) => `<path fill="${fill}" d="${d}"/>`;
+  return `<g transform="rotate(${f((Math.atan(k.tan) * 180) / Math.PI)})scale(${size})">${
+    paint(
+      c === DAY ? GREY : WOOD,
+      "M7 34h5v66l22 -5q4 0 4 4l-1 6l-24 4q-6 0 -6 -6z",
+    ) +
+    paint(
+      red,
+      "M20 97.2l6 -1.4l1 10.7l-6 1zM30 95l5 -.6q3 .6 3 4l-.8 6.7l-6.2 1zM0 -4L13 21H-13zM-9 66l4 -2v15l-4 2zM-2 84l4 -2v18l-4 2z",
+    ) +
+    paint(main, "M-9 20H9V60H-9zM-2 65l4 -2v14l-4 2zM-10 86l4 -2v10l-4 2z") +
+    paint(sky, "M-9 32L9 25V33L-9 40zM-9 47L9 40V48L-9 55z")
+  }</g>`;
 }
 
 type At = { x: number; y: number };
@@ -80,14 +176,40 @@ const sheet = (k: Tools, inner: string) =>
   `<svg width="${k.width}" height="${k.height}" viewBox="0 0 ${k.width} ${k.height}">${inner}</svg>`;
 const layer = (k: Tools, inside?: Element) =>
   k.part({ position: "absolute", inset: "0" }, inside);
+/** A layer with a gap for everything on the page that takes a press: a burst
+ * passes behind it. A row on the cut is higher than its own box by its climb. */
+function behind(k: Tools) {
+  const kept: HTMLElement[] = [];
+  let gaps = "";
+  for (const one of document.querySelectorAll<HTMLElement>(
+    "nav,[role=group],[role=radiogroup],a[href],button,input,select,textarea,summary",
+  )) {
+    if (kept.some((other) => other.contains(one)) || !one.checkVisibility())
+      continue;
+    const { left, right, top, bottom, width, height } =
+      one.getBoundingClientRect();
+    if (width < 2 || height < 2 || bottom < 0 || top > k.height) continue;
+    kept.push(one);
+    const climb = Math.max(0, height - one.offsetHeight);
+    gaps += pen([
+      [left, top + climb],
+      [right, top],
+      [right, bottom - climb],
+      [left, bottom],
+    ]);
+  }
+  const piece = layer(k);
+  piece.style.clipPath = `path(evenodd,"M0 0H${k.width}V${k.height}H0z${gaps}")`;
+  return piece;
+}
 const night = (k: Tools, inside?: Element) => {
   const piece = layer(k, inside);
   piece.style.background = NAVY;
   return piece;
 };
 
-/** A shell: one stroke with two short ones behind it, up along the cut's own
- * upright. */
+/** A shell: a rocket tied to a taped stick, sparks behind it, up along the cut's
+ * own upright. */
 function shell(
   k: Tools,
   o: At,
@@ -96,27 +218,10 @@ function shell(
   duration: number,
   c = FIRE,
 ) {
-  const h = k.wide ? 120 : 78;
-  const w = k.wide ? 11 : 7;
   const lean = k.tan;
-  const bar = (a: number, b: number, fill: string, z: number) =>
-    `<path fill="${fill}" d="${pen([
-      [-a * lean - w * z, a],
-      [-a * lean + w * z, a - w * z * 2 * lean],
-      [-b * lean + w * z, b - w * z * 2 * lean],
-      [-b * lean - w * z, b],
-    ])}"/>`;
   const piece = layer(k, inside);
-  k.draw(
-    sheet(
-      k,
-      bar(0, h * 0.5, c[1] ?? "", 0.5) +
-        bar(h * 0.62, h * 1.1, c[0] ?? "", 0.42) +
-        bar(h * 1.24, h * 1.5, c[2] ?? "", 0.34),
-    ),
-    piece,
-  );
-  const far = k.height - o.y + 20;
+  k.draw(sheet(k, rocket(k, k.wide ? 1.5 : 0.95, c)), piece);
+  const far = k.height - o.y + 30;
   const at = (d: number) => `translate(${f(o.x - d * lean)}px,${f(o.y + d)}px)`;
   k.play(
     piece,
@@ -129,36 +234,45 @@ function shell(
   );
 }
 
-/** It opens ring by ring from the inside: the strokes are cut for their full
- * size and grow into it. */
+/** It opens from the heart, one colour after the other: the trails are cut for
+ * their full size and grow into it. Then the tips sink until `gone`. */
 function open(
   k: Tools,
   o: At,
   radius: number,
-  kind: Ring[],
+  kind: Kind,
   inside: Element | undefined,
   delay: number,
   duration: number,
   step: number,
+  gone: number,
   c = FIRE,
 ) {
   const box = layer(k, inside);
-  for (const [i, ring] of kind.entries()) {
+  for (const [i, { colour, d, drop }] of trails(
+    kind,
+    k.tan,
+    radius,
+  ).entries()) {
     const piece = layer(k, box);
     piece.style.transformOrigin = "0 0";
-    k.draw(
-      sheet(
-        k,
-        `<path fill="${c[ring[5]]}" d="${strokes(radius, k.tan, ring)}"/>`,
-      ),
-      piece,
-    );
-    const at = `translate(${f(o.x)}px,${f(o.y)}px)`;
+    k.draw(sheet(k, `<path fill="${c[colour]}" d="${d}"/>`), piece);
+    const at = (scale: number, down = 0) =>
+      `translate(${f(o.x)}px,${f(o.y + down)}px) scale(${scale})`;
     const time = delay + i * step;
+    const all = Math.max(gone - time, duration + 1);
     k.play(
       piece,
-      [{ transform: `${at} scale(.04)` }, { transform: `${at} scale(1)` }],
-      { duration, delay: time, easing: "cubic-bezier(.12,.78,.22,1)" },
+      [
+        { transform: at(0.04), easing: "cubic-bezier(.12,.78,.22,1)" },
+        {
+          transform: at(1),
+          offset: duration / all,
+          easing: "cubic-bezier(.4,0,.8,.6)",
+        },
+        { transform: at(1, radius * drop) },
+      ],
+      { duration: all, delay: time, easing: "linear" },
     );
     k.play(piece, [{ opacity: 0 }, { opacity: 1 }], {
       duration: 1,
@@ -169,24 +283,27 @@ function open(
   return box;
 }
 
-/** The hollow grows. Its edge is made of strokes too: every second step stands
- * further out. */
-function hollow(k: Tools, o: At, r: number, teeth: number) {
-  const points: string[] = [];
-  for (let i = 0; i < 40; i++)
+/** The hollow grows. Its edge is a burst too: a point for every trail, no two of
+ * one reach. */
+function hollow(k: Tools, o: At, r: number, points: number) {
+  const count = LARGE.count;
+  const edge: string[] = [];
+  for (let i = 0; i < count; i++)
     for (const [u, v] of [
-      [0.02, 0],
-      [0.46, 0],
-      [0.54, 1],
-      [0.98, 1],
+      [-0.5, 0],
+      [-0.2, 0.3],
+      [-0.12, 1],
+      [0.12, 1],
+      [0.2, 0.3],
     ] as const) {
-      const a = ((i + u) * PI2) / 40;
-      const d = Math.max(0.01, r * (1 + v * teeth));
-      points.push(
+      const a = ((i + u) * PI2) / count - PI2 / 4;
+      const long = points * (0.5 + uneven(i, count));
+      const d = Math.max(0.01, r * (1 + v * long));
+      edge.push(
         `${f(o.x + d * Math.cos(a))}px ${f(o.y + d * Math.sin(a) - k.tan * d * Math.cos(a))}px`,
       );
     }
-  return `polygon(evenodd,-9px -9px,calc(100% + 9px) -9px,calc(100% + 9px) calc(100% + 9px),-9px calc(100% + 9px),-9px -9px,${points.join(",")},${points[0]},-9px -9px)`;
+  return `polygon(evenodd,-9px -9px,calc(100% + 9px) -9px,calc(100% + 9px) calc(100% + 9px),-9px calc(100% + 9px),-9px -9px,${edge.join(",")},${edge[0]},-9px -9px)`;
 }
 function empty(
   k: Tools,
@@ -195,13 +312,13 @@ function empty(
   to: number,
   delay: number,
   duration: number,
-  teeth = 0.16,
+  points = 0.3,
 ) {
   k.play(
     piece,
     Array.from({ length: 15 }, (_, i) => ({
       offset: i / 14,
-      clipPath: hollow(k, o, to * (i / 14) ** 2, teeth),
+      clipPath: hollow(k, o, to * (i / 14) ** 2, points),
     })),
     { duration, delay, easing: "linear" },
   );
@@ -263,7 +380,7 @@ export const moves: Moves = {
       far * 0.86,
       Math.max(k.width * 0.62, k.height * 0.56),
     );
-    open(k, o, radius, LARGE, all, 560, 520, 46);
+    open(k, o, radius, LARGE, all, 560, 520, 46, 1980);
     const size = Math.min(k.width * 0.3, k.height * 0.2);
     const say = ["Light the", "lamp"];
     const dim = words(k, all, say, size, o, SKY);
@@ -284,6 +401,7 @@ export const moves: Moves = {
   in(k) {
     const n = k.working ? 4 : 7;
     const c = colours();
+    const all = behind(k);
     const { from } = k;
     const h = Math.min(36, from.height * 0.6);
     const step = (from.width * 1.5) / n;
@@ -291,7 +409,7 @@ export const moves: Moves = {
     const at = (i: number, rise: number) =>
       `translate(${f(from.x + 8 + i * step + rise * k.tan)}px,${f(from.y - 5 - i * step * k.tan - rise)}px)`;
     for (let i = 0; i < n; i++) {
-      const piece = k.part({ position: "absolute", left: "0", top: "0" });
+      const piece = k.part({ position: "absolute", left: "0", top: "0" }, all);
       k.draw(
         `<svg width="7" height="${f(h)}" viewBox="0 ${f(-h)} 7 ${f(h)}" overflow="visible"><path fill="${c[[1, 0, 2][i % 3] ?? 0]}" d="${pen(
           [
@@ -323,28 +441,30 @@ export const moves: Moves = {
       y: from.y - 5 - (n - 1) * step * k.tan - up * 1.3,
     };
     const radius = k.wide ? 96 : 76;
-    const burst = open(k, o, radius, SMALL, undefined, 470, 210, 14, c);
-    empty(k, burst, o, radius * 1.05, 680, 210, 0);
+    const burst = open(k, o, radius, SMALL, all, 470, 210, 14, 890, c);
+    empty(k, burst, o, radius * 1.4, 680, 210, 0);
   },
-  /* One shell, one burst, once over the page. */
+  /* One shell, one burst, once over the page and behind its controls. */
   goal(k) {
     const c = colours();
+    const all = behind(k);
     const o = { x: k.width * (k.wide ? 0.44 : 0.52), y: k.height * 0.38 };
     const radius =
       (k.wide ? k.height * 0.62 : k.width * 0.82) * (k.working ? 0.7 : 1);
-    shell(k, o, undefined, 0, 260, c);
+    shell(k, o, all, 0, 260, c);
     const burst = open(
       k,
       o,
       radius,
       k.working ? MIDDLE : LARGE,
-      undefined,
+      all,
       250,
       360,
       28,
+      1070,
       c,
     );
-    empty(k, burst, o, radius * 1.04, 630, 440, 0);
+    empty(k, burst, o, radius * 1.4, 630, 440, 0);
   },
   /* The night comes down along the cut. Three shells, one after the other; the
      last is larger than the screen, and the page stands in its hollow with the
@@ -366,16 +486,26 @@ export const moves: Moves = {
       },
     );
     const first = [
-      [{ x: k.width * 0.27, y: k.height * 0.29 }, u * 0.72, MIDDLE, 130, 770],
-      [{ x: k.width * 0.74, y: k.height * 0.47 }, u, LARGE, 460, 820],
+      [{ x: k.width * 0.27, y: k.height * 0.29 }, u * 0.72, MIDDLE, 130, 720],
+      [{ x: k.width * 0.74, y: k.height * 0.47 }, u, LARGE, 460, 840],
     ] as const;
     for (const [q, radius, kind, at, gone] of first) {
       shell(k, q, all, at, 220);
-      const burst = open(k, q, radius, kind, all, at + 210, 340, 24);
-      empty(k, burst, q, radius * 1.05, gone, 260, 0);
+      const burst = open(
+        k,
+        q,
+        radius,
+        kind,
+        all,
+        at + 210,
+        340,
+        24,
+        gone + 220,
+      );
+      empty(k, burst, q, radius * 1.5, gone, 220, 0);
     }
     shell(k, o, all, 760, 250);
-    open(k, o, far * 1.06, LAST, all, 1000, 440, 34);
+    open(k, o, far * 1.06, LAST, all, 1000, 440, 34, 1790);
     const score = k.final.match(/\d{1,2}\D+\d{1,2}/)?.[0];
     if (score) {
       const piece = words(

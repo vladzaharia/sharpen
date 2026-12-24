@@ -26,6 +26,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { NO_GOALIE, RUNNING_LATE, runningLateWords } from "../../../src/copy";
 import { lateFrom } from "../../../src/team/ticket/times";
+import { dutySign } from "../../duty-sign";
 import { playerPaths } from "../../routes";
 import { DetailsPlace } from "../../shell/place";
 import { usePageDetail } from "../../use-page-search";
@@ -48,7 +49,6 @@ import {
   withDuties,
 } from "./calendar-look";
 import { CalendarGamePane } from "./calendar-pane";
-import { dutySign } from "./duties";
 import { GameAnswer } from "./game-answer";
 import { GameDetailsLink } from "./game-link";
 import { NoteModal } from "./game-reply";

@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { CHOOSE_GAME } from "../../copy";
+import { CHANGE_DECIDED, CHOOSE_GAME } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
@@ -1948,7 +1948,7 @@ export function decideReview(
   if (row.kind === "suspension")
     throw new InputError("That change can't be decided here.");
   allowDecision(who, row, row.team_id);
-  if (row.decision) throw new InputError("Already decided.");
+  if (row.decision) throw new InputError(CHANGE_DECIDED);
   const detail = JSON.parse(row.detail) as Detail;
   // An answer says what it saw: a question about a source's value is rewritten when that value changes.
   if (
@@ -2087,12 +2087,13 @@ export function decideReview(
       ? JSON.stringify({ ...detail, kept: detail.key ?? detail.league })
       : row.detail;
   sql.exec(
-    "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = ?, updated_at = ?, detail = ? WHERE id = ?",
+    "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = ?, updated_at = ?, detail = json_set(?, '$.answeredAs', ?) WHERE id = ?",
     decision,
     who.actorId,
     now,
     now,
     kept,
+    who.access.manager ? "manager" : "captain",
     id,
   );
   if (row.game_id) {

@@ -17,7 +17,13 @@ import {
   versus,
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
-import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
+import {
+  type Duty,
+  dutiesHeldBy,
+  dutiesOn,
+  dutyVersion,
+  gameDuties,
+} from "../team/duties";
 import { playerGameExtras } from "../team/game-extras";
 import { teamMembership } from "../team/league/matching";
 import { isSkaterSlot } from "../team/lineup-slots";
@@ -437,6 +443,39 @@ function firstName(sql: Sql, personId: string) {
   return name !== "Player" ? name.split(" ")[0] : undefined;
 }
 
+/**
+ * The line or pair the asked seat is on, from the lineup the players were told and never a draft. Only when every open
+ * place the player could fill is on the same one.
+ */
+function openLine(
+  ctx: PlayerCtx,
+  game: GameRecord,
+  seat: "skater" | "goalie",
+  position: string | null,
+) {
+  if (seat !== "skater" || game.status !== "scheduled") return undefined;
+  const roster = readRoster(ctx.sql, game.id);
+  if (roster?.state !== "published" || !roster.publishedSlots) return undefined;
+  const playing = seated(ctx.sql, game.id);
+  const lines = new Set(
+    [
+      ...roster.publishedOpen,
+      ...roster.publishedSlots
+        .filter((s) => !playing.has(s.personId))
+        .map((s) => s.slot),
+    ]
+      .filter(
+        (slot) =>
+          isSkaterSlot(slot) ||
+          (position
+            ? slotPosition(slot) === position
+            : ["C", "W", "D"].includes(slotPosition(slot))),
+      )
+      .map((slot) => `${slotKind(slot)} ${slotLine(slot)}`),
+  );
+  return lines.size === 1 ? [...lines][0] : undefined;
+}
+
 /** Read only this player's seats for the games in this response. An accepted seat
  * wins over any earlier ask for the same game. No candidates' details leave SQL. */
 function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
@@ -489,6 +528,7 @@ function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
       askId: ask.ask_id,
       turnEnded,
       closesAt,
+      line: openLine(ctx, game, seat.seat, seat.position),
       asker: firstName(ctx.sql, ask.started_by),
       counts: benchCount(ctx.sql, game.id),
       until: turnEnded ? closesAt : Math.min(ask.until ?? closesAt, closesAt),
@@ -1022,10 +1062,15 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   const { game: gameRowView, lockerRoom } = detailRow(ctx, row);
   const stage = heroStage(row, ctx.now)?.stage ?? stageAfter(row, ctx.now);
   const asks = invitationFor(gameRowView);
-  const names = people(ctx.sql);
+  const names = people(ctx.sql, row.team_id);
   const viewer = ctx.personId ?? "";
   const who = whoIsIn(ctx.sql, id, viewer, row.guest ? "counts" : undefined);
   const published = who.viewerIsSub ? null : playerSlots(ctx, row);
+  const takes =
+    viewer !== "" &&
+    gameRowView.state === "scheduled" &&
+    ctx.now < row.starts_at &&
+    seated(ctx.sql, id).has(viewer);
   // Someone only asked to sub does not see who holds the duties.
   const duties = (who.viewerIsSub ? [] : gameDuties(ctx.sql, id)).map((d) => {
     const mine = viewer !== "" && d.personId === viewer;
@@ -1033,8 +1078,11 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       duty: d.duty,
       personId: d.personId,
       holder: d.personId ? (names.get(d.personId)?.name ?? "Player") : null,
+      number: names.get(d.personId ?? "")?.number ?? "",
       mine,
       mayPass: mine && gameRowView.state === "scheduled",
+      mayTake: takes && !d.personId,
+      version: dutyVersion(ctx.sql, id, d.duty),
     };
   });
   const final = stateOf(row, ctx.now) === "final";
