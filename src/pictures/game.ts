@@ -99,7 +99,7 @@ export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
     : `${us.name} ${what}`;
   return {
     face: "announced",
-    alt: [day, `${month} ${at.day}`, time, teams, game.rink]
+    alt: [`${day} ${month} ${at.day}`, time, teams, game.rink]
       .filter(Boolean)
       .join(", "),
     data: {

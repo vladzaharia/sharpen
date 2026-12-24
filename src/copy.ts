@@ -166,7 +166,7 @@ export const FIELD_LABELS = {
   area: "Area",
   follow: "Rinks",
   channelId: "Stick and Puck channel",
-  dropInChannelId: "Drop in channel",
+  dropInChannelId: "Drop-in channel",
   groups: "Also post",
   postDay: "Post day",
   postHour: "Post time",
@@ -277,8 +277,8 @@ export const SLOT_COPY = {
     receives: "The weekly Stick and Puck post",
   },
   "stick-puck.dropIn": {
-    label: "Drop in channel",
-    receives: "The weekly Drop in post",
+    label: "Drop-in channel",
+    receives: "The weekly Drop-in post",
   },
 } as const;
 /** Role slots: the label, what the role grants (settings design 3.2, second table)

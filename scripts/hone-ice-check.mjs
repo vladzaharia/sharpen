@@ -159,16 +159,16 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await review(true);
     await capture("automatic");
 
-    const row = sessions.getByRole("button", { name: /^Drop in .*West$/ });
+    const row = sessions.getByRole("button", { name: /^Drop-in .*West$/ });
     await row.click();
     await page.waitForURL(
       (url) => url.searchParams.get("detail") === sessionId,
     );
-    await details.getByRole("heading", { name: "Drop in" }).waitFor();
+    await details.getByRole("heading", { name: "Drop-in" }).waitFor();
     assert.equal(await row.getAttribute("aria-current"), "true");
     await noPersonal();
     await button("Analyze session").click();
-    await page.getByRole("dialog", { name: "Drop in" }).waitFor();
+    await page.getByRole("dialog", { name: "Drop-in" }).waitFor();
     await dialog.locator(".hone-cost-sheet__cost", { hasText: "15" }).waitFor();
     if (!staff) await dialog.getByText("Yours", { exact: true }).waitFor();
     await capture("review");
@@ -353,7 +353,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await overall.waitFor();
       const attendingRow = overall
         .getByRole("listitem")
-        .filter({ hasText: "Drop in · Blue Lake Arena" });
+        .filter({ hasText: "Drop-in · Blue Lake Arena" });
       await attendingRow.getByText(/· Going$/).waitFor();
       await attendingRow.getByRole("button").click();
       await page.waitForURL(

@@ -228,7 +228,7 @@ export function hero(stage, now) {
 export const iceSession = (now, o = {}) => ({
   key: "ice-1",
   kind: "drop-in",
-  kindName: "Drop in",
+  kindName: "Drop-in",
   title: "Friday drop in",
   rinkId: "r1",
   rinkName: "Iceplex",
@@ -256,7 +256,7 @@ const OPPONENTS = ["Wolves", "Owls", "Hawks", "Bears", "Stars", "Ice Hogs"];
 /**
  * The schedule for any asked range, made from the calendar so every month has the same pattern:
  * a game on days 1, 5, 9 and so on (the 21st is cancelled), a team dinner on days 2, 11 and 20,
- * a Drop in on Wednesdays and Fridays and a Stick and Puck on Saturdays, only up to what each arena has published.
+ * a Drop-in on Wednesdays and Fridays and a Stick and Puck on Saturdays, only up to what each arena has published.
  * `today` is the plain date the page treats as today.
  */
 /** Four team events: one open to answer, one answered, one ended, one cancelled. `answers` overlays what the person has answered. */
@@ -471,8 +471,8 @@ export function schedulePayload({
           session: iceSession(at(date, time), {
             key: `${kind}-${date}`,
             kind,
-            kindName: kind === "drop-in" ? "Drop in" : "Stick and Puck",
-            title: `${kind === "drop-in" ? "Drop in" : "Stick and Puck"} · ${rink.name}`,
+            kindName: kind === "drop-in" ? "Drop-in" : "Stick and Puck",
+            title: `${kind === "drop-in" ? "Drop-in" : "Stick and Puck"} · ${rink.name}`,
             rinkId: rink.rinkId,
             rinkName: rink.name,
             monday: date.subtract({ days: date.dayOfWeek - 1 }).toString(),

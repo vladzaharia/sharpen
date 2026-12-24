@@ -199,7 +199,7 @@ export type IceSession = {
   source?: { url: string; areaName: string; timeZone: string };
   key: string;
   kind: "stick-puck" | "drop-in";
-  /** "Stick and Puck" or "Drop in". */
+  /** "Stick and Puck" or "Drop-in". */
   kindName: string;
   title: string;
   rinkId: string;
@@ -218,14 +218,14 @@ export type IceSession = {
   goingSkaters: number;
   goingGoalies: number;
   mine: boolean;
-  /** My own role on a Drop in pick; null on Stick and Puck or when I am not going. */
+  /** My own role on a Drop-in pick; null on Stick and Puck or when I am not going. */
   as: "skater" | "goalie" | null;
   state: "open" | "started" | "full";
   /** A new pick is possible before the start if a position is available. */
   canGo: boolean;
-  /** What a Going on this session asks: Skater or Goalie on a Drop in, nothing on Stick and Puck (one tap). */
+  /** What a Going on this session asks: Skater or Goalie on a Drop-in, nothing on Stick and Puck (one tap). */
   goingAs: ("skater" | "goalie")[];
-  /** The role to preselect on a Drop in. */
+  /** The role to preselect on a Drop-in. */
   defaultAs: "skater" | "goalie";
 };
 

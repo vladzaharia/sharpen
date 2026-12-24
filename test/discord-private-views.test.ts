@@ -573,7 +573,7 @@ describe("time away", () => {
         expect(await ids()).toEqual([]);
       }
       expect(JSON.stringify(await away("Dec 27", "Jan 3"))).toContain(
-        "Dec 27 to Jan 3, 2027",
+        "Dec 27, 2026 to Jan 3, 2027",
       );
     });
   });

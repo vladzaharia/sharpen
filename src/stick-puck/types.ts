@@ -11,7 +11,7 @@ export type Rink = {
   source?: SourceConfig;
   /** Absent: the rink lists no drop-ins. */
   dropIn?: SourceConfig;
-  /** The Drop in message's Arena site link; defaults to `url`. */
+  /** The Drop-in message's Arena site link; defaults to `url`. */
   dropInUrl?: string;
   surfaces?: Record<string, string>;
   /** A region id of its pack. */

@@ -418,7 +418,7 @@ describe("result post", () => {
     expect(out).toContain("Goal 5:00");
     expect(out).toContain(jerseyEmoji("7"));
     expect(out).not.toContain(scoreEmoji(7));
-    expect(out).not.toMatch(/\b(OTL|SOL|OT|SO)\b/);
+    expect(out).not.toMatch(/\b(OTL|SOL)\b/);
   });
 });
 

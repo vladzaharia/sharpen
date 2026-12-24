@@ -93,7 +93,7 @@ export function iceSession(
 const list = (value: string | undefined) =>
   value ? value.split(",").filter(Boolean) : undefined;
 
-/** The role a Drop in Going preselects: goalie for a goalie, else skater. */
+/** The role a Drop-in Going preselects: goalie for a goalie, else skater. */
 export const defaultAs = (ctx: PlayerCtx): "skater" | "goalie" =>
   ctx.teamOn !== false &&
   ctx.personId &&

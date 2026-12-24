@@ -722,7 +722,7 @@ export async function mockHone(
       id: "game-10000000-0000-4000-8000-000000000007",
       game: "ice-10000000-0000-4000-8000-000000000007",
       kind: "scrimmage",
-      opponent: "Drop in · Blue Lake Arena",
+      opponent: "Drop-in · Blue Lake Arena",
       sessionId: "f".repeat(32),
       going: true,
       startsAt: now - 144000,
@@ -1003,7 +1003,7 @@ export async function mockHone(
       if (first)
         Object.assign(first, {
           id: `ice-goalie-${dropIn.id}`,
-          title: "Drop in",
+          title: "Drop-in",
           session: "scrimmage",
         });
     }

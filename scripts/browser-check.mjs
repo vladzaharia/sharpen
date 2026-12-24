@@ -248,7 +248,7 @@ try {
             {
               id: "2",
               name: "Harbor Ice",
-              task: "Drop in",
+              task: "Drop-in",
               attempts: [{ id: "3", at: 1893571200000, outcome: "Failed" }],
             },
           ],

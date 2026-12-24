@@ -1268,10 +1268,10 @@ export async function checkOpenWithoutSignal(t) {
   const { page } = t;
   const back = await loseSignal(t);
   await page.locator(".hone-room__name-press").first().click();
-  await page.getByRole("button", { name: /Drop in/ }).click();
+  await page.getByRole("button", { name: /Drop-in/ }).click();
   await page.getByText("Film needs a signal", { exact: true }).waitFor();
   await page
-    .getByText(/Drop in/)
+    .getByText(/Drop-in/)
     .first()
     .waitFor();
   const others = page.getByRole("region", { name: "Other games" });

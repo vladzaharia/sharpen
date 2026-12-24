@@ -94,7 +94,7 @@ describe("sessions", () => {
     expect(dayWord(tonight.startsAt, now, zone)).toBe("Tonight");
     expect(dayWord(at("2026-12-18T20:00:00Z"), now, zone)).toBe("Tomorrow");
     expect(dayWord(later.startsAt, now, zone)).toBe("Sat Dec 19");
-    expect(dayWord(last.startsAt, now, zone)).toBe("Sat Jan 2 2027");
+    expect(dayWord(last.startsAt, now, zone)).toBe("Sat Jan 2, 2027");
   });
 
   it("finds a session by name, day and channel", () => {
