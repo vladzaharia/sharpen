@@ -63,6 +63,7 @@ const groups = {
       "posted-forms-browser-check",
       "scan-browser-check",
       "grind-pair-check",
+      "platform-browser-check",
     ],
   },
   "gameday-2": {
@@ -98,7 +99,7 @@ const groups = {
     ],
   },
   parts: { suites: ["parts-shots --check"] },
-  settings: { suites: ["settings-browser-check"] },
+  settings: { suites: ["settings-browser-check", "modules-browser-check"] },
   reach: {
     suites: [
       "first-paint-check",
