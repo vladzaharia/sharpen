@@ -113,11 +113,16 @@ export function PeopleFilters({
     { value: "show:registered", label: "Registered", count: counts.registered },
     { value: "show:likely", label: "Likely suspension", count: counts.likely },
     { value: "show:conflict", label: "Conflict", count: counts.conflict },
-    {
-      value: "show:not-on-league",
-      label: "Not on league",
-      count: counts["not-on-league"],
-    },
+    // Only a team whose league source reads rosters can have somebody off it.
+    ...(counts["not-on-league"] || show === "not-on-league"
+      ? [
+          {
+            value: "show:not-on-league",
+            label: "Not on league",
+            count: counts["not-on-league"],
+          },
+        ]
+      : []),
     { value: "show:hidden", label: "Hidden", count: counts.hidden },
     { value: "known:discord", label: "In Discord" },
     { value: "known:league", label: "In the league" },

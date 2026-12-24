@@ -905,6 +905,11 @@ try {
         const asked = new URLSearchParams({ guild: guildId });
         const rows = peopleOf(
           playersEmpty ? [] : playersNow(asked).filter((p) => p.name),
+        ).map((row) =>
+          // Nobody is off a roster that no league source reads.
+          !leagueOffered && row.state === "not-on-league"
+            ? { ...row, state: null }
+            : row,
         );
         if (u.pathname === "/api/people/person") {
           const ref = u.searchParams.get("ref");
@@ -3786,14 +3791,14 @@ try {
       });
       await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
       await screenshot("no-source-teams");
-      await page.goto(`${origin}/players?guild=${guildId}`);
+      await page.goto(`${origin}/people?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "Players", exact: true })
+        .getByRole("heading", { name: "People", exact: true })
         .waitFor();
       // Suspended has a chip of its own once somebody is; the rest are under Status.
       const show = page.getByRole("group", { name: "Show", exact: true });
       await show.getByRole("button", { name: /^Suspended/ }).waitFor();
-      await show.getByRole("button", { name: "Status", exact: true }).click();
+      await show.getByRole("button", { name: "Filters", exact: true }).click();
       await page.getByRole("menuitem", { name: /^Hidden/ }).waitFor();
       assert.equal(
         await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
@@ -3895,9 +3900,9 @@ try {
           ],
         ]);
         // Each team is a place under Teams, once the office has the team list.
-        await page.goto(`${origin}/players?guild=${guildId}`);
+        await page.goto(`${origin}/people?guild=${guildId}`);
         await page
-          .getByRole("heading", { name: "Players", exact: true })
+          .getByRole("heading", { name: "People", exact: true })
           .waitFor();
         assert.equal(await currentDestination(page), "Players");
         assert.deepEqual((await listed())[1], [
@@ -4657,7 +4662,7 @@ try {
       for (const [path, heading] of [
         ["/games", "Games"],
         ["/games/g-next", "Fog Hawks"],
-        ["/players", "Players"],
+        ["/people", "People"],
         [`/teams/${team.id}`, team.name],
       ]) {
         await page.goto(`${origin}${path}?guild=${guildId}`);

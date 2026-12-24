@@ -129,6 +129,7 @@ export function peopleList(query, rows = peopleRows) {
     decide: (row) => ["review", "waiting", "conflict"].includes(row.state),
     unlinked: (row) => !!row.known.missing,
     registered: (row) => !!row.registeredAt,
+    suspended: (row) => row.state === "suspended",
     conflict: (row) => row.state === "conflict",
     "not-on-league": (row) => row.state === "not-on-league",
   };
