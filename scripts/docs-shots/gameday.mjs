@@ -295,7 +295,7 @@ export async function scene(kinds, names, prepare, show, options = {}) {
     const t = await frame(kind, prepare);
     try {
       await show(t);
-    finally {
+    } finally {
       await t.context.close();
     }
   }
