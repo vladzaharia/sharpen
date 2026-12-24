@@ -27,11 +27,15 @@ export const STRIDE_PAGES = {
     "apps/player/game/tonight.tsx",
   ],
   "/apps/player/profile": [
-    "apps/player/register-sheet.tsx",
-    "apps/player/registration.tsx",
     "apps/player/claim.tsx",
     "apps/player/season.tsx",
     "apps/player/season-beside.tsx",
+  ],
+  "/apps/player/me": [
+    "apps/player/me.tsx",
+    "apps/player/me-groups.tsx",
+    "apps/player/registration.tsx",
+    "apps/player/claim.tsx",
   ],
   "/apps/player/sharpening": [
     "apps/player/skates/home.tsx",
