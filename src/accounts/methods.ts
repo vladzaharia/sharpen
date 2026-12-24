@@ -1,5 +1,5 @@
 import type { BetterAuthOptions } from "better-auth";
-import { DISCORD_PATH } from "../core/discord-mark";
+import { DISCORD_PATH } from "../core/discord-mark.ts";
 import type { Env } from "../env";
 import { appleProvider } from "./apple.ts";
 import { googleProvider } from "./google.ts";
