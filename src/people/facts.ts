@@ -299,11 +299,15 @@ function leagueSpellings(sql: Sql, only: 1 | null, ids: string) {
  * What each person is called by each source that knows them: typed, Discord, the league. The first of
  * them is their name, so the league's name stands only for someone with no account: a linked member
  * did not choose to show theirs. Any of them may be how a sheet spells them. Without ids, everybody's.
+ * `discord: false` leaves out the names anyone can change on Discord at any moment.
  */
 export function spellingsOf(
   sql: Sql,
   personIds?: readonly string[],
-  { teamOn = true }: Pick<NumberOptions, "teamOn"> = {},
+  {
+    teamOn = true,
+    discord = true,
+  }: Pick<NumberOptions, "teamOn"> & { discord?: boolean } = {},
 ): Map<string, string[]> {
   // Nobody asked for is no statement: the capped lists ask for whoever they happen to show.
   if (personIds && !personIds.length) return new Map();
@@ -325,15 +329,16 @@ export function spellingsOf(
     const spelled = name.trim();
     if (known && spelled && !known.includes(spelled)) known.push(spelled);
   };
-  for (const row of sql
-    .exec<{ person_id: string; name: string }>(
-      `SELECT a.person_id, m.name FROM profiles a JOIN members m ON m.id = a.discord_id
+  if (discord)
+    for (const row of sql
+      .exec<{ person_id: string; name: string }>(
+        `SELECT a.person_id, m.name FROM profiles a JOIN members m ON m.id = a.discord_id
        WHERE ? IS NULL OR a.person_id IN (SELECT value FROM json_each(?))`,
-      only,
-      ids,
-    )
-    .toArray())
-    add(row.person_id, row.name);
+        only,
+        ids,
+      )
+      .toArray())
+      add(row.person_id, row.name);
   if (teamOn)
     for (const row of fromTeam(() => leagueSpellings(sql, only, ids), []))
       add(row.person_id, row.name);

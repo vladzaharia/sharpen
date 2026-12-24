@@ -74,16 +74,15 @@ export function identifier(sql: Sql, game: PenaltyGame) {
       .toArray()
       .map((row) => [row.player_ref, row.person_id]),
   );
-  const roster = spelledOnTeam(sql, game.team_id);
+  const named = spelledOnTeam(sql, game.team_id);
   return (
     row: Pick<Stored, "person_id" | "player_ref" | "sheet_name">,
   ): string => {
     const name = normalizeName(row.sheet_name);
-    const named = name ? roster.get(name) : undefined;
     const person =
       row.person_id ??
       (row.player_ref ? links.get(row.player_ref) : undefined) ??
-      (named?.length === 1 ? named[0] : undefined);
+      named(row.sheet_name);
     if (person) return `person:${person}`;
     return row.player_ref && !row.player_ref.startsWith("name:")
       ? `ref:${row.player_ref}`
@@ -223,7 +222,10 @@ const peopleOf = (rows: PenaltyRow[]) => [
   ...new Set(rows.flatMap((row) => (row.person ? [row.person] : []))),
 ];
 
-/** Who on the team each spelling of a name means: their own, Discord's or the league's. */
+/**
+ * Who on the team a name on a sheet means. Typed names and the league's come first, and a Discord name counts only where
+ * they name nobody: anyone can take a teammate's name on Discord, and must not take their penalty away with it.
+ */
 function spelledOnTeam(sql: Sql, teamId: string) {
   const ids = sql
     .exec<{ person_id: string }>(
@@ -233,18 +235,20 @@ function spelledOnTeam(sql: Sql, teamId: string) {
     .toArray()
     .map((row) => row.person_id)
     .filter((id) => isOnTeam(sql, NO_RANKS, id, teamId));
-  const found = new Map<string, string[]>();
-  for (const [id, spellings] of spellingsOf(sql, ids))
-    for (const key of new Set(spellings.map(normalizeName)))
-      found.set(key, [...(found.get(key) ?? []), id]);
-  return found;
-}
-
-/** An uploaded row without a league id names its player by name within the team. */
-function personByName(sql: Sql, teamId: string, name: string): string | null {
-  const key = normalizeName(name);
-  const found = key ? (spelledOnTeam(sql, teamId).get(key) ?? []) : [];
-  return found.length === 1 ? (found[0] as string) : null;
+  const meant = (discord: boolean) => {
+    const found = new Map<string, string[]>();
+    for (const [id, spellings] of spellingsOf(sql, ids, { discord }))
+      for (const key of new Set(spellings.map(normalizeName)))
+        found.set(key, [...(found.get(key) ?? []), id]);
+    return found;
+  };
+  const known = meant(false);
+  const onDiscord = meant(true);
+  return (name: string): string | null => {
+    const key = normalizeName(name);
+    const found = key ? (known.get(key) ?? onDiscord.get(key) ?? []) : [];
+    return found.length === 1 ? (found[0] as string) : null;
+  };
 }
 
 /** Writes one version of a game's rows by id, deletes the ones of that source it no longer lists, and returns whether anything changed. */
@@ -407,13 +411,14 @@ export function applyPenalties(
   if (source === "upload") {
     // The league's rows stand over an upload.
     if (live("league").length) return;
+    const named = spelledOnTeam(sql, game.team_id);
     writeRows(
       sql,
       game,
       incoming.map((row, index) => ({
         ...row,
         id: `upload:${game.id}:${row.seq ?? index + 1}`,
-        person_id: personByName(sql, game.team_id, row.sheet_name),
+        person_id: named(row.sheet_name),
       })),
       "upload",
       now,
