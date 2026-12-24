@@ -178,6 +178,43 @@
   }
 }
 
+/* From 1100 px the rows cross the whole sweater, so a small moon and web
+   stand whole in the band above them. A low window has no band. */
+[data-worn="halloween"] {
+  --hw-web: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-22 -22 44 44'%3E%3Cpath fill='none' stroke='%23b9a6e0' stroke-width='1.4' d='M0 0L21.0 0.0M0 0L14.8 14.8M0 0L0.0 21.0M0 0L-14.8 14.8M0 0L-21.0 0.0M0 0L-14.8 -14.8M0 0L-0.0 -21.0M0 0L14.8 -14.8M8.0 0.0Q5.8 2.4 5.7 5.7Q2.4 5.8 0.0 8.0Q-2.4 5.8 -5.7 5.7Q-5.8 2.4 -8.0 0.0Q-5.8 -2.4 -5.7 -5.7Q-2.4 -5.8 -0.0 -8.0Q2.4 -5.8 5.7 -5.7Q5.8 -2.4 8.0 -0.0M14.0 0.0Q10.1 4.2 9.9 9.9Q4.2 10.1 0.0 14.0Q-4.2 10.1 -9.9 9.9Q-10.1 4.2 -14.0 0.0Q-10.1 -4.2 -9.9 -9.9Q-4.2 -10.1 -0.0 -14.0Q4.2 -10.1 9.9 -9.9Q10.1 -4.2 14.0 -0.0M20.0 0.0Q14.4 6.0 14.1 14.1Q6.0 14.4 0.0 20.0Q-6.0 14.4 -14.1 14.1Q-14.4 6.0 -20.0 0.0Q-14.4 -6.0 -14.1 -14.1Q-6.0 -14.4 -0.0 -20.0Q6.0 -14.4 14.1 -14.1Q14.4 -6.0 20.0 -0.0'/%3E%3C/svg%3E");
+}
+[data-worn="halloween"][data-worn-scheme="light"] {
+  --hw-web: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-22 -22 44 44'%3E%3Cpath fill='none' stroke='%232c1b4d' stroke-width='1.4' d='M0 0L21.0 0.0M0 0L14.8 14.8M0 0L0.0 21.0M0 0L-14.8 14.8M0 0L-21.0 0.0M0 0L-14.8 -14.8M0 0L-0.0 -21.0M0 0L14.8 -14.8M8.0 0.0Q5.8 2.4 5.7 5.7Q2.4 5.8 0.0 8.0Q-2.4 5.8 -5.7 5.7Q-5.8 2.4 -8.0 0.0Q-5.8 -2.4 -5.7 -5.7Q-2.4 -5.8 -0.0 -8.0Q2.4 -5.8 5.7 -5.7Q5.8 -2.4 8.0 -0.0M14.0 0.0Q10.1 4.2 9.9 9.9Q4.2 10.1 0.0 14.0Q-4.2 10.1 -9.9 9.9Q-10.1 4.2 -14.0 0.0Q-10.1 -4.2 -9.9 -9.9Q-4.2 -10.1 -0.0 -14.0Q4.2 -10.1 9.9 -9.9Q10.1 -4.2 14.0 -0.0M20.0 0.0Q14.4 6.0 14.1 14.1Q6.0 14.4 0.0 20.0Q-6.0 14.4 -14.1 14.1Q-14.4 6.0 -20.0 0.0Q-14.4 -6.0 -14.1 -14.1Q-6.0 -14.4 -0.0 -20.0Q6.0 -14.4 14.1 -14.1Q14.4 -6.0 20.0 -0.0'/%3E%3C/svg%3E");
+}
+@media (min-width: 1100px) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy])
+    .home-cloth__cut::before {
+    display: none;
+  }
+}
+@media (min-width: 1100px) and (min-height: 720px) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy])
+    .home-apps__hem:not([data-bare])::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 calc(100% + 7px) 56%;
+    block-size: clamp(36px, 3.4cqi, 54px);
+    background:
+      var(--hw-moon) 40% 100% / auto 100% no-repeat,
+      var(--hw-web) 62% 100% / auto 100% no-repeat;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy])
+    .home-apps__hem:not([data-bare])::after {
+    animation: home-apps-in 320ms ease-out backwards;
+  }
+}
+
 /* On sign-in the moon stands beside the lock, under the web. */
 [data-worn="halloween"] .auth-cloth::before {
   background:

@@ -59,7 +59,7 @@
   --th-num-rim: #fff;
   --th-cloth-ink: #000;
   --th-head-ink: #fff;
-  --th-plate-ink: #000;
+  --th-plate-ink: #fff;
 }
 /* Light on the metal, in hard bands. A calm page keeps its plain slab. */
 [data-worn="cup"]:not([data-volume="calm"])

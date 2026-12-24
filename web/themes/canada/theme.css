@@ -166,6 +166,35 @@
   pointer-events: none;
 }
 
+/* From 1100 px the rows would tear the leaf in two: there is none, and the
+   rows themselves are red and white in turn, as the flag is. */
+[data-worn="canada"] {
+  --ca-red: #f5222d;
+  --ca-red-ink: #000;
+}
+[data-worn="canada"][data-worn-scheme="light"] {
+  --ca-red: #d0111f;
+  --ca-red-ink: #fff;
+}
+@media (min-width: 1100px) {
+  [data-worn="canada"]
+    .home-apps__page:not([aria-busy])
+    .home-cloth__cut::before {
+    display: none;
+  }
+
+  [data-worn="canada"] .home-apps__hem:not([data-bare]) .home-apps__stripe {
+    --paint: #fff;
+    --dye: #000;
+  }
+  [data-worn="canada"]
+    .home-apps__hem:not([data-bare])
+    .home-apps__stripe:nth-child(odd) {
+    --paint: var(--ca-red);
+    --dye: var(--ca-red-ink);
+  }
+}
+
 /* A waiting strip is held by bars, never twice the same. */
 [data-worn="canada"] .ui-stack__block {
   --th-tick-h: 4px;

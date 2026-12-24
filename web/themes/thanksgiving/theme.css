@@ -94,37 +94,31 @@
   }
 }
 
-/* On the sweater of My apps a crust runs across the hem, off both sides; at
-   the door the pie stands beside the lock. */
+/* On My apps a crust runs off both sides, whole against the rows and never
+   over them: above them where they close the sweater, under them from 1100 px.
+   At the door the pie stands beside the lock. */
 [data-worn="thanksgiving"]
   .home-apps__page:not([aria-busy])
-  .home-cloth__cut::before {
+  .home-apps__hem:not([data-bare])::after {
   content: "";
   position: absolute;
-  inset: auto 0 var(--th-edge-h) 0;
+  inset: auto 0 calc(100% + 5px);
   block-size: 60px;
   background: var(--tg-hem) 50% 100% / auto 100% repeat-x;
   pointer-events: none;
 }
-/* Where the apps lie across the hem, the crust runs behind the foot of the
-   number instead. */
-@media (max-width: 1099px) {
+@media (min-width: 1100px) {
   [data-worn="thanksgiving"]
     .home-apps__page:not([aria-busy])
-    .home-cloth__cut::before {
-    display: none;
+    .home-apps__hem:not([data-bare])::after {
+    inset: calc(100% + 8px) 0 auto;
   }
+}
+@media (prefers-reduced-motion: no-preference) {
   [data-worn="thanksgiving"]
     .home-apps__page:not([aria-busy])
-    .home-apps__you::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: auto calc(-1 * var(--th-edge-h)) 0;
-    block-size: 60px;
-    background: var(--tg-hem) 50% 100% / auto 100% repeat-x;
-    transform: skewY(-5deg);
-    pointer-events: none;
+    .home-apps__hem:not([data-bare])::after {
+    animation: home-apps-in 320ms ease-out backwards;
   }
 }
 
