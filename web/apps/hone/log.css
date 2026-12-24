@@ -1,5 +1,66 @@
 /* The one log, on the ice and off it. */
 @layer screens {
+  .hone-log__empty > .ui-poster,
+  .hone-log__total > .ui-poster {
+    margin-block-start: calc(var(--up, 24px) + 20px);
+  }
+  .hone-log__empty > .button {
+    min-block-size: 56px;
+    margin-block-start: 14px;
+    color: var(--snow);
+  }
+  .hone-log__picture {
+    margin: 20px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+  }
+  .hone-log__empty .hone-log__picture > * {
+    margin-block: 0;
+    margin-inline: 0;
+  }
+  .hone-log__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 12px 0 0;
+    padding: 0;
+    font-weight: 650;
+    list-style: none;
+  }
+  .hone-log__quick > h2 {
+    margin: 18px 0 2px;
+    font: 850 var(--t-lead) / 1.1 var(--font-display);
+    font-stretch: 78%;
+  }
+  .hone-log__cut {
+    display: block;
+    inline-size: 128px;
+    block-size: 64px;
+  }
+  .hone-log__cut > *,
+  .hone-log__cut .hone-library__small {
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  /* The drawing stands in its piece, as it does among the sessions. */
+  .hone-log__cut .hone-drills__still {
+    position: absolute;
+    inset: 0;
+    inline-size: auto;
+    block-size: auto;
+    background: var(--frost);
+  }
+  .hone-log__cut .hone-drills__still > svg {
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    transform: none;
+  }
+  .hone-log__quick .ui-list-row__lead,
+  .hone-log__quick [class*="lead"] {
+    inline-size: auto;
+    block-size: auto;
+    background: none;
+    clip-path: none;
+  }
   .hone-log__runs {
     position: relative;
     display: grid;

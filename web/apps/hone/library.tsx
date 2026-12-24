@@ -114,6 +114,8 @@ export function TrainingLibrary(props: Props) {
           open={actions.open}
           tabs={tabs}
           pick={() => browse("sessions")}
+          goalie={props.goalie}
+          openSession={props.openSession}
         />
       )}
     </div>

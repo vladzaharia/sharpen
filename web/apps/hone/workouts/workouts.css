@@ -1,3 +1,5 @@
+@import "../log.css";
+
 @layer features {
   /* The page draws its own field up to the top of the screen, and its own way back. */
   .old-page:has(.hone-workouts) > .old-page__back {
@@ -7,8 +9,6 @@
     padding-block: 0 24px;
   }
 }
-@import "../log.css";
-
 @layer screens {
   .hone-workouts {
     position: relative;

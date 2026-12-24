@@ -60,15 +60,7 @@ import {
   strong,
   type Work,
 } from "./model";
-import {
-  Beside,
-  LineRow,
-  Lineup,
-  Nobody,
-  Place,
-  Start,
-  WorkoutRow,
-} from "./parts";
+import { Beside, LineRow, Lineup, Place, Start, WorkoutRow } from "./parts";
 
 export type Browse = Room & {
   filters: Filters;
@@ -109,35 +101,42 @@ function pick({ state, role }: Room): { work: Work; title: string } {
   };
 }
 
+/** The workout plan in short, beside the workouts and beside the log. */
+export function PlanGroup({ state, open, browse }: Room) {
+  const plan = state.plan ?? [];
+  const planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
+  return (
+    <Group name="Workout plan" fact={`${plan.length} of ${planLimit}`}>
+      {planned ? (
+        <>
+          <RowList label="Workout plan" cells={ROW}>
+            {planned.sheet.lines.slice(0, 4).map((l) => (
+              <LineRow key={l.id} line={l} open={open} />
+            ))}
+          </RowList>
+          <Button wide onClick={() => open("plan")}>
+            <ListChecks aria-hidden />
+            Open plan
+          </Button>
+        </>
+      ) : (
+        <div className="hone-workouts__none">
+          <p>No exercises yet</p>
+          <Button onClick={() => browse("library")}>Add exercises</Button>
+        </div>
+      )}
+    </Group>
+  );
+}
+
 /** What is already someone's own: the plan, the routines and the last workouts. */
 export function Yours(room: Room) {
   const { state, busy, open, browse } = room;
-  const plan = state.plan ?? [];
-  const planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
   const routines = (state.routines ?? []).map(ofRoutine);
   const log = logged(state.log);
   return (
     <Beside of="Workouts" title="Yours">
-      <Group name="Workout plan" fact={`${plan.length} of ${planLimit}`}>
-        {planned ? (
-          <>
-            <RowList label="Workout plan" cells={ROW}>
-              {planned.sheet.lines.slice(0, 4).map((l) => (
-                <LineRow key={l.id} line={l} open={open} />
-              ))}
-            </RowList>
-            <Button wide onClick={() => open("plan")}>
-              <ListChecks aria-hidden />
-              Open plan
-            </Button>
-          </>
-        ) : (
-          <div className="hone-workouts__none">
-            <p>No exercises yet</p>
-            <Button onClick={() => browse("library")}>Add exercises</Button>
-          </div>
-        )}
-      </Group>
+      <PlanGroup {...room} />
       <Group
         name="My routines"
         action={

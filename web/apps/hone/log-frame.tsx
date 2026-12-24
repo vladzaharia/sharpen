@@ -1,5 +1,11 @@
-import type { CSSProperties, ReactNode } from "react";
-import { DayBlock } from "../../../packages/ui/src";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
+import {
+  Button,
+  DayBlock,
+  ListRow,
+  Poster,
+  RowList,
+} from "../../../packages/ui/src";
 import {
   gameDateTime,
   monthAndYear,
@@ -28,6 +34,92 @@ export type Run = {
   stacks: number[];
   open: () => void;
 };
+
+/** Nothing kept yet: the words, the way to the first one, then the place. */
+export function LogEmpty({
+  action,
+  pick,
+  disabled,
+  picture,
+}: {
+  action: string;
+  pick: () => void;
+  disabled?: boolean;
+  /** The rink on the ice, the bodies off it. */
+  picture: ReactNode;
+}) {
+  return (
+    <div className="hone-log__empty">
+      <Poster as="p" lines={["Nothing", "logged yet"]} cap={0.2} />
+      <Button
+        variant="primary"
+        size="big"
+        wide
+        disabled={disabled}
+        onClick={pick}
+      >
+        {action}
+      </Button>
+      <div className="hone-log__picture">{picture}</div>
+    </div>
+  );
+}
+
+/** What is kept, added up: the total, what it is made of, the last few. */
+export function LogTotal({
+  total,
+  facts,
+  runs,
+}: {
+  total: string;
+  facts: string[];
+  runs: Run[];
+}) {
+  return (
+    <div className="hone-log__total">
+      <Poster as="p" lines={[total]} cap={0.2} />
+      <ul className="hone-log__facts" aria-live="polite">
+        {facts.map((fact) => (
+          <li key={fact}>{fact}</li>
+        ))}
+      </ul>
+      <LogRuns runs={runs} />
+    </div>
+  );
+}
+
+/** Short ones to begin with, under an empty log. */
+export function QuickOnes({
+  items,
+}: {
+  items: {
+    id: string;
+    picture: ReactElement;
+    name: string;
+    meta: string;
+    minutes: number;
+    open: () => void;
+  }[];
+}) {
+  return (
+    <section className="hone-log__quick">
+      <h2>Quick ones</h2>
+      <RowList label="Quick ones" cells={{ lead: true, fact: true }}>
+        {items.map((item) => (
+          <ListRow
+            key={item.id}
+            item={item.id}
+            open={<button type="button" onClick={item.open} />}
+            lead={<span className="hone-log__cut">{item.picture}</span>}
+            name={item.name}
+            meta={item.meta}
+            fact={`${item.minutes} min`}
+          />
+        ))}
+      </RowList>
+    </section>
+  );
+}
 
 /** The last few, oldest first, each as tall as what was done in it. */
 export function LogRuns({ runs }: { runs: Run[] }) {

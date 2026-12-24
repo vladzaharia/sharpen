@@ -268,7 +268,14 @@ describe("Session history", () => {
       },
     ];
     const html = markup(
-      <LogPage editor={e} open={noop} pick={noop} tabs={null} />,
+      <LogPage
+        editor={e}
+        open={noop}
+        pick={noop}
+        tabs={null}
+        goalie={false}
+        openSession={noop}
+      />,
     );
     expect(html).toContain("19 min");
     const older = {
@@ -281,7 +288,14 @@ describe("Session history", () => {
     };
     e.state.rallyHistory = { revision: 3, ice: [older] };
     const past = markup(
-      <LogPage editor={e} open={noop} pick={noop} tabs={null} />,
+      <LogPage
+        editor={e}
+        open={noop}
+        pick={noop}
+        tabs={null}
+        goalie={false}
+        openSession={noop}
+      />,
     );
     expect(past).toContain("Saved in Rally");
     expect(past).toContain("19 min");

@@ -1,12 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import {
-  Band,
-  Button,
-  Chips,
-  ConfirmDialog,
-  Poster,
-} from "../../../packages/ui/src";
+import { Band, Button, Chips, ConfirmDialog } from "../../../packages/ui/src";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
 import { elapsedSeconds } from "../../../src/training/timing";
@@ -14,9 +8,16 @@ import { plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
 import { SaveWorkout } from "./health";
 import { DimRink } from "./library-side";
-import { Strip } from "./library-strip";
-import { drillsOf, GROUPS } from "./library-words";
-import { LogLine, LogMonths, LogRuns, lengthWords } from "./log-frame";
+import { Cut, Strip } from "./library-strip";
+import { drillsOf, GROUPS, sessionRows } from "./library-words";
+import {
+  LogEmpty,
+  LogLine,
+  LogMonths,
+  LogTotal,
+  lengthWords,
+  QuickOnes,
+} from "./log-frame";
 import type { Editor, OpenDrill } from "./practice/session";
 
 function Entry({
@@ -133,11 +134,15 @@ export function LogPage({
   open,
   tabs,
   pick,
+  goalie,
+  openSession,
 }: {
   editor: Editor;
   open: OpenDrill;
   tabs: React.ReactNode;
   pick: () => void;
+  goalie: boolean;
+  openSession: (index: number) => void;
 }) {
   const { log, rallyHistory } = editor.state;
   const old = rallyHistory?.ice ?? [];
@@ -182,27 +187,43 @@ export function LogPage({
     <>
       <Band paint="accent" className="hone-library__top">
         {tabs}
-        <div className="hone-library__first hone-library__first--bare">
-          <Poster
-            as="p"
-            lines={some ? [`${minutes} min`] : ["Nothing", "logged yet"]}
+        {some ? (
+          <LogTotal
+            total={`${minutes} min`}
+            facts={[plural(entries.length, "session"), plural(drills, "drill")]}
+            runs={runs}
           />
-          {some ? (
-            <ul className="hone-library__facts" aria-live="polite">
-              <li>{plural(entries.length, "session")}</li>
-              <li>{plural(drills, "drill")}</li>
-            </ul>
-          ) : (
-            <div className="hone-library__duo">
-              <Button variant="primary" size="big" onClick={pick}>
-                Browse sessions
-              </Button>
-            </div>
-          )}
-        </div>
-        {some && <LogRuns runs={runs} />}
-        {!some && !old.length && <DimRink />}
+        ) : (
+          <LogEmpty
+            action="Browse sessions"
+            pick={pick}
+            picture={<DimRink />}
+          />
+        )}
       </Band>
+      {!some && (
+        <div className="hone-library__list">
+          <QuickOnes
+            items={sessionRows({}, goalie)
+              .sort((a, b) => a.minutes - b.minutes)
+              .slice(0, 3)
+              .map((row) => {
+                const first = drillsOf(
+                  row.session.drills,
+                  row.session.setup,
+                )[0];
+                return {
+                  id: row.id,
+                  picture: first ? <Cut drill={first.x} /> : <span />,
+                  name: row.title,
+                  meta: row.line,
+                  minutes: row.minutes,
+                  open: () => openSession(row.i),
+                };
+              })}
+          />
+        </div>
+      )}
       {(some || old.length > 0) && (
         <div className="hone-library__list hone-library__log">
           {sizes.size > 1 && (

@@ -80,6 +80,7 @@ export function Place({
   className = "",
   field,
   waiting,
+  bare,
   children,
 }: Pick<Room, "back" | "busy" | "browse"> & {
   title: string;
@@ -92,6 +93,8 @@ export function Place({
   field: ReactNode;
   /** Nothing is read yet: the lists cannot be chosen. */
   waiting?: boolean;
+  /** No name over the field: the chosen tab says it. */
+  bare?: boolean;
   children?: ReactNode;
 }) {
   useTop("plus");
@@ -133,11 +136,12 @@ export function Place({
       <Band
         paint="plus"
         className="hone-workouts__place"
-        sign={<HoneMark plus />}
-        name={title}
+        sign={bare ? undefined : <HoneMark plus />}
+        name={bare ? undefined : title}
         heading={named ? "p" : "h1"}
         fact={fact}
       >
+        {bare && <h1 className="sr-only">{title}</h1>}
         {stale}
         {tab && tab !== "sessions" && running && (
           <div className="hone-workouts__running">{running}</div>
