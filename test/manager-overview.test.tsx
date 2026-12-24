@@ -154,7 +154,7 @@ describe("Front Office home by grant", () => {
     for (const visible of [
       "to fix",
       "This week",
-      "Coming up",
+      "Upcoming",
       "2 league changes",
     ])
       expect(html, visible).toContain(visible);
@@ -180,7 +180,7 @@ describe("Front Office home by grant", () => {
     expect(view.reads).toEqual(["office-home", "sync-history", "settings"]);
     expect(html).toContain("Nothing to fix");
     for (const absent of [
-      "Coming up",
+      "Upcoming",
       "Registered profiles",
       "4 rinks",
       "league changes",
@@ -198,7 +198,7 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(html).toMatch(/<a href="\/settings"[^>]*>Choose what’s on<\/a>/);
-    expect(html).not.toMatch(/Nothing to fix|Coming up/);
+    expect(html).not.toMatch(/Nothing to fix|Upcoming/);
   });
 
   it("shows only work for a Sharpener, with no server history read", () => {
