@@ -66,7 +66,6 @@
   .stride-duties .stride-duties__crate > strong {
     font-size: min(1.4rem, 28cqi);
     font-weight: 900;
-    text-transform: uppercase;
   }
   .stride-duties .stride-duties__crate > span {
     max-width: 100%;

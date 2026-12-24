@@ -18,11 +18,11 @@ import {
   shortLateWords,
   waitlistLine,
 } from "../../../../src/copy";
+import { dutySign } from "../../../duty-sign";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { useWorkspace } from "../../../workspace";
 import { gameQuery, type PlayerGameRow } from "../api";
-import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 
 import { GameDetailsLink } from "../game-link";

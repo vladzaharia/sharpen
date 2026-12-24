@@ -1,12 +1,4 @@
-import {
-  Beer,
-  ClipboardList,
-  Cookie,
-  Disc3,
-  Droplet,
-  WashingMachine,
-} from "lucide-react";
-import { type ComponentType, useState } from "react";
+import { useState } from "react";
 import {
   Action,
   Actions,
@@ -20,20 +12,8 @@ import {
 } from "../../../packages/ui/src";
 import { sweaterName } from "../../../packages/ui/src/sweater-name";
 import { DUTY_NAMES } from "../../../src/copy";
+import { dutySign } from "../../duty-sign";
 import { useWrite } from "./shared";
-
-const DUTY_SIGNS: Record<string, ComponentType<{ "aria-hidden"?: boolean }>> = {
-  beer: Beer,
-  pucks: Disc3,
-  water: Droplet,
-  snacks: Cookie,
-  laundry: WashingMachine,
-  scorekeeper: ClipboardList,
-};
-export const dutySign = (duty: string) => {
-  const Sign = DUTY_SIGNS[duty] ?? ClipboardList;
-  return <Sign aria-hidden />;
-};
 
 const dutyName = (duty: string) =>
   (DUTY_NAMES as Record<string, string>)[duty] ?? duty;

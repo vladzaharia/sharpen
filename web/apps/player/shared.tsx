@@ -10,18 +10,11 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
-  Beer,
   ChevronDown,
-  ClipboardList,
   type Clock,
-  Cookie,
-  Disc3,
   DoorOpen,
-  Droplet,
-  type LucideIcon,
   MapPin,
   User,
-  WashingMachine,
 } from "lucide-react";
 import {
   createContext,
@@ -69,6 +62,7 @@ import {
   useChangeMotion,
 } from "../../brand";
 import { type Hollow, profileQuery } from "../../client";
+import { dutySign } from "../../duty-sign";
 import type { Search } from "../../router";
 import {
   type ServerClock,
@@ -310,25 +304,11 @@ export function WaitlistLine({
 }
 
 type Duty = keyof typeof DUTY_NAMES;
-const DUTY_ICONS: Record<Duty, LucideIcon> = {
-  beer: Beer,
-  pucks: Disc3,
-  water: Droplet,
-  snacks: Cookie,
-  laundry: WashingMachine,
-  scorekeeper: ClipboardList,
-};
 export const knownDuty = (duty: string): duty is Duty =>
   Object.hasOwn(DUTY_NAMES, duty);
 
 export const dutyWords = (duty: string) =>
   `You’re on ${(knownDuty(duty) ? DUTY_NAMES[duty] : duty).toLowerCase()}`;
-
-export function DutyIcon({ duty }: { duty: string }) {
-  if (!knownDuty(duty)) return null;
-  const Icon = DUTY_ICONS[duty];
-  return <Icon className="player-duty-icon" size={20} aria-hidden />;
-}
 
 /** One duty line: its mark beside "You're on beer". */
 export function DutyLine({
@@ -342,7 +322,7 @@ export function DutyLine({
 }) {
   return (
     <Tag className={`player-duty-line ${className ?? ""}`.trim()}>
-      <DutyIcon duty={duty} />
+      {knownDuty(duty) && dutySign(duty)}
       {dutyWords(duty)}
     </Tag>
   );

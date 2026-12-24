@@ -46,7 +46,7 @@ import { usePageDetail } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { Meanwhile, OneBlock } from "../bench";
 import { type Home, useGameRead, useHome } from "../data";
-import { dutySign } from "../day/glyphs";
+import { dutySign } from "../../../duty-sign";
 import { gameLine, TheirCrest, theirCrest } from "../day/parts";
 import {
   against,
