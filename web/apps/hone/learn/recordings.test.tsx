@@ -180,7 +180,7 @@ describe("Findings and coaching from team film", () => {
     };
     p.data.replays = [{ ...drop, myNumber: 0, myColor: 9 }];
     const only = html(p);
-    expect(only).toContain("<h1>My review</h1>");
+    expect(only).toContain("<h1>Reviews</h1>");
     expect(only).toContain("My open ice");
     expect(only).toContain("#0 · Blue");
     expect(only).toContain('aria-label="Team film"');
@@ -533,7 +533,7 @@ describe("Findings and coaching from team film", () => {
       expect(screen).toContain("OnIce · Low outlet");
       expect(screen.includes("TrainAway · ")).toBe(!staff);
       expect(screen).not.toMatch(
-        /No observations|During your shift|My review|<video|<iframe/,
+        /No observations|During your shift|Reviews<|<video|<iframe/,
       );
     },
   );
@@ -556,7 +556,7 @@ describe("Findings and coaching from team film", () => {
         expect(screen).toContain("1:20");
         expect(screen).not.toContain("Overall review");
       }
-      expect(screen).toContain("My review");
+      expect(screen).toContain("Reviews");
       expect(screen).toContain("Team film");
       expect(screen).toContain("During your shift 1");
       expect(screen).toContain("Outlet on 2030-01-06");
@@ -615,7 +615,7 @@ describe("Findings and coaching from team film", () => {
     p.page = "coaching";
     expect(html(p)).toContain("No goalie footage reviewed.");
     p.page = "goalies";
-    expect(html(p)).toContain("<h1>Goalie review</h1>");
+    expect(html(p)).toContain("<h1>Reviews</h1>");
     expect(html(p)).not.toMatch(/>Watch|Team film|video estimates/i);
     expect(html(p)).toContain("What to watch for");
     expect(html(p)).not.toContain("Upload goalie clip");
@@ -639,7 +639,7 @@ describe("Findings and coaching from team film", () => {
     p.data.reviews = [r, { ...goalie, plan, drill: filmDrill(plan) }];
     p.page = "goalies";
     const all = html(p);
-    expect(all).toContain("Goalie review");
+    expect(all).toContain("Reviews");
     expect(all).toContain("Overall review");
     expect(all).toContain("30:54");
     expect(all).not.toMatch(/1:20|Scrimmage|Next shift|Shift chart|Jersey 0/);
@@ -657,12 +657,12 @@ describe("Findings and coaching from team film", () => {
     const screen = html(p);
     expect(screen).toContain("Team or player");
     expect(screen).toContain('aria-label="Scrimmages"');
-    expect(screen).not.toMatch(/on ice|your shift|Player review/);
+    expect(screen).not.toMatch(/on ice|your shift|Reviews</);
     p.page = "coaching";
     expect(html(p)).toContain("Look inside first.");
     expect(html(p)).not.toContain("your shift");
     p.filters = { subject: "player-me" };
-    expect(html(p)).toContain("Player review");
+    expect(html(p)).toContain("Reviews");
   });
 
   it("respects a saved lesson but never substitutes it for a selected date", () => {
@@ -680,7 +680,7 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("Outlet on 2030-01-13");
     guide.cards = [card];
     const screen = html(p);
-    expect(screen).toContain("My review");
+    expect(screen).toContain("Reviews");
     expect(screen).toContain("Open drill");
     expect(screen).not.toMatch(
       /Outlet on 2030-01-06|Practice from film|Watch 0:12/,
@@ -695,7 +695,7 @@ describe("Findings and coaching from team film", () => {
     p.page = "coaching";
     p.filters = { subject: "personal", game: scrimmageKey(a.date) };
     a.myNumber = undefined;
-    expect(html(p)).not.toMatch(/your shift|1:20 on ice|My review|Watch 0:12/);
+    expect(html(p)).not.toMatch(/your shift|1:20 on ice|Reviews<|Watch 0:12/);
     p.filters = {};
     p.data.reviews = [];
     expect(html(p)).toContain("Team film");
@@ -753,7 +753,7 @@ describe("Findings and coaching from team film", () => {
     for (const key of ["plus", "hone"] as const) {
       p.data[key] = false;
       expect(html(p)).not.toMatch(
-        /Overall|Watch|Team film|7 teaching plays|Replay ·|My review/,
+        /Overall|Watch|Team film|7 teaching plays|Replay ·|Reviews</,
       );
       p.data[key] = true;
     }

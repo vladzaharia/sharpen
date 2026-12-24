@@ -22,7 +22,7 @@ describe("the doors of Hone", () => {
   it("gives a player the way to each kind of training", () => {
     expect(names(data())).toEqual(
       expect.arrayContaining([
-        "My review",
+        "Reviews",
         "Open ice",
         "Drills",
         "Sessions",

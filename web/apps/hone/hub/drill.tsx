@@ -170,7 +170,7 @@ function Body({
         {study && moment && jump ? (
           <Button size="big" onClick={() => jump(moment, study.id)}>
             {moment.kind === "report"
-              ? "My review"
+              ? "Reviews"
               : moment.kind === "replay"
                 ? "Watch play"
                 : "Watch clip"}

@@ -271,7 +271,7 @@ function Sessions(props: View) {
             </Toggle>
             {goalie && props.goalieReview && (
               <Button disabled={busy} onClick={props.goalieReview}>
-                Goalie review
+                Reviews
               </Button>
             )}
             {goalie && props.offIce && (

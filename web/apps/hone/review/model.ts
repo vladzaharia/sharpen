@@ -298,7 +298,7 @@ export function resolve(data: HoneData, subject: Subject) {
   switch (subject.kind) {
     case "personal":
       return {
-        title: data.practice.self?.name ?? "My review",
+        title: data.practice.self?.name ?? "Reviews",
         findings: e?.personal,
       };
     case "team":

@@ -62,7 +62,7 @@ function title(page: Page, staff: boolean) {
     case "prep":
       return staff ? "Opponent brief" : "Game prep";
     case "review":
-      return staff ? "Player review" : "My review";
+      return "Reviews";
     case "players":
       return "Player coaching";
     case "team":

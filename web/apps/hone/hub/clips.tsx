@@ -198,7 +198,7 @@ function Body({
             sign={<Eye />}
             onClick={() => go(staff ? "team" : "findings")}
           >
-            {staff ? "Team findings" : "My review"}
+            {staff ? "Team findings" : "Reviews"}
           </Action>
           {data.learning?.cards[0] && (
             <Action

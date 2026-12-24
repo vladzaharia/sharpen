@@ -641,7 +641,7 @@ describe("Back from a review drill", () => {
       current: { page, top: 90 },
     };
     const html = render({ ...staff, resume });
-    expect(html).toContain("Player review");
+    expect(html).toContain("Reviews");
     expect(html).toContain(other.name);
     expect(html).toContain("1 of 5");
     expect(html).not.toContain(self.name);

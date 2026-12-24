@@ -156,7 +156,7 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
               section="findings"
               game={reviewed}
             >
-              {inAction(<ClipboardList aria-hidden />, "My review")}
+              {inAction(<ClipboardList aria-hidden />, "Reviews")}
             </HoneLink>
           )}
           {film.data.practice?.strength?.active && (

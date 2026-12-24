@@ -386,11 +386,7 @@ function Workspace({
                   )
                 }
               >
-                {personal
-                  ? staff
-                    ? "Player review"
-                    : "My review"
-                  : "Team review"}
+                {personal ? "Reviews" : "Team review"}
               </Button>
             </SessionSummary>
             {session.venue && (

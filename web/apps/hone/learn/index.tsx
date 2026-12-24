@@ -56,7 +56,7 @@ export function Learn({
     });
   }
   const title = {
-    goalies: "Goalie review",
+    goalies: "Reviews",
     development: "Skill plan",
     path: skill?.title ?? "Skills",
     findings:
