@@ -47,13 +47,15 @@
       opacity: 0;
     }
   }
+  /* Flex, not grid: WebKit sizes a stretched grid item to 0 high once a plate is put into it
+   * after its first layout, and the whole row goes unpainted. */
   .calendar-week-board__day {
-    display: grid;
-    grid-template-columns: var(--label) minmax(0, 1fr);
+    display: flex;
     block-size: var(--row);
     border-block-start: 1px solid var(--line);
   }
   .calendar-week-board__date {
+    flex: 0 0 calc(var(--label) + 4px);
     margin: 0;
     border: 0;
     padding: 0;
@@ -77,6 +79,8 @@
   }
   .calendar-week-board__track {
     position: relative;
+    flex: 1;
+    min-inline-size: 0;
     background: var(--ground);
   }
   .calendar-week-board__day:nth-child(even) .calendar-week-board__track {
