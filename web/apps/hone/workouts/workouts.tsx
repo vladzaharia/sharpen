@@ -17,12 +17,14 @@ import {
   Empty,
   Foot,
   Group,
+  IconButton,
   ListRow,
   Poster,
   RowList,
   Ruler,
   SearchField,
 } from "../../../../packages/ui/src";
+import { LOG } from "../../../../src/copy";
 import {
   activeSheet,
   matchesWorkout,
@@ -37,8 +39,11 @@ import {
   setCount,
 } from "../../../../src/training/away/workout";
 import { compareTraining } from "../../../../src/training/platform";
+import { Gone as GonePart } from "../../../shell/gone";
 import { plural } from "../../../team/format";
-import { FiltersTask, used } from "./filters";
+import { MovingLine } from "../away/moving";
+import { SortMenu } from "../find";
+import { FiltersTask, sortsOf, used } from "./filters";
 import { LogRow } from "./log-parts";
 import {
   dateOf,
@@ -55,15 +60,7 @@ import {
   strong,
   type Work,
 } from "./model";
-import {
-  Beside,
-  LineRow,
-  Lineup,
-  Nobody,
-  Place,
-  Start,
-  WorkoutRow,
-} from "./parts";
+import { Beside, LineRow, Lineup, Place, Start, WorkoutRow } from "./parts";
 
 export type Browse = Room & {
   filters: Filters;
@@ -104,35 +101,46 @@ function pick({ state, role }: Room): { work: Work; title: string } {
   };
 }
 
+/** The workout plan in short, beside the workouts and beside the log. */
+export function PlanGroup({ state, open, browse }: Room) {
+  const plan = state.plan ?? [];
+  const planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
+  return (
+    <Group
+      className="hone-workouts__planned"
+      name="Workout plan"
+      fact={`${plan.length} of ${planLimit}`}
+    >
+      {planned ? (
+        <>
+          <RowList label="Workout plan" cells={ROW}>
+            {planned.sheet.lines.slice(0, 4).map((l) => (
+              <LineRow key={l.id} line={l} open={open} />
+            ))}
+          </RowList>
+          <Button wide onClick={() => open("plan")}>
+            <ListChecks aria-hidden />
+            Open plan
+          </Button>
+        </>
+      ) : (
+        <div className="hone-workouts__none">
+          <p>No exercises yet</p>
+          <Button onClick={() => browse("library")}>Add exercises</Button>
+        </div>
+      )}
+    </Group>
+  );
+}
+
 /** What is already someone's own: the plan, the routines and the last workouts. */
 export function Yours(room: Room) {
   const { state, busy, open, browse } = room;
-  const plan = state.plan ?? [];
-  const planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
   const routines = (state.routines ?? []).map(ofRoutine);
   const log = logged(state.log);
   return (
     <Beside of="Workouts" title="Yours">
-      <Group name="Workout plan" fact={`${plan.length} of ${planLimit}`}>
-        {planned ? (
-          <>
-            <RowList label="Workout plan" cells={ROW}>
-              {planned.sheet.lines.slice(0, 4).map((l) => (
-                <LineRow key={l.id} line={l} open={open} />
-              ))}
-            </RowList>
-            <Button wide onClick={() => open("plan")}>
-              <ListChecks aria-hidden />
-              Open plan
-            </Button>
-          </>
-        ) : (
-          <div className="hone-workouts__none">
-            <p>No exercises yet</p>
-            <Button onClick={() => browse("library")}>Add exercises</Button>
-          </div>
-        )}
-      </Group>
+      <PlanGroup {...room} />
       <Group
         name="My routines"
         action={
@@ -159,14 +167,14 @@ export function Yours(room: Room) {
       </Group>
       {log.length > 0 && (
         <Group
-          name="Logged"
+          name={LOG}
           action={<Button onClick={() => browse("log")}>All</Button>}
         >
-          <RowList label="Logged" cells={ROW}>
+          <ul className="hone-log__rows">
             {log.slice(0, 2).map((l) => (
               <LogRow key={l.item.id} {...l} state={state} open={open} />
             ))}
-          </RowList>
+          </ul>
         </Group>
       )}
       <RowList label="Help">
@@ -280,6 +288,13 @@ export function Workouts(room: Browse) {
       <Group
         name={first ? "Pick your own" : "All workouts"}
         fact={String(list.length)}
+        action={
+          <SortMenu
+            sort={filters.sort ?? "Easiest"}
+            options={sortsOf("workouts")}
+            setSort={(sort) => filter({ ...filters, sort })}
+          />
+        }
       >
         <Ruler
           label="Up to"
@@ -363,11 +378,13 @@ export function Seek({
           filter({ ...filters, query: e.currentTarget.value || undefined })
         }
       />
-      <Button onClick={more}>
-        <SlidersHorizontal aria-hidden />
-        Filters
-        {count > 0 && <b>{count}</b>}
-      </Button>
+      <IconButton
+        label={count ? `Filters, ${count} on` : "Filters"}
+        aria-haspopup="dialog"
+        onClick={more}
+      >
+        <SlidersHorizontal size={20} aria-hidden />
+      </IconButton>
     </div>
   );
 }
@@ -379,19 +396,18 @@ export function Gone({ back, busy, browse, open }: Room) {
       title="Workout"
       {...{ back, busy, browse }}
       field={
-        <Nobody
-          ids={["side-lunge", "single-leg-balance", "bridge"]}
-          lines={["Not here", "any more"]}
-        >
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            onClick={() => browse("sessions")}
-          >
-            Browse workouts
-          </Button>
-        </Nobody>
+        <>
+          <MovingLine
+            ids={["side-lunge", "single-leg-balance", "bridge"]}
+            quiet
+            className="hone-workouts__line--bare hone-workouts__line--nobody"
+          />
+          <GonePart
+            lines={["Workout", "unavailable"]}
+            action="All workouts"
+            go={() => browse("sessions")}
+          />
+        </>
       }
     >
       <Beside of="Workout" title="Close to it">

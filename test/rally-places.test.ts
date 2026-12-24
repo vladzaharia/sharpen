@@ -26,7 +26,7 @@ describe("Rally's places", () => {
       "Overview",
       "Settings",
     ]);
-    expect(names(rallyPlaces(now, "plus"))).toContain("Goalie practice");
+    expect(names(rallyPlaces(now, "plus"))).toContain("Goalie training");
     expect(names(rallyPlaces(now, undefined))).not.toContain("Overview");
     expect(names(rallyPlaces({ ...now, team: undefined }, "plus"))).toEqual([
       "Calendar",

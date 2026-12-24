@@ -130,9 +130,9 @@ export function filmPractice(data, staff) {
       revision: data.draft.revision,
       version: data.draft.evidenceVersion,
       labels: [
-        ["L1C", "Kim Lee"],
-        ["L1W1", "Sam Ortiz"],
-        ["L1W2", "Jo Park"],
+        ["L1C", "Dunlop"],
+        ["L1W1", "Hollander"],
+        ["L1W2", "Shoresy"],
       ],
     };
     data.draft.lines[0] = {
