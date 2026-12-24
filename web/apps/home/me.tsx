@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Failure, toast } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { MY_APPS, MY_PROFILE } from "../../../src/copy";
@@ -21,9 +21,12 @@ import { MyProfile } from "../player/profile-sheet";
 export function HomeProfile({
   guild,
   saved,
+  onAlone,
 }: {
   guild: string;
   saved(): void;
+  /** This server has nothing to stand beside the page. */
+  onAlone(guild: string): void;
 }) {
   const root = useArrival("me", MY_PROFILE);
   const [paint, setPaint] = useState<Paint>();
@@ -51,6 +54,7 @@ export function HomeProfile({
           guild={guild}
           saved={saved}
           onPaint={setPaint}
+          onAlone={onAlone}
         />
       </MeField>
     </div>
@@ -61,10 +65,12 @@ function ServerProfile({
   guild,
   saved,
   onPaint,
+  onAlone,
 }: {
   guild: string;
   saved(): void;
   onPaint(paint?: Paint): void;
+  onAlone(guild: string): void;
 }) {
   const navigate = useNavigate();
   const own = useQuery({
@@ -77,11 +83,16 @@ function ServerProfile({
       ? own.error
       : undefined;
   const viewer = refused ? undefined : own.data;
+  const alone = !!viewer && !moduleOn(viewer, "team");
+  useEffect(() => {
+    if (alone) onAlone(guild);
+  }, [alone, guild, onAlone]);
   // Who is asking is checked before anything kept is shown.
-  if (!viewer || (own.isFetching && !own.isFetchedAfterMount))
+  if (!viewer || (own.isFetching && !own.isFetchedAfterMount)) {
+    const failed = own.isError || own.isPaused;
     return (
-      <div className="stride-season__hero stride-me__hero">
-        {own.isError || own.isPaused ? (
+      <div className="stride-season__hero stride-me__hero" aria-busy={!failed}>
+        {failed ? (
           <Failure
             error={own.error ?? new Error("Profile unavailable offline.")}
             retry={() => void own.refetch()}
@@ -93,6 +104,7 @@ function ServerProfile({
         )}
       </div>
     );
+  }
   const home = () =>
     void navigate({
       to: "/apps",
@@ -100,7 +112,7 @@ function ServerProfile({
     });
   return (
     <ViewerScope guild={guild} viewer={viewer}>
-      {moduleOn(viewer, "team") ? (
+      {!alone ? (
         <MyProfile saved={saved} onPaint={onPaint} />
       ) : (
         <>

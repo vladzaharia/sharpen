@@ -59,6 +59,12 @@
   .home-apps:has(.home-me) .shell-door[data-strip] > .shell-door__foot,
   .home-apps:has(.home-me) .shell-door > .shell-door__foot {
     position: static;
+    grid-column: 1;
+  }
+  /* It is drawn once the page's length is known. */
+  .home-apps:has(.home-me[aria-busy="true"], .home-me > * > [aria-busy="true"])
+    .shell-door__foot {
+    visibility: hidden;
   }
   .home-apps:has(.home-me:not([data-painted])) .shell-door__head {
     --ink: var(--snow);

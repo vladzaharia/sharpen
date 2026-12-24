@@ -133,6 +133,7 @@ const stridePages = [
   stride("Hone+", "/hone", { mock: rostered("plus"), edit: { hone: "plus" } }),
   stride("sharpening", "/sharpening"),
   stride("my season", "/profile", { mock: { meFields: {} } }),
+  stride("my profile", "/me", { mock: { meFields: {} } }),
   stride("my season, without numbers", "/profile", {
     edit: {
       "/api/player/me": () => ({ ...mePayload(), stats: [], recent: [] }),
@@ -170,7 +171,6 @@ const stridePages = [
     "settings/duties",
     "credits",
     "account",
-    "profile",
     "blocked",
     "messages",
     "rink/everett",

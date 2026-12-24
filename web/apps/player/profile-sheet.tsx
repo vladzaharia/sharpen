@@ -79,6 +79,7 @@ export function MyProfile({
         className="stride-season__hero stride-me__hero"
         {...(hero && paintProps(hero))}
         data-dress={person && !person.registered ? "" : undefined}
+        aria-busy={!person && !failed}
       >
         {person ? (
           <Card

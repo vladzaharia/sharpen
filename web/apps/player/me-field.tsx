@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { Styles } from "../../shell/styles";
-import sheetCss from "./profile-sheet.css?url";
+import meCss from "./me.css?url";
 import seasonCss from "./season.css?url";
 
 /** The field My profile stands on, in the frame of My season: its name on the line over it. */
@@ -20,7 +20,7 @@ export function MeField({
   return (
     <>
       <Styles href={seasonCss} />
-      <Styles href={sheetCss} />
+      <Styles href={meCss} />
       <div className="stride-season stride-me">
         <div
           className="stride-season__over stride-me__line"

@@ -187,7 +187,11 @@ export function MyApps() {
   // A page that could not be read has nothing beside it.
   const sided = state !== "error" && state !== "wait";
   const sides = state === "apps" || state === "loading" ? homeSides : noSides;
-  const beside = Object.hasOwn(sides, side) && sided;
+  // What can be changed stands beside My profile, except on a server without the team module.
+  const [alone, setAlone] = useState<string>();
+  const beside = mine
+    ? state === "loading" || (state === "apps" && alone !== guild)
+    : Object.hasOwn(sides, side) && sided;
   const go = (id: string) => {
     rememberServer(id);
     void navigate({
@@ -299,12 +303,15 @@ export function MyApps() {
         {mine && state === "apps" ? (
           <HomeProfile
             guild={guild ?? ""}
+            onAlone={setAlone}
             saved={() => void client.invalidateQueries({ queryKey: ["apps"] })}
           />
         ) : mine && state === "loading" ? (
-          <p role="status" className="sr-only">
-            Loading {MY_PROFILE}
-          </p>
+          <div className="home-me" aria-busy="true">
+            <p role="status" className="sr-only">
+              Loading {MY_PROFILE}
+            </p>
+          </div>
         ) : (
           <Page
             state={state}

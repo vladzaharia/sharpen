@@ -7,7 +7,8 @@
     gap: 8px;
     min-block-size: 44px;
     margin-block-start: 4px;
-    margin-inline-end: var(--corner, 0px);
+    /* What stands at its end keeps clear of the cut by its own room, so the line ends with the page. */
+    padding-inline-end: calc(var(--pad-r) + var(--corner, 0px));
   }
   .stride-me__line :is(h1, b, a) {
     display: inline-flex;
@@ -69,8 +70,9 @@
     min-block-size: 56px;
   }
   .stride-me__teams li + li {
-    border-block-start: 1px solid
-      color-mix(in srgb, var(--ink) 24%, transparent);
+    --line: color-mix(in srgb, var(--ink) 24%, transparent);
+
+    border-block-start: 1px solid var(--line);
   }
   .stride-me__teams b {
     flex: 1;
