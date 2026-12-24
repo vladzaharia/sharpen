@@ -98,9 +98,11 @@ let unadded2 = [];
 let teamsManager = true;
 // Each staff destination marks exactly one place. The bottom bar of a phone lights only its
 // own places, so the whole list is what says where a person is.
-async function currentDestination(page) {
+async function currentDestination(page, waits = "") {
   const places = await openOffice(page);
   const marked = places.locator("a[aria-current=page]");
+  // A phone reads the count when its menu is first opened.
+  if (waits) await marked.filter({ hasText: waits }).waitFor();
   assert.equal(await marked.count(), 1);
   const label = (await marked.textContent()).trim();
   await closeOfficeMenu(places);
@@ -3223,15 +3225,10 @@ try {
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();
       // The menu entry says what waits, as the title does.
-      // A phone reads the count when its menu is first opened.
-      {
-        const places = await openOffice(page);
-        await places
-          .locator("a[aria-current=page]", { hasText: "2 to decide" })
-          .waitFor();
-        await closeOfficeMenu(places);
-      }
-      assert.equal(await currentDestination(page), "League 2 to decide");
+      assert.equal(
+        await currentDestination(page, "2 to decide"),
+        "League 2 to decide",
+      );
       assert.equal(await page.locator(".badge").count(), 0);
       // Columns with nothing in them are left out; the budget shows only near its limit.
       assert.equal(
@@ -3582,7 +3579,10 @@ try {
       await page
         .getByRole("heading", { name: "Spring 2030", exact: true })
         .waitFor();
-      assert.equal(await currentDestination(page), "League 2 to decide");
+      assert.equal(
+        await currentDestination(page, "2 to decide"),
+        "League 2 to decide",
+      );
       assert.equal(
         await page
           .getByRole("checkbox", { name: "Start next season automatically" })
