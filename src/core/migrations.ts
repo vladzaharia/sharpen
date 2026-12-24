@@ -457,8 +457,14 @@ export const CORE_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // When a label's code was claimed for this server.
+    name: "core-0021-label-published",
+    run: (sql) =>
+      addColumns(sql, "skate_labels", [["published_at", "INTEGER"]]),
+  },
+  {
     // When two whole member passes missed somebody: their role's place ends.
-    name: "core-0021-member-gone",
+    name: "core-0023-member-gone",
     run: (sql) => addColumns(sql, "members", [["gone_at", "INTEGER"]]),
   },
 ];

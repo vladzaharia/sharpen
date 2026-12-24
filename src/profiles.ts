@@ -251,13 +251,6 @@ export class Profiles {
       CREATE INDEX IF NOT EXISTS skate_labels_batch ON skate_labels(batch_id);
       CREATE INDEX IF NOT EXISTS events_person ON events(user_id, kind, created_at);
     `);
-    if (
-      !this.sql
-        .exec<{ name: string }>("PRAGMA table_info(skate_labels)")
-        .toArray()
-        .some((column) => column.name === "published_at")
-    )
-      this.sql.exec("ALTER TABLE skate_labels ADD COLUMN published_at INTEGER");
   }
 
   initialize() {
