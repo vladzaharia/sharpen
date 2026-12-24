@@ -1,6 +1,8 @@
 import { counted, GOING, KIND_NAMES, UPLOAD_GOALIE_CLIP } from "../../copy";
 import { clock, dayLabel } from "../../core/game-clock";
 import { creditWords } from "../../credits/catalog";
+import type { Payer } from "../../credits/film";
+import { creditBalance } from "../../credits/ledger";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
@@ -23,6 +25,8 @@ const unavailable = "Open ice is unavailable.";
 const changed = "Session changed. Choose it again.";
 const expired = "Request expired. Check the session again.";
 const pageSize = 25;
+const payerName = (p: Payer) =>
+  p === "team" ? "Team credits" : "Your credits";
 
 function details(s: IceSession) {
   return [
@@ -120,6 +124,7 @@ function session(
   if (s.replay)
     links.push(c.open("Watch replay", { reel: s.replay, replay: 0 }));
   if (s.status) lines.push(outcome(s.status));
+  if (s.status && s.paid) lines.push(payerName(s.paid));
   const review = [
     s.reviewed !== undefined && counted(s.reviewed, "clip"),
     s.reviewedSeconds !== undefined &&
@@ -281,15 +286,54 @@ function token(p: IcePreview) {
   return `${keyOf(p.sessionId)}.${keyOf([p.id, p.confirmation])}`;
 }
 
-function preview(c: Training, s: IceSession) {
+// What each account would have left, so the choice says what it costs.
+function payerSelect(c: Training, request: IcePreview, arg: string) {
+  const { teamId, userId: own, now } = c.actor;
+  const option = (value: Payer, label: string) => {
+    const { available } = creditBalance(
+      c.sql,
+      { teamId, userId: value === "team" ? null : own },
+      now,
+    );
+    const short = request.credits - available;
+    return {
+      short: short > 0,
+      option: {
+        label,
+        value,
+        description:
+          short > 0 ? `${short} short` : `${available - request.credits} left`,
+        default: value === request.payer,
+      },
+    };
+  };
+  const choices = [
+    option("team", "Team credits"),
+    option("player", "My credits"),
+  ];
+  return {
+    short: choices.some((x) => x.short && x.option.default),
+    row: c.select(
+      "ice-payer",
+      "Credits from",
+      choices.map((x) => x.option),
+      arg,
+    ),
+  };
+}
+
+// A Captain or Alternate who names a payer replaces the question they are on.
+function preview(c: Training, s: IceSession, payer?: Payer) {
   check(s.requestable, changed);
   const { core, i } = c.context;
   c.once(() => {
+    if (payer) check(token(pending(c, s).request) === c.arg, expired);
     const id = crypto.randomUUID();
     const request = iceChange(core, c.actor, {
       action: "preview",
       sessionId: s.id,
       id,
+      ...(payer && { payer }),
     });
     check(
       "confirmation" in request &&
@@ -317,19 +361,24 @@ function preview(c: Training, s: IceSession) {
       row(c.button("ice-back", "Back to session", s.id)),
     ]);
   const arg = token(request);
+  const payers = c.staff ? payerSelect(c, request, arg) : undefined;
+  const run = c.button("ice-run", "Request review", arg, 1);
   return c.page(
     "Request a review?",
     [
       ...details(s),
-      `${creditWords(request.credits)} from ${request.payer === "team" ? "the team" : "your balance"}`,
+      payers
+        ? creditWords(request.credits)
+        : `${creditWords(request.credits)} · ${payerName(request.payer)}`,
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates can see your personal coaching.",
     ],
     [
+      ...(payers ? [payers.row] : []),
       row(
         c.button("ice-cancel", "Cancel", arg),
-        c.button("ice-run", "Request review", arg, 1),
+        payers?.short ? { ...run, disabled: true } : run,
       ),
     ],
   );
@@ -356,6 +405,7 @@ function finish(c: Training, s: IceSession, action: string) {
         id,
         sessionId,
         confirmation,
+        ...(c.staff && { payer: request.payer }),
       });
       check("events" in result, changed);
       updated = result;
@@ -384,7 +434,9 @@ export function iceAction(c: Training, action: string) {
   const { core, i } = c.context;
   check(c.data.plus && !c.actor.review && i.type === 3, unavailable);
   const select =
-    action === "ice-jersey" || (action === "ice-session" && !c.arg);
+    action === "ice-jersey" ||
+    action === "ice-payer" ||
+    (action === "ice-session" && !c.arg);
   check(select ? i.data?.values?.length === 1 && c.value : !i.data?.values);
   const catalog = iceCatalog(core, c.actor);
   check(catalog.teamId === c.actor.teamId, unavailable);
@@ -410,6 +462,10 @@ export function iceAction(c: Training, action: string) {
   const [locator] = c.arg.split(".");
   const s = catalog.events.find((event) => keyOf(event.id) === locator);
   check(s, changed);
+  if (action === "ice-payer") {
+    check(c.staff && (c.value === "team" || c.value === "player"), changed);
+    return preview(c, s, c.value);
+  }
   if (action === "ice-more") {
     const p = jerseys(s).find((item) => choice(c, s, item, "page") === c.arg);
     check(p, changed);
