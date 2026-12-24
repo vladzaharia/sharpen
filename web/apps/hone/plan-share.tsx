@@ -37,6 +37,7 @@ export function ownShare(
   const saved = state.plan && draftOf(state.plan, staff);
   return (
     mine.find((s) => s.id === known) ??
+    mine.find((s) => s.id === state.plan?.shareId) ??
     mine.find((s) => samePlan(plan, draftOf(s))) ??
     mine.find((s) => saved && samePlan(saved, draftOf(s)))
   );

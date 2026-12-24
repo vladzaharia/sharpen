@@ -33,7 +33,11 @@ import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Owner = Pick<PracticeActor, "teamId" | "userId" | "staff" | "personId">;
-type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
+type StoredPlan = IceSetup & {
+  participants: string[];
+  drills: number[];
+  shareId?: string;
+};
 type Stored = {
   position?: PracticeState["position"];
   goals?: PracticeState["goals"];
@@ -532,6 +536,7 @@ function session(
   return { ...details, participants: ids, drills };
 }
 
+/** Shares the plan and answers with the share it now stands for. */
 function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
   const roster = available(sql, a);
   check(
@@ -554,18 +559,17 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     a.teamId,
     a.now - 30 * 86400,
   );
-  const saved = JSON.stringify({ ...plan, binding });
-  if (
-    sql
-      .exec(
-        "SELECT 1 FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND plan=? AND owner_person=?",
-        ...keys(a),
-        saved,
-        a.personId,
-      )
-      .toArray().length
-  )
-    return;
+  const { shareId: _, ...kept } = plan;
+  const saved = JSON.stringify({ ...kept, binding });
+  const same = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND plan=? AND owner_person=?",
+      ...keys(a),
+      saved,
+      a.personId,
+    )
+    .toArray()[0];
+  if (same) return same.id;
   check(
     sql
       .exec<{ n: number }>(
@@ -590,6 +594,7 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
       id,
       player,
     );
+  return id;
 }
 
 const groupActions = new Set<PracticeChange["op"]>([
@@ -759,12 +764,20 @@ export function applyPractice(
       break;
     }
     case "build":
-    case "edit":
-      state.plan = session(sql, a, change, state.favorites);
+    case "edit": {
+      // A changed plan keeps its share; a newly built one has none.
+      const shareId = change.op === "edit" ? state.plan?.shareId : undefined;
+      state.plan = {
+        ...session(sql, a, change, state.favorites),
+        ...(shareId && { shareId }),
+      };
       break;
-    case "share":
-      share(sql, a, state.plan);
+    }
+    case "share": {
+      const shareId = share(sql, a, state.plan);
+      if (state.plan) state.plan.shareId = shareId;
       break;
+    }
     case "unshare": {
       check(typeof change.id === "string", "Plan unavailable.");
       const removed = sql

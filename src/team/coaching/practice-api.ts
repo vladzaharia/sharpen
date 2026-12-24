@@ -20,6 +20,8 @@ export type IcePlan = IceSetup & {
   drills: number[];
   /** The first participant plays goal if goalie is set. */
   participants: PracticePerson[];
+  /** The person's own share of the saved plan, kept while it is changed. */
+  shareId?: string;
 };
 export type SharedSkate = IcePlan & {
   id: string;

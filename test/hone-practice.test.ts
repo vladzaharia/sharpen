@@ -331,6 +331,28 @@ describe("Training in the Workshop", () => {
       applyPractice(sql, a, 2, { op: "unshare", id: share.id });
       expect(practiceState(sql, b).shared).toEqual([]);
     }));
+  it("keeps a saved plan's share through its changes and stops it for its owner only", () =>
+    run((sql) => {
+      const b = user("b");
+      publish(sql, b);
+      const edit = (revision: number, drills: number[]) =>
+        applyPractice(sql, b, revision, { ...group, op: "edit", drills });
+      const [drill] = practiceState(sql, b).plan?.drills ?? [];
+      if (drill === undefined) throw new Error("Missing drill");
+      const id = practiceState(sql, b).plan?.shareId;
+      expect(practiceState(sql, b).shared[0]?.id).toBe(id);
+      edit(2, []);
+      expect(practiceState(sql, b).plan?.shareId).toBe(id);
+      expect(() =>
+        applyPractice(sql, user("a"), 0, { op: "unshare", id }),
+      ).toThrow();
+      // Shared as it stands again, the plan stands for the share that matches it.
+      edit(3, [drill]);
+      const next = applyPractice(sql, b, 4, { op: "share" });
+      expect(next.shared).toHaveLength(2);
+      expect(next.plan?.shareId).not.toBe(id);
+      expect(applyPractice(sql, b, 5, group).plan?.shareId).toBeUndefined();
+    }));
   it("applies blocks in both directions and rechecks roles on every read", () =>
     run((sql) => {
       const a = user("a"),
