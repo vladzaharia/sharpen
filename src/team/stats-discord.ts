@@ -747,7 +747,7 @@ const andList = (words: readonly string[]) =>
 /** `tm:game:<gameId>:my-stats`: what the presser did in that game, then their season, private to them. */
 export function myGameStatsHandler(context: TeamContext) {
   const asked = sheetAsked(context);
-  if ("error" in asked) return asked.error;
+  if (asked.error) return asked.error;
   const { game } = asked;
   const sql = context.core.storage.sql;
   const me = personOf(sql, context.actor.id);
@@ -843,7 +843,7 @@ export function myGameStatsHandler(context: TeamContext) {
 /** `tm:game:<gameId>:game-stats`: the box score of a finished game, private to the reader. */
 export function gameStatsHandler(context: TeamContext) {
   const asked = sheetAsked(context);
-  if ("error" in asked) return asked.error;
+  if (asked.error) return asked.error;
   const { game, rank } = asked;
   const sql = context.core.storage.sql;
   const mine = [press("mine", `tm:game:${game.id}:my-stats`)];
