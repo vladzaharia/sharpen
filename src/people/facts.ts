@@ -98,7 +98,8 @@ export function leagueNumbers(sql: Sql, personIds?: readonly string[]) {
     const teams = found.get(link.person_id) ?? new Map<string, string>();
     const place = JSON.stringify([link.person_id, team_id]);
     const split =
-      from.get(place) === link && teams.get(team_id) !== roster_number;
+      from.get(place) === link &&
+      !sameNumber(teams.get(team_id) ?? "", roster_number);
     from.set(place, link);
     found.set(link.person_id, teams.set(team_id, split ? "" : roster_number));
   }
