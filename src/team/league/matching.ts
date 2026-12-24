@@ -1,5 +1,5 @@
 import { type Candidate, suggest } from "../../core/links";
-import { sameNumber } from "../../people/facts";
+import { numbersOf, sameNumber } from "../../people/facts";
 import type { LeagueRoster } from "../ranks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -441,6 +441,8 @@ export function refreshPlayerSuggestions(sql: Sql): {
       .toArray()
       .map((row) => row.key),
   );
+  // A sheet prints the number a person wears, not the one they typed.
+  const worn = numbersOf(sql);
   const pool = sql
     .exec<Pool>(
       `SELECT people.id, people.name, people.number, members.name AS member, profiles.roles
@@ -448,7 +450,11 @@ export function refreshPlayerSuggestions(sql: Sql): {
        WHERE people.merged_into IS NULL`,
     )
     .toArray()
-    .filter((person) => !ignored.has(`person:${person.id}`));
+    .filter((person) => !ignored.has(`person:${person.id}`))
+    .map((person) => ({
+      ...person,
+      number: worn.get(person.id) ?? person.number,
+    }));
   const teamRoles = new Map<string, string[]>();
   for (const row of sql
     .exec<{ team_id: string; role_id: string }>(

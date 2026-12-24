@@ -3,6 +3,7 @@ import { TEAMS_OFF } from "../../copy";
 import type { Core } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { InputError } from "../../errors";
+import { numberOf, sameNumber } from "../../people/facts";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamMemberIds } from "../card";
 import { type GameRow, onChanged, toldByMoves } from "../games";
@@ -505,7 +506,7 @@ function uploadPlayers(
         person &&
         mine &&
         number &&
-        person.number !== number &&
+        !sameNumber(numberOf(sql, found.id, teamId), number) &&
         core.storage.kv.get<string>(numberKey(found.id)) === person.number
       ) {
         sql.exec("UPDATE people SET number = ? WHERE id = ?", number, found.id);

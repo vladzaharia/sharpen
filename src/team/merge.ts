@@ -6,6 +6,7 @@ import {
   JOIN_TWO_ACCOUNTS,
 } from "../copy";
 import { InputError } from "../errors";
+import { numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
 import {
   checkReviewJerseys,
@@ -1379,7 +1380,7 @@ export function joinPreview(sql: Sql, keepId: string, dropId: string) {
 
 /** Every record a manager may join: tell-apart facts only (name, number, whether it has an account, games answered). */
 export function joinCandidates(sql: Sql, pair?: [string, string]) {
-  return sql
+  const found = sql
     .exec<{
       id: string;
       name: string;
@@ -1401,6 +1402,16 @@ export function joinCandidates(sql: Sql, pair?: [string, string]) {
       account: !!row.account,
       games: Number(row.games),
     }));
+  const worn = numbersOf(
+    sql,
+    found.map((row) => row.personId),
+    undefined,
+    { teamOn: exists(sql, "teams") },
+  );
+  return found.map((row) => ({
+    ...row,
+    number: worn.get(row.personId) ?? row.number,
+  }));
 }
 
 /** Recheck both identities and every consequence shown in an irreversible join.
