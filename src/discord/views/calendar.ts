@@ -7,7 +7,12 @@ import {
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
 import { inWord, NO_REPLY, yesWords } from "../../copy";
-import { dateLabel, dateRange, dayLabel } from "../../core/game-clock";
+import {
+  today as clubToday,
+  dateLabel,
+  dateRange,
+  dayLabel,
+} from "../../core/game-clock";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { InputError, UnreadDay } from "../../errors";
@@ -199,7 +204,7 @@ function head(mine: Seat, games: CardGame[]) {
   const last = games.at(-1) as CardGame;
   const after = dateLabel(
     local(last.starts_at, last.time_zone).add({ days: 1 }),
-    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+    clubToday(),
   );
   return `${nightsOf(games.length)} before ${after}${open ? `, ${open} to answer` : ""}`;
 }

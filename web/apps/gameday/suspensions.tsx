@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
@@ -42,9 +41,9 @@ import {
   gamesLeft,
   NO_GAMES_TO_MARK,
 } from "../../../src/copy";
+import { today as clubToday } from "../../../src/core/game-clock";
 import { ruleKey } from "../../../src/mobile/model";
 import type { rulesView } from "../../../src/team/rules/api";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest } from "../../brand";
 import { get } from "../../client";
 import { useRinkDay } from "../../session-clock";
@@ -384,10 +383,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                     <span className="rally-suspensions__against">
                       <strong>{match.opponent || "TBD"}</strong>
                       <small>
-                        {dateLabel(
-                          match.date,
-                          Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                        )}
+                        {dateLabel(match.date, clubToday())}
                         {held
                           ? ` · ${EVENT_TO_SEND}`
                           : match.state === "league-decides"
@@ -396,7 +392,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                       </small>
                     </span>
                     <Slab
-                      label={`${dateLabel(match.date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))} against ${match.opponent || "TBD"}`}
+                      label={`${dateLabel(match.date, clubToday())} against ${match.opponent || "TBD"}`}
                       options={MARKS}
                       value={
                         match.state === "served" || match.state === "not-served"

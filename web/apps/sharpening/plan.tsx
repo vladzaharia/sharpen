@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -37,6 +36,7 @@ import { counted } from "../../../src/copy";
 import {
   clock,
   clockOfDay,
+  today as clubToday,
   dateLabel,
   dayLabel,
   dayOfDate,
@@ -379,8 +379,7 @@ function PlanForm({
           timed?.period ?? "",
         ]
       : ["When?", ""];
-  const fact =
-    dated && dateLabel(input.date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
+  const fact = dated && dateLabel(input.date, clubToday());
   const summary = importing
     ? ""
     : total?.last && start
@@ -1019,10 +1018,7 @@ function Calendar({
         {days.map((date, index) => {
           const count = held.get(date) ?? 0;
           const here = on.has(date);
-          const label = dayOfDate(
-            date,
-            Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-          );
+          const label = dayOfDate(date, clubToday());
           return (
             <button
               key={date}

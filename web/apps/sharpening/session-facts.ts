@@ -1,10 +1,10 @@
-import { Temporal } from "@js-temporal/polyfill";
 import {
   clock,
   dayLabel,
   dayOfDate,
   gameDateTime,
   monthOf,
+  today,
   weekdayOf,
 } from "../../../src/core/game-clock";
 import {
@@ -14,7 +14,6 @@ import {
   sessionStatus,
   workEndsAt,
 } from "../../../src/session-state";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import type { Dashboard } from "../../client";
 import type { Session, SessionChange } from "./session-status";
 
@@ -105,7 +104,7 @@ export function matching(
     const channel = channels.find((item) => item.id === session.channelId);
     return [
       session.description,
-      dayOfDate(start, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
+      dayOfDate(start, today()),
       weekdayOf(start, true),
       monthOf(start, true),
       clock(session.startsAt, zone),

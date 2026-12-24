@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useState } from "react";
 import { Chips } from "../../../packages/ui/src/chips";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -14,8 +13,7 @@ import {
   DISC_YESTERDAY,
   discLikelyGames,
 } from "../../../src/copy";
-import { dateLabel } from "../../../src/core/game-clock";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { dateLabel, today } from "../../../src/core/game-clock";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Button, Field, Form, SelectField } from "../../ui";
@@ -53,11 +51,7 @@ export function ReviewButtons({
 }
 
 const dayLabel = (date: string, at: number) =>
-  at === 0
-    ? DISC_TODAY
-    : at === 1
-      ? DISC_YESTERDAY
-      : dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE));
+  at === 0 ? DISC_TODAY : at === 1 ? DISC_YESTERDAY : dateLabel(date, today());
 
 type Length = "games" | "open";
 const LENGTHS = [

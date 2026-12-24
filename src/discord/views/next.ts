@@ -1,5 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { DEFAULT_TIMEZONE } from "../../zones";
 /** Next: the nearest thing, dealt one at a time, with its answer. */
 
 import {
@@ -14,7 +12,7 @@ import {
   waitlistLine,
   yesWords,
 } from "../../copy";
-import { dateLabel } from "../../core/game-clock";
+import { dateLabel, today } from "../../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
@@ -511,7 +509,7 @@ const before = (games: CardGame[]) => {
   const last = games.at(-1) as CardGame;
   return dateLabel(
     local(last.starts_at, last.time_zone).add({ days: 1 }),
-    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+    today(),
   );
 };
 const nightsList = (

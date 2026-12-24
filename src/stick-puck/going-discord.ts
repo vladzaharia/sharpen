@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import {
   GOING_EXPIRED,
   GOING_NO_SESSIONS,
@@ -6,7 +5,7 @@ import {
   ICE_JERSEY,
   SCHEDULE_NOT_AVAILABLE,
 } from "../copy";
-import { dateLabel } from "../core/game-clock";
+import { today as clubToday, dateLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { publicRinkPath } from "../core/rink-guides";
@@ -30,7 +29,6 @@ import { privateMessage } from "../discord-ui";
 import type { Interaction, Message } from "../protocol";
 import { suggestSweater } from "../team/coaching/ice-source";
 import { refusalRows } from "../team/dm";
-import { DEFAULT_TIMEZONE } from "../zones";
 import type { ArenaWeek } from "./arena-week";
 import {
   type GoingRole,
@@ -335,7 +333,7 @@ function picker(
                 value: date,
                 label:
                   date === today
-                    ? `${upper(when)}, ${dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`
+                    ? `${upper(when)}, ${dateLabel(date, clubToday())}`
                     : dayLabel(date),
                 note: [
                   plural(all.length, "time"),

@@ -22,7 +22,7 @@ import {
   penaltyPeriod,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { today as clubToday } from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
 import { RosterStyles, TeamCrest } from "../../office-roster";
 import { Styles } from "../../shell/styles";
@@ -246,11 +246,7 @@ export function RecordPane({
             <h3 className="office-discipline__head">
               Likely suspension
               <small>
-                {row.opponent},{" "}
-                {day(
-                  row.localDate,
-                  Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                )}
+                {row.opponent}, {day(row.localDate, clubToday())}
               </small>
             </h3>
             <ul className="office-discipline__rows office-discipline__rows--dense">
@@ -310,10 +306,7 @@ export function RecordPane({
                           />
                         }
                         name={game.opponent}
-                        end={day(
-                          game.localDate,
-                          Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                        )}
+                        end={day(game.localDate, clubToday())}
                       />
                     )
                   );
@@ -341,7 +334,7 @@ export function RecordPane({
                         .toZonedDateTimeISO(data.timeZone)
                         .toPlainDate()
                         .toString(),
-                      Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
+                      clubToday(),
                     ),
                 ]
                   .filter(Boolean)
@@ -383,20 +376,14 @@ export function RecordPane({
                     <Row
                       key={served.gameId}
                       name={game?.opponent || "Game"}
-                      under={
-                        game &&
-                        day(
-                          game.localDate,
-                          Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                        )
-                      }
+                      under={game && day(game.localDate, clubToday())}
                       end={
                         data.manager ? (
                           <SelectField
                             className="office-discipline__mark"
                             label={
                               game
-                                ? `${game.opponent}, ${day(game.localDate, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE))}`
+                                ? `${game.opponent}, ${day(game.localDate, clubToday())}`
                                 : "Game"
                             }
                             hideLabel
@@ -431,10 +418,7 @@ export function RecordPane({
             <ul className="office-discipline__rows">
               <Row
                 sign={<Calendar aria-hidden size={20} />}
-                name={day(
-                  row.onDate,
-                  Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                )}
+                name={day(row.onDate, clubToday())}
                 under={[
                   row.source === "league" ? "League" : "Entered",
                   row.leagueTeam,
@@ -446,12 +430,7 @@ export function RecordPane({
               {row.appealSentOn ? (
                 <Row
                   sign={<Mail aria-hidden size={20} />}
-                  name={appealSent(
-                    day(
-                      row.appealSentOn,
-                      Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                    ),
-                  )}
+                  name={appealSent(day(row.appealSentOn, clubToday()))}
                 />
               ) : (
                 row.appealable &&
@@ -513,11 +492,7 @@ export function RecordPane({
                 key={id}
                 name={data.games[id]?.opponent || "Game"}
                 end={
-                  data.games[id] &&
-                  day(
-                    data.games[id].localDate,
-                    Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                  )
+                  data.games[id] && day(data.games[id].localDate, clubToday())
                 }
               />
             ))}
@@ -569,11 +544,8 @@ export function RecordPane({
                 >
                   <span className="office-discipline__who">
                     <b>
-                      {day(
-                        row.onDate,
-                        Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-                      )}
-                      , {lengthOf(row.openEnded ? null : row.games)}
+                      {day(row.onDate, clubToday())},{" "}
+                      {lengthOf(row.openEnded ? null : row.games)}
                     </b>
                     {row.state === "lifted" && <small>{liftedWhy(row)}</small>}
                   </span>

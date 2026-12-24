@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -11,6 +10,7 @@ import {
   SUSPENSIONS,
   THREE_PENALTY_GAMES,
 } from "../src/copy";
+import { today as clubToday } from "../src/core/game-clock";
 import type { OwnDiscipline, OwnSuspension } from "../src/team/discipline-own";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { AppealDeadline } from "./appeal-deadline";
@@ -136,14 +136,7 @@ function Ruling({ row, today }: { row: OwnSuspension; today: string }) {
         {row.teamName ? ` · ${row.teamName}` : null}
       </b>
       {row.appealSentOn ? (
-        <span>
-          {appealSent(
-            dateLabel(
-              row.appealSentOn,
-              Temporal.Now.plainDateISO(DEFAULT_TIMEZONE),
-            ),
-          )}
-        </span>
+        <span>{appealSent(dateLabel(row.appealSentOn, clubToday()))}</span>
       ) : row.appealable && row.appealDeadline ? (
         <AppealDeadline deadline={row.appealDeadline} today={today} />
       ) : null}

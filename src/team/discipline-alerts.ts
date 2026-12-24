@@ -54,7 +54,7 @@ import {
   discSuspendedShort,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { dateLabel } from "../core/game-clock";
+import { today as clubToday, dateLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { says } from "../discord/refusals";
@@ -63,7 +63,6 @@ import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
-import { DEFAULT_TIMEZONE } from "../zones";
 import { alertRef, claimAlert, raiseAlert, resolveAlert } from "./alerts";
 import {
   appealOf,
@@ -734,7 +733,7 @@ function addModal(
             ? DISC_TODAY
             : back === 1
               ? DISC_YESTERDAY
-              : dateLabel(date, Temporal.Now.plainDateISO(DEFAULT_TIMEZONE)),
+              : dateLabel(date, clubToday()),
         value: date.toString(),
         default: back === 0,
       })),
