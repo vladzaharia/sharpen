@@ -1,0 +1,268 @@
+/* Halloween: the top corner of the goal nobody has hit all fall. A web hangs
+ * between bar and post and the harvest moon comes up behind it. The sheet is in
+ * no layer, so it goes over the plain look. */
+[data-worn="halloween"] {
+  --hw-rim: 3px;
+  --th-field: #190f2b;
+  --th-ink: #f4eefc;
+  --th-dim: #e4dcef;
+  --th-off: #c9bfda;
+  --th-line: #f3f7f8;
+  --th-rim: 6px;
+  --th-rail: linear-gradient(#ff8a1f 0 0);
+  --th-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 60'%3E%3Cpath fill='%23ff8a1f' d='M0 0H104V60H0z'/%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.8' d='M52 7L104 24M52 7L104 45M52 7L93 64M52 7L74 74M52 7L52 77M52 7L30 74M52 7L11 64M52 7L0 45M52 7L0 24M63 7Q61 8 62 10Q60 11 61 13Q59 14 58 16Q56 15 55 17Q53 16 52 18Q51 16 49 17Q48 15 46 16Q45 14 43 13Q44 11 42 10Q43 8 41 7M72 7Q69 10 71 13Q67 15 68 19Q64 19 64 23Q60 22 58 26Q55 24 52 27Q49 24 46 26Q44 22 40 23Q40 19 36 19Q37 15 33 13Q35 10 32 7M83 7Q78 11 81 17Q75 19 77 25Q70 25 70 32Q64 30 62 36Q56 33 52 38Q48 33 42 36Q40 30 34 32Q34 25 27 25Q29 19 23 17Q26 11 21 7M96 7Q89 13 94 21Q85 24 88 33Q78 33 78 43Q69 40 66 49Q58 44 52 51Q46 44 38 49Q35 40 26 43Q26 33 16 33Q19 24 10 21Q15 13 8 7'/%3E%3Cpath fill='%23f4eefc' d='M0 0H104V7H0z'/%3E%3C/svg%3E");
+  --th-edge-h: 30px;
+  --th-letters: #f4eefc;
+  --th-poster: linear-gradient(#f4eefc 0 0);
+  --th-poster-rim: drop-shadow(var(--hw-rim) 0 0 #190f2b)
+    drop-shadow(calc(var(--hw-rim) * -1) 0 0 #190f2b)
+    drop-shadow(0 var(--hw-rim) 0 #190f2b)
+    drop-shadow(0 calc(var(--hw-rim) * -1) 0 #190f2b);
+  --th-empty-h: 150px;
+  --hw-night-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 130'%3E%3Cpath fill='%23ff8a1f' d='M109 118A74 74 0 1 1 248 106z'/%3E%3Cpath fill='none' stroke='%23a596c4' stroke-width='1.25' d='M250 6L155 33M250 6L154 53M250 6L171 65M250 6L178 85M250 6L198 90M250 6L211 105M250 6L232 103M234 7Q236 9 234 10Q237 11 235 13Q238 13 237 16Q240 16 239 18Q241 17 241 20Q244 19 244 21Q246 20 247 22Q249 20 250 22M224 8Q228 10 224 13Q229 14 226 18Q231 18 229 22Q233 21 232 26Q236 24 236 29Q240 26 240 31Q244 28 245 32Q248 29 250 32M212 9Q218 12 213 16Q220 18 216 23Q222 23 220 29Q226 28 224 34Q230 32 230 38Q235 35 236 41Q241 37 243 43Q247 38 250 44M200 10Q207 14 202 20Q210 21 205 28Q213 29 210 36Q218 35 216 43Q224 40 223 49Q231 45 232 53Q238 48 241 55Q246 49 250 56M187 12Q196 16 189 23Q199 26 193 34Q203 35 199 44Q209 43 207 53Q217 50 216 60Q226 55 227 65Q235 59 238 68Q245 60 250 70M173 13Q184 18 175 27Q188 30 181 40Q193 41 188 52Q201 51 198 63Q210 59 209 72Q220 66 222 78Q232 70 236 82Q244 72 250 83M158 14Q172 20 161 31Q176 34 167 47Q183 47 176 61Q191 59 188 74Q202 69 201 84Q215 77 217 92Q228 82 233 96Q243 85 250 98'/%3E%3CclipPath id='m'%3E%3Cpath d='M109 118A74 74 0 1 1 248 106z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23m)'%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.25' d='M250 6L155 33M250 6L154 53M250 6L171 65M250 6L178 85M250 6L198 90M250 6L211 105M250 6L232 103M234 7Q236 9 234 10Q237 11 235 13Q238 13 237 16Q240 16 239 18Q241 17 241 20Q244 19 244 21Q246 20 247 22Q249 20 250 22M224 8Q228 10 224 13Q229 14 226 18Q231 18 229 22Q233 21 232 26Q236 24 236 29Q240 26 240 31Q244 28 245 32Q248 29 250 32M212 9Q218 12 213 16Q220 18 216 23Q222 23 220 29Q226 28 224 34Q230 32 230 38Q235 35 236 41Q241 37 243 43Q247 38 250 44M200 10Q207 14 202 20Q210 21 205 28Q213 29 210 36Q218 35 216 43Q224 40 223 49Q231 45 232 53Q238 48 241 55Q246 49 250 56M187 12Q196 16 189 23Q199 26 193 34Q203 35 199 44Q209 43 207 53Q217 50 216 60Q226 55 227 65Q235 59 238 68Q245 60 250 70M173 13Q184 18 175 27Q188 30 181 40Q193 41 188 52Q201 51 198 63Q210 59 209 72Q220 66 222 78Q232 70 236 82Q244 72 250 83M158 14Q172 20 161 31Q176 34 167 47Q183 47 176 61Q191 59 188 74Q202 69 201 84Q215 77 217 92Q228 82 233 96Q243 85 250 98'/%3E%3C/g%3E%3Cpath fill='%23f4eefc' d='M255 1V200H250V6L-20 30V25z'/%3E%3C/svg%3E");
+  --th-day: var(--hw-night-day);
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 150'%3E%3Cpath fill='%23ff8a1f' d='M133 138A78 78 0 1 1 283 125z'/%3E%3Cpath fill='none' stroke='%23a596c4' stroke-width='1.25' d='M300 10L197 39M300 10L196 61M300 10L214 74M300 10L222 96M300 10L243 101M300 10L258 118M300 10L280 115M282 12Q285 13 283 15Q286 16 284 18Q287 18 286 21Q289 20 288 23Q291 22 291 25Q293 24 294 27Q296 25 297 28Q299 25 300 28M271 13Q276 14 272 18Q277 19 274 23Q279 23 277 27Q282 27 281 31Q285 30 285 34Q289 32 290 37Q293 34 295 38Q298 35 300 39M259 14Q265 16 260 21Q267 23 263 28Q270 29 267 35Q274 34 272 40Q279 38 278 45Q284 42 285 48Q290 44 292 51Q297 45 300 51M245 15Q254 18 247 25Q256 27 251 34Q260 35 256 43Q265 42 263 50Q272 47 271 56Q279 52 280 61Q287 55 290 64Q296 57 300 65M231 16Q242 21 233 29Q244 31 238 41Q249 41 245 51Q256 50 253 61Q264 57 264 69Q273 63 275 74Q284 67 287 78Q294 69 300 79M216 17Q229 23 219 33Q232 36 224 47Q238 48 233 61Q246 59 243 72Q256 68 256 82Q268 75 269 88Q280 80 284 93Q293 82 300 94M200 19Q215 25 204 37Q220 41 210 54Q227 55 220 70Q236 68 232 84Q248 79 247 95Q262 87 264 103Q276 93 282 108Q292 96 300 110'/%3E%3CclipPath id='m'%3E%3Cpath d='M133 138A78 78 0 1 1 283 125z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23m)'%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.25' d='M300 10L197 39M300 10L196 61M300 10L214 74M300 10L222 96M300 10L243 101M300 10L258 118M300 10L280 115M282 12Q285 13 283 15Q286 16 284 18Q287 18 286 21Q289 20 288 23Q291 22 291 25Q293 24 294 27Q296 25 297 28Q299 25 300 28M271 13Q276 14 272 18Q277 19 274 23Q279 23 277 27Q282 27 281 31Q285 30 285 34Q289 32 290 37Q293 34 295 38Q298 35 300 39M259 14Q265 16 260 21Q267 23 263 28Q270 29 267 35Q274 34 272 40Q279 38 278 45Q284 42 285 48Q290 44 292 51Q297 45 300 51M245 15Q254 18 247 25Q256 27 251 34Q260 35 256 43Q265 42 263 50Q272 47 271 56Q279 52 280 61Q287 55 290 64Q296 57 300 65M231 16Q242 21 233 29Q244 31 238 41Q249 41 245 51Q256 50 253 61Q264 57 264 69Q273 63 275 74Q284 67 287 78Q294 69 300 79M216 17Q229 23 219 33Q232 36 224 47Q238 48 233 61Q246 59 243 72Q256 68 256 82Q268 75 269 88Q280 80 284 93Q293 82 300 94M200 19Q215 25 204 37Q220 41 210 54Q227 55 220 70Q236 68 232 84Q248 79 247 95Q262 87 264 103Q276 93 282 108Q292 96 300 110'/%3E%3C/g%3E%3Cpath fill='%23f4eefc' d='M306 3V124H300V10L12 35V29z'/%3E%3C/svg%3E");
+  --hw-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23ff8a1f' d='M0 100a100 100 0 1 1 200 0a100 100 0 1 1 -200 0z'/%3E%3C/svg%3E");
+  --hw-corner: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 220'%3E%3Cpath fill='none' stroke='%23a596c4' stroke-width='1.6' d='M192 24L37 67M192 24L36 101M192 24L64 120M192 24L74 152M192 24L107 160M192 24L129 186M192 24L162 182M165 26Q169 28 166 31Q170 32 168 36Q172 36 171 40Q175 40 174 44Q178 42 178 47Q182 45 182 49Q186 46 187 50Q190 47 192 51M149 28Q155 31 150 36Q157 37 153 43Q160 43 157 50Q164 49 163 56Q170 54 169 61Q175 57 176 64Q182 60 184 66Q189 61 192 67M130 29Q140 34 132 41Q142 43 137 51Q147 52 143 61Q153 60 150 70Q160 66 159 76Q168 72 170 82Q177 75 181 85Q187 77 192 86M110 31Q123 37 113 46Q126 49 118 60Q132 61 126 73Q140 71 137 85Q149 80 149 94Q160 87 162 100Q173 92 177 105Q185 94 192 106M89 33Q104 40 92 52Q109 56 99 70Q116 71 109 86Q126 84 122 100Q138 95 137 112Q152 104 154 121Q168 110 173 126Q184 113 192 128M66 35Q85 43 70 58Q91 63 79 80Q99 81 91 100Q111 97 107 117Q126 111 125 131Q143 121 146 142Q162 128 169 148Q182 132 192 150M43 37Q65 47 48 64Q72 70 57 90Q82 92 72 114Q96 111 91 135Q114 127 113 151Q134 139 138 164Q157 148 164 171Q180 152 192 174'/%3E%3Cpath fill='%23f4eefc' d='M199 16V220H192V24L-20 43V36z'/%3E%3C/svg%3E");
+  --th-cloth: #21143a;
+  --th-yoke: #110a1e;
+  --th-pipe: #ff8a1f;
+  --th-rib: #ff8a1f;
+  --th-num: #f4eefc;
+  --th-num-rim: #110a1e;
+  --th-cloth-ink: #f4eefc;
+  --th-head-ink: #fff;
+  --th-plate-ink: #fff;
+}
+@media (width >= 768px) {
+  [data-worn="halloween"] {
+    --hw-rim: 5px;
+    --th-edge-h: 44px;
+  }
+}
+[data-worn="halloween"][data-worn-scheme="light"] {
+  --th-field: #ff8a1f;
+  --th-ink: #000;
+  --th-dim: #140b22;
+  --th-off: #2e2048;
+  --th-line: #000;
+  --th-rim: 4px;
+  --th-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 60'%3E%3Cpath fill='%23190f2b' d='M0 0H104V60H0z'/%3E%3Cpath fill='none' stroke='%23ff8a1f' stroke-width='1.8' d='M52 7L104 24M52 7L104 45M52 7L93 64M52 7L74 74M52 7L52 77M52 7L30 74M52 7L11 64M52 7L0 45M52 7L0 24M63 7Q61 8 62 10Q60 11 61 13Q59 14 58 16Q56 15 55 17Q53 16 52 18Q51 16 49 17Q48 15 46 16Q45 14 43 13Q44 11 42 10Q43 8 41 7M72 7Q69 10 71 13Q67 15 68 19Q64 19 64 23Q60 22 58 26Q55 24 52 27Q49 24 46 26Q44 22 40 23Q40 19 36 19Q37 15 33 13Q35 10 32 7M83 7Q78 11 81 17Q75 19 77 25Q70 25 70 32Q64 30 62 36Q56 33 52 38Q48 33 42 36Q40 30 34 32Q34 25 27 25Q29 19 23 17Q26 11 21 7M96 7Q89 13 94 21Q85 24 88 33Q78 33 78 43Q69 40 66 49Q58 44 52 51Q46 44 38 49Q35 40 26 43Q26 33 16 33Q19 24 10 21Q15 13 8 7'/%3E%3Cpath fill='%23fff0dc' d='M0 0H104V7H0z'/%3E%3C/svg%3E");
+  --th-letters: #000;
+  --th-poster: linear-gradient(#000 0 0);
+  --th-poster-rim: drop-shadow(var(--hw-rim) 0 0 #ff8a1f)
+    drop-shadow(calc(var(--hw-rim) * -1) 0 0 #ff8a1f)
+    drop-shadow(0 var(--hw-rim) 0 #ff8a1f)
+    drop-shadow(0 calc(var(--hw-rim) * -1) 0 #ff8a1f);
+  --th-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 130'%3E%3Cpath fill='%23fff0dc' d='M109 118A74 74 0 1 1 248 106z'/%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.25' d='M250 6L155 33M250 6L154 53M250 6L171 65M250 6L178 85M250 6L198 90M250 6L211 105M250 6L232 103M234 7Q236 9 234 10Q237 11 235 13Q238 13 237 16Q240 16 239 18Q241 17 241 20Q244 19 244 21Q246 20 247 22Q249 20 250 22M224 8Q228 10 224 13Q229 14 226 18Q231 18 229 22Q233 21 232 26Q236 24 236 29Q240 26 240 31Q244 28 245 32Q248 29 250 32M212 9Q218 12 213 16Q220 18 216 23Q222 23 220 29Q226 28 224 34Q230 32 230 38Q235 35 236 41Q241 37 243 43Q247 38 250 44M200 10Q207 14 202 20Q210 21 205 28Q213 29 210 36Q218 35 216 43Q224 40 223 49Q231 45 232 53Q238 48 241 55Q246 49 250 56M187 12Q196 16 189 23Q199 26 193 34Q203 35 199 44Q209 43 207 53Q217 50 216 60Q226 55 227 65Q235 59 238 68Q245 60 250 70M173 13Q184 18 175 27Q188 30 181 40Q193 41 188 52Q201 51 198 63Q210 59 209 72Q220 66 222 78Q232 70 236 82Q244 72 250 83M158 14Q172 20 161 31Q176 34 167 47Q183 47 176 61Q191 59 188 74Q202 69 201 84Q215 77 217 92Q228 82 233 96Q243 85 250 98'/%3E%3CclipPath id='m'%3E%3Cpath d='M109 118A74 74 0 1 1 248 106z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23m)'%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.25' d='M250 6L155 33M250 6L154 53M250 6L171 65M250 6L178 85M250 6L198 90M250 6L211 105M250 6L232 103M234 7Q236 9 234 10Q237 11 235 13Q238 13 237 16Q240 16 239 18Q241 17 241 20Q244 19 244 21Q246 20 247 22Q249 20 250 22M224 8Q228 10 224 13Q229 14 226 18Q231 18 229 22Q233 21 232 26Q236 24 236 29Q240 26 240 31Q244 28 245 32Q248 29 250 32M212 9Q218 12 213 16Q220 18 216 23Q222 23 220 29Q226 28 224 34Q230 32 230 38Q235 35 236 41Q241 37 243 43Q247 38 250 44M200 10Q207 14 202 20Q210 21 205 28Q213 29 210 36Q218 35 216 43Q224 40 223 49Q231 45 232 53Q238 48 241 55Q246 49 250 56M187 12Q196 16 189 23Q199 26 193 34Q203 35 199 44Q209 43 207 53Q217 50 216 60Q226 55 227 65Q235 59 238 68Q245 60 250 70M173 13Q184 18 175 27Q188 30 181 40Q193 41 188 52Q201 51 198 63Q210 59 209 72Q220 66 222 78Q232 70 236 82Q244 72 250 83M158 14Q172 20 161 31Q176 34 167 47Q183 47 176 61Q191 59 188 74Q202 69 201 84Q215 77 217 92Q228 82 233 96Q243 85 250 98'/%3E%3C/g%3E%3Cpath fill='%23190f2b' d='M255 1V200H250V6L-20 30V25z'/%3E%3C/svg%3E");
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 150'%3E%3Cpath fill='%23fff0dc' d='M133 138A78 78 0 1 1 283 125z'/%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.25' d='M300 10L197 39M300 10L196 61M300 10L214 74M300 10L222 96M300 10L243 101M300 10L258 118M300 10L280 115M282 12Q285 13 283 15Q286 16 284 18Q287 18 286 21Q289 20 288 23Q291 22 291 25Q293 24 294 27Q296 25 297 28Q299 25 300 28M271 13Q276 14 272 18Q277 19 274 23Q279 23 277 27Q282 27 281 31Q285 30 285 34Q289 32 290 37Q293 34 295 38Q298 35 300 39M259 14Q265 16 260 21Q267 23 263 28Q270 29 267 35Q274 34 272 40Q279 38 278 45Q284 42 285 48Q290 44 292 51Q297 45 300 51M245 15Q254 18 247 25Q256 27 251 34Q260 35 256 43Q265 42 263 50Q272 47 271 56Q279 52 280 61Q287 55 290 64Q296 57 300 65M231 16Q242 21 233 29Q244 31 238 41Q249 41 245 51Q256 50 253 61Q264 57 264 69Q273 63 275 74Q284 67 287 78Q294 69 300 79M216 17Q229 23 219 33Q232 36 224 47Q238 48 233 61Q246 59 243 72Q256 68 256 82Q268 75 269 88Q280 80 284 93Q293 82 300 94M200 19Q215 25 204 37Q220 41 210 54Q227 55 220 70Q236 68 232 84Q248 79 247 95Q262 87 264 103Q276 93 282 108Q292 96 300 110'/%3E%3CclipPath id='m'%3E%3Cpath d='M133 138A78 78 0 1 1 283 125z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23m)'%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.25' d='M300 10L197 39M300 10L196 61M300 10L214 74M300 10L222 96M300 10L243 101M300 10L258 118M300 10L280 115M282 12Q285 13 283 15Q286 16 284 18Q287 18 286 21Q289 20 288 23Q291 22 291 25Q293 24 294 27Q296 25 297 28Q299 25 300 28M271 13Q276 14 272 18Q277 19 274 23Q279 23 277 27Q282 27 281 31Q285 30 285 34Q289 32 290 37Q293 34 295 38Q298 35 300 39M259 14Q265 16 260 21Q267 23 263 28Q270 29 267 35Q274 34 272 40Q279 38 278 45Q284 42 285 48Q290 44 292 51Q297 45 300 51M245 15Q254 18 247 25Q256 27 251 34Q260 35 256 43Q265 42 263 50Q272 47 271 56Q279 52 280 61Q287 55 290 64Q296 57 300 65M231 16Q242 21 233 29Q244 31 238 41Q249 41 245 51Q256 50 253 61Q264 57 264 69Q273 63 275 74Q284 67 287 78Q294 69 300 79M216 17Q229 23 219 33Q232 36 224 47Q238 48 233 61Q246 59 243 72Q256 68 256 82Q268 75 269 88Q280 80 284 93Q293 82 300 94M200 19Q215 25 204 37Q220 41 210 54Q227 55 220 70Q236 68 232 84Q248 79 247 95Q262 87 264 103Q276 93 282 108Q292 96 300 110'/%3E%3C/g%3E%3Cpath fill='%23190f2b' d='M306 3V124H300V10L12 35V29z'/%3E%3C/svg%3E");
+  --hw-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23fff0dc' d='M0 100a100 100 0 1 1 200 0a100 100 0 1 1 -200 0z'/%3E%3C/svg%3E");
+  --hw-corner: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 220'%3E%3Cpath fill='none' stroke='%23190f2b' stroke-width='1.6' d='M192 24L37 67M192 24L36 101M192 24L64 120M192 24L74 152M192 24L107 160M192 24L129 186M192 24L162 182M165 26Q169 28 166 31Q170 32 168 36Q172 36 171 40Q175 40 174 44Q178 42 178 47Q182 45 182 49Q186 46 187 50Q190 47 192 51M149 28Q155 31 150 36Q157 37 153 43Q160 43 157 50Q164 49 163 56Q170 54 169 61Q175 57 176 64Q182 60 184 66Q189 61 192 67M130 29Q140 34 132 41Q142 43 137 51Q147 52 143 61Q153 60 150 70Q160 66 159 76Q168 72 170 82Q177 75 181 85Q187 77 192 86M110 31Q123 37 113 46Q126 49 118 60Q132 61 126 73Q140 71 137 85Q149 80 149 94Q160 87 162 100Q173 92 177 105Q185 94 192 106M89 33Q104 40 92 52Q109 56 99 70Q116 71 109 86Q126 84 122 100Q138 95 137 112Q152 104 154 121Q168 110 173 126Q184 113 192 128M66 35Q85 43 70 58Q91 63 79 80Q99 81 91 100Q111 97 107 117Q126 111 125 131Q143 121 146 142Q162 128 169 148Q182 132 192 150M43 37Q65 47 48 64Q72 70 57 90Q82 92 72 114Q96 111 91 135Q114 127 113 151Q134 139 138 164Q157 148 164 171Q180 152 192 174'/%3E%3Cpath fill='%23190f2b' d='M199 16V220H192V24L-20 43V36z'/%3E%3C/svg%3E");
+  --th-cloth: #ff8a1f;
+  --th-yoke: #190f2b;
+  --th-pipe: #fff0dc;
+  --th-rib: #190f2b;
+  --th-num: #190f2b;
+  --th-num-rim: #fff0dc;
+  --th-cloth-ink: #000;
+}
+
+/* Small words that the moon or a thread would reach stand on a rim of the
+   field. */
+[data-worn="halloween"]:not([data-volume="working"], [data-volume="calm"])
+  .ui-stack__block[data-form="open"]
+  :is(.ui-poster__lede, .ui-poster__aside, .ui-strip__press, .ui-strip__fact) {
+  z-index: 1;
+  filter: var(--th-poster-rim);
+}
+[data-worn="halloween"] .ui-stack__block[data-form="open"] .ui-poster__lede {
+  position: relative;
+}
+
+/* Rally's Next is painted in no accent, so it asks for the corner itself. */
+[data-worn="halloween"]:not([data-volume="working"], [data-volume="calm"])
+  .shell-next__jobs
+  .ui-stack__block[data-form="open"]:not(
+    [data-paint="accent"],
+    [data-paint="trouble"],
+    [data-dress],
+    [data-quiet]
+  ) {
+  /* Its field keeps the app's own color under either scheme. */
+  --th-poster-rim: drop-shadow(var(--hw-rim) 0 0 var(--block))
+    drop-shadow(calc(var(--hw-rim) * -1) 0 0 var(--block))
+    drop-shadow(0 var(--hw-rim) 0 var(--block))
+    drop-shadow(0 calc(var(--hw-rim) * -1) 0 var(--block));
+}
+/* The big word gives up a little of its size so the moon stands clear of its
+   last digit. */
+[data-worn="halloween"]:not([data-volume="working"], [data-volume="calm"])
+  :is(
+    .ui-stack__block[data-form="open"][data-paint="accent"],
+    .shell-next__jobs
+      .ui-stack__block[data-form="open"]:not(
+        [data-paint="trouble"],
+        [data-dress]
+      )
+  ):not([data-quiet])
+  .ui-poster__text:not([data-measure]) {
+  --fits: min(
+    var(--by-width),
+    var(--most),
+    (99.6cqi - 90px) /
+    var(--run, var(--sum))
+  );
+}
+
+[data-worn="halloween"]:not([data-volume="working"], [data-volume="calm"])
+  .shell-next__jobs
+  .ui-stack__block[data-form="open"]:not(
+    [data-paint="accent"],
+    [data-paint="trouble"],
+    [data-dress],
+    [data-quiet]
+  )
+  .ui-poster__text:not([data-measure]) {
+  & .ui-poster__line {
+    filter: var(--th-poster-rim);
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 calc(var(--pad-r, 0px) * -1) 0 auto;
+    inline-size: clamp(
+      0px,
+      (100cqi - 1em * var(--run, var(--sum)) - 84px) *
+      999,
+      100cqi -
+      1em *
+      var(--run, var(--sum)) +
+      var(--pad-r, 0px)
+    );
+    background: var(--hw-night-day) 100% 100% / contain no-repeat;
+    pointer-events: none;
+  }
+}
+
+/* On the sweater of the door, My apps and sign-in the moon stands behind the
+   lock or the number and the web hangs in the corner. */
+[data-worn="halloween"] .auth-cloth::before,
+[data-worn="halloween"]
+  .home-apps__page:not([aria-busy])
+  .home-cloth__cut::before {
+  content: "";
+  position: absolute;
+  inset: calc(120px + var(--yoke-h, 90px) * 0.7) 0 var(--th-edge-h) 0;
+  background:
+    /* The name hides the bar, so the post stands outside the picture too. */
+    var(--hw-corner) right -10px top 0 / min(46%, 250px) auto no-repeat,
+    var(--hw-moon) 50% 45% / auto min(64%, 340px) no-repeat;
+  pointer-events: none;
+}
+/* Where Register stands on the sweater, the moon keeps to the number's place
+   above it, clear of the button. Side by side, the button stands clear anyway. */
+@media (max-width: 1099px) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy]):has(.home-apps__join)
+    .home-cloth__cut::before {
+    background:
+      var(--hw-corner) right -10px top 0 / min(46%, 250px) auto no-repeat;
+  }
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy]):has(.home-apps__join)
+    .home-apps__you::before {
+    content: "";
+    position: absolute;
+    inset: 64px 16px 20px;
+    background: var(--hw-moon) center / contain no-repeat;
+    pointer-events: none;
+  }
+}
+
+/* From 1100 px the rows cross the whole sweater, so a small moon and web
+   stand whole in the band above them. A low window has no band. */
+[data-worn="halloween"] {
+  --hw-web: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-22 -22 44 44'%3E%3Cpath fill='none' stroke='%23b9a6e0' stroke-width='1.4' d='M0 0L21.0 0.0M0 0L14.8 14.8M0 0L0.0 21.0M0 0L-14.8 14.8M0 0L-21.0 0.0M0 0L-14.8 -14.8M0 0L-0.0 -21.0M0 0L14.8 -14.8M8.0 0.0Q5.8 2.4 5.7 5.7Q2.4 5.8 0.0 8.0Q-2.4 5.8 -5.7 5.7Q-5.8 2.4 -8.0 0.0Q-5.8 -2.4 -5.7 -5.7Q-2.4 -5.8 -0.0 -8.0Q2.4 -5.8 5.7 -5.7Q5.8 -2.4 8.0 -0.0M14.0 0.0Q10.1 4.2 9.9 9.9Q4.2 10.1 0.0 14.0Q-4.2 10.1 -9.9 9.9Q-10.1 4.2 -14.0 0.0Q-10.1 -4.2 -9.9 -9.9Q-4.2 -10.1 -0.0 -14.0Q4.2 -10.1 9.9 -9.9Q10.1 -4.2 14.0 -0.0M20.0 0.0Q14.4 6.0 14.1 14.1Q6.0 14.4 0.0 20.0Q-6.0 14.4 -14.1 14.1Q-14.4 6.0 -20.0 0.0Q-14.4 -6.0 -14.1 -14.1Q-6.0 -14.4 -0.0 -20.0Q6.0 -14.4 14.1 -14.1Q14.4 -6.0 20.0 -0.0'/%3E%3C/svg%3E");
+}
+[data-worn="halloween"][data-worn-scheme="light"] {
+  --hw-web: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-22 -22 44 44'%3E%3Cpath fill='none' stroke='%232c1b4d' stroke-width='1.4' d='M0 0L21.0 0.0M0 0L14.8 14.8M0 0L0.0 21.0M0 0L-14.8 14.8M0 0L-21.0 0.0M0 0L-14.8 -14.8M0 0L-0.0 -21.0M0 0L14.8 -14.8M8.0 0.0Q5.8 2.4 5.7 5.7Q2.4 5.8 0.0 8.0Q-2.4 5.8 -5.7 5.7Q-5.8 2.4 -8.0 0.0Q-5.8 -2.4 -5.7 -5.7Q-2.4 -5.8 -0.0 -8.0Q2.4 -5.8 5.7 -5.7Q5.8 -2.4 8.0 -0.0M14.0 0.0Q10.1 4.2 9.9 9.9Q4.2 10.1 0.0 14.0Q-4.2 10.1 -9.9 9.9Q-10.1 4.2 -14.0 0.0Q-10.1 -4.2 -9.9 -9.9Q-4.2 -10.1 -0.0 -14.0Q4.2 -10.1 9.9 -9.9Q10.1 -4.2 14.0 -0.0M20.0 0.0Q14.4 6.0 14.1 14.1Q6.0 14.4 0.0 20.0Q-6.0 14.4 -14.1 14.1Q-14.4 6.0 -20.0 0.0Q-14.4 -6.0 -14.1 -14.1Q-6.0 -14.4 -0.0 -20.0Q6.0 -14.4 14.1 -14.1Q14.4 -6.0 20.0 -0.0'/%3E%3C/svg%3E");
+}
+@media (min-width: 1100px) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy])
+    .home-cloth__cut::before {
+    display: none;
+  }
+}
+@media (min-width: 1100px) and (min-height: 720px) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy])
+    .home-apps__hem:not([data-bare])::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 calc(100% + 7px) 56%;
+    block-size: clamp(36px, 3.4cqi, 54px);
+    background:
+      var(--hw-moon) 40% 100% / auto 100% no-repeat,
+      var(--hw-web) 62% 100% / auto 100% no-repeat;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-worn="halloween"]
+    .home-apps__page:not([aria-busy])
+    .home-apps__hem:not([data-bare])::after {
+    animation: home-apps-in 320ms ease-out backwards;
+  }
+}
+
+/* On sign-in the moon stands beside the lock, under the web. */
+[data-worn="halloween"] .auth-cloth::before {
+  background:
+    var(--hw-corner) 100% 8% / min(46%, 280px) auto no-repeat,
+    var(--hw-moon) 100% 20% / min(34%, 280px) auto no-repeat;
+}
+
+/* A waiting strip hangs from an orange bar with one thread under it. On the
+   bench one line. */
+[data-worn="halloween"] .ui-stack__block {
+  --th-tick-h: 5px;
+  --th-tick: linear-gradient(#ff8a1f 3px, #190f2b 0 4px, #f4eefc 0);
+}
+[data-worn="halloween"][data-volume="working"] .ui-stack__block,
+[data-worn="halloween"] [data-volume="working"] .ui-stack__block {
+  --th-tick-h: 3px;
+  --th-tick: linear-gradient(#ff8a1f 0 0);
+}
+
+/* The marks at Next: the moon from a crescent to full. */
+[data-worn="halloween"] .shell-bar__slats:not([data-volume="calm"] *) {
+  gap: 3px;
+}
+[data-worn="halloween"] .shell-bar__slats:not([data-volume="calm"] *) > i {
+  align-self: center;
+  inline-size: 12px;
+  block-size: 12px;
+  transform: none;
+}
+[data-worn="halloween"]
+  .shell-bar__slats:not([data-volume="calm"] *)
+  > i:nth-of-type(1) {
+  clip-path: path("M5 0A6 6 0 0 1 5 12A8.2 8.2 0 0 0 5 0z");
+}
+[data-worn="halloween"]
+  .shell-bar__slats:not([data-volume="calm"] *)
+  > i:nth-of-type(2) {
+  clip-path: path("M5 0A6 6 0 0 1 5 12z");
+}
+[data-worn="halloween"]
+  .shell-bar__slats:not([data-volume="calm"] *)
+  > i:nth-of-type(3) {
+  clip-path: path("M6 0A6 6 0 0 1 6 12A8.2 8.2 0 0 1 6 0z");
+}
+[data-worn="halloween"]
+  .shell-bar__slats:not([data-volume="calm"] *)
+  > i:nth-of-type(n + 4) {
+  clip-path: path("M6 0A6 6 0 0 1 6 12A6 6 0 0 1 6 0z");
+}
