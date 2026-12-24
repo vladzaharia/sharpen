@@ -27,7 +27,7 @@ export const setupQuery = (guild: string, lists = false) =>
       if (!before || lists)
         return get<SetupData>("/api/setup", {
           guild,
-          values: { lists: "1" },
+          values: { lists: lists ? "fresh" : "1" },
           signal,
         });
       const view = await get<SetupView & { csrf: string }>("/api/setup", {

@@ -11,7 +11,7 @@ import { type StaffGrants, staffGrants } from "./core/access";
 import { DELETE_ACCOUNT, REPORT_ABUSE } from "./core/app-head";
 import { platformOperators } from "./core/platform-operators";
 import { readAppearance } from "./core/theme";
-import { DiscordError, discordRequest } from "./discord";
+import { DiscordError, discordRead } from "./discord";
 import type { Env } from "./env";
 import { ADMINISTRATOR } from "./install-permissions";
 import {
@@ -427,24 +427,8 @@ export async function guildDetails(guildId: string, env: Env, fresh = false) {
       .catch(() => undefined);
   return details;
 }
-// Setup refreshes several views together. Retry only Discord reads, never the
-// operation being authorized, and leave long rate limits to the caller.
-async function membershipGet<T>(path: string, env: Env) {
-  const read = () =>
-    discordRequest<T>("GET", path, undefined, env.DISCORD_BOT_TOKEN);
-  try {
-    return await read();
-  } catch (error) {
-    if (
-      !(error instanceof DiscordError) ||
-      error.status !== 429 ||
-      error.retryAfterMs > 2000
-    )
-      throw error;
-    await scheduler.wait(error.retryAfterMs);
-    return read();
-  }
-}
+const membershipGet = <T>(path: string, env: Env) =>
+  discordRead<T>(path, env.DISCORD_BOT_TOKEN);
 
 // Membership is checked first so guilds the user is not in cost one request.
 function fetchGuildDetails(guildId: string, env: Env) {
@@ -684,7 +668,7 @@ export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
   await signIns(env, session.key).forgetSessionServers(session.key);
 }
 export const accessUnavailable = (
-  task: "session" | "logout" | "servers" | "apps" | "membership",
+  task: "session" | "logout" | "servers" | "apps" | "membership" | "lists",
 ) => Response.json({ error: ACCESS_ERRORS[task] }, { status: 503 });
 
 export async function apiSession(request: Request, env: Env) {
