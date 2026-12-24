@@ -91,7 +91,7 @@ export function ShareTask({
                 disabled={busy || !canSave(plan)}
                 onClick={save}
               >
-                Save changes
+                Save
               </Button>
             ) : (
               <Button

@@ -548,6 +548,7 @@ const CALLS: Record<string, Owner> = {
     "submitTeam",
     "playerAction",
     "extraUsage",
+    "filmAutoSwitch",
     "honePanel",
     "honeMedia",
     "honeVideo",

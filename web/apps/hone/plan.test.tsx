@@ -168,7 +168,7 @@ describe("The plan", () => {
     expect(saved).toContain("Use 24 min");
     expect(control(saved, "Start session")).toContain("disabled");
     const changed = render(editor(plan), true);
-    expect(control(changed, "Save changes")).toContain("disabled");
+    expect(control(changed, "Save")).toContain("disabled");
     expect(control(changed, "Discard changes")).not.toContain("disabled");
   });
 });
@@ -205,7 +205,7 @@ describe("Sharing the plan", () => {
       expect(control(html, "Share plan")).toContain("disabled");
     // What is shared is what is saved.
     expect(control(share(staff, true), "Share plan")).toBeUndefined();
-    expect(control(share(staff, true), "Save changes")).toBeDefined();
+    expect(control(share(staff, true), "Save")).toBeDefined();
   });
   it("keeps a share its own when a name in the plan changes", () => {
     const e = editor(group);
@@ -236,7 +236,7 @@ describe("Sharing the plan", () => {
     e.state.plan = { ...group, shareId: "mine" };
     expect(control(share(e), "Share plan")).toBeDefined();
     expect(control(share(e), "Stop sharing")).toBeDefined();
-    expect(control(share(e, true), "Save changes")).toBeDefined();
+    expect(control(share(e, true), "Save")).toBeDefined();
     // A newly built plan has no share of its own.
     e.state.plan = { ...group, drills: [7] };
     expect(ownShare(draftOf(e.state.plan, true), e)).toBeUndefined();

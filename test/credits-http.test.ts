@@ -8,7 +8,7 @@ import type { Env } from "../src/env";
 import { teamModule } from "../src/team/module";
 import { guildId, namespace, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 const origin = "https://sharpen.example";
@@ -307,6 +307,8 @@ it("lets only a Captain or Alternate switch automatic film from Rally", async ()
     expect((await stored()).film_from).toBeGreaterThanOrEqual(before);
   }
   expect((await set("yes")).status).toBe(400);
+  expect((await set("x".repeat(1_000))).status).toBe(400);
+  expectLogs("request_failed:input");
   // Another team, another origin and the dashboard's action stay closed.
   expect((await set(false, session.csrf, "u")).status).toBeGreaterThanOrEqual(
     400,
