@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Sheet } from "../../../../packages/ui/src";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { displayRoom, RoomReport } from "../../../rinks/report";
 import { calendarRoom } from "../../../rinks/room";
+import { Task } from "../../../shell/side";
 import { type PlayerGame, playerKey, type Read } from "../api";
 import { useView } from "./view";
 
@@ -36,7 +36,7 @@ export function Room({ onClose }: { onClose(): void }) {
   const room = displayRoom(context);
   const where = !room?.label && rinkGuideFor(data.game.rink)?.checkIn;
   return (
-    <Sheet
+    <Task
       title="Locker room"
       paint="accent"
       onClose={() => {
@@ -49,6 +49,6 @@ export function Room({ onClose }: { onClose(): void }) {
         {where && <p>{where}</p>}
         <RoomReport context={context} />
       </div>
-    </Sheet>
+    </Task>
   );
 }

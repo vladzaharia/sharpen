@@ -76,6 +76,7 @@ import {
   useSessionClock,
 } from "../../session-clock";
 import { BlockButton } from "../../shell/account/block";
+import { Task } from "../../shell/side";
 import { saidIn } from "../../themes/wear";
 import {
   Badge,
@@ -85,12 +86,9 @@ import {
   Empty,
   Form,
   HollowSelect,
-  Modal,
-  Sheet,
   toast,
 } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
-import { useTabletUp } from "../../use-tablet-up";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
 import { CalendarTime } from "../calendar/row";
@@ -1303,7 +1301,6 @@ export function ReserveLayer({
   onReserved?: (slot: { slot: number | null; at: number | null }) => void;
   onClose: () => void;
 }) {
-  const wide = useTabletUp();
   const { busy, write } = useWrite();
   const [hollow, setHollow] = useState(
     available.some((entry) => entry.id === saved) ? saved : "",
@@ -1387,14 +1384,10 @@ export function ReserveLayer({
       ) : null}
     </Form>
   );
-  return wide ? (
-    <Modal title={title} onClose={onClose} busy={working} footer={footer}>
+  return (
+    <Task title={title} onClose={onClose} busy={working} footer={footer}>
       {body}
-    </Modal>
-  ) : (
-    <Sheet title={title} onClose={onClose} busy={working} footer={footer}>
-      {body}
-    </Sheet>
+    </Task>
   );
 }
 

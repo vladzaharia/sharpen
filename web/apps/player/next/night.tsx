@@ -12,7 +12,6 @@ import {
   Pending,
   Plate,
   RowList,
-  Sheet,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
@@ -23,7 +22,7 @@ import { rinkPositionForSlot } from "../../../brand";
 import type { Search } from "../../../router";
 import { playerPaths } from "../../../routes";
 import { useLayer } from "../../../shell/layers";
-import { Touches } from "../../../shell/side";
+import { Task, Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { calendarDay } from "../../calendar/dates";
 import { eventLook } from "../../calendar/event-sheet";
@@ -304,7 +303,7 @@ export function Replies({
   const { data: me } = usePlayerIdentity();
   const who = read.data?.whoIsIn;
   return (
-    <Sheet
+    <Task
       title="Who’s in"
       paint="accent"
       fact={who && `${who.header.skaters.in + who.header.goalies} in`}
@@ -352,7 +351,7 @@ export function Replies({
             ),
         )
       )}
-    </Sheet>
+    </Task>
   );
 }
 

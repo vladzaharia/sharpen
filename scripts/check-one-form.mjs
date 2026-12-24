@@ -203,7 +203,9 @@ export const RULES = {
     // web/parts holds the component gallery; its season pages are pages.
     where: /^web\/(?!parts\/(?!season\/))/,
     // The task and the yes-or-no are what the layers are for.
-    allowed: ["web/shell/side.tsx"],
+    // The profile's editor is a short choice (a number, positions) that Front
+    // Office shares and that sends the focus, which a task cannot take.
+    allowed: ["web/shell/side.tsx", "web/profile-form.tsx"],
     find: layersIn,
   },
   signs: {
@@ -306,14 +308,8 @@ export const WAITING = {
     "web/apps/office/setup/finish.tsx": 1,
     "web/apps/office/team-dialog.tsx": 1,
     "web/apps/page-actions.tsx": 1,
-    "web/apps/player/game/details.tsx": 1,
-    "web/apps/player/game/room.tsx": 1,
-    "web/apps/player/game/who.tsx": 1,
-    "web/apps/player/next/night.tsx": 1,
-    "web/apps/player/shared.tsx": 2,
     "web/apps/shell.tsx": 1,
     "web/operations.tsx": 1,
-    "web/profile-form.tsx": 2,
     "web/settings/controls.tsx": 1,
     "web/sharpening.tsx": 1,
     "web/shell/account/center.tsx": 1,

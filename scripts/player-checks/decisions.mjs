@@ -284,7 +284,7 @@ export default async function decisions({ browser, origin, output }) {
     .getByRole("deletion")
     .filter({ hasText: /Wed Dec 9/ })
     .waitFor();
-  await main.getByRole("radio", { name: "Maybe", exact: true }).click();
+  await main.getByRole("button", { name: "Maybe", exact: true }).click();
   await page.getByText("Maybe for Thursday.").first().waitFor();
   assert.equal(state.actions.at(-1).action, "still-in");
   assert.equal(state.actions.at(-1).expectedVersion, 4);
