@@ -31,3 +31,17 @@
     if (reload()) event.preventDefault();
   });
 })();
+// My apps stands in its reader's colours from the first picture on. Colours only, kept by web/apps/home/apps.tsx.
+(() => {
+  const root = document.documentElement;
+  if (root.dataset.app !== "launcher") return;
+  try {
+    const kept = JSON.parse(localStorage.getItem("sharpen-cloth"));
+    if (kept?.theme !== root.dataset.theme) return;
+    for (const name of ["cloth", "yoke", "pipe", "plate-ink"])
+      if (/^#[\da-f]{3,6}$/i.test(kept[name]))
+        root.style.setProperty(`--kept-${name}`, kept[name]);
+  } catch {
+    // Nothing kept: the cloth is nobody's until the page knows.
+  }
+})();

@@ -34,7 +34,6 @@ export function SeasonGames<V extends string>({
   colors,
   className,
   ghosts = <PlayerLoading hero={false} />,
-  alone,
   empty,
   children,
 }: {
@@ -57,8 +56,6 @@ export function SeasonGames<V extends string>({
   className?: string;
   /** What stands where the results will. */
   ghosts?: ReactNode;
-  /** Nothing stands beside: the tabs take the width. */
-  alone?: boolean;
   /** The way on when no game was played. */
   empty?: ReactNode;
   children?: ReactNode;
@@ -79,7 +76,6 @@ export function SeasonGames<V extends string>({
           className="calendar-results__hero"
           data-record={results || undefined}
           data-leaders={leaders || undefined}
-          data-alone={alone || undefined}
           {...(field && paintProps(field))}
           data-dress={
             results && shown && !recordOf(shown.games) ? "" : undefined

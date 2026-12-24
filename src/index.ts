@@ -116,6 +116,7 @@ import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateMessage, privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
+import { fault } from "./fault";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
@@ -424,14 +425,6 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   );
 }
 const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
-/** What the log says of a failure. Only the database's own words are kept: any other message may hold what a person wrote. */
-const fault = (error: unknown) =>
-  error instanceof Error
-    ? /\bSQLITE_[A-Z]/.test(error.message)
-      ? `${error.name}: ${error.message.slice(0, 200)}`
-      : error.name
-    : typeof error;
-
 /** Each host serves its own app's worker, revalidated every time so an update or the way out arrives. */
 async function offlineWorker(url: URL, assets: Fetcher) {
   const app = hostApp(url.hostname);
@@ -1434,7 +1427,11 @@ export default {
         error instanceof InputError ||
         (error instanceof Error && error.name === "InputError");
       console.error(
-        JSON.stringify({ event: "request_failed", input, fault: fault(error) }),
+        JSON.stringify({
+          event: "request_failed",
+          input,
+          fault: input ? undefined : fault(error),
+        }),
       );
       response =
         !input &&

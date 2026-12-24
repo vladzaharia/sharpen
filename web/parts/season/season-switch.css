@@ -1,6 +1,8 @@
 @layer screens {
+  /* Across its column, up to the bell and the number where they stand over it. */
   .parts-season-switch {
     min-inline-size: 0;
+    margin-inline-end: var(--corner, 0px);
     --off: var(--black);
     --off-ink: var(--white);
     --on: var(--accent);
@@ -72,15 +74,6 @@
     .parts-season-switch__row :is(button, a):hover {
       text-decoration: underline;
       text-underline-offset: 4px;
-    }
-  }
-  /* Beside a task the column is half the room: one width for every view, with or without one. */
-  @media (min-width: 68.75em) {
-    .parts-season-switch {
-      /* The last is what a view beside a list has room for, so every view is as wide. */
-      inline-size: min(35rem, 50vw - 190px, 100vw - 818px);
-      /* With large text the column is narrower than that. */
-      max-inline-size: 100%;
     }
   }
 }

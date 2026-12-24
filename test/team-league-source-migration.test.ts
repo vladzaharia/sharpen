@@ -32,7 +32,10 @@ function inServer<T>(
       sql.exec("DROP TRIGGER IF EXISTS inherit_team_league");
       sql.exec("DROP TRIGGER IF EXISTS team_league_links_source");
       sql.exec("DROP TABLE IF EXISTS team_league_sources");
-      sql.exec("DELETE FROM _migrations WHERE name = ?", NAME);
+      sql.exec(
+        "DELETE FROM _migrations WHERE name = ? OR name LIKE 'team-0078-%'",
+        NAME,
+      );
       return run(sql, state.storage);
     },
   );

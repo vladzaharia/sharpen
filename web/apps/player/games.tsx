@@ -173,7 +173,6 @@ export function GamesPage() {
       <SeasonGames
         segment={segment}
         field={field}
-        alone={!leaders && !beside}
         tabs={{
           label: "Games",
           options: VIEWS,
