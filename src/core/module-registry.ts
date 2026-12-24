@@ -517,6 +517,8 @@ const CALLS: Record<string, Owner> = {
     "platformReconcileFilm",
     "platformRetry",
     "platformForget",
+    "platformMinimums",
+    "platformAppVersions",
     "platformLeave",
     "platformLeaveEnded",
   ]),

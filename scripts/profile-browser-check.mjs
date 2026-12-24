@@ -4834,6 +4834,10 @@ try {
         const read = leagueState;
         leagueState = { ...read, now: clubClock.now };
         const active = page.getByText(shift.description, { exact: true });
+        // Under way: a slow or a fast device keeps it among what is ahead.
+        const listed = page
+          .getByRole("table")
+          .getByRole("link", { name: shift.description, exact: true });
         for (const skew of [-7200, 7200]) {
           await page.clock.setFixedTime((clubClock.now + skew) * 1000);
           await page.goto(`${origin}/dashboard?guild=${guildId}`);
@@ -4847,17 +4851,12 @@ try {
             await page.goto(
               `${origin}/sessions?guild=${guildId}&range=upcoming`,
             );
-            await page.locator(".session-row button").first().waitFor();
-            assert.ok(
-              await active.isVisible(),
-              "Slow device hid the active shift",
-            );
+            await listed.waitFor();
           }
         }
         leagueState = read;
         await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
-        await page.locator(".session-row button").first().waitFor();
-        assert.ok(await active.isVisible(), "The active shift left Upcoming");
+        await listed.waitFor();
         await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
         await page.getByRole("heading", { name: shift.description }).waitFor();
         await page.getByRole("button", { name: "More actions" }).click();
