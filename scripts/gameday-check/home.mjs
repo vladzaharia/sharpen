@@ -334,7 +334,10 @@ export async function run(h, size) {
     const t = await open(size);
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
-    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
+    const nudge = t.page.getByRole("button", {
+      name: "Nudge 2 players",
+      exact: true,
+    });
     await nudge.waitFor();
     await noOverflow(t, "nudge");
     await shot(t, "nudge");
@@ -349,7 +352,9 @@ export async function run(h, size) {
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
     await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge 2", exact: true }).click(),
+      t.page
+        .getByRole("button", { name: "Nudge 2 players", exact: true })
+        .click(),
     );
     await t.page.getByText("Too late to nudge").waitFor();
     await shot(t, "nudge-quiet");

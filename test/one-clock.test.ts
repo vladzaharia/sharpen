@@ -96,6 +96,8 @@ describe("the one form of dates and times", () => {
     expect(seen("2026-12-27T00:05:00-08:00")).toBe("Tonight");
     expect(seen("2026-12-27T09:00:00-08:00")).toBe("Today");
     expect(seen("2026-12-25T21:00:00-08:00")).toBe("Sun");
+    // Seen in the small hours a day before, it is the next night.
+    expect(seen("2026-12-26T00:19:00-08:00")).toBe("Tomorrow");
     expect(
       dayWord(
         at("2026-12-27T05:00:00-08:00"),

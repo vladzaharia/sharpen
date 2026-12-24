@@ -180,7 +180,6 @@ export async function run(h, size) {
     await button(addTo, "New event").waitFor();
   };
   await open();
-  await h.shot(t, "game-event-existing");
   await addTo.getByText("Team dinner").waitFor();
   assert.equal(
     await addTo.getByText("Private table", { exact: false }).count(),
@@ -188,6 +187,7 @@ export async function run(h, size) {
   );
   assert.equal(await addTo.getByText("Closed", { exact: false }).count(), 0);
   await h.noOverflow(t, "link an event");
+  await h.shot(t, "game-event-existing");
   await button(addTo, "New event").click();
   const add = sheet(page, "Add event");
   const title = add.getByLabel("Title");
@@ -212,7 +212,14 @@ export async function run(h, size) {
   await section.getByText("To send").waitFor(closure);
   assert.equal(writes.at(-1).endDate, tomorrow);
   assert.equal(writes.at(-1).gameId, game.id);
-  await section.getByText("11:45 PM, Rink café").waitFor();
+  assert.match(
+    await section.locator(".calendar-time").textContent(),
+    /11:45\sPM.*Fri 12:45\sAM PT/,
+  );
+  assert.match(
+    await section.locator(".calendar-visitor").textContent(),
+    /Fri 2:45.*3:45\sAM EST/,
+  );
   await section.scrollIntoViewIfNeeded();
   await h.shot(t, "game-event-home");
 
@@ -222,22 +229,11 @@ export async function run(h, size) {
     await button(section, "Add event").waitFor();
   };
   await details();
-  // An event is edited on its own page; this comes back to the game it was opened from.
-  const back = async () => {
-    await page.goBack();
-    const add = button(section, "Add event");
-    await add.or(button(page, "Details")).first().waitFor();
-    if (!(await add.isVisible())) await reveal();
-    await add.waitFor();
-  };
   const edit = sheet(page, "Edit event");
   const editRow = async (name) => {
     await section
-      .locator(".list-row")
-      .filter({ hasText: name })
-      .locator(".list-row__open")
+      .getByRole("button", { name: new RegExp(`^Edit event ${name}`) })
       .click();
-    await button(page, "Edit event").click();
     await edit.waitFor();
   };
   await editRow("Post-game drinks");
@@ -246,7 +242,6 @@ export async function run(h, size) {
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).endDate, tomorrow);
   assert.ok(!("gameId" in writes.at(-1)));
-  await details();
   await section.getByText("North café").waitFor();
 
   const link = async (verb = "Link") => {
@@ -269,11 +264,18 @@ export async function run(h, size) {
     "team",
   ]);
   assert.equal(writes.at(-1).eventId, "dinner");
-  // The row says who is in, when and where; pressing it opens the event.
-  await dinner.getByText("1 in").waitFor();
-  await dinner.getByText("6:30 PM, Clubhouse").waitFor();
-  await dinner.locator(".list-row__open").click();
-  await page.getByRole("button", { name: /^1 in$/ }).click();
+  // The row says who is in, when and where; pressing it opens the replies.
+  await dinner.getByText("1 player in").waitFor();
+  assert.match(
+    await dinner.locator(".calendar-time").textContent(),
+    /6:30–8\sPM PT/,
+  );
+  assert.match(
+    await dinner.locator(".calendar-visitor").textContent(),
+    /9:30–11\sPM EST/,
+  );
+  await dinner.getByText("Clubhouse").waitFor();
+  await button(dinner, "Team dinner").click();
   const replies = sheet(page, "Replies");
   // Each answer is a group under its own head, with how many gave it.
   const answered = async () => {
@@ -300,32 +302,28 @@ export async function run(h, size) {
   assert.equal(page.url(), linkedReplies);
   await page.keyboard.press("Escape");
   await replies.waitFor(closure);
-  await details();
+  // Below the desktop width the replies took the Details sheet's place.
+  await reveal();
 
   await editRow("Team dinner");
   await t.context.setOffline(true);
   await button(edit, "Unlink from game").click();
   await edit.waitFor(closure);
-  await back();
   await dinner.waitFor(closure);
   await section.getByText("Event link · To send").waitFor();
   assert.equal(same.gameId, "g1");
   await t.context.setOffline(false);
   await section.getByText("Event link · To send").waitFor(closure);
-  for (let left = 100; left && writes.at(-1).gameId !== null; left--)
-    await page.waitForTimeout(100);
   assert.equal(writes.at(-1).gameId, null);
   assert.ok(!("date" in writes.at(-1)));
   assert.equal(same.answers.length, 3);
 
-  await details();
   await link();
   await addTo.waitFor(closure);
   await editRow("Team dinner");
   await edit.getByLabel("Game", { exact: true }).selectOption("g2");
   await button(edit, "Save").click();
   await edit.waitFor(closure);
-  await back();
   await dinner.waitFor(closure);
   assert.equal(writes.at(-1).gameId, "g2");
   await link("Move");
@@ -362,14 +360,12 @@ export async function run(h, size) {
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
   assert.ok(!("date" in writes.at(-1)));
-  await details();
   await editRow("Team dinner");
   await edit.getByLabel("Start, PT").fill("19:00");
   await button(edit, "Save").click();
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
   assert.equal(same.startsAt, local(tomorrow, "19:00"));
-  await back();
   await section.getByText(/Game moved/).waitFor(closure);
   await section.scrollIntoViewIfNeeded();
   await h.shot(t, "game-event-details");
@@ -379,7 +375,7 @@ export async function run(h, size) {
     `${h.url("/team/games")}&team=t1&day=${tomorrow}&view=agenda`,
   );
   // The day's cancelled gathering keeps its own line, so the live one is named by its replies.
-  const calendar = await openLine(page, /Team dinner.*\d+ in/);
+  const calendar = await openLine(page, /Team dinner .*\d+ in/);
   await calendar.getByText("Clubhouse").first().waitFor();
   await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
   assert.equal(await page.getByText("Private table").count(), 0);
@@ -396,7 +392,6 @@ export async function run(h, size) {
   const confirm = sheet(page, "Cancel Team dinner?");
   await button(confirm, "Cancel event").click();
   await confirm.waitFor(closure);
-  await back();
   await dinner.getByText("Cancelled").waitFor();
   assert.equal(writes.at(-1).eventId, "dinner");
   assert.equal(writes.at(-1).action, "event-cancel");
@@ -409,8 +404,8 @@ export async function run(h, size) {
   await page.route(`${h.origin}${path}**`, revoked);
   await page.route(`${h.origin}/api/gameday/game?**`, revoked);
   const drinks = section.locator("li", { hasText: "Post-game drinks" });
-  await drinks.getByText("0 in").waitFor();
-  await drinks.locator(".list-row__open").click();
+  await drinks.getByText("0 players in").waitFor();
+  await button(drinks, "Post-game drinks").click();
   await section.waitFor(closure);
   await replies.waitFor(closure);
   assert.equal(await button(page, "Add announcement").count(), 0);
