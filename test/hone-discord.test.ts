@@ -1,6 +1,6 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { TEAMS_OFF } from "../src/copy";
+import { counted, TEAMS_OFF } from "../src/copy";
 import { giveCredits } from "../src/credits/grants";
 import { linkEmoji, messageSize } from "../src/discord-layout";
 import { internalPath, publicUrl } from "../src/hosts";
@@ -618,7 +618,7 @@ describe("Practice sessions in Discord", () => {
       for (const [n, d] of drills.entries()) {
         const x = activity(d, people, goalie);
         expect(detail.text).toContain(
-          `${n + 1}. ${x.title} · ${x.minutes} min`,
+          `${n + 1}. ${x.title}, ${counted(x.minutes, "minute")}`,
         );
         const drill = await choose(detail, "View a drill", me, `${d}.${group}`);
         expect(drill.text).toContain(x.title);

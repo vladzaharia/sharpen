@@ -378,7 +378,11 @@ function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
   return panel(c, {
     title,
     lines: [
-      ...setupLines(plan).slice(0, 1 + plan.participants.length),
+      // Time and size, the net's pace, then who is named.
+      ...setupLines(plan).slice(
+        0,
+        1 + Number(plan.goalie) + Number(plan.participants.length > 0),
+      ),
       choices.length ? "" : "No more teammates available",
     ],
     body: [

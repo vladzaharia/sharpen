@@ -45,21 +45,21 @@ const RUN_PARTS = ["how", "need", "watch"] as const;
 
 export function label(p: PracticePerson) {
   const name = p.name.trim() || "Player";
-  return p.number ? `${name} · #${p.number}` : name;
+  return p.number ? `${name} #${p.number}` : name;
 }
 const clubDay = (at: number, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", {
     timeZone: DEFAULT_TIMEZONE,
     ...options,
   }).format(at * 1000);
+const minutes = (seconds: number) =>
+  counted(Math.max(1, Math.round(seconds / 60)), "minute");
 const weekday = (at: number) => clubDay(at, { weekday: "long" });
 const shortDay = (at: number) =>
   clubDay(at, { weekday: "short", month: "short", day: "numeric" });
 function sessionTime(plan: IcePlan | PracticeLog) {
   const elapsed = "started" in plan ? elapsedSeconds(plan, plan.at) : undefined;
-  return elapsed === undefined
-    ? `${plan.minutes} min`
-    : `${Math.floor(elapsed / 60)} min ${elapsed % 60}s`;
+  return minutes(elapsed ?? plan.minutes * 60);
 }
 function stage(plan: IcePlan | PracticeLog, index: number) {
   return {
@@ -70,15 +70,21 @@ function stage(plan: IcePlan | PracticeLog, index: number) {
 export function setupLines(plan: IcePlan | PracticeLog) {
   const names = "participants" in plan ? plan.participants : [];
   return [
-    `${sessionTime(plan)} · ${practiceGroupLabel(plan)}`,
+    `${sessionTime(plan)}, ${plan.people === 1 && !("counts" in plan && plan.counts) ? "alone" : practiceGroupLabel(plan)}`,
     ...(plan.goalie ? [goalieSessionPace(plan.drills) ?? ""] : []),
-    ...names.map(
-      (p, i) =>
-        `${plan.goalie && i === 0 ? "Goalie" : "Skater"} · ${escapeMarkdown(label(p))}`,
-    ),
+    ...(names.length
+      ? [
+          names
+            .map(
+              (p, i) =>
+                `${escapeMarkdown(label(p))}${plan.goalie && i === 0 ? " in net" : ""}`,
+            )
+            .join(", "),
+        ]
+      : []),
     ...plan.drills.map((id, index) => {
       const x = activity(id, stage(plan, index).people, plan.goalie);
-      return `${index + 1}. ${x.title} · ${x.minutes} min`;
+      return `${index + 1}. ${x.title}, ${counted(x.minutes, "minute")}`;
     }),
   ];
 }
@@ -189,9 +195,6 @@ function count(c: Training, entries: { at: number }[]) {
     ? `${counted(n, "time")} this week`
     : `${counted(entries.length, "session")} logged`;
 }
-
-const minutes = (seconds: number) =>
-  counted(Math.max(1, Math.round(seconds / 60)), "minute");
 
 /** "alone, 14 minutes, 2 drills", or who shared it. */
 function iceLine(item: PracticeLog | SharedSkate) {
@@ -321,7 +324,7 @@ function entry(c: Training, action: string) {
     );
   }
   const lines = [
-    `<t:${item.at}:f>`,
+    clubDay(item.at, { weekday: "long", month: "short", day: "numeric" }),
     "owner" in item ? `Shared by ${escapeMarkdown(sessionLabel(item))}` : "",
     "note" in item && item.note ? `**Note:** ${escapeMarkdown(item.note)}` : "",
     ...setupLines(item),
