@@ -650,7 +650,7 @@ export function WrapUp(props: ScreenProps) {
   );
   if (roll.closed)
     return (
-      <BenchPage props={props} title="Wrap up" paint="steel" full>
+      <BenchPage props={props} title="Wrap-up" paint="steel" full>
         <ShutBlock props={props} name="Wrap up" opens={props.time.opens} />
       </BenchPage>
     );
@@ -820,7 +820,7 @@ export function WrapUp(props: ScreenProps) {
       <Styles href={styles} />
       <BenchPage
         props={props}
-        title="Wrap up"
+        title="Wrap-up"
         paint={open ? look[open].paint : "black"}
         full={!players}
         sideTitle={players ? "Players" : undefined}

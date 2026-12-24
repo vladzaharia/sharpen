@@ -261,3 +261,9 @@
     }
   }
 }
+
+/* "Add penalty" keeps room between its words and its own border. */
+.rally-wrap-up__choose > .button {
+  padding-inline: 12px;
+  flex: 1 0 auto;
+}

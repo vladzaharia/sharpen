@@ -122,6 +122,7 @@ export function GamesPane() {
   return (
     <>
       <Group
+        className="rally-day__own"
         name="Games"
         fact={
           sync.waiting && (

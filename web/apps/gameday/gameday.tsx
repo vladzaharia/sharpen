@@ -50,6 +50,7 @@ import { AnywayDialog, anywayOf } from "./anyway";
 import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, useGameRead, useToday } from "./data";
+import { GateName } from "./day/gate";
 import { isDiscipline } from "./discipline-ops";
 import type { ScreenProps } from "./frame";
 import { GameGate } from "./game/gate";
@@ -192,7 +193,9 @@ export function GameDay() {
       ) : view === "settings" ? (
         <Settings />
       ) : view === "subs" || view === "find-sub" ? (
-        <Home over={OVER[view]} />
+        <GateName.Provider value={OVER[view].title}>
+          <Home over={OVER[view]} />
+        </GateName.Provider>
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
