@@ -313,8 +313,8 @@ export default async function inView({ browser, origin, output }) {
     await context.close();
   }
 
-  // One press is one scroll: what grows while the move runs does not scroll
-  // the page a second time.
+  // One press is one scroll at most: what grows while the move runs does not
+  // scroll the page a second time. With scroll anchoring none may be needed.
   for (const [width, height] of [
     [390, 844],
     [1440, 900],
@@ -354,7 +354,8 @@ export default async function inView({ browser, origin, output }) {
       return { running, seen };
     });
     assert(places.running, `no move to grow in at ${width}`);
-    assert.equal(places.seen.length, 1, `scrolls at ${width}: ${places.seen}`);
+    assert(places.seen.length <= 1, `scrolls at ${width}: ${places.seen}`);
+    await whole(page, `after one press at ${width}`);
     await context.close();
   }
 
